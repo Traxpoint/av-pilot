@@ -355,6 +355,17 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus
 .ug-admin input { width: auto; margin: 0; }
 .user-create { margin-top: 10px; }
 
+/* ---------- Passwort-Auge ---------- */
+.pw-field { position: relative; display: block; }
+.pw-field input { padding-right: 34px; width: 100%; }
+.pw-eye {
+  position: absolute; right: 4px; top: 50%; transform: translateY(-50%);
+  background: none; border: none; cursor: pointer; font-size: 15px;
+  color: var(--muted); padding: 2px 5px; line-height: 1;
+}
+.pw-eye:hover { color: var(--fg); }
+.pw-eye:focus-visible { outline: 1px solid var(--accent); border-radius: 4px; }
+
 /* ---------- Drag & Drop (Benutzer → Gruppe) ---------- */
 .user-row { cursor: grab; }
 .user-row.dragging { opacity: .45; cursor: grabbing; }

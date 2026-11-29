@@ -2,3 +2,6 @@ target/
 dist/
 data/
 *.app
+
+# IDE-Metadaten
+.idea/

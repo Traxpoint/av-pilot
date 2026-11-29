@@ -83,9 +83,13 @@
           <label class="radio"><input type="radio" name="auth" id="auth-pw" checked> <span data-i18n="conn.auth.password">Password</span></label>
           <label class="radio"><input type="radio" name="auth" id="auth-key"> <span data-i18n="conn.auth.key">Key</span></label>
         </div>
-        <label id="wrap-password"><span id="label-password" data-i18n="conn.password">Password</span><input id="f-password" type="password" autocomplete="new-password"></label>
+        <label id="wrap-password"><span id="label-password" data-i18n="conn.password">Password</span>
+          <span class="pw-field"><input id="f-password" type="password" autocomplete="new-password"><button type="button" class="pw-eye" data-pw-eye="f-password" data-i18n-title="conn.password.show" title="Show password">👁</button></span>
+        </label>
         <label id="wrap-key" class="hidden only-ssh"><span data-i18n="conn.key">Key</span><select id="f-key"></select></label>
-        <label id="wrap-keypass" class="hidden only-ssh"><span data-i18n="conn.keypass">Key passphrase</span><input id="f-keypass" type="password" autocomplete="new-password" data-i18n-ph="conn.optional" placeholder="(optional)"></label>
+        <label id="wrap-keypass" class="hidden only-ssh"><span data-i18n="conn.keypass">Key passphrase</span>
+          <span class="pw-field"><input id="f-keypass" type="password" autocomplete="new-password" data-i18n-ph="conn.optional" placeholder="(optional)"><button type="button" class="pw-eye" data-pw-eye="f-keypass" data-i18n-title="conn.password.show" title="Show password">👁</button></span>
+        </label>
         <label id="wrap-domain" class="hidden only-rdp"><span data-i18n="conn.domain">Domain</span><input id="f-domain" type="text" data-i18n-ph="conn.optional" placeholder="(optional)"></label>
         <label id="wrap-width" class="hidden only-rdp"><span data-i18n="conn.width">Width (px)</span><input id="f-width" type="number" value="1280" min="200" max="7680"></label>
         <label id="wrap-height" class="hidden only-rdp"><span data-i18n="conn.height">Height (px)</span><input id="f-height" type="number" value="800" min="200" max="4320"></label>

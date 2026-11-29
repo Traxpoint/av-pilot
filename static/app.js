@@ -1323,6 +1323,10 @@ function openConnModal(conn) {
   $("#auth-key").checked = isKey;
   $("#f-password").value = conn && conn.password ? conn.password : "";
   $("#f-password").placeholder = t("conn.password.keep");
+  // Passwort-Sichtbarkeit: immer ausgeblendet beim Öffnen
+  $("#f-password").type = "password";
+  $("#f-keypass").type = "password";
+  document.querySelectorAll(".pw-eye").forEach((b) => { b.textContent = "👁"; b.title = t("conn.password.show"); });
   fillKeySelect($("#f-key"), conn ? conn.key_id : null);
   $("#f-keypass").value = conn && conn.key_passphrase ? conn.key_passphrase : "";
   $("#f-domain").value = conn && conn.domain ? conn.domain : "";
@@ -1826,6 +1830,18 @@ function init() {
     forwardRows.push({ id: "", type: "local", enabled: false, bind_addr: "127.0.0.1", bind_port: 8080, target_host: "", target_port: 80 });
     drawForwardRows();
   };
+  // Auge: Passwort ein-/ausblenden (Default: ausgeblendet)
+  document.querySelectorAll(".pw-eye").forEach((b) => {
+    b.addEventListener("click", () => {
+      const input = document.getElementById(b.dataset.pwEye);
+      if (!input) return;
+      const show = input.type === "password";
+      input.type = show ? "text" : "password";
+      b.textContent = show ? "🙈" : "👁";
+      b.title = show ? t("conn.password.hide") : t("conn.password.show");
+    });
+  });
+
   $("#btn-save-group").onclick = saveGroup;
   $("#btn-gen-key").onclick = generateKey;
   $("#btn-import-key").onclick = importKey;
