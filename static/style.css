@@ -151,6 +151,40 @@ body {
 .pane { position: absolute; inset: 0; display: none; flex-direction: column; }
 .pane.active { display: flex; }
 .term-host { flex: 1; min-height: 0; padding: 4px; position: relative; }
+
+/* ---------- Split-Ansicht (bis zu 4 Terminals) ---------- */
+.term-tab-toolbar {
+  display: flex; gap: 4px; padding: 4px 6px 0; flex: 0 0 auto;
+}
+.term-split { flex: 1; min-height: 0; display: grid; gap: 4px; padding: 4px 6px 6px; }
+.term-split.split-1 { grid-template-columns: 1fr; grid-template-rows: 1fr; }
+.term-split.split-2 { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr; }
+.term-split.split-2v { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
+.term-split.split-3 { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+.term-split.split-3 .term-pane:nth-child(3) { grid-column: 1 / -1; }
+.term-split.split-3v { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+.term-split.split-3v .term-pane:nth-child(1) { grid-row: 1 / -1; }
+.term-split.split-4 { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+.term-pane {
+  position: relative; min-height: 0; min-width: 0; display: flex; flex-direction: column;
+  background: var(--bg-term); border: 1px solid var(--border); border-radius: 6px; overflow: hidden;
+}
+.term-pane-head {
+  display: flex; align-items: center; gap: 6px; padding: 2px 8px;
+  font-size: 11px; color: var(--muted); background: var(--bg2);
+  border-bottom: 1px solid var(--border); flex: 0 0 auto;
+}
+.term-pane-head .spacer { flex: 1; }
+.term-pane-body { flex: 1; min-height: 0; position: relative; padding: 2px; }
+.term-chooser {
+  margin: auto; display: flex; flex-direction: column; gap: 10px;
+  padding: 20px; max-width: 300px; width: 100%;
+}
+.term-chooser-title { font-size: 13px; font-weight: 600; text-align: center; color: var(--fg); }
+.term-chooser-btns { display: flex; gap: 8px; justify-content: center; }
+.term-pane.chooser { display: flex; }
+.term-split .term-controls { right: 8px; bottom: 6px; }
+.term-split .term-controls .btn { padding: 1px 7px; font-size: 12px; }
 .term-controls {
   position: absolute; right: 12px; bottom: 10px; z-index: 20;
   display: flex; gap: 4px; opacity: .25; transition: opacity .15s;

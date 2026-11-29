@@ -846,7 +846,9 @@ const Theme = {
     document.documentElement.dataset.theme = this.isDark ? "dark" : "light";
     const termTheme = this.isDark ? TERM_THEME_DARK : TERM_THEME_LIGHT;
     for (const tb of S.tabs) {
-      if (tb.term) tb.term.options.theme = termTheme;
+      for (const term of tb.terms || []) {
+        term.options.theme = termTheme;
+      }
     }
     this.updateButtons();
   },
@@ -905,85 +907,166 @@ function currentFontSize() {
 
 function openTerminalTab(conn) {
   const pane = el("div", "pane");
-  const host = el("div", "term-host");
-  pane.appendChild(host);
+  // Toolbar: Split-Buttons (bis zu 4 Terminals im Raster)
+  const toolbar = el("div", "term-tab-toolbar");
+  const bSplitH = el("button", "btn small", "⬌"); bSplitH.title = t("term.split.h");
+  const bSplitV = el("button", "btn small", "⬍"); bSplitV.title = t("term.split.v");
+  toolbar.append(bSplitH, bSplitV);
+  const splitBox = el("div", "term-split split-1");
+  pane.append(toolbar, splitBox);
 
-  const term = new Terminal({
-    theme: Theme.isDark ? TERM_THEME_DARK : TERM_THEME_LIGHT,
-    fontSize: currentFontSize(), cursorBlink: true, scrollback: 5000,
-    fontFamily: '"Cascadia Code", "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace',
-  });
-  const fit = new FitAddon.FitAddon();
-  term.loadAddon(fit);
-  term.open(host);
-
+  const state = { panes: [], dir: "h" };
   const entry = addTab("term", conn.name, pane, () => {
-    try { ws.close(); } catch (_) {}
-    ro.disconnect();
-    term.dispose();
+    state.panes.slice().forEach((p) => p.close());
   });
   entry.connId = conn.id;
-  entry.term = term;
+  entry.terms = [];
 
-  const proto = location.protocol === "https:" ? "wss" : "ws";
-  const ws = new WebSocket(`${proto}://${location.host}${authedUrl(`/ws/terminal?connection_id=${conn.id}`)}`);
-  ws.binaryType = "arraybuffer";
+  function updateLayout() {
+    const n = Math.min(4, splitBox.childElementCount || 1);
+    let cls = "term-split split-" + n;
+    if ((n === 2 || n === 3) && state.dir === "v") cls += "v";
+    splitBox.className = cls;
+    bSplitH.disabled = bSplitV.disabled = state.panes.length >= 4;
+  }
 
-  const sendResize = () => {
-    if (ws.readyState === 1) ws.send(JSON.stringify({ type: "resize", cols: term.cols, rows: term.rows }));
-  };
-  const fitAndNotify = () => {
-    try { fit.fit(); } catch (_) {}
-    sendResize();
-  };
-  entry.fit = fitAndNotify;
+  // Verbindungswahl für einen neuen Bereich
+  function chooseConnection(cb) {
+    if (state.panes.length >= 4) return;
+    const chooserEl = el("div", "term-pane chooser");
+    const box = el("div", "term-chooser");
+    box.appendChild(el("div", "term-chooser-title", t("term.split.choose")));
+    const sel = el("select");
+    const sshConns = S.connections.filter((x) => (x.protocol || "ssh") === "ssh");
+    for (const cc of sshConns) {
+      const o = el("option", "", cc.name);
+      o.value = cc.id;
+      if (cc.id === conn.id) o.selected = true;
+      sel.appendChild(o);
+    }
+    const btns = el("div", "term-chooser-btns");
+    const open = el("button", "btn primary small", t("term.split.open"));
+    const cancel = el("button", "btn small", "×");
+    btns.append(open, cancel);
+    box.append(sel, btns);
+    chooserEl.appendChild(box);
+    splitBox.appendChild(chooserEl);
+    updateLayout();
+    open.onclick = () => {
+      const c = connById(sel.value) || conn;
+      chooserEl.remove();
+      updateLayout();
+      cb(c);
+    };
+    cancel.onclick = () => {
+      chooserEl.remove();
+      updateLayout();
+    };
+  }
 
-  // Steuerung unten rechts: − Schrift, + Schrift, ⛶ Vollbild, ↗ Pop-out
-  const controls = el("div", "term-controls");
-  const bDec = el("button", "btn small", "−"); bDec.title = t("term.font.dec");
-  const bInc = el("button", "btn small", "+"); bInc.title = t("term.font.inc");
-  const bFs = el("button", "btn small", "⛶"); bFs.title = t("desk.fullscreen");
-  // Pop-out als echter Link (kein Popup-Blocker, Mittelklick öffnet im Hintergrund)
-  const bPop = el("a", "btn small", "↗");
-  bPop.title = t("term.popout");
-  bPop.href = `solo.html?c=${encodeURIComponent(conn.id)}`;
-  bPop.target = "_blank";
-  bPop.rel = "noopener";
-  controls.append(bDec, bInc, bFs, bPop);
-  host.appendChild(controls);
+  function addPane(c) {
+    const paneEl = el("div", "term-pane");
+    const head = el("div", "term-pane-head");
+    const nameEl = el("span", "term-pane-name", c.name);
+    const closeB = el("button", "btn icon", "×");
+    closeB.title = t("term.pane.close");
+    head.append(nameEl, el("span", "spacer"), closeB);
+    const body = el("div", "term-pane-body");
+    paneEl.append(head, body);
+    splitBox.appendChild(paneEl);
 
-  const applyFont = (delta) => {
-    const size = Math.min(28, Math.max(8, currentFontSize() + delta));
-    localStorage.setItem(FONT_KEY, String(size));
-    for (const tb of S.tabs) {
-      if (tb.term) {
-        tb.term.options.fontSize = size;
-        if (tb.fit) tb.fit();
+    const term = new Terminal({
+      theme: Theme.isDark ? TERM_THEME_DARK : TERM_THEME_LIGHT,
+      fontSize: currentFontSize(), cursorBlink: true, scrollback: 5000,
+      fontFamily: '"Cascadia Code", "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace',
+    });
+    const fit = new FitAddon.FitAddon();
+    term.loadAddon(fit);
+    term.open(body);
+    entry.terms.push(term);
+
+    const proto = location.protocol === "https:" ? "wss" : "ws";
+    const ws = new WebSocket(`${proto}://${location.host}${authedUrl(`/ws/terminal?connection_id=${c.id}`)}`);
+    ws.binaryType = "arraybuffer";
+    const sendResize = () => {
+      if (ws.readyState === 1) ws.send(JSON.stringify({ type: "resize", cols: term.cols, rows: term.rows }));
+    };
+    const p = {
+      el: paneEl, term, fit, connId: c.id, ws,
+      fitAndNotify() {
+        try { fit.fit(); } catch (_) {}
+        sendResize();
+      },
+      close() {
+        try { ws.close(); } catch (_) {}
+        ro.disconnect();
+        term.dispose();
+        paneEl.remove();
+        state.panes = state.panes.filter((x) => x !== p);
+        entry.terms = entry.terms.filter((x) => x !== term);
+        updateLayout();
+      },
+    };
+    state.panes.push(p);
+    closeB.onclick = () => p.close();
+
+    ws.onopen = () => p.fitAndNotify();
+    ws.onmessage = (ev) => term.write(new Uint8Array(ev.data));
+    ws.onclose = () => term.write("\r\n\x1b[2m" + t("term.wsclosed") + "\x1b[0m\r\n");
+    ws.onerror = () => term.write("\r\n\x1b[1;31m" + t("term.wserror") + "\x1b[0m\r\n");
+    term.onData((d) => {
+      if (ws.readyState === 1) ws.send(new TextEncoder().encode(d));
+    });
+    const ro = new ResizeObserver(() => {
+      if (pane.classList.contains("active")) p.fitAndNotify();
+    });
+    ro.observe(body);
+
+    // Steuerung unten rechts: − + Schrift, ⛶ Vollbild, ↗ Pop-out (pro Bereich)
+    const controls = el("div", "term-controls");
+    const bDec = el("button", "btn small", "−"); bDec.title = t("term.font.dec");
+    const bInc = el("button", "btn small", "+"); bInc.title = t("term.font.inc");
+    const bFs = el("button", "btn small", "⛶"); bFs.title = t("desk.fullscreen");
+    const bPop = el("a", "btn small", "↗");
+    bPop.title = t("term.popout");
+    bPop.href = `solo.html?c=${encodeURIComponent(c.id)}`;
+    bPop.target = "_blank";
+    bPop.rel = "noopener";
+    controls.append(bDec, bInc, bFs, bPop);
+    body.appendChild(controls);
+    bDec.onclick = () => applyGlobalFont(-1);
+    bInc.onclick = () => applyGlobalFont(1);
+    bFs.onclick = () => {
+      const doc = document;
+      if (doc.fullscreenElement || doc.webkitFullscreenElement) {
+        (doc.exitFullscreen || doc.webkitExitFullscreen).call(doc);
+      } else {
+        const req = paneEl.requestFullscreen || paneEl.webkitRequestFullscreen;
+        if (req) req.call(paneEl);
       }
-    }
-  };
-  bDec.onclick = () => applyFont(-1);
-  bInc.onclick = () => applyFont(1);
-  bFs.onclick = () => {
-    const doc = document;
-    if (doc.fullscreenElement || doc.webkitFullscreenElement) {
-      (doc.exitFullscreen || doc.webkitExitFullscreen).call(doc);
-    } else {
-      const req = pane.requestFullscreen || pane.webkitRequestFullscreen;
-      if (req) req.call(pane);
-    }
-  };
-  ws.onopen = () => fitAndNotify();
-  ws.onmessage = (ev) => term.write(new Uint8Array(ev.data));
-  ws.onclose = () => term.write("\r\n\x1b[2m" + t("term.wsclosed") + "\x1b[0m\r\n");
-  ws.onerror = () => term.write("\r\n\x1b[1;31m" + t("term.wserror") + "\x1b[0m\r\n");
-  term.onData((d) => {
-    if (ws.readyState === 1) ws.send(new TextEncoder().encode(d));
-  });
+    };
 
-  const ro = new ResizeObserver(() => { if (pane.classList.contains("active")) fitAndNotify(); });
-  ro.observe(host);
-  setTimeout(fitAndNotify, 60);
+    updateLayout();
+    setTimeout(() => p.fitAndNotify(), 60);
+  }
+
+  bSplitH.onclick = () => { state.dir = "h"; chooseConnection(addPane); };
+  bSplitV.onclick = () => { state.dir = "v"; chooseConnection(addPane); };
+
+  entry.fit = () => state.panes.forEach((p) => p.fitAndNotify());
+  addPane(conn);
+}
+
+// Schriftgröße global ändern (alle Terminal-Bereiche aller Tabs)
+function applyGlobalFont(delta) {
+  const size = Math.min(28, Math.max(8, currentFontSize() + delta));
+  localStorage.setItem(FONT_KEY, String(size));
+  for (const tb of S.tabs) {
+    for (const term of tb.terms || []) {
+      term.options.fontSize = size;
+    }
+    if (tb.fit) tb.fit();
+  }
 }
 
 // ---------------------------------------------------------------------------
