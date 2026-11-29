@@ -466,6 +466,14 @@ input.invalid { border-color: var(--red) !important; }
   .dnd-arrow { transform: rotate(90deg); padding: 0; justify-self: center; }
 }
 
+/* ---------- Passwort-Stapel (Mein Konto) ---------- */
+.pw-stack { display: flex; flex-direction: column; gap: 12px; max-width: 460px; }
+.pw-stack label { margin-bottom: 0; }
+.form-hint {
+  display: block; margin-top: 4px; font-size: 12px; font-style: italic;
+  color: var(--muted);
+}
+
 /* ---------- Hilfe ---------- */
 .modal-help { width: 780px; }
 #help-content h2 {
