@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Terminal – SSH Pilot Web</title>
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="alternate icon" type="image/png" href="favicon.png">
+<link rel="stylesheet" href="vendor/xterm.min.css">
+<link rel="stylesheet" href="style.css">
+<style>
+html, body { height: 100%; }
+body { display: flex; flex-direction: column; }
+#solo-bar {
+  display: flex; align-items: center; gap: 10px; padding: 6px 12px;
+  background: var(--bg2); border-bottom: 1px solid var(--border); flex: 0 0 auto;
+}
+#solo-bar .brand-icon { width: 20px; height: 20px; border-radius: 5px; }
+#solo-title { font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#solo-status { margin-left: auto; font-size: 12px; color: var(--muted); }
+#solo-term { flex: 1; min-height: 0; position: relative; background: var(--bg-term); padding: 4px; }
+</style>
+</head>
+<body>
+<div id="solo-bar">
+  <img class="brand-icon" src="icon.svg" alt="">
+  <span id="solo-title">Terminal</span>
+  <span id="solo-status">…</span>
+</div>
+<div id="solo-term"></div>
+<script src="i18n.js"></script>
+<script src="vendor/xterm.min.js"></script>
+<script src="vendor/addon-fit.min.js"></script>
+<script src="solo.js"></script>
+</body>
+</html>

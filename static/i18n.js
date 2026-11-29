@@ -229,6 +229,9 @@ const I18N_STRINGS = {
     "term.sessionend": "[Session ended, exit status {status}]",
     "term.connectfail": "Connection failed: {msg}",
     "term.channelfail": "Channel could not be opened: {msg}",
+    "term.font.inc": "Increase font size",
+    "term.font.dec": "Decrease font size",
+    "term.popout": "Open in new browser tab",
 
     "side.filter": "Filter ( / )",
     "login.username": "Username",
@@ -573,6 +576,9 @@ const I18N_STRINGS = {
     "term.sessionend": "[Sitzung beendet, Exit-Status {status}]",
     "term.connectfail": "Verbindung fehlgeschlagen: {msg}",
     "term.channelfail": "Kanal konnte nicht geöffnet werden: {msg}",
+    "term.font.inc": "Schrift vergrößern",
+    "term.font.dec": "Schrift verkleinern",
+    "term.popout": "In neuem Browser-Tab öffnen",
 
     "side.filter": "Filter ( / )",
     "login.username": "Benutzername",
@@ -917,6 +923,9 @@ const I18N_STRINGS = {
     "term.sessionend": "[Session terminée, code de sortie {status}]",
     "term.connectfail": "Échec de la connexion : {msg}",
     "term.channelfail": "Impossible d'ouvrir le canal : {msg}",
+    "term.font.inc": "Agrandir la police",
+    "term.font.dec": "Réduire la police",
+    "term.popout": "Ouvrir dans un nouvel onglet",
 
     "side.filter": "Filtre ( / )",
     "login.username": "Nom d'utilisateur",

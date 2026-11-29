@@ -897,6 +897,12 @@ const TERM_THEME_LIGHT = {
   brightBlue: "#1c71d8", brightMagenta: "#9141ac", brightCyan: "#2a7f8e", brightWhite: "#ffffff",
 };
 
+// Schriftgröße aller Terminals (global, persistiert)
+const FONT_KEY = "sshpilot_fontsize";
+function currentFontSize() {
+  return Math.min(28, Math.max(8, parseInt(localStorage.getItem(FONT_KEY)) || 14));
+}
+
 function openTerminalTab(conn) {
   const pane = el("div", "pane");
   const host = el("div", "term-host");
@@ -904,7 +910,7 @@ function openTerminalTab(conn) {
 
   const term = new Terminal({
     theme: Theme.isDark ? TERM_THEME_DARK : TERM_THEME_LIGHT,
-    fontSize: 14, cursorBlink: true, scrollback: 5000,
+    fontSize: currentFontSize(), cursorBlink: true, scrollback: 5000,
     fontFamily: '"Cascadia Code", "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace',
   });
   const fit = new FitAddon.FitAddon();
@@ -932,6 +938,41 @@ function openTerminalTab(conn) {
   };
   entry.fit = fitAndNotify;
 
+  // Steuerung unten rechts: − Schrift, + Schrift, ⛶ Vollbild, ↗ Pop-out
+  const controls = el("div", "term-controls");
+  const bDec = el("button", "btn small", "−"); bDec.title = t("term.font.dec");
+  const bInc = el("button", "btn small", "+"); bInc.title = t("term.font.inc");
+  const bFs = el("button", "btn small", "⛶"); bFs.title = t("desk.fullscreen");
+  // Pop-out als echter Link (kein Popup-Blocker, Mittelklick öffnet im Hintergrund)
+  const bPop = el("a", "btn small", "↗");
+  bPop.title = t("term.popout");
+  bPop.href = `solo.html?c=${encodeURIComponent(conn.id)}`;
+  bPop.target = "_blank";
+  bPop.rel = "noopener";
+  controls.append(bDec, bInc, bFs, bPop);
+  host.appendChild(controls);
+
+  const applyFont = (delta) => {
+    const size = Math.min(28, Math.max(8, currentFontSize() + delta));
+    localStorage.setItem(FONT_KEY, String(size));
+    for (const tb of S.tabs) {
+      if (tb.term) {
+        tb.term.options.fontSize = size;
+        if (tb.fit) tb.fit();
+      }
+    }
+  };
+  bDec.onclick = () => applyFont(-1);
+  bInc.onclick = () => applyFont(1);
+  bFs.onclick = () => {
+    const doc = document;
+    if (doc.fullscreenElement || doc.webkitFullscreenElement) {
+      (doc.exitFullscreen || doc.webkitExitFullscreen).call(doc);
+    } else {
+      const req = pane.requestFullscreen || pane.webkitRequestFullscreen;
+      if (req) req.call(pane);
+    }
+  };
   ws.onopen = () => fitAndNotify();
   ws.onmessage = (ev) => term.write(new Uint8Array(ev.data));
   ws.onclose = () => term.write("\r\n\x1b[2m" + t("term.wsclosed") + "\x1b[0m\r\n");
