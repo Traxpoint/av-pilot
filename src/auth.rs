@@ -168,6 +168,29 @@ impl Auth {
                 }
             }
         }
+        // Standardnutzer admin/password erzwingen: OHNE Login ist die App gesperrt.
+        if file.users.is_empty() {
+            let gid = new_id();
+            file.groups.push(UserGroup {
+                id: gid.clone(),
+                name: "Administratoren".to_string(),
+                admin: true,
+            });
+            file.users.push(User {
+                id: new_id(),
+                username: "admin".to_string(),
+                password_hash: Some(hash_password("password")),
+                totp_secret: None,
+                groups: vec![gid],
+                enabled: true,
+                created_at: now_epoch(),
+                ldap: false,
+            });
+            tracing::warn!(
+                "Standardnutzer 'admin' mit Standardpasswort 'password' angelegt – \
+                 bitte beim ersten Login ändern!"
+            );
+        }
         let now = now_epoch();
         file.sessions.retain(|_, s| s.exp > now);
         let auth = Self {
@@ -917,6 +940,27 @@ impl Auth {
             let uname = user.username.clone();
             // Sicherheitsregel: Admin-Reset macht den Tresor unlesbar → vernichten
             crate::vault::delete_vault(self.data_dir(), &uname);
+            file.sessions.retain(|_, s| s.username != uname);
+        }
+        self.persist();
+        Ok(())
+    }
+
+    /// Entfernt das lokale Passwort (NUR wenn TOTP aktiv ist, sonst Lockout).
+    /// Danach ist der Login NUR mit dem Einmalcode möglich (2FA-Alternative).
+    pub fn admin_delete_password(&self, id: &str) -> Result<(), &'static str> {
+        {
+            let mut file = self.file.write().unwrap();
+            let user = file
+                .users
+                .iter_mut()
+                .find(|u| u.id == id)
+                .ok_or("user_not_found")?;
+            if user.totp_secret.is_none() {
+                return Err("no_auth_factor_left");
+            }
+            user.password_hash = None;
+            let uname = user.username.clone();
             file.sessions.retain(|_, s| s.username != uname);
         }
         self.persist();

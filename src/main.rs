@@ -43,7 +43,9 @@ async fn main() -> anyhow::Result<()> {
     let state = AppState::load(data_dir)?;
     tracing::info!("Datenverzeichnis: {}", state.data_dir.display());
     if state.auth.open_access() {
-        tracing::warn!("Kein Benutzer konfiguriert – offener Zugriff! (Benutzer in der UI unter Sicherheit anlegen)");
+        tracing::warn!("Kein Benutzer konfiguriert – offener Zugriff (nur zur Ersteinrichtung; Standardnutzer admin/password wird angelegt)");
+    } else {
+        tracing::info!("Anmeldung erforderlich (Standardnutzer admin/password oder eingerichtete Benutzer)");
     }
 
     forward::autostart(&state);
@@ -152,6 +154,7 @@ fn build_router(state: Arc<AppState>) -> Router {
             put(api::update_user).delete(api::delete_user),
         )
         .route("/api/users/{id}/password", post(api::admin_set_password))
+        .route("/api/users/{id}/password/delete", post(api::admin_delete_password))
         .route("/api/users/{id}/totp/disable", post(api::admin_disable_totp))
         .route(
             "/api/user-groups",

@@ -328,6 +328,19 @@ async function renderUsers() {
       } catch (err) { toast(authErrorText(err.message), "error"); }
     };
     row.append(bEdit, bPw);
+    if (u.has_password && u.totp_enabled) {
+      const bOnlyTotp = el("button", "btn small", t("sec.users.onlytotp"));
+      bOnlyTotp.title = t("sec.users.onlytotp.title");
+      bOnlyTotp.onclick = async () => {
+        if (!confirm(t("sec.users.onlytotp.confirm", { name: u.username }))) return;
+        try {
+          await api(`/api/users/${u.id}/password/delete`, { method: "POST", json: {} });
+          toast(t("sec.users.onlytotp.done", { name: u.username }));
+          renderUsers();
+        } catch (err) { toast(authErrorText(err.message), "error"); }
+      };
+      row.appendChild(bOnlyTotp);
+    }
     if (u.totp_enabled) {
       const bTotp = el("button", "btn small", t("sec.users.totpreset"));
       bTotp.onclick = async () => {

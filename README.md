@@ -39,9 +39,19 @@ als `.app`-Datei auf dem **NETGEAR Align Controller (GB406)** installiert werden
 
 ## Benutzer, Login & Zwei-Faktor-Authentifizierung
 
-Solange kein Benutzer existiert, ist der Zugriff offen. Unter **🛡 Sicherheit → Benutzer**
-legt der erste Administrator weitere Benutzer und Gruppen an (persistiert in
-`data/auth.json`, 0600):
+Beim ersten Start wird automatisch der Standardnutzer **`admin` / `password`** angelegt.
+**Die App ist ohne Anmeldung nicht nutzbar** – bitte das Passwort beim ersten Login ändern.
+Unter **🛡 Sicherheit → Benutzer** legen Sie weitere Benutzer und Gruppen an
+(persistiert in `data/auth.json`, 0600):
+
+- **Lokale Anmeldung** mit Benutzername + Passwort (PBKDF2-HMAC-SHA256).
+- **Alternative 2FA**: Nach Aktivierung von TOTP kann das Passwort pro Benutzer
+  entfernt werden (Button „Nur 2FA") – Login dann **nur mit dem Einmalcode**.
+- **LDAP / Active Directory** (falls konfiguriert): Anmeldung via LDAP-Bind mit
+  Auto-Provisionierung und Gruppen-Mapping. **Lokale Anmeldung bleibt parallel möglich.**
+- **Login-Bremse:** nach 10 Fehlversuchen ist der Benutzername 60 s gesperrt.
+- **Standardnutzer `admin` / `password`:** wird bei jedem Start ohne vorhandene
+  Benutzer erneut angelegt (nur zur Ersteinrichtung gedacht).
 
 - **Benutzergruppen** mit **Admin-Flag**: Nur Mitglieder von Admin-Gruppen verwalten
   Benutzer und Gruppen. Der letzte aktive Admin ist gegen Entfernung geschützt.

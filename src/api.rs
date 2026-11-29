@@ -566,6 +566,20 @@ pub async fn admin_set_password(
     Ok(Json(json!({"ok": true})))
 }
 
+/// Entfernt das lokale Passwort eines Benutzers (Login NUR mit Einmalcode).
+pub async fn admin_delete_password(
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+    AxPath(id): AxPath<String>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    require_admin(&state, &headers)?;
+    state
+        .auth
+        .admin_delete_password(&id)
+        .map_err(ApiError::bad_request)?;
+    Ok(Json(json!({"ok": true})))
+}
+
 pub async fn admin_disable_totp(
     State(state): State<Arc<AppState>>,
     headers: axum::http::HeaderMap,
