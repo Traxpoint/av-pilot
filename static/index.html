@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SSH Pilot Web</title>
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="alternate icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="vendor/xterm.min.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <header id="topbar">
+    <div class="brand"><img class="brand-icon" src="icon.svg" alt="SSH Pilot Web"> SSH Pilot <span class="brand-web">Web</span></div>
+    <div class="topbar-actions">
+      <button id="btn-sidebar" class="btn icon" data-i18n-title="top.sidebar" title="Show/hide sidebar">☰</button>
+      <button id="btn-new-conn" class="btn primary" data-i18n="top.new_conn">+ Connection</button>
+      <button id="btn-keys" class="btn" data-i18n="top.keys">🔑 Keys</button>
+      <button id="btn-import" class="btn" data-i18n="top.import">⤓ Import</button>
+      <button id="btn-archive" class="btn" data-i18n="top.archive">🗄 Archive</button>
+      <button id="btn-security" class="btn" data-i18n="top.security">🛡 Security</button>
+      <button id="btn-help" class="btn" data-i18n="top.help">❓ Help</button>
+      <div id="theme-toggle" class="theme-toggle" role="group" aria-label="Theme">
+        <button class="btn icon" data-theme-val="light" data-i18n-title="theme.light" title="Light">☀️</button>
+        <button class="btn icon" data-theme-val="auto" data-i18n-title="theme.autoos" title="OS default">🌓</button>
+        <button class="btn icon" data-theme-val="dark" data-i18n-title="theme.dark" title="Dark">🌙</button>
+      </div>
+      <span id="user-chip" class="user-chip hidden"></span>
+      <button id="btn-logout" class="btn hidden" data-i18n="top.logout">Log out</button>
+    </div>
+  </header>
+  <div id="workspace">
+    <aside id="sidebar">
+      <div id="sidebar-head">
+        <span id="sidebar-title" data-i18n="side.title">Connections</span>
+        <span class="spacer"></span>
+        <button id="btn-side-new-group" class="btn icon" data-i18n-title="top.new_group" title="+ Group">+</button>
+        <button id="btn-dock" class="btn icon" data-i18n-title="side.dock" title="Dock sidebar left/right">⇄</button>
+        <button id="btn-hide" class="btn icon" data-i18n-title="side.hide" title="Hide sidebar">«</button>
+      </div>
+      <input id="sidebar-filter" type="text" data-i18n-ph="side.filter" placeholder="Filter ( / )" autocomplete="off">
+      <div id="conn-tree"></div>
+    </aside>
+    <div id="sidebar-resizer" title="↔"></div>
+    <main id="main">
+      <div id="tabbar"></div>
+      <div id="tabcontent">
+        <div id="welcome" class="welcome">
+          <img class="welcome-logo" src="icon.svg" alt="SSH Pilot Web">
+          <h1 data-i18n="app.title">SSH Pilot Web</h1>
+          <p data-i18n="app.subtitle">SSH, RDP &amp; VNC connection manager for the NETGEAR Align Controller</p>
+          <p class="muted" data-i18n="app.hint">Select a connection on the left or create a new one.</p>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<!-- Modal: Verbindung bearbeiten -->
+<div class="modal-backdrop hidden" id="modal-conn">
+  <div class="modal modal-wide">
+    <div class="modal-title" id="modal-conn-title" data-i18n="conn.new">New connection</div>
+    <div class="modal-body">
+      <div class="form-grid">
+        <label><span data-i18n="conn.name">Name</span><input id="f-name" type="text" placeholder="My server"></label>
+        <label><span data-i18n="conn.protocol">Protocol</span><select id="f-protocol">
+          <option value="ssh" data-i18n="conn.proto.ssh">SSH (Terminal/SFTP)</option>
+          <option value="rdp" data-i18n="conn.proto.rdp">RDP (Remote Desktop)</option>
+          <option value="vnc" data-i18n="conn.proto.vnc">VNC (Remote Framebuffer)</option>
+        </select></label>
+        <label><span data-i18n="conn.group">Group</span>
+          <span class="group-select-row">
+            <select id="f-group"></select>
+            <button type="button" class="btn small" id="btn-conn-new-group" data-i18n-title="conn.group.new" title="Create new group">+</button>
+          </span>
+        </label>
+        <label><span data-i18n="conn.host">Host</span><input id="f-host" type="text" placeholder="server.example.com"></label>
+        <label><span data-i18n="conn.port">Port</span><input id="f-port" type="number" value="22" min="1" max="65535"></label>
+        <label id="wrap-user"><span data-i18n="conn.username">Username</span><input id="f-user" type="text" placeholder="root"></label>
+        <div class="auth-method only-ssh">
+          <label class="radio"><input type="radio" name="auth" id="auth-pw" checked> <span data-i18n="conn.auth.password">Password</span></label>
+          <label class="radio"><input type="radio" name="auth" id="auth-key"> <span data-i18n="conn.auth.key">Key</span></label>
+        </div>
+        <label id="wrap-password"><span id="label-password" data-i18n="conn.password">Password</span><input id="f-password" type="password" autocomplete="new-password"></label>
+        <label id="wrap-key" class="hidden only-ssh"><span data-i18n="conn.key">Key</span><select id="f-key"></select></label>
+        <label id="wrap-keypass" class="hidden only-ssh"><span data-i18n="conn.keypass">Key passphrase</span><input id="f-keypass" type="password" autocomplete="new-password" data-i18n-ph="conn.optional" placeholder="(optional)"></label>
+        <label id="wrap-domain" class="hidden only-rdp"><span data-i18n="conn.domain">Domain</span><input id="f-domain" type="text" data-i18n-ph="conn.optional" placeholder="(optional)"></label>
+        <label id="wrap-width" class="hidden only-rdp"><span data-i18n="conn.width">Width (px)</span><input id="f-width" type="number" value="1280" min="200" max="7680"></label>
+        <label id="wrap-height" class="hidden only-rdp"><span data-i18n="conn.height">Height (px)</span><input id="f-height" type="number" value="800" min="200" max="4320"></label>
+      </div>
+      <label class="full"><span data-i18n="conn.notes">Notes</span><input id="f-notes" type="text" data-i18n-ph="conn.optional" placeholder="(optional)"></label>
+      <div class="full admin-only-conn hidden" id="wrap-visibility">
+        <span class="vis-label" data-i18n="conn.visibility">Visible for groups</span>
+        <span class="muted" data-i18n="conn.visibility.hint">(empty = everyone)</span>
+        <div class="group-picker" id="f-visibility"></div>
+      </div>
+
+      <div class="forwards-head only-ssh">
+        <h3 data-i18n="conn.forwards">Port forwarding</h3>
+        <button class="btn small" id="btn-add-forward" data-i18n="conn.forward.add">+ Rule</button>
+      </div>
+      <div id="forwards-list" class="only-ssh"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" id="btn-test-conn" data-i18n="conn.test">Test connection</button>
+      <span class="spacer"></span>
+      <button class="btn" data-close data-i18n="common.cancel">Cancel</button>
+      <button class="btn primary" id="btn-save-conn" data-i18n="common.save">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Gruppe -->
+<div class="modal-backdrop hidden" id="modal-group">
+  <div class="modal">
+    <div class="modal-title" data-i18n="group.title">Group</div>
+    <div class="modal-body">
+      <label><span data-i18n="group.name">Name</span><input id="g-name" type="text" placeholder="Production"></label>
+      <label><span data-i18n="group.color">Color</span><select id="g-color">
+        <option value="" data-i18n="group.color.default">(default)</option>
+        <option value="#e01b24">Red</option>
+        <option value="#ff7800">Orange</option>
+        <option value="#f6d32d">Yellow</option>
+        <option value="#33d17a">Green</option>
+        <option value="#3584e4">Blue</option>
+        <option value="#9141ac">Purple</option>
+      </select></label>
+    </div>
+    <div class="modal-footer">
+      <span class="spacer"></span>
+      <button class="btn" data-close data-i18n="common.cancel">Cancel</button>
+      <button class="btn primary" id="btn-save-group" data-i18n="common.save">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Schlüssel -->
+<div class="modal-backdrop hidden" id="modal-keys">
+  <div class="modal modal-wide">
+    <div class="modal-title" data-i18n="keys.title">Key management</div>
+    <div class="modal-body">
+      <div id="keys-list"></div>
+      <details class="key-details">
+        <summary data-i18n="keys.gen">Generate new key</summary>
+        <div class="form-grid">
+          <label><span data-i18n="keys.gen.name">Name</span><input id="k-name" type="text" placeholder="align-deploy"></label>
+          <label><span data-i18n="keys.gen.type">Type</span><select id="k-type"><option value="ed25519">Ed25519</option><option value="rsa">RSA</option></select></label>
+          <label><span data-i18n="keys.gen.pass">Passphrase</span><input id="k-pass" type="password" data-i18n-ph="conn.optional" placeholder="(optional)" autocomplete="new-password"></label>
+        </div>
+        <button class="btn primary" id="btn-gen-key" data-i18n="keys.gen.btn">Generate</button>
+      </details>
+      <details class="key-details">
+        <summary data-i18n="keys.import">Import existing key</summary>
+        <label><span data-i18n="keys.gen.name">Name</span><input id="ki-name" type="text"></label>
+        <label><span data-i18n="keys.import.content">Private key (OpenSSH format)</span><textarea id="ki-content" rows="6" spellcheck="false" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"></textarea></label>
+        <button class="btn primary" id="btn-import-key" data-i18n="keys.import.btn">Import</button>
+      </details>
+    </div>
+    <div class="modal-footer">
+      <span class="spacer"></span>
+      <button class="btn" data-close data-i18n="common.close">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: SSH-Config-Import -->
+<div class="modal-backdrop hidden" id="modal-import">
+  <div class="modal">
+    <div class="modal-title" data-i18n="import.title">Import ~/.ssh/config</div>
+    <div class="modal-body">
+      <label><span data-i18n="import.content">Paste configuration</span><textarea id="imp-content" rows="10" spellcheck="false" placeholder="Host web-1&#10;  HostName 203.0.113.10&#10;  User deploy&#10;  Port 22"></textarea></label>
+      <label><span data-i18n="import.group">Put into group</span><input id="imp-group" type="text" data-i18n-ph="conn.optional" placeholder="(optional)"></label>
+    </div>
+    <div class="modal-footer">
+      <span class="spacer"></span>
+      <button class="btn" data-close data-i18n="common.cancel">Cancel</button>
+      <button class="btn primary" id="btn-do-import" data-i18n="import.btn">Import</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Archiv / Export / Import -->
+<div class="modal-backdrop hidden" id="modal-archive">
+  <div class="modal modal-wide">
+    <div class="modal-title" data-i18n="arch.title">Archive, export &amp; import</div>
+    <div class="modal-body">
+      <details class="key-details" open>
+        <summary data-i18n="arch.export">Export (download as JSON file)</summary>
+        <label class="radio"><input type="checkbox" id="exp-secrets"> <span data-i18n="arch.export.secrets">Include credentials &amp; private keys (sensitive data!)</span></label>
+        <button class="btn primary" id="btn-do-export" data-i18n="arch.export.btn">⬇ Download export</button>
+      </details>
+      <details class="key-details" open>
+        <summary data-i18n="arch.server">Server-side archives</summary>
+        <div id="archives-list"></div>
+        <div class="archive-actions">
+          <button class="btn primary" id="btn-create-archive" data-i18n="arch.create">+ Create archive now</button>
+          <span class="muted" data-i18n="arch.create.note">Archives always contain all data including credentials</span>
+        </div>
+      </details>
+      <details class="key-details">
+        <summary data-i18n="arch.import">Import / restore export file</summary>
+        <label><span data-i18n="arch.import.content">Paste JSON content</span><textarea id="arc-content" rows="6" spellcheck="false" placeholder='{"format":"sshpilot-export", ...}'></textarea></label>
+        <div class="auth-method">
+          <label class="radio"><input type="radio" name="arc-mode" id="arc-merge" checked> <span data-i18n="arch.import.merge">Merge (skip duplicates)</span></label>
+          <label class="radio"><input type="radio" name="arc-mode" id="arc-replace"> <span data-i18n="arch.import.replace">Replace (deletes existing data!)</span></label>
+        </div>
+        <button class="btn primary" id="btn-do-arc-import" data-i18n="arch.import.btn">Import</button>
+      </details>
+    </div>
+    <div class="modal-footer">
+      <span class="spacer"></span>
+      <button class="btn" data-close data-i18n="common.close">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Sicherheit (Konto, Benutzer, Gruppen) -->
+<div class="modal-backdrop hidden" id="modal-security">
+  <div class="modal modal-wide">
+    <div class="modal-title" data-i18n="sec.title">Security</div>
+    <div class="modal-body">
+      <details class="key-details" open>
+        <summary data-i18n="sec.account">My account</summary>
+        <div id="sec-account-info" class="sec-account-info"></div>
+        <div class="form-grid">
+          <label><span data-i18n="sec.pw.current">Current password</span><input id="sec-pw-cur" type="password" autocomplete="current-password"></label>
+          <label><span data-i18n="sec.pw.new">New password (min. 8 characters)</span><input id="sec-pw-new" type="password" autocomplete="new-password"></label>
+        </div>
+        <button class="btn primary" id="btn-sec-pw" data-i18n="sec.pw.btn">Change password</button>
+        <hr class="sec-hr">
+        <div id="totp-status" class="totp-status"></div>
+        <div id="totp-setup" class="hidden">
+          <p data-i18n="sec.totp.scan">Scan the QR code with your authenticator app, then confirm with the current code:</p>
+          <div class="totp-box">
+            <div id="totp-qr" class="totp-qr"></div>
+            <div class="totp-secret-wrap">
+              <span data-i18n="sec.totp.secret">Secret</span>
+              <code id="totp-secret" class="totp-secret"></code>
+            </div>
+          </div>
+          <label><span data-i18n="sec.totp.code">Current 6-digit code</span><input id="totp-code" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></label>
+          <button class="btn primary" id="btn-totp-enable" data-i18n="sec.totp.confirm">Enable 2FA</button>
+        </div>
+        <div class="archive-actions">
+          <button class="btn primary" id="btn-totp-begin" data-i18n="sec.totp.setup">Set up 2FA</button>
+          <button class="btn danger hidden" id="btn-totp-disable" data-i18n="sec.totp.disable">Disable 2FA</button>
+        </div>
+      </details>
+
+      <details class="key-details admin-only" id="sec-users-details" open>
+        <summary data-i18n="sec.usersgroups">Users &amp; groups</summary>
+        <div class="dnd-hint">
+          <span class="dnd-hint-icon">🖱</span>
+          <span data-i18n="sec.users.draghint2">Drag a user onto a group to add them.</span>
+        </div>
+        <div class="dnd-columns">
+          <div class="dnd-col">
+            <div class="dnd-col-title"><span data-i18n="sec.users">Users</span>
+              <button class="btn small primary" id="btn-new-user-sec" data-i18n="top.new_user">+ User</button>
+            </div>
+            <div id="users-list"></div>
+          </div>
+          <div class="dnd-arrow" aria-hidden="true">⤳</div>
+          <div class="dnd-col" id="dnd-groups-panel">
+            <div class="dnd-col-title"><span data-i18n="sec.groups">User groups</span></div>
+            <div id="user-groups-list"></div>
+            <div class="user-create">
+              <div class="group-create-row">
+                <input id="ug-name" type="text" data-i18n-ph="sec.groups.name" placeholder="Group name" autocomplete="off">
+                <label class="radio ug-admin"><input type="checkbox" id="ug-admin"> <span data-i18n="sec.groups.admin">Admin group</span></label>
+                <button class="btn small primary" id="btn-group-create" data-i18n="sec.groups.create">Create</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </details>
+
+      <details class="key-details admin-only" id="sec-ldap-details">
+        <summary data-i18n="sec.ldap">LDAP / Active Directory</summary>
+        <label class="radio"><input type="checkbox" id="ldap-enabled"> <span data-i18n="sec.ldap.enabled">Enable LDAP authentication (AD / Entra ID Secure LDAP / OpenLDAP)</span></label>
+        <div class="form-grid">
+          <label><span data-i18n="sec.ldap.server">Server</span><input id="ldap-server" type="text" placeholder="ad.firma.de"></label>
+          <label><span data-i18n="sec.ldap.port">Port</span><input id="ldap-port" type="number" value="389" min="1" max="65535"></label>
+          <label class="radio"><input type="checkbox" id="ldap-ldaps"> <span data-i18n="sec.ldap.ldaps">LDAPS (TLS)</span></label>
+          <label class="radio"><input type="checkbox" id="ldap-autoprov"> <span data-i18n="sec.ldap.autoprov">Auto-provision unknown LDAP users</span></label>
+        </div>
+        <label><span data-i18n="sec.ldap.bindtpl">Bind-DN template</span><input id="ldap-bindtpl" type="text" placeholder="DOMAIN\{username}"></label>
+        <label><span data-i18n="sec.ldap.basedn">Base-DN</span><input id="ldap-basedn" type="text" placeholder="dc=firma,dc=de"></label>
+        <label><span data-i18n="sec.ldap.filter">User filter</span><input id="ldap-filter" type="text" placeholder="(sAMAccountName={username})"></label>
+        <div class="form-grid">
+          <label><span data-i18n="sec.ldap.svdn">Service account DN (optional)</span><input id="ldap-svdn" type="text"></label>
+          <label><span data-i18n="sec.ldap.svpw">Service password</span><input id="ldap-svpw" type="password" data-i18n-ph="sec.ldap.svpw.ph" placeholder="(unchanged)"></label>
+        </div>
+        <span class="vis-label" data-i18n="sec.ldap.defgroups">Default groups for LDAP users</span>
+        <div class="group-picker" id="ldap-defgroups"></div>
+        <div class="forwards-head">
+          <h3 data-i18n="sec.ldap.mapping">LDAP group mapping (LDAP DN → local group)</h3>
+          <button class="btn small" id="btn-ldap-map-add" data-i18n="sec.ldap.mapadd">+ Mapping</button>
+        </div>
+        <div id="ldap-mapping-list"></div>
+        <div class="archive-actions">
+          <button class="btn primary" id="btn-ldap-save" data-i18n="common.save">Save</button>
+          <input id="ldap-test-user" type="text" data-i18n-ph="sec.ldap.testuser" placeholder="Test username" style="max-width:150px">
+          <input id="ldap-test-pass" type="password" data-i18n-ph="login.password" placeholder="Password" style="max-width:130px">
+          <button class="btn" id="btn-ldap-test" data-i18n="sec.ldap.test">Test</button>
+        </div>
+      </details>
+
+
+    </div>
+    <div class="modal-footer">
+      <span class="spacer"></span>
+      <button class="btn" data-close data-i18n="common.close">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Benutzer anlegen -->
+<div class="modal-backdrop hidden" id="modal-user">
+  <div class="modal">
+    <div class="modal-title" data-i18n="user.create.title">Create user</div>
+    <div class="modal-body">
+      <label><span data-i18n="sec.users.username">Username</span><input id="nu-name" type="text" autocomplete="off"></label>
+      <label><span data-i18n="sec.users.password">Password (min. 8 characters)</span><input id="nu-pass" type="password" autocomplete="new-password"></label>
+      <span class="vis-label" data-i18n="sec.users.col.groups">Groups</span>
+      <div class="group-picker" id="nu-groups"></div>
+    </div>
+    <div class="modal-footer">
+      <span class="spacer"></span>
+      <button class="btn" data-close data-i18n="common.cancel">Cancel</button>
+      <button class="btn primary" id="btn-nu-create" data-i18n="sec.users.create">Create user</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Login (blockierend, kein Schließen) -->
+<div class="modal-backdrop hidden" id="modal-login">
+  <div class="modal modal-login">
+    <div class="login-head">
+      <img src="icon.svg" alt="SSH Pilot Web" class="login-icon">
+      <div class="modal-title" data-i18n="login.title">Sign in</div>
+    </div>
+    <div class="modal-body">
+      <div id="login-error" class="login-error hidden"></div>
+      <label><span data-i18n="login.username">Username</span><input id="login-username" type="text" autocomplete="username" autofocus></label>
+      <label id="login-pw-wrap"><span data-i18n="login.password">Password</span><input id="login-password" type="password" autocomplete="current-password"></label>
+      <label id="login-totp-wrap"><span data-i18n="login.totp">One-time code (6 digits, if enabled)</span><input id="login-totp" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></label>
+      <button class="btn primary btn-login" id="btn-login" data-i18n="login.btn">Sign in</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Hilfe / Bedienungsanleitung -->
+<div class="modal-backdrop hidden" id="modal-help">
+  <div class="modal modal-wide modal-help">
+    <div class="modal-title" data-i18n="help.title">User manual</div>
+    <div class="modal-body" id="help-content"></div>
+    <div class="modal-footer">
+      <span class="spacer"></span>
+      <button class="btn" data-close data-i18n="common.close">Close</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="hidden"></div>
+
+<script src="i18n.js"></script>
+<script src="vendor/xterm.min.js"></script>
+<script src="vendor/addon-fit.min.js"></script>
+<script src="vendor/qrcode.min.js"></script>
+<script src="app.js"></script>
+<script src="desktop.js"></script>
+</body>
+</html>

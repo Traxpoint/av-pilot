@@ -1,0 +1,84 @@
+# AGENTS.md – SSH Pilot Web
+
+## Projekt
+Webbasierter SSH/RDP/VNC-Verbindungsmanager in Rust (GPL-3.0), angelehnt an SSH Pilot
+(https://github.com/mfat/sshpilot). Deployment als Docker-Image / .app-Datei
+(gzip-komprimierter `docker save`-Tarball) für den NETGEAR Align Controller (GB406).
+
+## Stack
+- Rust (Edition 2021): axum 0.8 (HTTP+WS), ssh2 0.9 (libssh2), ssh-key 0.6,
+  IronRDP (ironrdp-connector/-session/-async/-tls/-input/-pdu/-graphics) für RDP,
+  eigene RFB-Implementierung (VNC) mit des-Crate, jpeg-encoder, tokio, serde,
+  hmac/sha1/sha2 (Login), include_dir (bettet `static/` zur Compile-Zeit ein).
+- Frontend: Vanilla-JS in `static/` (i18n.js, app.js, desktop.js, style.css,
+  index.html), xterm.js + qrcode-generator vendored in `static/vendor/` (MIT),
+  Icon: static/icon.svg (+ PNGs).
+- Persistenz: JSON in `$DATA_DIR` (Standard `./data`, im Container `/data`):
+  `store.json` + `keys/` + `known_hosts` (TOFU) + `archives/` (JSON-Archive)
+  + `auth.json` (Login, 0600).
+
+## Auth & i18n
+- `auth.rs`: Mehrbenutzer: users[] + groups[] (Admin-Flag) + sessions + ldap
+  (LdapConfig) in auth.json. Kein Benutzer = offener Zugriff. Pro Benutzer
+  Passwort und/oder TOTP (beides = 2FA, nur TOTP = Passwort-Alternative),
+  ldap-Flag für LDAP-Benutzer (kein lokales Passwort). PBKDF2-HMAC-SHA256 (100k),
+  TOTP RFC 6238, Sessions 7 Tage. Migration aus Altformat + SSHPILOT_TOKEN.
+  Login-Bremse (10 Fehler → 60 s, login_fails in-memory).
+  WICHTIG: async-Pfade dürfen KEINE std-Lock-Guards über Awaits halten
+  (Guards garantiert vor await droppen, siehe login_inner/FirstStep);
+  ldap3-Futures sind !Send → in spawn_blocking + current_thread-Runtime.
+  Validierung atomar auf Klon (last_admin/self_lockout/no_auth_factor_left).
+  Admin-Endpunkte: /api/users, /api/user-groups, /api/ldap/* (require_admin).
+- Rechte: `allowed_groups` an Connection (leer=alle). Alle verbindungsbezogenen
+  Endpunkte nutzen `visible_conn()` (404 statt 403). get_state filtert
+  Verbindungen+Ordner pro Benutzer; Nicht-Admins können allowed_groups nicht ändern.
+- LDAP: Bind als Benutzer (bind_dn_template), dann memberOf-Suche
+  (service_dn falls nötig – osixia-ACLs!), Auto-Provision + Mapping bei jedem Login.
+- i18n: nur Frontend (static/i18n.js). Sprache = navigator.language
+  (de/fr → sonst Englisch). Backend-Fehlermeldungen bleiben Deutsch;
+  Fehlercodes (login.err.*/err.*) werden im Frontend lokalisiert.
+- Neue UI-Texte: Schlüssel in allen drei Sprachen in i18n.js pflegen,
+  statische Texte via data-i18n / data-i18n-ph / data-i18n-title.
+- Sidebar (app.js `Sidebar`): Breite (Splitter), ausblendbar (☰/«),
+  rechts andockbar (⇄); Persistenz in localStorage
+  (sshpilot_sidebar_width/_hidden/_right). Filter-Input #sidebar-filter (/).
+- Hilfe-Modal: 9 Abschnitte help.s1..s9 (title+html) in i18n.js;
+  F1 öffnet/schließt (in desktop.js NICHT abfangen!), Escape schließt.
+- Tastatur (app.js setupGlobalKeys/setupSidebarKeys): Alt+N/G, Alt+1..9,
+  Strg+Bild↑/↓, /, Esc, ↑/↓+Enter/Strg+E/Entf in der Sidebar.
+  In Desktop-Tabs gehen Tasten an den Remote-Host (capture+stopPropagation).
+- DnD Benutzer→Gruppe: .user-row (draggable, ⠿-Griff) → .group-row (drop);
+  während dragstart hat #dnd-groups-panel Klasse dnd-active (Drop-Zonen-Styling
+  mit data-drop-label). Anlegen-Dialog: #modal-user (#btn-new-user Topbar, Admin).
+- Browser-Kompat: nur Standards ES2020+; Fullscreen mit WebKit-Fallback;
+  Clipboard mit Prompt-Fallback; keine polyfill-pflichtigen APIs.
+
+## Module
+- `desktop.rs`: gemeinsames Kachel-Protokoll (Binär-Frame: [u16 x][u16 y][u16 w][u16 h][u8 fmt]
+  + JPEG; JSON für resize/status/clipboard), Eingabe-Modell, DirtyRegion, JPEG-Encoding.
+- `rdp.rs`: RDP als Tokio-Task (ironrdp-async + eigene TokioStream-Wrapper für
+  FramedRead/FramedWrite/StreamWrapper). NLA/CredSSP+TLS, Fast-Path-Input.
+- `vnc.rs`: VNC in eigenem Thread. WICHTIG: read-Timeout nur beim Warten auf
+  Nachrichten-Typ (5 ms); während einer Nachricht 10 s – sonst verwirft read_exact
+  Teil-Nachrichten (Stream-Desync!).
+- Frontend-Eingaben: druckbare Zeichen → `text` (Unicode, layout-sicher);
+  Tastenkombis/Steuertasten → `key` (Browser `code` → Scancode/Keysym).
+
+## Build & Test
+- `cargo check` / `cargo run` (benötigt libssh2-1-dev, pkg-config, libssl-dev).
+- Alternativ ohne Host-Pakete: Build im Container
+  `docker run --rm -v $PWD:/app -w /app rust:1-bookworm bash -c "apt-get update && apt-get install -y pkg-config libssh2-1-dev libssl-dev && cargo check"`
+- `docker build -t sshpilot-web .`
+- `./build-app.sh` erzeugt `dist/sshpilot-web-<version>.app`.
+- E2E-Testumgebung: `test/` (docker-compose: OpenSSH-Server, Nginx, TigerVNC, xrdp).
+  VNC: Host test-vnc:5901, Passwort secret123. RDP: test-rdp:3389, pilot/secret123
+  (xrdp zeigt grafischen Login – NLA-Fallback; Passwort ins Login-Feld eingeben).
+
+## Konventionen
+- UI-Sprachen: de/en/fr (i18n.js). Kommentare im Code: Deutsch.
+- Blockierende libssh2-Aufrufe nie im Tokio-Executor: immer eigener Thread
+  oder `tokio::task::spawn_blocking`.
+- `Session` (ssh2) ist `Send` aber nicht `Sync` → nie über Threads teilen;
+  jede Terminal-Sitzung/Tunnel/SFTP-Anfrage nutzt eine eigene Session.
+- Fehler: `anyhow` im Backend; HTTP-Fehler als JSON `{"error": "..."}` (deutsch).
+- Lizenzheader/Lizenz (GPL-3.0) beibehalten; Third-Party-Lizenzen in README.md pflegen.

@@ -1,0 +1,21 @@
+{
+  "name": "sshpilot-web",
+  "displayName": "SSH Pilot Web",
+  "version": "1.5.1",
+  "description": "SSH-, RDP- & VNC-Client und Verbindungsmanager mit Web-Terminal, Remote Desktop, SFTP, Schlüsselverwaltung, Port-Weiterleitungen und Export/Archiv. Open Source (GPL-3.0), funktional angelehnt an SSH Pilot.",
+  "license": "GPL-3.0-or-later",
+  "homepage": "https://github.com/mfat/sshpilot",
+  "architectures": ["amd64"],
+  "image": "sshpilot-web:1.2.0",
+  "ports": [
+    { "container": 8080, "protocol": "tcp", "description": "Weboberfläche (HTTP)" }
+  ],
+  "volumes": [
+    { "container": "/data", "description": "Verbindungen, Schlüssel, known_hosts" }
+  ],
+  "environment": [
+    { "name": "PORT", "default": "8080", "description": "HTTP-Port der Weboberfläche" },
+    { "name": "SSHPILOT_TOKEN", "default": "", "description": "Optionaler Bearer-Token zur Absicherung der Weboberfläche" }
+  ],
+  "web": { "port": 8080, "path": "/" }
+}

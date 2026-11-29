@@ -1,0 +1,140 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Group {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub color: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AuthMethod {
+    Password,
+    Key,
+}
+
+/// Verbindungsprotokoll: SSH (Terminal/SFTP), RDP oder VNC (Remote-Desktop).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Protocol {
+    Ssh,
+    Rdp,
+    Vnc,
+}
+
+impl Default for Protocol {
+    fn default() -> Self {
+        Protocol::Ssh
+    }
+}
+
+impl Default for AuthMethod {
+    fn default() -> Self {
+        AuthMethod::Password
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ForwardType {
+    Local,
+    Remote,
+    Dynamic,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ForwardRule {
+    pub id: String,
+    #[serde(rename = "type")]
+    pub ftype: ForwardType,
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default = "default_bind_addr")]
+    pub bind_addr: String,
+    pub bind_port: u16,
+    #[serde(default)]
+    pub target_host: String,
+    #[serde(default)]
+    pub target_port: u16,
+}
+
+fn default_bind_addr() -> String {
+    "127.0.0.1".to_string()
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Connection {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub group_id: Option<String>,
+    pub host: String,
+    #[serde(default = "default_port")]
+    pub port: u16,
+    #[serde(default)]
+    pub username: String,
+    #[serde(default)]
+    pub auth_method: AuthMethod,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub password: Option<String>,
+    #[serde(default)]
+    pub key_id: Option<String>,
+    #[serde(default)]
+    pub key_passphrase: Option<String>,
+    #[serde(default)]
+    pub forwards: Vec<ForwardRule>,
+    #[serde(default)]
+    pub notes: String,
+    /// Protokoll der Verbindung (Standard: SSH)
+    #[serde(default)]
+    pub protocol: Protocol,
+    /// Windows-Domäne (nur RDP)
+    #[serde(default)]
+    pub domain: Option<String>,
+    /// Gewünschte Desktop-Auflösung (nur RDP; VNC liefert die Server-Auflösung)
+    #[serde(default)]
+    pub desktop_width: Option<u16>,
+    #[serde(default)]
+    pub desktop_height: Option<u16>,
+    /// Sichtbar nur für Mitglieder dieser Benutzergruppen (leer = alle)
+    #[serde(default)]
+    pub allowed_groups: Vec<String>,
+}
+
+fn default_port() -> u16 {
+    22
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct KeyRecord {
+    pub id: String,
+    pub name: String,
+    pub key_type: String,
+    pub public_key: String,
+    pub fingerprint: String,
+    pub has_passphrase: bool,
+    pub created_at: i64,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Store {
+    #[serde(default)]
+    pub groups: Vec<Group>,
+    #[serde(default)]
+    pub connections: Vec<Connection>,
+    #[serde(default)]
+    pub keys: Vec<KeyRecord>,
+}
+
+pub fn now_epoch() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+pub fn new_id() -> String {
+    uuid::Uuid::new_v4().to_string()
+}

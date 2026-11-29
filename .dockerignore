@@ -1,0 +1,7 @@
+target
+dist
+data
+.git
+*.app
+test
+Dockerfile.test

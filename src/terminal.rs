@@ -1,0 +1,193 @@
+use std::io::{Read, Write};
+use std::sync::mpsc as stdmpsc;
+use std::sync::Arc;
+use std::time::Duration;
+
+use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
+use axum::extract::{Query, State};
+use axum::response::Response;
+use futures_util::{SinkExt, StreamExt};
+use serde::Deserialize;
+use tokio::sync::mpsc as tokmpsc;
+
+use crate::models::Connection;
+use crate::ssh_client::open_session;
+use crate::state::AppState;
+
+#[derive(Deserialize)]
+pub struct TerminalQuery {
+    pub connection_id: String,
+    pub cols: Option<u16>,
+    pub rows: Option<u16>,
+}
+
+enum TermIn {
+    Data(Vec<u8>),
+    Resize(u16, u16),
+    Close,
+}
+
+pub async fn ws_terminal(
+    ws: WebSocketUpgrade,
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+    Query(q): Query<TerminalQuery>,
+) -> Result<Response, crate::api::ApiError> {
+    let conn = crate::api::visible_conn(&state, &headers, &q.connection_id)?;
+    let cols = q.cols.unwrap_or(120).max(2);
+    let rows = q.rows.unwrap_or(30).max(2);
+    Ok(ws.on_upgrade(move |socket| terminal_session(socket, state, conn, cols, rows)))
+}
+
+async fn terminal_session(
+    socket: WebSocket,
+    state: Arc<AppState>,
+    conn: Connection,
+    cols: u16,
+    rows: u16,
+) {
+    let (mut ws_tx, mut ws_rx) = socket.split();
+    let (in_tx, in_rx) = stdmpsc::channel::<TermIn>();
+    let (out_tx, mut out_rx) = tokmpsc::unbounded_channel::<Vec<u8>>();
+
+    // SSH-Thread (blockierendes libssh2)
+    std::thread::spawn(move || run_ssh_terminal(state, conn, cols, rows, in_rx, out_tx));
+
+    // WebSocket -> SSH
+    let in_tx_ws = in_tx.clone();
+    let recv_task = tokio::spawn(async move {
+        while let Some(msg) = ws_rx.next().await {
+            match msg {
+                Ok(Message::Binary(b)) => {
+                    let _ = in_tx_ws.send(TermIn::Data(b.to_vec()));
+                }
+                Ok(Message::Text(t)) => {
+                    if let Ok(v) = serde_json::from_str::<serde_json::Value>(&t) {
+                        if v.get("type").and_then(|x| x.as_str()) == Some("resize") {
+                            let c = v.get("cols").and_then(|x| x.as_u64()).unwrap_or(80) as u16;
+                            let r = v.get("rows").and_then(|x| x.as_u64()).unwrap_or(24) as u16;
+                            let _ = in_tx_ws.send(TermIn::Resize(c.max(2), r.max(2)));
+                        }
+                    }
+                }
+                Ok(Message::Close(_)) | Err(_) => break,
+                _ => {}
+            }
+        }
+        let _ = in_tx_ws.send(TermIn::Close);
+    });
+
+    // SSH -> WebSocket
+    let send_task = tokio::spawn(async move {
+        while let Some(data) = out_rx.recv().await {
+            if ws_tx.send(Message::Binary(data.into())).await.is_err() {
+                break;
+            }
+        }
+    });
+
+    tokio::select! {
+        _ = recv_task => {},
+        _ = send_task => {},
+    }
+    let _ = in_tx.send(TermIn::Close); // SSH-Thread beenden
+}
+
+fn run_ssh_terminal(
+    state: Arc<AppState>,
+    conn: Connection,
+    cols: u16,
+    rows: u16,
+    in_rx: stdmpsc::Receiver<TermIn>,
+    out: tokmpsc::UnboundedSender<Vec<u8>>,
+) {
+    let send_text = |out: &tokmpsc::UnboundedSender<Vec<u8>>, s: &str| {
+        let _ = out.send(s.as_bytes().to_vec());
+    };
+
+    let (sess, mut chan) = match open_session(&conn, &state.data_dir) {
+        Ok(sess) => {
+            let ch_result = (|| -> anyhow::Result<ssh2::Channel> {
+                let mut ch = sess.channel_session()?;
+                ch.request_pty("xterm-256color", None, Some((cols as u32, rows as u32, 0, 0)))?;
+                ch.shell()?;
+                Ok(ch)
+            })();
+            match ch_result {
+                Ok(ch) => (sess, ch),
+                Err(e) => {
+                    send_text(&out, &format!("\r\n\x1b[1;31mKanal konnte nicht geöffnet werden: {e}\x1b[0m\r\n"));
+                    return;
+                }
+            }
+        }
+        Err(e) => {
+            send_text(&out, &format!("\r\n\x1b[1;31mVerbindung fehlgeschlagen: {e:#}\x1b[0m\r\n"));
+            return;
+        }
+    };
+    send_text(&out, &format!("\x1b[1;32m● Verbunden mit {}@{}:{}\x1b[0m\r\n", conn.username, conn.host, conn.port));
+
+    sess.set_blocking(false);
+    let mut pending_in: Vec<u8> = Vec::new();
+    let mut pending_resize: Option<(u16, u16)> = None;
+
+    loop {
+        // Eingaben vom Browser
+        loop {
+            match in_rx.try_recv() {
+                Ok(TermIn::Data(mut d)) => pending_in.append(&mut d),
+                Ok(TermIn::Resize(c, r)) => pending_resize = Some((c, r)),
+                Ok(TermIn::Close) | Err(stdmpsc::TryRecvError::Disconnected) => {
+                    let _ = chan.send_eof();
+                    let _ = chan.close();
+                    return;
+                }
+                Err(stdmpsc::TryRecvError::Empty) => break,
+            }
+        }
+
+        if let Some((c, r)) = pending_resize.take() {
+            let _ = chan.request_pty_size(c as u32, r as u32, None, None);
+        }
+
+        if !pending_in.is_empty() {
+            match chan.write(&pending_in) {
+                Ok(n) => {
+                    pending_in.drain(..n);
+                }
+                Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {}
+                Err(_) => return,
+            }
+        }
+
+        // Ausgaben vom Server
+        let mut buf = [0u8; 16384];
+        match chan.read(&mut buf) {
+            Ok(0) => {
+                if chan.eof() {
+                    send_text(&out, "\r\n\x1b[2m[Verbindung beendet]\x1b[0m\r\n");
+                    return;
+                }
+            }
+            Ok(n) => {
+                if out.send(buf[..n].to_vec()).is_err() {
+                    return;
+                }
+            }
+            Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {}
+            Err(_) => {
+                send_text(&out, "\r\n\x1b[1;31m[Verbindungsfehler]\x1b[0m\r\n");
+                return;
+            }
+        }
+
+        if chan.eof() {
+            let status = chan.exit_status().unwrap_or(-1);
+            send_text(&out, &format!("\r\n\x1b[2m[Sitzung beendet, Exit-Status {status}]\x1b[0m\r\n"));
+            return;
+        }
+
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}

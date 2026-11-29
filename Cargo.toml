@@ -1,0 +1,39 @@
+[package]
+name = "sshpilot-web"
+version = "1.5.1"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "Web-basierter SSH- & SFTP-Client und Verbindungsmanager (funktional angelehnt an SSH Pilot), als Docker-Image für den NETGEAR Align Controller"
+authors = ["SSH Pilot Web Contributors"]
+
+[dependencies]
+axum = { version = "0.8", features = ["ws"] }
+tokio = { version = "1", features = ["full"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ssh2 = "0.9"
+ssh-key = { version = "0.6", features = ["ed25519", "rsa", "encryption"] }
+include_dir = "0.7"
+uuid = { version = "1", features = ["v4"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+anyhow = "1"
+futures-util = "0.3"
+ironrdp-session = "0.13.0"
+ironrdp-connector = "0.12.0"
+ironrdp-pdu = "0.11.0"
+ironrdp-graphics = "0.11.0"
+jpeg-encoder = "0.7.1"
+des = "0.9.0"
+ironrdp-async = "0.12.0"
+ironrdp-tls = { version = "0.3.0", features = ["rustls-ring"] }
+ironrdp-input = "0.9.0"
+hmac = "0.13.0"
+sha1 = "0.11.0"
+sha2 = "0.11.2"
+ldap3 = "0.12.1"
+
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1

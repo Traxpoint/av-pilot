@@ -1,0 +1,1708 @@
+/* SSH Pilot Web – Frontend */
+"use strict";
+
+const S = {
+  groups: [],
+  connections: [],
+  keys: [],
+  forwards: {},
+  token: localStorage.getItem("sshpilot_token") || "",
+  openAccess: true,
+  username: null,
+  isAdmin: false,
+  totpEnabled: false,
+  awaitingLogin: false,
+  users: [],
+  userGroups: [],
+  tabs: [],        // {id, type, title, pane, connId, fit?, onClose}
+  activeTab: null,
+  editingConn: null,
+  editingGroup: null,
+};
+
+// ---------------------------------------------------------------------------
+// Hilfsfunktionen
+// ---------------------------------------------------------------------------
+const $ = (sel) => document.querySelector(sel);
+const el = (tag, cls, text) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+};
+const esc = (s) =>
+  String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+let toastTimer = null;
+function toast(msg, kind = "ok") {
+  const tEl = $("#toast");
+  tEl.textContent = msg;
+  tEl.className = kind;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => tEl.classList.add("hidden"), 5000);
+}
+
+function authErrorText(msg) {
+  const m = String(msg || "").trim();
+  for (const prefix of ["login.err.", "err."]) {
+    const key = prefix + m;
+    if (I18N_STRINGS.en[key] !== undefined) return t(key);
+  }
+  return m;
+}
+
+async function api(path, opts = {}) {
+  const headers = Object.assign({}, opts.headers || {});
+  if (S.token) headers["Authorization"] = "Bearer " + S.token;
+  if (opts.json !== undefined) {
+    headers["Content-Type"] = "application/json";
+    opts.body = JSON.stringify(opts.json);
+  }
+  const res = await fetch(path, Object.assign({}, opts, { headers }));
+  if (res.status === 401 && !path.startsWith("/api/auth/")) {
+    if (!S.awaitingLogin) {
+      S.awaitingLogin = true;
+      showLogin();
+    }
+    throw new Error(t("login.err.required"));
+  }
+  let data = null;
+  const ct = res.headers.get("content-type") || "";
+  if (ct.includes("application/json")) data = await res.json();
+  if (!res.ok) throw new Error((data && data.error) || `HTTP ${res.status}`);
+  return data;
+}
+
+function authedUrl(path) {
+  return S.token ? path + (path.includes("?") ? "&" : "?") + "token=" + encodeURIComponent(S.token) : path;
+}
+
+// ---------------------------------------------------------------------------
+// Login & Sicherheit
+// ---------------------------------------------------------------------------
+async function refreshAuthStatus() {
+  try {
+    const st = await fetch("/api/auth/status", {
+      headers: S.token ? { Authorization: "Bearer " + S.token } : {},
+    }).then((r) => r.json());
+    S.openAccess = st.open_access;
+    S.username = st.username || null;
+    S.isAdmin = !!st.is_admin;
+    S.totpEnabled = !!st.totp_enabled;
+    const showUser = !st.open_access && st.authenticated && S.username;
+    $("#btn-logout").classList.toggle("hidden", !showUser);
+    $("#user-chip").classList.toggle("hidden", !showUser);
+    if (showUser) $("#user-chip").textContent = "👤 " + S.username + (S.isAdmin ? " (Admin)" : "");
+    return st;
+  } catch (_) {
+    return { open_access: true, authenticated: true };
+  }
+}
+
+function showLogin() {
+  // Fokus nur beim ERSTEN Öffnen setzen – niemals einem Eingabefeld
+  // (z. B. Passwort) den Fokus wieder entreißen.
+  const wasHidden = $("#modal-login").classList.contains("hidden");
+  $("#login-error").classList.add("hidden");
+  $("#modal-login").classList.remove("hidden");
+  if (wasHidden) $("#login-username").focus();
+}
+
+function showLoginError(msg) {
+  const e = $("#login-error");
+  e.textContent = authErrorText(msg);
+  e.classList.remove("hidden");
+}
+
+async function doLogin() {
+  try {
+    const r = await api("/api/auth/login", {
+      method: "POST",
+      json: {
+        username: $("#login-username").value.trim() || null,
+        password: $("#login-password").value || null,
+        totp_code: $("#login-totp").value || null,
+      },
+    });
+    S.token = r.token;
+    S.awaitingLogin = false;
+    localStorage.setItem("sshpilot_token", S.token);
+    $("#modal-login").classList.add("hidden");
+    $("#login-password").value = "";
+    $("#login-totp").value = "";
+    await refreshAuthStatus();
+    loadState().catch((e) => toast(e.message, "error"));
+  } catch (err) {
+    showLoginError(err.message);
+  }
+}
+
+async function doLogout() {
+  try { await api("/api/auth/logout", { method: "POST" }); } catch (_) {}
+  S.token = "";
+  localStorage.removeItem("sshpilot_token");
+  location.reload();
+}
+
+// --- Sicherheits-Modal (Konto, Benutzer, Gruppen) ---------------------------
+async function openSecurityModal() {
+  await refreshAuthStatus();
+  $("#sec-account-info").textContent = S.openAccess
+    ? t("sec.users.empty")
+    : `${t("sec.account.loggedin")} 👤 ${S.username}${S.isAdmin ? " (Admin)" : ""}`;
+  $("#sec-account-info").classList.toggle("muted", S.openAccess);
+  document.querySelectorAll(".admin-only").forEach((n) => n.classList.toggle("hidden", !S.isAdmin));
+  renderTotpStatus();
+  $("#totp-setup").classList.add("hidden");
+  if (S.isAdmin) {
+    renderGroupPicker();
+    renderUsers();
+    renderUserGroups();
+    renderLdap();
+  }
+  $("#modal-security").classList.remove("hidden");
+}
+
+function renderTotpStatus() {
+  const s = $("#totp-status");
+  s.textContent = S.totpEnabled ? t("sec.totp.status.on") : t("sec.totp.status.off");
+  s.className = "totp-status " + (S.totpEnabled ? "on" : "off");
+  $("#btn-totp-disable").classList.toggle("hidden", !S.totpEnabled);
+}
+
+// --- Benutzer anlegen (eigener Dialog) ---------------------------------------
+async function openUserModal() {
+  $("#nu-name").value = "";
+  $("#nu-pass").value = "";
+  $("#nu-name").classList.remove("invalid");
+  $("#nu-pass").classList.remove("invalid");
+  const wrap = $("#nu-groups");
+  wrap.innerHTML = "";
+  let groups = [];
+  try { groups = await api("/api/user-groups"); } catch (_) {}
+  for (const g of groups) {
+    const lbl = el("label", "radio group-check");
+    const cb = el("input");
+    cb.type = "checkbox"; cb.value = g.id;
+    lbl.append(cb, document.createTextNode(" " + g.name + (g.admin ? " (Admin)" : "")));
+    wrap.appendChild(lbl);
+  }
+  validateUserForm();
+  $("#modal-user").classList.remove("hidden");
+  $("#nu-name").focus();
+}
+
+function validateUserForm() {
+  const name = $("#nu-name").value.trim();
+  const pw = $("#nu-pass").value;
+  const nameOk = name.length >= 2 && /^[A-Za-z0-9._-]+$/.test(name);
+  const pwOk = pw.length >= 8;
+  $("#btn-nu-create").disabled = !(nameOk && pwOk);
+  $("#nu-name").classList.toggle("invalid", name.length > 0 && !nameOk);
+  $("#nu-pass").classList.toggle("invalid", pw.length > 0 && !pwOk);
+}
+
+async function createUser() {
+  const groups = [...document.querySelectorAll('#nu-groups input[type="checkbox"]:checked')].map((c) => c.value);
+  const body = { username: $("#nu-name").value.trim(), password: $("#nu-pass").value, groups };
+  try {
+    await api("/api/users", { method: "POST", json: body });
+    $("#modal-user").classList.add("hidden");
+    toast(t("sec.users.created", { name: body.username }));
+    renderUsers(); renderUserGroups(); refreshAuthStatus();
+  } catch (err) { toast(authErrorText(err.message), "error"); }
+}
+
+// --- Benutzerliste (Admin) ---------------------------------------------------
+async function renderUsers() {
+  const wrap = $("#users-list");
+  wrap.innerHTML = "";
+  try { S.users = await api("/api/users"); } catch (err) { toast(authErrorText(err.message), "error"); return; }
+  if (S.users.length === 0) {
+    wrap.appendChild(el("div", "empty-hint", t("sec.users.empty")));
+    return;
+  }
+  for (const u of S.users) {
+    const row = el("div", "key-row user-row");
+    row.draggable = true;
+    row.dataset.userId = u.id;
+    // Deutlicher Drag-Griff
+    const handle = el("span", "drag-handle", "⠿");
+    handle.title = t("sec.users.draghint2");
+    row.appendChild(handle);
+    row.addEventListener("dragstart", (e) => {
+      e.dataTransfer.setData("text/plain", u.id);
+      e.dataTransfer.effectAllowed = "link";
+      row.classList.add("dragging");
+      $("#dnd-groups-panel").classList.add("dnd-active");
+    });
+    row.addEventListener("dragend", () => {
+      row.classList.remove("dragging");
+      $("#dnd-groups-panel").classList.remove("dnd-active");
+    });
+    const meta = el("div", "kmeta");
+    const ldapBadge = u.ldap ? ` <span class="badge-ldap">${t("sec.users.ldapbadge")}</span>` : "";
+    const chips = (u.groups || []).map((gid, i) => {
+      const name = (u.group_names || [])[i] || gid;
+      return `<span class="group-chip" data-uid="${esc(u.id)}" data-gid="${esc(gid)}">${esc(name)}<button class="chip-x" title="✕">✕</button></span>`;
+    }).join(" ");
+    meta.innerHTML = `<div class="kname">👤 ${esc(u.username)}${u.totp_enabled ? " 🔒" : ""}${ldapBadge} <span class="kfp">${chips || "–"}</span></div>
+      <div class="kfp">${t("sec.users.col.totp")}: ${u.totp_enabled ? "✔" : "–"} · ${t("sec.users.col.status")}: ${u.enabled ? t("sec.users.enabled") : t("sec.users.disabled")}</div>`;
+    row.appendChild(meta);
+    // Gruppen-Chip entfernen
+    meta.querySelectorAll(".chip-x").forEach((btn) => {
+      btn.onclick = async (e) => {
+        e.stopPropagation();
+        const chip = btn.closest(".group-chip");
+        const uid = chip.dataset.uid, gid = chip.dataset.gid;
+        const user = S.users.find((x) => x.id === uid);
+        if (!user) return;
+        const groups = user.groups.filter((g) => g !== gid);
+        try {
+          await api(`/api/users/${uid}`, { method: "PUT", json: { groups } });
+          renderUsers(); renderUserGroups();
+        } catch (err) { toast(authErrorText(err.message), "error"); }
+      };
+    });
+    const bEdit = el("button", "btn small", t("sec.users.edit"));
+    bEdit.onclick = () => editUserDialog(u);
+    const bPw = el("button", "btn small", t("sec.users.resetpw"));
+    bPw.onclick = async () => {
+      const pw = prompt(t("sec.users.resetpw.prompt", { name: u.username }));
+      if (!pw) return;
+      try {
+        await api(`/api/users/${u.id}/password`, { method: "POST", json: { new_password: pw } });
+        toast(t("sec.users.pwreset"));
+      } catch (err) { toast(authErrorText(err.message), "error"); }
+    };
+    row.append(bEdit, bPw);
+    if (u.totp_enabled) {
+      const bTotp = el("button", "btn small", t("sec.users.totpreset"));
+      bTotp.onclick = async () => {
+        try {
+          await api(`/api/users/${u.id}/totp/disable`, { method: "POST", json: {} });
+          toast(t("sec.users.totpreset.done", { name: u.username }));
+          renderUsers();
+        } catch (err) { toast(authErrorText(err.message), "error"); }
+      };
+      row.appendChild(bTotp);
+    }
+    const bDel = el("button", "btn small danger", "🗑");
+    bDel.onclick = async () => {
+      if (!confirm(t("sec.users.delete.confirm", { name: u.username }))) return;
+      try {
+        await api(`/api/users/${u.id}`, { method: "DELETE" });
+        toast(t("sec.users.deleted"));
+        renderUsers(); renderUserGroups();
+      } catch (err) { toast(authErrorText(err.message), "error"); }
+    };
+    row.appendChild(bDel);
+    wrap.appendChild(row);
+  }
+}
+
+function editUserDialog(u) {
+  const uname = prompt(t("sec.users.username") + ":", u.username);
+  if (uname === null) return;
+  const enabled = confirm(u.username + ": " + t("sec.users.enabled") + "? (OK = " + t("sec.users.enabled") + ")");
+  const body = { username: uname.trim() || u.username, enabled };
+  api(`/api/users/${u.id}`, { method: "PUT", json: body })
+    .then(() => { toast(t("sec.users.updated")); renderUsers(); })
+    .catch((err) => toast(authErrorText(err.message), "error"));
+}
+
+// --- Benutzergruppen (Admin) -------------------------------------------------
+async function renderUserGroups() {
+  const wrap = $("#user-groups-list");
+  wrap.innerHTML = "";
+  try { S.userGroups = await api("/api/user-groups"); } catch (err) { toast(authErrorText(err.message), "error"); return; }
+  if (S.userGroups.length === 0) {
+    wrap.appendChild(el("div", "empty-hint", t("sec.groups.empty")));
+  }
+  for (const g of S.userGroups) {
+    const row = el("div", "key-row group-row");
+    row.dataset.groupId = g.id;
+    row.dataset.dropLabel = t("dnd.dropzone");
+    // Drag & Drop-Ziel: Benutzer auf Gruppe ziehen fügt ihn hinzu
+    row.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "link";
+      row.classList.add("drop-target");
+    });
+    row.addEventListener("dragleave", () => row.classList.remove("drop-target"));
+    row.addEventListener("drop", async (e) => {
+      e.preventDefault();
+      row.classList.remove("drop-target");
+      const uid = e.dataTransfer.getData("text/plain");
+      const user = S.users.find((x) => x.id === uid);
+      if (!user || user.groups.includes(g.id)) return; // bereits Mitglied: No-Op
+      try {
+        await api(`/api/users/${uid}`, { method: "PUT", json: { groups: [...user.groups, g.id] } });
+        toast(t("sec.users.updated"));
+        renderUsers(); renderUserGroups();
+      } catch (err) { toast(authErrorText(err.message), "error"); }
+    });
+    const meta = el("div", "kmeta");
+    meta.innerHTML = `<div class="kname">${esc(g.name)}${g.admin ? ' <span class="badge-admin">Admin</span>' : ""}</div>
+      <div class="kfp">${t("sec.groups.col.members")}: ${g.members}</div>`;
+    row.appendChild(meta);
+    const bToggle = el("button", "btn small", g.admin ? "Admin −" : "Admin +");
+    bToggle.title = t("sec.groups.admin");
+    bToggle.onclick = async () => {
+      try { await api(`/api/user-groups/${g.id}`, { method: "PUT", json: { admin: !g.admin } }); renderUserGroups(); }
+      catch (err) { toast(authErrorText(err.message), "error"); }
+    };
+    const bDel = el("button", "btn small danger", "🗑");
+    bDel.onclick = async () => {
+      if (!confirm(t("sec.groups.delete.confirm", { name: g.name }))) return;
+      try { await api(`/api/user-groups/${g.id}`, { method: "DELETE" }); toast(t("sec.groups.deleted")); renderUserGroups(); renderUsers(); }
+      catch (err) { toast(authErrorText(err.message), "error"); }
+    };
+    row.append(bToggle, bDel);
+    wrap.appendChild(row);
+  }
+}
+
+async function renderGroupPicker() {
+  const wrap = $("#nu-groups");
+  if (!wrap) return;
+  wrap.innerHTML = "";
+  let groups = [];
+  try { groups = await api("/api/user-groups"); } catch (_) {}
+  for (const g of groups) {
+    const lbl = el("label", "radio group-check");
+    const cb = el("input");
+    cb.type = "checkbox"; cb.value = g.id;
+    lbl.append(cb, document.createTextNode(" " + g.name + (g.admin ? " (Admin)" : "")));
+    wrap.appendChild(lbl);
+  }
+}
+
+async function createUserGroup() {
+  const body = { name: $("#ug-name").value.trim(), admin: $("#ug-admin").checked };
+  if (!body.name) { toast(t("err.group_name_required"), "error"); return; }
+  try {
+    await api("/api/user-groups", { method: "POST", json: body });
+    $("#ug-name").value = ""; $("#ug-admin").checked = false;
+    toast(t("sec.groups.created", { name: body.name }));
+    renderUserGroups(); renderGroupPicker(); renderLdapGroupPickers();
+  } catch (err) { toast(authErrorText(err.message), "error"); }
+}
+
+// --- LDAP / Active Directory (Admin) -----------------------------------------
+let ldapMappingRows = [];
+
+async function renderLdap() {
+  if (!S.isAdmin) return;
+  let cfg = null, hasPw = false;
+  try {
+    const r = await api("/api/ldap/config");
+    cfg = r.config; hasPw = r.has_service_password;
+  } catch (err) { toast(authErrorText(err.message), "error"); return; }
+  cfg = cfg || {};
+  $("#ldap-enabled").checked = !!cfg.enabled;
+  $("#ldap-server").value = cfg.server || "";
+  $("#ldap-port").value = cfg.port || 389;
+  $("#ldap-ldaps").checked = !!cfg.ldaps;
+  $("#ldap-autoprov").checked = cfg.auto_provision !== false;
+  $("#ldap-bindtpl").value = cfg.bind_dn_template || "";
+  $("#ldap-basedn").value = cfg.base_dn || "";
+  $("#ldap-filter").value = cfg.user_filter || "(sAMAccountName={username})";
+  $("#ldap-svdn").value = cfg.service_dn || "";
+  $("#ldap-svpw").value = "";
+  $("#ldap-svpw").placeholder = hasPw ? t("sec.ldap.svpw.ph") : "";
+  ldapMappingRows = (cfg.group_mapping || []).map(([dn, gid]) => ({ dn, gid }));
+  await renderLdapGroupPickers(cfg.default_groups || []);
+  drawLdapMapping();
+}
+
+async function renderLdapGroupPickers(defGroups) {
+  let groups = [];
+  try { groups = await api("/api/user-groups"); } catch (_) {}
+  const wrap = $("#ldap-defgroups");
+  wrap.innerHTML = "";
+  for (const g of groups) {
+    const lbl = el("label", "radio group-check");
+    const cb = el("input");
+    cb.type = "checkbox"; cb.value = g.id;
+    cb.checked = (defGroups || []).includes(g.id);
+    lbl.append(cb, document.createTextNode(" " + g.name));
+    wrap.appendChild(lbl);
+  }
+}
+
+async function drawLdapMapping() {
+  let groups = [];
+  try { groups = await api("/api/user-groups"); } catch (_) {}
+  const wrap = $("#ldap-mapping-list");
+  wrap.innerHTML = "";
+  ldapMappingRows.forEach((row, i) => {
+    const div = el("div", "ldap-map-row");
+    const dn = el("input");
+    dn.type = "text"; dn.value = row.dn || "";
+    dn.placeholder = "cn=ssh-admins,ou=groups,dc=firma,dc=de";
+    dn.oninput = () => (row.dn = dn.value);
+    const sel = el("select");
+    const none = el("option", "", "–"); none.value = "";
+    sel.appendChild(none);
+    for (const g of groups) {
+      const o = el("option", "", g.name); o.value = g.id;
+      if (g.id === row.gid) o.selected = true;
+      sel.appendChild(o);
+    }
+    sel.onchange = () => (row.gid = sel.value);
+    const del = el("button", "btn icon danger", "🗑");
+    del.onclick = () => { ldapMappingRows.splice(i, 1); drawLdapMapping(); };
+    div.append(dn, sel, del);
+    wrap.appendChild(div);
+  });
+}
+
+async function saveLdap() {
+  const body = {
+    enabled: $("#ldap-enabled").checked,
+    server: $("#ldap-server").value.trim(),
+    port: parseInt($("#ldap-port").value) || 389,
+    ldaps: $("#ldap-ldaps").checked,
+    auto_provision: $("#ldap-autoprov").checked,
+    bind_dn_template: $("#ldap-bindtpl").value.trim(),
+    base_dn: $("#ldap-basedn").value.trim(),
+    user_filter: $("#ldap-filter").value.trim(),
+    service_dn: $("#ldap-svdn").value.trim(),
+    service_password: $("#ldap-svpw").value,
+    default_groups: [...document.querySelectorAll('#ldap-defgroups input[type="checkbox"]:checked')].map((c) => c.value),
+    group_mapping: ldapMappingRows.filter((r) => r.dn.trim() && r.gid).map((r) => [r.dn.trim(), r.gid]),
+  };
+  try {
+    await api("/api/ldap/config", { method: "PUT", json: body });
+    toast(t("sec.ldap.saved"));
+  } catch (err) { toast(authErrorText(err.message), "error"); }
+}
+
+async function testLdap() {
+  await saveLdap();
+  try {
+    const r = await api("/api/ldap/test", {
+      method: "POST",
+      json: { username: $("#ldap-test-user").value.trim(), password: $("#ldap-test-pass").value },
+    });
+    toast(r.ok ? t("sec.ldap.testok", { msg: r.message }) : t("sec.ldap.testfail", { msg: r.message }), r.ok ? "ok" : "error");
+  } catch (err) { toast(authErrorText(err.message), "error"); }
+}
+
+async function changePassword() {
+  try {
+    await api("/api/auth/password", {
+      method: "POST",
+      json: {
+        current_password: $("#sec-pw-cur").value || null,
+        new_password: $("#sec-pw-new").value,
+      },
+    });
+    $("#sec-pw-cur").value = "";
+    $("#sec-pw-new").value = "";
+    toast(t("sec.pw.changed"));
+  } catch (err) { toast(authErrorText(err.message), "error"); }
+}
+
+async function totpBegin() {
+  try {
+    const r = await api("/api/auth/totp/begin", { method: "POST", json: {} });
+    $("#totp-secret").textContent = r.secret;
+    const qrEl = $("#totp-qr");
+    qrEl.innerHTML = "";
+    if (typeof qrcode !== "undefined") {
+      const qr = qrcode(0, "M");
+      qr.addData(r.url);
+      qr.make();
+      qrEl.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+    }
+    $("#totp-code").value = "";
+    $("#totp-setup").classList.remove("hidden");
+  } catch (err) { toast(err.message, "error"); }
+}
+
+async function totpEnable() {
+  try {
+    await api("/api/auth/totp/enable", { method: "POST", json: { code: $("#totp-code").value.trim() } });
+    $("#totp-setup").classList.add("hidden");
+    await refreshAuthStatus();
+    renderTotpStatus();
+    toast(t("sec.totp.enabled"));
+  } catch (err) { toast(authErrorText(err.message), "error"); }
+}
+
+async function totpDisable() {
+  const code = prompt(t("sec.totp.code") + ":");
+  if (!code) return;
+  try {
+    await api("/api/auth/totp/disable", { method: "POST", json: { code: code.trim() } });
+    await refreshAuthStatus();
+    renderTotpStatus();
+    toast(t("sec.totp.disabled"));
+  } catch (err) { toast(authErrorText(err.message), "error"); }
+}
+
+// ---------------------------------------------------------------------------
+// Laden & Rendern
+// ---------------------------------------------------------------------------
+async function loadState() {
+  const st = await api("/api/state");
+  S.groups = st.groups;
+  S.connections = st.connections;
+  S.keys = st.keys;
+  S.forwards = st.forwards || {};
+  renderTree();
+  renderForwardsStatus();
+}
+
+function groupById(id) { return S.groups.find((g) => g.id === id); }
+function connById(id) { return S.connections.find((c) => c.id === id); }
+
+// ---------------------------------------------------------------------------
+// Sidebar-Filter & Tastaturnavigation
+// ---------------------------------------------------------------------------
+function visibleSidebarRows() {
+  return [...document.querySelectorAll(".tree-conn")].filter(
+    (r) => r.style.display !== "none" && r.offsetParent !== null
+  );
+}
+
+function focusSidebarRow(idx) {
+  const rows = visibleSidebarRows();
+  if (!rows.length) return;
+  rows[Math.max(0, Math.min(rows.length - 1, idx))].focus();
+}
+
+function setupSidebarFilter() {
+  const input = $("#sidebar-filter");
+  input.addEventListener("input", () => {
+    const q = input.value.trim().toLowerCase();
+    document.querySelectorAll(".tree-conn").forEach((row) => {
+      row.style.display = !q || row.textContent.toLowerCase().includes(q) ? "" : "none";
+    });
+    document.querySelectorAll(".tree-group").forEach((g) => {
+      const headMatch = g.querySelector(".tree-group-head").textContent.toLowerCase().includes(q);
+      const anyVisible = [...g.querySelectorAll(".tree-conn")].some((r) => r.style.display !== "none");
+      g.style.display = !q || anyVisible || headMatch ? "" : "none";
+    });
+  });
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      input.value = "";
+      input.dispatchEvent(new Event("input"));
+      input.blur();
+    } else if (e.key === "ArrowDown" || e.key === "Enter") {
+      e.preventDefault();
+      focusSidebarRow(0);
+    }
+  });
+}
+
+function setupSidebarKeys() {
+  $("#conn-tree").addEventListener("keydown", (e) => {
+    const row = e.target.closest(".tree-conn");
+    if (!row) return;
+    const rows = visibleSidebarRows();
+    const i = rows.indexOf(row);
+    if (e.key === "ArrowDown") { e.preventDefault(); focusSidebarRow(i + 1); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); focusSidebarRow(i - 1); }
+    else if (e.key === "Enter") { e.preventDefault(); row.click(); }
+    else if (e.key.toLowerCase() === "e" && e.ctrlKey) {
+      e.preventDefault();
+      const c = connById(row.dataset.id);
+      if (c) openConnModal(c);
+    } else if (e.key === "Delete") {
+      e.preventDefault();
+      const c = connById(row.dataset.id);
+      if (c && confirm(t("confirm.delete.conn", { name: c.name }))) {
+        api(`/api/connections/${c.id}`, { method: "DELETE" })
+          .then(() => { toast(t("toast.deleted.conn")); loadState(); })
+          .catch((err) => toast(err.message, "error"));
+      }
+    }
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Globale Tastenkürzel
+// ---------------------------------------------------------------------------
+function isTyping() {
+  const a = document.activeElement;
+  return (
+    a &&
+    (a.tagName === "INPUT" ||
+      a.tagName === "TEXTAREA" ||
+      a.tagName === "SELECT" ||
+      a.isContentEditable ||
+      (a.classList && a.classList.contains("xterm-helper-textarea")))
+  );
+}
+
+function closeTopModal() {
+  const open = [...document.querySelectorAll(".modal-backdrop")].filter(
+    (m) => !m.classList.contains("hidden") && m.id !== "modal-login"
+  );
+  const top = open[open.length - 1];
+  if (top) top.classList.add("hidden");
+}
+
+function setupGlobalKeys() {
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "F1") {
+      e.preventDefault();
+      toggleHelp();
+      return;
+    }
+    if (e.key === "Escape") {
+      closeTopModal();
+      return;
+    }
+    if (isTyping()) return;
+    if (e.key === "/" && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      e.preventDefault();
+      $("#sidebar-filter").focus();
+      return;
+    }
+    if (e.altKey && !e.ctrlKey && !e.metaKey) {
+      const k = e.key.toLowerCase();
+      if (k === "n") { e.preventDefault(); openConnModal(null); return; }
+      if (k === "g") { e.preventDefault(); openGroupModal(null); return; }
+      const num = parseInt(k, 10);
+      if (num >= 1 && num <= 9) {
+        e.preventDefault();
+        const tb = S.tabs[num - 1];
+        if (tb) activateTab(tb.id);
+        return;
+      }
+    }
+    if (e.ctrlKey && !e.altKey && (e.key === "PageDown" || e.key === "PageUp")) {
+      e.preventDefault();
+      if (!S.tabs.length || !S.activeTab) return;
+      const i = S.tabs.findIndex((tb) => tb.id === S.activeTab);
+      const n =
+        e.key === "PageDown"
+          ? (i + 1) % S.tabs.length
+          : (i - 1 + S.tabs.length) % S.tabs.length;
+      activateTab(S.tabs[n].id);
+    }
+  });
+}
+
+const collapsed = new Set(JSON.parse(localStorage.getItem("sshpilot_collapsed") || "[]"));
+
+function renderTree() {
+  const root = $("#conn-tree");
+  root.innerHTML = "";
+
+  const makeConnRow = (c) => {
+    const row = el("div", "tree-conn");
+    row.dataset.id = c.id;
+    row.tabIndex = 0;
+    const proto = c.protocol || "ssh";
+    const hasFwd = c.forwards && c.forwards.length > 0;
+    const anyRunning = hasFwd && c.forwards.some((r) => (S.forwards[`${c.id}/${r.id}`] || {}).state === "running");
+    const name = el("div", "cname");
+    const pIcon = proto === "ssh" ? "" : proto === "rdp" ? "🪟 " : "🖼 ";
+    const userHost = proto === "vnc" && !c.username ? `${esc(c.host)}:${c.port}` : `${esc(c.username)}@${esc(c.host)}:${c.port}`;
+    name.innerHTML = `${pIcon}${esc(c.name)}<span class="chost">${userHost}</span>`;
+    row.appendChild(name);
+    if (anyRunning) row.appendChild(el("span", "fwd-dot"));
+    const acts = el("div", "actions");
+    if (proto === "ssh") {
+      const bSftp = el("button", "btn icon", "📁"); bSftp.title = t("sftp.title");
+      bSftp.onclick = (e) => { e.stopPropagation(); openSftpTab(c); };
+      acts.appendChild(bSftp);
+    }
+    const bEdit = el("button", "btn icon", "✏️"); bEdit.title = t("conn.editbtn");
+    bEdit.onclick = (e) => { e.stopPropagation(); openConnModal(c); };
+    const bDel = el("button", "btn icon", "🗑"); bDel.title = t("common.delete");
+    bDel.onclick = async (e) => {
+      e.stopPropagation();
+      if (!confirm(t("confirm.delete.conn", { name: c.name }))) return;
+      try { await api(`/api/connections/${c.id}`, { method: "DELETE" }); await loadState(); toast(t("toast.deleted.conn")); }
+      catch (err) { toast(err.message, "error"); }
+    };
+    acts.append(bEdit, bDel);
+    row.appendChild(acts);
+    row.onclick = () => (proto === "ssh" ? openTerminalTab(c) : openDesktopTab(c));
+    return row;
+  };
+
+  const grouped = new Map();
+  for (const g of S.groups) grouped.set(g.id, []);
+  const ungrouped = [];
+  for (const c of S.connections) {
+    if (c.group_id && grouped.has(c.group_id)) grouped.get(c.group_id).push(c);
+    else ungrouped.push(c);
+  }
+
+  for (const g of S.groups) {
+    const wrap = el("div", "tree-group");
+    const head = el("div", "tree-group-head");
+    const arrow = el("span", "arrow", collapsed.has(g.id) ? "▶" : "▼");
+    const grip = el("span", "grip");
+    if (g.color) grip.style.background = g.color;
+    head.append(arrow, grip, el("span", "", esc(g.name)));
+    const spacer = el("span", "spacer");
+    head.appendChild(spacer);
+    const bEdit = el("button", "btn icon", "✏️");
+    bEdit.onclick = (e) => { e.stopPropagation(); openGroupModal(g); };
+    const bDel = el("button", "btn icon", "🗑");
+    bDel.onclick = async (e) => {
+      e.stopPropagation();
+      if (!confirm(t("confirm.delete.group", { name: g.name }))) return;
+      try { await api(`/api/groups/${g.id}`, { method: "DELETE" }); await loadState(); toast(t("toast.deleted.group")); }
+      catch (err) { toast(err.message, "error"); }
+    };
+    head.append(bEdit, bDel);
+    const items = el("div", "tree-items");
+    if (collapsed.has(g.id)) items.style.display = "none";
+    for (const c of grouped.get(g.id)) items.appendChild(makeConnRow(c));
+    head.onclick = () => {
+      if (collapsed.has(g.id)) collapsed.delete(g.id); else collapsed.add(g.id);
+      localStorage.setItem("sshpilot_collapsed", JSON.stringify([...collapsed]));
+      renderTree();
+    };
+    wrap.append(head, items);
+    root.appendChild(wrap);
+  }
+
+  for (const c of ungrouped) root.appendChild(makeConnRow(c));
+
+  if (S.connections.length === 0 && S.groups.length === 0) {
+    root.appendChild(el("div", "empty-hint", t("side.empty")));
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Tabs
+// ---------------------------------------------------------------------------
+function addTab(type, title, pane, onClose) {
+  const id = "tab-" + Math.random().toString(36).slice(2);
+  const tab = el("div", "tab");
+  const icon = type === "term" ? "🖥 " : type === "sftp" ? "📁 " : "🖼 ";
+  tab.append(el("span", "", icon + title));
+  const close = el("button", "close", "×");
+  tab.appendChild(close);
+  $("#tabbar").appendChild(tab);
+  $("#tabcontent").appendChild(pane);
+  $("#welcome").style.display = "none";
+
+  const entry = { id, type, title, pane, tabEl: tab, onClose };
+  tab.onclick = () => activateTab(id);
+  close.onclick = (e) => { e.stopPropagation(); closeTab(id); };
+  S.tabs.push(entry);
+  activateTab(id);
+  return entry;
+}
+
+function activateTab(id) {
+  S.activeTab = id;
+  for (const tb of S.tabs) {
+    tb.tabEl.classList.toggle("active", tb.id === id);
+    tb.pane.classList.toggle("active", tb.id === id);
+  }
+  const active = S.tabs.find((tb) => tb.id === id);
+  if (active && active.fit) setTimeout(() => active.fit(), 30);
+  document.querySelectorAll(".tree-conn").forEach((n) =>
+    n.classList.toggle("active", active && active.connId === n.dataset.id));
+}
+
+function closeTab(id) {
+  const i = S.tabs.findIndex((tb) => tb.id === id);
+  if (i < 0) return;
+  const tb = S.tabs[i];
+  if (tb.onClose) tb.onClose();
+  tb.tabEl.remove();
+  tb.pane.remove();
+  S.tabs.splice(i, 1);
+  if (S.tabs.length === 0) {
+    $("#welcome").style.display = "";
+    S.activeTab = null;
+  } else if (S.activeTab === id) {
+    activateTab(S.tabs[Math.max(0, i - 1)].id);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Farbschema (Auto = OS, Tageszeit, Hell, Dunkel)
+// ---------------------------------------------------------------------------
+const Theme = {
+  mode: localStorage.getItem("sshpilot_theme") || "auto",
+  isDark: true,
+  mq: window.matchMedia("(prefers-color-scheme: dark)"),
+  computeDark() {
+    if (this.mode === "dark") return true;
+    if (this.mode === "light") return false;
+    if (this.mode === "time") {
+      const h = new Date().getHours();
+      return h < 7 || h >= 19; // nachts dunkel, tagsüber hell
+    }
+    return this.mq.matches; // "auto": OS-Einstellung folgen
+  },
+  apply() {
+    this.isDark = this.computeDark();
+    document.documentElement.dataset.theme = this.isDark ? "dark" : "light";
+    const termTheme = this.isDark ? TERM_THEME_DARK : TERM_THEME_LIGHT;
+    for (const tb of S.tabs) {
+      if (tb.term) tb.term.options.theme = termTheme;
+    }
+    this.updateButtons();
+  },
+  set(mode) {
+    this.mode = mode;
+    localStorage.setItem("sshpilot_theme", mode);
+    this.apply();
+  },
+  updateButtons() {
+    document.querySelectorAll("#theme-toggle [data-theme-val]").forEach((b) => {
+      b.classList.toggle("active", b.dataset.themeVal === this.mode);
+    });
+  },
+  init() {
+    this.mq.addEventListener("change", () => {
+      if (this.mode === "auto") this.apply();
+    });
+    // Tageszeit-Modus (falls gespeichert): minütlich neu bewerten
+    setInterval(() => {
+      if (this.mode === "time") this.apply();
+    }, 60000);
+    document.querySelectorAll("#theme-toggle [data-theme-val]").forEach((b) => {
+      b.onclick = () => this.set(b.dataset.themeVal);
+    });
+    this.apply();
+    this.updateButtons();
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Terminal
+// ---------------------------------------------------------------------------
+const TERM_THEME_DARK = {
+  background: "#14161b", foreground: "#e6e8ee", cursor: "#e6e8ee",
+  selectionBackground: "#3b4252", black: "#3b4252", red: "#bf616a",
+  green: "#a3be8c", yellow: "#ebcb8b", blue: "#81a1c1", magenta: "#b48ead",
+  cyan: "#88c0d0", white: "#e5e9f0", brightBlack: "#4c566a",
+  brightRed: "#bf616a", brightGreen: "#a3be8c", brightYellow: "#ebcb8b",
+  brightBlue: "#81a1c1", brightMagenta: "#b48ead", brightCyan: "#8fbcbb", brightWhite: "#eceff4",
+};
+
+const TERM_THEME_LIGHT = {
+  background: "#f8f9fb", foreground: "#1f2329", cursor: "#1f2329",
+  selectionBackground: "#c9d7ee", black: "#3b4252", red: "#bf616a",
+  green: "#4c7a3d", yellow: "#a06d00", blue: "#1c71d8", magenta: "#9141ac",
+  cyan: "#2a7f8e", white: "#39404a", brightBlack: "#6b7280",
+  brightRed: "#bf616a", brightGreen: "#4c7a3d", brightYellow: "#a06d00",
+  brightBlue: "#1c71d8", brightMagenta: "#9141ac", brightCyan: "#2a7f8e", brightWhite: "#ffffff",
+};
+
+function openTerminalTab(conn) {
+  const pane = el("div", "pane");
+  const host = el("div", "term-host");
+  pane.appendChild(host);
+
+  const term = new Terminal({
+    theme: Theme.isDark ? TERM_THEME_DARK : TERM_THEME_LIGHT,
+    fontSize: 14, cursorBlink: true, scrollback: 5000,
+    fontFamily: '"Cascadia Code", "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace',
+  });
+  const fit = new FitAddon.FitAddon();
+  term.loadAddon(fit);
+  term.open(host);
+
+  const entry = addTab("term", conn.name, pane, () => {
+    try { ws.close(); } catch (_) {}
+    ro.disconnect();
+    term.dispose();
+  });
+  entry.connId = conn.id;
+  entry.term = term;
+
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  const ws = new WebSocket(`${proto}://${location.host}${authedUrl(`/ws/terminal?connection_id=${conn.id}`)}`);
+  ws.binaryType = "arraybuffer";
+
+  const sendResize = () => {
+    if (ws.readyState === 1) ws.send(JSON.stringify({ type: "resize", cols: term.cols, rows: term.rows }));
+  };
+  const fitAndNotify = () => {
+    try { fit.fit(); } catch (_) {}
+    sendResize();
+  };
+  entry.fit = fitAndNotify;
+
+  ws.onopen = () => fitAndNotify();
+  ws.onmessage = (ev) => term.write(new Uint8Array(ev.data));
+  ws.onclose = () => term.write("\r\n\x1b[2m" + t("term.wsclosed") + "\x1b[0m\r\n");
+  ws.onerror = () => term.write("\r\n\x1b[1;31m" + t("term.wserror") + "\x1b[0m\r\n");
+  term.onData((d) => {
+    if (ws.readyState === 1) ws.send(new TextEncoder().encode(d));
+  });
+
+  const ro = new ResizeObserver(() => { if (pane.classList.contains("active")) fitAndNotify(); });
+  ro.observe(host);
+  setTimeout(fitAndNotify, 60);
+}
+
+// ---------------------------------------------------------------------------
+// SFTP
+// ---------------------------------------------------------------------------
+function fmtSize(n) {
+  if (n === null || n === undefined) return "";
+  const u = ["B", "KB", "MB", "GB", "TB"];
+  let i = 0; let v = n;
+  while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
+  return (i === 0 ? v : v.toFixed(1)) + " " + u[i];
+}
+function fmtTime(ts) {
+  if (!ts) return "";
+  return new Date(ts * 1000).toLocaleString(LANG === "de" ? "de-DE" : LANG === "fr" ? "fr-FR" : "en-US");
+}
+function joinPath(base, name) {
+  return (base.endsWith("/") ? base.slice(0, -1) : base) + "/" + name;
+}
+
+function openSftpTab(conn) {
+  const pane = el("div", "pane");
+  const toolbar = el("div", "sftp-toolbar");
+  const btnUp = el("button", "btn small", "⬆"); btnUp.title = t("sftp.up");
+  const pathInput = el("input");
+  pathInput.type = "text"; pathInput.value = "/";
+  const btnGo = el("button", "btn small", t("sftp.open"));
+  const btnRefresh = el("button", "btn small", "↻"); btnRefresh.title = t("sftp.refresh");
+  const btnMkdir = el("button", "btn small", t("sftp.newfolder"));
+  const btnUpload = el("button", "btn small primary", t("sftp.upload"));
+  const fileInput = el("input");
+  fileInput.type = "file"; fileInput.multiple = true; fileInput.className = "hidden";
+  toolbar.append(btnUp, pathInput, btnGo, btnRefresh, btnMkdir, btnUpload, fileInput);
+
+  const wrap = el("div", "sftp-table-wrap");
+  const status = el("div", "sftp-status", t("sftp.ready"));
+  pane.append(toolbar, wrap, status);
+
+  let cwd = "/";
+  let parent = "/";
+  let entries = [];
+
+  const entry = addTab("sftp", conn.name, pane, null);
+  entry.connId = conn.id;
+
+  async function load(path) {
+    status.textContent = t("sftp.loading", { path });
+    try {
+      const data = await api(`/api/sftp/${conn.id}/list?path=` + encodeURIComponent(path));
+      cwd = data.path; parent = data.parent || "/"; entries = data.entries || [];
+      pathInput.value = cwd;
+      renderTable();
+      status.textContent = t("sftp.entries", { count: entries.length, path: cwd });
+    } catch (err) {
+      status.textContent = t("sftp.error", { msg: err.message });
+      toast("SFTP: " + err.message, "error");
+    }
+  }
+
+  function renderTable() {
+    wrap.innerHTML = "";
+    const table = el("table", "sftp");
+    table.innerHTML = `<thead><tr><th>${esc(t("sftp.col.name"))}</th><th>${esc(t("sftp.col.size"))}</th><th>${esc(t("sftp.col.modified"))}</th><th>${esc(t("sftp.col.perms"))}</th><th></th></tr></thead>`;
+    const tbody = el("tbody");
+    for (const f of entries) {
+      const tr = el("tr", "file");
+      const nameTd = el("td", "fname" + (f.is_dir ? " isdir" : ""));
+      nameTd.textContent = (f.is_dir ? "📁 " : "📄 ") + f.name;
+      const perms = f.permissions != null ? (f.permissions & 0o7777).toString(8).padStart(4, "0") : "";
+      tr.append(
+        nameTd,
+        el("td", "", f.is_dir ? "" : fmtSize(f.size)),
+        el("td", "", fmtTime(f.mtime)),
+        el("td", "", perms),
+      );
+      const acts = el("td", "actions");
+      if (!f.is_dir) {
+        const bDl = el("button", "btn icon", "⬇"); bDl.title = t("sftp.download");
+        bDl.onclick = (e) => {
+          e.stopPropagation();
+          const a = document.createElement("a");
+          a.href = authedUrl(`/api/sftp/${conn.id}/download?path=` + encodeURIComponent(f.path));
+          a.download = f.name;
+          a.click();
+        };
+        acts.appendChild(bDl);
+      }
+      const bRen = el("button", "btn icon", "✏️"); bRen.title = t("sftp.rename");
+      bRen.onclick = async (e) => {
+        e.stopPropagation();
+        const to = prompt(t("sftp.rename.prompt"), f.path);
+        if (!to || to === f.path) return;
+        try { await api(`/api/sftp/${conn.id}/rename`, { method: "POST", json: { from: f.path, to } }); load(cwd); }
+        catch (err) { toast(t("toast.error.prefix.rename") + err.message, "error"); }
+      };
+      const bDel = el("button", "btn icon", "🗑"); bDel.title = t("sftp.delete");
+      bDel.onclick = async (e) => {
+        e.stopPropagation();
+        if (!confirm(t("confirm.delete.file", { name: f.name }))) return;
+        try {
+          await api(`/api/sftp/${conn.id}/delete?path=` + encodeURIComponent(f.path) + "&dir=" + (f.is_dir ? 1 : 0), { method: "DELETE" });
+          load(cwd);
+        } catch (err) { toast(t("toast.error.prefix.delete") + err.message, "error"); }
+      };
+      acts.append(bRen, bDel);
+      tr.appendChild(acts);
+      tr.ondblclick = () => { if (f.is_dir) load(f.path); };
+      tbody.appendChild(tr);
+    }
+    table.appendChild(tbody);
+    wrap.appendChild(table);
+  }
+
+  btnUp.onclick = () => load(parent);
+  btnRefresh.onclick = () => load(cwd);
+  btnGo.onclick = () => load(pathInput.value.trim() || "/");
+  pathInput.onkeydown = (e) => { if (e.key === "Enter") btnGo.click(); };
+  btnMkdir.onclick = async () => {
+    const name = prompt(t("sftp.mkdir.prompt"));
+    if (!name) return;
+    try { await api(`/api/sftp/${conn.id}/mkdir`, { method: "POST", json: { path: joinPath(cwd, name) } }); load(cwd); }
+    catch (err) { toast(t("toast.error.prefix.mkdir") + err.message, "error"); }
+  };
+  btnUpload.onclick = () => fileInput.click();
+  fileInput.onchange = async () => {
+    for (const file of fileInput.files) {
+      status.textContent = t("sftp.uploading", { name: file.name });
+      try {
+        await api(`/api/sftp/${conn.id}/upload?path=` + encodeURIComponent(joinPath(cwd, file.name)), {
+          method: "PUT",
+          headers: { "Content-Type": "application/octet-stream" },
+          body: file,
+        });
+      } catch (err) { toast(t("toast.error.prefix.upload", { name: file.name }) + err.message, "error"); }
+    }
+    fileInput.value = "";
+    load(cwd);
+  };
+
+  load("/");
+}
+
+// ---------------------------------------------------------------------------
+// Verbindungs-Editor
+// ---------------------------------------------------------------------------
+function fillGroupSelect(sel, selected) {
+  sel.innerHTML = "";
+  const none = el("option", "", t("conn.group.none"));
+  none.value = "";
+  sel.appendChild(none);
+  for (const g of S.groups) {
+    const o = el("option", "", esc(g.name));
+    o.value = g.id;
+    if (g.id === selected) o.selected = true;
+    sel.appendChild(o);
+  }
+}
+
+function fillKeySelect(sel, selected) {
+  sel.innerHTML = "";
+  for (const k of S.keys) {
+    const o = el("option", "", `${esc(k.name)} (${esc(k.fingerprint)})`);
+    o.value = k.id;
+    if (k.id === selected) o.selected = true;
+    sel.appendChild(o);
+  }
+  if (S.keys.length === 0) {
+    const o = el("option", "", t("conn.key.none"));
+    o.value = "";
+    sel.appendChild(o);
+  }
+}
+
+const PROTOCOL_DEFAULT_PORTS = { ssh: 22, rdp: 3389, vnc: 5900 };
+
+function currentProtocol() {
+  return $("#f-protocol").value || "ssh";
+}
+
+function openConnModal(conn) {
+  S.editingConn = conn ? conn.id : null;
+  $("#modal-conn-title").textContent = conn ? t("conn.edit") : t("conn.new");
+  $("#f-name").value = conn ? conn.name : "";
+  $("#f-protocol").value = conn ? conn.protocol || "ssh" : "ssh";
+  fillGroupSelect($("#f-group"), conn ? conn.group_id : null);
+  $("#f-host").value = conn ? conn.host : "";
+  $("#f-port").value = conn ? conn.port : 22;
+  $("#f-user").value = conn ? conn.username : "";
+  const isKey = conn && conn.auth_method === "key";
+  $("#auth-pw").checked = !isKey;
+  $("#auth-key").checked = isKey;
+  $("#f-password").value = conn && conn.password ? conn.password : "";
+  fillKeySelect($("#f-key"), conn ? conn.key_id : null);
+  $("#f-keypass").value = conn && conn.key_passphrase ? conn.key_passphrase : "";
+  $("#f-domain").value = conn && conn.domain ? conn.domain : "";
+  $("#f-width").value = conn && conn.desktop_width ? conn.desktop_width : 1280;
+  $("#f-height").value = conn && conn.desktop_height ? conn.desktop_height : 800;
+  $("#f-notes").value = conn ? conn.notes || "" : "";
+  updateAuthVisibility();
+  renderForwardRows(conn ? conn.forwards || [] : []);
+  renderVisibilityField(conn);
+  $("#modal-conn").classList.remove("hidden");
+}
+
+// Sichtbarkeits-Auswahl (nur Admins): Verbindung für Benutzergruppen freigeben
+async function renderVisibilityField(conn) {
+  const wrap = $("#wrap-visibility");
+  wrap.classList.toggle("hidden", !S.isAdmin);
+  if (!S.isAdmin) return;
+  const picker = $("#f-visibility");
+  picker.innerHTML = "";
+  let groups = [];
+  try { groups = await api("/api/user-groups"); } catch (_) {}
+  const current = (conn && conn.allowed_groups) || [];
+  for (const g of groups) {
+    const lbl = el("label", "radio group-check");
+    const cb = el("input");
+    cb.type = "checkbox"; cb.value = g.id;
+    cb.checked = current.includes(g.id);
+    lbl.append(cb, document.createTextNode(" " + g.name + (g.admin ? " (Admin)" : "")));
+    picker.appendChild(lbl);
+  }
+}
+
+function updateAuthVisibility() {
+  const proto = currentProtocol();
+  const isSsh = proto === "ssh";
+  const isKey = isSsh && $("#auth-key").checked;
+  document.querySelectorAll(".only-ssh").forEach((n) => n.classList.toggle("hidden", !isSsh));
+  document.querySelectorAll(".only-rdp").forEach((n) => n.classList.toggle("hidden", proto !== "rdp"));
+  $("#wrap-user").classList.toggle("hidden", proto === "vnc");
+  $("#wrap-password").classList.toggle("hidden", isKey);
+  $("#wrap-key").classList.toggle("hidden", !isKey);
+  $("#wrap-keypass").classList.toggle("hidden", !isKey);
+  $("#label-password").textContent = proto === "vnc" ? t("conn.vnc_password") : t("conn.password");
+}
+
+let forwardRows = [];
+
+function renderForwardRows(rules) {
+  forwardRows = rules.map((r) => Object.assign({}, r));
+  drawForwardRows();
+}
+
+function drawForwardRows() {
+  const wrap = $("#forwards-list");
+  wrap.innerHTML = "";
+  forwardRows.forEach((r, i) => {
+    const row = el("div", "fwd-row");
+    const typeSel = el("select");
+    for (const tp of ["local", "remote", "dynamic"]) {
+      const o = el("option", "", t("conn.fwd." + tp)); o.value = tp;
+      if ((r.type || "local") === tp) o.selected = true;
+      typeSel.appendChild(o);
+    }
+    typeSel.onchange = () => { r.type = typeSel.value; drawForwardRows(); };
+    const bind = el("input"); bind.type = "text"; bind.value = r.bind_addr || "127.0.0.1"; bind.title = "Bind";
+    bind.oninput = () => (r.bind_addr = bind.value);
+    const bport = el("input"); bport.type = "number"; bport.value = r.bind_port || 8080; bport.title = "Port";
+    bport.oninput = () => (r.bind_port = parseInt(bport.value) || 0);
+    row.append(typeSel, bind, bport);
+    if ((r.type || "local") !== "dynamic") {
+      const thost = el("input"); thost.type = "text"; thost.value = r.target_host || ""; thost.placeholder = "host"; thost.title = "Target host";
+      thost.oninput = () => (r.target_host = thost.value);
+      const tport = el("input"); tport.type = "number"; tport.value = r.target_port || 80; tport.title = "Target port";
+      tport.oninput = () => (r.target_port = parseInt(tport.value) || 0);
+      row.append(thost, tport);
+    } else {
+      row.append(el("span", "", t("conn.fwd.socks")), el("span"));
+    }
+    const enLabel = el("label", "radio"); enLabel.style.margin = "0";
+    const en = el("input"); en.type = "checkbox"; en.checked = !!r.enabled; en.title = t("conn.fwd.autostart");
+    en.onchange = () => (r.enabled = en.checked);
+    enLabel.appendChild(en);
+    row.appendChild(enLabel);
+    const statusEl = el("span", "fwd-status");
+    row.appendChild(statusEl);
+    r._statusEl = statusEl;
+    const bRun = el("button", "btn small", "▶"); bRun.title = t("conn.fwd.startstop");
+    bRun.onclick = async () => {
+      if (!S.editingConn) { toast(t("conn.fwd.savefirst"), "error"); return; }
+      const key = `${S.editingConn}/${r.id}`;
+      const st = (S.forwards[key] || {}).state;
+      try {
+        if (st === "running" || st === "starting") await api(`/api/connections/${S.editingConn}/forwards/${r.id}/stop`, { method: "POST" });
+        else await api(`/api/connections/${S.editingConn}/forwards/${r.id}/start`, { method: "POST" });
+        setTimeout(refreshForwards, 300);
+      } catch (err) { toast(t("toast.error.prefix.forward") + err.message, "error"); }
+    };
+    row.appendChild(bRun);
+    const bDel = el("button", "btn icon danger", "🗑"); bDel.title = t("conn.fwd.remove");
+    bDel.onclick = () => { forwardRows.splice(i, 1); drawForwardRows(); };
+    row.appendChild(bDel);
+    wrap.appendChild(row);
+  });
+  renderForwardsStatus();
+}
+
+function renderForwardsStatus() {
+  if (!forwardRows) return;
+  for (const r of forwardRows) {
+    if (!r._statusEl) continue;
+    const st = S.editingConn ? (S.forwards[`${S.editingConn}/${r.id}`] || {}) : {};
+    const state = st.state || "stopped";
+    r._statusEl.textContent =
+      state === "running" ? t("conn.fwd.running") :
+      state === "error" ? t("conn.fwd.error") :
+      state === "starting" ? "…" : t("conn.fwd.stopped");
+    r._statusEl.className = "fwd-status " + state;
+    if (st.detail) r._statusEl.title = st.detail;
+  }
+}
+
+async function saveConn() {
+  const proto = currentProtocol();
+  const auth = proto === "ssh" && $("#auth-key").checked ? "key" : "password";
+  const body = {
+    id: S.editingConn || "",
+    name: $("#f-name").value.trim(),
+    protocol: proto,
+    group_id: $("#f-group").value || null,
+    host: $("#f-host").value.trim(),
+    port: parseInt($("#f-port").value) || PROTOCOL_DEFAULT_PORTS[proto] || 22,
+    username: proto === "vnc" ? "" : $("#f-user").value.trim(),
+    auth_method: auth,
+    password: auth === "password" ? ($("#f-password").value || null) : null,
+    key_id: auth === "key" ? ($("#f-key").value || null) : null,
+    key_passphrase: auth === "key" ? ($("#f-keypass").value || null) : null,
+    domain: proto === "rdp" ? ($("#f-domain").value.trim() || null) : null,
+    desktop_width: proto === "rdp" ? (parseInt($("#f-width").value) || null) : null,
+    desktop_height: proto === "rdp" ? (parseInt($("#f-height").value) || null) : null,
+    notes: $("#f-notes").value,
+    allowed_groups: S.isAdmin
+      ? [...document.querySelectorAll('#f-visibility input[type="checkbox"]:checked')].map((c) => c.value)
+      : [],
+    forwards: proto === "ssh" ? forwardRows.map((r) => ({
+      id: r.id || "",
+      type: r.type || "local",
+      enabled: !!r.enabled,
+      bind_addr: (r.bind_addr || "127.0.0.1").trim(),
+      bind_port: parseInt(r.bind_port) || 0,
+      target_host: (r.target_host || "").trim(),
+      target_port: parseInt(r.target_port) || 0,
+    })) : [],
+  };
+  try {
+    if (S.editingConn) await api(`/api/connections/${S.editingConn}`, { method: "PUT", json: body });
+    else {
+      const created = await api("/api/connections", { method: "POST", json: body });
+      S.editingConn = created.id;
+    }
+    await loadState();
+    $("#modal-conn").classList.add("hidden");
+    toast(t("toast.saved.conn"));
+  } catch (err) { toast(t("toast.error.prefix.save") + err.message, "error"); }
+}
+
+async function testConn() {
+  if (!S.editingConn) await saveConn();
+  if (!S.editingConn) return;
+  const btn = $("#btn-test-conn");
+  btn.disabled = true; btn.textContent = t("conn.testing");
+  try {
+    const res = await api(`/api/connections/${S.editingConn}/test`, { method: "POST" });
+    toast(res.ok ? t("toast.test.ok", { msg: res.message || "" }) : t("toast.test.fail", { msg: res.message }), res.ok ? "ok" : "error");
+  } catch (err) { toast(t("toast.error.prefix.test") + err.message, "error"); }
+  btn.disabled = false; btn.textContent = t("conn.test");
+}
+
+// ---------------------------------------------------------------------------
+// Gruppen-Editor (auch aufrufbar aus dem Verbindungs-Editor, mit Callback)
+// ---------------------------------------------------------------------------
+function openGroupModal(group, onSaved) {
+  S.editingGroup = group ? group.id : null;
+  S.onGroupSaved = typeof onSaved === "function" ? onSaved : null;
+  $("#g-name").value = group ? group.name : "";
+  $("#g-color").value = group && group.color ? group.color : "";
+  $("#modal-group").classList.remove("hidden");
+  $("#g-name").focus();
+}
+
+async function saveGroup() {
+  const body = { name: $("#g-name").value.trim(), color: $("#g-color").value || null };
+  if (!body.name) { toast(t("toast.missing.name"), "error"); return; }
+  try {
+    let savedId = S.editingGroup;
+    if (S.editingGroup) await api(`/api/groups/${S.editingGroup}`, { method: "PUT", json: body });
+    else {
+      const created = await api("/api/groups", { method: "POST", json: body });
+      savedId = created.id;
+    }
+    await loadState();
+    $("#modal-group").classList.add("hidden");
+    toast(t("toast.saved.group"));
+    if (S.onGroupSaved) {
+      const cb = S.onGroupSaved;
+      S.onGroupSaved = null;
+      cb(savedId);
+    }
+  } catch (err) { toast(t("toast.error.prefix.save") + err.message, "error"); }
+}
+
+// ---------------------------------------------------------------------------
+// Schlüsselverwaltung
+// ---------------------------------------------------------------------------
+function renderKeys() {
+  const wrap = $("#keys-list");
+  wrap.innerHTML = "";
+  if (S.keys.length === 0) {
+    wrap.appendChild(el("div", "empty-hint", t("keys.empty")));
+  }
+  for (const k of S.keys) {
+    const row = el("div", "key-row");
+    const meta = el("div", "kmeta");
+    meta.innerHTML = `<div class="kname">${esc(k.name)} <span class="kfp">${esc(k.key_type)}${k.has_passphrase ? " 🔒" : ""}</span></div><div class="kfp">${esc(k.fingerprint)}</div>`;
+    row.appendChild(meta);
+    const bPub = el("button", "btn small", t("keys.pub"));
+    bPub.title = k.public_key;
+    bPub.onclick = async () => {
+      try { await navigator.clipboard.writeText(k.public_key); toast(t("keys.pub.copied")); }
+      catch (_) { prompt(t("keys.pub") + ":", k.public_key); }
+    };
+    const bInstall = el("button", "btn small", t("keys.install"));
+    bInstall.title = t("keys.install.title");
+    bInstall.onclick = () => installKeyDialog(k);
+    const bDel = el("button", "btn small danger", "🗑");
+    bDel.onclick = async () => {
+      if (!confirm(t("keys.delete.confirm", { name: k.name }))) return;
+      try { await api(`/api/keys/${k.id}`, { method: "DELETE" }); await loadState(); renderKeys(); toast(t("toast.deleted.key")); }
+      catch (err) { toast(t("toast.error.prefix.delete") + err.message, "error"); }
+    };
+    row.append(bPub, bInstall, bDel);
+    wrap.appendChild(row);
+  }
+}
+
+function installKeyDialog(key) {
+  const usable = S.connections.filter((c) => (c.protocol || "ssh") === "ssh");
+  if (usable.length === 0) { toast(t("keys.install.none"), "error"); return; }
+  const names = usable.map((c, i) => `${i + 1}. ${c.name} (${c.username}@${c.host})`).join("\n");
+  const pick = prompt(t("keys.install.prompt", { name: key.name, list: names }), "1");
+  const idx = parseInt(pick || "") - 1;
+  if (isNaN(idx) || !usable[idx]) return;
+  const conn = usable[idx];
+  api(`/api/connections/${conn.id}/install-key`, { method: "POST", json: { key_id: key.id } })
+    .then((r) => toast(r.message || t("keys.install")))
+    .catch((err) => toast(t("toast.error.prefix.install") + err.message, "error"));
+}
+
+async function generateKey() {
+  const body = { name: $("#k-name").value.trim(), key_type: $("#k-type").value, passphrase: $("#k-pass").value || null };
+  if (!body.name) { toast(t("toast.missing.name"), "error"); return; }
+  try {
+    await api("/api/keys/generate", { method: "POST", json: body });
+    $("#k-name").value = ""; $("#k-pass").value = "";
+    await loadState(); renderKeys();
+    toast(t("toast.key.generated"));
+  } catch (err) { toast(err.message, "error"); }
+}
+
+async function importKey() {
+  const body = { name: $("#ki-name").value.trim(), private_key: $("#ki-content").value };
+  if (!body.name || !body.private_key.trim()) { toast(t("toast.missing.key"), "error"); return; }
+  try {
+    await api("/api/keys/import", { method: "POST", json: body });
+    $("#ki-name").value = ""; $("#ki-content").value = "";
+    await loadState(); renderKeys();
+    toast(t("toast.key.imported"));
+  } catch (err) { toast(err.message, "error"); }
+}
+
+// ---------------------------------------------------------------------------
+// SSH-Config-Import
+// ---------------------------------------------------------------------------
+async function doImport() {
+  const body = { content: $("#imp-content").value, group_name: $("#imp-group").value.trim() || null };
+  if (!body.content.trim()) { toast(t("import.empty"), "error"); return; }
+  try {
+    const res = await api("/api/import/ssh-config", { method: "POST", json: body });
+    await loadState();
+    $("#modal-import").classList.add("hidden");
+    toast(t("import.done", { imported: res.imported, skipped: res.skipped_duplicates }));
+  } catch (err) { toast(err.message, "error"); }
+}
+
+// ---------------------------------------------------------------------------
+// Archiv / Export / Import
+// ---------------------------------------------------------------------------
+function openArchiveModal() {
+  renderArchives();
+  $("#arc-content").value = "";
+  $("#modal-archive").classList.remove("hidden");
+}
+
+function doExport() {
+  const secrets = $("#exp-secrets").checked;
+  if (secrets && !confirm(t("arch.export.warn"))) return;
+  const a = document.createElement("a");
+  a.href = authedUrl(`/api/export?secrets=${secrets ? 1 : 0}`);
+  a.download = "";
+  a.click();
+  toast(t("arch.export.done"));
+}
+
+async function renderArchives() {
+  const wrap = $("#archives-list");
+  wrap.innerHTML = "";
+  let archives = [];
+  try { archives = await api("/api/archives"); } catch (err) { toast(t("toast.error.prefix.archive") + err.message, "error"); }
+  if (archives.length === 0) {
+    wrap.appendChild(el("div", "empty-hint", t("arch.empty")));
+    return;
+  }
+  for (const a of archives) {
+    const row = el("div", "key-row");
+    const meta = el("div", "kmeta");
+    const date = a.created_at ? fmtTime(a.created_at) : "";
+    meta.innerHTML = `<div class="kname">${esc(a.name)}</div><div class="kfp">${date} · ${(a.size / 1024).toFixed(1)} KB</div>`;
+    row.appendChild(meta);
+    const bDl = el("button", "btn small", "⬇");
+    bDl.title = t("arch.download");
+    bDl.onclick = () => {
+      const link = document.createElement("a");
+      link.href = authedUrl(`/api/archives/${encodeURIComponent(a.name)}`);
+      link.click();
+    };
+    const bMerge = el("button", "btn small", t("arch.merge"));
+    bMerge.onclick = async () => {
+      try {
+        const r = await api(`/api/archives/${encodeURIComponent(a.name)}/restore`, { method: "POST", json: { mode: "merge" } });
+        await loadState();
+        toast(t("arch.restored", { imported: r.imported, skipped: r.skipped }));
+      } catch (err) { toast(t("toast.error.prefix.archive") + err.message, "error"); }
+    };
+    const bReplace = el("button", "btn small danger", t("arch.replace"));
+    bReplace.title = t("arch.replace.title");
+    bReplace.onclick = async () => {
+      if (!confirm(t("arch.replace.confirm", { name: a.name }))) return;
+      try {
+        const r = await api(`/api/archives/${encodeURIComponent(a.name)}/restore`, { method: "POST", json: { mode: "replace" } });
+        await loadState();
+        toast(t("arch.replaced", { imported: r.imported }));
+      } catch (err) { toast(t("toast.error.prefix.archive") + err.message, "error"); }
+    };
+    const bDel = el("button", "btn small danger", "🗑");
+    bDel.onclick = async () => {
+      if (!confirm(t("arch.delete.confirm", { name: a.name }))) return;
+      try { await api(`/api/archives/${encodeURIComponent(a.name)}`, { method: "DELETE" }); renderArchives(); }
+      catch (err) { toast(t("toast.error.prefix.archive") + err.message, "error"); }
+    };
+    row.append(bDl, bMerge, bReplace, bDel);
+    wrap.appendChild(row);
+  }
+}
+
+async function createArchive() {
+  try {
+    const r = await api("/api/archives", { method: "POST", json: {} });
+    toast(t("arch.created", { name: r.name }));
+    renderArchives();
+  } catch (err) { toast(t("toast.error.prefix.archive") + err.message, "error"); }
+}
+
+async function doArchiveImport() {
+  const content = $("#arc-content").value.trim();
+  if (!content) { toast(t("arch.import.empty"), "error"); return; }
+  const mode = $("#arc-replace").checked ? "replace" : "merge";
+  if (mode === "replace" && !confirm(t("arch.import.replace.confirm"))) return;
+  try {
+    const r = await api("/api/import/archive", { method: "POST", json: { content, mode } });
+    await loadState();
+    toast(t("arch.import.done", { mode, imported: r.imported, skipped: r.skipped }));
+    $("#arc-content").value = "";
+  } catch (err) { toast(err.message, "error"); }
+}
+
+// ---------------------------------------------------------------------------
+// Seitenleiste: Breite ziehen, ausblenden, links/rechts andocken
+// ---------------------------------------------------------------------------
+const Sidebar = {
+  load() {
+    const ws = $("#workspace");
+    const width = parseInt(localStorage.getItem("sshpilot_sidebar_width") || "280");
+    $("#sidebar").style.width = Math.min(600, Math.max(180, width)) + "px";
+    ws.classList.toggle("sidebar-hidden", localStorage.getItem("sshpilot_sidebar_hidden") === "1");
+    ws.classList.toggle("sidebar-right", localStorage.getItem("sshpilot_sidebar_right") === "1");
+    this.updateArrows();
+  },
+  save() {
+    localStorage.setItem("sshpilot_sidebar_width", String(parseInt($("#sidebar").style.width) || 280));
+    localStorage.setItem("sshpilot_sidebar_hidden", $("#workspace").classList.contains("sidebar-hidden") ? "1" : "0");
+    localStorage.setItem("sshpilot_sidebar_right", $("#workspace").classList.contains("sidebar-right") ? "1" : "0");
+  },
+  updateArrows() {
+    const right = $("#workspace").classList.contains("sidebar-right");
+    $("#btn-hide").textContent = right ? "»" : "«";
+    $("#btn-sidebar").classList.toggle("primary", !$("#workspace").classList.contains("sidebar-hidden"));
+  },
+  toggle() {
+    $("#workspace").classList.toggle("sidebar-hidden");
+    this.updateArrows();
+    this.save();
+    window.dispatchEvent(new Event("resize"));
+  },
+  dock() {
+    $("#workspace").classList.toggle("sidebar-right");
+    this.updateArrows();
+    this.save();
+  },
+  initDrag() {
+    const resizer = $("#sidebar-resizer");
+    const sidebar = $("#sidebar");
+    const right = () => $("#workspace").classList.contains("sidebar-right");
+    resizer.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      resizer.classList.add("dragging");
+      const startX = e.clientX;
+      const startW = sidebar.getBoundingClientRect().width;
+      const onMove = (ev) => {
+        const dx = ev.clientX - startX;
+        const w = Math.min(600, Math.max(180, startW + (right() ? -dx : dx)));
+        sidebar.style.width = w + "px";
+        window.dispatchEvent(new Event("resize"));
+      };
+      const onUp = () => {
+        resizer.classList.remove("dragging");
+        document.removeEventListener("mousemove", onMove);
+        document.removeEventListener("mouseup", onUp);
+        Sidebar.save();
+      };
+      document.addEventListener("mousemove", onMove);
+      document.addEventListener("mouseup", onUp);
+    });
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Hilfe / Bedienungsanleitung
+// ---------------------------------------------------------------------------
+const HELP_SECTIONS = 9;
+
+function buildHelp() {
+  const wrap = $("#help-content");
+  wrap.innerHTML = "";
+  for (let i = 1; i <= HELP_SECTIONS; i++) {
+    const h = el("h2", "", t(`help.s${i}.title`));
+    const div = el("div");
+    div.innerHTML = t(`help.s${i}.html`);
+    wrap.append(h, div);
+  }
+}
+
+function toggleHelp(force) {
+  const m = $("#modal-help");
+  const show = force !== undefined ? force : m.classList.contains("hidden");
+  if (show) { buildHelp(); m.classList.remove("hidden"); }
+  else m.classList.add("hidden");
+}
+
+// ---------------------------------------------------------------------------
+// Events & Init
+// ---------------------------------------------------------------------------
+async function refreshForwards() {
+  if (S.awaitingLogin) return; // kein Polling, solange die Login-Maske offen ist
+  try {
+    const st = await api("/api/state");
+    S.forwards = st.forwards || {};
+    renderForwardsStatus();
+    renderTree();
+  } catch (_) {}
+}
+
+function init() {
+  applyI18n();
+  Theme.init();
+  Sidebar.load();
+  Sidebar.initDrag();
+
+  $("#btn-sidebar").onclick = () => Sidebar.toggle();
+  $("#btn-hide").onclick = () => Sidebar.toggle();
+  $("#btn-dock").onclick = () => Sidebar.dock();
+  $("#btn-side-new-group").onclick = () => openGroupModal(null);
+  $("#btn-help").onclick = () => toggleHelp();
+  $("#btn-new-conn").onclick = () => openConnModal(null);
+  $("#btn-keys").onclick = () => { renderKeys(); $("#modal-keys").classList.remove("hidden"); };
+  $("#btn-import").onclick = () => $("#modal-import").classList.remove("hidden");
+  $("#btn-archive").onclick = openArchiveModal;
+  $("#btn-security").onclick = openSecurityModal;
+  $("#btn-logout").onclick = doLogout;
+  $("#btn-save-conn").onclick = saveConn;
+  $("#btn-test-conn").onclick = testConn;
+  $("#btn-add-forward").onclick = () => {
+    forwardRows.push({ id: "", type: "local", enabled: false, bind_addr: "127.0.0.1", bind_port: 8080, target_host: "", target_port: 80 });
+    drawForwardRows();
+  };
+  $("#btn-save-group").onclick = saveGroup;
+  $("#btn-gen-key").onclick = generateKey;
+  $("#btn-import-key").onclick = importKey;
+  $("#btn-do-import").onclick = doImport;
+  $("#btn-do-export").onclick = doExport;
+  $("#btn-create-archive").onclick = createArchive;
+  $("#btn-do-arc-import").onclick = doArchiveImport;
+  $("#btn-login").onclick = doLogin;
+  $("#btn-sec-pw").onclick = changePassword;
+  $("#btn-totp-begin").onclick = totpBegin;
+  $("#btn-totp-enable").onclick = totpEnable;
+  $("#btn-totp-disable").onclick = totpDisable;
+  document.querySelectorAll('input[name="sec-mode"]').forEach((r) => {});
+  const loginEnter = (e) => { if (e.key === "Enter") doLogin(); };
+  $("#login-username").onkeydown = loginEnter;
+  $("#login-password").onkeydown = loginEnter;
+  $("#login-totp").onkeydown = loginEnter;
+  $("#btn-new-user-sec").onclick = openUserModal;
+  $("#btn-nu-create").onclick = createUser;
+  // Gruppe direkt im Verbindungs-Editor anlegen (Funktionen des Gruppe-Buttons)
+  $("#btn-conn-new-group").onclick = () => {
+    openGroupModal(null, (newId) => {
+      fillGroupSelect($("#f-group"), newId);
+    });
+  };
+  $("#btn-group-create").onclick = createUserGroup;
+  const nuEnter = (e) => { if (e.key === "Enter" && !$("#btn-nu-create").disabled) createUser(); };
+  $("#nu-name").addEventListener("input", validateUserForm);
+  $("#nu-pass").addEventListener("input", validateUserForm);
+  $("#nu-name").onkeydown = nuEnter;
+  $("#nu-pass").onkeydown = nuEnter;
+  $("#btn-ldap-save").onclick = saveLdap;
+  $("#btn-ldap-test").onclick = testLdap;
+  $("#btn-ldap-map-add").onclick = () => { ldapMappingRows.push({ dn: "", gid: "" }); drawLdapMapping(); };
+  $("#f-protocol").onchange = () => {
+    const p = currentProtocol();
+    const cur = parseInt($("#f-port").value) || 0;
+    if (Object.values(PROTOCOL_DEFAULT_PORTS).includes(cur) || !cur) {
+      $("#f-port").value = PROTOCOL_DEFAULT_PORTS[p] || 22;
+    }
+    updateAuthVisibility();
+  };
+  $("#auth-pw").onchange = updateAuthVisibility;
+  $("#auth-key").onchange = updateAuthVisibility;
+  document.querySelectorAll("[data-close]").forEach((b) => {
+    b.onclick = () => b.closest(".modal-backdrop").classList.add("hidden");
+  });
+
+  setupSidebarFilter();
+  setupSidebarKeys();
+  setupGlobalKeys();
+
+  (async () => {
+    const st = await refreshAuthStatus();
+    if (!st.authenticated && !st.open_access) {
+      S.awaitingLogin = true;
+      showLogin();
+      return;
+    }
+    loadState().catch((e) => {
+      if (!String(e.message).includes(t("login.err.required"))) toast(e.message, "error");
+    });
+  })();
+
+  setInterval(refreshForwards, 4000);
+}
+
+document.addEventListener("DOMContentLoaded", init);

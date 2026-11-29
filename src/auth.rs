@@ -1,0 +1,1204 @@
+//! Benutzer- und Gruppenverwaltung, Login (Passwort/TOTP) und Sessions.
+//!
+//! - Ohne Benutzer: offener Zugriff (Erstbetrieb)
+//! - Benutzer mit Passwort und/oder TOTP-Secret; beide gesetzt = klassische 2FA,
+//!   nur TOTP gesetzt = Einmalcode als Passwort-Alternative
+//! - Benutzergruppen mit Admin-Flag: nur Admins verwalten Benutzer/Gruppen
+//! - Persistenz: data/auth.json (0600); Migration aus dem alten Einzel-Passwort-Format
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, RwLock};
+
+use hmac::{digest::KeyInit, Hmac, Mac};
+use serde::{Deserialize, Serialize};
+use sha1::Sha1;
+use sha2::Sha256;
+
+use crate::models::{new_id, now_epoch};
+
+const SESSION_TTL_SECS: i64 = 7 * 24 * 3600;
+const TOTP_STEP_SECS: u64 = 30;
+const PBKDF2_ITERATIONS: u32 = 100_000;
+const TOTP_PENDING_TTL_SECS: i64 = 600;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct User {
+    pub id: String,
+    pub username: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub password_hash: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub totp_secret: Option<String>,
+    #[serde(default)]
+    pub groups: Vec<String>,
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    #[serde(default)]
+    pub created_at: i64,
+    /// Authentifizierung via LDAP/Active Directory (kein lokales Passwort)
+    #[serde(default)]
+    pub ldap: bool,
+}
+
+/// LDAP-/Active-Directory-Anbindung (auch Entra ID via Secure LDAP).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct LdapConfig {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default)]
+    pub server: String,
+    #[serde(default = "default_ldap_port")]
+    pub port: u16,
+    /// LDAPS (636) statt Klartext/389
+    #[serde(default)]
+    pub ldaps: bool,
+    /// z. B. "DOMAIN\\{username}" oder "cn={username},ou=users,dc=firma,dc=de"
+    #[serde(default)]
+    pub bind_dn_template: String,
+    #[serde(default)]
+    pub base_dn: String,
+    /// z. B. "(sAMAccountName={username})" oder "(uid={username})"
+    #[serde(default = "default_user_filter")]
+    pub user_filter: String,
+    /// Optional: Dienstkonto für die Gruppensuche (sonst Bind des Benutzers)
+    #[serde(default)]
+    pub service_dn: String,
+    #[serde(default)]
+    pub service_password: String,
+    /// Gruppen, die jeder LDAP-Benutzer erhält (lokale Gruppen-IDs)
+    #[serde(default)]
+    pub default_groups: Vec<String>,
+    /// Mapping LDAP-Gruppen-DN (Teilstring, case-insensitiv) → lokale Gruppen-ID
+    #[serde(default)]
+    pub group_mapping: Vec<(String, String)>,
+    /// Unbekannte LDAP-Benutzer automatisch anlegen
+    #[serde(default = "default_true")]
+    pub auto_provision: bool,
+}
+
+fn default_ldap_port() -> u16 {
+    389
+}
+fn default_user_filter() -> String {
+    "(sAMAccountName={username})".to_string()
+}
+
+fn default_true() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UserGroup {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub admin: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Session {
+    pub username: String,
+    pub exp: i64,
+}
+
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
+struct AuthFile {
+    #[serde(default)]
+    users: Vec<User>,
+    #[serde(default)]
+    groups: Vec<UserGroup>,
+    #[serde(default)]
+    sessions: HashMap<String, Session>,
+    #[serde(default)]
+    ldap: Option<LdapConfig>,
+}
+
+#[derive(Debug, Clone)]
+pub struct AuthUser {
+    pub username: Option<String>,
+    pub is_admin: bool,
+    pub groups: Vec<String>,
+}
+
+pub struct Auth {
+    path: PathBuf,
+    file: RwLock<AuthFile>,
+    /// Ausstehende TOTP-Setups: username -> (secret, gültig_bis)
+    pending_totp: Mutex<HashMap<String, (String, i64)>>,
+    /// Login-Bremse: username -> (Fehlversuche, gesperrt_bis)
+    login_fails: Mutex<HashMap<String, (u32, i64)>>,
+}
+
+const LOGIN_MAX_FAILS: u32 = 10;
+const LOGIN_LOCK_SECS: i64 = 60;
+
+impl Auth {
+    pub fn load(data_dir: &Path) -> Self {
+        let path = data_dir.join("auth.json");
+        let mut file = if path.exists() {
+            let content = std::fs::read_to_string(&path).unwrap_or_default();
+            Self::parse_and_migrate(&content)
+        } else {
+            AuthFile::default()
+        };
+        // Legacy: SSHPILOT_TOKEN als Passwort des Admin-Benutzers
+        if file.users.is_empty() {
+            if let Ok(tok) = std::env::var("SSHPILOT_TOKEN") {
+                let tok = tok.trim();
+                if !tok.is_empty() {
+                    let gid = new_id();
+                    file.groups.push(UserGroup {
+                        id: gid.clone(),
+                        name: "Administratoren".to_string(),
+                        admin: true,
+                    });
+                    file.users.push(User {
+                        id: new_id(),
+                        username: "admin".to_string(),
+                        password_hash: Some(hash_password(tok)),
+                        totp_secret: None,
+                        groups: vec![gid],
+                        enabled: true,
+                        created_at: now_epoch(),
+                        ldap: false,
+                    });
+                }
+            }
+        }
+        let now = now_epoch();
+        file.sessions.retain(|_, s| s.exp > now);
+        let auth = Self {
+            path,
+            file: RwLock::new(file),
+            pending_totp: Mutex::new(HashMap::new()),
+            login_fails: Mutex::new(HashMap::new()),
+        };
+        auth.persist();
+        auth
+    }
+
+    /// Liest das aktuelle Format; migriert das alte Einzel-Passwort-Format.
+    fn parse_and_migrate(content: &str) -> AuthFile {
+        let raw: serde_json::Value = serde_json::from_str(content).unwrap_or_default();
+        if raw.get("users").is_some() {
+            return serde_json::from_value(raw).unwrap_or_default();
+        }
+        let mut f = AuthFile::default();
+        let old_pw = raw
+            .get("password_hash")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string());
+        let old_totp = raw
+            .get("totp_secret")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string());
+        if old_pw.is_some() || old_totp.is_some() {
+            let gid = new_id();
+            f.groups.push(UserGroup {
+                id: gid.clone(),
+                name: "Administratoren".to_string(),
+                admin: true,
+            });
+            f.users.push(User {
+                id: new_id(),
+                username: "admin".to_string(),
+                password_hash: old_pw,
+                totp_secret: old_totp,
+                groups: vec![gid],
+                enabled: true,
+                created_at: now_epoch(),
+                ldap: false,
+            });
+        }
+        if let Some(obj) = raw.get("sessions").and_then(|v| v.as_object()) {
+            for (k, v) in obj {
+                if let Some(exp) = v.as_i64() {
+                    f.sessions.insert(
+                        k.clone(),
+                        Session {
+                            username: "admin".to_string(),
+                            exp,
+                        },
+                    );
+                } else if let Some(o) = v.as_object() {
+                    let username = o
+                        .get("username")
+                        .and_then(|u| u.as_str())
+                        .unwrap_or("admin")
+                        .to_string();
+                    let exp = o.get("exp").and_then(|e| e.as_i64()).unwrap_or(0);
+                    f.sessions.insert(k.clone(), Session { username, exp });
+                }
+            }
+        }
+        f
+    }
+
+    fn persist(&self) {
+        let file = self.file.read().unwrap();
+        if let Ok(json) = serde_json::to_string_pretty(&*file) {
+            let tmp = self.path.with_extension("tmp");
+            if std::fs::write(&tmp, json).is_ok() {
+                let _ = std::fs::rename(&tmp, &self.path);
+            }
+        }
+        drop(file);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&self.path, std::fs::Permissions::from_mode(0o600));
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // Abfragen
+    // -----------------------------------------------------------------------
+
+    /// Offener Zugriff, solange kein Benutzer existiert.
+    pub fn open_access(&self) -> bool {
+        self.file.read().unwrap().users.is_empty()
+    }
+
+    pub fn is_authenticated(&self, token: Option<&str>) -> Option<AuthUser> {
+        if self.open_access() {
+            return Some(AuthUser {
+                username: None,
+                is_admin: true,
+                groups: Vec::new(),
+            });
+        }
+        let token = token?;
+        let file = self.file.read().unwrap();
+        let session = file.sessions.get(token)?;
+        if session.exp <= now_epoch() {
+            return None;
+        }
+        let is_admin = Self::user_is_admin(&file, &session.username);
+        let groups = file
+            .users
+            .iter()
+            .find(|u| u.username == session.username)
+            .map(|u| u.groups.clone())
+            .unwrap_or_default();
+        Some(AuthUser {
+            username: Some(session.username.clone()),
+            is_admin,
+            groups,
+        })
+    }
+
+    fn user_is_admin(file: &AuthFile, username: &str) -> bool {
+        let Some(user) = file.users.iter().find(|u| u.username == username) else {
+            return false;
+        };
+        user.groups
+            .iter()
+            .any(|gid| file.groups.iter().any(|g| &g.id == gid && g.admin))
+    }
+
+    pub fn session_username(&self, token: &str) -> Option<String> {
+        let file = self.file.read().unwrap();
+        let s = file.sessions.get(token)?;
+        if s.exp <= now_epoch() {
+            return None;
+        }
+        Some(s.username.clone())
+    }
+
+    pub fn totp_enabled_for(&self, username: &str) -> bool {
+        self.file
+            .read()
+            .unwrap()
+            .users
+            .iter()
+            .find(|u| u.username == username)
+            .map(|u| u.totp_secret.is_some())
+            .unwrap_or(false)
+    }
+
+    // -----------------------------------------------------------------------
+    // Login / Logout
+    // -----------------------------------------------------------------------
+
+    pub async fn login(
+        &self,
+        username: &str,
+        password: Option<&str>,
+        totp_code: Option<&str>,
+    ) -> Result<(String, i64, bool), &'static str> {
+        let username = username.trim();
+        // Login-Bremse prüfen
+        {
+            let fails = self.login_fails.lock().unwrap();
+            if let Some((_, locked_until)) = fails.get(&username.to_lowercase()) {
+                if *locked_until > now_epoch() {
+                    return Err("too_many_attempts");
+                }
+            }
+        }
+        let result = self.login_inner(username, password, totp_code).await;
+        // Fehlversuche zählen / zurücksetzen
+        let mut fails = self.login_fails.lock().unwrap();
+        match result {
+            Ok(_) => {
+                fails.remove(&username.to_lowercase());
+            }
+            Err("too_many_attempts") => {}
+            Err(_) => {
+                let e = fails.entry(username.to_lowercase()).or_insert((0, 0));
+                e.0 += 1;
+                if e.0 >= LOGIN_MAX_FAILS {
+                    e.1 = now_epoch() + LOGIN_LOCK_SECS;
+                    e.0 = 0;
+                }
+            }
+        }
+        drop(fails);
+        result
+    }
+
+    async fn login_inner(
+        &self,
+        username: &str,
+        password: Option<&str>,
+        totp_code: Option<&str>,
+    ) -> Result<(String, i64, bool), &'static str> {
+        enum FirstStep {
+            Local,
+            Invalid,
+            LdapNotEnabled,
+            Ldap(LdapConfig, String),
+        }
+        // Erster Schritt: nur lesen; der Guard endet hier GARANTIERT vor jedem await.
+        let first_step = {
+            let file = self.file.read().unwrap();
+            if file.users.is_empty() {
+                FirstStep::Local
+            } else {
+                let user = file
+                    .users
+                    .iter()
+                    .find(|u| u.username.eq_ignore_ascii_case(username) && u.enabled);
+                match user {
+                    Some(u) if !u.ldap => {
+                        // Lokale Authentifizierung
+                        match &u.password_hash {
+                            Some(hash) => {
+                                let ok = password
+                                    .map(|pw| verify_password(pw, hash))
+                                    .unwrap_or(false);
+                                if ok {
+                                    FirstStep::Local
+                                } else {
+                                    FirstStep::Invalid
+                                }
+                            }
+                            None => FirstStep::Local,
+                        }
+                    }
+                    Some(_) | None => {
+                        // LDAP-Benutzer oder unbekannt → LDAP versuchen
+                        if file.ldap.as_ref().map(|l| l.enabled).unwrap_or(false) {
+                            match password {
+                                Some(pw) => FirstStep::Ldap(
+                                    file.ldap.clone().unwrap_or_default(),
+                                    pw.to_string(),
+                                ),
+                                None => FirstStep::Invalid,
+                            }
+                        } else if user.is_none() {
+                            FirstStep::Invalid
+                        } else {
+                            FirstStep::LdapNotEnabled
+                        }
+                    }
+                }
+            }
+        };
+        let mut ldap_member_of: Option<Vec<String>> = None;
+        match first_step {
+            FirstStep::Local => {}
+            FirstStep::Invalid => return Err("invalid_credentials"),
+            FirstStep::LdapNotEnabled => return Err("ldap_not_enabled"),
+            FirstStep::Ldap(cfg, pw) => {
+                // ldap3-Futures sind !Send → in spawn_blocking mit
+                // eigener current_thread-Runtime ausführen
+                let cfg2 = cfg.clone();
+                let u = username.to_string();
+                ldap_member_of = Some(match tokio::task::spawn_blocking(move || {
+                    let rt = tokio::runtime::Builder::new_current_thread()
+                        .enable_all()
+                        .build();
+                    match rt {
+                        Ok(rt) => rt.block_on(ldap_bind_and_groups(&cfg2, &u, &pw)),
+                        Err(e) => Err(anyhow::anyhow!("Runtime: {e}")),
+                    }
+                })
+                .await
+                {
+                    Ok(r) => r.map_err(|_| "invalid_credentials")?,
+                    Err(_) => return Err("invalid_credentials"),
+                });
+            }
+        }
+        // LDAP: Benutzer anlegen/Gruppen synchronisieren
+        if let Some(member_of) = &ldap_member_of {
+            self.provision_ldap_user(username, member_of)?;
+        }
+        // TOTP (immer lokal)
+        {
+            let file = self.file.read().unwrap();
+            if !file.users.is_empty() {
+                let user = file
+                    .users
+                    .iter()
+                    .find(|u| u.username.eq_ignore_ascii_case(username) && u.enabled)
+                    .ok_or("invalid_credentials")?;
+                if let Some(secret) = &user.totp_secret {
+                    let ok = totp_code
+                        .map(|c| verify_totp(secret, c))
+                        .unwrap_or(false);
+                    if !ok {
+                        return Err("invalid_totp");
+                    }
+                }
+            }
+        }
+        let token = format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple());
+        let exp = now_epoch() + SESSION_TTL_SECS;
+        let mut file = self.file.write().unwrap();
+        let uname = file
+            .users
+            .iter()
+            .find(|u| u.username.eq_ignore_ascii_case(username))
+            .map(|u| u.username.clone())
+            .unwrap_or_else(|| username.to_string());
+        let is_admin = Self::user_is_admin(&file, &uname);
+        file.sessions.insert(
+            token.clone(),
+            Session {
+                username: uname,
+                exp,
+            },
+        );
+        drop(file);
+        self.persist();
+        Ok((token, exp, is_admin))
+    }
+
+    /// LDAP-Benutzer anlegen (Auto-Provisionierung) bzw. Gruppen synchronisieren.
+    fn provision_ldap_user(&self, username: &str, member_of: &[String]) -> Result<(), &'static str> {
+        let mut file = self.file.write().unwrap();
+        let cfg = file.ldap.clone().unwrap_or_default();
+        if !cfg.auto_provision
+            && !file
+                .users
+                .iter()
+                .any(|u| u.username.eq_ignore_ascii_case(username))
+        {
+            return Err("invalid_credentials");
+        }
+        // Gruppen-Mapping auflösen
+        let mut groups: Vec<String> = cfg
+            .default_groups
+            .iter()
+            .filter(|gid| file.groups.iter().any(|g| &g.id == *gid))
+            .cloned()
+            .collect();
+        for (ldap_dn, local_id) in &cfg.group_mapping {
+            let needle = ldap_dn.to_lowercase();
+            if member_of.iter().any(|dn| dn.to_lowercase().contains(&needle))
+                && file.groups.iter().any(|g| &g.id == local_id)
+                && !groups.contains(local_id)
+            {
+                groups.push(local_id.clone());
+            }
+        }
+        if let Some(u) = file
+            .users
+            .iter_mut()
+            .find(|u| u.username.eq_ignore_ascii_case(username))
+        {
+            u.ldap = true;
+            u.groups = groups;
+            u.enabled = true;
+        } else {
+            file.users.push(User {
+                id: new_id(),
+                username: username.to_string(),
+                password_hash: None,
+                totp_secret: None,
+                groups,
+                enabled: true,
+                created_at: now_epoch(),
+                ldap: true,
+            });
+        }
+        drop(file);
+        self.persist();
+        Ok(())
+    }
+
+    // -----------------------------------------------------------------------
+    // LDAP-Konfiguration (Admin)
+    // -----------------------------------------------------------------------
+
+    pub fn get_ldap_config(&self) -> Option<LdapConfig> {
+        self.file.read().unwrap().ldap.clone()
+    }
+
+    pub fn set_ldap_config(&self, cfg: LdapConfig) {
+        self.file.write().unwrap().ldap = Some(cfg);
+        self.persist();
+    }
+
+    pub fn logout(&self, token: &str) {
+        self.file.write().unwrap().sessions.remove(token);
+        self.persist();
+    }
+
+    // -----------------------------------------------------------------------
+    // Eigenes Konto
+    // -----------------------------------------------------------------------
+
+    pub fn change_own_password(
+        &self,
+        username: &str,
+        current: Option<&str>,
+        new: &str,
+    ) -> Result<(), &'static str> {
+        if new.len() < 8 {
+            return Err("password_too_short");
+        }
+        {
+            let mut file = self.file.write().unwrap();
+            let user = file
+                .users
+                .iter_mut()
+                .find(|u| u.username == username)
+                .ok_or("user_not_found")?;
+            if let Some(hash) = &user.password_hash {
+                let ok = current
+                    .map(|pw| verify_password(pw, hash))
+                    .unwrap_or(false);
+                if !ok {
+                    return Err("invalid_credentials");
+                }
+            }
+            user.password_hash = Some(hash_password(new));
+        }
+        self.persist();
+        Ok(())
+    }
+
+    pub fn totp_begin(&self, username: &str) -> (String, String) {
+        let u1 = uuid::Uuid::new_v4();
+        let u2 = uuid::Uuid::new_v4();
+        let mut bytes = [0u8; 20];
+        bytes[..16].copy_from_slice(u1.as_bytes());
+        bytes[16..20].copy_from_slice(&u2.as_bytes()[..4]);
+        let secret = base32_encode(&bytes);
+        let url = format!(
+            "otpauth://totp/SSH%20Pilot%20Web:{username}?secret={secret}&issuer=SSH%20Pilot%20Web&algorithm=SHA1&digits=6&period={TOTP_STEP_SECS}"
+        );
+        self.pending_totp
+            .lock()
+            .unwrap()
+            .insert(username.to_string(), (secret.clone(), now_epoch() + TOTP_PENDING_TTL_SECS));
+        (secret, url)
+    }
+
+    pub fn totp_enable_own(&self, username: &str, code: &str) -> Result<(), &'static str> {
+        let pending = self.pending_totp.lock().unwrap().get(username).cloned();
+        let (secret, until) = pending.ok_or("no_pending_totp")?;
+        if now_epoch() > until {
+            return Err("totp_pending_expired");
+        }
+        if !verify_totp(&secret, code) {
+            return Err("invalid_totp");
+        }
+        {
+            let mut file = self.file.write().unwrap();
+            let user = file
+                .users
+                .iter_mut()
+                .find(|u| u.username == username)
+                .ok_or("user_not_found")?;
+            user.totp_secret = Some(secret);
+        }
+        self.pending_totp.lock().unwrap().remove(username);
+        self.persist();
+        Ok(())
+    }
+
+    pub fn totp_disable_own(&self, username: &str, code: &str) -> Result<(), &'static str> {
+        {
+            let mut file = self.file.write().unwrap();
+            let user = file
+                .users
+                .iter_mut()
+                .find(|u| u.username == username)
+                .ok_or("user_not_found")?;
+            let secret = user.totp_secret.clone().ok_or("totp_not_enabled")?;
+            if !verify_totp(&secret, code) {
+                return Err("invalid_totp");
+            }
+            // Sicherheitsregel: ohne TOTP UND ohne Passwort wäre der Benutzer ausgesperrt
+            if user.password_hash.is_none() {
+                return Err("no_auth_factor_left");
+            }
+            user.totp_secret = None;
+        }
+        self.persist();
+        Ok(())
+    }
+
+    // -----------------------------------------------------------------------
+    // Benutzerverwaltung (Admin)
+    // -----------------------------------------------------------------------
+
+    pub fn list_users(&self) -> Vec<User> {
+        self.file.read().unwrap().users.clone()
+    }
+
+    pub fn list_groups(&self) -> Vec<UserGroup> {
+        self.file.read().unwrap().groups.clone()
+    }
+
+    pub fn create_user(
+        &self,
+        username: &str,
+        password: &str,
+        groups: Vec<String>,
+    ) -> Result<User, &'static str> {
+        let username = username.trim();
+        if username.len() < 2
+            || !username
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))
+        {
+            return Err("username_invalid");
+        }
+        if password.len() < 8 {
+            return Err("password_too_short");
+        }
+        let user = {
+            let mut file = self.file.write().unwrap();
+            if file
+                .users
+                .iter()
+                .any(|u| u.username.eq_ignore_ascii_case(username))
+            {
+                return Err("username_taken");
+            }
+            let groups: Vec<String> = groups
+                .into_iter()
+                .filter(|gid| file.groups.iter().any(|g| &g.id == gid))
+                .collect();
+            let user = User {
+                id: new_id(),
+                username: username.to_string(),
+                password_hash: Some(hash_password(password)),
+                totp_secret: None,
+                groups,
+                enabled: true,
+                created_at: now_epoch(),
+                ldap: false,
+            };
+            file.users.push(user.clone());
+            user
+        };
+        self.persist();
+        Ok(user)
+    }
+
+    pub fn update_user(
+        &self,
+        id: &str,
+        username: Option<&str>,
+        groups: Option<Vec<String>>,
+        enabled: Option<bool>,
+        actor: &str,
+    ) -> Result<User, &'static str> {
+        // Auf Klon anwenden, validieren, dann committen (kein halber Zustand bei Fehlern)
+        let mut work = self.file.read().unwrap().clone();
+        let idx = work.users.iter().position(|u| u.id == id).ok_or("user_not_found")?;
+        let is_self = work.users[idx].username.eq_ignore_ascii_case(actor);
+        if is_self && enabled == Some(false) {
+            return Err("self_lockout");
+        }
+        let actor_was_admin = Self::user_is_admin(&work, &work.users[idx].username.clone());
+        if let Some(uname) = username {
+            let uname = uname.trim();
+            if uname.len() < 2
+                || !uname
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))
+            {
+                return Err("username_invalid");
+            }
+            if work
+                .users
+                .iter()
+                .any(|u| u.id != id && u.username.eq_ignore_ascii_case(uname))
+            {
+                return Err("username_taken");
+            }
+            let old = work.users[idx].username.clone();
+            work.users[idx].username = uname.to_string();
+            for s in work.sessions.values_mut() {
+                if s.username == old {
+                    s.username = uname.to_string();
+                }
+            }
+        }
+        if let Some(g) = groups {
+            work.users[idx].groups = g
+                .into_iter()
+                .filter(|gid| work.groups.iter().any(|gr| &gr.id == gid))
+                .collect();
+        }
+        if let Some(en) = enabled {
+            work.users[idx].enabled = en;
+            if !en {
+                let uname = work.users[idx].username.clone();
+                work.sessions.retain(|_, s| s.username != uname);
+            }
+        }
+        if !Self::has_admin(&work) {
+            return Err("last_admin");
+        }
+        // Sicherheitsregel: Admin darf sich nicht selbst die Admin-Rechte entziehen
+        if is_self
+            && actor_was_admin
+            && !Self::user_is_admin(&work, &work.users[idx].username.clone())
+        {
+            return Err("self_lockout");
+        }
+        let user = work.users[idx].clone();
+        *self.file.write().unwrap() = work;
+        self.persist();
+        Ok(user)
+    }
+
+    pub fn delete_user(&self, id: &str, actor: &str) -> Result<(), &'static str> {
+        let mut work = self.file.read().unwrap().clone();
+        let idx = work.users.iter().position(|u| u.id == id).ok_or("user_not_found")?;
+        if work.users[idx].username.eq_ignore_ascii_case(actor) {
+            return Err("self_lockout");
+        }
+        let uname = work.users[idx].username.clone();
+        work.users.remove(idx);
+        work.sessions.retain(|_, s| s.username != uname);
+        if !work.users.is_empty() && !Self::has_admin(&work) {
+            return Err("last_admin");
+        }
+        *self.file.write().unwrap() = work;
+        self.persist();
+        Ok(())
+    }
+
+    pub fn admin_set_password(&self, id: &str, new: &str) -> Result<(), &'static str> {
+        if new.len() < 8 {
+            return Err("password_too_short");
+        }
+        {
+            let mut file = self.file.write().unwrap();
+            let user = file
+                .users
+                .iter_mut()
+                .find(|u| u.id == id)
+                .ok_or("user_not_found")?;
+            user.password_hash = Some(hash_password(new));
+            let uname = user.username.clone();
+            file.sessions.retain(|_, s| s.username != uname);
+        }
+        self.persist();
+        Ok(())
+    }
+
+    pub fn admin_disable_totp(&self, id: &str) -> Result<(), &'static str> {
+        {
+            let mut file = self.file.write().unwrap();
+            let user = file
+                .users
+                .iter_mut()
+                .find(|u| u.id == id)
+                .ok_or("user_not_found")?;
+            // Sicherheitsregel: Benutzer braucht mindestens einen Auth-Faktor
+            if user.password_hash.is_none() && !user.ldap {
+                return Err("no_auth_factor_left");
+            }
+            user.totp_secret = None;
+        }
+        self.persist();
+        Ok(())
+    }
+
+    // -----------------------------------------------------------------------
+    // Gruppenverwaltung (Admin)
+    // -----------------------------------------------------------------------
+
+    pub fn create_group(&self, name: &str, admin: bool) -> Result<UserGroup, &'static str> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err("group_name_required");
+        }
+        let group = {
+            let mut file = self.file.write().unwrap();
+            if file.groups.iter().any(|g| g.name.eq_ignore_ascii_case(name)) {
+                return Err("group_name_taken");
+            }
+            let group = UserGroup {
+                id: new_id(),
+                name: name.to_string(),
+                admin,
+            };
+            file.groups.push(group.clone());
+            group
+        };
+        self.persist();
+        Ok(group)
+    }
+
+    pub fn update_group(
+        &self,
+        id: &str,
+        name: Option<&str>,
+        admin: Option<bool>,
+    ) -> Result<UserGroup, &'static str> {
+        let mut work = self.file.read().unwrap().clone();
+        let idx = work.groups.iter().position(|g| g.id == id).ok_or("group_not_found")?;
+        if let Some(n) = name {
+            let n = n.trim();
+            if n.is_empty() {
+                return Err("group_name_required");
+            }
+            if work
+                .groups
+                .iter()
+                .any(|g| g.id != id && g.name.eq_ignore_ascii_case(n))
+            {
+                return Err("group_name_taken");
+            }
+            work.groups[idx].name = n.to_string();
+        }
+        if let Some(a) = admin {
+            work.groups[idx].admin = a;
+        }
+        if !work.users.is_empty() && !Self::has_admin(&work) {
+            return Err("last_admin");
+        }
+        let group = work.groups[idx].clone();
+        *self.file.write().unwrap() = work;
+        self.persist();
+        Ok(group)
+    }
+
+    pub fn delete_group(&self, id: &str) -> Result<(), &'static str> {
+        let mut work = self.file.read().unwrap().clone();
+        let before = work.groups.len();
+        work.groups.retain(|g| g.id != id);
+        if work.groups.len() == before {
+            return Err("group_not_found");
+        }
+        for u in work.users.iter_mut() {
+            u.groups.retain(|gid| gid != id);
+        }
+        if !work.users.is_empty() && !Self::has_admin(&work) {
+            return Err("last_admin");
+        }
+        *self.file.write().unwrap() = work;
+        self.persist();
+        Ok(())
+    }
+
+    /// Mindestens ein aktivierter Benutzer in einer Admin-Gruppe muss bleiben.
+    fn has_admin(file: &AuthFile) -> bool {
+        file.users.iter().any(|u| {
+            u.enabled
+                && u.groups
+                    .iter()
+                    .any(|gid| file.groups.iter().any(|g| &g.id == gid && g.admin))
+        })
+    }
+}
+
+// ---------------------------------------------------------------------------
+// LDAP-Bind (Active Directory / Entra ID Secure LDAP / OpenLDAP)
+// ---------------------------------------------------------------------------
+
+/// Bindet als Benutzer und liest dessen Gruppenmitgliedschaften (memberOf).
+pub(crate) async fn ldap_bind_and_groups(
+    cfg: &LdapConfig,
+    username: &str,
+    password: &str,
+) -> anyhow::Result<Vec<String>> {
+    use ldap3::{LdapConnAsync, Scope};
+    use std::time::Duration;
+
+    if cfg.server.trim().is_empty() {
+        anyhow::bail!("LDAP-Server nicht konfiguriert");
+    }
+    let scheme = if cfg.ldaps { "ldaps" } else { "ldap" };
+    let url = format!("{scheme}://{}:{}", cfg.server.trim(), cfg.port);
+    let (conn, mut ldap) = tokio::time::timeout(Duration::from_secs(10), LdapConnAsync::new(&url))
+        .await
+        .map_err(|_| anyhow::anyhow!("LDAP-Timeout"))??;
+    tokio::spawn(async move {
+        let _ = conn.drive().await;
+    });
+
+    // Benutzer-Bind (Domain\\user, user@domain oder DN-Template)
+    let bind_dn = if cfg.bind_dn_template.trim().is_empty() {
+        username.to_string()
+    } else {
+        cfg.bind_dn_template.replace("{username}", &ldap_dn_escape(username))
+    };
+    ldap.simple_bind(&bind_dn, password).await?.success()?;
+
+    // Gruppensuche: mit Dienstkonto (falls konfiguriert) oder im Kontext des Benutzers
+    if !cfg.service_dn.trim().is_empty() {
+        ldap.simple_bind(cfg.service_dn.trim(), &cfg.service_password)
+            .await?
+            .success()?;
+    }
+    let filter = if cfg.user_filter.trim().is_empty() {
+        format!("(sAMAccountName={})", ldap_filter_escape(username))
+    } else {
+        cfg.user_filter
+            .replace("{username}", &ldap_filter_escape(username))
+    };
+    let base = if cfg.base_dn.trim().is_empty() {
+        bind_dn.clone()
+    } else {
+        cfg.base_dn.trim().to_string()
+    };
+    let (entries, _res) = ldap
+        .search(&base, Scope::Subtree, &filter, vec!["memberOf"])
+        .await?
+        .success()?;
+    let member_of = entries
+        .first()
+        .map(|e| ldap3::SearchEntry::construct(e.clone()))
+        .map(|se| {
+            se.attrs
+                .iter()
+                .find(|(k, _)| k.eq_ignore_ascii_case("memberOf"))
+                .map(|(_, v)| v.clone())
+                .unwrap_or_default()
+        })
+        .unwrap_or_default();
+    let _ = ldap.unbind().await;
+    Ok(member_of)
+}
+
+/// Sonderzeichen in DN-Bestandteilen escapen (RFC 4514).
+fn ldap_dn_escape(s: &str) -> String {
+    s.replace('\\', "\\5c")
+        .replace(',', "\\2c")
+        .replace('+', "\\2b")
+        .replace('"', "\\22")
+        .replace('<', "\\3c")
+        .replace('>', "\\3e")
+        .replace(';', "\\3b")
+        .replace('=', "\\3d")
+}
+
+/// Sonderzeichen in Suchfiltern escapen (RFC 4515).
+fn ldap_filter_escape(s: &str) -> String {
+    let mut out = String::new();
+    for b in s.bytes() {
+        match b {
+            b'*' => out.push_str("\\2a"),
+            b'(' => out.push_str("\\28"),
+            b')' => out.push_str("\\29"),
+            b'\\' => out.push_str("\\5c"),
+            0 => out.push_str("\\00"),
+            _ => out.push(b as char),
+        }
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------
+// Passwort-Hashing (PBKDF2-HMAC-SHA256)
+// ---------------------------------------------------------------------------
+
+fn pbkdf2_sha256(password: &[u8], salt: &[u8], iterations: u32) -> [u8; 32] {
+    let mut mac = <Hmac<Sha256> as KeyInit>::new_from_slice(password).expect("HMAC");
+    mac.update(salt);
+    mac.update(&1u32.to_be_bytes());
+    let mut u = mac.finalize().into_bytes();
+    let mut t = u;
+    for _ in 1..iterations {
+        let mut mac = <Hmac<Sha256> as KeyInit>::new_from_slice(password).expect("HMAC");
+        mac.update(&u);
+        u = mac.finalize().into_bytes();
+        for (a, b) in t.iter_mut().zip(u.iter()) {
+            *a ^= b;
+        }
+    }
+    let mut out = [0u8; 32];
+    out.copy_from_slice(&t);
+    out
+}
+
+fn hash_password(pw: &str) -> String {
+    let salt = uuid::Uuid::new_v4();
+    let hash = pbkdf2_sha256(pw.as_bytes(), salt.as_bytes(), PBKDF2_ITERATIONS);
+    format!(
+        "pbkdf2${PBKDF2_ITERATIONS}${}${}",
+        hex_encode(salt.as_bytes()),
+        hex_encode(&hash)
+    )
+}
+
+fn verify_password(pw: &str, stored: &str) -> bool {
+    let mut parts = stored.split('$');
+    if parts.next() != Some("pbkdf2") {
+        return false;
+    }
+    let iters: u32 = parts.next().and_then(|p| p.parse().ok()).unwrap_or(0);
+    let salt = parts.next().and_then(hex_decode);
+    let expect = parts.next().and_then(hex_decode);
+    match (iters, salt, expect) {
+        (i, Some(s), Some(e)) if i > 0 && e.len() == 32 => pbkdf2_sha256(pw.as_bytes(), &s, i)[..] == e[..],
+        _ => false,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// TOTP (RFC 6238, HMAC-SHA1, 6 Stellen, ±1 Zeitschritt Toleranz)
+// ---------------------------------------------------------------------------
+
+fn verify_totp(secret_b32: &str, code: &str) -> bool {
+    let secret = match base32_decode(secret_b32) {
+        Some(s) => s,
+        None => return false,
+    };
+    let code = code.trim();
+    if code.len() != 6 || !code.chars().all(|c| c.is_ascii_digit()) {
+        return false;
+    }
+    let now = (now_epoch().max(0) as u64) / TOTP_STEP_SECS;
+    for step in [now.wrapping_sub(1), now, now.wrapping_add(1)] {
+        if totp_code(&secret, step) == code {
+            return true;
+        }
+    }
+    false
+}
+
+fn totp_code(secret: &[u8], step: u64) -> String {
+    let mut mac = <Hmac<Sha1> as KeyInit>::new_from_slice(secret).expect("HMAC");
+    mac.update(&step.to_be_bytes());
+    let h = mac.finalize().into_bytes();
+    let offset = (h[19] & 0x0f) as usize;
+    let bin = ((h[offset] as u32 & 0x7f) << 24)
+        | ((h[offset + 1] as u32) << 16)
+        | ((h[offset + 2] as u32) << 8)
+        | (h[offset + 3] as u32);
+    format!("{:06}", bin % 1_000_000)
+}
+
+// ---------------------------------------------------------------------------
+// Hex / Base32-Helfer
+// ---------------------------------------------------------------------------
+
+fn hex_encode(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn hex_decode(s: &str) -> Option<Vec<u8>> {
+    if s.len() % 2 != 0 {
+        return None;
+    }
+    (0..s.len() / 2)
+        .map(|i| u8::from_str_radix(&s[i * 2..i * 2 + 2], 16).ok())
+        .collect()
+}
+
+const B32_ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+
+fn base32_encode(data: &[u8]) -> String {
+    let mut out = String::new();
+    let mut acc: u32 = 0;
+    let mut bits = 0;
+    for b in data {
+        acc = (acc << 8) | (*b as u32);
+        bits += 8;
+        while bits >= 5 {
+            bits -= 5;
+            out.push(B32_ALPHABET[((acc >> bits) & 31) as usize] as char);
+        }
+    }
+    if bits > 0 {
+        out.push(B32_ALPHABET[((acc << (5 - bits)) & 31) as usize] as char);
+    }
+    out
+}
+
+fn base32_decode(s: &str) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
+    let mut acc: u32 = 0;
+    let mut bits = 0;
+    for c in s.trim_end_matches('=').chars() {
+        let v = B32_ALPHABET
+            .iter()
+            .position(|&x| x == c.to_ascii_uppercase() as u8)? as u32;
+        acc = (acc << 5) | v;
+        bits += 5;
+        if bits >= 8 {
+            bits -= 8;
+            out.push(((acc >> bits) & 0xff) as u8);
+        }
+    }
+    Some(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn totp_rfc6238_vector() {
+        // RFC 6238 Testvektor (SHA1, Secret "12345678901234567890", T=59s → 8 Stellen: 94287082)
+        let secret = b"12345678901234567890";
+        let step = 59 / TOTP_STEP_SECS;
+        let code = totp_code(secret, step);
+        assert_eq!(code, "287082");
+    }
+
+    #[test]
+    fn base32_roundtrip() {
+        let data = b"Hello, world!";
+        assert_eq!(base32_decode(&base32_encode(data)).unwrap(), data);
+    }
+
+    #[test]
+    fn password_roundtrip() {
+        let h = hash_password("geheim123");
+        assert!(verify_password("geheim123", &h));
+        assert!(!verify_password("falsch", &h));
+    }
+
+    #[test]
+    fn migration_old_format() {
+        let old = r#"{"mode":"password","password_hash":"pbkdf2$100000$abcd$1234","totp_secret":null,"sessions":{"tok1":12345}}"#;
+        let f = Auth::parse_and_migrate(old);
+        assert_eq!(f.users.len(), 1);
+        assert_eq!(f.users[0].username, "admin");
+        assert_eq!(f.groups.len(), 1);
+        assert!(f.groups[0].admin);
+        assert_eq!(f.sessions["tok1"].username, "admin");
+        assert_eq!(f.sessions["tok1"].exp, 12345);
+    }
+
+    #[test]
+    fn migration_empty_keeps_open() {
+        let f = Auth::parse_and_migrate("{}");
+        assert!(f.users.is_empty());
+    }
+}
