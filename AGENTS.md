@@ -32,6 +32,19 @@ Webbasierter SSH/RDP/VNC-Verbindungsmanager in Rust (GPL-3.0), angelehnt an SSH 
 - Rechte: `allowed_groups` an Connection (leer=alle). Alle verbindungsbezogenen
   Endpunkte nutzen `visible_conn()` (404 statt 403). get_state filtert
   Verbindungen+Ordner pro Benutzer; Nicht-Admins können allowed_groups nicht ändern.
+- TLS (main.rs): axum-server 0.9 bind_rustls; TLS_MODE=https (Default, PORT),
+  both (HTTP auf PORT + HTTPS auf TLS_PORT=8443), off. Selbstsigniert via rcgen
+  in data/tls/ (einmalig). Eigenes Zertifikat via TLS_CERT/TLS_KEY (PEM).
+  WS läuft als WSS über denselben Server. Produktiv: Browser-Warnung beachten.
+- Tresor (`vault.rs`): data/vaults/<user>.json, AES-256-GCM (AAD=conn_id),
+  Schlüssel = PBKDF2(Passwort, Salz) NUR im RAM (auth.vault_keys: token→key).
+  Connection.owner = Ersteller; Zugangsdaten NUR via conn_secrets()/fill_secrets()
+  auflösen (niemals direkt aus dem Store lesen!). store.json enthält keine
+  Vault-Geheimnisse. unlock: /api/auth/unlock; Re-Encrypt bei Passwortwechsel;
+  Vernichten bei Admin-Reset/Benutzer-Löschung. Bearbeiten/Löschen einer
+  Verbindung nur durch Besitzer oder Admin (require_owner_or_admin → not_owner).
+  Forwards: Autostart beim Boot nur für Legacy (owner=None); Benutzer-Forwards
+  starten bei Login/Unlock (autostart_for_user), stoppen bei Logout.
 - LDAP: Bind als Benutzer (bind_dn_template), dann memberOf-Suche
   (service_dn falls nötig – osixia-ACLs!), Auto-Provision + Mapping bei jedem Login.
 - i18n: nur Frontend (static/i18n.js). Sprache = navigator.language

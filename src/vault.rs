@@ -1,0 +1,232 @@
+//! Pro-Benutzer verschlüsselter Credential-Tresor (AES-256-GCM).
+//!
+//! - Datei: data/vaults/<username>.json (0600)
+//! - Schlüssel: PBKDF2-HMAC-SHA256 aus dem Benutzerpasswort (+ Salz pro Tresor)
+//! - Pro Eintrag zufällige 96-Bit-Nonce; Format: {salt, entries: {conn_id: {nonce, ct}}}
+//! - Der Schlüssel liegt NUR im RAM der aktiven Session (nie auf Platte).
+
+use std::collections::HashMap;
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use aes_gcm::aead::{Aead, KeyInit, Payload};
+use aes_gcm::{Aes256Gcm, Nonce};
+
+/// Zugangsdaten einer Verbindung im Klartext (nur im Speicher).
+#[derive(Debug, Clone, Default)]
+pub struct VaultEntry {
+    pub password: Option<String>,
+    pub key_passphrase: Option<String>,
+}
+
+#[derive(Debug, serde::Serialize, serde::Deserialize, Default)]
+struct VaultFile {
+    #[serde(default)]
+    salt: String,
+    #[serde(default)]
+    entries: HashMap<String, EntryEnc>,
+}
+
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+struct EntryEnc {
+    nonce: String,
+    ct: String,
+}
+
+pub fn vault_path(data_dir: &Path, username: &str) -> PathBuf {
+    let safe: String = username
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || "-_.".contains(c) { c } else { '_' })
+        .collect();
+    data_dir.join("vaults").join(format!("{safe}.json"))
+}
+
+fn read_file(path: &Path) -> VaultFile {
+    fs::read_to_string(path)
+        .ok()
+        .and_then(|c| serde_json::from_str(&c).ok())
+        .unwrap_or_default()
+}
+
+fn write_file(path: &Path, f: &VaultFile) -> io::Result<()> {
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    let tmp = path.with_extension("tmp");
+    fs::write(&tmp, serde_json::to_string_pretty(f).map_err(io::Error::other)?)?;
+    fs::rename(&tmp, path)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o600));
+    }
+    Ok(())
+}
+
+/// Salz des Tresors (wird beim ersten Schreiben erzeugt).
+pub fn salt(data_dir: &Path, username: &str) -> [u8; 16] {
+    let path = vault_path(data_dir, username);
+    let mut f = read_file(&path);
+    if f.salt.len() == 32 {
+        if let Some(s) = hex_decode(&f.salt) {
+            if s.len() == 16 {
+                let mut out = [0u8; 16];
+                out.copy_from_slice(&s);
+                return out;
+            }
+        }
+    }
+    let mut salt = [0u8; 16];
+    salt[..16].copy_from_slice(uuid::Uuid::new_v4().as_bytes());
+    f.salt = hex_encode(&salt);
+    let _ = write_file(&path, &f);
+    salt
+}
+
+/// Eintrag lesen und entschlüsseln.
+pub fn get(data_dir: &Path, username: &str, key: &[u8; 32], conn_id: &str) -> Option<VaultEntry> {
+    let f = read_file(&vault_path(data_dir, username));
+    let enc = f.entries.get(conn_id)?;
+    let nonce_bytes = hex_decode(&enc.nonce)?;
+    let ct = hex_decode(&enc.ct)?;
+    if nonce_bytes.len() != 12 {
+        return None;
+    }
+    let cipher = Aes256Gcm::new(key.into());
+    let plain = cipher
+        .decrypt(Nonce::from_slice(&nonce_bytes), Payload { msg: &ct, aad: conn_id.as_bytes() })
+        .ok()?;
+    let text = String::from_utf8(plain).ok()?;
+    let mut parts = text.splitn(2, '\u{1}');
+    let password = parts.next().unwrap_or("").to_string();
+    let key_passphrase = parts.next().unwrap_or("").to_string();
+    Some(VaultEntry {
+        password: if password.is_empty() { None } else { Some(password) },
+        key_passphrase: if key_passphrase.is_empty() { None } else { Some(key_passphrase) },
+    })
+}
+
+/// Eintrag verschlüsselt ablegen (leere Werte = Eintrag löschen).
+pub fn set(
+    data_dir: &Path,
+    username: &str,
+    key: &[u8; 32],
+    conn_id: &str,
+    entry: &VaultEntry,
+) -> io::Result<()> {
+    let path = vault_path(data_dir, username);
+    let mut f = read_file(&path);
+    if f.salt.is_empty() {
+        f.salt = hex_encode(&salt(data_dir, username));
+    }
+    let empty = entry.password.is_none() && entry.key_passphrase.is_none();
+    if empty {
+        f.entries.remove(conn_id);
+    } else {
+        let plain = format!(
+            "{}\u{1}{}",
+            entry.password.as_deref().unwrap_or(""),
+            entry.key_passphrase.as_deref().unwrap_or("")
+        );
+        let mut nonce_bytes = [0u8; 12];
+        nonce_bytes[..12].copy_from_slice(&uuid::Uuid::new_v4().as_bytes()[..12]);
+        let cipher = Aes256Gcm::new(key.into());
+        let ct = cipher
+            .encrypt(
+                Nonce::from_slice(&nonce_bytes),
+                Payload { msg: plain.as_bytes(), aad: conn_id.as_bytes() },
+            )
+            .map_err(|e| io::Error::other(format!("{e}")))?;
+        f.entries.insert(
+            conn_id.to_string(),
+            EntryEnc {
+                nonce: hex_encode(&nonce_bytes),
+                ct: hex_encode(&ct),
+            },
+        );
+    }
+    write_file(&path, &f)
+}
+
+pub fn delete(data_dir: &Path, username: &str, conn_id: &str) -> io::Result<()> {
+    let path = vault_path(data_dir, username);
+    let mut f = read_file(&path);
+    f.entries.remove(conn_id);
+    write_file(&path, &f)
+}
+
+pub fn delete_vault(data_dir: &Path, username: &str) {
+    let _ = fs::remove_file(vault_path(data_dir, username));
+}
+
+pub fn is_empty(data_dir: &Path, username: &str) -> bool {
+    !vault_path(data_dir, username).exists()
+        || read_file(&vault_path(data_dir, username)).entries.is_empty()
+}
+
+/// Gesamten Tresor mit neuem Schlüssel neu verschlüsseln (Passwortänderung).
+pub fn reencrypt(
+    data_dir: &Path,
+    username: &str,
+    old_key: &[u8; 32],
+    new_key: &[u8; 32],
+) -> io::Result<usize> {
+    let path = vault_path(data_dir, username);
+    let f = read_file(&path);
+    let mut count = 0;
+    for conn_id in f.entries.keys().cloned().collect::<Vec<_>>() {
+        if let Some(entry) = get(data_dir, username, old_key, &conn_id) {
+            set(data_dir, username, new_key, &conn_id, &entry)?;
+            count += 1;
+        }
+    }
+    Ok(count)
+}
+
+fn hex_encode(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn hex_decode(s: &str) -> Option<Vec<u8>> {
+    if s.len() % 2 != 0 {
+        return None;
+    }
+    (0..s.len() / 2)
+        .map(|i| u8::from_str_radix(&s[i * 2..i * 2 + 2], 16).ok())
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn roundtrip() {
+        let dir = std::env::temp_dir().join(format!("vault-test-{}", uuid::Uuid::new_v4()));
+        let key = [7u8; 32];
+        let entry = VaultEntry {
+            password: Some("geheim123".to_string()),
+            key_passphrase: Some("pp".to_string()),
+        };
+        set(&dir, "alice", &key, "c1", &entry).unwrap();
+        let back = get(&dir, "alice", &key, "c1").unwrap();
+        assert_eq!(back.password.as_deref(), Some("geheim123"));
+        assert_eq!(back.key_passphrase.as_deref(), Some("pp"));
+        // falscher Schlüssel → nichts lesbar
+        let wrong = [9u8; 32];
+        assert!(get(&dir, "alice", &wrong, "c1").is_none());
+        // Rohdatei enthält kein Klartext-Passwort
+        let raw = std::fs::read_to_string(vault_path(&dir, "alice")).unwrap();
+        assert!(!raw.contains("geheim123"));
+        // Re-Encrypt
+        let new_key = [3u8; 32];
+        let n = reencrypt(&dir, "alice", &key, &new_key).unwrap();
+        assert_eq!(n, 1);
+        assert_eq!(
+            get(&dir, "alice", &new_key, "c1").unwrap().password.as_deref(),
+            Some("geheim123")
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

@@ -114,6 +114,49 @@ pub fn can_see(au: &crate::auth::AuthUser, conn: &Connection) -> bool {
         || conn.allowed_groups.iter().any(|g| au.groups.contains(g))
 }
 
+/// Zugangsdaten auflösen: Legacy-Verbindungen (ohne Besitzer) liefern ihre Werte
+/// direkt; besitzergebundene Verbindungen nur dem Besitzer mit entsperrter Vault.
+pub fn conn_secrets(
+    state: &AppState,
+    token: Option<&str>,
+    conn: &Connection,
+) -> (Option<String>, Option<String>) {
+    let Some(owner) = &conn.owner else {
+        return (conn.password.clone(), conn.key_passphrase.clone());
+    };
+    let Some(token) = token else {
+        return (None, None);
+    };
+    let Some(username) = state.auth.session_username(token) else {
+        return (None, None);
+    };
+    if !username.eq_ignore_ascii_case(owner) {
+        return (None, None);
+    }
+    let Some(key) = state.auth.vault_key_for(token) else {
+        return (None, None);
+    };
+    match crate::vault::get(state.auth.data_dir(), owner, &key, &conn.id) {
+        Some(e) => (e.password, e.key_passphrase),
+        None => (None, None),
+    }
+}
+
+/// Verbindung für die Auslieferung an die UI aufbereiten: Zugangsdaten nur für
+/// den Besitzer mit entsperrter Vault einfüllen, sonst entfernen.
+pub fn fill_secrets(
+    state: &AppState,
+    headers: &axum::http::HeaderMap,
+    conn: &Connection,
+) -> Connection {
+    let mut out = conn.clone();
+    let token = bearer_token(headers);
+    let (pw, kp) = conn_secrets(state, token.as_deref(), conn);
+    out.password = pw;
+    out.key_passphrase = kp;
+    out
+}
+
 /// Verbindung laden und Sichtbarkeit prüfen (404 statt 403, keine Existenz-Leaks).
 pub fn visible_conn(
     state: &AppState,
@@ -133,7 +176,26 @@ pub fn visible_conn(
     if !can_see(&au, &conn) {
         return Err(ApiError::not_found("Verbindung nicht gefunden"));
     }
-    Ok(conn)
+    Ok(fill_secrets(state, headers, &conn))
+}
+
+/// Bearbeiten/Löschen: nur Besitzer oder Admin (Besitzerregel für Zugangsdaten).
+fn require_owner_or_admin(
+    state: &AppState,
+    headers: &axum::http::HeaderMap,
+    conn: &Connection,
+) -> Result<(), ApiError> {
+    let Some(owner) = &conn.owner else {
+        return Ok(()); // geteilte Legacy-Verbindung: bestehende Regeln
+    };
+    let au = auth_user(state, headers);
+    if au.is_admin {
+        return Ok(());
+    }
+    match &au.username {
+        Some(u) if u.eq_ignore_ascii_case(owner) => Ok(()),
+        _ => Err(ApiError::unauthorized("not_owner")),
+    }
 }
 
 /// Öffentlich: Status für Anmelde-Maske und UI.
@@ -150,6 +212,9 @@ pub async fn auth_status(
         .as_deref()
         .map(|u| state.auth.totp_enabled_for(u))
         .unwrap_or(false);
+    let vault_locked = bearer_token(&headers)
+        .map(|t| state.auth.vault_locked(&t))
+        .unwrap_or(false);
     Json(json!({
         "open_access": open,
         "authenticated": open || user.is_some(),
@@ -157,6 +222,7 @@ pub async fn auth_status(
         "is_admin": is_admin,
         "groups": groups,
         "totp_enabled": totp,
+        "vault_locked": vault_locked,
         "ldap_enabled": state.auth.get_ldap_config().map(|l| l.enabled).unwrap_or(false),
     }))
 }
@@ -182,6 +248,8 @@ pub async fn auth_login(
         .await
         .map_err(ApiError::unauthorized)?;
     let uname = state.auth.session_username(&token).unwrap_or(username);
+    // Autostart-Weiterleitungen des Benutzers starten (Vault jetzt entsperrt)
+    forward::autostart_for_user(&state, &uname, &token);
     Ok(Json(json!({
         "ok": true,
         "token": token,
@@ -196,9 +264,34 @@ pub async fn auth_logout(
     headers: axum::http::HeaderMap,
 ) -> Json<serde_json::Value> {
     if let Some(token) = bearer_token(&headers) {
+        if let Some(username) = state.auth.session_username(&token) {
+            forward::stop_all_for_user(&state, &username);
+        }
         state.auth.logout(&token);
     }
     Json(json!({"ok": true}))
+}
+
+#[derive(Deserialize)]
+pub struct UnlockBody {
+    pub password: Option<String>,
+}
+
+/// Vault entsperren (Zugangsdaten des Benutzers wieder verfügbar machen).
+pub async fn auth_unlock(
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+    Json(body): Json<UnlockBody>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let token = bearer_token(&headers).ok_or_else(|| ApiError::unauthorized("not_authorized"))?;
+    state
+        .auth
+        .unlock_vault(&token, body.password.as_deref().unwrap_or(""))
+        .map_err(ApiError::unauthorized)?;
+    if let Some(username) = state.auth.session_username(&token) {
+        forward::autostart_for_user(&state, &username, &token);
+    }
+    Ok(Json(json!({"ok": true})))
 }
 
 #[derive(Deserialize)]
@@ -570,12 +663,12 @@ pub async fn get_state(
 ) -> Json<serde_json::Value> {
     let store = state.store.read().unwrap();
     let au = auth_user(&state, &headers);
-    // Verbindungsliste pro Benutzer filtern (Rechteverwaltung)
+    // Verbindungsliste pro Benutzer filtern (Rechteverwaltung) + Zugangsdaten-Regeln
     let connections: Vec<_> = store
         .connections
         .iter()
         .filter(|c| can_see(&au, c))
-        .cloned()
+        .map(|c| fill_secrets(&state, &headers, c))
         .collect();
     // Ordner nur anzeigen, wenn sie sichtbare Verbindungen enthalten (oder leer=ungrouped)
     let groups: Vec<_> = store
@@ -693,6 +786,36 @@ fn require_ssh(conn: &Connection) -> Result<(), ApiError> {
     Ok(())
 }
 
+/// Zugangsdaten in die Vault des Benutzers legen (falls Besitzer + entsperrt).
+fn store_secrets(
+    state: &AppState,
+    token: Option<&str>,
+    conn: &mut Connection,
+) -> Result<(), ApiError> {
+    let Some(owner) = conn.owner.clone() else {
+        return Ok(()); // Legacy: Klartext im Store (historisch)
+    };
+    let has_secrets = conn.password.is_some() || conn.key_passphrase.is_some();
+    if !has_secrets {
+        return Ok(());
+    }
+    let key = token
+        .and_then(|t| state.auth.vault_key_for(t))
+        .ok_or_else(|| ApiError::unauthorized("vault_locked"))?;
+    crate::vault::set(
+        state.auth.data_dir(),
+        &owner,
+        &key,
+        &conn.id,
+        &crate::vault::VaultEntry {
+            password: conn.password.take(),
+            key_passphrase: conn.key_passphrase.take(),
+        },
+    )
+    .map_err(|e| ApiError::internal(e.into()))?;
+    Ok(())
+}
+
 pub async fn create_connection(
     State(state): State<Arc<AppState>>,
     headers: axum::http::HeaderMap,
@@ -704,12 +827,16 @@ pub async fn create_connection(
         // Nicht-Admins dürfen keine Sichtbarkeitsbeschränkung setzen
         body.allowed_groups = Vec::new();
     }
+    // Besitzer setzen: Zugangsdaten gehören nur dem Ersteller
+    body.owner = au.username.clone();
     body.id = new_id();
     for r in body.forwards.iter_mut() {
         if r.id.is_empty() {
             r.id = new_id();
         }
     }
+    let token = bearer_token(&headers);
+    store_secrets(&state, token.as_deref(), &mut body)?;
     state.store.write().unwrap().connections.push(body.clone());
     state.save().map_err(|e| ApiError::internal(e.into()))?;
     Ok(Json(json!(body)))
@@ -731,11 +858,25 @@ pub async fn update_connection(
     Json(mut body): Json<Connection>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let old = visible_conn(&state, &headers, &id)?;
+    require_owner_or_admin(&state, &headers, &old)?;
     let au = auth_user(&state, &headers);
     body.id = id.clone();
     validate_connection(&body)?;
+    body.owner = old.owner.clone();
     if !au.is_admin {
         body.allowed_groups = old.allowed_groups.clone();
+    }
+    // Zugangsdaten: leere Felder = unverändert lassen; nur der Besitzer darf ändern
+    let actor_is_owner = match (&body.owner, &au.username) {
+        (Some(o), Some(u)) => o.eq_ignore_ascii_case(u),
+        _ => false,
+    };
+    if actor_is_owner && (body.password.is_some() || body.key_passphrase.is_some()) {
+        let token = bearer_token(&headers);
+        store_secrets(&state, token.as_deref(), &mut body)?;
+    } else {
+        body.password = None;
+        body.key_passphrase = None;
     }
     let mut store = state.store.write().unwrap();
     let pos = store
@@ -759,8 +900,12 @@ pub async fn delete_connection(
     headers: axum::http::HeaderMap,
     AxPath(id): AxPath<String>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    visible_conn(&state, &headers, &id)?;
+    let conn = visible_conn(&state, &headers, &id)?;
+    require_owner_or_admin(&state, &headers, &conn)?;
     forward::stop_all_for_connection(&state, &id);
+    if let Some(owner) = &conn.owner {
+        let _ = crate::vault::delete(state.auth.data_dir(), owner, &id);
+    }
     let mut store = state.store.write().unwrap();
     let before = store.connections.len();
     store.connections.retain(|c| c.id != id);
@@ -988,8 +1133,10 @@ pub struct ImportSshConfigBody {
 
 pub async fn import_ssh_config(
     State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
     Json(body): Json<ImportSshConfigBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
+    let au_username = session_user(&state, &headers);
     struct Tmp {
         name: String,
         host: Option<String>,
@@ -1098,6 +1245,7 @@ pub async fn import_ssh_config(
             desktop_width: None,
             desktop_height: None,
             allowed_groups: Vec::new(),
+            owner: au_username.clone(),
         });
         imported += 1;
     }
@@ -1174,7 +1322,11 @@ pub struct ExportFile {
     pub keys: Vec<ExportKey>,
 }
 
-fn build_export(state: &AppState, include_secrets: bool) -> ExportFile {
+fn build_export(
+    state: &AppState,
+    include_secrets: bool,
+    requester: Option<&str>,
+) -> ExportFile {
     let store = state.store.read().unwrap();
     let keys = store
         .keys
@@ -1192,8 +1344,14 @@ fn build_export(state: &AppState, include_secrets: bool) -> ExportFile {
         })
         .collect();
     let mut connections = store.connections.clone();
-    if !include_secrets {
-        for c in connections.iter_mut() {
+    // Zugangsdaten nur für eigene Verbindungen (Besitzer), Rest wird entfernt
+    for c in connections.iter_mut() {
+        let is_own = match (&c.owner, requester) {
+            (None, _) => include_secrets, // Legacy-Verbindung
+            (Some(o), Some(r)) => o.eq_ignore_ascii_case(r),
+            _ => false,
+        };
+        if !include_secrets || !is_own {
             c.password = None;
             c.key_passphrase = None;
         }
@@ -1232,6 +1390,7 @@ pub struct ExportQuery {
 /// Exportiert alle Verbindungen/Gruppen/Schlüssel als JSON-Datei (Download).
 pub async fn export_connections(
     State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
     axum::extract::Query(q): axum::extract::Query<ExportQuery>,
 ) -> Result<Response, ApiError> {
     let secrets = q
@@ -1239,7 +1398,8 @@ pub async fn export_connections(
         .as_deref()
         .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
         .unwrap_or(false);
-    let ef = build_export(&state, secrets);
+    let requester = session_user(&state, &headers);
+    let ef = build_export(&state, secrets, requester.as_deref());
     export_response(&ef, &format!("sshpilot-export-{}.json", now_epoch()))
 }
 
@@ -1366,7 +1526,8 @@ pub async fn create_archive(
     let name = sanitize_archive_name(&name)?;
     let dir = archives_dir(&state);
     std::fs::create_dir_all(&dir).map_err(|e| ApiError::internal(e.into()))?;
-    let ef = build_export(&state, true);
+    // Archive: Legacy-Zugangsdaten enthalten; Vault-Inhalte bleiben verschlüsselt am Server
+    let ef = build_export(&state, true, None);
     let json = serde_json::to_string_pretty(&ef).map_err(|e| ApiError::internal(e.into()))?;
     std::fs::write(dir.join(&name), json).map_err(|e| ApiError::internal(e.into()))?;
     Ok(Json(json!({"ok": true, "name": name})))
@@ -1461,8 +1622,8 @@ pub async fn start_forward(
     headers: axum::http::HeaderMap,
     AxPath((cid, fid)): AxPath<(String, String)>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    visible_conn(&state, &headers, &cid)?;
-    forward::start_forward(&state, &cid, &fid).map_err(ApiError::internal)?;
+    let conn = visible_conn(&state, &headers, &cid)?;
+    forward::start_forward(&state, &conn, &fid).map_err(ApiError::internal)?;
     Ok(Json(json!({"ok": true})))
 }
 

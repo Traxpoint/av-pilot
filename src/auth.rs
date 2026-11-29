@@ -128,6 +128,8 @@ pub struct Auth {
     pending_totp: Mutex<HashMap<String, (String, i64)>>,
     /// Login-Bremse: username -> (Fehlversuche, gesperrt_bis)
     login_fails: Mutex<HashMap<String, (u32, i64)>>,
+    /// Vault-Schlüssel NUR im RAM: Session-Token -> abgeleiteter Schlüssel
+    vault_keys: Mutex<HashMap<String, [u8; 32]>>,
 }
 
 const LOGIN_MAX_FAILS: u32 = 10;
@@ -173,9 +175,82 @@ impl Auth {
             file: RwLock::new(file),
             pending_totp: Mutex::new(HashMap::new()),
             login_fails: Mutex::new(HashMap::new()),
+            vault_keys: Mutex::new(HashMap::new()),
         };
         auth.persist();
         auth
+    }
+
+    pub fn data_dir(&self) -> &Path {
+        self.path.parent().unwrap_or(Path::new("."))
+    }
+
+    // -----------------------------------------------------------------------
+    // Vault-Schlüsselverwaltung (nur RAM)
+    // -----------------------------------------------------------------------
+
+    /// Leitet den Vault-Schlüssel eines Benutzers ab (Passwort; TOTP-only: Secret).
+    fn derive_vault_key(&self, username: &str, password: Option<&str>) -> Option<[u8; 32]> {
+        let file = self.file.read().unwrap();
+        let user = file
+            .users
+            .iter()
+            .find(|u| u.username.eq_ignore_ascii_case(username))?;
+        let salt = crate::vault::salt(self.data_dir(), &user.username);
+        match password {
+            Some(pw) => Some(pbkdf2_sha256(pw.as_bytes(), &salt, PBKDF2_ITERATIONS)),
+            None => {
+                // TOTP-only-Benutzer: Ableitung aus dem TOTP-Secret
+                user.totp_secret
+                    .as_ref()
+                    .map(|s| pbkdf2_sha256(s.as_bytes(), &salt, PBKDF2_ITERATIONS))
+            }
+        }
+    }
+
+    pub fn vault_key_for(&self, token: &str) -> Option<[u8; 32]> {
+        self.vault_keys.lock().unwrap().get(token).copied()
+    }
+
+    /// Vault nach Login entsperren (Passwort neu eingeben).
+    pub fn unlock_vault(&self, token: &str, password: &str) -> Result<(), &'static str> {
+        let username = self
+            .session_username(token)
+            .ok_or("not_authorized")?;
+        let user_has_pw = {
+            let file = self.file.read().unwrap();
+            file.users
+                .iter()
+                .find(|u| u.username.eq_ignore_ascii_case(&username))
+                .map(|u| {
+                    u.password_hash
+                        .as_ref()
+                        .map(|h| verify_password(password, h))
+                        .unwrap_or(false)
+                })
+                .unwrap_or(false)
+        };
+        // Bei TOTP-only-Benutzern reicht die Session selbst (Schlüssel aus Secret)
+        let key = if user_has_pw {
+            self.derive_vault_key(&username, Some(password))
+        } else {
+            self.derive_vault_key(&username, None)
+        };
+        let key = key.ok_or("invalid_credentials")?;
+        self.vault_keys.lock().unwrap().insert(token.to_string(), key);
+        Ok(())
+    }
+
+    pub fn vault_locked(&self, token: &str) -> bool {
+        if self.open_access() {
+            return false;
+        }
+        let Some(username) = self.session_username(token) else {
+            return false;
+        };
+        // Gesperrt, wenn der Benutzer eine nicht-leere Vault hat und kein Schlüssel im RAM liegt
+        !crate::vault::is_empty(self.data_dir(), &username)
+            && !self.vault_keys.lock().unwrap().contains_key(token)
     }
 
     /// Liest das aktuelle Format; migriert das alte Einzel-Passwort-Format.
@@ -478,11 +553,15 @@ impl Auth {
         file.sessions.insert(
             token.clone(),
             Session {
-                username: uname,
+                username: uname.clone(),
                 exp,
             },
         );
         drop(file);
+        // Vault-Schlüssel für diese Session ableiten und im RAM halten
+        if let Some(key) = self.derive_vault_key(&uname, password) {
+            self.vault_keys.lock().unwrap().insert(token.clone(), key);
+        }
         self.persist();
         Ok((token, exp, is_admin))
     }
@@ -555,6 +634,7 @@ impl Auth {
 
     pub fn logout(&self, token: &str) {
         self.file.write().unwrap().sessions.remove(token);
+        self.vault_keys.lock().unwrap().remove(token);
         self.persist();
     }
 
@@ -571,7 +651,7 @@ impl Auth {
         if new.len() < 8 {
             return Err("password_too_short");
         }
-        {
+        let old_key = {
             let mut file = self.file.write().unwrap();
             let user = file
                 .users
@@ -586,7 +666,28 @@ impl Auth {
                     return Err("invalid_credentials");
                 }
             }
+            let old_key = self.derive_vault_key(username, current);
             user.password_hash = Some(hash_password(new));
+            old_key
+        };
+        // Tresor mit neuem Schlüssel neu verschlüsseln
+        if let (Some(old_key), Some(new_key)) = (old_key, self.derive_vault_key(username, Some(new))) {
+            let _ = crate::vault::reencrypt(self.data_dir(), username, &old_key, &new_key);
+            // RAM-Schlüssel aller Sessions dieses Benutzers austauschen
+            let sessions: Vec<String> = {
+                let file = self.file.read().unwrap();
+                file.sessions
+                    .iter()
+                    .filter(|(_, s)| s.username.eq_ignore_ascii_case(username))
+                    .map(|(t, _)| t.clone())
+                    .collect()
+            };
+            let mut keys = self.vault_keys.lock().unwrap();
+            for t in sessions {
+                if keys.contains_key(&t) {
+                    keys.insert(t, new_key);
+                }
+            }
         }
         self.persist();
         Ok(())
@@ -789,6 +890,8 @@ impl Auth {
             return Err("self_lockout");
         }
         let uname = work.users[idx].username.clone();
+        // Tresor des Benutzers vernichten
+        crate::vault::delete_vault(self.data_dir(), &uname);
         work.users.remove(idx);
         work.sessions.retain(|_, s| s.username != uname);
         if !work.users.is_empty() && !Self::has_admin(&work) {
@@ -812,6 +915,8 @@ impl Auth {
                 .ok_or("user_not_found")?;
             user.password_hash = Some(hash_password(new));
             let uname = user.username.clone();
+            // Sicherheitsregel: Admin-Reset macht den Tresor unlesbar → vernichten
+            crate::vault::delete_vault(self.data_dir(), &uname);
             file.sessions.retain(|_, s| s.username != uname);
         }
         self.persist();

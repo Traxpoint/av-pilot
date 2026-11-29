@@ -29,6 +29,8 @@ als `.app`-Datei auf dem **NETGEAR Align Controller (GB406)** installiert werden
 | ❓ Bedienungsanleitung | Integrierte Anleitung (dreisprachig) per **F1** oder Hilfe-Button |
 | 🌗 Farbschema | Hell/Dunkel nach OS-Einstellung (`prefers-color-scheme`), alternativ Tageszeit-Modus (hell 7–19 Uhr, dunkel sonst) oder manuell – inkl. Terminal-Theme |
 | 👥 Benutzer & Gruppen | Mehrbenutzerbetrieb mit Benutzergruppen und Admin-Flag, Deaktivierung, Passwort-/2FA-Reset durch Admins, Schutz des letzten Admins |
+| 🔐 Verschlüsselter Tresor | Zugangsdaten pro Benutzer mit **AES-256-GCM** verschlüsselt, Schlüssel aus dem Benutzerpasswort (PBKDF2-HMAC-SHA256) – nur im RAM der Session, niemals auf Platte; nur der Besitzer sieht/ändert seine Credentials |
+| 🔒 HTTPS & WSS | Die UI läuft standardmäßig verschlüsselt (Rustls). Selbstsigniertes Zertifikat beim ersten Start (data/tls/) oder eigenes via `TLS_CERT`/`TLS_KEY`. Modi: `https`, `both` (HTTP+HTTPS), `off` |
 | 🏢 LDAP / Active Directory | Anmeldung via LDAP(S)-Bind (AD, Entra ID Secure LDAP, OpenLDAP), Auto-Provisionierung, Gruppen-Mapping (memberOf → lokale Gruppen), Dienstkonto für Gruppensuche |
 | 🎯 Rechte pro Verbindung | Verbindungen sind pro Benutzergruppe freigebbar – Benutzer sehen nur ihre erlaubten Einträge (serverseitig durchgesetzt) |
 | 🖱 Drag & Drop | Benutzer am ⠿-Griff auf Gruppen ziehen (Side-by-Side-Ansicht mit animierten Drop-Zonen „Hier ablegen"); Chips per ✕ entfernen; Menüpunkt „+ Benutzer" mit eigenem Anlegen-Dialog |
@@ -71,6 +73,22 @@ Admins können pro Verbindung die sichtbaren **Benutzergruppen** wählen
 (leer = alle). Nicht-Admins sehen nur Verbindungen, für die sie berechtigt sind –
 serverseitig in allen Endpunkten (Liste, Zugriff, Terminal, SFTP, Desktop,
 Weiterleitungen) durchgesetzt; nicht sichtbare Verbindungen liefern 404.
+
+### Verschlüsselter Credential-Tresor (pro Benutzer)
+
+- Jede Verbindung hat einen **Besitzer** (der Ersteller). Nur er sieht und ändert
+  ihre Zugangsdaten – auch Admins können sie nicht lesen (🔒-Icon in der Liste).
+- Passwörter und Schlüssel-Passphrasen liegen **nicht** in `store.json`, sondern in
+  `data/vaults/<benutzer>.json`, verschlüsselt mit **AES-256-GCM** (AAD = Verbindungs-ID).
+- Der Schlüssel wird per **PBKDF2-HMAC-SHA256 (100.000 Runden)** aus dem
+  Benutzerpasswort abgeleitet und liegt **nur im RAM der aktiven Session** –
+  er wird niemals gespeichert. Nach App-Neustart entsperrt der Benutzer den
+  Tresor einmalig mit seinem Passwort (Unlock-Dialog).
+- **Passwortänderung** verschlüsselt den Tresor atomar mit dem neuen Schlüssel.
+- **Admin-Passwort-Reset** und **Benutzer löschen** vernichten den Tresor des
+  Benutzers unwiderruflich (by design – ohne Passwort ist nichts wiederherstellbar).
+- TOTP-only-Benutzer: Schlüsselableitung aus dem TOTP-Secret.
+- Ältere geteilte Verbindungen (ohne Besitzer) behalten das bisherige Verhalten.
 
 ## Browser-Kompatibilität
 
@@ -142,10 +160,19 @@ für Drittanbieter-Apps veröffentlicht.
 
 | Umgebungsvariable | Standard | Bedeutung |
 |---|---|---|
-| `PORT` | `8080` | HTTP-Port der Weboberfläche |
+| `PORT` | `8080` | Port der Weboberfläche (HTTPS oder HTTP bei `off`/`both`) |
+| `TLS_MODE` | `https` | `https` (nur HTTPS), `both` (HTTP auf `PORT` + HTTPS auf `TLS_PORT`), `off` (nur HTTP) |
+| `TLS_PORT` | `8443` | HTTPS-Port im Modus `both` |
+| `TLS_CERT` | *(leer)* | Pfad zur PEM-Zertifikatsdatei (eigenes Zertifikat) |
+| `TLS_KEY` | *(leer)* | Pfad zum PEM-Privatschlüssel |
 | `DATA_DIR` | `/data` | Datenverzeichnis (Volume einhängen!) |
 | `SSHPILOT_TOKEN` | *(leer)* | Legacy: wird beim ersten Start als Login-Passwort migriert |
 | `RUST_LOG` | `info` | Log-Level |
+
+**HTTPS:** Ohne `TLS_CERT`/`TLS_KEY` erzeugt die App beim ersten Start ein
+selbstsigniertes Zertifikat in `data/tls/` (wiederverwendet). Der Browser zeigt
+dabei erwartungsgemäß eine Zertifikatswarnung (einmalig bestätigen oder eigene
+Zertifikate verwenden). Terminals und Desktops nutzen **WSS** (wss://).
 
 Im Volume `/data` liegen: `store.json` (Verbindungen/Gruppen/Schlüsselregister,
 0600), `keys/` (private Schlüssel, 0600), `known_hosts` (Host-Keys, TOFU),

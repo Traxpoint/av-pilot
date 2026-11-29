@@ -89,6 +89,7 @@ async function refreshAuthStatus() {
     S.username = st.username || null;
     S.isAdmin = !!st.is_admin;
     S.totpEnabled = !!st.totp_enabled;
+    S.vaultLocked = !!st.vault_locked;
     const showUser = !st.open_access && st.authenticated && S.username;
     $("#btn-logout").classList.toggle("hidden", !showUser);
     $("#user-chip").classList.toggle("hidden", !showUser);
@@ -104,8 +105,44 @@ function showLogin() {
   // (z. B. Passwort) den Fokus wieder entreißen.
   const wasHidden = $("#modal-login").classList.contains("hidden");
   $("#login-error").classList.add("hidden");
+  $("#modal-login .login-head .modal-title").textContent = t("login.title");
+  $("#login-username").readOnly = false;
+  $("#login-username").value = "";
+  $("#login-pw-wrap").classList.remove("hidden");
+  $("#login-totp-wrap").classList.remove("hidden");
+  $("#btn-login").textContent = t("login.btn");
   $("#modal-login").classList.remove("hidden");
   if (wasHidden) $("#login-username").focus();
+}
+
+// Tresor entsperren: nur Passwort erforderlich (Benutzer ist bereits angemeldet)
+function showUnlock() {
+  $("#login-error").classList.add("hidden");
+  $("#modal-login .login-head .modal-title").textContent = t("login.unlock.title");
+  $("#login-username").value = S.username || "";
+  $("#login-username").readOnly = true;
+  $("#login-pw-wrap").classList.remove("hidden");
+  $("#login-totp-wrap").classList.add("hidden");
+  $("#btn-login").textContent = t("login.unlock.btn");
+  $("#modal-login").classList.remove("hidden");
+  $("#login-password").focus();
+}
+
+async function doUnlock() {
+  try {
+    await api("/api/auth/unlock", {
+      method: "POST",
+      json: { password: $("#login-password").value || null },
+    });
+    $("#modal-login").classList.add("hidden");
+    $("#login-password").value = "";
+    $("#login-username").readOnly = false;
+    await refreshAuthStatus();
+    loadState().catch((e) => toast(e.message, "error"));
+    toast(t("login.unlock.done"));
+  } catch (err) {
+    showLoginError(err.message);
+  }
 }
 
 function showLoginError(msg) {
@@ -131,6 +168,7 @@ async function doLogin() {
     $("#login-password").value = "";
     $("#login-totp").value = "";
     await refreshAuthStatus();
+    if (S.vaultLocked) { showUnlock(); return; }
     loadState().catch((e) => toast(e.message, "error"));
   } catch (err) {
     showLoginError(err.message);
@@ -174,8 +212,10 @@ function renderTotpStatus() {
 async function openUserModal() {
   $("#nu-name").value = "";
   $("#nu-pass").value = "";
+  $("#nu-pass2").value = "";
   $("#nu-name").classList.remove("invalid");
   $("#nu-pass").classList.remove("invalid");
+  $("#nu-pass2").classList.remove("invalid");
   const wrap = $("#nu-groups");
   wrap.innerHTML = "";
   let groups = [];
@@ -195,14 +235,20 @@ async function openUserModal() {
 function validateUserForm() {
   const name = $("#nu-name").value.trim();
   const pw = $("#nu-pass").value;
+  const pw2 = $("#nu-pass2").value;
   const nameOk = name.length >= 2 && /^[A-Za-z0-9._-]+$/.test(name);
-  const pwOk = pw.length >= 8;
+  const pwOk = pw.length >= 8 && pw === pw2;
   $("#btn-nu-create").disabled = !(nameOk && pwOk);
   $("#nu-name").classList.toggle("invalid", name.length > 0 && !nameOk);
-  $("#nu-pass").classList.toggle("invalid", pw.length > 0 && !pwOk);
+  $("#nu-pass").classList.toggle("invalid", pw.length > 0 && pw.length < 8);
+  $("#nu-pass2").classList.toggle("invalid", pw2.length > 0 && pw !== pw2);
 }
 
 async function createUser() {
+  if ($("#nu-pass").value !== $("#nu-pass2").value) {
+    toast(t("err.pw_mismatch"), "error");
+    return;
+  }
   const groups = [...document.querySelectorAll('#nu-groups input[type="checkbox"]:checked')].map((c) => c.value);
   const body = { username: $("#nu-name").value.trim(), password: $("#nu-pass").value, groups };
   try {
@@ -270,6 +316,12 @@ async function renderUsers() {
     bPw.onclick = async () => {
       const pw = prompt(t("sec.users.resetpw.prompt", { name: u.username }));
       if (!pw) return;
+      const pw2 = prompt(t("sec.pw.repeat") + ":");
+      if (pw2 === null) return;
+      if (pw !== pw2) {
+        toast(t("err.pw_mismatch"), "error");
+        return;
+      }
       try {
         await api(`/api/users/${u.id}/password`, { method: "POST", json: { new_password: pw } });
         toast(t("sec.users.pwreset"));
@@ -491,16 +543,26 @@ async function testLdap() {
 }
 
 async function changePassword() {
+  const pw1 = $("#sec-pw-new").value;
+  const pw2 = $("#sec-pw-new2").value;
+  if (pw1 !== pw2) {
+    $("#sec-pw-new2").classList.add("invalid");
+    toast(t("err.pw_mismatch"), "error");
+    $("#sec-pw-new2").focus();
+    return;
+  }
   try {
     await api("/api/auth/password", {
       method: "POST",
       json: {
         current_password: $("#sec-pw-cur").value || null,
-        new_password: $("#sec-pw-new").value,
+        new_password: pw1,
       },
     });
     $("#sec-pw-cur").value = "";
     $("#sec-pw-new").value = "";
+    $("#sec-pw-new2").value = "";
+    $("#sec-pw-new2").classList.remove("invalid");
     toast(t("sec.pw.changed"));
   } catch (err) { toast(authErrorText(err.message), "error"); }
 }
@@ -704,8 +766,9 @@ function renderTree() {
     const anyRunning = hasFwd && c.forwards.some((r) => (S.forwards[`${c.id}/${r.id}`] || {}).state === "running");
     const name = el("div", "cname");
     const pIcon = proto === "ssh" ? "" : proto === "rdp" ? "🪟 " : "🖼 ";
+    const lockIcon = c.owner && S.username && c.owner.toLowerCase() === S.username.toLowerCase() ? "🔒 " : "";
     const userHost = proto === "vnc" && !c.username ? `${esc(c.host)}:${c.port}` : `${esc(c.username)}@${esc(c.host)}:${c.port}`;
-    name.innerHTML = `${pIcon}${esc(c.name)}<span class="chost">${userHost}</span>`;
+    name.innerHTML = `${pIcon}${lockIcon}${esc(c.name)}<span class="chost">${userHost}</span>`;
     row.appendChild(name);
     if (anyRunning) row.appendChild(el("span", "fwd-dot"));
     const acts = el("div", "actions");
@@ -1259,6 +1322,7 @@ function openConnModal(conn) {
   $("#auth-pw").checked = !isKey;
   $("#auth-key").checked = isKey;
   $("#f-password").value = conn && conn.password ? conn.password : "";
+  $("#f-password").placeholder = t("conn.password.keep");
   fillKeySelect($("#f-key"), conn ? conn.key_id : null);
   $("#f-keypass").value = conn && conn.key_passphrase ? conn.key_passphrase : "";
   $("#f-domain").value = conn && conn.domain ? conn.domain : "";
@@ -1769,7 +1833,10 @@ function init() {
   $("#btn-do-export").onclick = doExport;
   $("#btn-create-archive").onclick = createArchive;
   $("#btn-do-arc-import").onclick = doArchiveImport;
-  $("#btn-login").onclick = doLogin;
+  $("#btn-login").onclick = () => {
+    if ($("#login-username").readOnly && S.vaultLocked) doUnlock();
+    else doLogin();
+  };
   $("#btn-sec-pw").onclick = changePassword;
   $("#btn-totp-begin").onclick = totpBegin;
   $("#btn-totp-enable").onclick = totpEnable;
@@ -1791,8 +1858,10 @@ function init() {
   const nuEnter = (e) => { if (e.key === "Enter" && !$("#btn-nu-create").disabled) createUser(); };
   $("#nu-name").addEventListener("input", validateUserForm);
   $("#nu-pass").addEventListener("input", validateUserForm);
+  $("#nu-pass2").addEventListener("input", validateUserForm);
   $("#nu-name").onkeydown = nuEnter;
   $("#nu-pass").onkeydown = nuEnter;
+  $("#nu-pass2").onkeydown = nuEnter;
   $("#btn-ldap-save").onclick = saveLdap;
   $("#btn-ldap-test").onclick = testLdap;
   $("#btn-ldap-map-add").onclick = () => { ldapMappingRows.push({ dn: "", gid: "" }); drawLdapMapping(); };
@@ -1819,6 +1888,10 @@ function init() {
     if (!st.authenticated && !st.open_access) {
       S.awaitingLogin = true;
       showLogin();
+      return;
+    }
+    if (S.vaultLocked) {
+      showUnlock();
       return;
     }
     loadState().catch((e) => {

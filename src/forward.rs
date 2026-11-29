@@ -37,8 +37,8 @@ pub fn rule_key(conn_id: &str, rule_id: &str) -> String {
     format!("{conn_id}/{rule_id}")
 }
 
-pub fn start_forward(state: &Arc<AppState>, conn_id: &str, rule_id: &str) -> Result<()> {
-    let key = rule_key(conn_id, rule_id);
+pub fn start_forward(state: &Arc<AppState>, conn: &Connection, rule_id: &str) -> Result<()> {
+    let key = rule_key(&conn.id, rule_id);
     {
         let map = state.forwards.lock().unwrap();
         if let Some(h) = map.get(&key) {
@@ -49,24 +49,15 @@ pub fn start_forward(state: &Arc<AppState>, conn_id: &str, rule_id: &str) -> Res
             }
         }
     }
-    let (conn, rule) = {
-        let store = state.store.read().unwrap();
-        let conn = store
-            .connections
-            .iter()
-            .find(|c| c.id == conn_id)
-            .cloned()
-            .context("Verbindung nicht gefunden")?;
+    let rule = {
         if conn.protocol != crate::models::Protocol::Ssh {
             anyhow::bail!("Port-Weiterleitungen sind nur für SSH-Verbindungen verfügbar");
         }
-        let rule = conn
-            .forwards
+        conn.forwards
             .iter()
             .find(|r| r.id == rule_id)
             .cloned()
-            .context("Weiterleitungsregel nicht gefunden")?;
-        (conn, rule)
+            .context("Weiterleitungsregel nicht gefunden")?
     };
 
     let handle = Arc::new(ForwardHandle {
@@ -83,6 +74,7 @@ pub fn start_forward(state: &Arc<AppState>, conn_id: &str, rule_id: &str) -> Res
         .insert(key.clone(), handle.clone());
 
     let data_dir: PathBuf = state.data_dir.clone();
+    let conn = conn.clone();
     thread::spawn(move || run_forward(data_dir, conn, rule, handle));
     Ok(())
 }
@@ -122,24 +114,76 @@ pub fn statuses(state: &Arc<AppState>) -> serde_json::Value {
 }
 
 /// Startet alle als "enabled" markierten Weiterleitungen (beim App-Start).
+/// Vault-gebundene Verbindungen werden übersprungen (erst nach Login/Unlock startbar).
 pub fn autostart(state: &Arc<AppState>) {
-    let rules: Vec<(String, String)> = {
+    let conns: Vec<Connection> = {
         let store = state.store.read().unwrap();
         store
             .connections
             .iter()
-            .flat_map(|c| {
-                c.forwards
-                    .iter()
-                    .filter(|r| r.enabled)
-                    .map(|r| (c.id.clone(), r.id.clone()))
-                    .collect::<Vec<_>>()
+            .filter(|c| c.owner.is_none())
+            .cloned()
+            .collect()
+    };
+    autostart_conns(state, conns);
+}
+
+/// Startet die aktivierten Weiterleitungen aller Verbindungen eines Benutzers
+/// (nach Login/Unlock, wenn die Vault entsperrt ist).
+pub fn autostart_for_user(state: &Arc<AppState>, username: &str, token: &str) {
+    let conns: Vec<Connection> = {
+        let store = state.store.read().unwrap();
+        store
+            .connections
+            .iter()
+            .filter(|c| {
+                c.owner
+                    .as_deref()
+                    .map(|o| o.eq_ignore_ascii_case(username))
+                    .unwrap_or(false)
+            })
+            .map(|c| {
+                let mut c = c.clone();
+                let (pw, kp) = crate::api::conn_secrets(state, Some(token), &c);
+                c.password = pw;
+                c.key_passphrase = kp;
+                c
             })
             .collect()
     };
-    for (cid, rid) in rules {
-        if let Err(e) = start_forward(state, &cid, &rid) {
-            tracing::warn!("Autostart Weiterleitung {cid}/{rid}: {e}");
+    autostart_conns(state, conns);
+}
+
+/// Stoppt alle Weiterleitungen der Verbindungen eines Benutzers (bei Logout).
+pub fn stop_all_for_user(state: &Arc<AppState>, username: &str) {
+    let ids: Vec<String> = {
+        let store = state.store.read().unwrap();
+        store
+            .connections
+            .iter()
+            .filter(|c| {
+                c.owner
+                    .as_deref()
+                    .map(|o| o.eq_ignore_ascii_case(username))
+                    .unwrap_or(false)
+            })
+            .map(|c| c.id.clone())
+            .collect()
+    };
+    let map = state.forwards.lock().unwrap();
+    for (k, h) in map.iter() {
+        if ids.iter().any(|id| k.starts_with(&format!("{id}/"))) {
+            h.stop.store(true, Ordering::SeqCst);
+        }
+    }
+}
+
+fn autostart_conns(state: &Arc<AppState>, conns: Vec<Connection>) {
+    for conn in conns {
+        for rule in conn.forwards.iter().filter(|r| r.enabled) {
+            if let Err(e) = start_forward(state, &conn, &rule.id) {
+                tracing::warn!("Autostart Weiterleitung {}/{}: {e}", conn.id, rule.id);
+            }
         }
     }
 }

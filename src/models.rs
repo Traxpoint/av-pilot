@@ -101,6 +101,10 @@ pub struct Connection {
     /// Sichtbar nur für Mitglieder dieser Benutzergruppen (leer = alle)
     #[serde(default)]
     pub allowed_groups: Vec<String>,
+    /// Besitzer: nur dieser Benutzer sieht/ändert die Verbindung inkl. Zugangsdaten.
+    /// None = ältere geteilte Verbindung (Sichtbarkeit via allowed_groups).
+    #[serde(default)]
+    pub owner: Option<String>,
 }
 
 fn default_port() -> u16 {

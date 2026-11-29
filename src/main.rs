@@ -1,6 +1,7 @@
 mod api;
 mod auth;
 mod desktop;
+mod vault;
 mod forward;
 mod models;
 mod rdp;
@@ -52,10 +53,87 @@ async fn main() -> anyhow::Result<()> {
         .ok()
         .and_then(|p| p.parse().ok())
         .unwrap_or(8080);
-    let listener = tokio::net::TcpListener::bind(("0.0.0.0", port)).await?;
-    tracing::info!("SSH Pilot Web läuft auf http://0.0.0.0:{port}");
-    axum::serve(listener, app).await?;
+    let mode = std::env::var("TLS_MODE")
+        .unwrap_or_else(|_| "https".to_string())
+        .to_ascii_lowercase();
+
+    match mode.as_str() {
+        "off" => {
+            let listener = tokio::net::TcpListener::bind(("0.0.0.0", port)).await?;
+            tracing::info!("SSH Pilot Web läuft auf http://0.0.0.0:{port} (TLS deaktiviert)");
+            axum::serve(listener, app).await?;
+        }
+        "both" => {
+            // HTTP auf PORT, HTTPS auf TLS_PORT (Standard 8443)
+            let listener = tokio::net::TcpListener::bind(("0.0.0.0", port)).await?;
+            let app_http = app.clone();
+            tokio::spawn(async move {
+                if let Err(e) = axum::serve(listener, app_http).await {
+                    tracing::error!("HTTP-Server: {e}");
+                }
+            });
+            tracing::info!("SSH Pilot Web läuft auf http://0.0.0.0:{port} (HTTP)");
+            let config = tls_config(&state).await?;
+            let tls_port: u16 = std::env::var("TLS_PORT")
+                .ok()
+                .and_then(|p| p.parse().ok())
+                .unwrap_or(8443);
+            tracing::info!("SSH Pilot Web läuft auf https://0.0.0.0:{tls_port} (HTTPS)");
+            let addr = std::net::SocketAddr::from(([0, 0, 0, 0], tls_port));
+            axum_server::bind_rustls(addr, config)
+                .serve(app.into_make_service())
+                .await?;
+        }
+        _ => {
+            // Standard: HTTPS auf PORT
+            let config = tls_config(&state).await?;
+            tracing::info!("SSH Pilot Web läuft auf https://0.0.0.0:{port} (HTTPS)");
+            let addr = std::net::SocketAddr::from(([0, 0, 0, 0], port));
+            axum_server::bind_rustls(addr, config)
+                .serve(app.into_make_service())
+                .await?;
+        }
+    }
     Ok(())
+}
+
+/// Zertifikat laden (TLS_CERT/TLS_KEY) oder selbstsigniertes erzeugen.
+async fn tls_config(state: &AppState) -> anyhow::Result<axum_server::tls_rustls::RustlsConfig> {
+    let cert_env = std::env::var("TLS_CERT").ok().filter(|s| !s.is_empty());
+    let key_env = std::env::var("TLS_KEY").ok().filter(|s| !s.is_empty());
+    let (cert, key) = match (cert_env, key_env) {
+        (Some(c), Some(k)) => (tokio::fs::read(c).await?, tokio::fs::read(k).await?),
+        _ => self_signed(state).await?,
+    };
+    Ok(axum_server::tls_rustls::RustlsConfig::from_pem(cert, key).await?)
+}
+
+/// Erzeugt einmalig ein selbstsigniertes Zertifikat in DATA_DIR/tls/.
+async fn self_signed(state: &AppState) -> anyhow::Result<(Vec<u8>, Vec<u8>)> {
+    let dir = state.data_dir.join("tls");
+    tokio::fs::create_dir_all(&dir).await?;
+    let crt_path = dir.join("selfsigned.crt");
+    let key_path = dir.join("selfsigned.key");
+    if !crt_path.exists() || !key_path.exists() {
+        tracing::info!("Erzeuge selbstsigniertes TLS-Zertifikat in {}", dir.display());
+        let mut params = rcgen::CertificateParams::new(vec![
+            "sshpilot-web".to_string(),
+            "localhost".to_string(),
+        ])?;
+        params
+            .subject_alt_names
+            .extend([rcgen::SanType::IpAddress("127.0.0.1".parse()?), rcgen::SanType::IpAddress("::1".parse()?)]);
+        let key_pair = rcgen::KeyPair::generate()?;
+        let cert = params.self_signed(&key_pair)?;
+        tokio::fs::write(&crt_path, cert.pem()).await?;
+        tokio::fs::write(&key_path, key_pair.serialize_pem()).await?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&key_path, std::fs::Permissions::from_mode(0o600));
+        }
+    }
+    Ok((tokio::fs::read(crt_path).await?, tokio::fs::read(key_path).await?))
 }
 
 fn build_router(state: Arc<AppState>) -> Router {
@@ -63,6 +141,7 @@ fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/auth/status", get(api::auth_status))
         .route("/api/auth/login", post(api::auth_login))
         .route("/api/auth/logout", post(api::auth_logout))
+        .route("/api/auth/unlock", post(api::auth_unlock))
         .route("/api/auth/password", post(api::auth_change_password))
         .route("/api/auth/totp/begin", post(api::totp_begin))
         .route("/api/auth/totp/enable", post(api::totp_enable))
