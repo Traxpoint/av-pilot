@@ -28,7 +28,7 @@ pub async fn ws_desktop(
     headers: axum::http::HeaderMap,
     Query(q): Query<DesktopQuery>,
 ) -> Result<Response, ApiError> {
-    let conn = crate::api::visible_conn(&state, &headers, &q.connection_id)?;
+    let conn = crate::api::visible_conn_for_use(&state, &headers, &q.connection_id)?;
     if conn.protocol == Protocol::Ssh {
         return Err(ApiError::bad_request("Keine Remote-Desktop-Verbindung"));
     }

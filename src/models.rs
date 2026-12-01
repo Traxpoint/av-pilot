@@ -110,6 +110,14 @@ pub struct Connection {
     /// ausgeführt (ein Befehl pro Eintrag, leer = deaktiviert).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub post_login: Vec<String>,
+    /// Team-Verbindung: Zugangsdaten liegen im Team-Tresor; Mitglieder mit
+    /// Sichtrecht dürfen sie NUTZEN (Terminal/SFTP/Forwards), aber nicht einsehen.
+    #[serde(default, skip_serializing_if = "is_false_bool")]
+    pub share_credentials: bool,
+}
+
+fn is_false_bool(b: &bool) -> bool {
+    !*b
 }
 
 /// Befehls-Snippet in der Bibliothek (ein Befehl pro Zeile in `commands`).

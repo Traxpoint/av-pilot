@@ -38,7 +38,7 @@ fn get_conn(
     headers: &axum::http::HeaderMap,
     id: &str,
 ) -> Result<Connection, ApiError> {
-    let conn = crate::api::visible_conn(state, headers, id)?;
+    let conn = crate::api::visible_conn_for_use(state, headers, id)?;
     if conn.protocol != crate::models::Protocol::Ssh {
         return Err(ApiError::bad_request("SFTP ist nur für SSH-Verbindungen verfügbar"));
     }

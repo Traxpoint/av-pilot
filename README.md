@@ -39,6 +39,7 @@ als `.app`-Datei auf dem **NETGEAR Align Controller (GB406)** installiert werden
 | 🔒 HTTPS & WSS | Die UI läuft standardmäßig verschlüsselt (Rustls). Selbstsigniertes Zertifikat beim ersten Start (data/tls/) oder eigenes via `TLS_CERT`/`TLS_KEY`. Modi: `https`, `both` (HTTP+HTTPS), `off`. Security-Header (CSP, HSTS) und Einmal-Tickets für WebSocket-URLs (keine Session-Tokens in Logs)
 | 🏢 LDAP / Active Directory | Anmeldung via LDAP(S)-Bind (AD, Entra ID Secure LDAP, OpenLDAP), Auto-Provisionierung, Gruppen-Mapping (memberOf → lokale Gruppen), Dienstkonto für Gruppensuche |
 | 🎯 Rechte pro Verbindung | Verbindungen sind pro Benutzergruppe freigebbar – Benutzer sehen nur ihre erlaubten Einträge (serverseitig durchgesetzt) |
+| 👥 Team-Credentials | Besitzer kann Zugangsdaten für das Team freigeben (👥-Badge): Mitglieder mit Sichtrecht **nutzen** Terminal/SFTP/Forwards mit den gespeicherten Credentials, können sie aber **nicht einsehen** – verschlüsselter Team-Tresor (AES-256-GCM, Masterschlüssel nur am Server) |
 | 🖱 Drag & Drop | Benutzer am ⠿-Griff auf Gruppen ziehen (Side-by-Side-Ansicht mit animierten Drop-Zonen „Hier ablegen"); Chips per ✕ entfernen; Menüpunkt „+ Benutzer" mit eigenem Anlegen-Dialog |
 | 🛡 Validierungsregeln | Keine unlogischen/gefährlichen Kombinationen: Self-Lockout-Schutz, min. ein Auth-Faktor, letzter Admin, Login-Bremse (10 Fehler → 60 s), Live-Formularvalidierung |
 | ⌨ Tastaturbedienung | Vollständig tastaturbedienbar: F1, /, Esc, Alt+N/G, ↑/↓+Enter, Strg+E, Entf, Alt+1…9, Strg+Bild↑/↓ |

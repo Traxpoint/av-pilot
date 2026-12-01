@@ -877,8 +877,9 @@ function renderTree() {
     const name = el("div", "cname");
     const pIcon = proto === "ssh" ? "" : proto === "rdp" ? "🪟 " : proto === "telnet" ? "📟 " : "🖼 ";
     const lockIcon = c.owner && S.username && c.owner.toLowerCase() === S.username.toLowerCase() ? "🔒 " : "";
+    const teamIcon = c.share_credentials ? "👥 " : "";
     const userHost = proto === "vnc" && !c.username ? `${esc(c.host)}:${c.port}` : `${esc(c.username)}@${esc(c.host)}:${c.port}`;
-    name.innerHTML = `${pIcon}${lockIcon}${esc(c.name)}<span class="chost">${userHost}</span>`;
+    name.innerHTML = `${pIcon}${lockIcon}${teamIcon}${esc(c.name)}<span class="chost">${userHost}</span>`;
     row.appendChild(name);
     if (anyRunning) row.appendChild(el("span", "fwd-dot"));
     const acts = el("div", "actions");
@@ -1571,6 +1572,7 @@ function openConnModal(conn) {
   $("#f-height").value = conn && conn.desktop_height ? conn.desktop_height : 800;
   $("#f-notes").value = conn ? conn.notes || "" : "";
   $("#f-postlogin").value = conn && conn.post_login ? conn.post_login.join("\n") : "";
+  $("#f-teamshare").checked = conn && conn.share_credentials === true;
   updateAuthVisibility();
   renderForwardRows(conn ? conn.forwards || [] : []);
   renderVisibilityField(conn);
@@ -1709,6 +1711,7 @@ async function saveConn() {
     post_login: (proto === "ssh" || proto === "telnet")
       ? $("#f-postlogin").value.split("\n").map((s) => s.trim()).filter(Boolean)
       : [],
+    share_credentials: $("#f-teamshare").checked,
     allowed_groups: S.isAdmin
       ? [...document.querySelectorAll('#f-visibility input[type="checkbox"]:checked')].map((c) => c.value)
       : [],

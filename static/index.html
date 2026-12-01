@@ -101,6 +101,9 @@
         <textarea id="f-postlogin" rows="3" data-i18n-ph="conn.postlogin.ph" placeholder="uptime"></textarea>
         <span class="form-hint" data-i18n="conn.postlogin.hint">Runs automatically after SSH/Telnet login. Placeholders: {host}, {username}, {port}</span>
       </label>
+      <label class="full radio" id="wrap-teamshare"><input type="checkbox" id="f-teamshare">
+        <span data-i18n="conn.teamshare">Team credentials: members may USE the stored credentials (they cannot view them)</span>
+      </label>
       <div class="full admin-only-conn hidden" id="wrap-visibility">
         <span class="vis-label" data-i18n="conn.visibility">Visible for groups</span>
         <span class="muted" data-i18n="conn.visibility.hint">(empty = everyone)</span>

@@ -158,6 +158,8 @@ fn require_key_usable(
 
 /// Zugangsdaten auflösen: Legacy-Verbindungen (ohne Besitzer) liefern ihre Werte
 /// direkt; besitzergebundene Verbindungen nur dem Besitzer mit entsperrter Vault.
+/// Team-Verbindungen (share_credentials): nur der Besitzer erhält die Werte aus
+/// dem Team-Tresor – Mitglieder sehen sie hier bewusst NICHT (nur Nutzung).
 pub fn conn_secrets(
     state: &AppState,
     token: Option<&str>,
@@ -174,6 +176,13 @@ pub fn conn_secrets(
     };
     if !username.eq_ignore_ascii_case(owner) {
         return (None, None);
+    }
+    // Team-Verbindung: Besitzer liest aus dem Team-Tresor
+    if conn.share_credentials {
+        return match crate::vault::team_get(state.auth.data_dir(), &conn.id) {
+            Some(e) => (e.password, e.key_passphrase),
+            None => (None, None),
+        };
     }
     let Some(key) = state.auth.vault_key_for(token) else {
         return (None, None);
@@ -220,6 +229,24 @@ pub fn visible_conn(
         return Err(ApiError::not_found("Verbindung nicht gefunden"));
     }
     Ok(fill_secrets(state, headers, &conn))
+}
+
+/// Wie visible_conn, aber für die tatsächliche NUTZUNG (Terminal, SFTP,
+/// Forwards, Tests): bei Team-Verbindungen werden die Zugangsdaten aus dem
+/// Team-Tresor ergänzt – ausschließlich serverseitig, niemals API-Ausgabe.
+pub fn visible_conn_for_use(
+    state: &AppState,
+    headers: &axum::http::HeaderMap,
+    id: &str,
+) -> Result<Connection, ApiError> {
+    let mut conn = visible_conn(state, headers, id)?;
+    if conn.share_credentials && conn.password.is_none() && conn.key_passphrase.is_none() {
+        if let Some(e) = crate::vault::team_get(state.auth.data_dir(), &conn.id) {
+            conn.password = e.password;
+            conn.key_passphrase = e.key_passphrase;
+        }
+    }
+    Ok(conn)
 }
 
 /// Bearbeiten/Löschen: nur Besitzer oder Admin (Besitzerregel für Zugangsdaten).
@@ -920,6 +947,25 @@ fn store_secrets(
     if !has_secrets {
         return Ok(());
     }
+    // Team-Verbindung: Zugangsdaten in den Team-Tresor (serverseitig, Mitglieder
+    // können sie nutzen, aber nicht einsehen); sonst in die Benutzer-Vault.
+    if conn.share_credentials {
+        crate::vault::team_set(
+            state.auth.data_dir(),
+            &conn.id,
+            &crate::vault::VaultEntry {
+                password: conn.password.take(),
+                key_passphrase: conn.key_passphrase.take(),
+            },
+        )
+        .map_err(|e| ApiError::internal(e.into()))?;
+        // Alte persönliche Vault-Einträge entfernen (Umzug ins Team)
+        if let Some(key) = token.and_then(|t| state.auth.vault_key_for(t)) {
+            let _ = crate::vault::delete(state.auth.data_dir(), &owner, &conn.id);
+            let _ = key;
+        }
+        return Ok(());
+    }
     let key = token
         .and_then(|t| state.auth.vault_key_for(t))
         .ok_or_else(|| ApiError::unauthorized("vault_locked"))?;
@@ -934,6 +980,8 @@ fn store_secrets(
         },
     )
     .map_err(|e| ApiError::internal(e.into()))?;
+    // Umzug aus dem Team-Tresor zurück in die persönliche Vault: Team-Eintrag weg
+    let _ = crate::vault::team_delete(state.auth.data_dir(), &conn.id);
     Ok(())
 }
 
@@ -1031,6 +1079,7 @@ pub async fn delete_connection(
     if let Some(owner) = &conn.owner {
         let _ = crate::vault::delete(state.auth.data_dir(), owner, &id);
     }
+    let _ = crate::vault::team_delete(state.auth.data_dir(), &id);
     let mut store = state.store.write().unwrap();
     let before = store.connections.len();
     store.connections.retain(|c| c.id != id);
@@ -1048,7 +1097,7 @@ pub async fn test_connection(
     headers: axum::http::HeaderMap,
     AxPath(id): AxPath<String>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let conn = visible_conn(&state, &headers, &id)?;
+    let conn = visible_conn_for_use(&state, &headers, &id)?;
     if conn.protocol != Protocol::Ssh {
         return test_desktop_connection(&conn).await;
     }
@@ -1250,7 +1299,7 @@ pub async fn install_key(
     AxPath(conn_id): AxPath<String>,
     Json(body): Json<InstallKeyBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let conn = visible_conn(&state, &headers, &conn_id)?;
+    let conn = visible_conn_for_use(&state, &headers, &conn_id)?;
     require_ssh(&conn)?;
     let au = auth_user(&state, &headers);
     let pubkey = {
@@ -1496,6 +1545,7 @@ pub async fn import_ssh_config(
             allowed_groups: Vec::new(),
             owner: au_username.clone(),
             post_login: Vec::new(),
+            share_credentials: false,
         });
         imported += 1;
     }
@@ -1935,7 +1985,7 @@ pub async fn start_forward(
     headers: axum::http::HeaderMap,
     AxPath((cid, fid)): AxPath<(String, String)>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let conn = visible_conn(&state, &headers, &cid)?;
+    let conn = visible_conn_for_use(&state, &headers, &cid)?;
     forward::start_forward(&state, &conn, &fid).map_err(ApiError::internal)?;
     Ok(Json(json!({"ok": true})))
 }

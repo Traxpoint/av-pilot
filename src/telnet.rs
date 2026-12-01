@@ -32,7 +32,7 @@ pub async fn ws_telnet(
     Query(q): Query<TelnetQuery>,
     headers: axum::http::HeaderMap,
 ) -> Result<Response, ApiError> {
-    let conn = crate::api::visible_conn(&state, &headers, &q.connection_id)?;
+    let conn = crate::api::visible_conn_for_use(&state, &headers, &q.connection_id)?;
     crate::api::audit_session(&state, &headers, "session.telnet", &conn);
     Ok(ws.on_upgrade(move |socket| telnet_session(socket, state, conn)))
 }

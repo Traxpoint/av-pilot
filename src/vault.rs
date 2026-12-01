@@ -168,6 +168,53 @@ pub fn is_empty(data_dir: &Path, username: &str) -> bool {
         || read_file(&vault_path(data_dir, username)).entries.is_empty()
 }
 
+// ---------------------------------------------------------------------------
+// Team-Tresor: geteilte Zugangsdaten (Nutzung ohne Einsicht für Mitglieder).
+// Verschlüsselung mit zufälligem Masterschlüssel in data/vaults/_team.key (0600);
+// Einträge in data/vaults/_team.json, AES-256-GCM mit AAD = conn_id.
+// Der Zugriff erfolgt ausschließlich serverseitig (visible_conn_for_use).
+// ---------------------------------------------------------------------------
+
+fn team_key(data_dir: &Path) -> io::Result<[u8; 32]> {
+    let path = data_dir.join("vaults").join("_team.key");
+    if let Ok(raw) = fs::read(&path) {
+        if raw.len() == 32 {
+            let mut k = [0u8; 32];
+            k.copy_from_slice(&raw);
+            return Ok(k);
+        }
+    }
+    let mut k = [0u8; 32];
+    OsRng.fill_bytes(&mut k);
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    fs::write(&path, k)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&path, fs::Permissions::from_mode(0o600));
+    }
+    Ok(k)
+}
+
+/// Team-Eintrag lesen (nur serverseitig verwenden, nie an die API ausliefern).
+pub fn team_get(data_dir: &Path, conn_id: &str) -> Option<VaultEntry> {
+    let key = team_key(data_dir).ok()?;
+    get(data_dir, "_team", &key, conn_id)
+}
+
+/// Team-Eintrag schreiben (leere Werte = löschen).
+pub fn team_set(data_dir: &Path, conn_id: &str, entry: &VaultEntry) -> io::Result<()> {
+    let key = team_key(data_dir)?;
+    set(data_dir, "_team", &key, conn_id, entry)
+}
+
+/// Team-Eintrag entfernen.
+pub fn team_delete(data_dir: &Path, conn_id: &str) -> io::Result<()> {
+    delete(data_dir, "_team", conn_id)
+}
+
 /// Gesamten Tresor mit neuem Schlüssel neu verschlüsseln (Passwortänderung).
 pub fn reencrypt(
     data_dir: &Path,
