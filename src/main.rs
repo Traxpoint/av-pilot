@@ -1,4 +1,5 @@
 mod api;
+mod audit;
 mod auth;
 mod desktop;
 mod vault;
@@ -224,6 +225,7 @@ fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/sftp/{id}/mkdir", post(sftp_ops::sftp_mkdir))
         .route("/api/sftp/{id}/rename", post(sftp_ops::sftp_rename))
         .route("/api/sftp/{id}/delete", delete(sftp_ops::sftp_delete))
+        .route("/api/audit", get(api::audit_list))
         .route("/api/ws/ticket", post(api::ws_ticket))
         .route("/ws/terminal", get(terminal::ws_terminal))
         .route("/ws/telnet", get(telnet::ws_telnet))

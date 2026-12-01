@@ -32,6 +32,7 @@ pub async fn ws_desktop(
     if conn.protocol == Protocol::Ssh {
         return Err(ApiError::bad_request("Keine Remote-Desktop-Verbindung"));
     }
+    crate::api::audit_session(&state, &headers, "session.desktop", &conn);
     let width = q.width.unwrap_or(1280).clamp(200, 7680);
     let height = q.height.unwrap_or(800).clamp(200, 4320);
     Ok(ws.on_upgrade(move |socket| desktop_session(socket, state, conn, width, height)))

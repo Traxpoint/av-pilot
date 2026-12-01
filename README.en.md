@@ -26,6 +26,7 @@ installed as an `.app` file on the **NETGEAR Align Controller (GB406)**.
 | 🗄 Export & archive | JSON export (with/without credentials), server-side archives in `data/archives/`, merge/replace restore |
 | 🛡 Host key verification | Trust on first use against `data/known_hosts`, mismatch warning |
 | 🔐 Login & 2FA | Password login (PBKDF2-HMAC-SHA256, 7-day sessions) and/or TOTP one-time codes (RFC 6238, also as a password alternative), QR code setup |
+| 🧾 Audit log | Security-relevant events (logins incl. failures, terminal/desktop sessions, changes to connections/keys/users, exports/archives) with user, timestamp and client IP – visible to admins under Security → Audit log |
 | 🌐 Multilingual | German, English, French – automatic based on OS/browser language, English fallback |
 | 🎨 Custom icon | Vector logo (ship's wheel + terminal prompt) as SVG/PNG |
 | ⬅ Customizable sidebar | Drag to resize, hideable (☰), dock left/right (⇄), filter – settings persist |
@@ -217,6 +218,7 @@ The `/data` volume contains:
 | `known_hosts` | Host keys (trust on first use) |
 | `tls/` | Self-signed certificate + key (if no `TLS_CERT`/`TLS_KEY`) |
 | `archives/` | Server-side JSON archives |
+| `audit.jsonl` | Audit log (JSON lines, rotation at ~5 MB with one backup) |
 
 > ⚠️ **Note:** Credentials (passwords, key passphrases) are stored encrypted in
 > the owner's vault, not in `store.json`. The exception are older connections

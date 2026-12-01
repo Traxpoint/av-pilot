@@ -287,6 +287,14 @@
         </div>
       </details>
 
+      <details class="key-details admin-only" id="sec-audit-details">
+        <summary data-i18n="audit.title">Audit log</summary>
+        <div class="archive-actions">
+          <button class="btn small" id="btn-audit-refresh" data-i18n="audit.refresh">Refresh</button>
+        </div>
+        <div id="audit-list" class="audit-list"></div>
+      </details>
+
       <details class="key-details admin-only" id="sec-ldap-details">
         <summary data-i18n="sec.ldap">LDAP / Active Directory</summary>
         <label class="radio"><input type="checkbox" id="ldap-enabled"> <span data-i18n="sec.ldap.enabled">Enable LDAP authentication (AD / Entra ID Secure LDAP / OpenLDAP)</span></label>

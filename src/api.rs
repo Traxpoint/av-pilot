@@ -79,6 +79,22 @@ fn session_user(state: &AppState, headers: &axum::http::HeaderMap) -> Option<Str
     state.auth.session_username(&token)
 }
 
+/// Audit-Ereignis des aktuell eingeloggten Benutzers protokollieren.
+fn audit(state: &AppState, headers: &axum::http::HeaderMap, action: &str, detail: &str) {
+    let user = session_user(state, headers).unwrap_or_else(|| "-".to_string());
+    crate::audit::log(&state.data_dir, &user, action, detail, None);
+}
+
+/// Audit-Ereignis beim Öffnen einer Terminal-/Desktop-Sitzung.
+pub fn audit_session(state: &AppState, headers: &axum::http::HeaderMap, action: &str, conn: &Connection) {
+    audit(
+        state,
+        headers,
+        action,
+        &format!("{} ({}@{}:{})", conn.name, conn.username, conn.host, conn.port),
+    );
+}
+
 /// Admin-Rechte verlangen.
 fn require_admin(state: &AppState, headers: &axum::http::HeaderMap) -> Result<String, ApiError> {
     if state.auth.open_access() {
@@ -302,6 +318,10 @@ pub async fn auth_login(
         .login(&username, body.password.as_deref(), body.totp_code.as_deref())
         .await;
     state.auth.ip_rate_note(&ip, result.is_ok());
+    match &result {
+        Ok(_) => crate::audit::log(&state.data_dir, &username, "login.ok", "erfolgreich", Some(&ip)),
+        Err(e) => crate::audit::log(&state.data_dir, &username, "login.fail", e, Some(&ip)),
+    }
     let (token, exp, is_admin) = result.map_err(ApiError::unauthorized)?;
     let uname = state.auth.session_username(&token).unwrap_or(username);
     let must_change_password = state
@@ -346,6 +366,7 @@ pub async fn auth_logout(
         }
         state.auth.logout(&token);
     }
+    audit(&state, &headers, "logout", "");
     Json(json!({"ok": true}))
 }
 
@@ -388,6 +409,7 @@ pub async fn auth_change_password(
         .auth
         .change_own_password(&user, body.current_password.as_deref(), &body.new_password)
         .map_err(ApiError::bad_request)?;
+    audit(&state, &headers, "password.change", &user);
     Ok(Json(json!({"ok": true})))
 }
 
@@ -585,6 +607,7 @@ pub async fn create_user(
         .auth
         .create_user(&body.username, &body.password, body.groups.unwrap_or_default())
         .map_err(ApiError::bad_request)?;
+    audit(&state, &headers, "user.create", &u.username);
     Ok(Json(user_json(&state, &u)))
 }
 
@@ -612,6 +635,7 @@ pub async fn update_user(
             &actor,
         )
         .map_err(ApiError::bad_request)?;
+    audit(&state, &headers, "user.update", &u.username);
     Ok(Json(user_json(&state, &u)))
 }
 
@@ -622,6 +646,7 @@ pub async fn delete_user(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let actor = require_admin(&state, &headers)?;
     state.auth.delete_user(&id, &actor).map_err(ApiError::bad_request)?;
+    audit(&state, &headers, "user.delete", &id);
     Ok(Json(json!({"ok": true})))
 }
 
@@ -932,6 +957,7 @@ pub async fn create_connection(
     }
     let token = bearer_token(&headers);
     store_secrets(&state, token.as_deref(), &mut body)?;
+    audit(&state, &headers, "conn.create", &format!("{} ({}:{})", body.name, body.host, body.port));
     state.store.write().unwrap().connections.push(body.clone());
     state.save().map_err(|e| ApiError::internal(e.into()))?;
     Ok(Json(json!(body)))
@@ -987,6 +1013,7 @@ pub async fn update_connection(
     }
     store.connections[pos] = body.clone();
     drop(store);
+    audit(&state, &headers, "conn.update", &format!("{} ({}:{})", body.name, body.host, body.port));
     state.save().map_err(|e| ApiError::internal(e.into()))?;
     Ok(Json(json!(body)))
 }
@@ -1009,6 +1036,7 @@ pub async fn delete_connection(
         return Err(ApiError::not_found("Verbindung nicht gefunden"));
     }
     drop(store);
+    audit(&state, &headers, "conn.delete", &conn.name);
     state.save().map_err(|e| ApiError::internal(e.into()))?;
     Ok(Json(json!({"ok": true})))
 }
@@ -1106,6 +1134,7 @@ pub async fn generate_key(
     .await
     .map_err(|e| ApiError::internal(anyhow!(e)))?
     .map_err(ApiError::internal)?;
+    audit(&state, &headers, "key.generate", &format!("{} ({})", rec.name, rec.key_type));
     state.store.write().unwrap().keys.push(rec.clone());
     state.save().map_err(|e| ApiError::internal(e.into()))?;
     Ok(Json(json!(rec)))
@@ -1153,6 +1182,7 @@ pub async fn import_key(
         created_at: now_epoch(),
         owner,
     };
+    audit(&state, &headers, "key.import", &rec.name);
     state.store.write().unwrap().keys.push(rec.clone());
     state.save().map_err(|e| ApiError::internal(e.into()))?;
     Ok(Json(json!(rec)))
@@ -1201,6 +1231,7 @@ pub async fn delete_key(
     let keys_dir = state.data_dir.join("keys");
     let _ = std::fs::remove_file(keys_dir.join(&id));
     let _ = std::fs::remove_file(keys_dir.join(format!("{id}.pub")));
+    audit(&state, &headers, "key.delete", &id);
     state.save().map_err(|e| ApiError::internal(e.into()))?;
     Ok(Json(json!({"ok": true})))
 }
@@ -1541,6 +1572,7 @@ pub async fn export_connections(
         .unwrap_or(false);
     let au = auth_user(&state, &headers);
     let ef = build_export(&state, secrets, &au);
+    audit(&state, &headers, if secrets { "export.secrets" } else { "export" }, "");
     export_response(&ef, &format!("sshpilot-export-{}.json", now_epoch()))
 }
 
@@ -1619,6 +1651,7 @@ pub async fn import_archive(
         .map_err(|e| ApiError::bad_request(format!("Ungültige Export-Datei: {e}")))?;
     let mode = body.mode.as_deref().unwrap_or("merge");
     let (imported, skipped) = do_import(&state, ef, mode).map_err(ApiError::internal)?;
+    audit(&state, &headers, "archive.import", &format!("modus={mode}, importiert={imported}, übersprungen={skipped}"));
     Ok(Json(json!({"ok": true, "imported": imported, "skipped": skipped, "mode": mode})))
 }
 
@@ -1678,6 +1711,7 @@ pub async fn create_archive(
     let ef = build_export(&state, true, &au);
     let json = serde_json::to_string_pretty(&ef).map_err(|e| ApiError::internal(e.into()))?;
     std::fs::write(dir.join(&name), json).map_err(|e| ApiError::internal(e.into()))?;
+    audit(&state, &headers, "archive.create", &name);
     Ok(Json(json!({"ok": true, "name": name})))
 }
 
@@ -1766,7 +1800,28 @@ pub async fn restore_archive(
         .map_err(|e| ApiError::bad_request(format!("Archiv beschädigt: {e}")))?;
     let mode = body.mode.as_deref().unwrap_or("merge");
     let (imported, skipped) = do_import(&state, ef, mode).map_err(ApiError::internal)?;
+    audit(&state, &headers, "archive.restore", &format!("{name} (modus={mode})"));
     Ok(Json(json!({"ok": true, "imported": imported, "skipped": skipped, "mode": mode})))
+}
+
+// ---------------------------------------------------------------------------
+// Audit-Log (nur Admins)
+// ---------------------------------------------------------------------------
+
+#[derive(Deserialize)]
+pub struct AuditQuery {
+    pub limit: Option<usize>,
+}
+
+/// Letzte Audit-Ereignisse (neueste zuerst) – Logins, Änderungen, Sitzungen.
+pub async fn audit_list(
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+    axum::extract::Query(q): axum::extract::Query<AuditQuery>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    require_admin(&state, &headers)?;
+    let limit = q.limit.unwrap_or(200).min(1000);
+    Ok(Json(json!(crate::audit::read_recent(&state.data_dir, limit))))
 }
 
 // ---------------------------------------------------------------------------

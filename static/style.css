@@ -467,6 +467,20 @@ input.invalid { border-color: var(--red) !important; }
 }
 
 /* ---------- Telnet-Warnung ---------- */
+.audit-list {
+  max-height: 320px;
+  overflow: auto;
+  margin-top: 8px;
+}
+.audit-table {
+  font-size: 12px;
+  white-space: nowrap;
+}
+.audit-table td code {
+  font-size: 11px;
+  opacity: 0.85;
+}
+
 .telnet-warn {
   flex: 0 0 auto; padding: 5px 12px; font-size: 12px; font-weight: 600;
   background: rgba(224,27,36,.15); color: var(--red);

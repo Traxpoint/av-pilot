@@ -34,6 +34,7 @@ pub async fn ws_terminal(
     Query(q): Query<TerminalQuery>,
 ) -> Result<Response, crate::api::ApiError> {
     let conn = crate::api::visible_conn(&state, &headers, &q.connection_id)?;
+    crate::api::audit_session(&state, &headers, "session.ssh", &conn);
     let cols = q.cols.unwrap_or(120).max(2);
     let rows = q.rows.unwrap_or(30).max(2);
     Ok(ws.on_upgrade(move |socket| terminal_session(socket, state, conn, cols, rows)))

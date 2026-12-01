@@ -26,6 +26,7 @@ als `.app`-Datei auf dem **NETGEAR Align Controller (GB406)** installiert werden
 | 🗄 Export & Archiv | JSON-Export (mit/ohne Zugangsdaten), serverseitige Archive in `data/archives/`, Merge-/Replace-Wiederherstellung |
 | 🛡 Host-Key-Prüfung | Trust-On-First-Use gegen `data/known_hosts`, Mismatch-Warnung |
 | 🔐 Login & 2FA | Passwort-Login (PBKDF2-HMAC-SHA256, 7-Tage-Sessions) und/oder TOTP-Einmalcodes (RFC 6238, auch als Passwort-Alternative), QR-Code-Setup |
+| 🧾 Audit-Log | Sicherheitsrelevante Ereignisse (Logins inkl. Fehlversuche, Terminal-/Desktop-Sitzungen, Änderungen an Verbindungen/Schlüsseln/Benutzern, Exporte/Archive) mit Benutzer, Zeitstempel und Client-IP – für Admins unter Sicherheit → Audit-Log |
 | 🌐 Mehrsprachig | Deutsch, Englisch, Französisch – automatisch nach OS-/Browser-Sprache, Fallback Englisch |
 | 🎨 Eigenes Icon | Vektor-Logo (Steuerrad + Terminal-Prompt) als SVG/PNG |
 | ⬅ Anpassbare Sidebar | Breite per Ziehen ändern, ausblendbar (☰), links/rechts andockbar (⇄), Filter – Einstellungen bleiben erhalten |
@@ -218,6 +219,7 @@ Im Volume `/data` liegen:
 | `known_hosts` | Host-Keys (Trust-On-First-Use) |
 | `tls/` | Selbstsigniertes Zertifikat + Schlüssel (falls kein `TLS_CERT`/`TLS_KEY`) |
 | `archives/` | Serverseitige JSON-Archive |
+| `audit.jsonl` | Audit-Log (JSON-Lines, Rotation bei ~5 MB mit einer Sicherung) |
 
 > ⚠️ **Hinweis:** Zugangsdaten (Passwörter, Schlüssel-Passphrasen) liegen
 > verschlüsselt im Tresor des Besitzers, nicht in `store.json`. Ausnahme sind

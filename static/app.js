@@ -263,8 +263,37 @@ async function openSecurityModal() {
     renderUsers();
     renderUserGroups();
     renderLdap();
+    renderAudit();
   }
   $("#modal-security").classList.remove("hidden");
+}
+
+// Audit-Log (nur Admins): letzte Ereignisse, neueste zuerst
+async function renderAudit() {
+  const wrap = $("#audit-list");
+  wrap.innerHTML = "";
+  let events;
+  try {
+    events = await api("/api/audit?limit=200");
+  } catch (e) {
+    wrap.textContent = e.message;
+    return;
+  }
+  if (!events.length) {
+    wrap.textContent = t("audit.empty");
+    return;
+  }
+  const table = el("table", "sftp-table audit-table");
+  table.innerHTML = `<thead><tr><th>${esc(t("audit.col.time"))}</th><th>${esc(t("audit.col.user"))}</th><th>${esc(t("audit.col.action"))}</th><th>${esc(t("audit.col.detail"))}</th><th>${esc(t("audit.col.ip"))}</th></tr></thead>`;
+  const tb = el("tbody");
+  for (const ev of events) {
+    const tr = el("tr");
+    const date = new Date(ev.ts * 1000).toLocaleString();
+    tr.innerHTML = `<td>${esc(date)}</td><td>${esc(ev.user)}</td><td><code>${esc(ev.action)}</code></td><td>${esc(ev.detail)}</td><td>${esc(ev.ip || "–")}</td>`;
+    tb.appendChild(tr);
+  }
+  table.appendChild(tb);
+  wrap.appendChild(table);
 }
 
 function renderTotpStatus() {
@@ -1967,6 +1996,7 @@ function init() {
   $("#btn-import").onclick = () => $("#modal-import").classList.remove("hidden");
   $("#btn-archive").onclick = openArchiveModal;
   $("#btn-security").onclick = openSecurityModal;
+  $("#btn-audit-refresh").onclick = renderAudit;
   $("#btn-logout").onclick = doLogout;
   $("#btn-save-conn").onclick = saveConn;
   $("#btn-test-conn").onclick = testConn;
