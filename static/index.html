@@ -386,7 +386,12 @@
 <div class="modal-backdrop hidden" id="modal-help">
   <div class="modal modal-wide modal-help">
     <div class="modal-title" data-i18n="help.title">User manual</div>
-    <div class="modal-body" id="help-content"></div>
+    <div class="help-tabs" role="tablist">
+      <button class="help-tab active" role="tab" aria-selected="true" data-help-tab="manual" data-i18n="help.tab.manual">Manual</button>
+      <button class="help-tab" role="tab" aria-selected="false" data-help-tab="about" data-i18n="help.tab.about">About</button>
+    </div>
+    <div class="modal-body" id="help-content" role="tabpanel"></div>
+    <div class="modal-body hidden" id="help-about" role="tabpanel"></div>
     <div class="modal-footer">
       <button class="btn" data-close data-i18n="common.close">Close</button>
         <span class="spacer"></span>
