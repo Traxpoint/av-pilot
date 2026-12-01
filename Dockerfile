@@ -32,7 +32,13 @@ VOLUME ["/data"]
 EXPOSE 8080
 USER sshpilot
 
+# Healthcheck folgt TLS_MODE (wie main.rs): off/both → HTTP auf PORT,
+# sonst (https, Standard) → HTTPS auf PORT; -k wegen selbstsigniertem Zertifikat.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s \
-  CMD ["curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8080/"]
+  CMD case "$(echo "${TLS_MODE:-https}" | tr 'A-Z' 'a-z')" in \
+        off|both) url="http://127.0.0.1:${PORT:-8080}/" ;; \
+        *)        url="https://127.0.0.1:${PORT:-8080}/" ;; \
+      esac; \
+      curl -fsSk -o /dev/null "$url" || exit 1
 
 ENTRYPOINT ["/app/sshpilot-web"]
