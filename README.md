@@ -41,7 +41,9 @@ als `.app`-Datei auf dem **NETGEAR Align Controller (GB406)** installiert werden
 ## Benutzer, Login & Zwei-Faktor-Authentifizierung
 
 Beim ersten Start wird automatisch der Standardnutzer **`admin` / `password`** angelegt.
-**Die App ist ohne Anmeldung nicht nutzbar** – bitte das Passwort beim ersten Login ändern.
+**Die App ist ohne Anmeldung nicht nutzbar.** Beim ersten Login mit dem Standardpasswort
+erzwingt die App einen **Passwortwechsel**; bis dahin sind alle anderen Funktionen gesperrt.
+Das gilt auch für bestehende Installationen, in denen ein Benutzer noch `password` verwendet.
 Unter **🛡 Sicherheit → Benutzer** legen Sie weitere Benutzer und Gruppen an
 (persistiert in `data/auth.json`, 0600):
 
@@ -52,7 +54,8 @@ Unter **🛡 Sicherheit → Benutzer** legen Sie weitere Benutzer und Gruppen an
   Auto-Provisionierung und Gruppen-Mapping. **Lokale Anmeldung bleibt parallel möglich.**
 - **Login-Bremse:** nach 10 Fehlversuchen ist der Benutzername 60 s gesperrt.
 - **Standardnutzer `admin` / `password`:** wird bei jedem Start ohne vorhandene
-  Benutzer erneut angelegt (nur zur Ersteinrichtung gedacht).
+  Benutzer erneut angelegt (nur zur Ersteinrichtung gedacht) und muss sein Passwort
+  beim ersten Login ändern. `password` ist als neues Passwort nicht erlaubt.
 
 - **Benutzergruppen** mit **Admin-Flag**: Nur Mitglieder von Admin-Gruppen verwalten
   Benutzer und Gruppen. Der letzte aktive Admin ist gegen Entfernung geschützt.

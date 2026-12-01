@@ -24,6 +24,11 @@ Webbasierter SSH/RDP/VNC-Verbindungsmanager in Rust (GPL-3.0), angelehnt an SSH 
   ldap-Flag für LDAP-Benutzer (kein lokales Passwort). PBKDF2-HMAC-SHA256 (100k),
   TOTP RFC 6238, Sessions 7 Tage. Migration aus Altformat + SSHPILOT_TOKEN.
   Login-Bremse (10 Fehler → 60 s, login_fails in-memory).
+  Erzwungener Passwortwechsel: User.must_change_password (Standard-Admin; beim
+  Laden auch jeder lokale Benutzer mit Passwort "password"). auth_middleware
+  antwortet dann 403 {"error":"password_change_required"} außer für
+  allowed_while_password_change_required() (status/login/logout/password);
+  Frontend zeigt #modal-pwchange. change_own_password setzt das Flag zurück.
   WICHTIG: async-Pfade dürfen KEINE std-Lock-Guards über Awaits halten
   (Guards garantiert vor await droppen, siehe login_inner/FirstStep);
   ldap3-Futures sind !Send → in spawn_blocking + current_thread-Runtime.
