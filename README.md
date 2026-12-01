@@ -40,30 +40,27 @@ als `.app`-Datei auf dem **NETGEAR Align Controller (GB406)** installiert werden
 
 ## Benutzer, Login & Zwei-Faktor-Authentifizierung
 
-Beim ersten Start wird automatisch der Standardnutzer **`admin` / `password`** angelegt.
-**Die App ist ohne Anmeldung nicht nutzbar** – bitte das Passwort beim ersten Login ändern.
+Beim ersten Start (noch kein Benutzer in `data/auth.json`) wird automatisch der
+Standardnutzer **`admin` / `password`** in der Admin-Gruppe „Administratoren" angelegt.
+Ist dabei `SSHPILOT_TOKEN` gesetzt, wird dessen Wert statt `password` als Startpasswort
+für `admin` verwendet. **Die App ist ohne Anmeldung nicht nutzbar** – bitte das
+Passwort beim ersten Login unter **Mein Konto** ändern.
+
 Unter **🛡 Sicherheit → Benutzer** legen Sie weitere Benutzer und Gruppen an
 (persistiert in `data/auth.json`, 0600):
 
-- **Lokale Anmeldung** mit Benutzername + Passwort (PBKDF2-HMAC-SHA256).
-- **Alternative 2FA**: Nach Aktivierung von TOTP kann das Passwort pro Benutzer
+- **Benutzergruppen** mit **Admin-Flag**: Nur Mitglieder von Admin-Gruppen verwalten
+  Benutzer, Gruppen und LDAP. Der letzte aktive Admin ist gegen Entfernung geschützt.
+- **Lokale Anmeldung** mit Benutzername + Passwort (PBKDF2-HMAC-SHA256, 100.000 Runden).
+- **TOTP-2FA** (RFC 6238, QR-Code-Setup): Mit Passwort **und** TOTP gilt klassische
+  2FA (beides erforderlich).
+- **Passwort-Alternative:** Nach Aktivierung von TOTP kann das Passwort pro Benutzer
   entfernt werden (Button „Nur 2FA") – Login dann **nur mit dem Einmalcode**.
 - **LDAP / Active Directory** (falls konfiguriert): Anmeldung via LDAP-Bind mit
-  Auto-Provisionierung und Gruppen-Mapping. **Lokale Anmeldung bleibt parallel möglich.**
-- **Login-Bremse:** nach 10 Fehlversuchen ist der Benutzername 60 s gesperrt.
-- **Standardnutzer `admin` / `password`:** wird bei jedem Start ohne vorhandene
-  Benutzer erneut angelegt (nur zur Ersteinrichtung gedacht).
-
-- **Benutzergruppen** mit **Admin-Flag**: Nur Mitglieder von Admin-Gruppen verwalten
-  Benutzer und Gruppen. Der letzte aktive Admin ist gegen Entfernung geschützt.
-- Jeder Benutzer meldet sich mit **Benutzername + Passwort** an (PBKDF2-HMAC-SHA256)
-  und kann optional **TOTP-2FA** (RFC 6238, QR-Code-Setup) aktivieren.
-- **Passwort-Alternative:** Benutzer ohne gesetztes Passwort melden sich allein mit
-  dem Einmalcode an; mit beidem konfiguriert gilt klassische 2FA (beides erforderlich).
-- Admins setzen Passwörter zurück (beendet dessen Sessions), deaktivieren Benutzer
-  und setzen deren 2FA zurück.
-- Sessions laufen nach 7 Tagen ab. Ein gesetztes `SSHPILOT_TOKEN` wird beim ersten
-  Start als Passwort des Benutzers `admin` migriert.
+  Auto-Provisionierung und Gruppen-Mapping. Lokale Anmeldung bleibt parallel möglich.
+- Admins setzen Passwörter zurück (beendet die Sessions des Benutzers und vernichtet
+  seinen Tresor), deaktivieren Benutzer und setzen deren 2FA zurück.
+- Sessions laufen nach 7 Tagen ab.
 - **Login-Bremse:** nach 10 Fehlversuchen ist der Benutzername 60 s gesperrt.
 
 ### LDAP / Active Directory
@@ -138,11 +135,29 @@ docker build -t sshpilot-web .
 docker run -d --name sshpilot \
   -p 8080:8080 \
   -v sshpilot-data:/data \
-  -e SSHPILOT_TOKEN='geheim-waehlen' \
   sshpilot-web
 ```
 
-Oberfläche: <http://localhost:8080>
+Oberfläche: <https://localhost:8080> – Anmeldung mit **`admin` / `password`**
+(danach sofort ändern). Beim ersten Aufruf zeigt der Browser eine Warnung zum
+selbstsignierten Zertifikat, die einmalig bestätigt werden muss.
+
+Mit eigenem Zertifikat (z. B. von der internen CA):
+
+```bash
+docker run -d --name sshpilot \
+  -p 8080:8080 \
+  -v sshpilot-data:/data \
+  -v /pfad/zu/certs:/certs:ro \
+  -e TLS_CERT=/certs/server.crt \
+  -e TLS_KEY=/certs/server.key \
+  sshpilot-web
+```
+
+Mit `-e TLS_MODE=both -p 8080:8080 -p 8443:8443` ist die Oberfläche zusätzlich
+per HTTP auf Port 8080 erreichbar (HTTPS dann auf 8443), mit `TLS_MODE=off` nur
+unverschlüsselt per HTTP – das ist nur hinter einem TLS-terminierenden Reverse-Proxy
+sinnvoll, da Passwörter sonst im Klartext übertragen werden.
 
 ## .app-Datei für den NETGEAR Align Controller
 
@@ -159,11 +174,13 @@ Diese Datei auf dem Controller in der App-Verwaltung hochladen – oder auf jede
 Docker-Host manuell laden:
 
 ```bash
-docker load -i dist/sshpilot-web-1.0.0.app
-docker run -d --name sshpilot -p 8080:8080 -v sshpilot-data:/data sshpilot-web:1.0.0
+docker load -i dist/sshpilot-web-1.10.0.app
+docker run -d --name sshpilot -p 8080:8080 -v sshpilot-data:/data sshpilot-web:1.10.0
 ```
 
-`app.json` enthält App-Metadaten (Port, Volume, Umgebungsvariablen) und kann an
+Danach ist die Oberfläche unter `https://<controller-ip>:8080` erreichbar.
+
+`app.json` enthält App-Metadaten (Ports, Volume, Umgebungsvariablen inkl. `TLS_*`) und kann an
 das finale Paketformat des Controllers angepasst werden, sobald NETGEAR dieses
 für Drittanbieter-Apps veröffentlicht.
 
@@ -176,8 +193,8 @@ für Drittanbieter-Apps veröffentlicht.
 | `TLS_PORT` | `8443` | HTTPS-Port im Modus `both` |
 | `TLS_CERT` | *(leer)* | Pfad zur PEM-Zertifikatsdatei (eigenes Zertifikat) |
 | `TLS_KEY` | *(leer)* | Pfad zum PEM-Privatschlüssel |
-| `DATA_DIR` | `/data` | Datenverzeichnis (Volume einhängen!) |
-| `SSHPILOT_TOKEN` | *(leer)* | Legacy: wird beim ersten Start als Login-Passwort migriert |
+| `DATA_DIR` | `/data` (lokal: `./data`) | Datenverzeichnis (Volume einhängen!) |
+| `SSHPILOT_TOKEN` | *(leer)* | Legacy: Startpasswort des Benutzers `admin`; wird nur übernommen, solange noch kein Benutzer existiert. Kein API-/Bearer-Token |
 | `RUST_LOG` | `info` | Log-Level |
 
 **HTTPS:** Ohne `TLS_CERT`/`TLS_KEY` erzeugt die App beim ersten Start ein
@@ -185,22 +202,39 @@ selbstsigniertes Zertifikat in `data/tls/` (wiederverwendet). Der Browser zeigt
 dabei erwartungsgemäß eine Zertifikatswarnung (einmalig bestätigen oder eigene
 Zertifikate verwenden). Terminals und Desktops nutzen **WSS** (wss://).
 
-Im Volume `/data` liegen: `store.json` (Verbindungen/Gruppen/Schlüsselregister,
-0600), `keys/` (private Schlüssel, 0600), `known_hosts` (Host-Keys, TOFU),
-`auth.json` (Login-Konfiguration, 0600), `archives/` (JSON-Archive).
+Im Volume `/data` liegen:
 
-> ⚠️ **Hinweis:** Im Modus `none` ist die Oberfläche ungeschützt – unter
-> **Sicherheit** ein Passwort und/oder TOTP einrichten. Passwörter werden in
-> `store.json` gespeichert; das Volume entsprechend schützen.
+| Pfad | Inhalt |
+|---|---|
+| `store.json` | Verbindungen, Gruppen, Schlüsselregister (0600) – **ohne** Passwörter von Verbindungen mit Besitzer |
+| `vaults/<benutzer>.json` | Verschlüsselter Tresor pro Benutzer (AES-256-GCM, 0600) |
+| `auth.json` | Benutzer, Gruppen, Sessions, LDAP-Konfiguration (0600) |
+| `keys/` | Private SSH-Schlüssel (0600) |
+| `known_hosts` | Host-Keys (Trust-On-First-Use) |
+| `tls/` | Selbstsigniertes Zertifikat + Schlüssel (falls kein `TLS_CERT`/`TLS_KEY`) |
+| `archives/` | Serverseitige JSON-Archive |
+
+> ⚠️ **Hinweis:** Zugangsdaten (Passwörter, Schlüssel-Passphrasen) liegen
+> verschlüsselt im Tresor des Besitzers, nicht in `store.json`. Ausnahme sind
+> ältere Verbindungen ohne Besitzer (vor Einführung des Tresors angelegt): deren
+> Zugangsdaten stehen weiterhin im Klartext in `store.json` – diese Verbindungen
+> am besten neu anlegen. Private Schlüssel in `keys/` liegen unverschlüsselt
+> (bzw. nur durch ihre eigene Passphrase geschützt) – das Volume entsprechend
+> schützen. Das Standardpasswort `admin`/`password` nach dem ersten Login ändern.
 
 ## Lokale Entwicklung
 
 Voraussetzungen: Rust ≥ 1.75, `libssh2-1-dev`, `pkg-config`, `libssl-dev` (Debian/Ubuntu).
 
 ```bash
-cargo run            # startet auf http://localhost:8080, Daten in ./data
-cargo check          # schneller Compile-Check
+cargo run                    # startet auf https://localhost:8080, Daten in ./data
+TLS_MODE=off cargo run       # ohne TLS auf http://localhost:8080
+cargo check                  # schneller Compile-Check
+cargo test --locked          # Unit-Tests (Auth, Tresor)
 ```
+
+Für manuelle End-to-End-Tests gibt es in `test/` eine docker-compose-Umgebung
+mit OpenSSH-Server, Nginx, TigerVNC und xrdp.
 
 Das Frontend liegt in `static/` (Vanilla-JS, xterm.js ist in `static/vendor/`
 eingebettet, MIT-Lizenz) und wird zur Compile-Zeit ins Binary eingebettet.
@@ -209,8 +243,9 @@ eingebettet, MIT-Lizenz) und wird zur Compile-Zeit ins Binary eingebettet.
 
 ```
 src/
-├── main.rs        – HTTP-Server (axum), statische Dateien, Auth-Middleware
-├── auth.rs        – Login: PBKDF2-Passwort, TOTP (RFC 6238), Sessions (data/auth.json)
+├── main.rs        – HTTP(S)-Server (axum, axum-server/Rustls), TLS-Modi, selbstsigniertes Zertifikat, statische Dateien, Auth-Middleware
+├── auth.rs        – Benutzer/Gruppen, PBKDF2-Passwort, TOTP (RFC 6238), LDAP, Sessions (data/auth.json)
+├── vault.rs       – Credential-Tresor pro Benutzer (AES-256-GCM, data/vaults/)
 ├── api.rs         – REST-API: Gruppen, Verbindungen, Schlüssel, Auth, Import/Export, Archive, Tests
 ├── terminal.rs    – WebSocket ↔ SSH-PTY-Bridge (libssh2, nicht-blockierend)
 ├── telnet.rs      – WebSocket ↔ Telnet-Bridge (rohes TCP, IAC-Filter, Expect-Login)
@@ -221,13 +256,14 @@ src/
 ├── sftp_ops.rs    – SFTP-Endpunkte (Liste, Up-/Download, mkdir, rename, delete)
 ├── forward.rs     – Port-Weiterleitungen: -L, -R und -D (SOCKS5), Autostart
 ├── ssh_client.rs  – Session-Aufbau, Host-Key-TOFU, ssh-copy-id
-├── models.rs      – Datenmodell (serde, JSON-Persistenz, Protokoll ssh/rdp/vnc)
+├── models.rs      – Datenmodell (serde, JSON-Persistenz, Protokoll ssh/telnet/rdp/vnc)
 └── state.rs       – AppState, Speicherung in data/store.json
 
 static/
 ├── i18n.js        – Übersetzungen de/en/fr, Spracherkennung (navigator.language)
 ├── app.js         – UI-Logik (Tabs, Editor, SFTP, Schlüssel, Archiv, Sicherheit, Login)
 ├── desktop.js     – Remote-Desktop-Canvas (Kacheln, Maus/Tastatur)
+├── solo.html/.js  – Einzel-Terminal im eigenen Browser-Tab
 ├── icon.svg       – App-Logo (Vektor) + PNG-Varianten
 └── vendor/        – xterm.js, qrcode-generator (beide MIT)
 ```
@@ -249,6 +285,9 @@ Beide senden JPEG-Kacheln (~15 fps, Dirty-Region-Zusammenfassung) an den Browser
 | [ssh-key](https://github.com/RustCrypto/SSH), des, hmac, sha1, sha2 (RustCrypto) | MIT/Apache-2.0 |
 | [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) | MIT |
 | jpeg-encoder | MIT/Apache-2.0 |
+| aes-gcm (RustCrypto) | MIT/Apache-2.0 |
+| [rustls](https://github.com/rustls/rustls), axum-server, rcgen | MIT/Apache-2.0/ISC |
+| ldap3 | MIT/Apache-2.0 |
 | Weitere Crates: siehe `Cargo.lock` | MIT/Apache-2.0/BSD |
 
 ## Danksagung
