@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 
 use aes_gcm::aead::{Aead, KeyInit, Payload};
 use aes_gcm::{Aes256Gcm, Nonce};
+use ssh_key::rand_core::{OsRng, RngCore};
 
 /// Zugangsdaten einer Verbindung im Klartext (nur im Speicher).
 #[derive(Debug, Clone, Default)]
@@ -77,8 +78,9 @@ pub fn salt(data_dir: &Path, username: &str) -> [u8; 16] {
             }
         }
     }
+    // Kryptografischer Zufall (OsRng) für das Salz
     let mut salt = [0u8; 16];
-    salt[..16].copy_from_slice(uuid::Uuid::new_v4().as_bytes());
+    OsRng.fill_bytes(&mut salt);
     f.salt = hex_encode(&salt);
     let _ = write_file(&path, &f);
     salt
@@ -129,8 +131,9 @@ pub fn set(
             entry.password.as_deref().unwrap_or(""),
             entry.key_passphrase.as_deref().unwrap_or("")
         );
+        // Frische 96-Bit-Nonce aus OsRng (GCM: Nonce-Reuse verboten)
         let mut nonce_bytes = [0u8; 12];
-        nonce_bytes[..12].copy_from_slice(&uuid::Uuid::new_v4().as_bytes()[..12]);
+        OsRng.fill_bytes(&mut nonce_bytes);
         let cipher = Aes256Gcm::new(key.into());
         let ct = cipher
             .encrypt(

@@ -196,11 +196,22 @@ fn build_router(state: Arc<AppState>) -> Router {
             post(api::stop_forward),
         )
         .route("/api/keys/generate", post(api::generate_key))
-        .route("/api/keys/import", post(api::import_key))
+        // Import-Endpunkte mit eigenem, kleinem Body-Limit am MethodRouter
+        // (das globale 512-MB-Limit ist nur für SFTP-Uploads gedacht).
+        .route(
+            "/api/keys/import",
+            post(api::import_key).layer(DefaultBodyLimit::max(1024 * 1024)),
+        )
         .route("/api/keys/{id}", delete(api::delete_key))
-        .route("/api/import/ssh-config", post(api::import_ssh_config))
+        .route(
+            "/api/import/ssh-config",
+            post(api::import_ssh_config).layer(DefaultBodyLimit::max(10 * 1024 * 1024)),
+        )
         .route("/api/export", get(api::export_connections))
-        .route("/api/import/archive", post(api::import_archive))
+        .route(
+            "/api/import/archive",
+            post(api::import_archive).layer(DefaultBodyLimit::max(10 * 1024 * 1024)),
+        )
         .route("/api/archives", get(api::list_archives).post(api::create_archive))
         .route(
             "/api/archives/{name}",

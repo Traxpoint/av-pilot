@@ -1307,11 +1307,13 @@ fn pbkdf2_sha256(password: &[u8], salt: &[u8], iterations: u32) -> [u8; 32] {
 }
 
 fn hash_password(pw: &str) -> String {
-    let salt = uuid::Uuid::new_v4();
-    let hash = pbkdf2_sha256(pw.as_bytes(), salt.as_bytes(), PBKDF2_ITERATIONS);
+    // Salz aus kryptografischem Zufall (OsRng statt UUID)
+    let mut salt = [0u8; 16];
+    ssh_key::rand_core::RngCore::fill_bytes(&mut ssh_key::rand_core::OsRng, &mut salt);
+    let hash = pbkdf2_sha256(pw.as_bytes(), &salt, PBKDF2_ITERATIONS);
     format!(
         "pbkdf2${PBKDF2_ITERATIONS}${}${}",
-        hex_encode(salt.as_bytes()),
+        hex_encode(&salt),
         hex_encode(&hash)
     )
 }
