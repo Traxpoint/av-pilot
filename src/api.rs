@@ -200,6 +200,44 @@ fn require_owner_or_admin(
     }
 }
 
+/// Darf der Benutzer diesen SSH-Schlüssel verwenden, installieren oder löschen?
+/// Admins immer; sonst nur der Besitzer. Altbestand ohne Besitzer: nur Admins.
+pub fn can_use_key(au: &crate::auth::AuthUser, key: &KeyRecord) -> bool {
+    if au.is_admin {
+        return true;
+    }
+    match (&key.owner, &au.username) {
+        (Some(o), Some(u)) => o.eq_ignore_ascii_case(u),
+        _ => false,
+    }
+}
+
+/// Schlüssel laden und Zugriff prüfen (404 statt 403, keine Existenz-Leaks).
+fn usable_key(
+    state: &AppState,
+    headers: &axum::http::HeaderMap,
+    key_id: &str,
+) -> Result<KeyRecord, ApiError> {
+    let au = auth_user(state, headers);
+    let store = state.store.read().unwrap();
+    store
+        .keys
+        .iter()
+        .find(|k| k.id == key_id)
+        .filter(|k| can_use_key(&au, k))
+        .cloned()
+        .ok_or_else(|| ApiError::not_found("Schlüssel nicht gefunden"))
+}
+
+/// Schlüssel, mit dem sich eine Verbindung tatsächlich anmeldet (nur bei Key-Auth).
+fn effective_key(c: &Connection) -> Option<&str> {
+    if c.auth_method == AuthMethod::Key {
+        c.key_id.as_deref()
+    } else {
+        None
+    }
+}
+
 /// Öffentlich: Status für Anmelde-Maske und UI.
 pub async fn auth_status(
     State(state): State<Arc<AppState>>,
@@ -705,7 +743,7 @@ pub async fn get_state(
     Json(json!({
         "groups": groups,
         "connections": connections,
-        "keys": store.keys,
+        "keys": store.keys.iter().filter(|k| can_use_key(&au, k)).collect::<Vec<_>>(),
         "forwards": forward::statuses(&state),
         "auth_required": !state.auth.open_access(),
         "version": env!("CARGO_PKG_VERSION"),
@@ -847,6 +885,10 @@ pub async fn create_connection(
     Json(mut body): Json<Connection>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     validate_connection(&body)?;
+    // Nur eigene Schlüssel verwenden (sonst Anmeldung mit fremden Schlüsseln)
+    if let Some(kid) = effective_key(&body) {
+        usable_key(&state, &headers, kid)?;
+    }
     let au = auth_user(&state, &headers);
     if !au.is_admin {
         // Nicht-Admins dürfen keine Sichtbarkeitsbeschränkung setzen
@@ -887,6 +929,12 @@ pub async fn update_connection(
     let au = auth_user(&state, &headers);
     body.id = id.clone();
     validate_connection(&body)?;
+    // Neu gewählter Schlüssel muss dem Benutzer gehören (unveränderter bleibt erlaubt)
+    if let Some(kid) = effective_key(&body) {
+        if effective_key(&old) != Some(kid) {
+            usable_key(&state, &headers, kid)?;
+        }
+    }
     body.owner = old.owner.clone();
     if !au.is_admin {
         body.allowed_groups = old.allowed_groups.clone();
@@ -981,8 +1029,10 @@ pub struct GenerateKeyBody {
 
 pub async fn generate_key(
     State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
     Json(body): Json<GenerateKeyBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
+    let owner = auth_user(&state, &headers).username;
     let name = body.name.trim().to_string();
     if name.is_empty() {
         return Err(ApiError::bad_request("Schlüsselname darf nicht leer sein"));
@@ -1027,6 +1077,7 @@ pub async fn generate_key(
             fingerprint: fp,
             has_passphrase: has_pp,
             created_at: now_epoch(),
+            owner,
         })
     })
     .await
@@ -1045,8 +1096,10 @@ pub struct ImportKeyBody {
 
 pub async fn import_key(
     State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
     Json(body): Json<ImportKeyBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
+    let owner = auth_user(&state, &headers).username;
     let name = body.name.trim().to_string();
     if name.is_empty() {
         return Err(ApiError::bad_request("Schlüsselname darf nicht leer sein"));
@@ -1075,6 +1128,7 @@ pub async fn import_key(
         fingerprint: fp,
         has_passphrase: encrypted,
         created_at: now_epoch(),
+        owner,
     };
     state.store.write().unwrap().keys.push(rec.clone());
     state.save().map_err(|e| ApiError::internal(e.into()))?;
@@ -1083,8 +1137,10 @@ pub async fn import_key(
 
 pub async fn delete_key(
     State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
     AxPath(id): AxPath<String>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
+    usable_key(&state, &headers, &id)?;
     {
         let store = state.store.read().unwrap();
         let users: Vec<String> = store
@@ -1128,16 +1184,7 @@ pub async fn install_key(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let conn = visible_conn(&state, &headers, &conn_id)?;
     require_ssh(&conn)?;
-    let pubkey = {
-        let store = state.store.read().unwrap();
-        store
-            .keys
-            .iter()
-            .find(|k| k.id == body.key_id)
-            .ok_or_else(|| ApiError::not_found("Schlüssel nicht gefunden"))?
-            .public_key
-            .clone()
-    };
+    let pubkey = usable_key(&state, &headers, &body.key_id)?.public_key;
     let data_dir = state.data_dir.clone();
     let msg = tokio::task::spawn_blocking(move || ssh_client::install_public_key(&conn, &data_dir, &pubkey))
         .await
@@ -1431,6 +1478,8 @@ pub async fn export_connections(
     headers: axum::http::HeaderMap,
     axum::extract::Query(q): axum::extract::Query<ExportQuery>,
 ) -> Result<Response, ApiError> {
+    // Export enthält alle Verbindungen und (mit secrets) alle privaten Schlüssel
+    require_admin(&state, &headers)?;
     let secrets = q
         .secrets
         .as_deref()
@@ -1445,10 +1494,34 @@ fn do_import(state: &AppState, ef: ExportFile, mode: &str) -> Result<(usize, usi
     if ef.format != "sshpilot-export" {
         anyhow::bail!("Kein SSH-Pilot-Export (Format: {})", ef.format);
     }
+    // IDs werden u. a. als Dateinamen verwendet (keys/<id>) → vor jeder Änderung prüfen
+    for k in &ef.keys {
+        if !is_safe_id(&k.record.id) {
+            anyhow::bail!("Ungültige Schlüssel-ID im Import: {:?}", k.record.id);
+        }
+    }
+    for c in &ef.connections {
+        if !is_safe_id(&c.id) {
+            anyhow::bail!("Ungültige Verbindungs-ID im Import: {:?}", c.id);
+        }
+        if let Some(kid) = &c.key_id {
+            if !is_safe_id(kid) {
+                anyhow::bail!("Ungültige Schlüssel-ID in Verbindung {:?}", c.name);
+            }
+        }
+    }
+    for g in &ef.groups {
+        if !is_safe_id(&g.id) {
+            anyhow::bail!("Ungültige Ordner-ID im Import: {:?}", g.id);
+        }
+    }
     let replace = mode == "replace";
     let mut store = state.store.write().unwrap();
     if replace {
         for k in store.keys.drain(..) {
+            if !is_safe_id(&k.id) {
+                continue;
+            }
             let _ = std::fs::remove_file(state.keys_dir().join(&k.id));
             let _ = std::fs::remove_file(state.keys_dir().join(format!("{}.pub", k.id)));
         }
@@ -1507,8 +1580,10 @@ pub struct ImportArchiveBody {
 /// Importiert einen zuvor exportierten JSON-Stand.
 pub async fn import_archive(
     State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
     Json(body): Json<ImportArchiveBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
+    require_admin(&state, &headers)?;
     let ef: ExportFile = serde_json::from_str(&body.content)
         .map_err(|e| ApiError::bad_request(format!("Ungültige Export-Datei: {e}")))?;
     let mode = body.mode.as_deref().unwrap_or("merge");
@@ -1546,8 +1621,10 @@ pub struct CreateArchiveBody {
 /// Legt ein Archiv (vollständiger Stand inkl. Zugangsdaten) in data/archives ab.
 pub async fn create_archive(
     State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
     Json(body): Json<CreateArchiveBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
+    require_admin(&state, &headers)?;
     let name = body
         .name
         .as_deref()
@@ -1573,7 +1650,9 @@ pub async fn create_archive(
 
 pub async fn list_archives(
     State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
 ) -> Result<Json<serde_json::Value>, ApiError> {
+    require_admin(&state, &headers)?;
     let dir = archives_dir(&state);
     let mut out = Vec::new();
     if dir.exists() {
@@ -1599,8 +1678,10 @@ pub async fn list_archives(
 
 pub async fn download_archive(
     State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
     AxPath(name): AxPath<String>,
 ) -> Result<Response, ApiError> {
+    require_admin(&state, &headers)?;
     let name = sanitize_archive_name(&name)?;
     let path = archives_dir(&state).join(&name);
     let content = std::fs::read_to_string(&path)
@@ -1621,8 +1702,10 @@ pub async fn download_archive(
 
 pub async fn delete_archive(
     State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
     AxPath(name): AxPath<String>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
+    require_admin(&state, &headers)?;
     let name = sanitize_archive_name(&name)?;
     let path = archives_dir(&state).join(&name);
     std::fs::remove_file(&path).map_err(|_| ApiError::not_found("Archiv nicht gefunden"))?;
@@ -1637,9 +1720,11 @@ pub struct RestoreArchiveBody {
 /// Stellt ein serverseitiges Archiv wieder her (merge/replace).
 pub async fn restore_archive(
     State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
     AxPath(name): AxPath<String>,
     Json(body): Json<RestoreArchiveBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
+    require_admin(&state, &headers)?;
     let name = sanitize_archive_name(&name)?;
     let path = archives_dir(&state).join(&name);
     let content = std::fs::read_to_string(&path)
@@ -1673,4 +1758,221 @@ pub async fn stop_forward(
     visible_conn(&state, &headers, &cid)?;
     forward::stop_forward(&state, &cid, &fid).map_err(ApiError::internal)?;
     Ok(Json(json!({"ok": true})))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::extract::Query;
+    use axum::http::HeaderMap;
+
+    fn temp_state() -> Arc<AppState> {
+        let dir = std::env::temp_dir().join(format!("sshpilot-api-test-{}", uuid::Uuid::new_v4()));
+        AppState::load(dir).unwrap()
+    }
+
+    fn headers_for(token: &str) -> HeaderMap {
+        let mut h = HeaderMap::new();
+        h.insert(header::AUTHORIZATION, format!("Bearer {token}").parse().unwrap());
+        h
+    }
+
+    /// Liefert (Admin-Header, Header eines normalen Benutzers "bob").
+    async fn admin_and_user(state: &AppState) -> (HeaderMap, HeaderMap) {
+        let (admin_tok, _, is_admin) = state
+            .auth
+            .login("admin", Some(crate::auth::DEFAULT_ADMIN_PASSWORD), None)
+            .await
+            .unwrap();
+        assert!(is_admin);
+        state.auth.create_user("bob", "bob-geheim-1", Vec::new()).unwrap();
+        let (bob_tok, _, bob_admin) = state.auth.login("bob", Some("bob-geheim-1"), None).await.unwrap();
+        assert!(!bob_admin);
+        (headers_for(&admin_tok), headers_for(&bob_tok))
+    }
+
+    fn key_record(id: &str, owner: Option<&str>) -> KeyRecord {
+        KeyRecord {
+            id: id.to_string(),
+            name: format!("key-{id}"),
+            key_type: "ed25519".to_string(),
+            public_key: "ssh-ed25519 AAAA test".to_string(),
+            fingerprint: format!("SHA256:{id}"),
+            has_passphrase: false,
+            created_at: 0,
+            owner: owner.map(|s| s.to_string()),
+        }
+    }
+
+    fn key_connection(key_id: &str) -> Connection {
+        serde_json::from_value(json!({
+            "id": "", "name": "prod", "host": "prod.example", "port": 22,
+            "username": "root", "auth_method": "key", "key_id": key_id,
+        }))
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn export_requires_admin() {
+        let state = temp_state();
+        let (admin, bob) = admin_and_user(&state).await;
+        let q = || Query(ExportQuery { secrets: Some("1".to_string()) });
+        let err = export_connections(State(state.clone()), bob, q()).await.err().unwrap();
+        assert_eq!(err.status, StatusCode::UNAUTHORIZED);
+        assert!(export_connections(State(state.clone()), admin, q()).await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn archives_and_import_require_admin() {
+        let state = temp_state();
+        let (admin, bob) = admin_and_user(&state).await;
+        let e = create_archive(State(state.clone()), bob.clone(), Json(CreateArchiveBody { name: Some("x".into()) }))
+            .await
+            .err()
+            .unwrap();
+        assert_eq!(e.status, StatusCode::UNAUTHORIZED);
+        assert!(create_archive(State(state.clone()), admin.clone(), Json(CreateArchiveBody { name: Some("x".into()) }))
+            .await
+            .is_ok());
+        for res in [
+            list_archives(State(state.clone()), bob.clone()).await.err(),
+            download_archive(State(state.clone()), bob.clone(), AxPath("x.json".into())).await.err(),
+            delete_archive(State(state.clone()), bob.clone(), AxPath("x.json".into())).await.err(),
+            restore_archive(
+                State(state.clone()),
+                bob.clone(),
+                AxPath("x.json".into()),
+                Json(RestoreArchiveBody { mode: Some("replace".into()) }),
+            )
+            .await
+            .err(),
+            import_archive(
+                State(state.clone()),
+                bob.clone(),
+                Json(ImportArchiveBody { content: "{}".into(), mode: Some("replace".into()) }),
+            )
+            .await
+            .err(),
+        ] {
+            assert_eq!(res.expect("Nicht-Admin darf das nicht").status, StatusCode::UNAUTHORIZED);
+        }
+        // Archiv des Admins existiert weiterhin
+        assert!(download_archive(State(state.clone()), admin, AxPath("x.json".into())).await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn import_rejects_path_traversal_ids() {
+        let state = temp_state();
+        let (admin, _) = admin_and_user(&state).await;
+        let auth_before = std::fs::read_to_string(state.data_dir.join("auth.json")).unwrap();
+        for bad in ["../auth.json", "/tmp/evil", "a/b", ""] {
+            let mut rec = serde_json::to_value(key_record("x", None)).unwrap();
+            rec["id"] = json!(bad);
+            rec["private_key"] = json!("PWNED");
+            let content = json!({
+                "format": "sshpilot-export", "version": 1, "exported_at": 0,
+                "keys": [rec],
+            })
+            .to_string();
+            let res = import_archive(
+                State(state.clone()),
+                admin.clone(),
+                Json(ImportArchiveBody { content, mode: Some("merge".into()) }),
+            )
+            .await;
+            assert!(res.is_err(), "ID {bad:?} muss abgelehnt werden");
+        }
+        assert_eq!(std::fs::read_to_string(state.data_dir.join("auth.json")).unwrap(), auth_before);
+        assert!(state.store.read().unwrap().keys.is_empty());
+        // Verbindungs-IDs werden ebenso geprüft
+        let content = json!({
+            "format": "sshpilot-export", "version": 1, "exported_at": 0,
+            "connections": [{"id": "../x", "name": "c", "host": "h"}],
+        })
+        .to_string();
+        assert!(import_archive(State(state.clone()), admin, Json(ImportArchiveBody { content, mode: None }))
+            .await
+            .is_err());
+    }
+
+    #[tokio::test]
+    async fn foreign_keys_cannot_be_used_or_deleted() {
+        let state = temp_state();
+        let (admin, bob) = admin_and_user(&state).await;
+        {
+            let mut store = state.store.write().unwrap();
+            store.keys.push(key_record("admin-key", Some("admin")));
+            store.keys.push(key_record("legacy-key", None));
+            store.keys.push(key_record("bob-key", Some("bob")));
+        }
+        // Bob kann fremde und besitzerlose Schlüssel nicht für Verbindungen nutzen
+        for kid in ["admin-key", "legacy-key", "unknown"] {
+            let e = create_connection(State(state.clone()), bob.clone(), Json(key_connection(kid)))
+                .await
+                .err()
+                .unwrap();
+            assert_eq!(e.status, StatusCode::NOT_FOUND, "{kid}");
+        }
+        // ... und auch nicht löschen
+        let e = delete_key(State(state.clone()), bob.clone(), AxPath("admin-key".into())).await.err().unwrap();
+        assert_eq!(e.status, StatusCode::NOT_FOUND);
+        // In /api/state sieht Bob nur den eigenen Schlüssel
+        let st = get_state(State(state.clone()), bob.clone()).await.0;
+        let ids: Vec<_> = st["keys"].as_array().unwrap().iter().map(|k| k["id"].as_str().unwrap().to_string()).collect();
+        assert_eq!(ids, vec!["bob-key".to_string()]);
+        // Eigener Schlüssel funktioniert
+        let created = create_connection(State(state.clone()), bob.clone(), Json(key_connection("bob-key")))
+            .await
+            .ok()
+            .unwrap()
+            .0;
+        let cid = created["id"].as_str().unwrap().to_string();
+        // Umstellen auf fremden Schlüssel per Update wird abgelehnt
+        let e = update_connection(State(state.clone()), bob.clone(), AxPath(cid.clone()), Json(key_connection("admin-key")))
+            .await
+            .err()
+            .unwrap();
+        assert_eq!(e.status, StatusCode::NOT_FOUND);
+        // Unveränderter eigener Schlüssel beim Update ist ok
+        assert!(update_connection(State(state.clone()), bob.clone(), AxPath(cid), Json(key_connection("bob-key")))
+            .await
+            .is_ok());
+        // Admin darf alle Schlüssel verwenden
+        assert!(create_connection(State(state.clone()), admin.clone(), Json(key_connection("legacy-key")))
+            .await
+            .is_ok());
+        assert!(delete_key(State(state.clone()), admin, AxPath("admin-key".into())).await.is_ok());
+    }
+
+    #[test]
+    fn key_owner_migration() {
+        let mut store = Store::default();
+        store.keys.push(key_record("k1", None)); // nur von Bob genutzt → Bob
+        store.keys.push(key_record("k2", None)); // Bob + Alice → bleibt leer
+        store.keys.push(key_record("k3", None)); // Legacy-Verbindung → bleibt leer
+        store.keys.push(key_record("k4", None)); // ungenutzt → bleibt leer
+        let conn = |kid: &str, owner: Option<&str>| {
+            let mut c = key_connection(kid);
+            c.owner = owner.map(|o| o.to_string());
+            c
+        };
+        store.connections = vec![
+            conn("k1", Some("Bob")),
+            conn("k1", Some("bob")),
+            conn("k2", Some("bob")),
+            conn("k2", Some("alice")),
+            conn("k3", None),
+        ];
+        assert_eq!(crate::state::assign_key_owners(&mut store), 1);
+        assert_eq!(store.keys[0].owner.as_deref(), Some("Bob"));
+        assert!(store.keys[1..].iter().all(|k| k.owner.is_none()));
+    }
+
+    #[test]
+    fn safe_ids() {
+        assert!(is_safe_id(&new_id()));
+        for bad in ["", "..", "../x", "/etc/passwd", "a/b", "a\\b", "a.b"] {
+            assert!(!is_safe_id(bad), "{bad}");
+        }
+    }
 }

@@ -540,7 +540,9 @@ impl Auth {
                     Some(_) | None => {
                         // LDAP-Benutzer oder unbekannt → LDAP versuchen
                         if file.ldap.as_ref().map(|l| l.enabled).unwrap_or(false) {
-                            match password {
+                            // Leeres Passwort = "unauthenticated bind" (RFC 4513), den
+                            // viele LDAP/AD-Server als Erfolg melden → niemals zulassen
+                            match password.filter(|pw| !pw.is_empty()) {
                                 Some(pw) => FirstStep::Ldap(
                                     file.ldap.clone().unwrap_or_default(),
                                     pw.to_string(),
@@ -1143,6 +1145,10 @@ pub(crate) async fn ldap_bind_and_groups(
     if cfg.server.trim().is_empty() {
         anyhow::bail!("LDAP-Server nicht konfiguriert");
     }
+    // Leeres Passwort würde als "unauthenticated bind" (RFC 4513) erfolgreich sein
+    if password.is_empty() {
+        anyhow::bail!("Leeres Passwort ist für LDAP nicht zulässig");
+    }
     let scheme = if cfg.ldaps { "ldaps" } else { "ldap" };
     let url = format!("{scheme}://{}:{}", cfg.server.trim(), cfg.port);
     let (conn, mut ldap) = tokio::time::timeout(Duration::from_secs(10), LdapConnAsync::new(&url))
@@ -1543,5 +1549,31 @@ mod tests {
         for p in ["/api/state", "/api/users", "/api/auth/unlock", "/api/auth/totp/begin", "/ws/terminal"] {
             assert!(!allowed_while_password_change_required(p), "{p}");
         }
+    }
+
+    #[tokio::test]
+    async fn ldap_rejects_empty_password() {
+        let dir = std::env::temp_dir().join(format!("sshpilot-ldap-test-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let auth = Auth::load(&dir);
+        // Nicht routbare Adresse (TEST-NET-1): die Ablehnung muss ohne Netzwerkversuch erfolgen.
+        let cfg = LdapConfig {
+            enabled: true,
+            server: "192.0.2.1".to_string(),
+            port: 389,
+            bind_dn_template: "cn={username},dc=example,dc=org".to_string(),
+            service_dn: "cn=svc,dc=example,dc=org".to_string(),
+            service_password: "svc".to_string(),
+            auto_provision: true,
+            ..Default::default()
+        };
+        auth.set_ldap_config(cfg.clone());
+        let start = std::time::Instant::now();
+        assert_eq!(auth.login("mallory", Some(""), None).await.err(), Some("invalid_credentials"));
+        assert_eq!(auth.login("mallory", None, None).await.err(), Some("invalid_credentials"));
+        assert!(ldap_bind_and_groups(&cfg, "mallory", "").await.is_err());
+        assert!(start.elapsed() < std::time::Duration::from_secs(2), "kein Netzwerkversuch erwartet");
+        assert!(!auth.list_users().iter().any(|u| u.username == "mallory"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

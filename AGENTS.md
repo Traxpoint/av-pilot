@@ -48,6 +48,12 @@ Webbasierter SSH/RDP/VNC-Verbindungsmanager in Rust (GPL-3.0), angelehnt an SSH 
   Vault-Geheimnisse. unlock: /api/auth/unlock; Re-Encrypt bei Passwortwechsel;
   Vernichten bei Admin-Reset/Benutzer-Löschung. Bearbeiten/Löschen einer
   Verbindung nur durch Besitzer oder Admin (require_owner_or_admin → not_owner).
+  SSH-Schlüssel: KeyRecord.owner (Ersteller); verwenden/installieren/löschen nur
+  Besitzer oder Admin (can_use_key/usable_key, 404); besitzerlose Altschlüssel nur
+  Admins (Migration assign_key_owners in state.rs ordnet eindeutig genutzte zu).
+  Export, Archive und Import: nur Admins (require_admin); Import prüft alle IDs
+  mit is_safe_id (keine Pfade in keys/<id>). LDAP: leeres Passwort wird vor dem
+  Bind abgelehnt (unauthenticated bind).
   Forwards: Autostart beim Boot nur für Legacy (owner=None); Benutzer-Forwards
   starten bei Login/Unlock (autostart_for_user), stoppen bei Logout.
 - LDAP: Bind als Benutzer (bind_dn_template), dann memberOf-Suche

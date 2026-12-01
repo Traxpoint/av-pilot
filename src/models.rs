@@ -121,6 +121,10 @@ pub struct KeyRecord {
     pub fingerprint: String,
     pub has_passphrase: bool,
     pub created_at: i64,
+    /// Besitzer (Benutzername). Nur Besitzer und Admins dürfen den Schlüssel
+    /// verwenden, installieren oder löschen. None = Altbestand → nur Admins.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -138,6 +142,12 @@ pub fn now_epoch() -> i64 {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
         .unwrap_or(0)
+}
+
+/// Erlaubte Zeichen für IDs, die als Dateinamen dienen (Schlüssel) oder aus
+/// Importen stammen: verhindert Pfad-Traversal (`../`, absolute Pfade).
+pub fn is_safe_id(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
 }
 
 pub fn new_id() -> String {

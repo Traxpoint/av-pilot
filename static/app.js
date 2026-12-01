@@ -104,6 +104,8 @@ async function refreshAuthStatus() {
     $("#btn-logout").classList.toggle("hidden", !showUser);
     $("#user-chip").classList.toggle("hidden", !showUser);
     if (showUser) $("#user-chip").textContent = "👤 " + S.username + (S.isAdmin ? " (Admin)" : "");
+    // Archiv/Export/Import ist serverseitig nur für Admins erlaubt
+    $("#btn-archive").classList.toggle("hidden", !S.isAdmin);
     return st;
   } catch (_) {
     return { open_access: true, authenticated: true };
