@@ -680,6 +680,7 @@ async function loadState() {
   S.connections = st.connections;
   S.keys = st.keys;
   S.forwards = st.forwards || {};
+  S.version = st.version || "";
   renderTree();
   renderForwardsStatus();
 }
@@ -1861,10 +1862,57 @@ function buildHelp() {
   }
 }
 
+// Über-Tab: Autor, Repository, Lizenz und Danksagung an das Original.
+const ABOUT = {
+  author: "Andreas (Traxpoint)",
+  authorUrl: "https://github.com/Traxpoint",
+  repoUrl: "https://github.com/Traxpoint/ssh-web-pilot",
+  upstreamUrl: "https://github.com/mfat/sshpilot",
+};
+
+function buildAbout() {
+  const wrap = $("#help-about");
+  wrap.innerHTML = "";
+  const link = (href, text) => {
+    const a = el("a", "", text || href);
+    a.href = href; a.target = "_blank"; a.rel = "noopener noreferrer";
+    return a;
+  };
+  const head = el("div", "about-head");
+  const icon = el("img", "about-icon"); icon.src = "icon.svg"; icon.alt = "";
+  const name = el("div", "about-name", "SSH Pilot Web");
+  const ver = el("div", "about-version", S.version ? `${t("about.version")} ${S.version}` : "");
+  const titles = el("div"); titles.append(name, ver);
+  head.append(icon, titles);
+
+  const desc = el("p", "about-desc", t("about.desc"));
+  const dl = el("dl", "about-list");
+  const row = (label, ...val) => {
+    const dd = el("dd"); dd.append(...val);
+    dl.append(el("dt", "", t(label)), dd);
+  };
+  row("about.author", link(ABOUT.authorUrl, ABOUT.author));
+  row("about.source", link(ABOUT.repoUrl, "github.com/Traxpoint/ssh-web-pilot"));
+  row("about.license", "GNU GPL-3.0");
+  row("about.based_on", link(ABOUT.upstreamUrl, "SSH Pilot"), ` ${t("about.by")} mfat`);
+  wrap.append(head, desc, dl);
+}
+
+function showHelpTab(name) {
+  document.querySelectorAll("#modal-help .help-tab").forEach((b) => {
+    const on = b.dataset.helpTab === name;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-selected", on ? "true" : "false");
+  });
+  $("#help-content").classList.toggle("hidden", name !== "manual");
+  $("#help-about").classList.toggle("hidden", name !== "about");
+  if (name === "about") buildAbout();
+}
+
 function toggleHelp(force) {
   const m = $("#modal-help");
   const show = force !== undefined ? force : m.classList.contains("hidden");
-  if (show) { buildHelp(); m.classList.remove("hidden"); }
+  if (show) { buildHelp(); showHelpTab("manual"); m.classList.remove("hidden"); }
   else m.classList.add("hidden");
 }
 
@@ -1892,6 +1940,9 @@ function init() {
   $("#btn-dock").onclick = () => Sidebar.dock();
   $("#btn-side-new-group").onclick = () => openGroupModal(null);
   $("#btn-help").onclick = () => toggleHelp();
+  document.querySelectorAll("#modal-help .help-tab").forEach((b) => {
+    b.onclick = () => showHelpTab(b.dataset.helpTab);
+  });
   $("#btn-new-conn").onclick = () => openConnModal(null);
   $("#btn-keys").onclick = () => { renderKeys(); $("#modal-keys").classList.remove("hidden"); };
   $("#btn-import").onclick = () => $("#modal-import").classList.remove("hidden");
