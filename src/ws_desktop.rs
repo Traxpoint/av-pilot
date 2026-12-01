@@ -57,7 +57,7 @@ async fn desktop_session(
             let (st, c) = (state.clone(), conn.clone());
             tokio::spawn(async move { rdp::run(st, c, width, height, in_rx, out_tx).await });
         }
-        Protocol::Ssh => return,
+        Protocol::Ssh | Protocol::Telnet => return,
     }
 
     // WebSocket -> Protokoll-Backend

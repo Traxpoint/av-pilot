@@ -144,6 +144,7 @@ pub fn conn_secrets(
 
 /// Verbindung für die Auslieferung an die UI aufbereiten: Zugangsdaten nur für
 /// den Besitzer mit entsperrter Vault einfüllen, sonst entfernen.
+/// (Query-Tokens werden bereits in der Auth-Middleware als Header injiziert.)
 pub fn fill_secrets(
     state: &AppState,
     headers: &axum::http::HeaderMap,
@@ -784,7 +785,7 @@ fn validate_connection(c: &Connection) -> Result<(), ApiError> {
     if c.port == 0 {
         return Err(ApiError::bad_request("Ungültiger Port"));
     }
-    if c.protocol != Protocol::Vnc && c.username.trim().is_empty() {
+    if !matches!(c.protocol, Protocol::Vnc | Protocol::Telnet) && c.username.trim().is_empty() {
         return Err(ApiError::bad_request("Benutzername darf nicht leer sein"));
     }
     if c.protocol == Protocol::Ssh && c.auth_method == AuthMethod::Key && c.key_id.is_none() {
@@ -1298,6 +1299,19 @@ async fn test_desktop_connection(
                 Ok((true, format!("VNC-Server gefunden ({text})")))
             } else {
                 Ok((false, format!("Unerwartete Antwort: {text}")))
+            }
+        } else if protocol == Protocol::Telnet {
+            // Banner lesen (sofern der Server eines sendet)
+            let mut banner = [0u8; 256];
+            let n = match tcp.read(&mut banner) {
+                Ok(n) => n,
+                Err(_) => 0,
+            };
+            let text = String::from_utf8_lossy(&banner[..n]).trim().to_string();
+            if text.is_empty() {
+                Ok((true, "Telnet-Port erreichbar".to_string()))
+            } else {
+                Ok((true, format!("Telnet-Banner: {text}")))
             }
         } else {
             Ok((true, "TCP-Port erreichbar (RDP)".to_string()))

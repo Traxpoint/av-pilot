@@ -1,6 +1,6 @@
 # <img src="static/icon.svg" width="48" align="left" style="margin-right:12px"> SSH Pilot Web
 
-Ein webbasierter **SSH-, RDP- & VNC-Client und Verbindungsmanager in Rust** – funktional
+Ein webbasierter **SSH-, Telnet-, RDP- & VNC-Client und Verbindungsmanager in Rust** – funktional
 angelehnt an [SSH Pilot](https://github.com/mfat/sshpilot) (GPL-3.0), aber als
 vollständige Neuentwicklung mit Web-Oberfläche, die als **Docker-Image** läuft und
 als `.app`-Datei auf dem **NETGEAR Align Controller (GB406)** installiert werden kann.
@@ -12,7 +12,8 @@ als `.app`-Datei auf dem **NETGEAR Align Controller (GB406)** installiert werden
 | Funktion | Beschreibung |
 |---|---|
 | 🗂 Verbindungsmanager | Verbindungen mit Gruppen, Farben, Notizen; CRUD über Web-UI |
-| 🖥 Web-Terminal | Tabs mit echtem SSH-Terminal (xterm.js), Resize-fähig, mehrere Sitzungen parallel |
+| 🖥 Web-Terminal | Tabs mit echtem SSH-Terminal (xterm.js), Resize-fähig, mehrere Sitzungen parallel; kompatibel mit OpenSSH und Dropbear (Embedded-Linux/AV), Passwort- und Ed25519/RSA-Key-Auth |
+| 📟 Telnet-Terminal | Rohes TCP mit IAC-Filter und automatischem Expect-Login (`login:`/`password:`). **Warnung vor Verbindungsaufbau und rotes Banner im Tab: Verbindung und Passwort werden im Klartext übertragen!** |
 | 🪟 RDP-Remote-Desktop | Volle RDP-Sessions (IronRDP, NLA/CredSSP + TLS) im Browser-Tab: Maus, Tastatur, Strg+Alt+Entf, Vollbild |
 | 🖼 VNC-Remote-Desktop | Eigene RFB-3.8-Implementierung (Raw/CopyRect/DesktopSize, VNC-Auth per DES, Clipboard, Server-Resize) |
 | 📁 SFTP-Dateimanager | Browsen, Up-/Download, Umbenennen, Löschen, Ordner anlegen |
@@ -212,6 +213,7 @@ src/
 ├── auth.rs        – Login: PBKDF2-Passwort, TOTP (RFC 6238), Sessions (data/auth.json)
 ├── api.rs         – REST-API: Gruppen, Verbindungen, Schlüssel, Auth, Import/Export, Archive, Tests
 ├── terminal.rs    – WebSocket ↔ SSH-PTY-Bridge (libssh2, nicht-blockierend)
+├── telnet.rs      – WebSocket ↔ Telnet-Bridge (rohes TCP, IAC-Filter, Expect-Login)
 ├── ws_desktop.rs  – WebSocket ↔ Remote-Desktop-Bridge (RDP/VNC, gemeinsamer Kanal)
 ├── desktop.rs     – Kachel-Protokoll (JPEG-Tiles), Eingabe-Modell, Dirty-Region
 ├── rdp.rs         – RDP-Client (IronRDP, Tokio-Task, NLA/CredSSP+TLS, Fast-Path-Input)

@@ -778,7 +778,7 @@ function renderTree() {
     const hasFwd = c.forwards && c.forwards.length > 0;
     const anyRunning = hasFwd && c.forwards.some((r) => (S.forwards[`${c.id}/${r.id}`] || {}).state === "running");
     const name = el("div", "cname");
-    const pIcon = proto === "ssh" ? "" : proto === "rdp" ? "🪟 " : "🖼 ";
+    const pIcon = proto === "ssh" ? "" : proto === "rdp" ? "🪟 " : proto === "telnet" ? "📟 " : "🖼 ";
     const lockIcon = c.owner && S.username && c.owner.toLowerCase() === S.username.toLowerCase() ? "🔒 " : "";
     const userHost = proto === "vnc" && !c.username ? `${esc(c.host)}:${c.port}` : `${esc(c.username)}@${esc(c.host)}:${c.port}`;
     name.innerHTML = `${pIcon}${lockIcon}${esc(c.name)}<span class="chost">${userHost}</span>`;
@@ -982,7 +982,14 @@ function currentFontSize() {
 }
 
 function openTerminalTab(conn) {
+  const isTelnet = (conn.protocol || "ssh") === "telnet";
+  if (isTelnet && !confirm(t("telnet.warn"))) return;
+
   const pane = el("div", "pane");
+  if (isTelnet) {
+    const warn = el("div", "telnet-warn", t("telnet.banner"));
+    pane.appendChild(warn);
+  }
   // Toolbar: Split-Buttons (bis zu 4 Terminals im Raster)
   const toolbar = el("div", "term-tab-toolbar");
   const bSplitH = el("button", "btn small", "⬌"); bSplitH.title = t("term.split.h");
@@ -1062,7 +1069,8 @@ function openTerminalTab(conn) {
     entry.terms.push(term);
 
     const proto = location.protocol === "https:" ? "wss" : "ws";
-    const ws = new WebSocket(`${proto}://${location.host}${authedUrl(`/ws/terminal?connection_id=${c.id}`)}`);
+    const wsPath = (c.protocol || "ssh") === "telnet" ? "/ws/telnet" : "/ws/terminal";
+    const ws = new WebSocket(`${proto}://${location.host}${authedUrl(`${wsPath}?connection_id=${c.id}`)}`);
     ws.binaryType = "arraybuffer";
     const sendResize = () => {
       if (ws.readyState === 1) ws.send(JSON.stringify({ type: "resize", cols: term.cols, rows: term.rows }));
@@ -1316,7 +1324,7 @@ function fillKeySelect(sel, selected) {
   }
 }
 
-const PROTOCOL_DEFAULT_PORTS = { ssh: 22, rdp: 3389, vnc: 5900 };
+const PROTOCOL_DEFAULT_PORTS = { ssh: 22, rdp: 3389, vnc: 5900, telnet: 23 };
 
 function currentProtocol() {
   return $("#f-protocol").value || "ssh";

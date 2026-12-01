@@ -466,6 +466,13 @@ input.invalid { border-color: var(--red) !important; }
   .dnd-arrow { transform: rotate(90deg); padding: 0; justify-self: center; }
 }
 
+/* ---------- Telnet-Warnung ---------- */
+.telnet-warn {
+  flex: 0 0 auto; padding: 5px 12px; font-size: 12px; font-weight: 600;
+  background: rgba(224,27,36,.15); color: var(--red);
+  border-bottom: 1px solid var(--red);
+}
+
 /* ---------- Passwort-Stapel (Mein Konto) ---------- */
 .pw-stack { display: flex; flex-direction: column; gap: 12px; max-width: 460px; }
 .pw-stack label { margin-bottom: 0; }

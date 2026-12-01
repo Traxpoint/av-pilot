@@ -8,6 +8,7 @@ mod rdp;
 mod sftp_ops;
 mod ssh_client;
 mod state;
+mod telnet;
 mod terminal;
 mod vnc;
 mod ws_desktop;
@@ -208,6 +209,7 @@ fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/sftp/{id}/rename", post(sftp_ops::sftp_rename))
         .route("/api/sftp/{id}/delete", delete(sftp_ops::sftp_delete))
         .route("/ws/terminal", get(terminal::ws_terminal))
+        .route("/ws/telnet", get(telnet::ws_telnet))
         .route("/ws/desktop", get(ws_desktop::ws_desktop))
         .route("/", get(index))
         .route("/{*path}", get(serve_static))
@@ -220,7 +222,7 @@ fn build_router(state: Arc<AppState>) -> Router {
 /// /api/auth/status und /api/auth/login bleiben öffentlich, ebenso statische Dateien.
 async fn auth_middleware(
     State(state): State<Arc<AppState>>,
-    req: Request,
+    mut req: Request,
     next: Next,
 ) -> Response {
     let path = req.uri().path();
@@ -245,6 +247,15 @@ async fn auth_middleware(
                 Json(serde_json::json!({"error": "Authentifizierung erforderlich"})),
             )
                 .into_response();
+        }
+        // Query-Token (WebSockets können keine Header setzen) als Authorization-
+        // Header injizieren, damit visible_conn()/conn_secrets() die Vault
+        // benutzerbezogen auflösen können.
+        if let Some(t) = token {
+            if let Ok(v) = axum::http::HeaderValue::from_str(&format!("Bearer {t}")) {
+                req.headers_mut()
+                    .insert(axum::http::header::AUTHORIZATION, v);
+            }
         }
     }
     next.run(req).await

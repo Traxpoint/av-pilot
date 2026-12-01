@@ -15,13 +15,14 @@ pub enum AuthMethod {
     Key,
 }
 
-/// Verbindungsprotokoll: SSH (Terminal/SFTP), RDP oder VNC (Remote-Desktop).
+/// Verbindungsprotokoll: SSH (Terminal/SFTP), RDP oder VNC (Remote-Desktop), Telnet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Protocol {
     Ssh,
     Rdp,
     Vnc,
+    Telnet,
 }
 
 impl Default for Protocol {
