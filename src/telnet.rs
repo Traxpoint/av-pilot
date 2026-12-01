@@ -95,7 +95,7 @@ fn run_telnet(state: Arc<AppState>, conn: Connection, in_rx: stdmpsc::Receiver<I
 }
 
 fn run_telnet_inner(
-    _state: Arc<AppState>,
+    state: Arc<AppState>,
     conn: Connection,
     in_rx: stdmpsc::Receiver<In>,
     out: &tokmpsc::UnboundedSender<Vec<u8>>,
@@ -120,6 +120,7 @@ fn run_telnet_inner(
 
     let mut auth_sent_user = conn.username.is_empty();
     let mut auth_sent_pass = conn.password.is_none();
+    let mut postlogin_sent = false;
     let mut buf = [0u8; 8192];
     let mut tail = String::new();
 
@@ -163,6 +164,28 @@ fn run_telnet_inner(
                     sock.write_all(pw.as_bytes())?;
                     sock.write_all(b"\r\n")?;
                     auth_sent_pass = true;
+                }
+                // Post-Login-Befehle: nach dem ersten Shell-Prompt ausführen
+                if !postlogin_sent && auth_sent_pass {
+                    let t = tail.trim_end();
+                    let is_prompt = t.ends_with('$') || t.ends_with('#') || t.ends_with('>');
+                    if is_prompt && !conn.post_login.is_empty() {
+                        postlogin_sent = true;
+                        let n = conn.post_login.len();
+                        let _ = out.send(format!("\r\n\x1b[2m[Post-Login: {n} Befehl(e)]\x1b[0m\r\n").into_bytes());
+                        for cmd in &conn.post_login {
+                            let c = crate::models::substitute_placeholders(cmd, &conn);
+                            sock.write_all(c.as_bytes())?;
+                            sock.write_all(b"\r\n")?;
+                        }
+                        crate::audit::log(
+                            &state.data_dir,
+                            conn.owner.as_deref().unwrap_or("-"),
+                            "session.postlogin",
+                            &format!("{} ({n} Befehle)", conn.name),
+                            None,
+                        );
+                    }
                 }
             }
             Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock || e.kind() == std::io::ErrorKind::TimedOut => {}

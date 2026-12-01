@@ -467,6 +467,29 @@ input.invalid { border-color: var(--red) !important; }
 }
 
 /* ---------- Telnet-Warnung ---------- */
+.btn.small.active {
+  background: var(--accent, #4a90d9);
+  color: #fff;
+}
+.snippet-pick-row {
+  display: block;
+  width: 100%;
+  text-align: left;
+  margin-bottom: 6px;
+}
+.snippet-row .kfp {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 46ch;
+}
+.modal-body textarea {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 13px;
+  resize: vertical;
+}
+
 .audit-list {
   max-height: 320px;
   overflow: auto;

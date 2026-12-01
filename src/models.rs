@@ -106,6 +106,33 @@ pub struct Connection {
     /// None = ältere geteilte Verbindung (Sichtbarkeit via allowed_groups).
     #[serde(default)]
     pub owner: Option<String>,
+    /// Post-Login-Befehle: werden nach dem SSH-/Telnet-Login automatisch
+    /// ausgeführt (ein Befehl pro Eintrag, leer = deaktiviert).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub post_login: Vec<String>,
+}
+
+/// Befehls-Snippet in der Bibliothek (ein Befehl pro Zeile in `commands`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Snippet {
+    #[serde(default)]
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub category: String,
+    pub commands: Vec<String>,
+    /// Besitzer (Ersteller); None = Legacy/geteilt.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<String>,
+    #[serde(default)]
+    pub created_at: i64,
+}
+
+/// Platzhalter in Befehlen ersetzen: {host}, {username}, {port}.
+pub fn substitute_placeholders(cmd: &str, conn: &Connection) -> String {
+    cmd.replace("{host}", &conn.host)
+        .replace("{username}", &conn.username)
+        .replace("{port}", &conn.port.to_string())
 }
 
 fn default_port() -> u16 {
@@ -135,6 +162,8 @@ pub struct Store {
     pub connections: Vec<Connection>,
     #[serde(default)]
     pub keys: Vec<KeyRecord>,
+    #[serde(default)]
+    pub snippets: Vec<Snippet>,
 }
 
 pub fn now_epoch() -> i64 {

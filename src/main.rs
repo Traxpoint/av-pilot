@@ -225,6 +225,11 @@ fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/sftp/{id}/mkdir", post(sftp_ops::sftp_mkdir))
         .route("/api/sftp/{id}/rename", post(sftp_ops::sftp_rename))
         .route("/api/sftp/{id}/delete", delete(sftp_ops::sftp_delete))
+        .route("/api/snippets", get(api::list_snippets).post(api::create_snippet))
+        .route(
+            "/api/snippets/{id}",
+            put(api::update_snippet).delete(api::delete_snippet),
+        )
         .route("/api/audit", get(api::audit_list))
         .route("/api/ws/ticket", post(api::ws_ticket))
         .route("/ws/terminal", get(terminal::ws_terminal))

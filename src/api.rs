@@ -796,10 +796,12 @@ pub async fn get_state(
         .collect();
     // Schlüssel: eigene + Legacy (Admin: alle) – fremde Schlüssel nicht auflisten
     let keys: Vec<_> = store.keys.iter().filter(|k| key_usable(&au, k)).cloned().collect();
+    let snippets: Vec<_> = store.snippets.iter().filter(|s| snippet_visible(&au, s)).cloned().collect();
     Json(json!({
         "groups": groups,
         "connections": connections,
         "keys": keys,
+        "snippets": snippets,
         "forwards": forward::statuses(&state),
         "auth_required": !state.auth.open_access(),
         "version": env!("CARGO_PKG_VERSION"),
@@ -1270,6 +1272,105 @@ pub async fn install_key(
 }
 
 // ---------------------------------------------------------------------------
+// Befehls-Snippets (Bibliothek)
+// ---------------------------------------------------------------------------
+
+/// Sichtbarkeit: eigene + Legacy (Admin: alle) – wie bei Schlüsseln.
+fn snippet_visible(au: &crate::auth::AuthUser, s: &Snippet) -> bool {
+    au.is_admin
+        || s.owner.is_none()
+        || matches!((&s.owner, &au.username), (Some(o), Some(u)) if o.eq_ignore_ascii_case(u))
+}
+
+/// Bearbeiten/Löschen: Besitzer oder Admin; Legacy nur Admin.
+fn snippet_editable(au: &crate::auth::AuthUser, s: &Snippet) -> bool {
+    au.is_admin
+        || matches!((&s.owner, &au.username), (Some(o), Some(u)) if o.eq_ignore_ascii_case(u))
+}
+
+pub async fn list_snippets(
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let au = auth_user(&state, &headers);
+    let store = state.store.read().unwrap();
+    let out: Vec<_> = store.snippets.iter().filter(|s| snippet_visible(&au, s)).cloned().collect();
+    Ok(Json(json!(out)))
+}
+
+pub async fn create_snippet(
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+    Json(mut body): Json<Snippet>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    if body.name.trim().is_empty() || body.commands.is_empty() {
+        return Err(ApiError::bad_request("Name und mindestens ein Befehl sind erforderlich"));
+    }
+    let au = auth_user(&state, &headers);
+    body.id = new_id();
+    body.owner = au.username.clone();
+    body.created_at = now_epoch();
+    audit(&state, &headers, "snippet.create", &body.name);
+    state.store.write().unwrap().snippets.push(body.clone());
+    state.save().map_err(|e| ApiError::internal(e.into()))?;
+    Ok(Json(json!(body)))
+}
+
+/// Existierendes Snippet laden und Bearbeitungsrecht prüfen (404 ohne Leak).
+fn editable_snippet(state: &AppState, headers: &axum::http::HeaderMap, id: &str) -> Result<Snippet, ApiError> {
+    let au = auth_user(state, headers);
+    let store = state.store.read().unwrap();
+    let s = store
+        .snippets
+        .iter()
+        .find(|s| s.id == id && snippet_visible(&au, s))
+        .cloned()
+        .ok_or_else(|| ApiError::not_found("Snippet nicht gefunden"))?;
+    if !snippet_editable(&au, &s) {
+        return Err(ApiError::not_found("Snippet nicht gefunden"));
+    }
+    Ok(s)
+}
+
+pub async fn update_snippet(
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+    AxPath(id): AxPath<String>,
+    Json(mut body): Json<Snippet>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let old = editable_snippet(&state, &headers, &id)?;
+    body.id = id.clone();
+    body.owner = old.owner.clone();
+    body.created_at = old.created_at;
+    if body.name.trim().is_empty() || body.commands.is_empty() {
+        return Err(ApiError::bad_request("Name und mindestens ein Befehl sind erforderlich"));
+    }
+    let mut store = state.store.write().unwrap();
+    let pos = store
+        .snippets
+        .iter()
+        .position(|s| s.id == id)
+        .ok_or_else(|| ApiError::not_found("Snippet nicht gefunden"))?;
+    store.snippets[pos] = body.clone();
+    drop(store);
+    audit(&state, &headers, "snippet.update", &body.name);
+    state.save().map_err(|e| ApiError::internal(e.into()))?;
+    Ok(Json(json!(body)))
+}
+
+pub async fn delete_snippet(
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+    AxPath(id): AxPath<String>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let old = editable_snippet(&state, &headers, &id)?;
+    state.store.write().unwrap().snippets.retain(|s| s.id != id);
+    audit(&state, &headers, "snippet.delete", &old.name);
+    state.save().map_err(|e| ApiError::internal(e.into()))?;
+    Ok(Json(json!({"ok": true})))
+}
+
+// ---------------------------------------------------------------------------
 // OpenSSH-Konfigurationsimport (~/.ssh/config)
 // ---------------------------------------------------------------------------
 
@@ -1394,6 +1495,7 @@ pub async fn import_ssh_config(
             desktop_height: None,
             allowed_groups: Vec::new(),
             owner: au_username.clone(),
+            post_login: Vec::new(),
         });
         imported += 1;
     }

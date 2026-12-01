@@ -23,6 +23,8 @@ als `.app`-Datei auf dem **NETGEAR Align Controller (GB406)** installiert werden
 | 📤 ssh-copy-id | Öffentlichen Schlüssel per Klick in `authorized_keys` des Servers installieren |
 | ↪ Port-Weiterleitung | Lokal (`-L`), Remote (`-R`) und Dynamisch (`-D`, SOCKS5) mit Autostart |
 | ⤓ SSH-Config-Import | Importiert `Host`-Blöcke aus einer eingefügten `~/.ssh/config` |
+| 🧩 Befehls-Snippets | Eigene Snippet-Bibliothek (Name, Kategorie, Befehle) pro Benutzer; Ausführung per Klick im Terminal, Platzhalter `{host}`/`{username}`/`{port}`, optional Broadcast auf alle Terminal-Panes |
+| ⚡ Post-Login-Befehle | Pro Verbindung hinterlegte Befehle, die nach dem SSH-/Telnet-Login automatisch ausgeführt werden (z. B. Statusabfragen auf AV-Geräten) |
 | 🗄 Export & Archiv | JSON-Export (mit/ohne Zugangsdaten), serverseitige Archive in `data/archives/`, Merge-/Replace-Wiederherstellung |
 | 🛡 Host-Key-Prüfung | Trust-On-First-Use gegen `data/known_hosts`, Mismatch-Warnung |
 | 🔐 Login & 2FA | Passwort-Login (PBKDF2-HMAC-SHA256, 7-Tage-Sessions) und/oder TOTP-Einmalcodes (RFC 6238, auch als Passwort-Alternative), QR-Code-Setup |

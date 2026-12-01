@@ -721,6 +721,7 @@ async function loadState() {
   S.groups = st.groups;
   S.connections = st.connections;
   S.keys = st.keys;
+  S.snippets = st.snippets || [];
   S.forwards = st.forwards || {};
   S.version = st.version || "";
   renderTree();
@@ -1090,11 +1091,17 @@ function openTerminalTab(conn) {
   const toolbar = el("div", "term-tab-toolbar");
   const bSplitH = el("button", "btn small", "⬌"); bSplitH.title = t("term.split.h");
   const bSplitV = el("button", "btn small", "⬍"); bSplitV.title = t("term.split.v");
-  toolbar.append(bSplitH, bSplitV);
+  const bBcast = el("button", "btn small", "⇉"); bBcast.title = t("term.broadcast");
+  toolbar.append(bSplitH, bSplitV, bBcast);
   const splitBox = el("div", "term-split split-1");
   pane.append(toolbar, splitBox);
 
-  const state = { panes: [], dir: "h" };
+  const state = { panes: [], dir: "h", broadcast: false };
+  bBcast.onclick = () => {
+    state.broadcast = !state.broadcast;
+    bBcast.classList.toggle("active", state.broadcast);
+    toast(t(state.broadcast ? "term.broadcast.on" : "term.broadcast.off"));
+  };
   const entry = addTab("term", conn.name, pane, () => {
     state.panes.slice().forEach((p) => p.close());
   });
@@ -1170,6 +1177,7 @@ function openTerminalTab(conn) {
     (async () => {
       const url = await wsAuthedUrl(`${wsPath}?connection_id=${c.id}`);
       ws = new WebSocket(`${proto}://${location.host}${url}`);
+      p.ws = ws;
       ws.binaryType = "arraybuffer";
       ws.onopen = () => p.fitAndNotify();
       ws.onmessage = (ev) => term.write(new Uint8Array(ev.data));
@@ -1196,10 +1204,23 @@ function openTerminalTab(conn) {
       },
     };
     state.panes.push(p);
+    // Text an dieses Pane senden – bei Broadcast an alle Panes des Tabs
+    p.sendText = (text) => {
+      const bytes = new TextEncoder().encode(text);
+      const targets = state.broadcast ? state.panes : [p];
+      for (const tp of targets) {
+        if (tp.ws && tp.ws.readyState === 1) tp.ws.send(bytes);
+      }
+    };
     closeB.onclick = () => p.close();
 
     term.onData((d) => {
-      if (ws && ws.readyState === 1) ws.send(new TextEncoder().encode(d));
+      const bytes = new TextEncoder().encode(d);
+      // Broadcast: Eingabe an alle Panes des Tabs, sonst nur an dieses Terminal
+      const targets = state.broadcast ? state.panes : [p];
+      for (const tp of targets) {
+        if (tp.ws && tp.ws.readyState === 1) tp.ws.send(bytes);
+      }
     });
     const ro = new ResizeObserver(() => {
       if (pane.classList.contains("active")) p.fitAndNotify();
@@ -1216,8 +1237,10 @@ function openTerminalTab(conn) {
     bPop.href = `solo.html?c=${encodeURIComponent(c.id)}`;
     bPop.target = "_blank";
     bPop.rel = "noopener";
-    controls.append(bDec, bInc, bFs, bPop);
+    const bSnip = el("button", "btn small", "🧩"); bSnip.title = t("snip.run");
+    controls.append(bDec, bInc, bFs, bPop, bSnip);
     body.appendChild(controls);
+    bSnip.onclick = () => openSnippetPicker(c, p);
     bDec.onclick = () => applyGlobalFont(-1);
     bInc.onclick = () => applyGlobalFont(1);
     bFs.onclick = () => {
@@ -1251,6 +1274,99 @@ function applyGlobalFont(delta) {
     }
     if (tb.fit) tb.fit();
   }
+}
+
+// ---------------------------------------------------------------------------
+// Befehls-Snippets (Bibliothek + Ausführung im Terminal)
+// ---------------------------------------------------------------------------
+function openSnippetsModal() {
+  S.editingSnippet = null;
+  $("#snip-name").value = "";
+  $("#snip-cat").value = "";
+  $("#snip-cmds").value = "";
+  renderSnippets();
+  $("#modal-snippets").classList.remove("hidden");
+}
+
+function renderSnippets() {
+  const wrap = $("#snippets-list");
+  wrap.innerHTML = "";
+  if (!S.snippets.length) {
+    wrap.textContent = t("snip.empty");
+    return;
+  }
+  for (const s of S.snippets) {
+    const row = el("div", "key-row snippet-row");
+    const meta = el("div", "kmeta");
+    meta.innerHTML = `<div class="kname">🧩 ${esc(s.name)}${s.category ? ` <span class="kfp">${esc(s.category)}</span>` : ""}</div><div class="kfp">${esc(s.commands.join(" ⏎ "))}</div>`;
+    const bEdit = el("button", "btn small", "✎");
+    bEdit.onclick = () => {
+      S.editingSnippet = s.id;
+      $("#snip-name").value = s.name;
+      $("#snip-cat").value = s.category || "";
+      $("#snip-cmds").value = s.commands.join("\n");
+    };
+    const bDel = el("button", "btn small danger", "🗑");
+    bDel.onclick = async () => {
+      if (!confirm(t("snip.delete.confirm", { name: s.name }))) return;
+      try {
+        await api(`/api/snippets/${s.id}`, { method: "DELETE" });
+        await loadState();
+        renderSnippets();
+      } catch (e) { toast(e.message, "error"); }
+    };
+    row.append(meta, bEdit, bDel);
+    wrap.appendChild(row);
+  }
+}
+
+async function saveSnippet() {
+  const body = {
+    id: S.editingSnippet || "",
+    name: $("#snip-name").value.trim(),
+    category: $("#snip-cat").value.trim(),
+    commands: $("#snip-cmds").value.split("\n").map((s) => s.trim()).filter(Boolean),
+  };
+  try {
+    if (S.editingSnippet) await api(`/api/snippets/${S.editingSnippet}`, { method: "PUT", json: body });
+    else await api("/api/snippets", { method: "POST", json: body });
+    await loadState();
+    S.editingSnippet = null;
+    $("#snip-name").value = "";
+    $("#snip-cat").value = "";
+    $("#snip-cmds").value = "";
+    renderSnippets();
+    toast(t("toast.saved.snippet"));
+  } catch (e) { toast(t("toast.error.prefix.save") + e.message, "error"); }
+}
+
+// Platzhalter wie im Backend: {host}, {username}, {port}
+function substituteSnip(cmd, conn) {
+  return cmd
+    .replaceAll("{host}", conn.host || "")
+    .replaceAll("{username}", conn.username || "")
+    .replaceAll("{port}", String(conn.port || ""));
+}
+
+function openSnippetPicker(conn, p) {
+  if (!S.snippets.length) {
+    toast(t("snip.empty"));
+    return;
+  }
+  const wrap = $("#snip-pick-list");
+  wrap.innerHTML = "";
+  for (const s of S.snippets) {
+    const row = el("button", "btn snippet-pick-row");
+    row.innerHTML = `🧩 ${esc(s.name)}${s.category ? ` <span class="muted">(${esc(s.category)})</span>` : ""}`;
+    row.onclick = () => {
+      const eol = (conn.protocol || "ssh") === "telnet" ? "\r\n" : "\r";
+      for (const cmd of s.commands) p.sendText(substituteSnip(cmd, conn) + eol);
+      $("#modal-snip-pick").classList.add("hidden");
+      toast(t("snip.run.done", { name: s.name }));
+    };
+    wrap.appendChild(row);
+  }
+  $("#modal-snip-pick").classList.remove("hidden");
 }
 
 // ---------------------------------------------------------------------------
@@ -1454,6 +1570,7 @@ function openConnModal(conn) {
   $("#f-width").value = conn && conn.desktop_width ? conn.desktop_width : 1280;
   $("#f-height").value = conn && conn.desktop_height ? conn.desktop_height : 800;
   $("#f-notes").value = conn ? conn.notes || "" : "";
+  $("#f-postlogin").value = conn && conn.post_login ? conn.post_login.join("\n") : "";
   updateAuthVisibility();
   renderForwardRows(conn ? conn.forwards || [] : []);
   renderVisibilityField(conn);
@@ -1486,6 +1603,7 @@ function updateAuthVisibility() {
   const isKey = isSsh && $("#auth-key").checked;
   document.querySelectorAll(".only-ssh").forEach((n) => n.classList.toggle("hidden", !isSsh));
   document.querySelectorAll(".only-rdp").forEach((n) => n.classList.toggle("hidden", proto !== "rdp"));
+  document.querySelectorAll(".only-shell").forEach((n) => n.classList.toggle("hidden", !(isSsh || proto === "telnet")));
   $("#wrap-user").classList.toggle("hidden", proto === "vnc");
   $("#wrap-password").classList.toggle("hidden", isKey);
   $("#wrap-key").classList.toggle("hidden", !isKey);
@@ -1588,6 +1706,9 @@ async function saveConn() {
     desktop_width: proto === "rdp" ? (parseInt($("#f-width").value) || null) : null,
     desktop_height: proto === "rdp" ? (parseInt($("#f-height").value) || null) : null,
     notes: $("#f-notes").value,
+    post_login: (proto === "ssh" || proto === "telnet")
+      ? $("#f-postlogin").value.split("\n").map((s) => s.trim()).filter(Boolean)
+      : [],
     allowed_groups: S.isAdmin
       ? [...document.querySelectorAll('#f-visibility input[type="checkbox"]:checked')].map((c) => c.value)
       : [],
@@ -1997,6 +2118,15 @@ function init() {
   $("#btn-archive").onclick = openArchiveModal;
   $("#btn-security").onclick = openSecurityModal;
   $("#btn-audit-refresh").onclick = renderAudit;
+  $("#btn-snippets").onclick = openSnippetsModal;
+  $("#btn-snippet-save").onclick = saveSnippet;
+  $("#btn-snippet-new").onclick = () => {
+    S.editingSnippet = null;
+    $("#snip-name").value = "";
+    $("#snip-cat").value = "";
+    $("#snip-cmds").value = "";
+    $("#snip-name").focus();
+  };
   $("#btn-logout").onclick = doLogout;
   $("#btn-save-conn").onclick = saveConn;
   $("#btn-test-conn").onclick = testConn;

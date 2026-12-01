@@ -18,6 +18,7 @@
       <button id="btn-sidebar" class="btn icon" data-i18n-title="top.sidebar" title="Show/hide sidebar">☰</button>
       <button id="btn-new-conn" class="btn primary" data-i18n="top.new_conn">+ Connection</button>
       <button id="btn-keys" class="btn" data-i18n="top.keys">🔑 Keys</button>
+      <button id="btn-snippets" class="btn" data-i18n="top.snippets">🧩 Snippets</button>
       <button id="btn-import" class="btn" data-i18n="top.import">⤓ Import</button>
       <button id="btn-archive" class="btn" data-i18n="top.archive">🗄 Archive</button>
       <button id="btn-security" class="btn" data-i18n="top.security">🛡 Security</button>
@@ -96,6 +97,10 @@
         <label id="wrap-height" class="hidden only-rdp"><span data-i18n="conn.height">Height (px)</span><input id="f-height" type="number" value="800" min="200" max="4320"></label>
       </div>
       <label class="full"><span data-i18n="conn.notes">Notes</span><input id="f-notes" type="text" data-i18n-ph="conn.optional" placeholder="(optional)"></label>
+      <label class="full only-shell"><span data-i18n="conn.postlogin">Post-login commands (one per line)</span>
+        <textarea id="f-postlogin" rows="3" data-i18n-ph="conn.postlogin.ph" placeholder="uptime"></textarea>
+        <span class="form-hint" data-i18n="conn.postlogin.hint">Runs automatically after SSH/Telnet login. Placeholders: {host}, {username}, {port}</span>
+      </label>
       <div class="full admin-only-conn hidden" id="wrap-visibility">
         <span class="vis-label" data-i18n="conn.visibility">Visible for groups</span>
         <span class="muted" data-i18n="conn.visibility.hint">(empty = everyone)</span>
@@ -368,6 +373,39 @@
       <label id="login-totp-wrap"><span data-i18n="login.totp">One-time code (6 digits, if enabled)</span><input id="login-totp" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></label>
       <button class="btn primary btn-login" id="btn-login" data-i18n="login.btn">Sign in</button>
     </div>
+  </div>
+</div>
+
+<!-- Modal: Snippet-Bibliothek -->
+<div class="modal-backdrop hidden" id="modal-snippets">
+  <div class="modal modal-wide">
+    <div class="modal-title" data-i18n="snip.title">Command snippets</div>
+    <div class="modal-body">
+      <div id="snippets-list"></div>
+      <hr class="sec-hr">
+      <div class="form-grid">
+        <label><span data-i18n="snip.name">Name</span><input id="snip-name" type="text" autocomplete="off"></label>
+        <label><span data-i18n="snip.category">Category</span><input id="snip-cat" type="text" data-i18n-ph="conn.optional" placeholder="(optional)" autocomplete="off"></label>
+      </div>
+      <label class="full"><span data-i18n="snip.commands">Commands (one per line)</span>
+        <textarea id="snip-cmds" rows="4"></textarea>
+        <span class="form-hint" data-i18n="conn.postlogin.hint">Placeholders: {host}, {username}, {port}</span>
+      </label>
+      <div class="archive-actions">
+        <button class="btn" id="btn-snippet-new" data-i18n="snip.new">New snippet</button>
+        <button class="btn primary" id="btn-snippet-save" data-i18n="snip.save">Save snippet</button>
+      </div>
+    </div>
+    <div class="modal-footer"><button class="btn" data-close data-i18n="common.close">Close</button></div>
+  </div>
+</div>
+
+<!-- Modal: Snippet im Terminal ausführen -->
+<div class="modal-backdrop hidden" id="modal-snip-pick">
+  <div class="modal">
+    <div class="modal-title" data-i18n="snip.pick.title">Run snippet</div>
+    <div class="modal-body"><div id="snip-pick-list"></div></div>
+    <div class="modal-footer"><button class="btn" data-close data-i18n="common.cancel">Cancel</button></div>
   </div>
 </div>
 

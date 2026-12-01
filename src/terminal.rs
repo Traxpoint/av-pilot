@@ -131,6 +131,24 @@ fn run_ssh_terminal(
 
     sess.set_blocking(false);
     let mut pending_in: Vec<u8> = Vec::new();
+    // Post-Login-Befehle: beim Shell-Start automatisch ausführen (PTY puffert
+    // die Eingabe, bis die Shell bereit ist – wie sehr schnelles Tippen).
+    if !conn.post_login.is_empty() {
+        let n = conn.post_login.len();
+        send_text(&out, &format!("\x1b[2m[Post-Login: {n} Befehl(e) werden ausgeführt]\x1b[0m\r\n"));
+        for cmd in &conn.post_login {
+            let c = crate::models::substitute_placeholders(cmd, &conn);
+            pending_in.extend_from_slice(c.as_bytes());
+            pending_in.push(b'\r');
+        }
+        crate::audit::log(
+            &state.data_dir,
+            conn.owner.as_deref().unwrap_or("-"),
+            "session.postlogin",
+            &format!("{} ({n} Befehle)", conn.name),
+            None,
+        );
+    }
     let mut pending_resize: Option<(u16, u16)> = None;
 
     loop {
