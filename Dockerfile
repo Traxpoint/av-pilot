@@ -26,7 +26,8 @@ COPY --from=builder /app/target/release/sshpilot-web /app/sshpilot-web
 ENV PORT=8080 \
     DATA_DIR=/data \
     RUST_LOG=info
-# Optional: SSHPILOT_TOKEN=<geheim> aktiviert Token-Authentifizierung
+# Optional: TLS_MODE=https|both|off, TLS_CERT/TLS_KEY (eigenes Zertifikat),
+# SSHPILOT_TOKEN=<geheim> (Legacy: Startpasswort für admin, nur ohne Benutzer)
 
 VOLUME ["/data"]
 EXPOSE 8080

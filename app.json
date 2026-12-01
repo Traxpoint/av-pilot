@@ -5,17 +5,74 @@
   "description": "SSH-, Telnet-, RDP- & VNC-Client und Verbindungsmanager mit Web-Terminal, Remote Desktop, SFTP, Schlüsselverwaltung, Port-Weiterleitungen und Export/Archiv. Open Source (GPL-3.0), funktional angelehnt an SSH Pilot.",
   "license": "GPL-3.0-or-later",
   "homepage": "https://github.com/mfat/sshpilot",
-  "architectures": ["amd64"],
+  "architectures": [
+    "amd64"
+  ],
   "image": "sshpilot-web:1.10.0",
   "ports": [
-    { "container": 8080, "protocol": "tcp", "description": "Weboberfläche (HTTP)" }
+    {
+      "container": 8080,
+      "protocol": "tcp",
+      "description": "Weboberfläche (HTTPS, bei TLS_MODE=off/both HTTP)"
+    },
+    {
+      "container": 8443,
+      "protocol": "tcp",
+      "optional": true,
+      "description": "HTTPS-Port nur im Modus TLS_MODE=both"
+    }
   ],
   "volumes": [
-    { "container": "/data", "description": "Verbindungen, Schlüssel, known_hosts" }
+    {
+      "container": "/data",
+      "description": "Verbindungen (store.json), Benutzer (auth.json), verschlüsselte Tresore (vaults/), Schlüssel (keys/), known_hosts, TLS-Zertifikat (tls/), Archive"
+    }
   ],
   "environment": [
-    { "name": "PORT", "default": "8080", "description": "HTTP-Port der Weboberfläche" },
-    { "name": "SSHPILOT_TOKEN", "default": "", "description": "Optionaler Bearer-Token zur Absicherung der Weboberfläche" }
+    {
+      "name": "PORT",
+      "default": "8080",
+      "description": "Port der Weboberfläche (HTTPS; HTTP bei TLS_MODE=off oder both)"
+    },
+    {
+      "name": "TLS_MODE",
+      "default": "https",
+      "description": "https = nur HTTPS, both = HTTP auf PORT + HTTPS auf TLS_PORT, off = nur HTTP (unverschlüsselt)"
+    },
+    {
+      "name": "TLS_PORT",
+      "default": "8443",
+      "description": "HTTPS-Port im Modus both"
+    },
+    {
+      "name": "TLS_CERT",
+      "default": "",
+      "description": "Pfad zu eigenem PEM-Zertifikat (leer = selbstsigniertes Zertifikat in /data/tls/)"
+    },
+    {
+      "name": "TLS_KEY",
+      "default": "",
+      "description": "Pfad zum PEM-Privatschlüssel zu TLS_CERT"
+    },
+    {
+      "name": "DATA_DIR",
+      "default": "/data",
+      "description": "Datenverzeichnis"
+    },
+    {
+      "name": "SSHPILOT_TOKEN",
+      "default": "",
+      "description": "Legacy/optional: Startpasswort des Benutzers admin – wird nur übernommen, solange noch kein Benutzer existiert (sonst gilt admin/password)"
+    },
+    {
+      "name": "RUST_LOG",
+      "default": "info",
+      "description": "Log-Level"
+    }
   ],
-  "web": { "port": 8080, "path": "/" }
+  "web": {
+    "port": 8080,
+    "path": "/",
+    "scheme": "https"
+  }
 }
