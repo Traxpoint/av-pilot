@@ -1573,6 +1573,19 @@ function openConnModal(conn) {
   $("#f-notes").value = conn ? conn.notes || "" : "";
   $("#f-postlogin").value = conn && conn.post_login ? conn.post_login.join("\n") : "";
   $("#f-teamshare").checked = conn && conn.share_credentials === true;
+  // Bastion-Auswahl: eigene SSH-Verbindungen ohne Ketten (eine Ebene)
+  const jumpSel = $("#f-jump");
+  jumpSel.innerHTML = "";
+  const jnone = el("option", "", t("conn.jump.none"));
+  jnone.value = "";
+  jumpSel.appendChild(jnone);
+  const selfId = conn ? conn.id : S.editingConn;
+  for (const c of S.connections.filter((x) => (x.protocol || "ssh") === "ssh" && x.id !== selfId && !x.jump_id)) {
+    const o = el("option", "", `${c.name} (${c.username}@${c.host}:${c.port})`);
+    o.value = c.id;
+    jumpSel.appendChild(o);
+  }
+  jumpSel.value = conn && conn.jump_id ? conn.jump_id : "";
   updateAuthVisibility();
   renderForwardRows(conn ? conn.forwards || [] : []);
   renderVisibilityField(conn);
@@ -1712,6 +1725,7 @@ async function saveConn() {
       ? $("#f-postlogin").value.split("\n").map((s) => s.trim()).filter(Boolean)
       : [],
     share_credentials: $("#f-teamshare").checked,
+    jump_id: proto === "ssh" ? ($("#f-jump").value || null) : null,
     allowed_groups: S.isAdmin
       ? [...document.querySelectorAll('#f-visibility input[type="checkbox"]:checked')].map((c) => c.value)
       : [],

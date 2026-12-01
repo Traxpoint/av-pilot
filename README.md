@@ -22,6 +22,7 @@ als `.app`-Datei auf dem **NETGEAR Align Controller (GB406)** installiert werden
 | 🔑 Schlüsselverwaltung | Ed25519/RSA-Schlüssel erzeugen, importieren, Public Keys kopieren |
 | 📤 ssh-copy-id | Öffentlichen Schlüssel per Klick in `authorized_keys` des Servers installieren |
 | ↪ Port-Weiterleitung | Lokal (`-L`), Remote (`-R`) und Dynamisch (`-D`, SOCKS5) mit Autostart |
+| 🛡 Bastion / ProxyJump | SSH-Verbindungen über eine andere SSH-Verbindung (Jump-Host, eine Ebene) – Ziel muss nicht direkt erreichbar sein; funktioniert für Terminal, SFTP, Forwards und Tests inkl. Team-Credentials |
 | ⤓ SSH-Config-Import | Importiert `Host`-Blöcke aus einer eingefügten `~/.ssh/config` |
 | 🧩 Befehls-Snippets | Eigene Snippet-Bibliothek (Name, Kategorie, Befehle) pro Benutzer; Ausführung per Klick im Terminal, Platzhalter `{host}`/`{username}`/`{port}`, optional Broadcast auf alle Terminal-Panes |
 | ⚡ Post-Login-Befehle | Pro Verbindung hinterlegte Befehle, die nach dem SSH-/Telnet-Login automatisch ausgeführt werden (z. B. Statusabfragen auf AV-Geräten) |

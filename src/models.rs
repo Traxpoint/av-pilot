@@ -114,6 +114,14 @@ pub struct Connection {
     /// Sichtrecht dürfen sie NUTZEN (Terminal/SFTP/Forwards), aber nicht einsehen.
     #[serde(default, skip_serializing_if = "is_false_bool")]
     pub share_credentials: bool,
+    /// Bastion/ProxyJump: ID einer anderen SSH-Verbindung, über die der
+    /// Verbindungsaufbau läuft (eine Ebene, keine Ketten).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub jump_id: Option<String>,
+    /// Aufgelöste Bastion-Verbindung inkl. Zugangsdaten (nur zur Laufzeit,
+    /// wird von visible_conn_for_use befüllt, niemals serialisiert).
+    #[serde(skip)]
+    pub jump: Option<Box<Connection>>,
 }
 
 fn is_false_bool(b: &bool) -> bool {

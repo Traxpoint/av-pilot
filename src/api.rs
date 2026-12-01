@@ -141,6 +141,31 @@ fn key_is_own(au: &crate::auth::AuthUser, k: &KeyRecord) -> bool {
     matches!((&k.owner, &au.username), (Some(o), Some(u)) if o.eq_ignore_ascii_case(u))
 }
 
+/// Bastion-Referenz prüfen: existiert, SSH, sichtbar, nicht die Verbindung
+/// selbst, und keine Ketten (die Bastion darf selbst keine Bastion haben).
+fn validate_jump(state: &AppState, au: &crate::auth::AuthUser, body: &Connection) -> Result<(), ApiError> {
+    let Some(jid) = &body.jump_id else { return Ok(()) };
+    if body.protocol != Protocol::Ssh {
+        return Err(ApiError::bad_request("Bastion/ProxyJump ist nur bei SSH-Verbindungen möglich"));
+    }
+    if !body.id.is_empty() && jid == &body.id {
+        return Err(ApiError::bad_request("Die Verbindung kann nicht ihre eigene Bastion sein"));
+    }
+    let store = state.store.read().unwrap();
+    let jc = store
+        .connections
+        .iter()
+        .find(|c| &c.id == jid && can_see(au, c))
+        .ok_or_else(|| ApiError::not_found("Bastion-Verbindung nicht gefunden"))?;
+    if jc.protocol != Protocol::Ssh {
+        return Err(ApiError::bad_request("Die Bastion muss eine SSH-Verbindung sein"));
+    }
+    if jc.jump_id.is_some() {
+        return Err(ApiError::bad_request("Nur eine Bastion-Ebene (keine Ketten) erlaubt"));
+    }
+    Ok(())
+}
+
 /// Verlangt, dass der Schlüssel (falls gesetzt) für den Benutzer nutzbar ist –
 /// sonst könnte er fremde private Schlüssel per key_id-Referenz verwenden.
 fn require_key_usable(
@@ -234,6 +259,8 @@ pub fn visible_conn(
 /// Wie visible_conn, aber für die tatsächliche NUTZUNG (Terminal, SFTP,
 /// Forwards, Tests): bei Team-Verbindungen werden die Zugangsdaten aus dem
 /// Team-Tresor ergänzt – ausschließlich serverseitig, niemals API-Ausgabe.
+/// Zusätzlich wird eine gesetzte Bastion (jump_id) inkl. ihrer Zugangsdaten
+/// aufgelöst (eine Ebene, Sichtbarkeit erforderlich).
 pub fn visible_conn_for_use(
     state: &AppState,
     headers: &axum::http::HeaderMap,
@@ -245,6 +272,28 @@ pub fn visible_conn_for_use(
             conn.password = e.password;
             conn.key_passphrase = e.key_passphrase;
         }
+    }
+    // Bastion auflösen (Sichtbarkeit + eigene/Team-Zugangsdaten)
+    if let Some(jid) = conn.jump_id.clone() {
+        let jump = {
+            let store = state.store.read().unwrap();
+            store.connections.iter().find(|c| c.id == jid).cloned()
+        };
+        let Some(jc) = jump else {
+            return Err(ApiError::not_found("Bastion-Verbindung nicht gefunden"));
+        };
+        let au = auth_user(state, headers);
+        if !can_see(&au, &jc) {
+            return Err(ApiError::not_found("Bastion-Verbindung nicht gefunden"));
+        }
+        let mut jc = fill_secrets(state, headers, &jc);
+        if jc.share_credentials && jc.password.is_none() && jc.key_passphrase.is_none() {
+            if let Some(e) = crate::vault::team_get(state.auth.data_dir(), &jc.id) {
+                jc.password = e.password;
+                jc.key_passphrase = e.key_passphrase;
+            }
+        }
+        conn.jump = Some(Box::new(jc));
     }
     Ok(conn)
 }
@@ -993,6 +1042,7 @@ pub async fn create_connection(
     validate_connection(&body)?;
     let au = auth_user(&state, &headers);
     require_key_usable(&state, &au, body.key_id.as_deref())?;
+    validate_jump(&state, &au, &body)?;
     if !au.is_admin {
         // Nicht-Admins dürfen keine Sichtbarkeitsbeschränkung setzen
         body.allowed_groups = Vec::new();
@@ -1032,6 +1082,7 @@ pub async fn update_connection(
     require_owner_or_admin(&state, &headers, &old)?;
     let au = auth_user(&state, &headers);
     require_key_usable(&state, &au, body.key_id.as_deref())?;
+    validate_jump(&state, &au, &body)?;
     body.id = id.clone();
     validate_connection(&body)?;
     body.owner = old.owner.clone();
@@ -1546,6 +1597,8 @@ pub async fn import_ssh_config(
             owner: au_username.clone(),
             post_login: Vec::new(),
             share_credentials: false,
+            jump_id: None,
+            jump: None,
         });
         imported += 1;
     }

@@ -8,24 +8,43 @@ use std::time::Duration;
 use crate::models::{AuthMethod, Connection};
 
 /// Baut eine authentifizierte SSH-Session auf (inkl. Host-Key-Prüfung mit TOFU).
+/// Bei gesetzter Bastion (conn.jump) läuft der Aufbau über eine zweite
+/// SSH-Session; ein lokaler TCP-Bridge-Thread verbindet den direct-tcpip-
+/// Kanal mit einem lokalen Socket (set_tcp_stream benötigt AsRawFd).
 pub fn open_session(conn: &Connection, data_dir: &Path) -> Result<Session> {
-    let addr_str = if conn.host.contains(':') {
-        format!("[{}]:{}", conn.host, conn.port)
-    } else {
-        format!("{}:{}", conn.host, conn.port)
-    };
-    let mut addrs = addr_str
-        .to_socket_addrs()
-        .with_context(|| format!("Hostname '{}' kann nicht aufgelöst werden", conn.host))?;
-    let addr = addrs
-        .next()
-        .ok_or_else(|| anyhow!("keine Adresse für '{}' gefunden", conn.host))?;
-    let tcp = TcpStream::connect_timeout(&addr, Duration::from_secs(10))
-        .with_context(|| format!("TCP-Verbindung zu {addr_str} fehlgeschlagen"))?;
-    let _ = tcp.set_nodelay(true);
-
     let mut sess = Session::new()?;
-    sess.set_tcp_stream(tcp);
+
+    if let Some(jump) = &conn.jump {
+        // Bastion: eigene SSH-Session zum Jump-Host (keine Ketten, jump.jump = None)
+        let jsess = open_session(jump, data_dir)
+            .with_context(|| format!("Bastion-Verbindung zu {} fehlgeschlagen", jump.host))?;
+        let dch = jsess
+            .channel_direct_tcpip(&conn.host, conn.port, None)
+            .with_context(|| {
+                format!(
+                    "Direktkanal über Bastion {} zu {}:{} fehlgeschlagen",
+                    jump.host, conn.host, conn.port
+                )
+            })?;
+        let tcp = local_bridge(jsess, dch)?;
+        sess.set_tcp_stream(tcp);
+    } else {
+        let addr_str = if conn.host.contains(':') {
+            format!("[{}]:{}", conn.host, conn.port)
+        } else {
+            format!("{}:{}", conn.host, conn.port)
+        };
+        let mut addrs = addr_str
+            .to_socket_addrs()
+            .with_context(|| format!("Hostname '{}' kann nicht aufgelöst werden", conn.host))?;
+        let addr = addrs
+            .next()
+            .ok_or_else(|| anyhow!("keine Adresse für '{}' gefunden", conn.host))?;
+        let tcp = TcpStream::connect_timeout(&addr, Duration::from_secs(10))
+            .with_context(|| format!("TCP-Verbindung zu {addr_str} fehlgeschlagen"))?;
+        let _ = tcp.set_nodelay(true);
+        sess.set_tcp_stream(tcp);
+    }
     sess.handshake().context("SSH-Handshake fehlgeschlagen")?;
 
     check_host_key(&sess, &conn.host, conn.port, data_dir)?;
@@ -64,6 +83,54 @@ pub fn open_session(conn: &Connection, data_dir: &Path) -> Result<Session> {
         bail!("Authentifizierung fehlgeschlagen");
     }
     Ok(sess)
+}
+
+/// Lokale TCP-Bridge: verbindet einen direct-tcpip-Kanal (Bastion) mit einem
+/// lokalen Socket. Ein Pump-Thread überträgt in beide Richtungen; die Bastion-
+/// Session lebt dabei im Thread weiter.
+fn local_bridge(jsess: Session, mut dch: ssh2::Channel) -> Result<TcpStream> {
+    use std::net::TcpListener;
+    let listener = TcpListener::bind(("127.0.0.1", 0))?;
+    let port = listener.local_addr()?.port();
+    std::thread::spawn(move || {
+        let (mut tcp, _) = match listener.accept() {
+            Ok(v) => v,
+            Err(_) => return,
+        };
+        let _ = tcp.set_nonblocking(true);
+        jsess.set_blocking(false);
+        let mut b1 = [0u8; 16384];
+        let mut b2 = [0u8; 16384];
+        loop {
+            let mut progress = false;
+            match tcp.read(&mut b1) {
+                Ok(0) => return,
+                Ok(n) => {
+                    if dch.write_all(&b1[..n]).is_err() {
+                        return;
+                    }
+                    progress = true;
+                }
+                Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {}
+                Err(_) => return,
+            }
+            match dch.read(&mut b2) {
+                Ok(0) => return,
+                Ok(n) => {
+                    if tcp.write_all(&b2[..n]).is_err() {
+                        return;
+                    }
+                    progress = true;
+                }
+                Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {}
+                Err(_) => return,
+            }
+            if !progress {
+                std::thread::sleep(Duration::from_millis(3));
+            }
+        }
+    });
+    Ok(TcpStream::connect(("127.0.0.1", port))?)
 }
 
 /// Host-Key-Verifizierung mit Trust-On-First-Use gegen data/known_hosts.

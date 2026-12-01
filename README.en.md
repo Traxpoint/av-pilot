@@ -22,6 +22,7 @@ installed as an `.app` file on the **NETGEAR Align Controller (GB406)**.
 | 🔑 Key management | Generate and import Ed25519/RSA keys, copy public keys |
 | 📤 ssh-copy-id | Install a public key into the server's `authorized_keys` with one click |
 | ↪ Port forwarding | Local (`-L`), remote (`-R`) and dynamic (`-D`, SOCKS5) with autostart |
+| 🛡 Bastion / ProxyJump | SSH connections via another SSH connection (jump host, one level) – the target does not need to be directly reachable; works for terminal, SFTP, forwards and tests incl. team credentials |
 | ⤓ SSH config import | Imports `Host` blocks from a pasted `~/.ssh/config` |
 | 🧩 Command snippets | Personal snippet library (name, category, commands) per user; one-click execution in the terminal, placeholders `{host}`/`{username}`/`{port}`, optional broadcast to all terminal panes |
 | ⚡ Post-login commands | Per-connection commands that run automatically after SSH/Telnet login (e.g. status queries on AV devices) |
