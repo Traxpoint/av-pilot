@@ -1,5 +1,7 @@
 # <img src="static/icon.svg" width="48" align="left" style="margin-right:12px"> SSH Pilot Web
 
+**[Deutsch](README.md) | [English](README.en.md)**
+
 Ein webbasierter **SSH-, Telnet-, RDP- & VNC-Client und Verbindungsmanager in Rust** – funktional
 angelehnt an [SSH Pilot](https://github.com/mfat/sshpilot) (GPL-3.0), aber als
 vollständige Neuentwicklung mit Web-Oberfläche, die als **Docker-Image** läuft und
@@ -177,8 +179,8 @@ Diese Datei auf dem Controller in der App-Verwaltung hochladen – oder auf jede
 Docker-Host manuell laden:
 
 ```bash
-docker load -i dist/sshpilot-web-1.10.0.app
-docker run -d --name sshpilot -p 8080:8080 -v sshpilot-data:/data sshpilot-web:1.10.0
+docker load -i dist/sshpilot-web-1.11.0.app
+docker run -d --name sshpilot -p 8080:8080 -v sshpilot-data:/data sshpilot-web:1.11.0
 ```
 
 Danach ist die Oberfläche unter `https://<controller-ip>:8080` erreichbar.
