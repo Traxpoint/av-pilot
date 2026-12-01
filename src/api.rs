@@ -115,6 +115,31 @@ pub fn can_see(au: &crate::auth::AuthUser, conn: &Connection) -> bool {
         || conn.allowed_groups.iter().any(|g| au.groups.contains(g))
 }
 
+/// Schlüssel-Nutzungsregel: Admin alle; sonst eigene + Legacy (ohne Besitzer).
+fn key_usable(au: &crate::auth::AuthUser, k: &KeyRecord) -> bool {
+    au.is_admin || k.owner.is_none() || key_is_own(au, k)
+}
+
+/// Gehört der Schlüssel dem aktuellen Benutzer?
+fn key_is_own(au: &crate::auth::AuthUser, k: &KeyRecord) -> bool {
+    matches!((&k.owner, &au.username), (Some(o), Some(u)) if o.eq_ignore_ascii_case(u))
+}
+
+/// Verlangt, dass der Schlüssel (falls gesetzt) für den Benutzer nutzbar ist –
+/// sonst könnte er fremde private Schlüssel per key_id-Referenz verwenden.
+fn require_key_usable(
+    state: &AppState,
+    au: &crate::auth::AuthUser,
+    key_id: Option<&str>,
+) -> Result<(), ApiError> {
+    let Some(kid) = key_id else { return Ok(()) };
+    let store = state.store.read().unwrap();
+    match store.keys.iter().find(|k| k.id == kid) {
+        Some(k) if key_usable(au, k) => Ok(()),
+        _ => Err(ApiError::not_found("Schlüssel nicht gefunden")),
+    }
+}
+
 /// Zugangsdaten auflösen: Legacy-Verbindungen (ohne Besitzer) liefern ihre Werte
 /// direkt; besitzergebundene Verbindungen nur dem Besitzer mit entsperrter Vault.
 pub fn conn_secrets(
@@ -702,10 +727,12 @@ pub async fn get_state(
         .filter(|g| au.is_admin || connections.iter().any(|c| c.group_id.as_deref() == Some(&g.id)))
         .cloned()
         .collect();
+    // Schlüssel: eigene + Legacy (Admin: alle) – fremde Schlüssel nicht auflisten
+    let keys: Vec<_> = store.keys.iter().filter(|k| key_usable(&au, k)).cloned().collect();
     Json(json!({
         "groups": groups,
         "connections": connections,
-        "keys": store.keys,
+        "keys": keys,
         "forwards": forward::statuses(&state),
         "auth_required": !state.auth.open_access(),
         "version": env!("CARGO_PKG_VERSION"),
@@ -848,6 +875,7 @@ pub async fn create_connection(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     validate_connection(&body)?;
     let au = auth_user(&state, &headers);
+    require_key_usable(&state, &au, body.key_id.as_deref())?;
     if !au.is_admin {
         // Nicht-Admins dürfen keine Sichtbarkeitsbeschränkung setzen
         body.allowed_groups = Vec::new();
@@ -885,6 +913,7 @@ pub async fn update_connection(
     let old = visible_conn(&state, &headers, &id)?;
     require_owner_or_admin(&state, &headers, &old)?;
     let au = auth_user(&state, &headers);
+    require_key_usable(&state, &au, body.key_id.as_deref())?;
     body.id = id.clone();
     validate_connection(&body)?;
     body.owner = old.owner.clone();
@@ -981,6 +1010,7 @@ pub struct GenerateKeyBody {
 
 pub async fn generate_key(
     State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
     Json(body): Json<GenerateKeyBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let name = body.name.trim().to_string();
@@ -989,6 +1019,7 @@ pub async fn generate_key(
     }
     let kt = body.key_type.clone().unwrap_or_else(|| "ed25519".to_string());
     let data_dir = state.data_dir.clone();
+    let owner = session_user(&state, &headers);
     let rec = tokio::task::spawn_blocking(move || -> Result<KeyRecord> {
         let mut rng = ssh_key::rand_core::OsRng;
         let algo = match kt.as_str() {
@@ -1027,6 +1058,7 @@ pub async fn generate_key(
             fingerprint: fp,
             has_passphrase: has_pp,
             created_at: now_epoch(),
+            owner,
         })
     })
     .await
@@ -1045,8 +1077,10 @@ pub struct ImportKeyBody {
 
 pub async fn import_key(
     State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
     Json(body): Json<ImportKeyBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
+    let owner = session_user(&state, &headers);
     let name = body.name.trim().to_string();
     if name.is_empty() {
         return Err(ApiError::bad_request("Schlüsselname darf nicht leer sein"));
@@ -1075,6 +1109,7 @@ pub async fn import_key(
         fingerprint: fp,
         has_passphrase: encrypted,
         created_at: now_epoch(),
+        owner,
     };
     state.store.write().unwrap().keys.push(rec.clone());
     state.save().map_err(|e| ApiError::internal(e.into()))?;
@@ -1083,8 +1118,22 @@ pub async fn import_key(
 
 pub async fn delete_key(
     State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
     AxPath(id): AxPath<String>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
+    // Löschrecht: Besitzer oder Admin; Legacy-Schlüssel (ohne Besitzer) nur Admin.
+    {
+        let store = state.store.read().unwrap();
+        let rec = store
+            .keys
+            .iter()
+            .find(|k| k.id == id)
+            .ok_or_else(|| ApiError::not_found("Schlüssel nicht gefunden"))?;
+        let au = auth_user(&state, &headers);
+        if !au.is_admin && !key_is_own(&au, rec) {
+            return Err(ApiError::not_found("Schlüssel nicht gefunden"));
+        }
+    }
     {
         let store = state.store.read().unwrap();
         let users: Vec<String> = store
@@ -1128,12 +1177,13 @@ pub async fn install_key(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let conn = visible_conn(&state, &headers, &conn_id)?;
     require_ssh(&conn)?;
+    let au = auth_user(&state, &headers);
     let pubkey = {
         let store = state.store.read().unwrap();
         store
             .keys
             .iter()
-            .find(|k| k.id == body.key_id)
+            .find(|k| k.id == body.key_id && key_usable(&au, k))
             .ok_or_else(|| ApiError::not_found("Schlüssel nicht gefunden"))?
             .public_key
             .clone()
@@ -1363,14 +1413,19 @@ pub struct ExportFile {
 fn build_export(
     state: &AppState,
     include_secrets: bool,
-    requester: Option<&str>,
+    au: &crate::auth::AuthUser,
 ) -> ExportFile {
     let store = state.store.read().unwrap();
+    // Schlüssel: nur nutzbare (eigene + Legacy; Admin: alle). Privates Material
+    // nur für den Besitzer – Legacy-Schlüssel und fremde Bestände nur für Admins.
     let keys = store
         .keys
         .iter()
+        .filter(|k| key_usable(au, k))
         .map(|k| {
-            let private_key = if include_secrets {
+            let may_read_private =
+                include_secrets && (au.is_admin || key_is_own(au, k));
+            let private_key = if may_read_private {
                 std::fs::read_to_string(state.keys_dir().join(&k.id)).ok()
             } else {
                 None
@@ -1381,11 +1436,17 @@ fn build_export(
             }
         })
         .collect();
-    let mut connections = store.connections.clone();
-    // Zugangsdaten nur für eigene Verbindungen (Besitzer), Rest wird entfernt
+    // Verbindungen: nur sichtbare (Admin: alle); Zugangsdaten nur für eigene,
+    // Legacy-Zugangsdaten nur für Admins (sonst Datenabfluss über den Export).
+    let mut connections: Vec<Connection> = store
+        .connections
+        .iter()
+        .filter(|c| can_see(au, c))
+        .cloned()
+        .collect();
     for c in connections.iter_mut() {
-        let is_own = match (&c.owner, requester) {
-            (None, _) => include_secrets, // Legacy-Verbindung
+        let is_own = match (&c.owner, &au.username) {
+            (None, _) => au.is_admin, // Legacy-Verbindung
             (Some(o), Some(r)) => o.eq_ignore_ascii_case(r),
             _ => false,
         };
@@ -1436,8 +1497,8 @@ pub async fn export_connections(
         .as_deref()
         .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
         .unwrap_or(false);
-    let requester = session_user(&state, &headers);
-    let ef = build_export(&state, secrets, requester.as_deref());
+    let au = auth_user(&state, &headers);
+    let ef = build_export(&state, secrets, &au);
     export_response(&ef, &format!("sshpilot-export-{}.json", now_epoch()))
 }
 
@@ -1504,11 +1565,14 @@ pub struct ImportArchiveBody {
     pub mode: Option<String>, // "merge" (Standard) | "replace"
 }
 
-/// Importiert einen zuvor exportierten JSON-Stand.
+/// Importiert einen zuvor exportierten JSON-Stand (nur Admins – Replace-Modus
+/// kann den Gesamtbestand ersetzen, Importe enthalten ggf. Zugangsdaten).
 pub async fn import_archive(
     State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
     Json(body): Json<ImportArchiveBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
+    require_admin(&state, &headers)?;
     let ef: ExportFile = serde_json::from_str(&body.content)
         .map_err(|e| ApiError::bad_request(format!("Ungültige Export-Datei: {e}")))?;
     let mode = body.mode.as_deref().unwrap_or("merge");
@@ -1544,10 +1608,13 @@ pub struct CreateArchiveBody {
 }
 
 /// Legt ein Archiv (vollständiger Stand inkl. Zugangsdaten) in data/archives ab.
+/// Nur Admins: Archive enthalten Legacy-Zugangsdaten und private Schlüssel.
 pub async fn create_archive(
     State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
     Json(body): Json<CreateArchiveBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
+    require_admin(&state, &headers)?;
     let name = body
         .name
         .as_deref()
@@ -1565,7 +1632,8 @@ pub async fn create_archive(
     let dir = archives_dir(&state);
     std::fs::create_dir_all(&dir).map_err(|e| ApiError::internal(e.into()))?;
     // Archive: Legacy-Zugangsdaten enthalten; Vault-Inhalte bleiben verschlüsselt am Server
-    let ef = build_export(&state, true, None);
+    let au = auth_user(&state, &headers);
+    let ef = build_export(&state, true, &au);
     let json = serde_json::to_string_pretty(&ef).map_err(|e| ApiError::internal(e.into()))?;
     std::fs::write(dir.join(&name), json).map_err(|e| ApiError::internal(e.into()))?;
     Ok(Json(json!({"ok": true, "name": name})))
@@ -1573,7 +1641,9 @@ pub async fn create_archive(
 
 pub async fn list_archives(
     State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
 ) -> Result<Json<serde_json::Value>, ApiError> {
+    require_admin(&state, &headers)?;
     let dir = archives_dir(&state);
     let mut out = Vec::new();
     if dir.exists() {
@@ -1599,8 +1669,10 @@ pub async fn list_archives(
 
 pub async fn download_archive(
     State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
     AxPath(name): AxPath<String>,
 ) -> Result<Response, ApiError> {
+    require_admin(&state, &headers)?;
     let name = sanitize_archive_name(&name)?;
     let path = archives_dir(&state).join(&name);
     let content = std::fs::read_to_string(&path)
@@ -1621,8 +1693,10 @@ pub async fn download_archive(
 
 pub async fn delete_archive(
     State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
     AxPath(name): AxPath<String>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
+    require_admin(&state, &headers)?;
     let name = sanitize_archive_name(&name)?;
     let path = archives_dir(&state).join(&name);
     std::fs::remove_file(&path).map_err(|_| ApiError::not_found("Archiv nicht gefunden"))?;
@@ -1637,9 +1711,11 @@ pub struct RestoreArchiveBody {
 /// Stellt ein serverseitiges Archiv wieder her (merge/replace).
 pub async fn restore_archive(
     State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
     AxPath(name): AxPath<String>,
     Json(body): Json<RestoreArchiveBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
+    require_admin(&state, &headers)?;
     let name = sanitize_archive_name(&name)?;
     let path = archives_dir(&state).join(&name);
     let content = std::fs::read_to_string(&path)

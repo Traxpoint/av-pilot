@@ -121,6 +121,10 @@ pub struct KeyRecord {
     pub fingerprint: String,
     pub has_passphrase: bool,
     pub created_at: i64,
+    /// Besitzer (Ersteller); None = Legacy/geteilt (Bestände vor der Besitzerregel).
+    /// Nicht-Admins dürfen fremde private Schlüssel weder nutzen noch exportieren/löschen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
