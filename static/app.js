@@ -59,6 +59,15 @@ async function api(path, opts = {}) {
     opts.body = JSON.stringify(opts.json);
   }
   const res = await fetch(path, Object.assign({}, opts, { headers }));
+  if (res.status === 403 && !path.startsWith("/api/auth/")) {
+    // Server verlangt Passwortwechsel (z. B. Standardpasswort admin/password)
+    const d = await res.clone().json().catch(() => null);
+    if (d && d.error === "password_change_required") {
+      S.mustChangePassword = true;
+      showPasswordChange();
+      throw new Error(t("pwchange.required"));
+    }
+  }
   if (res.status === 401 && !path.startsWith("/api/auth/")) {
     if (!S.awaitingLogin) {
       S.awaitingLogin = true;
@@ -90,6 +99,7 @@ async function refreshAuthStatus() {
     S.isAdmin = !!st.is_admin;
     S.totpEnabled = !!st.totp_enabled;
     S.vaultLocked = !!st.vault_locked;
+    S.mustChangePassword = !!st.must_change_password;
     const showUser = !st.open_access && st.authenticated && S.username;
     $("#btn-logout").classList.toggle("hidden", !showUser);
     $("#user-chip").classList.toggle("hidden", !showUser);
@@ -168,10 +178,53 @@ async function doLogin() {
     $("#login-password").value = "";
     $("#login-totp").value = "";
     await refreshAuthStatus();
+    if (S.mustChangePassword) { showPasswordChange(); return; }
     if (S.vaultLocked) { showUnlock(); return; }
     loadState().catch((e) => toast(e.message, "error"));
   } catch (err) {
     showLoginError(err.message);
+  }
+}
+
+// Erzwungener Passwortwechsel: blockiert die App, bis ein neues Passwort gesetzt ist
+function showPasswordChange() {
+  const m = $("#modal-pwchange");
+  const wasHidden = m.classList.contains("hidden");
+  $("#modal-login").classList.add("hidden");
+  $("#pwchange-error").classList.add("hidden");
+  m.classList.remove("hidden");
+  if (wasHidden) $("#pwchange-cur").focus();
+}
+
+function showPasswordChangeError(msg) {
+  const e = $("#pwchange-error");
+  e.textContent = msg;
+  e.classList.remove("hidden");
+}
+
+async function doForcedPasswordChange() {
+  const pw1 = $("#pwchange-new").value;
+  const pw2 = $("#pwchange-new2").value;
+  if (pw1 !== pw2) {
+    $("#pwchange-new2").classList.add("invalid");
+    showPasswordChangeError(t("err.pw_mismatch"));
+    $("#pwchange-new2").focus();
+    return;
+  }
+  try {
+    await api("/api/auth/password", {
+      method: "POST",
+      json: { current_password: $("#pwchange-cur").value || null, new_password: pw1 },
+    });
+    ["#pwchange-cur", "#pwchange-new", "#pwchange-new2"].forEach((id) => { $(id).value = ""; });
+    $("#pwchange-new2").classList.remove("invalid");
+    $("#modal-pwchange").classList.add("hidden");
+    await refreshAuthStatus();
+    toast(t("sec.pw.changed"));
+    if (S.vaultLocked) { showUnlock(); return; }
+    loadState().catch((e) => toast(e.message, "error"));
+  } catch (err) {
+    showPasswordChangeError(authErrorText(err.message));
   }
 }
 
@@ -716,7 +769,7 @@ function isTyping() {
 
 function closeTopModal() {
   const open = [...document.querySelectorAll(".modal-backdrop")].filter(
-    (m) => !m.classList.contains("hidden") && m.id !== "modal-login"
+    (m) => !m.classList.contains("hidden") && m.id !== "modal-login" && m.id !== "modal-pwchange"
   );
   const top = open[open.length - 1];
   if (top) top.classList.add("hidden");
@@ -1875,6 +1928,10 @@ function init() {
     else doLogin();
   };
   $("#btn-sec-pw").onclick = changePassword;
+  $("#btn-pwchange").onclick = doForcedPasswordChange;
+  $("#btn-pwchange-logout").onclick = doLogout;
+  const pwChangeEnter = (e) => { if (e.key === "Enter") doForcedPasswordChange(); };
+  ["#pwchange-cur", "#pwchange-new", "#pwchange-new2"].forEach((id) => { $(id).onkeydown = pwChangeEnter; });
   $("#btn-totp-begin").onclick = totpBegin;
   $("#btn-totp-enable").onclick = totpEnable;
   $("#btn-totp-disable").onclick = totpDisable;
@@ -1925,6 +1982,10 @@ function init() {
     if (!st.authenticated && !st.open_access) {
       S.awaitingLogin = true;
       showLogin();
+      return;
+    }
+    if (S.mustChangePassword) {
+      showPasswordChange();
       return;
     }
     if (S.vaultLocked) {

@@ -42,9 +42,11 @@ als `.app`-Datei auf dem **NETGEAR Align Controller (GB406)** installiert werden
 
 Beim ersten Start (noch kein Benutzer in `data/auth.json`) wird automatisch der
 Standardnutzer **`admin` / `password`** in der Admin-Gruppe „Administratoren" angelegt.
-Ist dabei `SSHPILOT_TOKEN` gesetzt, wird dessen Wert statt `password` als Startpasswort
-für `admin` verwendet. **Die App ist ohne Anmeldung nicht nutzbar** – bitte das
-Passwort beim ersten Login unter **Mein Konto** ändern.
+**Die App ist ohne Anmeldung nicht nutzbar.** Beim ersten Login mit dem Standardpasswort
+erzwingt die App einen **Passwortwechsel**; bis dahin sind alle anderen Funktionen gesperrt.
+Das gilt auch für bestehende Installationen, in denen ein Benutzer noch `password` verwendet.
+Ist beim ersten Start `SSHPILOT_TOKEN` gesetzt, wird dessen Wert statt `password` als
+Startpasswort für `admin` verwendet (dann ohne erzwungenen Wechsel).
 
 Unter **🛡 Sicherheit → Benutzer** legen Sie weitere Benutzer und Gruppen an
 (persistiert in `data/auth.json`, 0600):
@@ -61,6 +63,7 @@ Unter **🛡 Sicherheit → Benutzer** legen Sie weitere Benutzer und Gruppen an
 - Admins setzen Passwörter zurück (beendet die Sessions des Benutzers und vernichtet
   seinen Tresor), deaktivieren Benutzer und setzen deren 2FA zurück.
 - Sessions laufen nach 7 Tagen ab.
+- **Standardpasswort `password`** ist als neues Passwort nicht erlaubt.
 - **Login-Bremse:** nach 10 Fehlversuchen ist der Benutzername 60 s gesperrt.
 
 ### LDAP / Active Directory
@@ -220,7 +223,7 @@ Im Volume `/data` liegen:
 > Zugangsdaten stehen weiterhin im Klartext in `store.json` – diese Verbindungen
 > am besten neu anlegen. Private Schlüssel in `keys/` liegen unverschlüsselt
 > (bzw. nur durch ihre eigene Passphrase geschützt) – das Volume entsprechend
-> schützen. Das Standardpasswort `admin`/`password` nach dem ersten Login ändern.
+> schützen. Das Standardpasswort `admin`/`password` muss beim ersten Login geändert werden (erzwungen).
 
 ## Lokale Entwicklung
 

@@ -241,10 +241,18 @@ async fn auth_middleware(
                 .find_map(|p| p.strip_prefix("token=").map(|t| t.to_string()))
         });
         let token = header_token.or(query_token);
-        if state.auth.is_authenticated(token.as_deref()).is_none() {
+        let Some(au) = state.auth.is_authenticated(token.as_deref()) else {
             return (
                 StatusCode::UNAUTHORIZED,
                 Json(serde_json::json!({"error": "Authentifizierung erforderlich"})),
+            )
+                .into_response();
+        };
+        // Standardpasswort o. Ä.: bis zum Passwortwechsel nur Status/Passwort/Logout
+        if au.must_change_password && !auth::allowed_while_password_change_required(path) {
+            return (
+                StatusCode::FORBIDDEN,
+                Json(serde_json::json!({"error": "password_change_required"})),
             )
                 .into_response();
         }

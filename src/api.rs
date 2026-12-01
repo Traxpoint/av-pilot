@@ -103,6 +103,7 @@ pub fn auth_user(state: &AppState, headers: &axum::http::HeaderMap) -> crate::au
             username: None,
             is_admin: state.auth.open_access(),
             groups: Vec::new(),
+            must_change_password: false,
         })
 }
 
@@ -209,6 +210,7 @@ pub async fn auth_status(
     let user = au.as_ref().and_then(|a| a.username.clone()).or_else(|| session_user(&state, &headers));
     let is_admin = au.as_ref().map(|a| a.is_admin).unwrap_or(open);
     let groups = au.as_ref().map(|a| a.groups.clone()).unwrap_or_default();
+    let must_change_password = au.as_ref().map(|a| a.must_change_password).unwrap_or(false);
     let totp = user
         .as_deref()
         .map(|u| state.auth.totp_enabled_for(u))
@@ -224,6 +226,7 @@ pub async fn auth_status(
         "groups": groups,
         "totp_enabled": totp,
         "vault_locked": vault_locked,
+        "must_change_password": must_change_password,
         "ldap_enabled": state.auth.get_ldap_config().map(|l| l.enabled).unwrap_or(false),
     }))
 }
@@ -249,6 +252,11 @@ pub async fn auth_login(
         .await
         .map_err(ApiError::unauthorized)?;
     let uname = state.auth.session_username(&token).unwrap_or(username);
+    let must_change_password = state
+        .auth
+        .is_authenticated(Some(&token))
+        .map(|a| a.must_change_password)
+        .unwrap_or(false);
     // Autostart-Weiterleitungen des Benutzers starten (Vault jetzt entsperrt)
     forward::autostart_for_user(&state, &uname, &token);
     Ok(Json(json!({
@@ -257,6 +265,7 @@ pub async fn auth_login(
         "expires_at": exp,
         "username": uname,
         "is_admin": is_admin,
+        "must_change_password": must_change_password,
     })))
 }
 
@@ -373,6 +382,7 @@ fn user_json(state: &AppState, u: &crate::auth::User) -> serde_json::Value {
         "totp_enabled": u.totp_secret.is_some(),
         "has_password": u.password_hash.is_some(),
         "ldap": u.ldap,
+        "must_change_password": u.must_change_password,
         "created_at": u.created_at,
     })
 }

@@ -39,6 +39,27 @@ pub struct User {
     /// Authentifizierung via LDAP/Active Directory (kein lokales Passwort)
     #[serde(default)]
     pub ldap: bool,
+    /// Passwort muss beim nächsten Login geändert werden (z. B. Standardpasswort).
+    /// Bis dahin sind nur die Endpunkte aus `allowed_while_password_change_required`
+    /// erreichbar.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub must_change_password: bool,
+}
+
+/// Standardpasswort des automatisch angelegten Admin-Benutzers.
+pub const DEFAULT_ADMIN_PASSWORD: &str = "password";
+
+fn is_false(b: &bool) -> bool {
+    !*b
+}
+
+/// Endpunkte, die erreichbar bleiben, solange ein Passwortwechsel aussteht:
+/// Status abfragen, Passwort ändern, abmelden.
+pub fn allowed_while_password_change_required(path: &str) -> bool {
+    matches!(
+        path,
+        "/api/auth/status" | "/api/auth/login" | "/api/auth/logout" | "/api/auth/password"
+    )
 }
 
 /// LDAP-/Active-Directory-Anbindung (auch Entra ID via Secure LDAP).
@@ -119,6 +140,8 @@ pub struct AuthUser {
     pub username: Option<String>,
     pub is_admin: bool,
     pub groups: Vec<String>,
+    /// Passwortwechsel ausstehend → nur eingeschränkter Zugriff
+    pub must_change_password: bool,
 }
 
 pub struct Auth {
@@ -164,6 +187,7 @@ impl Auth {
                         enabled: true,
                         created_at: now_epoch(),
                         ldap: false,
+                        must_change_password: false,
                     });
                 }
             }
@@ -179,18 +203,21 @@ impl Auth {
             file.users.push(User {
                 id: new_id(),
                 username: "admin".to_string(),
-                password_hash: Some(hash_password("password")),
+                password_hash: Some(hash_password(DEFAULT_ADMIN_PASSWORD)),
                 totp_secret: None,
                 groups: vec![gid],
                 enabled: true,
                 created_at: now_epoch(),
                 ldap: false,
+                must_change_password: true,
             });
             tracing::warn!(
                 "Standardnutzer 'admin' mit Standardpasswort 'password' angelegt – \
-                 bitte beim ersten Login ändern!"
+                 Passwortwechsel beim ersten Login erzwungen"
             );
         }
+        // Bestehende Installationen: wer noch das Standardpasswort nutzt, muss es ändern.
+        Self::flag_default_passwords(&mut file);
         let now = now_epoch();
         file.sessions.retain(|_, s| s.exp > now);
         let auth = Self {
@@ -307,6 +334,7 @@ impl Auth {
                 enabled: true,
                 created_at: now_epoch(),
                 ldap: false,
+                must_change_password: false,
             });
         }
         if let Some(obj) = raw.get("sessions").and_then(|v| v.as_object()) {
@@ -364,6 +392,7 @@ impl Auth {
                 username: None,
                 is_admin: true,
                 groups: Vec::new(),
+                must_change_password: false,
             });
         }
         let token = token?;
@@ -373,17 +402,30 @@ impl Auth {
             return None;
         }
         let is_admin = Self::user_is_admin(&file, &session.username);
-        let groups = file
-            .users
-            .iter()
-            .find(|u| u.username == session.username)
-            .map(|u| u.groups.clone())
-            .unwrap_or_default();
+        let user = file.users.iter().find(|u| u.username == session.username);
+        let groups = user.map(|u| u.groups.clone()).unwrap_or_default();
+        let must_change_password = user.map(|u| u.must_change_password).unwrap_or(false);
         Some(AuthUser {
             username: Some(session.username.clone()),
             is_admin,
             groups,
+            must_change_password,
         })
+    }
+
+    /// Markiert lokale Benutzer, die (noch) das Standardpasswort verwenden,
+    /// damit sie es beim nächsten Login ändern müssen.
+    fn flag_default_passwords(file: &mut AuthFile) {
+        for u in file.users.iter_mut() {
+            if u.ldap || u.must_change_password {
+                continue;
+            }
+            if let Some(hash) = &u.password_hash {
+                if verify_password(DEFAULT_ADMIN_PASSWORD, hash) {
+                    u.must_change_password = true;
+                }
+            }
+        }
     }
 
     fn user_is_admin(file: &AuthFile, username: &str) -> bool {
@@ -635,6 +677,7 @@ impl Auth {
                 enabled: true,
                 created_at: now_epoch(),
                 ldap: true,
+                must_change_password: false,
             });
         }
         drop(file);
@@ -674,7 +717,13 @@ impl Auth {
         if new.len() < 8 {
             return Err("password_too_short");
         }
-        let old_key = {
+        if new == DEFAULT_ADMIN_PASSWORD {
+            return Err("password_default");
+        }
+        // Alten Vault-Schlüssel VOR dem Schreib-Lock ableiten: derive_vault_key
+        // nimmt selbst einen Lese-Lock (std-RwLock ist nicht reentrant → Deadlock).
+        let old_key = self.derive_vault_key(username, current);
+        {
             let mut file = self.file.write().unwrap();
             let user = file
                 .users
@@ -688,11 +737,14 @@ impl Auth {
                 if !ok {
                     return Err("invalid_credentials");
                 }
+                // Neues Passwort muss sich vom bisherigen unterscheiden
+                if current == Some(new) {
+                    return Err("password_unchanged");
+                }
             }
-            let old_key = self.derive_vault_key(username, current);
             user.password_hash = Some(hash_password(new));
-            old_key
-        };
+            user.must_change_password = false;
+        }
         // Tresor mit neuem Schlüssel neu verschlüsseln
         if let (Some(old_key), Some(new_key)) = (old_key, self.derive_vault_key(username, Some(new))) {
             let _ = crate::vault::reencrypt(self.data_dir(), username, &old_key, &new_key);
@@ -829,6 +881,7 @@ impl Auth {
                 enabled: true,
                 created_at: now_epoch(),
                 ldap: false,
+                must_change_password: false,
             };
             file.users.push(user.clone());
             user
@@ -1349,5 +1402,146 @@ mod tests {
     fn migration_empty_keeps_open() {
         let f = Auth::parse_and_migrate("{}");
         assert!(f.users.is_empty());
+    }
+
+    // --- Erzwungener Passwortwechsel -----------------------------------------
+
+    /// Eigenes, leeres Datenverzeichnis pro Test (wird beim Drop entfernt).
+    struct TempDir(PathBuf);
+    impl TempDir {
+        fn new() -> Self {
+            let p = std::env::temp_dir().join(format!("sshpilot-test-{}", uuid::Uuid::new_v4().simple()));
+            std::fs::create_dir_all(&p).unwrap();
+            Self(p)
+        }
+    }
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn block_on<F: std::future::Future>(f: F) -> F::Output {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(f)
+    }
+
+    fn local_user(name: &str, pw: &str) -> User {
+        User {
+            id: new_id(),
+            username: name.to_string(),
+            password_hash: Some(hash_password(pw)),
+            totp_secret: None,
+            groups: Vec::new(),
+            enabled: true,
+            created_at: 0,
+            ldap: false,
+            must_change_password: false,
+        }
+    }
+
+    #[test]
+    fn default_admin_must_change_password() {
+        let dir = TempDir::new();
+        let auth = Auth::load(&dir.0);
+        let users = auth.list_users();
+        assert_eq!(users.len(), 1);
+        assert_eq!(users[0].username, "admin");
+        assert!(users[0].must_change_password);
+        // Flag überlebt Neustart (persistiert in auth.json)
+        let auth = Auth::load(&dir.0);
+        assert!(auth.list_users()[0].must_change_password);
+    }
+
+    #[test]
+    fn session_restricted_until_password_changed() {
+        let dir = TempDir::new();
+        let auth = Auth::load(&dir.0);
+        let (token, _, is_admin) =
+            block_on(auth.login("admin", Some(DEFAULT_ADMIN_PASSWORD), None)).unwrap();
+        assert!(is_admin);
+        let au = auth.is_authenticated(Some(&token)).unwrap();
+        assert!(au.must_change_password);
+
+        auth.change_own_password("admin", Some(DEFAULT_ADMIN_PASSWORD), "neues-geheimnis")
+            .unwrap();
+        let au = auth.is_authenticated(Some(&token)).unwrap();
+        assert!(!au.must_change_password);
+        assert!(!auth.list_users()[0].must_change_password);
+
+        // Neues Passwort gilt, Standardpasswort nicht mehr; nach Neustart kein Flag
+        let auth = Auth::load(&dir.0);
+        assert!(!auth.list_users()[0].must_change_password);
+        assert!(block_on(auth.login("admin", Some(DEFAULT_ADMIN_PASSWORD), None)).is_err());
+        assert!(block_on(auth.login("admin", Some("neues-geheimnis"), None)).is_ok());
+    }
+
+    #[test]
+    fn change_password_rejects_default_and_unchanged() {
+        let dir = TempDir::new();
+        let auth = Auth::load(&dir.0);
+        assert_eq!(
+            auth.change_own_password("admin", Some(DEFAULT_ADMIN_PASSWORD), DEFAULT_ADMIN_PASSWORD),
+            Err("password_default")
+        );
+        auth.change_own_password("admin", Some(DEFAULT_ADMIN_PASSWORD), "geheim-123")
+            .unwrap();
+        assert_eq!(
+            auth.change_own_password("admin", Some("geheim-123"), "geheim-123"),
+            Err("password_unchanged")
+        );
+        // Falsches aktuelles Passwort setzt das Flag nicht zurück
+        let dir2 = TempDir::new();
+        let auth2 = Auth::load(&dir2.0);
+        assert_eq!(
+            auth2.change_own_password("admin", Some("falsch-falsch"), "geheim-123"),
+            Err("invalid_credentials")
+        );
+        assert!(auth2.list_users()[0].must_change_password);
+    }
+
+    #[test]
+    fn existing_default_passwords_are_flagged() {
+        let mut ldap = local_user("ldapuser", DEFAULT_ADMIN_PASSWORD);
+        ldap.ldap = true;
+        let mut file = AuthFile {
+            users: vec![
+                local_user("admin", DEFAULT_ADMIN_PASSWORD),
+                local_user("alice", "etwas-anderes"),
+                ldap,
+            ],
+            ..Default::default()
+        };
+        Auth::flag_default_passwords(&mut file);
+        assert!(file.users[0].must_change_password);
+        assert!(!file.users[1].must_change_password);
+        assert!(!file.users[2].must_change_password);
+    }
+
+    #[test]
+    fn must_change_password_serde() {
+        // Altes auth.json ohne Feld → false
+        let f = Auth::parse_and_migrate(
+            r#"{"users":[{"id":"1","username":"bob","groups":[],"enabled":true}]}"#,
+        );
+        assert!(!f.users[0].must_change_password);
+        // false wird nicht geschrieben, true schon
+        let mut u = local_user("bob", "geheim-123");
+        assert!(!serde_json::to_string(&u).unwrap().contains("must_change_password"));
+        u.must_change_password = true;
+        assert!(serde_json::to_string(&u).unwrap().contains("\"must_change_password\":true"));
+    }
+
+    #[test]
+    fn allowed_paths_while_password_change_required() {
+        for p in ["/api/auth/status", "/api/auth/login", "/api/auth/logout", "/api/auth/password"] {
+            assert!(allowed_while_password_change_required(p), "{p}");
+        }
+        for p in ["/api/state", "/api/users", "/api/auth/unlock", "/api/auth/totp/begin", "/ws/terminal"] {
+            assert!(!allowed_while_password_change_required(p), "{p}");
+        }
     }
 }
