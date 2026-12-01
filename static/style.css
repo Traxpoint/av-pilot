@@ -502,6 +502,7 @@ input.invalid { border-color: var(--red) !important; }
 .about-list dt { color: var(--muted); }
 .about-list dd { margin: 0; overflow-wrap: anywhere; }
 .about-list a { color: var(--accent); }
+.about-date { color: var(--muted); font-size: 12px; }
 #help-content h2 {
   font-size: 15px; margin: 18px 0 8px; color: var(--accent);
   padding-bottom: 4px; border-bottom: 1px solid var(--border);

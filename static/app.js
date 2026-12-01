@@ -1864,7 +1864,8 @@ function buildHelp() {
 
 // Über-Tab: Autor, Repository, Lizenz und Danksagung an das Original.
 const ABOUT = {
-  author: "Andreas (Traxpoint)",
+  author: "@Traxpoint",
+  date: new Date(2026, 11, 1), // 01.12.2026, wird je Sprache formatiert
   authorUrl: "https://github.com/Traxpoint",
   repoUrl: "https://github.com/Traxpoint/ssh-web-pilot",
   upstreamUrl: "https://github.com/mfat/sshpilot",
@@ -1891,7 +1892,8 @@ function buildAbout() {
     const dd = el("dd"); dd.append(...val);
     dl.append(el("dt", "", t(label)), dd);
   };
-  row("about.author", link(ABOUT.authorUrl, ABOUT.author));
+  const date = el("div", "about-date", ABOUT.date.toLocaleDateString(LANG, { year: "numeric", month: "2-digit", day: "2-digit" }));
+  row("about.author", link(ABOUT.authorUrl, ABOUT.author), date);
   row("about.source", link(ABOUT.repoUrl, "github.com/Traxpoint/ssh-web-pilot"));
   row("about.license", "GNU GPL-3.0");
   row("about.based_on", link(ABOUT.upstreamUrl, "SSH Pilot"), ` ${t("about.by")} mfat`);
