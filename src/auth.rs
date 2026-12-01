@@ -151,12 +151,20 @@ pub struct Auth {
     pending_totp: Mutex<HashMap<String, (String, i64)>>,
     /// Login-Bremse: username -> (Fehlversuche, gesperrt_bis)
     login_fails: Mutex<HashMap<String, (u32, i64)>>,
+    /// Login-Bremse pro Client-IP: ip -> (Fehlversuche, gesperrt_bis)
+    login_fails_ip: Mutex<HashMap<String, (u32, i64)>>,
+    /// Einmal-Tickets für WebSocket-URLs: ticket -> (Session-Token, gültig_bis)
+    ws_tickets: Mutex<HashMap<String, (String, i64)>>,
     /// Vault-Schlüssel NUR im RAM: Session-Token -> abgeleiteter Schlüssel
     vault_keys: Mutex<HashMap<String, [u8; 32]>>,
 }
 
 const LOGIN_MAX_FAILS: u32 = 10;
 const LOGIN_LOCK_SECS: i64 = 60;
+/// IP-Bremse: mehr Fehlversuche als pro Benutzername (NAT/Proxy-tauglich).
+const LOGIN_IP_MAX_FAILS: u32 = 20;
+/// Einmal-WS-Tickets: 60 s gültig, nach dem Konsumieren ungültig.
+const WS_TICKET_SECS: i64 = 60;
 
 impl Auth {
     pub fn load(data_dir: &Path) -> Self {
@@ -225,6 +233,8 @@ impl Auth {
             file: RwLock::new(file),
             pending_totp: Mutex::new(HashMap::new()),
             login_fails: Mutex::new(HashMap::new()),
+            login_fails_ip: Mutex::new(HashMap::new()),
+            ws_tickets: Mutex::new(HashMap::new()),
             vault_keys: Mutex::new(HashMap::new()),
         };
         auth.persist();
@@ -496,6 +506,55 @@ impl Auth {
         }
         drop(fails);
         result
+    }
+
+    /// IP-basierte Login-Bremse prüfen (zusätzlich zur Benutzernamen-Bremse,
+    /// verhindert Umgehung durch wechselnde Benutzernamen).
+    pub fn ip_rate_check(&self, ip: &str) -> Result<(), &'static str> {
+        let fails = self.login_fails_ip.lock().unwrap();
+        if let Some((_, locked_until)) = fails.get(ip) {
+            if *locked_until > now_epoch() {
+                return Err("too_many_attempts");
+            }
+        }
+        Ok(())
+    }
+
+    /// Login-Ergebnis für die IP-Bremse registrieren.
+    pub fn ip_rate_note(&self, ip: &str, success: bool) {
+        let mut fails = self.login_fails_ip.lock().unwrap();
+        if success {
+            fails.remove(ip);
+            return;
+        }
+        let e = fails.entry(ip.to_string()).or_insert((0, 0));
+        e.0 += 1;
+        if e.0 >= LOGIN_IP_MAX_FAILS {
+            e.1 = now_epoch() + LOGIN_LOCK_SECS;
+            e.0 = 0;
+        }
+    }
+
+    /// Kurzlebiges Einmal-Ticket für eine WebSocket-URL ausstellen.
+    /// Das eigentliche Session-Token bleibt dabei aus URLs und Logs heraus.
+    pub fn issue_ws_ticket(&self, session_token: &str) -> String {
+        let ticket = format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple());
+        let now = now_epoch();
+        let mut m = self.ws_tickets.lock().unwrap();
+        m.retain(|_, (_, exp)| *exp > now);
+        m.insert(ticket.clone(), (session_token.to_string(), now + WS_TICKET_SECS));
+        ticket
+    }
+
+    /// Ticket konsumieren: einmalig gültig, danach verbraucht; liefert bei
+    /// Erfolg das zugehörige Session-Token.
+    pub fn consume_ws_ticket(&self, ticket: &str) -> Option<String> {
+        let mut m = self.ws_tickets.lock().unwrap();
+        let (token, exp) = m.remove(ticket)?;
+        if exp <= now_epoch() {
+            return None;
+        }
+        Some(token)
     }
 
     async fn login_inner(
@@ -1543,5 +1602,46 @@ mod tests {
         for p in ["/api/state", "/api/users", "/api/auth/unlock", "/api/auth/totp/begin", "/ws/terminal"] {
             assert!(!allowed_while_password_change_required(p), "{p}");
         }
+    }
+
+    #[test]
+    fn ws_ticket_single_use() {
+        let dir = TempDir::new();
+        let auth = Auth::load(&dir.0);
+        let ticket = auth.issue_ws_ticket("session-token-123");
+        assert!(ticket.len() >= 32);
+        // Erster Konsum liefert das Session-Token, zweiter schlägt fehl (Einmal-Ticket)
+        assert_eq!(auth.consume_ws_ticket(&ticket).as_deref(), Some("session-token-123"));
+        assert!(auth.consume_ws_ticket(&ticket).is_none());
+        // Unbekannte Tickets werden abgelehnt
+        assert!(auth.consume_ws_ticket("unbekannt").is_none());
+    }
+
+    #[test]
+    fn ws_ticket_expires() {
+        let dir = TempDir::new();
+        let auth = Auth::load(&dir.0);
+        let ticket = auth.issue_ws_ticket("tok");
+        // Ablauf direkt in der Map simulieren (kein Sleep nötig)
+        auth.ws_tickets.lock().unwrap().get_mut(&ticket).unwrap().1 = now_epoch() - 1;
+        assert!(auth.consume_ws_ticket(&ticket).is_none());
+    }
+
+    #[test]
+    fn ip_rate_limit_locks_after_max_fails() {
+        let dir = TempDir::new();
+        let auth = Auth::load(&dir.0);
+        for _ in 0..LOGIN_IP_MAX_FAILS {
+            auth.ip_rate_note("203.0.113.9", false);
+        }
+        assert_eq!(auth.ip_rate_check("203.0.113.9"), Err("too_many_attempts"));
+        // Andere IPs sind nicht betroffen; Erfolg setzt zurück
+        assert!(auth.ip_rate_check("203.0.113.10").is_ok());
+        auth.ip_rate_note("203.0.113.10", false);
+        auth.ip_rate_note("203.0.113.10", true);
+        assert!(auth.ip_rate_check("203.0.113.10").is_ok());
+        // Sperre läuft ab
+        auth.login_fails_ip.lock().unwrap().get_mut("203.0.113.9").unwrap().1 = now_epoch() - 1;
+        assert!(auth.ip_rate_check("203.0.113.9").is_ok());
     }
 }

@@ -18,7 +18,7 @@ use std::sync::Arc;
 
 use axum::body::Body;
 use axum::extract::{DefaultBodyLimit, Path, Request, State};
-use axum::http::{header, StatusCode};
+use axum::http::{header, HeaderValue, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post, put};
@@ -64,14 +64,19 @@ async fn main() -> anyhow::Result<()> {
         "off" => {
             let listener = tokio::net::TcpListener::bind(("0.0.0.0", port)).await?;
             tracing::info!("SSH Pilot Web läuft auf http://0.0.0.0:{port} (TLS deaktiviert)");
-            axum::serve(listener, app).await?;
+            axum::serve(listener, app.into_make_service_with_connect_info::<std::net::SocketAddr>()).await?;
         }
         "both" => {
             // HTTP auf PORT, HTTPS auf TLS_PORT (Standard 8443)
             let listener = tokio::net::TcpListener::bind(("0.0.0.0", port)).await?;
             let app_http = app.clone();
             tokio::spawn(async move {
-                if let Err(e) = axum::serve(listener, app_http).await {
+                if let Err(e) = axum::serve(
+                    listener,
+                    app_http.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+                )
+                .await
+                {
                     tracing::error!("HTTP-Server: {e}");
                 }
             });
@@ -84,7 +89,7 @@ async fn main() -> anyhow::Result<()> {
             tracing::info!("SSH Pilot Web läuft auf https://0.0.0.0:{tls_port} (HTTPS)");
             let addr = std::net::SocketAddr::from(([0, 0, 0, 0], tls_port));
             axum_server::bind_rustls(addr, config)
-                .serve(app.into_make_service())
+                .serve(app.into_make_service_with_connect_info::<std::net::SocketAddr>())
                 .await?;
         }
         _ => {
@@ -93,7 +98,7 @@ async fn main() -> anyhow::Result<()> {
             tracing::info!("SSH Pilot Web läuft auf https://0.0.0.0:{port} (HTTPS)");
             let addr = std::net::SocketAddr::from(([0, 0, 0, 0], port));
             axum_server::bind_rustls(addr, config)
-                .serve(app.into_make_service())
+                .serve(app.into_make_service_with_connect_info::<std::net::SocketAddr>())
                 .await?;
         }
     }
@@ -208,6 +213,7 @@ fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/sftp/{id}/mkdir", post(sftp_ops::sftp_mkdir))
         .route("/api/sftp/{id}/rename", post(sftp_ops::sftp_rename))
         .route("/api/sftp/{id}/delete", delete(sftp_ops::sftp_delete))
+        .route("/api/ws/ticket", post(api::ws_ticket))
         .route("/ws/terminal", get(terminal::ws_terminal))
         .route("/ws/telnet", get(telnet::ws_telnet))
         .route("/ws/desktop", get(ws_desktop::ws_desktop))
@@ -215,7 +221,36 @@ fn build_router(state: Arc<AppState>) -> Router {
         .route("/{*path}", get(serve_static))
         .layer(DefaultBodyLimit::max(512 * 1024 * 1024))
         .layer(middleware::from_fn_with_state(state.clone(), auth_middleware))
+        .layer(middleware::from_fn(security_headers))
         .with_state(state)
+}
+
+/// Sicherheits-Header für alle Antworten (UI, API, Fehlerseiten).
+/// HSTS nur, wenn HTTPS aktiv ist (TLS_MODE != off).
+async fn security_headers(req: Request, next: Next) -> Response {
+    let hsts = std::env::var("TLS_MODE")
+        .map(|m| !m.eq_ignore_ascii_case("off"))
+        .unwrap_or(true);
+    let mut resp = next.run(req).await;
+    let h = resp.headers_mut();
+    h.insert("x-content-type-options", HeaderValue::from_static("nosniff"));
+    h.insert("x-frame-options", HeaderValue::from_static("DENY"));
+    h.insert("referrer-policy", HeaderValue::from_static("no-referrer"));
+    h.insert(
+        "content-security-policy",
+        HeaderValue::from_static(
+            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; \
+             img-src 'self' data:; connect-src 'self' ws: wss:; font-src 'self' data:; \
+             object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'",
+        ),
+    );
+    if hsts {
+        h.insert(
+            "strict-transport-security",
+            HeaderValue::from_static("max-age=31536000; includeSubDomains"),
+        );
+    }
+    resp
 }
 
 /// Zugriffsschutz: Session-Token (Login mit Passwort und/oder TOTP).
@@ -236,11 +271,17 @@ async fn auth_middleware(
             .and_then(|v| v.to_str().ok())
             .and_then(|v| v.strip_prefix("Bearer "))
             .map(|s| s.trim().to_string());
+        // Einmal-Ticket (60 s, wird konsumiert) vor Legacy-Query-Token prüfen
+        let ticket_token = req.uri().query().and_then(|q| {
+            q.split('&')
+                .find_map(|p| p.strip_prefix("ticket=").map(|t| t.to_string()))
+        });
+        let ticket_session = ticket_token.and_then(|t| state.auth.consume_ws_ticket(&t));
         let query_token = req.uri().query().and_then(|q| {
             q.split('&')
                 .find_map(|p| p.strip_prefix("token=").map(|t| t.to_string()))
         });
-        let token = header_token.or(query_token);
+        let token = header_token.or(ticket_session).or(query_token);
         let Some(au) = state.auth.is_authenticated(token.as_deref()) else {
             return (
                 StatusCode::UNAUTHORIZED,

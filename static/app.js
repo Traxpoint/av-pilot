@@ -86,6 +86,19 @@ function authedUrl(path) {
   return S.token ? path + (path.includes("?") ? "&" : "?") + "token=" + encodeURIComponent(S.token) : path;
 }
 
+// WebSocket-URLs: kurzlebiges Einmal-Ticket (60 s) statt Session-Token in der URL.
+// So bleibt das eigentliche Session-Token aus URLs, Logs und Browser-History heraus.
+async function wsAuthedUrl(path) {
+  if (!S.token) return path;
+  const r = await fetch("/api/ws/ticket", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + S.token },
+  });
+  if (!r.ok) throw new Error("ws_ticket_failed");
+  const j = await r.json();
+  return path + (path.includes("?") ? "&" : "?") + "ticket=" + encodeURIComponent(j.ticket);
+}
+
 // ---------------------------------------------------------------------------
 // Login & Sicherheit
 // ---------------------------------------------------------------------------
@@ -1124,10 +1137,18 @@ function openTerminalTab(conn) {
 
     const proto = location.protocol === "https:" ? "wss" : "ws";
     const wsPath = (c.protocol || "ssh") === "telnet" ? "/ws/telnet" : "/ws/terminal";
-    const ws = new WebSocket(`${proto}://${location.host}${authedUrl(`${wsPath}?connection_id=${c.id}`)}`);
-    ws.binaryType = "arraybuffer";
+    let ws = null;
+    (async () => {
+      const url = await wsAuthedUrl(`${wsPath}?connection_id=${c.id}`);
+      ws = new WebSocket(`${proto}://${location.host}${url}`);
+      ws.binaryType = "arraybuffer";
+      ws.onopen = () => p.fitAndNotify();
+      ws.onmessage = (ev) => term.write(new Uint8Array(ev.data));
+      ws.onclose = () => term.write("\r\n\x1b[2m" + t("term.wsclosed") + "\x1b[0m\r\n");
+      ws.onerror = () => term.write("\r\n\x1b[1;31m" + t("term.wserror") + "\x1b[0m\r\n");
+    })();
     const sendResize = () => {
-      if (ws.readyState === 1) ws.send(JSON.stringify({ type: "resize", cols: term.cols, rows: term.rows }));
+      if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: "resize", cols: term.cols, rows: term.rows }));
     };
     const p = {
       el: paneEl, term, fit, connId: c.id, ws,
@@ -1148,12 +1169,8 @@ function openTerminalTab(conn) {
     state.panes.push(p);
     closeB.onclick = () => p.close();
 
-    ws.onopen = () => p.fitAndNotify();
-    ws.onmessage = (ev) => term.write(new Uint8Array(ev.data));
-    ws.onclose = () => term.write("\r\n\x1b[2m" + t("term.wsclosed") + "\x1b[0m\r\n");
-    ws.onerror = () => term.write("\r\n\x1b[1;31m" + t("term.wserror") + "\x1b[0m\r\n");
     term.onData((d) => {
-      if (ws.readyState === 1) ws.send(new TextEncoder().encode(d));
+      if (ws && ws.readyState === 1) ws.send(new TextEncoder().encode(d));
     });
     const ro = new ResizeObserver(() => {
       if (pane.classList.contains("active")) p.fitAndNotify();

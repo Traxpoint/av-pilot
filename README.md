@@ -33,7 +33,7 @@ als `.app`-Datei auf dem **NETGEAR Align Controller (GB406)** installiert werden
 | 🌗 Farbschema | Hell/Dunkel nach OS-Einstellung (`prefers-color-scheme`), alternativ Tageszeit-Modus (hell 7–19 Uhr, dunkel sonst) oder manuell – inkl. Terminal-Theme |
 | 👥 Benutzer & Gruppen | Mehrbenutzerbetrieb mit Benutzergruppen und Admin-Flag, Deaktivierung, Passwort-/2FA-Reset durch Admins, Schutz des letzten Admins |
 | 🔐 Verschlüsselter Tresor | Zugangsdaten pro Benutzer mit **AES-256-GCM** verschlüsselt, Schlüssel aus dem Benutzerpasswort (PBKDF2-HMAC-SHA256) – nur im RAM der Session, niemals auf Platte; nur der Besitzer sieht/ändert seine Credentials |
-| 🔒 HTTPS & WSS | Die UI läuft standardmäßig verschlüsselt (Rustls). Selbstsigniertes Zertifikat beim ersten Start (data/tls/) oder eigenes via `TLS_CERT`/`TLS_KEY`. Modi: `https`, `both` (HTTP+HTTPS), `off` |
+| 🔒 HTTPS & WSS | Die UI läuft standardmäßig verschlüsselt (Rustls). Selbstsigniertes Zertifikat beim ersten Start (data/tls/) oder eigenes via `TLS_CERT`/`TLS_KEY`. Modi: `https`, `both` (HTTP+HTTPS), `off`. Security-Header (CSP, HSTS) und Einmal-Tickets für WebSocket-URLs (keine Session-Tokens in Logs)
 | 🏢 LDAP / Active Directory | Anmeldung via LDAP(S)-Bind (AD, Entra ID Secure LDAP, OpenLDAP), Auto-Provisionierung, Gruppen-Mapping (memberOf → lokale Gruppen), Dienstkonto für Gruppensuche |
 | 🎯 Rechte pro Verbindung | Verbindungen sind pro Benutzergruppe freigebbar – Benutzer sehen nur ihre erlaubten Einträge (serverseitig durchgesetzt) |
 | 🖱 Drag & Drop | Benutzer am ⠿-Griff auf Gruppen ziehen (Side-by-Side-Ansicht mit animierten Drop-Zonen „Hier ablegen"); Chips per ✕ entfernen; Menüpunkt „+ Benutzer" mit eigenem Anlegen-Dialog |
@@ -66,7 +66,7 @@ Unter **🛡 Sicherheit → Benutzer** legen Sie weitere Benutzer und Gruppen an
   seinen Tresor), deaktivieren Benutzer und setzen deren 2FA zurück.
 - Sessions laufen nach 7 Tagen ab.
 - **Standardpasswort `password`** ist als neues Passwort nicht erlaubt.
-- **Login-Bremse:** nach 10 Fehlversuchen ist der Benutzername 60 s gesperrt.
+- **Login-Bremse:** nach 10 Fehlversuchen ist der Benutzername 60 s gesperrt, zusätzlich 20 Fehlversuche pro Client-IP.
 
 ### LDAP / Active Directory
 

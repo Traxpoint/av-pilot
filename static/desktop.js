@@ -44,20 +44,21 @@ function openDesktopTab(conn) {
   entry.fit = fit;
 
   const proto = location.protocol === "https:" ? "wss" : "ws";
-  const url = `${proto}://${location.host}${authedUrl(
-    `/ws/desktop?connection_id=${conn.id}&width=${wrap.clientWidth || 1280}&height=${wrap.clientHeight || 800}`
-  )}`;
-  ws = new WebSocket(url);
-  ws.binaryType = "arraybuffer";
 
   function send(obj) {
     if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj));
   }
 
-  ws.onopen = () => { status.textContent = t("desk.connected"); };
-  ws.onclose = () => { if (!closed) status.textContent = t("desk.closed"); };
-  ws.onerror = () => { status.textContent = t("desk.wserror"); };
-  ws.onmessage = async (ev) => {
+  (async () => {
+    const url = `${proto}://${location.host}${await wsAuthedUrl(
+      `/ws/desktop?connection_id=${conn.id}&width=${wrap.clientWidth || 1280}&height=${wrap.clientHeight || 800}`
+    )}`;
+    ws = new WebSocket(url);
+    ws.binaryType = "arraybuffer";
+    ws.onopen = () => { status.textContent = t("desk.connected"); };
+    ws.onclose = () => { if (!closed) status.textContent = t("desk.closed"); };
+    ws.onerror = () => { status.textContent = t("desk.wserror"); };
+    ws.onmessage = async (ev) => {
     if (typeof ev.data === "string") {
       let m;
       try { m = JSON.parse(ev.data); } catch (_) { return; }
@@ -86,6 +87,7 @@ function openDesktopTab(conn) {
       bmp.close();
     } catch (_) {}
   };
+  })();
 
   // --- Maus ----------------------------------------------------------------
   function canvasPos(e) {

@@ -106,19 +106,30 @@
     .catch(() => {});
 
   const proto = location.protocol === "https:" ? "wss" : "ws";
-  const wsUrl = `${proto}://${location.host}/ws/terminal?connection_id=${connId}` +
-    (token ? `&token=${encodeURIComponent(token)}` : "");
-  const ws = new WebSocket(wsUrl);
-  ws.binaryType = "arraybuffer";
+  let ws = null;
+  (async () => {
+    // Einmal-Ticket statt Session-Token in der WS-URL (Logs/History)
+    let path = `/ws/terminal?connection_id=${connId}`;
+    if (token) {
+      const r = await fetch("/api/ws/ticket", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + token },
+      });
+      const j = await r.json();
+      path += `&ticket=${encodeURIComponent(j.ticket)}`;
+    }
+    ws = new WebSocket(`${proto}://${location.host}${path}`);
+    ws.binaryType = "arraybuffer";
+    ws.onopen = () => { setStatus("●"); sendResize(); };
+    ws.onmessage = (ev) => term.write(new Uint8Array(ev.data));
+    ws.onclose = () => setStatus(t("term.wsclosed"), false);
+    ws.onerror = () => setStatus(t("term.wserror"), true);
+  })();
 
   function sendResize() {
-    if (ws.readyState === 1) ws.send(JSON.stringify({ type: "resize", cols: term.cols, rows: term.rows }));
+    if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: "resize", cols: term.cols, rows: term.rows }));
   }
-  ws.onopen = () => { setStatus("●"); sendResize(); };
-  ws.onmessage = (ev) => term.write(new Uint8Array(ev.data));
-  ws.onclose = () => setStatus(t("term.wsclosed"), false);
-  ws.onerror = () => setStatus(t("term.wserror"), true);
   term.onData((d) => {
-    if (ws.readyState === 1) ws.send(new TextEncoder().encode(d));
+    if (ws && ws.readyState === 1) ws.send(new TextEncoder().encode(d));
   });
 })();

@@ -263,19 +263,46 @@ pub struct LoginBody {
     pub totp_code: Option<String>,
 }
 
+/// Client-IP bestimmen: Peer-Adresse; X-Forwarded-For/X-Real-IP nur dann
+/// auswerten, wenn der Peer ein lokaler/privater Proxy ist (Align/Docker).
+fn client_ip(headers: &axum::http::HeaderMap, peer: &std::net::SocketAddr) -> String {
+    let ip = peer.ip();
+    let trusted_proxy = match ip {
+        std::net::IpAddr::V4(v4) => v4.is_loopback() || v4.is_private() || v4.is_link_local(),
+        std::net::IpAddr::V6(v6) => v6.is_loopback(),
+    };
+    if trusted_proxy {
+        if let Some(v) = headers
+            .get("x-forwarded-for")
+            .or_else(|| headers.get("x-real-ip"))
+            .and_then(|v| v.to_str().ok())
+        {
+            if let Some(first) = v.split(',').next().map(|s| s.trim()).filter(|s| !s.is_empty()) {
+                return first.to_string();
+            }
+        }
+    }
+    ip.to_string()
+}
+
 pub async fn auth_login(
     State(state): State<Arc<AppState>>,
+    axum::extract::ConnectInfo(peer): axum::extract::ConnectInfo<std::net::SocketAddr>,
+    headers: axum::http::HeaderMap,
     Json(body): Json<LoginBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let username = body.username.clone().unwrap_or_default();
     if username.trim().is_empty() && !state.auth.open_access() {
         return Err(ApiError::bad_request("username_required"));
     }
-    let (token, exp, is_admin) = state
+    let ip = client_ip(&headers, &peer);
+    state.auth.ip_rate_check(&ip).map_err(ApiError::unauthorized)?;
+    let result = state
         .auth
         .login(&username, body.password.as_deref(), body.totp_code.as_deref())
-        .await
-        .map_err(ApiError::unauthorized)?;
+        .await;
+    state.auth.ip_rate_note(&ip, result.is_ok());
+    let (token, exp, is_admin) = result.map_err(ApiError::unauthorized)?;
     let uname = state.auth.session_username(&token).unwrap_or(username);
     let must_change_password = state
         .auth
@@ -292,6 +319,21 @@ pub async fn auth_login(
         "is_admin": is_admin,
         "must_change_password": must_change_password,
     })))
+}
+
+/// Stellt ein kurzlebiges Einmal-Ticket (60 s) für WebSocket-Verbindungen aus.
+/// Die UI nutzt `?ticket=` statt `?token=` – Session-Tokens bleiben so aus
+/// URLs, Proxy-/Access-Logs und der Browser-History heraus.
+pub async fn ws_ticket(
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let token = bearer_token(&headers).ok_or_else(|| ApiError::unauthorized("not_authorized"))?;
+    if !state.auth.open_access() && state.auth.session_username(&token).is_none() {
+        return Err(ApiError::unauthorized("not_authorized"));
+    }
+    let ticket = state.auth.issue_ws_ticket(&token);
+    Ok(Json(json!({"ticket": ticket, "expires_in": 60})))
 }
 
 pub async fn auth_logout(

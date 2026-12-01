@@ -33,7 +33,7 @@ installed as an `.app` file on the **NETGEAR Align Controller (GB406)**.
 | 🌗 Color scheme | Light/dark following the OS setting (`prefers-color-scheme`), alternatively a time-of-day mode (light 7am–7pm, dark otherwise) or manual – including terminal theme |
 | 👥 Users & groups | Multi-user operation with user groups and admin flag, deactivation, password/2FA reset by admins, last-admin protection |
 | 🔐 Encrypted vault | Per-user credentials encrypted with **AES-256-GCM**, key derived from the user password (PBKDF2-HMAC-SHA256) – held only in session RAM, never on disk; only the owner can see/change their credentials |
-| 🔒 HTTPS & WSS | The UI is encrypted by default (Rustls). Self-signed certificate on first start (data/tls/) or your own via `TLS_CERT`/`TLS_KEY`. Modes: `https`, `both` (HTTP+HTTPS), `off` |
+| 🔒 HTTPS & WSS | The UI is encrypted by default (Rustls). Self-signed certificate on first start (data/tls/) or your own via `TLS_CERT`/`TLS_KEY`. Modes: `https`, `both` (HTTP+HTTPS), `off`. Security headers (CSP, HSTS) and one-time tickets for WebSocket URLs (no session tokens in logs)
 | 🏢 LDAP / Active Directory | Sign-in via LDAP(S) bind (AD, Entra ID Secure LDAP, OpenLDAP), auto-provisioning, group mapping (memberOf → local groups), service account for group searches |
 | 🎯 Per-connection permissions | Connections can be shared per user group – users only see their permitted entries (enforced server-side) |
 | 🖱 Drag & drop | Drag users by the ⠿ handle onto groups (side-by-side view with animated drop zones "Drop here"); remove chips via ✕; "+ User" menu item with its own creation dialog |
@@ -66,7 +66,7 @@ Under **🛡 Security → Users** you can create additional users and groups
   deactivate users and reset their 2FA.
 - Sessions expire after 7 days.
 - The **default password `password`** is not allowed as a new password.
-- **Login rate limit:** after 10 failed attempts the username is locked for 60 s.
+- **Login rate limit:** after 10 failed attempts the username is locked for 60 s, plus 20 failed attempts per client IP.
 
 ### LDAP / Active Directory
 

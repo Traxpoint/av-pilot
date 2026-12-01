@@ -5,3 +5,8 @@ data/
 
 # IDE-Metadaten
 .idea/
+
+# Ad-hoc-npm-Artefakte der Container-E2E-Tests (kein JS-Build im Projekt)
+node_modules/
+/package.json
+/package-lock.json
