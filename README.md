@@ -223,7 +223,7 @@ Im Volume `/data` liegen:
 > Zugangsdaten stehen weiterhin im Klartext in `store.json` – diese Verbindungen
 > am besten neu anlegen. Private Schlüssel in `keys/` liegen unverschlüsselt
 > (bzw. nur durch ihre eigene Passphrase geschützt) – das Volume entsprechend
-> schützen. Das Standardpasswort `admin`/`password` nach dem ersten Login ändern.
+> schützen. Das Standardpasswort `admin`/`password` muss beim ersten Login geändert werden (erzwungen).
 
 ## Lokale Entwicklung
 
