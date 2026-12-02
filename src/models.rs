@@ -217,3 +217,28 @@ pub fn now_epoch() -> i64 {
 pub fn new_id() -> String {
     uuid::Uuid::new_v4().to_string()
 }
+
+/// Prüft eine ID aus externen Quellen (z. B. Import): nur `[A-Za-z0-9-]`,
+/// 1–64 Zeichen. IDs werden u. a. als Dateinamen unter `keys/` verwendet –
+/// `../` o. Ä. würde sonst Dateien außerhalb des Datenverzeichnisses schreiben.
+pub fn is_safe_id(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 64 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn safe_id_accepts_uuid() {
+        assert!(is_safe_id(&new_id()));
+        assert!(is_safe_id("abc-123"));
+    }
+
+    #[test]
+    fn safe_id_rejects_paths_and_junk() {
+        for bad in ["", "../known_hosts", "a/b", "a\\b", ".", "..", "a b", "x.pub", &"a".repeat(65)] {
+            assert!(!is_safe_id(bad), "{bad:?} sollte abgelehnt werden");
+        }
+    }
+}

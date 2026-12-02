@@ -79,11 +79,11 @@ Fertige Images gibt es als `.app`-Datei in den [Releases](https://github.com/Tra
 (ZIP entpacken). Die `.app` ist ein gzip-komprimierter `docker save`-Tarball:
 
 ```bash
-docker load -i sshpilot-web-1.27.1.app
+docker load -i sshpilot-web-1.27.2.app
 docker run -d --name sshpilot \
   -p 8080:8080 \
   -v sshpilot-data:/data \
-  sshpilot-web:1.27.1
+  sshpilot-web:1.27.2
 ```
 
 Alternativ selbst bauen: `docker build -t sshpilot-web .`
@@ -100,7 +100,7 @@ Mit Firmware-Servern und Zugriff auf alle Netzwerkschnittstellen (empfohlen für
 docker run -d --name sshpilot --network host \
   -e TFTP_SERVER=on -e SFTP_SERVER=on \
   -v sshpilot-data:/data \
-  sshpilot-web:1.27.1
+  sshpilot-web:1.27.2
 ```
 
 Mit eigenem Zertifikat, zum Beispiel von der internen CA:
@@ -110,7 +110,7 @@ docker run -d --name sshpilot -p 8080:8080 \
   -v sshpilot-data:/data \
   -v /pfad/zu/certs:/certs:ro \
   -e TLS_CERT=/certs/server.crt -e TLS_KEY=/certs/server.key \
-  sshpilot-web:1.27.1
+  sshpilot-web:1.27.2
 ```
 
 ## Installation auf dem NETGEAR Align Controller
