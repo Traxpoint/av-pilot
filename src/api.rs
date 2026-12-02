@@ -2189,13 +2189,13 @@ pub async fn multiexec(
 // ---------------------------------------------------------------------------
 
 /// Erlaubte Pfad-Bestandteile (Gerätetyp, Version, Dateiname) validieren:
-/// nur alphanumerisch + -_. ; kein "..", kein führender Punkt, max. 64 Zeichen.
+/// nur alphanumerisch + -_.() und Leerzeichen; kein "..", kein führender Punkt, max. 64 Zeichen.
 fn sanitize_fw_part(s: &str) -> Option<String> {
     let s = s.trim();
     if s.is_empty() || s.len() > 64 || s.starts_with('.') || s.contains("..") {
         return None;
     }
-    if !s.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c)) {
+    if !s.chars().all(|c| c.is_ascii_alphanumeric() || "-_.() ".contains(c)) {
         return None;
     }
     Some(s.to_string())

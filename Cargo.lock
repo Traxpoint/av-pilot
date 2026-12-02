@@ -4030,7 +4030,7 @@ dependencies = [
 
 [[package]]
 name = "sshpilot-web"
-version = "1.22.2"
+version = "1.22.3"
 dependencies = [
  "aes-gcm 0.11.1",
  "anyhow",

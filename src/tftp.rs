@@ -64,7 +64,7 @@ fn valid_part(s: &str) -> bool {
         && s.len() <= 64
         && !s.starts_with('.')
         && !s.contains("..")
-        && s.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))
+        && s.chars().all(|c| c.is_ascii_alphanumeric() || "-_.() ".contains(c))
 }
 
 /// Repository-Pfad auflösen: <typ>/<version|current>/<datei>.
@@ -296,6 +296,9 @@ mod tests {
     fn part_validation() {
         assert!(valid_part("decoder-x100"));
         assert!(valid_part("1.4.2"));
+        // Hersteller-Dateinamen mit Klammern (TP-Link "(UN)" etc.)
+        assert!(valid_part("TL-SG116E(UN)"));
+        assert!(valid_part("TL-SG116E(UN) 2.20_20230220_up.bin".replace(' ', "_").as_str()));
         assert!(!valid_part(".."));
         assert!(!valid_part(".hidden"));
         assert!(!valid_part("a/b"));

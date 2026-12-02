@@ -71,6 +71,7 @@ body {
 .btn.primary { background: var(--accent); border-color: var(--accent2); color: #fff; }
 .btn.primary:hover { background: var(--accent2); }
 .btn.small { padding: 3px 8px; font-size: 12px; }
+.btn.danger { border-color: var(--red); color: var(--red); }
 .btn.danger:hover { background: var(--red); border-color: var(--red); color: #fff; }
 .btn:disabled { opacity: .5; cursor: default; }
 .btn.icon { padding: 2px 7px; font-size: 13px; background: transparent; border-color: transparent; }
