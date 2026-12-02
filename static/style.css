@@ -523,6 +523,25 @@ input.invalid { border-color: var(--red) !important; }
   display: none;
 }
 
+/* Kompakte Topbar-Buttons */
+#topbar .btn {
+  padding: 3px 8px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+#topbar .btn.icon {
+  padding: 3px 6px;
+}
+#topbar .topbar-actions {
+  gap: 6px;
+}
+#topbar .user-chip {
+  font-size: 12px;
+}
+#topbar .theme-toggle .btn {
+  padding: 2px 5px;
+}
+
 .audit-list {
   max-height: 320px;
   overflow: auto;
