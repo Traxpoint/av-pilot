@@ -56,6 +56,22 @@ async fn main() -> anyhow::Result<()> {
 
     forward::autostart(&state);
 
+    // DSGVO-Speicherbegrenzung: Audit-Retention (Default 90 Tage, 0 = deaktiviert)
+    let retention_days: i64 = std::env::var("AUDIT_RETENTION_DAYS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(90);
+    if retention_days > 0 {
+        let st = state.clone();
+        audit::purge_older_than(&st.data_dir, retention_days);
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
+                audit::purge_older_than(&st.data_dir, retention_days);
+            }
+        });
+    }
+
     // SFTP-Server optional aktivieren (Default: aus; Read-only für Firmware)
     if std::env::var("SFTP_SERVER")
         .map(|v| v.eq_ignore_ascii_case("on") || v == "1")
@@ -268,6 +284,7 @@ fn build_router(state: Arc<AppState>) -> Router {
             "/api/snippets/{id}",
             put(api::update_snippet).delete(api::delete_snippet),
         )
+        .route("/api/user-export", get(api::user_export))
         .route("/api/firmware", get(api::list_firmware).put(api::upload_firmware))
         .route(
             "/api/firmware/{id}/download",

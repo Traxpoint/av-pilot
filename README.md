@@ -216,6 +216,7 @@ für Drittanbieter-Apps veröffentlicht.
 | `TFTP_SERVER` | `off` | `on` = TFTP-Server für Firmware-Download (read-only) aktivieren |
 | `TFTP_SERVER_PORT` | `1069` | UDP-Port des TFTP-Servers (69 erfordert Root/CAP_NET_BIND_SERVICE) |
 | `TFTP_ALLOW` | `192.168.0.0/16,10.0.0.0/8,172.16.0.0/12` | Kommagetrennte CIDR-Allowlist für TFTP-Clients |
+| `AUDIT_RETENTION_DAYS` | `90` | Tage, nach denen Audit-Ereignisse automatisch gelöscht werden (0 = deaktiviert; DSGVO-Speicherbegrenzung) |
 | `RUST_LOG` | `info` | Log-Level |
 
 **HTTPS:** Ohne `TLS_CERT`/`TLS_KEY` erzeugt die App beim ersten Start ein
@@ -311,6 +312,28 @@ Beide senden JPEG-Kacheln (~15 fps, Dirty-Region-Zusammenfassung) an den Browser
 | [rustls](https://github.com/rustls/rustls), axum-server, rcgen | MIT/Apache-2.0/ISC |
 | ldap3 | MIT/Apache-2.0 |
 | Weitere Crates: siehe `Cargo.lock` | MIT/Apache-2.0/BSD |
+
+## Datenschutz, Sicherheit & Compliance (NIS2 / DSGVO)
+
+**Verarbeitete Daten:** Benutzernamen, ggf. E-Mail (OIDC), IP-Adressen (Audit-Log,
+Login-Bremse), Verbindungsmetadaten, Snippets, TOTP-Secrets, SSH-Schlüssel und
+gespeicherte Zugangsdaten (letztere ausschließlich verschlüsselt in den Tresoren).
+
+**Maßnahmen:**
+- **Speicherbegrenzung:** Audit-Ereignisse werden nach `AUDIT_RETENTION_DAYS`
+  (Default 90 Tage) automatisch gelöscht (stündlicher Job + beim Start).
+- **Löschung (Art. 17):** Beim Löschen eines Benutzers werden dessen Audit-Einträge
+  pseudonymisiert (Username durch SHA-256-Hash ersetzt, IP-Adressen entfernt);
+  die persönliche Vault wird unwiderruflich vernichtet.
+- **Auskunft (Art. 15/20):** `GET /api/user-export` liefert Account, sichtbare
+  Verbindungen/Snippets/Schlüssel (nur öffentliche Metadaten, keine Passwörter
+  oder privaten Schlüssel) und die eigenen Audit-Ereignisse als JSON.
+- **Verschlüsselte Backups:** Archive können mit Passphrase erstellt werden
+  (AES-256-GCM, PBKDF2). Restore/Import verlangt dieselbe Passphrase.
+  Externe Backups bitte verschlüsselt und getrennt aufbewahren.
+- **Meldeweg:** `SECURITY.md` und `/.well-known/security.txt` (RFC 9116).
+- Selbst gehostet: keine Drittlandübermittlung (bei OIDC/Cloud-Hosting ggf.
+  zusätzlich prüfen). Auftragsverarbeitung (Art. 28) bei Dritthosting beachten.
 
 ## Danksagung
 

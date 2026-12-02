@@ -830,7 +830,17 @@ pub async fn delete_user(
     AxPath(id): AxPath<String>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let actor = require_admin(&state, &headers)?;
+    let username = state
+        .auth
+        .list_users()
+        .iter()
+        .find(|u| u.id == id)
+        .map(|u| u.username.clone());
     state.auth.delete_user(&id, &actor).map_err(ApiError::bad_request)?;
+    // DSGVO Art. 17: Audit-Einträge des gelöschten Benutzers pseudonymisieren
+    if let Some(name) = username {
+        crate::audit::anonymize_user(&state.data_dir, &name);
+    }
     audit(&state, &headers, "user.delete", &id);
     Ok(Json(json!({"ok": true})))
 }
@@ -1951,6 +1961,8 @@ fn do_import(state: &AppState, ef: ExportFile, mode: &str) -> Result<(usize, usi
 pub struct ImportArchiveBody {
     pub content: String,
     pub mode: Option<String>, // "merge" (Standard) | "replace"
+    /// Passphrase, falls der Inhalt verschlüsselt ist (sshpilot-enc-v1)
+    pub passphrase: Option<String>,
 }
 
 /// Importiert einen zuvor exportierten JSON-Stand (nur Admins – Replace-Modus
@@ -1961,7 +1973,19 @@ pub async fn import_archive(
     Json(body): Json<ImportArchiveBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     require_admin(&state, &headers)?;
-    let ef: ExportFile = serde_json::from_str(&body.content)
+    // Verschlüsselter Inhalt (sshpilot-enc-v1) zuerst entschlüsseln
+    let content = if crate::vault::is_encrypted_export(&body.content) {
+        let pp = body
+            .passphrase
+            .as_deref()
+            .filter(|p| !p.is_empty())
+            .ok_or_else(|| ApiError::bad_request("Inhalt ist verschlüsselt – Passphrase erforderlich"))?;
+        crate::vault::decrypt_export(&serde_json::from_str(&body.content).map_err(|e| ApiError::bad_request(e.to_string()))?, pp)
+            .map_err(ApiError::bad_request)?
+    } else {
+        body.content.clone()
+    };
+    let ef: ExportFile = serde_json::from_str(&content)
         .map_err(|e| ApiError::bad_request(format!("Ungültige Export-Datei: {e}")))?;
     let mode = body.mode.as_deref().unwrap_or("merge");
     let (imported, skipped) = do_import(&state, ef, mode).map_err(ApiError::internal)?;
@@ -1994,6 +2018,8 @@ fn sanitize_archive_name(name: &str) -> Result<String, ApiError> {
 #[derive(Deserialize)]
 pub struct CreateArchiveBody {
     pub name: Option<String>,
+    /// Optional: Archiv mit dieser Passphrase verschlüsseln (DSGVO-Backups)
+    pub passphrase: Option<String>,
 }
 
 /// Legt ein Archiv (vollständiger Stand inkl. Zugangsdaten) in data/archives ab.
@@ -2024,7 +2050,13 @@ pub async fn create_archive(
     let au = auth_user(&state, &headers);
     let ef = build_export(&state, true, &au);
     let json = serde_json::to_string_pretty(&ef).map_err(|e| ApiError::internal(e.into()))?;
-    std::fs::write(dir.join(&name), json).map_err(|e| ApiError::internal(e.into()))?;
+    // Optional mit Passphrase verschlüsseln (empfohlen für externe Backups)
+    let content = match body.passphrase.as_deref().filter(|p| !p.is_empty()) {
+        Some(pp) => serde_json::to_string_pretty(&crate::vault::encrypt_export(&json, pp))
+            .map_err(|e| ApiError::internal(e.into()))?,
+        None => json,
+    };
+    std::fs::write(dir.join(&name), content).map_err(|e| ApiError::internal(e.into()))?;
     audit(&state, &headers, "archive.create", &name);
     Ok(Json(json!({"ok": true, "name": name})))
 }
@@ -2096,6 +2128,8 @@ pub async fn delete_archive(
 #[derive(Deserialize)]
 pub struct RestoreArchiveBody {
     pub mode: Option<String>,
+    /// Passphrase, falls das Archiv verschlüsselt ist (sshpilot-enc-v1)
+    pub passphrase: Option<String>,
 }
 
 /// Stellt ein serverseitiges Archiv wieder her (merge/replace).
@@ -2110,6 +2144,18 @@ pub async fn restore_archive(
     let path = archives_dir(&state).join(&name);
     let content = std::fs::read_to_string(&path)
         .map_err(|_| ApiError::not_found("Archiv nicht gefunden"))?;
+    // Verschlüsselte Archive (sshpilot-enc-v1) zuerst entschlüsseln
+    let content = if crate::vault::is_encrypted_export(&content) {
+        let pp = body
+            .passphrase
+            .as_deref()
+            .filter(|p| !p.is_empty())
+            .ok_or_else(|| ApiError::bad_request("Archiv ist verschlüsselt – Passphrase erforderlich"))?;
+        crate::vault::decrypt_export(&serde_json::from_str(&content).map_err(|e| ApiError::bad_request(e.to_string()))?, pp)
+            .map_err(ApiError::bad_request)?
+    } else {
+        content
+    };
     let ef: ExportFile = serde_json::from_str(&content)
         .map_err(|e| ApiError::bad_request(format!("Archiv beschädigt: {e}")))?;
     let mode = body.mode.as_deref().unwrap_or("merge");
@@ -2360,6 +2406,56 @@ pub async fn set_firmware_current(
     audit(&state, &headers, "firmware.current", &format!("{}/{}: {}", rec.device_type, rec.version, rec.filename));
     state.save().map_err(|e| ApiError::internal(e.into()))?;
     Ok(Json(json!({"ok": true})))
+}
+
+/// GET /api/user-export – Auskunft über die eigenen Daten (DSGVO Art. 15/20).
+/// Enthält Account, eigene Verbindungen/Snippets/Schlüssel (nur öffentliche
+/// Metadaten, KEINE Passwörter oder privaten Schlüssel) und Audit-Ereignisse.
+pub async fn user_export(
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let token = bearer_token(&headers).ok_or_else(|| ApiError::unauthorized("not_authorized"))?;
+    let username = state
+        .auth
+        .session_username(&token)
+        .ok_or_else(|| ApiError::unauthorized("not_authorized"))?;
+    let au = auth_user(&state, &headers);
+    let store = state.store.read().unwrap();
+    let connections: Vec<Connection> = store
+        .connections
+        .iter()
+        .filter(|c| can_see(&au, c))
+        .cloned()
+        .map(|mut c| {
+            c.password = None;
+            c.key_passphrase = None;
+            c.jump = None;
+            c
+        })
+        .collect();
+    let snippets: Vec<_> = store.snippets.iter().filter(|s| snippet_visible(&au, s)).cloned().collect();
+    let keys: Vec<_> = store.keys.iter().filter(|k| key_usable(&au, k)).cloned().collect();
+    let user_info = state.auth.list_users().iter().find(|u| u.username.eq_ignore_ascii_case(&username)).cloned();
+    let events = crate::audit::events_for_user(&state.data_dir, &username, 1000);
+    audit(&state, &headers, "user.export", "");
+    Ok(Json(json!({
+        "format": "sshpilot-user-export",
+        "version": 1,
+        "exported_at": now_epoch(),
+        "account": user_info.map(|u| json!({
+            "username": u.username,
+            "groups": au.groups,
+            "is_admin": au.is_admin,
+            "ldap": u.ldap,
+            "totp_enabled": u.totp_secret.is_some(),
+            "created_at": u.created_at,
+        })),
+        "connections": connections,
+        "snippets": snippets,
+        "keys": keys,
+        "audit_events": events,
+    })))
 }
 
 // ---------------------------------------------------------------------------

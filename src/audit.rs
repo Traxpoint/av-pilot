@@ -10,6 +10,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use crate::models::now_epoch;
+use sha2::Digest;
 
 const MAX_BYTES: u64 = 5 * 1024 * 1024;
 
@@ -86,6 +87,78 @@ pub fn read_recent(data_dir: &Path, limit: usize) -> Vec<AuditEvent> {
     events
 }
 
+/// Aufbewahrung: Ereignisse älter als `days` Tage entfernen (DSGVO-
+/// Speicherbegrenzung). Atomares Umschreiben der Datei; eine Sicherung
+/// (audit.jsonl.1) bleibt unangetastet.
+pub fn purge_older_than(data_dir: &Path, days: i64) {
+    if days <= 0 {
+        return;
+    }
+    let path = log_path(data_dir);
+    let Ok(content) = fs::read_to_string(&path) else {
+        return;
+    };
+    let cutoff = now_epoch() - days * 86400;
+    let kept: String = content
+        .lines()
+        .filter(|line| {
+            serde_json::from_str::<AuditEvent>(line)
+                .map(|ev| ev.ts >= cutoff)
+                .unwrap_or(true) // unlesbare Zeilen bleiben erhalten
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let _ = fs::write(&path, if kept.is_empty() { String::new() } else { kept + "\n" });
+}
+
+/// Betroffenenrecht (Art. 17): Benutzerbezogene Audit-Einträge pseudonymisieren.
+/// Benutzername wird durch einen SHA-256-Pseudonym-Hash ersetzt, die IP gelöscht.
+pub fn anonymize_user(data_dir: &Path, username: &str) {
+    let path = log_path(data_dir);
+    let Ok(content) = fs::read_to_string(&path) else {
+        return;
+    };
+    let pseudo = format!(
+        "anon-{}",
+        sha2::Sha256::digest(username.to_lowercase().as_bytes())
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>()
+            .chars()
+            .take(16)
+            .collect::<String>()
+    );
+    let mut changed = false;
+    let mut out = String::new();
+    for line in content.lines() {
+        match serde_json::from_str::<AuditEvent>(line) {
+            Ok(mut ev) if ev.user.eq_ignore_ascii_case(username) => {
+                ev.user = pseudo.clone();
+                ev.ip = None;
+                out.push_str(&serde_json::to_string(&ev).unwrap_or_default());
+                out.push('\n');
+                changed = true;
+            }
+            _ => {
+                out.push_str(line);
+                out.push('\n');
+            }
+        }
+    }
+    if changed {
+        let _ = fs::write(&path, out);
+    }
+}
+
+/// Benutzerspezifische Ereignisse für den Datenexport (Auskunft, Art. 15).
+pub fn events_for_user(data_dir: &Path, username: &str, limit: usize) -> Vec<AuditEvent> {
+    read_recent(data_dir, usize::MAX)
+        .into_iter()
+        .filter(|ev| ev.user.eq_ignore_ascii_case(username))
+        .take(limit)
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -103,6 +176,34 @@ mod tests {
         assert_eq!(ev[1].ip.as_deref(), Some("127.0.0.1"));
         // Limit greift
         assert_eq!(read_recent(&dir, 1).len(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn purge_and_anonymize() {
+        let dir = std::env::temp_dir().join(format!("audit-test-{}", uuid::Uuid::new_v4()));
+        // 100 Tage altes Ereignis direkt in die Datei schreiben
+        let old = AuditEvent {
+            ts: now_epoch() - 100 * 86400,
+            user: "alice".to_string(),
+            action: "old".to_string(),
+            detail: String::new(),
+            ip: Some("192.0.2.1".to_string()),
+        };
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(log_path(&dir), serde_json::to_string(&old).unwrap() + "\n").unwrap();
+        log(&dir, "bob", "new", "neu", None);
+
+        purge_older_than(&dir, 90);
+        let ev = read_recent(&dir, 10);
+        assert_eq!(ev.len(), 1);
+        assert_eq!(ev[0].action, "new");
+
+        anonymize_user(&dir, "bob");
+        let ev = read_recent(&dir, 10);
+        assert!(ev[0].user.starts_with("anon-"));
+        assert!(ev[0].ip.is_none());
+        assert_eq!(events_for_user(&dir, "alice", 10).len(), 0);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

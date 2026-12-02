@@ -1456,7 +1456,7 @@ fn ldap_filter_escape(s: &str) -> String {
 // Passwort-Hashing (PBKDF2-HMAC-SHA256)
 // ---------------------------------------------------------------------------
 
-fn pbkdf2_sha256(password: &[u8], salt: &[u8], iterations: u32) -> [u8; 32] {
+pub fn pbkdf2_sha256(password: &[u8], salt: &[u8], iterations: u32) -> [u8; 32] {
     let mut mac = <Hmac<Sha256> as KeyInit>::new_from_slice(password).expect("HMAC");
     mac.update(salt);
     mac.update(&1u32.to_be_bytes());

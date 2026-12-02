@@ -169,6 +169,67 @@ pub fn is_empty(data_dir: &Path, username: &str) -> bool {
 }
 
 // ---------------------------------------------------------------------------
+// Verschlüsselte Backups (DSGVO): AES-256-GCM mit Passphrase, Format
+// "sshpilot-enc-v1" (JSON mit salt/nonce/ct; AAD = Formatname).
+// ---------------------------------------------------------------------------
+
+const ENC_FORMAT: &str = "sshpilot-enc-v1";
+
+/// Export-JSON mit Passphrase verschlüsseln.
+pub fn encrypt_export(plain: &str, passphrase: &str) -> serde_json::Value {
+    let mut salt = [0u8; 16];
+    let mut nonce_bytes = [0u8; 12];
+    OsRng.fill_bytes(&mut salt);
+    OsRng.fill_bytes(&mut nonce_bytes);
+    let key = crate::auth::pbkdf2_sha256(passphrase.as_bytes(), &salt, 100_000);
+    let cipher = Aes256Gcm::new(&key.into());
+    let ct = cipher
+        .encrypt(
+            Nonce::from_slice(&nonce_bytes),
+            Payload { msg: plain.as_bytes(), aad: ENC_FORMAT.as_bytes() },
+        )
+        .expect("AES-256-GCM");
+    serde_json::json!({
+        "format": ENC_FORMAT,
+        "kdf": "pbkdf2-sha256-100000",
+        "salt": hex_encode(&salt),
+        "nonce": hex_encode(&nonce_bytes),
+        "ct": hex_encode(&ct),
+    })
+}
+
+/// Verschlüsselten Export entschlüsseln (falsche Passphrase → Fehler).
+pub fn decrypt_export(v: &serde_json::Value, passphrase: &str) -> Result<String, String> {
+    let get = |k: &str| v.get(k).and_then(|x| x.as_str()).map(|s| s.to_string());
+    if get("format").as_deref() != Some(ENC_FORMAT) {
+        return Err("Kein verschlüsseltes Backup (sshpilot-enc-v1)".to_string());
+    }
+    let salt = hex_decode(&get("salt").ok_or("salt fehlt")?).ok_or("salt ungültig")?;
+    let nonce_bytes = hex_decode(&get("nonce").ok_or("nonce fehlt")?).ok_or("nonce ungültig")?;
+    let ct = hex_decode(&get("ct").ok_or("ct fehlt")?).ok_or("ct ungültig")?;
+    if salt.len() != 16 || nonce_bytes.len() != 12 {
+        return Err("Ungültige Parameter".to_string());
+    }
+    let key = crate::auth::pbkdf2_sha256(passphrase.as_bytes(), &salt, 100_000);
+    let cipher = Aes256Gcm::new(&key.into());
+    let plain = cipher
+        .decrypt(
+            Nonce::from_slice(&nonce_bytes),
+            Payload { msg: &ct, aad: ENC_FORMAT.as_bytes() },
+        )
+        .map_err(|_| "Falsche Passphrase oder beschädigte Datei".to_string())?;
+    String::from_utf8(plain).map_err(|_| "Ungültiges Format".to_string())
+}
+
+/// Ist diese Datei ein verschlüsseltes Backup?
+pub fn is_encrypted_export(content: &str) -> bool {
+    serde_json::from_str::<serde_json::Value>(content)
+        .ok()
+        .and_then(|v| v.get("format").and_then(|f| f.as_str()).map(|f| f == ENC_FORMAT))
+        .unwrap_or(false)
+}
+
+// ---------------------------------------------------------------------------
 // Team-Tresor: geteilte Zugangsdaten (Nutzung ohne Einsicht für Mitglieder).
 // Verschlüsselung mit zufälligem Masterschlüssel in data/vaults/_team.key (0600);
 // Einträge in data/vaults/_team.json, AES-256-GCM mit AAD = conn_id.

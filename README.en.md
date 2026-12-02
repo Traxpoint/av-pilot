@@ -215,6 +215,7 @@ it for third-party apps.
 | `TFTP_SERVER` | `off` | `on` = enable TFTP server for firmware download (read-only) |
 | `TFTP_SERVER_PORT` | `1069` | UDP port of the TFTP server (69 requires root/CAP_NET_BIND_SERVICE) |
 | `TFTP_ALLOW` | `192.168.0.0/16,10.0.0.0/8,172.16.0.0/12` | Comma-separated CIDR allowlist for TFTP clients |
+| `AUDIT_RETENTION_DAYS` | `90` | Days after which audit events are automatically deleted (0 = disabled; GDPR storage limitation) |
 | `RUST_LOG` | `info` | Log level |
 
 **HTTPS:** Without `TLS_CERT`/`TLS_KEY` the app generates a self-signed
@@ -310,6 +311,28 @@ Both send JPEG tiles (~15 fps, dirty-region coalescing) to the browser.
 | [rustls](https://github.com/rustls/rustls), axum-server, rcgen | MIT/Apache-2.0/ISC |
 | ldap3 | MIT/Apache-2.0 |
 | Additional crates: see `Cargo.lock` | MIT/Apache-2.0/BSD |
+
+## Privacy, security & compliance (NIS2 / GDPR)
+
+**Data processed:** usernames, email (OIDC), IP addresses (audit log, login rate
+limit), connection metadata, snippets, TOTP secrets, SSH keys and stored
+credentials (the latter only encrypted in vaults).
+
+**Measures:**
+- **Storage limitation:** audit events are automatically deleted after
+  `AUDIT_RETENTION_DAYS` (default 90 days; hourly job + at startup).
+- **Erasure (Art. 17):** when a user is deleted, their audit entries are
+  pseudonymized (username replaced by a SHA-256 hash, IP addresses removed);
+  the personal vault is irreversibly destroyed.
+- **Access (Art. 15/20):** `GET /api/user-export` returns account, visible
+  connections/snippets/keys (public metadata only, no passwords or private
+  keys) and the user's own audit events as JSON.
+- **Encrypted backups:** archives can be created with a passphrase
+  (AES-256-GCM, PBKDF2). Restore/import requires the same passphrase.
+  Store external backups encrypted and off-site.
+- **Disclosure:** `SECURITY.md` and `/.well-known/security.txt` (RFC 9116).
+- Self-hosted: no third-country transfer (review additionally for OIDC/cloud
+  hosting). Processor agreement (Art. 28) required for third-party hosting.
 
 ## Acknowledgements
 
