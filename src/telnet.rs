@@ -105,7 +105,7 @@ fn run_telnet_inner(
         .to_socket_addrs()
         .with_context(|| format!("Hostname '{}' kann nicht aufgelöst werden", conn.host))?;
     let addr = addrs.next().context("keine Adresse")?;
-    let mut sock = TcpStream::connect_timeout(&addr, Duration::from_secs(10))
+    let mut sock = crate::ssh_client::tcp_connect(addr, conn.bind_device.as_deref())
         .context("TCP-Verbindung fehlgeschlagen")?;
     let _ = sock.set_nodelay(true);
 

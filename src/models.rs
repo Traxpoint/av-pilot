@@ -118,6 +118,10 @@ pub struct Connection {
     /// Verbindungsaufbau läuft (eine Ebene, keine Ketten).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub jump_id: Option<String>,
+    /// Ausgehende Schnittstelle (SO_BINDTODEVICE, z. B. "eth1") für Multi-LAN-
+    /// Setups. Leer = automatische Routing-Tabelle. Robust gegenüber DHCP.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bind_device: Option<String>,
     /// Aufgelöste Bastion-Verbindung inkl. Zugangsdaten (nur zur Laufzeit,
     /// wird von visible_conn_for_use befüllt, niemals serialisiert).
     #[serde(skip)]

@@ -6,6 +6,7 @@ mod discovery;
 mod vault;
 mod forward;
 mod models;
+mod netif;
 mod oidc;
 mod rdp;
 mod sftp_ops;
@@ -82,12 +83,15 @@ async fn main() -> anyhow::Result<()> {
             .ok()
             .and_then(|p| p.parse().ok())
             .unwrap_or(2222);
-        let st = state.clone();
-        tokio::spawn(async move {
-            if let Err(e) = sftp_server::serve(st, sftp_port).await {
-                tracing::error!("SFTP-Server: {e}");
-            }
-        });
+        // Multi-LAN: optional Adressliste (SFTP_LISTEN_ADDR, Default 0.0.0.0)
+        for ip in listen_addrs("SFTP_LISTEN_ADDR") {
+            let st = state.clone();
+            tokio::spawn(async move {
+                if let Err(e) = sftp_server::serve(st, (ip, sftp_port).into()).await {
+                    tracing::error!("SFTP-Server {ip}: {e}");
+                }
+            });
+        }
     }
 
     // TFTP-Server optional aktivieren (Default: aus; Read-only für Firmware)
@@ -99,12 +103,15 @@ async fn main() -> anyhow::Result<()> {
             .ok()
             .and_then(|p| p.parse().ok())
             .unwrap_or(1069);
-        let st = state.clone();
-        tokio::spawn(async move {
-            if let Err(e) = tftp::serve(st, tftp_port).await {
-                tracing::error!("TFTP-Server: {e}");
-            }
-        });
+        // Multi-LAN: optional Adressliste (TFTP_LISTEN_ADDR, Default 0.0.0.0)
+        for ip in listen_addrs("TFTP_LISTEN_ADDR") {
+            let st = state.clone();
+            tokio::spawn(async move {
+                if let Err(e) = tftp::serve(st, (ip, tftp_port).into()).await {
+                    tracing::error!("TFTP-Server {ip}: {e}");
+                }
+            });
+        }
     }
 
     let app = build_router(state.clone());
@@ -116,49 +123,111 @@ async fn main() -> anyhow::Result<()> {
         .unwrap_or_else(|_| "https".to_string())
         .to_ascii_lowercase();
 
+    // Multi-LAN: optionale Adressliste (WEB_LISTEN_ADDRS, leer = 0.0.0.0)
+    let addrs = listen_addrs("WEB_LISTEN_ADDRS");
     match mode.as_str() {
         "off" => {
-            let listener = tokio::net::TcpListener::bind(("0.0.0.0", port)).await?;
-            tracing::info!("SSH Pilot Web läuft auf http://0.0.0.0:{port} (TLS deaktiviert)");
-            axum::serve(listener, app.into_make_service_with_connect_info::<std::net::SocketAddr>()).await?;
+            let mut handles = Vec::new();
+            for ip in addrs {
+                match tokio::net::TcpListener::bind((ip, port)).await {
+                    Ok(listener) => {
+                        tracing::info!("SSH Pilot Web läuft auf http://{ip}:{port} (TLS deaktiviert)");
+                        let app_http = app.clone();
+                        handles.push(tokio::spawn(async move {
+                            let _ = axum::serve(
+                                listener,
+                                app_http.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+                            )
+                            .await;
+                        }));
+                    }
+                    Err(e) => tracing::warn!("WEB_LISTEN_ADDRS {ip}: bind fehlgeschlagen: {e}"),
+                }
+            }
+            if handles.is_empty() {
+                let listener = tokio::net::TcpListener::bind(("0.0.0.0", port)).await?;
+                tracing::warn!("Keine konfigurierte Adresse nutzbar – Fallback auf 0.0.0.0:{port}");
+                axum::serve(listener, app.into_make_service_with_connect_info::<std::net::SocketAddr>()).await?;
+            } else {
+                let _ = futures_util::future::join_all(handles).await;
+            }
         }
         "both" => {
-            // HTTP auf PORT, HTTPS auf TLS_PORT (Standard 8443)
-            let listener = tokio::net::TcpListener::bind(("0.0.0.0", port)).await?;
-            let app_http = app.clone();
-            tokio::spawn(async move {
-                if let Err(e) = axum::serve(
-                    listener,
-                    app_http.into_make_service_with_connect_info::<std::net::SocketAddr>(),
-                )
-                .await
-                {
-                    tracing::error!("HTTP-Server: {e}");
+            for ip in addrs.clone() {
+                match tokio::net::TcpListener::bind((ip, port)).await {
+                    Ok(listener) => {
+                        tracing::info!("SSH Pilot Web läuft auf http://{ip}:{port} (HTTP)");
+                        let app_http = app.clone();
+                        tokio::spawn(async move {
+                            let _ = axum::serve(
+                                listener,
+                                app_http.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+                            )
+                            .await;
+                        });
+                    }
+                    Err(e) => tracing::warn!("WEB_LISTEN_ADDRS {ip}: bind fehlgeschlagen: {e}"),
                 }
-            });
-            tracing::info!("SSH Pilot Web läuft auf http://0.0.0.0:{port} (HTTP)");
+            }
             let config = tls_config(&state).await?;
             let tls_port: u16 = std::env::var("TLS_PORT")
                 .ok()
                 .and_then(|p| p.parse().ok())
                 .unwrap_or(8443);
-            tracing::info!("SSH Pilot Web läuft auf https://0.0.0.0:{tls_port} (HTTPS)");
-            let addr = std::net::SocketAddr::from(([0, 0, 0, 0], tls_port));
-            axum_server::bind_rustls(addr, config)
-                .serve(app.into_make_service_with_connect_info::<std::net::SocketAddr>())
-                .await?;
+            let mut handles = Vec::new();
+            for ip in addrs {
+                let addr = std::net::SocketAddr::new(ip, tls_port);
+                tracing::info!("SSH Pilot Web läuft auf https://{addr} (HTTPS)");
+                let app_https = app.clone();
+                let cfg = config.clone();
+                handles.push(tokio::spawn(async move {
+                    let _ = axum_server::bind_rustls(addr, cfg)
+                        .serve(app_https.into_make_service_with_connect_info::<std::net::SocketAddr>())
+                        .await;
+                }));
+            }
+            let _ = futures_util::future::join_all(handles).await;
         }
         _ => {
             // Standard: HTTPS auf PORT
             let config = tls_config(&state).await?;
-            tracing::info!("SSH Pilot Web läuft auf https://0.0.0.0:{port} (HTTPS)");
-            let addr = std::net::SocketAddr::from(([0, 0, 0, 0], port));
-            axum_server::bind_rustls(addr, config)
-                .serve(app.into_make_service_with_connect_info::<std::net::SocketAddr>())
-                .await?;
+            let mut handles = Vec::new();
+            for ip in addrs {
+                let addr = std::net::SocketAddr::new(ip, port);
+                let app_https = app.clone();
+                let cfg = config.clone();
+                handles.push(tokio::spawn(async move {
+                    let _ = axum_server::bind_rustls(addr, cfg)
+                        .serve(app_https.into_make_service_with_connect_info::<std::net::SocketAddr>())
+                        .await;
+                }));
+            }
+            if handles.is_empty() {
+                let addr = std::net::SocketAddr::from(([0, 0, 0, 0], port));
+                tracing::warn!("Keine konfigurierte Adresse nutzbar – Fallback auf {addr}");
+                axum_server::bind_rustls(addr, config)
+                    .serve(app.into_make_service_with_connect_info::<std::net::SocketAddr>())
+                    .await?;
+            } else {
+                let _ = futures_util::future::join_all(handles).await;
+            }
         }
     }
     Ok(())
+}
+
+/// Adressliste aus Env (kommagetrennte IPs; leer = 0.0.0.0).
+fn listen_addrs(var: &str) -> Vec<std::net::IpAddr> {
+    let addrs: Vec<std::net::IpAddr> = std::env::var(var)
+        .unwrap_or_default()
+        .split(',')
+        .filter_map(|s| s.trim().parse().ok())
+        .collect();
+    if addrs.is_empty() {
+        vec![std::net::IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED)]
+    } else {
+        addrs
+    }
 }
 
 /// Zertifikat laden (TLS_CERT/TLS_KEY) oder selbstsigniertes erzeugen.
@@ -297,6 +366,7 @@ fn build_router(state: Arc<AppState>) -> Router {
         )
         .route("/api/firmware/{id}", delete(api::delete_firmware))
         .route("/api/multiexec", post(api::multiexec))
+        .route("/api/netifs", get(api::list_netifs))
         .route("/api/discovery/scan", post(api::discovery_scan))
         .route("/api/auth/oidc/login", get(api::oidc_login_start))
         .route("/api/auth/oidc/callback", get(api::oidc_callback))

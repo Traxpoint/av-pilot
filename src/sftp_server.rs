@@ -138,14 +138,14 @@ impl Handler for SshSession {
 }
 
 /// SFTP-Server starten (Task); läuft bis zum App-Ende.
-pub async fn serve(state: Arc<AppState>, port: u16) -> Result<()> {
+pub async fn serve(state: Arc<AppState>, addr: std::net::SocketAddr) -> Result<()> {
     let config = russh::server::Config {
         keys: vec![host_key(&state)?],
         ..Default::default()
     };
-    tracing::info!("SFTP-Server (read-only, Firmware) läuft auf port {port}");
+    tracing::info!("SFTP-Server (read-only, Firmware) läuft auf {addr}");
     SshServer { state }
-        .run_on_address(Arc::new(config), ("0.0.0.0", port))
+        .run_on_address(Arc::new(config), addr)
         .await
         .context("SFTP-Server")
 }

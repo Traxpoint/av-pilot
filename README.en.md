@@ -27,6 +27,7 @@ installed as an `.app` file on the **NETGEAR Align Controller (GB406)**.
 | 📤 ssh-copy-id | Install a public key into the server's `authorized_keys` with one click |
 | ↪ Port forwarding | Local (`-L`), remote (`-R`) and dynamic (`-D`, SOCKS5) with autostart |
 | 🛡 Bastion / ProxyJump | SSH connections via another SSH connection (jump host, one level) – the target does not need to be directly reachable; works for terminal, SFTP, forwards and tests incl. team credentials |
+| 🌐 Multi-LAN | Optionally bind outgoing connections to an interface (`bind_device`, SO_BINDTODEVICE – stable across DHCP changes); optionally restrict web UI and TFTP/SFTP servers to address lists (`WEB_LISTEN_ADDRS`, `SFTP_LISTEN_ADDR`, `TFTP_LISTEN_ADDR`) with one socket per address and DHCP-tolerant fallback |
 | ⤓ SSH config import | Imports `Host` blocks from a pasted `~/.ssh/config` |
 | 🧩 Command snippets | Personal snippet library (name, category, commands) per user; one-click execution in the terminal, placeholders `{host}`/`{username}`/`{port}`, optional broadcast to all terminal panes |
 | ⚡ Post-login commands | Per-connection commands that run automatically after SSH/Telnet login (e.g. status queries on AV devices) |
@@ -219,7 +220,9 @@ it for third-party apps.
 | `SIEM_MODE` | `off` | SIEM export: `syslog_udp` (Wazuh/syslog UDP 514), `syslog_tcp`, `webhook` (HTTP POST JSON) |
 | `SIEM_TARGET` | `127.0.0.1:514` | SIEM export target (host:port for syslog, URL for webhook) |
 | `WEB_ALLOW` | *(empty = all)* | Optional CIDR allowlist for the web UI (e.g. `192.168.1.0/24,10.0.0.0/8` or single IP `192.168.1.10`) |
-| `RUST_LOG` | `info` | Log level |
+| `WEB_LISTEN_ADDRS` | `0.0.0.0` | Address list for the web UI (comma-separated IPs, e.g. `192.168.1.10,192.168.50.20` = only these LANs; unavailable addresses are skipped with a warning) |
+| `SFTP_LISTEN_ADDR` | `0.0.0.0` | Address list for the SFTP server (like WEB_LISTEN_ADDRS) |
+| `TFTP_LISTEN_ADDR` | `0.0.0.0` | Address list for the TFTP server (like WEB_LISTEN_ADDRS) |
 | `RUST_LOG` | `info` | Log level |
 
 **HTTPS:** Without `TLS_CERT`/`TLS_KEY` the app generates a self-signed

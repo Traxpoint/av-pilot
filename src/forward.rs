@@ -1,6 +1,6 @@
 use std::collections::VecDeque;
 use std::io::{Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::{TcpListener, TcpStream, ToSocketAddrs};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
@@ -387,8 +387,13 @@ fn run_remote(
         // Neue eingehende Verbindungen annehmen
         loop {
             match listener.accept() {
-                Ok(chan) => match TcpStream::connect((rule.target_host.as_str(), rule.target_port)) {
-                    Ok(sock) => {
+                Ok(chan) => match (rule.target_host.as_str(), rule.target_port)
+                    .to_socket_addrs()
+                    .ok()
+                    .and_then(|mut a| a.next())
+                    .map(|addr| crate::ssh_client::tcp_connect(addr, conn.bind_device.as_deref()))
+                {
+                    Some(Ok(sock)) => {
                         sock.set_nonblocking(true).ok();
                         conns.push(RemoteConn {
                             chan,
@@ -398,8 +403,11 @@ fn run_remote(
                             sock_eof: false,
                         });
                     }
-                    Err(e) => {
+                    Some(Err(e)) => {
                         tracing::warn!("Remote-Forward: Ziel {}:{} nicht erreichbar: {e}", rule.target_host, rule.target_port);
+                    }
+                    None => {
+                        tracing::warn!("Remote-Forward: Ziel {} kann nicht aufgelöst werden", rule.target_host);
                     }
                 },
                 Err(e) => {

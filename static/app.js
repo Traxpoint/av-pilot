@@ -1870,6 +1870,21 @@ function openConnModal(conn) {
     jumpSel.appendChild(o);
   }
   jumpSel.value = conn && conn.jump_id ? conn.jump_id : "";
+  // Multi-LAN: Schnittstellen-Dropdown befüllen (Name + aktuelle IP)
+  const bdSel = $("#f-bind-device");
+  bdSel.innerHTML = "";
+  const bdAuto = el("option", "", t("conn.bind_device.auto"));
+  bdAuto.value = "";
+  bdSel.appendChild(bdAuto);
+  try {
+    const ifs = await api("/api/netifs");
+    for (const i of ifs) {
+      const o = el("option", "", `${i.name} (${i.addr})`);
+      o.value = i.name;
+      bdSel.appendChild(o);
+    }
+  } catch (_) {}
+  bdSel.value = conn && conn.bind_device ? conn.bind_device : "";
   updateAuthVisibility();
   renderForwardRows(conn ? conn.forwards || [] : []);
   renderVisibilityField(conn);
@@ -2010,6 +2025,7 @@ async function saveConn() {
       : [],
     share_credentials: $("#f-teamshare").checked,
     jump_id: proto === "ssh" ? ($("#f-jump").value || null) : null,
+    bind_device: $("#f-bind-device").value || null,
     allowed_groups: S.isAdmin
       ? [...document.querySelectorAll('#f-visibility input[type="checkbox"]:checked')].map((c) => c.value)
       : [],

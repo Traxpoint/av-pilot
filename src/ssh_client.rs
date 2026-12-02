@@ -7,6 +7,24 @@ use std::time::Duration;
 
 use crate::models::{AuthMethod, Connection};
 
+/// TCP-Verbindung mit optionaler Schnittstellenbindung (SO_BINDTODEVICE)
+/// für Multi-LAN-Setups. Ohne bind_device = bisheriges Verhalten.
+pub fn tcp_connect(addr: std::net::SocketAddr, bind_device: Option<&str>) -> std::io::Result<TcpStream> {
+    if bind_device.is_none() {
+        return TcpStream::connect_timeout(&addr, Duration::from_secs(10));
+    }
+    let domain = match addr {
+        std::net::SocketAddr::V4(_) => socket2::Domain::IPV4,
+        std::net::SocketAddr::V6(_) => socket2::Domain::IPV6,
+    };
+    let socket = socket2::Socket::new(domain, socket2::Type::STREAM, None)?;
+    if let Some(dev) = bind_device {
+        socket.bind_device(Some(dev.as_bytes()))?;
+    }
+    socket.connect_timeout(&socket2::SockAddr::from(addr), Duration::from_secs(10))?;
+    Ok(socket.into())
+}
+
 /// Baut eine authentifizierte SSH-Session auf (inkl. Host-Key-Prüfung mit TOFU).
 /// Bei gesetzter Bastion (conn.jump) läuft der Aufbau über eine zweite
 /// SSH-Session; ein lokaler TCP-Bridge-Thread verbindet den direct-tcpip-
@@ -40,7 +58,7 @@ pub fn open_session(conn: &Connection, data_dir: &Path) -> Result<Session> {
         let addr = addrs
             .next()
             .ok_or_else(|| anyhow!("keine Adresse für '{}' gefunden", conn.host))?;
-        let tcp = TcpStream::connect_timeout(&addr, Duration::from_secs(10))
+        let tcp = tcp_connect(addr, conn.bind_device.as_deref())
             .with_context(|| format!("TCP-Verbindung zu {addr_str} fehlgeschlagen"))?;
         let _ = tcp.set_nodelay(true);
         sess.set_tcp_stream(tcp);

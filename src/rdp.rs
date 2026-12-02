@@ -126,7 +126,17 @@ async fn run_inner(
     let width = conn.desktop_width.unwrap_or(req_width).max(200);
     let height = conn.desktop_height.unwrap_or(req_height).max(200);
 
-    let stream = tokio::net::TcpStream::connect((conn.host.as_str(), conn.port))
+    // Multi-LAN: optional an eine Schnittstelle binden (SO_BINDTODEVICE)
+    let socket = tokio::net::TcpSocket::new_v4()?;
+    if let Some(dev) = &conn.bind_device {
+        socket.bind_device(Some(dev.as_bytes()))?;
+    }
+    let addr = tokio::net::lookup_host((conn.host.as_str(), conn.port))
+        .await?
+        .next()
+        .context("Hostname kann nicht aufgelöst werden")?;
+    let stream = socket
+        .connect(addr)
         .await
         .with_context(|| format!("TCP-Verbindung zu {}:{} fehlgeschlagen", conn.host, conn.port))?;
     let _ = stream.set_nodelay(true);

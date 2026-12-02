@@ -1718,6 +1718,7 @@ pub async fn import_ssh_config(
             share_credentials: false,
             jump_id: None,
             jump: None,
+            bind_device: None,
         });
         imported += 1;
     }
@@ -1741,12 +1742,13 @@ async fn test_desktop_connection(
 
     let addr_str = format!("{}:{}", conn.host, conn.port);
     let protocol = conn.protocol;
+    let bind_device = conn.bind_device.clone();
     let result = tokio::task::spawn_blocking(move || -> Result<(bool, String)> {
         let addr = addr_str
             .to_socket_addrs()?
             .next()
             .ok_or_else(|| anyhow!("keine Adresse"))?;
-        let mut tcp = std::net::TcpStream::connect_timeout(&addr, Duration::from_secs(8))?;
+        let mut tcp = crate::ssh_client::tcp_connect(addr, bind_device.as_deref())?;
         tcp.set_read_timeout(Some(Duration::from_secs(5)))?;
         if protocol == Protocol::Vnc {
             let mut banner = [0u8; 12];
@@ -2456,6 +2458,14 @@ pub async fn user_export(
         "keys": keys,
         "audit_events": events,
     })))
+}
+
+/// GET /api/netifs – lokale Schnittstellen (Multi-LAN-Dropdown im Editor).
+pub async fn list_netifs(
+    State(state): State<Arc<AppState>>,
+) -> Json<serde_json::Value> {
+    let _ = state;
+    Json(json!(crate::netif::list()))
 }
 
 // ---------------------------------------------------------------------------

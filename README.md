@@ -27,6 +27,7 @@ als `.app`-Datei auf dem **NETGEAR Align Controller (GB406)** installiert werden
 | 📤 ssh-copy-id | Öffentlichen Schlüssel per Klick in `authorized_keys` des Servers installieren |
 | ↪ Port-Weiterleitung | Lokal (`-L`), Remote (`-R`) und Dynamisch (`-D`, SOCKS5) mit Autostart |
 | 🛡 Bastion / ProxyJump | SSH-Verbindungen über eine andere SSH-Verbindung (Jump-Host, eine Ebene) – Ziel muss nicht direkt erreichbar sein; funktioniert für Terminal, SFTP, Forwards und Tests inkl. Team-Credentials |
+| 🌐 Multi-LAN | Ausgehende Verbindungen optional an eine Schnittstelle binden (`bind_device`, SO_BINDTODEVICE – stabil bei DHCP); Web-UI und TFTP/SFTP-Server optional auf Adresslisten beschränkt (`WEB_LISTEN_ADDRS`, `SFTP_LISTEN_ADDR`, `TFTP_LISTEN_ADDR`) mit Mehrfach-Sockets pro Adresse und DHCP-tolerantem Fallback |
 | ⤓ SSH-Config-Import | Importiert `Host`-Blöcke aus einer eingefügten `~/.ssh/config` |
 | 🧩 Befehls-Snippets | Eigene Snippet-Bibliothek (Name, Kategorie, Befehle) pro Benutzer; Ausführung per Klick im Terminal, Platzhalter `{host}`/`{username}`/`{port}`, optional Broadcast auf alle Terminal-Panes |
 | ⚡ Post-Login-Befehle | Pro Verbindung hinterlegte Befehle, die nach dem SSH-/Telnet-Login automatisch ausgeführt werden (z. B. Statusabfragen auf AV-Geräten) |
@@ -220,7 +221,9 @@ für Drittanbieter-Apps veröffentlicht.
 | `SIEM_MODE` | `off` | SIEM-Export: `syslog_udp` (Wazuh/Syslog UDP 514), `syslog_tcp`, `webhook` (HTTP POST JSON) |
 | `SIEM_TARGET` | `127.0.0.1:514` | Ziel des SIEM-Exports (Host:Port für Syslog, URL für Webhook) |
 | `WEB_ALLOW` | *(leer = alle)* | Optionale CIDR-Allowlist für die Web-UI (z. B. `192.168.1.0/24,10.0.0.0/8` oder einzelne IP `192.168.1.10`) |
-| `RUST_LOG` | `info` | Log-Level |
+| `WEB_LISTEN_ADDRS` | `0.0.0.0` | Adressliste für die Web-UI (kommagetrennte IPs, z. B. `192.168.1.10,192.168.50.20` = nur diese LANs; nicht vorhandene Adressen werden mit Warnung übersprungen) |
+| `SFTP_LISTEN_ADDR` | `0.0.0.0` | Adressliste für den SFTP-Server (wie WEB_LISTEN_ADDRS) |
+| `TFTP_LISTEN_ADDR` | `0.0.0.0` | Adressliste für den TFTP-Server (wie WEB_LISTEN_ADDRS) |
 | `RUST_LOG` | `info` | Log-Level |
 
 **HTTPS:** Ohne `TLS_CERT`/`TLS_KEY` erzeugt die App beim ersten Start ein

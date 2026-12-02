@@ -1,14 +1,14 @@
 {
   "name": "sshpilot-web",
   "displayName": "SSH Pilot Web",
-  "version": "1.24.0",
+  "version": "1.25.0",
   "description": "SSH-, Telnet-, RDP- & VNC-Client und Verbindungsmanager mit Web-Terminal, Remote Desktop, SFTP, Schlüsselverwaltung, Port-Weiterleitungen und Export/Archiv. Open Source (GPL-3.0), funktional angelehnt an SSH Pilot.",
   "license": "GPL-3.0-or-later",
   "homepage": "https://github.com/mfat/sshpilot",
   "architectures": [
     "amd64"
   ],
-  "image": "sshpilot-web:1.24.0",
+  "image": "sshpilot-web:1.25.0",
   "ports": [
     {
       "container": 8080,
@@ -88,6 +88,21 @@
       "name": "TFTP_ALLOW",
       "default": "192.168.0.0/16,10.0.0.0/8,172.16.0.0/12",
       "description": "CIDR-Allowlist für TFTP-Clients (kommagetrennt)"
+    },
+    {
+      "name": "WEB_LISTEN_ADDRS",
+      "default": "0.0.0.0",
+      "description": "Adressliste für die Web-UI (kommagetrennte IPs; nur diese LANs; nicht vorhandene Adressen werden übersprungen)"
+    },
+    {
+      "name": "SFTP_LISTEN_ADDR",
+      "default": "0.0.0.0",
+      "description": "Adressliste für den SFTP-Server (wie WEB_LISTEN_ADDRS)"
+    },
+    {
+      "name": "TFTP_LISTEN_ADDR",
+      "default": "0.0.0.0",
+      "description": "Adressliste für den TFTP-Server (wie WEB_LISTEN_ADDRS)"
     },
     {
       "name": "SIEM_MODE",

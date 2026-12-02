@@ -42,7 +42,7 @@ fn run_inner(
         .to_socket_addrs()
         .with_context(|| format!("Hostname '{}' kann nicht aufgelöst werden", conn.host))?;
     let addr = addrs.next().context("keine Adresse gefunden")?;
-    let mut sock = TcpStream::connect_timeout(&addr, Duration::from_secs(10))
+    let mut sock = crate::ssh_client::tcp_connect(addr, conn.bind_device.as_deref())
         .with_context(|| format!("TCP-Verbindung zu {addr_str} fehlgeschlagen"))?;
     let _ = sock.set_nodelay(true);
     sock.set_read_timeout(Some(Duration::from_secs(15)))?;

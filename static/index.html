@@ -95,6 +95,9 @@
         <label id="wrap-keypass" class="hidden only-ssh"><span data-i18n="conn.keypass">Key passphrase</span>
           <span class="pw-field"><input id="f-keypass" type="password" autocomplete="new-password" data-i18n-ph="conn.optional" placeholder="(optional)"><button type="button" class="pw-eye" data-pw-eye="f-keypass" data-i18n-title="conn.password.show" title="Show password">👁</button></span>
         </label>
+        <label id="wrap-bind-device"><span data-i18n="conn.bind_device">Interface (optional)</span><select id="f-bind-device"></select>
+          <span class="form-hint" data-i18n="conn.bind_device.hint">Bind outgoing connections to an interface (multi-LAN). Empty = automatic routing.</span>
+        </label>
         <label id="wrap-jump" class="only-ssh"><span data-i18n="conn.jump">Bastion / ProxyJump</span><select id="f-jump"></select>
           <span class="form-hint" data-i18n="conn.jump.hint">Connect via a jump host (one level)</span>
         </label>

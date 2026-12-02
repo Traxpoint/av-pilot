@@ -136,9 +136,9 @@ fn ack_block(data: &[u8]) -> Option<u16> {
 }
 
 /// TFTP-Server starten (Task); läuft bis zum App-Ende.
-pub async fn serve(state: Arc<AppState>, port: u16) -> anyhow::Result<()> {
-    let sock = UdpSocket::bind(("0.0.0.0", port)).await?;
-    tracing::info!("TFTP-Server (read-only) läuft auf udp://0.0.0.0:{port}");
+pub async fn serve(state: Arc<AppState>, addr: std::net::SocketAddr) -> anyhow::Result<()> {
+    let sock = UdpSocket::bind(addr).await?;
+    tracing::info!("TFTP-Server (read-only) läuft auf udp://{addr}");
     let list = allowlist();
     let mut buf = vec![0u8; 2048];
     loop {
