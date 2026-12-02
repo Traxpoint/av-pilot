@@ -35,6 +35,7 @@ auf dem **NETGEAR Align Controller (GB406)** installieren. Zusätzlich verteilt 
 - **Bastion / ProxyJump:** SSH über einen Jump-Host (eine Ebene). Funktioniert für Terminal, SFTP, Weiterleitungen und Tests.
 - **Gruppen, Farben, Notizen** und Filter in der Seitenleiste; **Verbindung testen** vor dem Speichern.
 - **Host-Key-Prüfung** nach Trust-On-First-Use (`data/known_hosts`) mit Warnung bei Abweichung.
+- **RDP-Zertifikatsprüfung** nach Trust-On-First-Use (`data/rdp_known_hosts.json`): Ändert sich der Schlüssel des Servers, bricht die App vor der Anmeldung ab, damit kein Man-in-the-Middle das Passwort sieht. Admins setzen den gespeicherten Schlüssel im Verbindungsdialog zurück (**Server-Schlüssel vergessen**, gilt auch für SSH).
 
 ### Arbeiten im Terminal
 - **Geteilte Ansicht** mit bis zu vier Terminals pro Tab, **Broadcast** der Eingabe an alle Terminals.
@@ -46,7 +47,7 @@ auf dem **NETGEAR Align Controller (GB406)** installieren. Zusätzlich verteilt 
 ### Dateien, Schlüssel, Netzwerk
 - **SFTP-Dateimanager:** Browsen, Hoch- und Herunterladen, Umbenennen, Löschen, Ordner anlegen.
 - **Schlüsselverwaltung:** Ed25519/RSA erzeugen oder importieren, öffentlichen Schlüssel per Klick auf dem Server installieren (wie `ssh-copy-id`).
-- **Port-Weiterleitungen:** lokal (`-L`), remote (`-R`) und dynamisch (`-D`, SOCKS5), optional mit Autostart.
+- **Port-Weiterleitungen:** lokal (`-L`), remote (`-R`) und dynamisch (`-D`, SOCKS5), optional mit Autostart. Normalbenutzer binden nur an `127.0.0.1`; Netzwerk-Adressen (z. B. `0.0.0.0`) sind Admins vorbehalten (`FORWARD_PUBLIC`) und nehmen nur Clients aus `FORWARD_ALLOW` an. Ein SOCKS5-Proxy auf einer Netzwerk-Adresse verlangt Benutzername und Passwort.
 - **Netzwerk-Discovery** (Admins): Subnetz-Scan nach SSH, Telnet, RDP und VNC mit Banner-Erkennung; Treffer per Klick als Verbindung übernehmen.
 - **SSH-Config-Import:** übernimmt `Host`-Blöcke aus einer eingefügten `~/.ssh/config`.
 - **Multi-LAN:** ausgehende Verbindungen an eine Schnittstelle binden; Web-UI und Firmware-Server auf bestimmte Netze beschränken.
@@ -79,11 +80,11 @@ Fertige Images gibt es als `.app`-Datei in den [Releases](https://github.com/Tra
 (ZIP entpacken). Die `.app` ist ein gzip-komprimierter `docker save`-Tarball:
 
 ```bash
-docker load -i sshpilot-web-1.27.2.app
+docker load -i sshpilot-web-1.27.3.app
 docker run -d --name sshpilot \
   -p 8080:8080 \
   -v sshpilot-data:/data \
-  sshpilot-web:1.27.2
+  sshpilot-web:1.27.3
 ```
 
 Alternativ selbst bauen: `docker build -t sshpilot-web .`
@@ -100,7 +101,7 @@ Mit Firmware-Servern und Zugriff auf alle Netzwerkschnittstellen (empfohlen für
 docker run -d --name sshpilot --network host \
   -e TFTP_SERVER=on -e SFTP_SERVER=on \
   -v sshpilot-data:/data \
-  sshpilot-web:1.27.2
+  sshpilot-web:1.27.3
 ```
 
 Mit eigenem Zertifikat, zum Beispiel von der internen CA:
@@ -110,7 +111,7 @@ docker run -d --name sshpilot -p 8080:8080 \
   -v sshpilot-data:/data \
   -v /pfad/zu/certs:/certs:ro \
   -e TLS_CERT=/certs/server.crt -e TLS_KEY=/certs/server.key \
-  sshpilot-web:1.27.2
+  sshpilot-web:1.27.3
 ```
 
 ## Installation auf dem NETGEAR Align Controller
@@ -266,6 +267,16 @@ Alle Einstellungen erfolgen über Umgebungsvariablen.
 | `WEB_ALLOW` | *(leer = alle)* | CIDR-Allowlist für die Oberfläche, z. B. `192.168.1.0/24,10.0.0.5` |
 | `WEB_LISTEN_ADDRS` | `0.0.0.0` | Nur auf diesen IP-Adressen lauschen (kommagetrennt) |
 
+### Port-Weiterleitungen
+
+| Variable | Standard | Bedeutung |
+|---|---|---|
+| `FORWARD_PUBLIC` | `admin` | Wer darf Weiterleitungen an Netzwerk-Adressen (alles außer `127.0.0.1`/`::1`) binden? `admin` = nur Admins · `all` = alle Benutzer · `off` = niemand |
+| `FORWARD_ALLOW` | private Netze | Quell-IPs, die eine Weiterleitung auf einer Netzwerk-Adresse annimmt (CIDR-Liste). Standard: `127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,169.254.0.0/16,fc00::/7,fe80::/10` |
+
+Ein SOCKS5-Proxy (`-D`) auf einer Netzwerk-Adresse startet nur mit Benutzername und Passwort
+(RFC 1929). Im Browser oder mit `curl --socks5-hostname user:pass@controller:1080` angeben.
+
 `TLS_MODE=off` ist nur hinter einem Reverse-Proxy mit TLS sinnvoll, da Passwörter sonst
 unverschlüsselt übertragen werden.
 
@@ -302,6 +313,7 @@ unverschlüsselt übertragen werden.
 | `vaults/` | Verschlüsselte Tresore pro Benutzer und Team-Tresor |
 | `keys/` | Private SSH-Schlüssel |
 | `known_hosts` | Bekannte Host-Keys (Trust-On-First-Use) |
+| `rdp_known_hosts.json` | Bekannte RDP-Server-Schlüssel (SHA-256, Trust-On-First-Use) |
 | `firmware/` | Firmware-Ablage |
 | `archives/` | Serverseitige Archive |
 | `audit.jsonl` | Audit-Log (Rotation bei ca. 5 MB) |

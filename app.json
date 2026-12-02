@@ -1,14 +1,14 @@
 {
   "name": "sshpilot-web",
   "displayName": "SSH Pilot Web",
-  "version": "1.27.2",
+  "version": "1.27.3",
   "description": "SSH-, Telnet-, RDP- & VNC-Client und Verbindungsmanager mit Web-Terminal, Remote Desktop, SFTP, Schlüsselverwaltung, Port-Weiterleitungen, Firmware-Verteilung per TFTP/SFTP und Export/Archiv. Open Source (GPL-3.0), funktional angelehnt an SSH Pilot.",
   "license": "GPL-3.0-or-later",
   "homepage": "https://github.com/Traxpoint/ssh-web-pilot",
   "architectures": [
     "amd64"
   ],
-  "image": "sshpilot-web:1.27.2",
+  "image": "sshpilot-web:1.27.3",
   "ports": [
     {
       "container": 8080,
@@ -135,6 +135,16 @@
       "name": "SIEM_TARGET",
       "default": "127.0.0.1:514",
       "description": "Ziel des SIEM-Exports (Host:Port für Syslog, URL für Webhook)"
+    },
+    {
+      "name": "FORWARD_PUBLIC",
+      "default": "admin",
+      "description": "Wer darf Port-Weiterleitungen an Netzwerk-Adressen (nicht 127.0.0.1) binden: admin, all oder off"
+    },
+    {
+      "name": "FORWARD_ALLOW",
+      "default": "",
+      "description": "CIDR-Allowlist der Quell-IPs für Weiterleitungen auf Netzwerk-Adressen (leer = private Netze)"
     },
     {
       "name": "WEB_ALLOW",

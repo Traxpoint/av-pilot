@@ -1,9 +1,9 @@
 use std::collections::VecDeque;
 use std::io::{Read, Write};
-use std::net::{TcpListener, TcpStream, ToSocketAddrs};
+use std::net::{IpAddr, TcpListener, TcpStream, ToSocketAddrs};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
 use std::thread;
 use std::time::Duration;
 
@@ -37,7 +37,144 @@ pub fn rule_key(conn_id: &str, rule_id: &str) -> String {
     format!("{conn_id}/{rule_id}")
 }
 
-pub fn start_forward(state: &Arc<AppState>, conn: &Connection, rule_id: &str) -> Result<()> {
+// ---------------------------------------------------------------------------
+// Sicherheitsregeln für lokale Listener (Bind-Adresse, Quell-IPs, SOCKS5-Auth)
+// ---------------------------------------------------------------------------
+
+/// Wer darf Weiterleitungen auf Nicht-Loopback-Adressen (LAN, 0.0.0.0) anlegen
+/// und starten? env FORWARD_PUBLIC = admin (Standard) | all | off.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PublicPolicy {
+    Admin,
+    All,
+    Off,
+}
+
+pub fn public_policy() -> PublicPolicy {
+    parse_public_policy(&std::env::var("FORWARD_PUBLIC").unwrap_or_default())
+}
+
+fn parse_public_policy(raw: &str) -> PublicPolicy {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "all" | "on" | "true" | "1" => PublicPolicy::All,
+        "off" | "none" | "false" | "0" => PublicPolicy::Off,
+        _ => PublicPolicy::Admin,
+    }
+}
+
+/// Darf ein Benutzer (admin = Admin-Rechte) an diese Adresse binden?
+pub fn public_bind_allowed(policy: PublicPolicy, is_admin: bool) -> bool {
+    match policy {
+        PublicPolicy::All => true,
+        PublicPolicy::Admin => is_admin,
+        PublicPolicy::Off => false,
+    }
+}
+
+/// Bind-Adresse prüfen: nur "localhost" oder eine IP-Literal-Adresse
+/// (keine Hostnamen, die später auf etwas anderes auflösen könnten).
+pub fn parse_bind_addr(addr: &str) -> Result<IpAddr> {
+    let a = addr.trim();
+    if a.eq_ignore_ascii_case("localhost") {
+        return Ok(IpAddr::from([127, 0, 0, 1]));
+    }
+    a.trim_start_matches('[')
+        .trim_end_matches(']')
+        .parse::<IpAddr>()
+        .map_err(|_| anyhow::anyhow!("Ungültige Bind-Adresse \"{a}\" (erlaubt: IP-Adresse oder localhost)"))
+}
+
+/// Lauscht der Listener nur lokal auf dem Gerät (127.0.0.0/8, ::1)?
+pub fn is_loopback_bind(addr: &str) -> bool {
+    parse_bind_addr(addr).map(|ip| ip.is_loopback()).unwrap_or(false)
+}
+
+/// Braucht diese Regel einen lokalen Listener (L/D)? Remote (-R) lauscht auf dem Server.
+pub fn has_local_listener(rule: &ForwardRule) -> bool {
+    matches!(rule.ftype, ForwardType::Local | ForwardType::Dynamic)
+}
+
+/// CIDR-Liste parsen ("10.0.0.0/8, 192.168.1.5, fd00::/8"); nackte IPs = Host-Route.
+pub fn parse_cidr_list(raw: &str) -> Vec<(IpAddr, u8)> {
+    raw.split(',')
+        .filter_map(|s| {
+            let s = s.trim();
+            if s.is_empty() {
+                return None;
+            }
+            let (base, prefix) = match s.split_once('/') {
+                Some((b, p)) => (b.trim().parse::<IpAddr>().ok()?, p.trim().parse::<u8>().ok()?),
+                None => {
+                    let ip = s.parse::<IpAddr>().ok()?;
+                    (ip, if ip.is_ipv4() { 32 } else { 128 })
+                }
+            };
+            Some((base, prefix))
+        })
+        .collect()
+}
+
+/// Standard-Quellnetze für Listener auf LAN-Adressen: Loopback + private Netze.
+const DEFAULT_FORWARD_ALLOW: &str =
+    "127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,169.254.0.0/16,fc00::/7,fe80::/10";
+
+/// Erlaubte Quell-IPs für Listener auf Nicht-Loopback-Adressen (env FORWARD_ALLOW).
+pub fn forward_allowlist() -> Vec<(IpAddr, u8)> {
+    let raw = std::env::var("FORWARD_ALLOW").unwrap_or_default();
+    if raw.trim().is_empty() {
+        parse_cidr_list(DEFAULT_FORWARD_ALLOW)
+    } else {
+        parse_cidr_list(&raw)
+    }
+}
+
+pub fn source_allowed(ip: IpAddr, list: &[(IpAddr, u8)]) -> bool {
+    let ip = ip.to_canonical(); // ::ffff:192.168.1.5 → 192.168.1.5
+    list.iter()
+        .any(|(base, prefix)| crate::tftp::ip_in_cidr(ip, *base, *prefix))
+}
+
+/// Prüft eine Regel vor dem Start/Speichern. `owner_admin` = Besitzer der
+/// Verbindung bzw. handelnder Benutzer hat Admin-Rechte.
+pub fn check_rule(rule: &ForwardRule, owner_admin: bool) -> Result<()> {
+    check_rule_with(rule, owner_admin, public_policy())
+}
+
+fn check_rule_with(rule: &ForwardRule, owner_admin: bool, policy: PublicPolicy) -> Result<()> {
+    if rule.bind_port == 0 {
+        bail!("Ungültiger Port in Weiterleitungsregel");
+    }
+    if !has_local_listener(rule) {
+        return Ok(());
+    }
+    if rule.ftype == ForwardType::Local && (rule.target_host.trim().is_empty() || rule.target_port == 0) {
+        bail!("Weiterleitung: Zielhost und Zielport angeben");
+    }
+    let ip = parse_bind_addr(&rule.bind_addr)?;
+    let has_socks_auth = rule.socks_user.as_deref().map(|u| !u.trim().is_empty()).unwrap_or(false)
+        && rule.socks_pass_hash.is_some();
+    if !ip.is_loopback() {
+        if !public_bind_allowed(policy, owner_admin) {
+            bail!(
+                "Weiterleitung auf {} nicht erlaubt: Nur Admins dürfen an Netzwerk-Adressen \
+                 binden (Normalbenutzer: 127.0.0.1; Einstellung FORWARD_PUBLIC)",
+                rule.bind_addr
+            );
+        }
+        if rule.ftype == ForwardType::Dynamic && !has_socks_auth {
+            bail!(
+                "SOCKS5-Proxy auf {} braucht Benutzername und Passwort \
+                 (ohne Anmeldung nur auf 127.0.0.1)",
+                rule.bind_addr
+            );
+        }
+    }
+    Ok(())
+}
+
+/// `actor_admin`: der startende Benutzer hat Admin-Rechte (beim Autostart:
+/// der Besitzer der Verbindung bzw. true bei geteilten Legacy-Verbindungen).
+pub fn start_forward(state: &Arc<AppState>, conn: &Connection, rule_id: &str, actor_admin: bool) -> Result<()> {
     let key = rule_key(&conn.id, rule_id);
     {
         let map = state.forwards.lock().unwrap();
@@ -59,6 +196,14 @@ pub fn start_forward(state: &Arc<AppState>, conn: &Connection, rule_id: &str) ->
             .cloned()
             .context("Weiterleitungsregel nicht gefunden")?
     };
+    // Bind-Adresse/SOCKS-Auth auch beim Start prüfen (Regeln aus älteren
+    // Versionen oder von Hand bearbeitete store.json). Admin-Rechte von
+    // handelndem Benutzer ODER Besitzer genügen.
+    let owner_admin = match &conn.owner {
+        None => true,
+        Some(o) => state.auth.open_access() || state.auth.is_admin_user(o),
+    };
+    check_rule(&rule, actor_admin || owner_admin)?;
 
     let handle = Arc::new(ForwardHandle {
         stop: Arc::new(AtomicBool::new(false)),
@@ -181,7 +326,7 @@ pub fn stop_all_for_user(state: &Arc<AppState>, username: &str) {
 fn autostart_conns(state: &Arc<AppState>, conns: Vec<Connection>) {
     for conn in conns {
         for rule in conn.forwards.iter().filter(|r| r.enabled) {
-            if let Err(e) = start_forward(state, &conn, &rule.id) {
+            if let Err(e) = start_forward(state, &conn, &rule.id, false) {
                 tracing::warn!("Autostart Weiterleitung {}/{}: {e}", conn.id, rule.id);
             }
         }
@@ -222,15 +367,36 @@ fn run_listener(
     };
     set_status(&handle.status, "running", desc);
 
+    // Listener auf LAN-Adressen: nur Quell-IPs aus FORWARD_ALLOW annehmen
+    let allow = if is_loopback_bind(&rule.bind_addr) {
+        None
+    } else {
+        Some(forward_allowlist())
+    };
+    let auth_cache: Arc<Mutex<Option<[u8; 32]>>> = Arc::new(Mutex::new(None));
+
     while !handle.stop.load(Ordering::SeqCst) {
         match listener.accept() {
-            Ok((sock, _)) => {
+            Ok((sock, peer)) => {
+                if let Some(list) = &allow {
+                    if !source_allowed(peer.ip(), list) {
+                        tracing::warn!(
+                            "Weiterleitung {}:{}: Verbindung von {} abgelehnt (nicht in FORWARD_ALLOW)",
+                            rule.bind_addr,
+                            rule.bind_port,
+                            peer.ip()
+                        );
+                        drop(sock);
+                        continue;
+                    }
+                }
                 let dd = data_dir.clone();
                 let c = conn.clone();
                 let r = rule.clone();
+                let cache = auth_cache.clone();
                 thread::spawn(move || {
                     if r.ftype == ForwardType::Dynamic {
-                        if let Err(e) = socks5_tunnel(&dd, &c, sock) {
+                        if let Err(e) = socks5_tunnel(&dd, &c, &r, &cache, sock) {
                             tracing::debug!("SOCKS5-Tunnel beendet: {e:#}");
                         }
                     } else if let Err(e) = direct_tunnel(&dd, &c, &r.target_host, r.target_port, sock) {
@@ -266,14 +432,49 @@ fn direct_tunnel(
 }
 
 // ---------------------------------------------------------------------------
-// SOCKS5 (nur CONNECT, keine Auth) – dynamische Weiterleitung wie ssh -D
+// SOCKS5 (nur CONNECT) – dynamische Weiterleitung wie ssh -D.
+// Mit Benutzername/Passwort (RFC 1929), sobald in der Regel hinterlegt;
+// auf Nicht-Loopback-Adressen ist das Pflicht (siehe check_rule).
 // ---------------------------------------------------------------------------
 
-fn socks5_tunnel(data_dir: &PathBuf, conn: &Connection, mut sock: TcpStream) -> Result<()> {
-    sock.set_read_timeout(Some(Duration::from_secs(15)))?;
-    sock.set_write_timeout(Some(Duration::from_secs(15)))?;
+/// Prüft RFC-1929-Zugangsdaten gegen die Regel. Erfolgreiche Kombinationen
+/// werden als SHA-256 gecacht, damit nicht jede Browser-Verbindung PBKDF2
+/// rechnen muss.
+fn socks_credentials_ok(
+    rule: &ForwardRule,
+    cache: &Mutex<Option<[u8; 32]>>,
+    user: &str,
+    pass: &str,
+) -> bool {
+    let (Some(exp_user), Some(hash)) = (rule.socks_user.as_deref(), rule.socks_pass_hash.as_deref()) else {
+        return false;
+    };
+    if user != exp_user {
+        return false;
+    }
+    use sha2::Digest;
+    let mut h = sha2::Sha256::new();
+    h.update(user.as_bytes());
+    h.update([0u8]);
+    h.update(pass.as_bytes());
+    let digest: [u8; 32] = h.finalize().into();
+    if cache.lock().unwrap().as_ref() == Some(&digest) {
+        return true;
+    }
+    if crate::auth::verify_password(pass, hash) {
+        *cache.lock().unwrap() = Some(digest);
+        true
+    } else {
+        false
+    }
+}
 
-    // Greeting
+/// SOCKS5-Begrüßung + ggf. Anmeldung. Ok(()) = Client darf Requests senden.
+fn socks5_handshake<S: Read + Write>(
+    sock: &mut S,
+    rule: &ForwardRule,
+    cache: &Mutex<Option<[u8; 32]>>,
+) -> Result<()> {
     let mut hdr = [0u8; 2];
     sock.read_exact(&mut hdr)?;
     if hdr[0] != 0x05 {
@@ -281,7 +482,62 @@ fn socks5_tunnel(data_dir: &PathBuf, conn: &Connection, mut sock: TcpStream) -> 
     }
     let mut methods = vec![0u8; hdr[1] as usize];
     sock.read_exact(&mut methods)?;
-    sock.write_all(&[0x05, 0x00])?; // keine Authentifizierung
+    let need_auth = rule.socks_user.as_deref().map(|u| !u.is_empty()).unwrap_or(false)
+        || rule.socks_pass_hash.is_some()
+        || !is_loopback_bind(&rule.bind_addr);
+    if !need_auth {
+        if !methods.contains(&0x00) {
+            sock.write_all(&[0x05, 0xFF])?;
+            bail!("SOCKS5-Client bietet keine passende Methode an");
+        }
+        sock.write_all(&[0x05, 0x00])?; // keine Authentifizierung (nur Loopback)
+        return Ok(());
+    }
+    if !methods.contains(&0x02) {
+        sock.write_all(&[0x05, 0xFF])?; // keine akzeptable Methode
+        bail!("SOCKS5-Client unterstützt keine Anmeldung mit Benutzername/Passwort");
+    }
+    sock.write_all(&[0x05, 0x02])?;
+    // RFC 1929: VER(1)=1, ULEN, UNAME, PLEN, PASSWD
+    let mut ver = [0u8; 2];
+    sock.read_exact(&mut ver)?;
+    if ver[0] != 0x01 {
+        sock.write_all(&[0x01, 0x01])?;
+        bail!("Ungültige SOCKS5-Anmeldung");
+    }
+    let mut uname = vec![0u8; ver[1] as usize];
+    sock.read_exact(&mut uname)?;
+    let mut plen = [0u8; 1];
+    sock.read_exact(&mut plen)?;
+    let mut passwd = vec![0u8; plen[0] as usize];
+    sock.read_exact(&mut passwd)?;
+    let user = String::from_utf8_lossy(&uname);
+    let pass = String::from_utf8_lossy(&passwd);
+    if socks_credentials_ok(rule, cache, &user, &pass) {
+        sock.write_all(&[0x01, 0x00])?;
+        Ok(())
+    } else {
+        thread::sleep(Duration::from_millis(500)); // Brute-Force bremsen
+        sock.write_all(&[0x01, 0x01])?;
+        bail!("SOCKS5-Anmeldung fehlgeschlagen (Benutzer \"{user}\")");
+    }
+}
+
+fn socks5_tunnel(
+    data_dir: &PathBuf,
+    conn: &Connection,
+    rule: &ForwardRule,
+    cache: &Mutex<Option<[u8; 32]>>,
+    mut sock: TcpStream,
+) -> Result<()> {
+    sock.set_read_timeout(Some(Duration::from_secs(15)))?;
+    sock.set_write_timeout(Some(Duration::from_secs(15)))?;
+
+    // Greeting (+ Anmeldung)
+    if let Err(e) = socks5_handshake(&mut sock, rule, cache) {
+        tracing::warn!("SOCKS5 {}:{}: {e:#}", rule.bind_addr, rule.bind_port);
+        return Err(e);
+    }
 
     // Request (nur CONNECT)
     let mut req = [0u8; 4];
@@ -510,4 +766,153 @@ fn pump_step(
         return false;
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Cursor;
+
+    fn rule(ftype: ForwardType, bind: &str) -> ForwardRule {
+        ForwardRule {
+            id: "r1".into(),
+            ftype,
+            enabled: false,
+            bind_addr: bind.into(),
+            bind_port: 1080,
+            target_host: "10.0.0.5".into(),
+            target_port: 80,
+            socks_user: None,
+            socks_pass_hash: None,
+            socks_pass: None,
+            socks_pass_set: false,
+        }
+    }
+
+    #[test]
+    fn bind_addr_parsing() {
+        assert!(is_loopback_bind("127.0.0.1"));
+        assert!(is_loopback_bind("localhost"));
+        assert!(is_loopback_bind("::1"));
+        assert!(is_loopback_bind("[::1]"));
+        assert!(!is_loopback_bind("0.0.0.0"));
+        assert!(!is_loopback_bind("192.168.1.10"));
+        assert!(parse_bind_addr("evil.example.com").is_err());
+        assert!(!is_loopback_bind("evil.example.com"));
+    }
+
+    #[test]
+    fn policy_parsing() {
+        assert_eq!(parse_public_policy(""), PublicPolicy::Admin);
+        assert_eq!(parse_public_policy("ALL"), PublicPolicy::All);
+        assert_eq!(parse_public_policy("off"), PublicPolicy::Off);
+        assert!(public_bind_allowed(PublicPolicy::Admin, true));
+        assert!(!public_bind_allowed(PublicPolicy::Admin, false));
+        assert!(!public_bind_allowed(PublicPolicy::Off, true));
+        assert!(public_bind_allowed(PublicPolicy::All, false));
+    }
+
+    #[test]
+    fn rule_checks() {
+        // Loopback geht immer, auch für Normalbenutzer, auch SOCKS ohne Auth
+        assert!(check_rule_with(&rule(ForwardType::Local, "127.0.0.1"), false, PublicPolicy::Admin).is_ok());
+        assert!(check_rule_with(&rule(ForwardType::Dynamic, "127.0.0.1"), false, PublicPolicy::Off).is_ok());
+        // LAN-Adresse: nur Admin
+        assert!(check_rule_with(&rule(ForwardType::Local, "0.0.0.0"), false, PublicPolicy::Admin).is_err());
+        assert!(check_rule_with(&rule(ForwardType::Local, "0.0.0.0"), true, PublicPolicy::Admin).is_ok());
+        assert!(check_rule_with(&rule(ForwardType::Local, "0.0.0.0"), true, PublicPolicy::Off).is_err());
+        // SOCKS auf LAN ohne Zugangsdaten: auch für Admin abgelehnt
+        assert!(check_rule_with(&rule(ForwardType::Dynamic, "0.0.0.0"), true, PublicPolicy::All).is_err());
+        let mut r = rule(ForwardType::Dynamic, "0.0.0.0");
+        r.socks_user = Some("u".into());
+        r.socks_pass_hash = Some(crate::auth::hash_password("pw"));
+        assert!(check_rule_with(&r, true, PublicPolicy::Admin).is_ok());
+        // Hostname als Bind-Adresse abgelehnt
+        assert!(check_rule_with(&rule(ForwardType::Local, "foo.local"), true, PublicPolicy::All).is_err());
+        // Remote (-R) hat keinen lokalen Listener
+        assert!(check_rule_with(&rule(ForwardType::Remote, "0.0.0.0"), false, PublicPolicy::Off).is_ok());
+    }
+
+    #[test]
+    fn cidr_allowlist() {
+        let list = parse_cidr_list("10.0.0.0/8, 192.168.1.5 ,fd00::/8, garbage");
+        assert_eq!(list.len(), 3);
+        assert!(source_allowed("10.1.2.3".parse().unwrap(), &list));
+        assert!(source_allowed("192.168.1.5".parse().unwrap(), &list));
+        assert!(!source_allowed("192.168.1.6".parse().unwrap(), &list));
+        // IPv4-mapped IPv6 (Listener auf ::)
+        assert!(source_allowed("::ffff:10.9.9.9".parse().unwrap(), &list));
+        assert!(source_allowed("fd12::1".parse().unwrap(), &list));
+        let def = parse_cidr_list(DEFAULT_FORWARD_ALLOW);
+        assert!(source_allowed("192.168.178.20".parse().unwrap(), &def));
+        assert!(!source_allowed("8.8.8.8".parse().unwrap(), &def));
+    }
+
+    /// In-Memory-Socket für den SOCKS5-Handshake.
+    struct Mock {
+        input: Cursor<Vec<u8>>,
+        output: Vec<u8>,
+    }
+    impl Read for Mock {
+        fn read(&mut self, b: &mut [u8]) -> std::io::Result<usize> {
+            self.input.read(b)
+        }
+    }
+    impl Write for Mock {
+        fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+            self.output.extend_from_slice(b);
+            Ok(b.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    fn mock(bytes: &[u8]) -> Mock {
+        Mock { input: Cursor::new(bytes.to_vec()), output: Vec::new() }
+    }
+    fn auth_msg(user: &str, pass: &str) -> Vec<u8> {
+        let mut v = vec![0x05, 0x01, 0x02, 0x01, user.len() as u8];
+        v.extend_from_slice(user.as_bytes());
+        v.push(pass.len() as u8);
+        v.extend_from_slice(pass.as_bytes());
+        v
+    }
+
+    #[test]
+    fn socks_handshake_auth() {
+        let cache = Mutex::new(None);
+        // Loopback ohne Zugangsdaten: keine Anmeldung
+        let r = rule(ForwardType::Dynamic, "127.0.0.1");
+        let mut m = mock(&[0x05, 0x01, 0x00]);
+        assert!(socks5_handshake(&mut m, &r, &cache).is_ok());
+        assert_eq!(m.output, vec![0x05, 0x00]);
+
+        // LAN-Adresse: Client ohne Methode 0x02 wird abgewiesen
+        let mut r = rule(ForwardType::Dynamic, "0.0.0.0");
+        r.socks_user = Some("proxy".into());
+        r.socks_pass_hash = Some(crate::auth::hash_password("geheim"));
+        let mut m = mock(&[0x05, 0x01, 0x00]);
+        assert!(socks5_handshake(&mut m, &r, &cache).is_err());
+        assert_eq!(m.output, vec![0x05, 0xFF]);
+
+        // Falsches Passwort
+        let mut m = mock(&auth_msg("proxy", "falsch"));
+        assert!(socks5_handshake(&mut m, &r, &cache).is_err());
+        assert_eq!(m.output, vec![0x05, 0x02, 0x01, 0x01]);
+
+        // Richtiges Passwort (zweimal: zweiter Durchlauf aus dem Cache)
+        for _ in 0..2 {
+            let mut m = mock(&auth_msg("proxy", "geheim"));
+            assert!(socks5_handshake(&mut m, &r, &cache).is_ok());
+            assert_eq!(m.output, vec![0x05, 0x02, 0x01, 0x00]);
+        }
+        // Cache gilt nicht für andere Zugangsdaten
+        let mut m = mock(&auth_msg("other", "geheim"));
+        assert!(socks5_handshake(&mut m, &r, &cache).is_err());
+
+        // LAN-Adresse ohne hinterlegte Zugangsdaten: niemand kommt rein
+        let r = rule(ForwardType::Dynamic, "0.0.0.0");
+        let mut m = mock(&auth_msg("", ""));
+        assert!(socks5_handshake(&mut m, &r, &Mutex::new(None)).is_err());
+    }
 }

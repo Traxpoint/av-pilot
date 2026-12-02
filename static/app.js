@@ -510,6 +510,7 @@ async function renderUsers() {
     };
     row.appendChild(bDel);
     wrap.appendChild(row);
+    if (socksRow) wrap.appendChild(socksRow);
   }
 }
 
@@ -2005,6 +2006,17 @@ function updateAuthVisibility() {
   $("#wrap-key").classList.toggle("hidden", !isKey);
   $("#wrap-keypass").classList.toggle("hidden", !isKey);
   $("#label-password").textContent = proto === "vnc" ? t("conn.vnc_password") : t("conn.password");
+  // Gespeicherten Server-Schlüssel vergessen: nur Admin, nur bestehende SSH/RDP-Verbindung
+  $("#btn-forget-hostkey").classList.toggle("hidden", !(S.isAdmin && S.editingConn && (proto === "ssh" || proto === "rdp")));
+}
+
+async function forgetHostKey() {
+  if (!S.editingConn) return;
+  if (!confirm(t("conn.hostkey.forget.confirm"))) return;
+  try {
+    const res = await api(`/api/connections/${S.editingConn}/hostkey`, { method: "DELETE" });
+    toast(res.removed ? t("conn.hostkey.forgotten") : t("conn.hostkey.none"), "ok");
+  } catch (err) { toast(err.message, "error"); }
 }
 
 let forwardRows = [];
@@ -2039,6 +2051,19 @@ function drawForwardRows() {
       row.append(thost, tport);
     } else {
       row.append(el("span", "", t("conn.fwd.socks")), el("span"));
+    }
+    // SOCKS5-Anmeldung (Pflicht auf Netzwerk-Adressen, optional auf 127.0.0.1)
+    let socksRow = null;
+    if ((r.type || "local") === "dynamic") {
+      socksRow = el("div", "fwd-socks");
+      const su = el("input"); su.type = "text"; su.value = r.socks_user || ""; su.autocomplete = "off";
+      su.placeholder = t("conn.fwd.socks_user"); su.title = t("conn.fwd.socks_user");
+      su.oninput = () => (r.socks_user = su.value);
+      const sp = el("input"); sp.type = "password"; sp.value = ""; sp.autocomplete = "new-password";
+      sp.placeholder = r.socks_pass_set ? t("conn.fwd.socks_pass_keep") : t("conn.fwd.socks_pass");
+      sp.title = t("conn.fwd.socks_pass");
+      sp.oninput = () => (r.socks_pass = sp.value);
+      socksRow.append(el("span", "form-hint", t("conn.fwd.socks_auth")), su, sp);
     }
     const enLabel = el("label", "radio"); enLabel.style.margin = "0";
     const en = el("input"); en.type = "checkbox"; en.checked = !!r.enabled; en.title = t("conn.fwd.autostart");
@@ -2119,6 +2144,8 @@ async function saveConn() {
       bind_port: parseInt(r.bind_port) || 0,
       target_host: (r.target_host || "").trim(),
       target_port: parseInt(r.target_port) || 0,
+      socks_user: r.type === "dynamic" ? ((r.socks_user || "").trim() || null) : null,
+      socks_pass: r.type === "dynamic" ? (r.socks_pass || null) : null,
     })) : [],
   };
   try {
@@ -2564,6 +2591,7 @@ function init() {
   $("#btn-logout").onclick = doLogout;
   $("#btn-save-conn").onclick = saveConn;
   $("#btn-test-conn").onclick = testConn;
+  $("#btn-forget-hostkey").onclick = forgetHostKey;
   $("#btn-add-forward").onclick = () => {
     forwardRows.push({ id: "", type: "local", enabled: false, bind_addr: "127.0.0.1", bind_port: 8080, target_host: "", target_port: 80 });
     drawForwardRows();
