@@ -1,0 +1,133 @@
+//! SIEM-Export (Wazuh & generische Syslog-Empfänger).
+//!
+//! Modi via SIEM_MODE:
+//! - off (Default): kein Export
+//! - syslog_udp: RFC 3164 Syslog über UDP (Wazuh logcollector, Port 514)
+//! - syslog_tcp: Syslog über TCP mit Lazy-Reconnect
+//! - webhook: HTTP POST (JSON) an einen Endpunkt (z. B. Wazuh-Webhook)
+//!
+//! Ziel: SIEM_TARGET (Default 127.0.0.1:514 für Syslog, URL für Webhook).
+//! Exportiert werden die Audit-Ereignisse (JSON-Payload), Severity-Mapping:
+//! login.fail → warning, alles andere → info. Fehler blockieren nie die Aktion.
+
+use std::net::SocketAddr;
+use std::sync::Mutex;
+
+use crate::audit::AuditEvent;
+
+static CONFIG: Mutex<Option<(String, String)>> = Mutex::new(None);
+static TCP: Mutex<Option<std::net::TcpStream>> = Mutex::new(None);
+
+fn config() -> (String, String) {
+    let mut cfg = CONFIG.lock().unwrap();
+    cfg.get_or_insert_with(|| {
+        (
+            std::env::var("SIEM_MODE").unwrap_or_else(|_| "off".to_string()),
+            std::env::var("SIEM_TARGET").unwrap_or_else(|_| "127.0.0.1:514".to_string()),
+        )
+    })
+    .clone()
+}
+
+/// Syslog-Zeile (RFC 3164) mit JSON-Payload für Wazuh-Decoder.
+pub fn syslog_line(ev: &AuditEvent) -> String {
+    let severity = if ev.action == "login.fail" { "warning" } else { "info" };
+    let pri = if ev.action == "login.fail" { 4 * 8 + 4 } else { 4 * 8 + 6 }; // auth.warning/info
+    let ts = time::OffsetDateTime::from_unix_timestamp(ev.ts)
+        .map(|t| t.format(&time::format_description::well_known::Rfc3339).unwrap_or_default())
+        .unwrap_or_else(|_| ev.ts.to_string());
+    format!(
+        "<{pri}>1 {ts} sshpilot-web sshpilot-web: {{\"severity\":\"{severity}\",\"user\":{},\"action\":{},\"detail\":{},\"ip\":{}}}",
+        json_str(&ev.user),
+        json_str(&ev.action),
+        json_str(&ev.detail),
+        json_str(ev.ip.as_deref().unwrap_or("")),
+    )
+}
+
+fn json_str(s: &str) -> String {
+    format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+/// Ereignis exportieren (best effort, blockiert die Aktion nicht).
+pub fn emit(data_dir: &std::path::Path, ev: &AuditEvent) {
+    let (mode, target) = config();
+    if mode.eq_ignore_ascii_case("off") {
+        return;
+    }
+    let line = syslog_line(ev);
+    match mode.as_str() {
+        "syslog_udp" => {
+            if let Ok(sock) = std::net::UdpSocket::bind("0.0.0.0:0") {
+                let _ = sock.send_to(line.as_bytes(), &target);
+            }
+        }
+        "syslog_tcp" => {
+            use std::io::Write;
+            let addr: Option<SocketAddr> = target.parse().ok();
+            if let Some(addr) = addr {
+                let mut guard = TCP.lock().unwrap();
+                if guard.is_none() {
+                    if let Ok(stream) = std::net::TcpStream::connect_timeout(&addr, std::time::Duration::from_millis(800)) {
+                        let _ = stream.set_nonblocking(true);
+                        let _ = stream.set_write_timeout(Some(std::time::Duration::from_millis(800)));
+                        *guard = Some(stream);
+                    }
+                }
+                if let Some(stream) = guard.as_mut() {
+                    if writeln!(stream, "{line}").is_err() {
+                        *guard = None; // Reconnect beim nächsten Ereignis
+                    }
+                }
+            }
+        }
+        "webhook" => {
+            let payload = serde_json::json!({
+                "severity": if ev.action == "login.fail" { "warning" } else { "info" },
+                "user": ev.user,
+                "action": ev.action,
+                "detail": ev.detail,
+                "ip": ev.ip,
+                "ts": ev.ts,
+                "app": "sshpilot-web",
+            });
+            let body = serde_json::to_string(&payload).unwrap_or_default();
+            std::thread::spawn(move || {
+                let agent = ureq::AgentBuilder::new()
+                    .timeout(std::time::Duration::from_millis(1500))
+                    .build();
+                let _ = agent
+                    .post(&target)
+                    .set("Content-Type", "application/json")
+                    .send_string(&body);
+            });
+        }
+        _ => {}
+    }
+    let _ = data_dir;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn syslog_format() {
+        let ev = AuditEvent {
+            ts: 1796170000,
+            user: "admin".to_string(),
+            action: "login.fail".to_string(),
+            detail: "invalid_credentials".to_string(),
+            ip: Some("192.0.2.7".to_string()),
+        };
+        let line = syslog_line(&ev);
+        assert!(line.starts_with("<36>1 "));
+        assert!(line.contains("sshpilot-web"));
+        assert!(line.contains("\"severity\":\"warning\""));
+        assert!(line.contains("\"action\":\"login.fail\""));
+        assert!(line.contains("\"ip\":\"192.0.2.7\""));
+
+        let ok = AuditEvent { action: "conn.create".to_string(), ..ev };
+        assert!(syslog_line(&ok).starts_with("<38>1 "));
+    }
+}

@@ -359,7 +359,7 @@ pub struct LoginBody {
 
 /// Client-IP bestimmen: Peer-Adresse; X-Forwarded-For/X-Real-IP nur dann
 /// auswerten, wenn der Peer ein lokaler/privater Proxy ist (Align/Docker).
-fn client_ip(headers: &axum::http::HeaderMap, peer: &std::net::SocketAddr) -> String {
+pub fn client_ip(headers: &axum::http::HeaderMap, peer: &std::net::SocketAddr) -> String {
     let ip = peer.ip();
     let trusted_proxy = match ip {
         std::net::IpAddr::V4(v4) => v4.is_loopback() || v4.is_private() || v4.is_link_local(),

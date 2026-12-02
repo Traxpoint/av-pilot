@@ -61,6 +61,8 @@ pub fn log(data_dir: &Path, user: &str, action: &str, detail: &str, ip: Option<&
     if let Err(e) = res {
         tracing::warn!("Audit-Log schreiben fehlgeschlagen: {e}");
     }
+    // SIEM-Export (Wazuh/Syslog/Webhook), best effort, niemals blockierend
+    crate::siem::emit(data_dir, &ev);
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;

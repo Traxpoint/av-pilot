@@ -217,6 +217,10 @@ für Drittanbieter-Apps veröffentlicht.
 | `TFTP_SERVER_PORT` | `1069` | UDP-Port des TFTP-Servers (69 erfordert Root/CAP_NET_BIND_SERVICE) |
 | `TFTP_ALLOW` | `192.168.0.0/16,10.0.0.0/8,172.16.0.0/12` | Kommagetrennte CIDR-Allowlist für TFTP-Clients |
 | `AUDIT_RETENTION_DAYS` | `90` | Tage, nach denen Audit-Ereignisse automatisch gelöscht werden (0 = deaktiviert; DSGVO-Speicherbegrenzung) |
+| `SIEM_MODE` | `off` | SIEM-Export: `syslog_udp` (Wazuh/Syslog UDP 514), `syslog_tcp`, `webhook` (HTTP POST JSON) |
+| `SIEM_TARGET` | `127.0.0.1:514` | Ziel des SIEM-Exports (Host:Port für Syslog, URL für Webhook) |
+| `WEB_ALLOW` | *(leer = alle)* | Optionale CIDR-Allowlist für die Web-UI (z. B. `192.168.1.0/24,10.0.0.0/8` oder einzelne IP `192.168.1.10`) |
+| `RUST_LOG` | `info` | Log-Level |
 | `RUST_LOG` | `info` | Log-Level |
 
 **HTTPS:** Ohne `TLS_CERT`/`TLS_KEY` erzeugt die App beim ersten Start ein
@@ -332,6 +336,11 @@ gespeicherte Zugangsdaten (letztere ausschließlich verschlüsselt in den Tresor
   (AES-256-GCM, PBKDF2). Restore/Import verlangt dieselbe Passphrase.
   Externe Backups bitte verschlüsselt und getrennt aufbewahren.
 - **Meldeweg:** `SECURITY.md` und `/.well-known/security.txt` (RFC 9116).
+- **SIEM/Alerting:** Audit-Ereignisse können per Syslog (UDP/TCP) oder Webhook an
+  Wazuh bzw. andere SIEMs exportiert werden (`SIEM_MODE`/`SIEM_TARGET`),
+  inkl. Severity-Warnung bei Login-Fehlern mit Client-IP.
+- **IP-Allowlist:** Die Web-UI kann auf feste CIDR-Netze beschränkt werden
+  (`WEB_ALLOW`), zusätzlich zur Anmeldung.
 - Selbst gehostet: keine Drittlandübermittlung (bei OIDC/Cloud-Hosting ggf.
   zusätzlich prüfen). Auftragsverarbeitung (Art. 28) bei Dritthosting beachten.
 

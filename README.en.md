@@ -216,6 +216,10 @@ it for third-party apps.
 | `TFTP_SERVER_PORT` | `1069` | UDP port of the TFTP server (69 requires root/CAP_NET_BIND_SERVICE) |
 | `TFTP_ALLOW` | `192.168.0.0/16,10.0.0.0/8,172.16.0.0/12` | Comma-separated CIDR allowlist for TFTP clients |
 | `AUDIT_RETENTION_DAYS` | `90` | Days after which audit events are automatically deleted (0 = disabled; GDPR storage limitation) |
+| `SIEM_MODE` | `off` | SIEM export: `syslog_udp` (Wazuh/syslog UDP 514), `syslog_tcp`, `webhook` (HTTP POST JSON) |
+| `SIEM_TARGET` | `127.0.0.1:514` | SIEM export target (host:port for syslog, URL for webhook) |
+| `WEB_ALLOW` | *(empty = all)* | Optional CIDR allowlist for the web UI (e.g. `192.168.1.0/24,10.0.0.0/8` or single IP `192.168.1.10`) |
+| `RUST_LOG` | `info` | Log level |
 | `RUST_LOG` | `info` | Log level |
 
 **HTTPS:** Without `TLS_CERT`/`TLS_KEY` the app generates a self-signed
@@ -331,6 +335,11 @@ credentials (the latter only encrypted in vaults).
   (AES-256-GCM, PBKDF2). Restore/import requires the same passphrase.
   Store external backups encrypted and off-site.
 - **Disclosure:** `SECURITY.md` and `/.well-known/security.txt` (RFC 9116).
+- **SIEM/alerting:** audit events can be exported via syslog (UDP/TCP) or
+  webhook to Wazuh or other SIEMs (`SIEM_MODE`/`SIEM_TARGET`), including
+  a warning severity for failed logins with client IP.
+- **IP allowlist:** the web UI can be restricted to fixed CIDR networks
+  (`WEB_ALLOW`), in addition to the sign-in.
 - Self-hosted: no third-country transfer (review additionally for OIDC/cloud
   hosting). Processor agreement (Art. 28) required for third-party hosting.
 

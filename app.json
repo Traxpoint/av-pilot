@@ -1,14 +1,14 @@
 {
   "name": "sshpilot-web",
   "displayName": "SSH Pilot Web",
-  "version": "1.23.0",
+  "version": "1.24.0",
   "description": "SSH-, Telnet-, RDP- & VNC-Client und Verbindungsmanager mit Web-Terminal, Remote Desktop, SFTP, Schlüsselverwaltung, Port-Weiterleitungen und Export/Archiv. Open Source (GPL-3.0), funktional angelehnt an SSH Pilot.",
   "license": "GPL-3.0-or-later",
   "homepage": "https://github.com/mfat/sshpilot",
   "architectures": [
     "amd64"
   ],
-  "image": "sshpilot-web:1.23.0",
+  "image": "sshpilot-web:1.24.0",
   "ports": [
     {
       "container": 8080,
@@ -88,6 +88,26 @@
       "name": "TFTP_ALLOW",
       "default": "192.168.0.0/16,10.0.0.0/8,172.16.0.0/12",
       "description": "CIDR-Allowlist für TFTP-Clients (kommagetrennt)"
+    },
+    {
+      "name": "SIEM_MODE",
+      "default": "off",
+      "description": "SIEM-Export: syslog_udp (Wazuh), syslog_tcp, webhook (HTTP POST JSON)"
+    },
+    {
+      "name": "SIEM_TARGET",
+      "default": "127.0.0.1:514",
+      "description": "Ziel des SIEM-Exports (Host:Port für Syslog, URL für Webhook)"
+    },
+    {
+      "name": "WEB_ALLOW",
+      "default": "",
+      "description": "Optionale CIDR-Allowlist für die Web-UI (leer = alle erlaubt)"
+    },
+    {
+      "name": "AUDIT_RETENTION_DAYS",
+      "default": "90",
+      "description": "Tage, nach denen Audit-Ereignisse gelöscht werden (0 = deaktiviert)"
     },
     {
       "name": "RUST_LOG",

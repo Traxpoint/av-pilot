@@ -10,6 +10,7 @@ mod oidc;
 mod rdp;
 mod sftp_ops;
 mod sftp_server;
+mod siem;
 mod ssh_client;
 mod state;
 mod telnet;
@@ -313,6 +314,22 @@ fn build_router(state: Arc<AppState>) -> Router {
         .with_state(state)
 }
 
+/// CIDR-Allowlist für die Web-UI (env WEB_ALLOW, leer = alle erlaubt).
+fn web_allowlist() -> Vec<(std::net::IpAddr, u8)> {
+    std::env::var("WEB_ALLOW")
+        .unwrap_or_default()
+        .split(',')
+        .filter_map(|s| {
+            let (base, prefix) = match s.trim().split_once('/') {
+                Some((b, p)) => (b.to_string(), p.to_string()),
+                // Nackte IP = Host-Route (/32 bzw. /128)
+                None => (s.trim().to_string(), "128".to_string()),
+            };
+            Some((base.parse().ok()?, prefix.parse().ok()?))
+        })
+        .collect()
+}
+
 /// Sicherheits-Header für alle Antworten (UI, API, Fehlerseiten).
 /// HSTS nur, wenn HTTPS aktiv ist (TLS_MODE != off).
 async fn security_headers(req: Request, next: Next) -> Response {
@@ -349,6 +366,22 @@ async fn auth_middleware(
     next: Next,
 ) -> Response {
     let path = req.uri().path();
+    // Optionale IP-Allowlist für die gesamte Web-UI (WEB_ALLOW, CIDR-Liste).
+    if let Some(peer) = req.extensions().get::<axum::extract::ConnectInfo<std::net::SocketAddr>>() {
+        let list = web_allowlist();
+        if !list.is_empty() {
+            let ip = api::client_ip(req.headers(), &peer.0);
+            if let Ok(ip_addr) = ip.parse::<std::net::IpAddr>() {
+                if !list.iter().any(|(base, prefix)| tftp::ip_in_cidr(ip_addr, *base, *prefix)) {
+                    return (
+                        StatusCode::FORBIDDEN,
+                        Json(serde_json::json!({"error": "ip_not_allowed"})),
+                    )
+                        .into_response();
+                }
+            }
+        }
+    }
     let protected = (path.starts_with("/api") || path.starts_with("/ws"))
         && path != "/api/auth/status"
         && path != "/api/auth/login"
