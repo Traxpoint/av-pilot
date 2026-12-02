@@ -11,8 +11,8 @@ Repo: https://github.com/Traxpoint/ssh-web-pilot Deployment als Docker-Image / .
   IronRDP (ironrdp-connector/-session/-async/-tls/-input/-pdu/-graphics) für RDP,
   eigene RFB-Implementierung (VNC) mit des-Crate, jpeg-encoder, tokio, serde,
   hmac/sha1/sha2 (Login), include_dir (bettet `static/` zur Compile-Zeit ein),
-  russh 0.54 + russh-sftp 2.4 (SFTP-Server; Version gepinnt wegen pkcs1-Konflikt
-  mit IronRDP), aes-gcm (Tresor), ldap3, axum-server 0.9 (Rustls).
+  russh =0.65.1 + russh-sftp 4.0 (SFTP-Server; exakt gepinnt: ab 0.65.2 verlangt
+  russh pkcs1 ^0.8, IronRDP/picky aber =0.8.0-rc.4), aes-gcm (Tresor), ldap3, axum-server 0.9 (Rustls).
 - Frontend: Vanilla-JS in `static/` (i18n.js, app.js, desktop.js, style.css,
   index.html), xterm.js + qrcode-generator vendored in `static/vendor/` (MIT),
   Lucide-Icons (ISC) eingebettet in `static/icons.js` (icon()/iconEl()/inlineIcon(),
