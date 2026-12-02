@@ -16,7 +16,7 @@
     <div class="brand"><img class="brand-icon" src="icon.svg" alt="SSH Pilot Web"> SSH Pilot <span class="brand-web">Web</span></div>
     <div class="topbar-actions">
       <button id="btn-sidebar" class="btn icon" data-i18n-title="top.sidebar" title="Show/hide sidebar">☰</button>
-      <button id="btn-new-conn" class="btn primary" data-i18n="top.new_conn">+ Connection</button>
+      <button id="btn-new-conn" class="btn primary" data-i18n="top.new_conn" data-i18n-title="top.new_conn.title" title="Create new connection">+ Connection</button>
       <button id="btn-keys" class="btn icon" data-i18n-title="top.keys" title="Keys">🔑</button>
       <button id="btn-snippets" class="btn icon" data-i18n-title="top.snippets" title="Snippets">🧩</button>
       <button id="btn-discovery" class="btn icon" data-i18n-title="top.discovery" title="Discovery">🔍</button>
@@ -27,7 +27,7 @@
       <button id="btn-security" class="btn icon" data-i18n-title="top.security" title="Security">🛡</button>
       <button id="btn-help" class="btn icon" data-i18n-title="top.help" title="Help">❓</button>
       <span id="user-chip" class="user-chip hidden"></span>
-      <button id="btn-logout" class="btn hidden" data-i18n="top.logout">Log out</button>
+      <button id="btn-logout" class="btn hidden" data-i18n="top.logout" data-i18n-title="top.logout.title" title="Sign out">Log out</button>
       <div id="theme-toggle" class="theme-toggle" role="group" aria-label="Theme">
         <button class="btn icon" data-theme-val="light" data-i18n-title="theme.light" title="Light">☀️</button>
         <button class="btn icon" data-theme-val="auto" data-i18n-title="theme.autoos" title="OS default">🌓</button>
@@ -44,7 +44,7 @@
         <button id="btn-dock" class="btn icon" data-i18n-title="side.dock" title="Dock sidebar left/right">⇄</button>
         <button id="btn-hide" class="btn icon" data-i18n-title="side.hide" title="Hide sidebar">«</button>
       </div>
-      <input id="sidebar-filter" type="text" data-i18n-ph="side.filter" placeholder="Filter ( / )" autocomplete="off">
+      <input id="sidebar-filter" type="text" data-i18n-ph="side.filter" placeholder="Filter ( / )" data-i18n-title="side.filter.title" title="Filter connections (key /)" autocomplete="off">
       <div id="conn-tree"></div>
     </aside>
     <div id="sidebar-resizer" title="↔"></div>

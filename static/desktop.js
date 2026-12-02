@@ -8,8 +8,11 @@ function openDesktopTab(conn) {
   const pane = el("div", "pane");
   const toolbar = el("div", "sftp-toolbar desktop-toolbar");
   const bFull = el("button", "btn small", t("desk.fullscreen"));
+  bFull.title = t("desk.fullscreen");
   const bCAD = el("button", "btn small", t("desk.cad"));
+  bCAD.title = t("desk.cad.hint");
   const bClip = el("button", "btn small", t("desk.clip"));
+  bClip.title = t("desk.clip.hint");
   const hint = el("span", "desktop-hint", conn.protocol.toUpperCase());
   toolbar.append(hint, bFull, bCAD, bClip);
 

@@ -973,8 +973,10 @@ function renderTree() {
     const spacer = el("span", "spacer");
     head.appendChild(spacer);
     const bEdit = el("button", "btn icon", "✏️");
+    bEdit.title = t("conn.editbtn");
     bEdit.onclick = (e) => { e.stopPropagation(); openGroupModal(g); };
     const bDel = el("button", "btn icon", "🗑");
+    bDel.title = t("common.delete");
     bDel.onclick = async (e) => {
       e.stopPropagation();
       if (!confirm(t("confirm.delete.group", { name: g.name }))) return;
@@ -1010,6 +1012,7 @@ function addTab(type, title, pane, onClose) {
   const icon = type === "term" ? "🖥 " : type === "sftp" ? "📁 " : "🖼 ";
   tab.append(el("span", "", icon + title));
   const close = el("button", "close", "×");
+  close.title = t("tab.close");
   tab.appendChild(close);
   $("#tabbar").appendChild(tab);
   $("#tabcontent").appendChild(pane);
@@ -1186,6 +1189,7 @@ function openTerminalTab(conn) {
     const btns = el("div", "term-chooser-btns");
     const open = el("button", "btn primary small", t("term.split.open"));
     const cancel = el("button", "btn small", "×");
+    cancel.title = t("term.split.cancel");
     btns.append(open, cancel);
     box.append(sel, btns);
     chooserEl.appendChild(box);
@@ -1304,8 +1308,11 @@ function openTerminalTab(conn) {
     const sInput = el("input");
     sInput.placeholder = t("term.search.ph");
     const bPrev = el("button", "btn small", "↑");
+    bPrev.title = t("term.search.prev");
     const bNext = el("button", "btn small", "↓");
+    bNext.title = t("term.search.next");
     const bSClose = el("button", "btn small", "✕");
+    bSClose.title = t("term.search.close");
     searchBar.append(sInput, bPrev, bNext, bSClose);
     body.appendChild(searchBar);
     bSearch.onclick = () => {
