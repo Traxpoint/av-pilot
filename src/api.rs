@@ -980,7 +980,7 @@ pub async fn get_state(
         .connections
         .iter()
         .filter(|c| can_see(&au, c))
-        .map(|c| fill_secrets(&state, &headers, c))
+        .map(|c| public_conn(fill_secrets(&state, &headers, c)))
         .collect();
     // Ordner nur anzeigen, wenn sie sichtbare Verbindungen enthalten (oder leer=ungrouped)
     let groups: Vec<_> = store
@@ -1095,6 +1095,63 @@ fn validate_connection(c: &Connection) -> Result<(), ApiError> {
     Ok(())
 }
 
+/// Weiterleitungsregeln vor dem Speichern vorbereiten und prüfen:
+/// SOCKS5-Passwort hashen (bzw. bisherigen Hash übernehmen), Bind-Adresse
+/// und SOCKS-Anmeldung gegen die Sicherheitsregeln prüfen.
+fn prepare_forwards(
+    state: &AppState,
+    au: &crate::auth::AuthUser,
+    old: Option<&Connection>,
+    body: &mut Connection,
+) -> Result<(), ApiError> {
+    let owner_admin = match &body.owner {
+        None => true,
+        Some(o) => state.auth.open_access() || state.auth.is_admin_user(o),
+    };
+    for r in body.forwards.iter_mut() {
+        if r.id.is_empty() {
+            r.id = new_id();
+        }
+        r.bind_addr = r.bind_addr.trim().to_string();
+        r.socks_user = r
+            .socks_user
+            .take()
+            .map(|u| u.trim().to_string())
+            .filter(|u| !u.is_empty());
+        if r.socks_user.as_deref().map(|u| u.len() > 255).unwrap_or(false) {
+            return Err(ApiError::bad_request("SOCKS5-Benutzername zu lang (max. 255)"));
+        }
+        let new_pass = r.socks_pass.take().filter(|p| !p.is_empty());
+        r.socks_pass_set = false;
+        r.socks_pass_hash = match (&r.socks_user, new_pass) {
+            (None, _) => None,
+            (Some(_), Some(p)) => {
+                if p.len() > 255 {
+                    return Err(ApiError::bad_request("SOCKS5-Passwort zu lang (max. 255)"));
+                }
+                Some(crate::auth::hash_password(&p))
+            }
+            // Leeres Passwortfeld = bisheriges Passwort behalten
+            (Some(_), None) => old
+                .and_then(|o| o.forwards.iter().find(|x| x.id == r.id))
+                .and_then(|x| x.socks_pass_hash.clone()),
+        };
+        forward::check_rule(r, au.is_admin || owner_admin)
+            .map_err(|e| ApiError::bad_request(format!("{e:#}")))?;
+    }
+    Ok(())
+}
+
+/// Verbindung für die Ausgabe an den Browser: SOCKS5-Passwort-Hashes entfernen,
+/// stattdessen nur "Passwort gesetzt" melden.
+pub fn public_conn(mut c: Connection) -> Connection {
+    for r in c.forwards.iter_mut() {
+        r.socks_pass_set = r.socks_pass_hash.take().is_some();
+        r.socks_pass = None;
+    }
+    c
+}
+
 fn require_ssh(conn: &Connection) -> Result<(), ApiError> {
     if conn.protocol != Protocol::Ssh {
         return Err(ApiError::bad_request("Nur für SSH-Verbindungen verfügbar"));
@@ -1169,17 +1226,13 @@ pub async fn create_connection(
     // Besitzer setzen: Zugangsdaten gehören nur dem Ersteller
     body.owner = au.username.clone();
     body.id = new_id();
-    for r in body.forwards.iter_mut() {
-        if r.id.is_empty() {
-            r.id = new_id();
-        }
-    }
+    prepare_forwards(&state, &au, None, &mut body)?;
     let token = bearer_token(&headers);
     store_secrets(&state, token.as_deref(), &mut body)?;
     audit(&state, &headers, "conn.create", &format!("{} ({}:{})", body.name, body.host, body.port));
     state.store.write().unwrap().connections.push(body.clone());
     state.save().map_err(|e| ApiError::internal(e.into()))?;
-    Ok(Json(json!(body)))
+    Ok(Json(json!(public_conn(body))))
 }
 
 pub async fn get_connection(
@@ -1188,7 +1241,7 @@ pub async fn get_connection(
     AxPath(id): AxPath<String>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let c = visible_conn(&state, &headers, &id)?;
-    Ok(Json(json!(c)))
+    Ok(Json(json!(public_conn(c))))
 }
 
 pub async fn update_connection(
@@ -1208,6 +1261,7 @@ pub async fn update_connection(
     if !au.is_admin {
         body.allowed_groups = old.allowed_groups.clone();
     }
+    prepare_forwards(&state, &au, Some(&old), &mut body)?;
     // Zugangsdaten: leere Felder = unverändert lassen; nur der Besitzer darf ändern
     let actor_is_owner = match (&body.owner, &au.username) {
         (Some(o), Some(u)) => o.eq_ignore_ascii_case(u),
@@ -1226,16 +1280,11 @@ pub async fn update_connection(
         .iter()
         .position(|c| c.id == id)
         .ok_or_else(|| ApiError::not_found("Verbindung nicht gefunden"))?;
-    for r in body.forwards.iter_mut() {
-        if r.id.is_empty() {
-            r.id = new_id();
-        }
-    }
     store.connections[pos] = body.clone();
     drop(store);
     audit(&state, &headers, "conn.update", &format!("{} ({}:{})", body.name, body.host, body.port));
     state.save().map_err(|e| ApiError::internal(e.into()))?;
-    Ok(Json(json!(body)))
+    Ok(Json(json!(public_conn(body))))
 }
 
 pub async fn delete_connection(
@@ -1852,6 +1901,9 @@ fn build_export(
         if !include_secrets || !is_own {
             c.password = None;
             c.key_passphrase = None;
+            for r in c.forwards.iter_mut() {
+                r.socks_pass_hash = None;
+            }
         }
     }
     ExportFile {
@@ -2637,6 +2689,51 @@ pub async fn audit_list(
 }
 
 // ---------------------------------------------------------------------------
+// Gespeicherte Server-Schlüssel (SSH known_hosts / RDP-Zertifikat)
+// ---------------------------------------------------------------------------
+
+/// Gespeicherten Server-Schlüssel einer Verbindung anzeigen (RDP-Fingerprint).
+pub async fn get_hostkey(
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+    AxPath(id): AxPath<String>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let conn = visible_conn(&state, &headers, &id)?;
+    let fp = match conn.protocol {
+        Protocol::Rdp => crate::hostkeys::rdp_fingerprint(&state.data_dir, &conn.host, conn.port),
+        _ => None,
+    };
+    Ok(Json(json!({"fingerprint": fp})))
+}
+
+/// Gespeicherten Server-Schlüssel vergessen (nur Admin): nach einem erwarteten
+/// Schlüsselwechsel wird beim nächsten Verbinden der neue Schlüssel gelernt.
+/// Nur Admins, weil die Einträge für alle Benutzer gelten – sonst könnte ein
+/// Benutzer den Schutz gegen Man-in-the-Middle für andere aushebeln.
+pub async fn forget_hostkey(
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+    AxPath(id): AxPath<String>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    require_admin(&state, &headers)?;
+    let conn = visible_conn(&state, &headers, &id)?;
+    let removed = match conn.protocol {
+        Protocol::Rdp => crate::hostkeys::forget_rdp(&state.data_dir, &conn.host, conn.port)
+            .map_err(ApiError::internal)? as usize,
+        Protocol::Ssh => crate::hostkeys::forget_ssh(&state.data_dir, &conn.host, conn.port)
+            .map_err(ApiError::internal)?,
+        _ => 0,
+    };
+    audit(
+        &state,
+        &headers,
+        "hostkey.forget",
+        &format!("{} ({}:{})", conn.name, conn.host, conn.port),
+    );
+    Ok(Json(json!({"ok": true, "removed": removed})))
+}
+
+// ---------------------------------------------------------------------------
 // Port-Weiterleitungen
 // ---------------------------------------------------------------------------
 
@@ -2646,7 +2743,8 @@ pub async fn start_forward(
     AxPath((cid, fid)): AxPath<(String, String)>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let conn = visible_conn_for_use(&state, &headers, &cid)?;
-    forward::start_forward(&state, &conn, &fid).map_err(ApiError::internal)?;
+    let au = auth_user(&state, &headers);
+    forward::start_forward(&state, &conn, &fid, au.is_admin).map_err(ApiError::internal)?;
     Ok(Json(json!({"ok": true})))
 }
 

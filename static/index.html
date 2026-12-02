@@ -127,11 +127,13 @@
         <h3 data-i18n="conn.forwards">Port forwarding</h3>
         <button class="btn small" id="btn-add-forward" data-i18n="conn.forward.add">+ Rule</button>
       </div>
+      <span class="form-hint only-ssh" data-i18n="conn.fwd.hint">127.0.0.1 = reachable only on this device. Network addresses (e.g. 0.0.0.0) are reserved for admins and accept clients from private networks only; a SOCKS5 proxy on a network address requires a username and password.</span>
       <div id="forwards-list" class="only-ssh"></div>
     </div>
     <div class="modal-footer">
       <button class="btn" data-close data-i18n="common.cancel">Cancel</button>
         <span class="spacer"></span>
+      <button class="btn hidden" id="btn-forget-hostkey" data-i18n="conn.hostkey.forget" data-i18n-title="conn.hostkey.forget.title" title="Forget the stored server key so the next connection learns the new one (admins only)">Forget server key</button>
       <button class="btn" id="btn-test-conn" data-i18n="conn.test">Test connection</button>
             <button class="btn primary" id="btn-save-conn" data-i18n="common.save">Save</button>
     </div>

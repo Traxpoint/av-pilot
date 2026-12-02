@@ -42,8 +42,9 @@ time = { version = "0.3", features = ["formatting"] }
 ureq = { version = "2", default-features = false, features = ["tls"] }
 socket2 = { version = "0.5", features = ["all"] }
 libc = "0.2"
-russh = "0.54.1"
-russh-sftp = "2.2.0"
+# Exakt gepinnt: ab 0.65.2 braucht russh pkcs1 ^0.8, IronRDP (picky) aber =0.8.0-rc.4
+russh = "=0.65.1"
+russh-sftp = "4.0.0"
 
 [profile.release]
 strip = true
