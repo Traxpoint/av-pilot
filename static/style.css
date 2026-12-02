@@ -51,21 +51,34 @@ body {
 #app { display: flex; flex-direction: column; }
 
 /* ---------- Topbar ---------- */
+/* Drei Spalten: Marke links, Icons mittig, Benutzer/Abmelden/Theme rechts.
+   Die beiden Außenspalten sind gleich breit (1fr), dadurch sitzt die
+   Icon-Gruppe immer in der Fenstermitte, egal wie breit Marke oder
+   Benutzerbereich sind. Reicht der Platz nicht, schrumpft die Mitte und
+   scrollt horizontal, statt die Außenspalten zu überdecken. */
 #topbar {
-  display: flex; align-items: center; justify-content: space-between;
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, max-content) minmax(max-content, 1fr);
+  align-items: center; column-gap: 12px;
   padding: 8px 14px; background: var(--bg2); border-bottom: 1px solid var(--border);
   flex: 0 0 auto;
 }
-.brand { font-size: 17px; font-weight: 700; white-space: nowrap; flex-shrink: 0; margin-right: 12px; }
+.brand { font-size: 17px; font-weight: 700; white-space: nowrap; justify-self: start; }
 .brand .logo { margin-right: 2px; }
 .brand-web { color: var(--accent); font-weight: 400; }
-.topbar-actions { display: flex; gap: 8px; min-width: 0; overflow-x: auto; scrollbar-width: thin; }
+.topbar-actions { display: flex; gap: 8px; min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: thin; justify-self: center; }
 .topbar-actions > * { flex-shrink: 0; }
+.topbar-right { display: flex; align-items: center; gap: 6px; justify-self: end; white-space: nowrap; }
 /* Schmale Fenster: Text in Verbindung/Abmelden ausblenden, nur Icon */
 @media (max-width: 1100px) {
   #topbar .btn.with-icon > span { display: none; }
   #topbar .btn.with-icon { padding: 0; width: 34px; justify-content: center; }
   #topbar .user-chip { display: none; }
+}
+/* Sehr schmale Fenster: nur das Logo zeigen, damit die Mitte Platz behält */
+@media (max-width: 900px) {
+  .brand { font-size: 0; }
+  .brand-icon { margin-right: 0; }
 }
 
 /* ---------- Buttons ---------- */

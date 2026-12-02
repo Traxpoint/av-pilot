@@ -80,11 +80,11 @@ Ready-made images are available as `.app` files in the [releases](https://github
 (unzip first). The `.app` is a gzip-compressed `docker save` tarball:
 
 ```bash
-docker load -i sshpilot-web-1.27.4.app
+docker load -i sshpilot-web-1.27.5.app
 docker run -d --name sshpilot \
   -p 8080:8080 \
   -v sshpilot-data:/data \
-  sshpilot-web:1.27.4
+  sshpilot-web:1.27.5
 ```
 
 Or build it yourself: `docker build -t sshpilot-web .`
@@ -101,7 +101,7 @@ With firmware servers and access to all network interfaces (recommended for mult
 docker run -d --name sshpilot --network host \
   -e TFTP_SERVER=on -e SFTP_SERVER=on \
   -v sshpilot-data:/data \
-  sshpilot-web:1.27.4
+  sshpilot-web:1.27.5
 ```
 
 With your own certificate, for example from an internal CA:
@@ -111,7 +111,7 @@ docker run -d --name sshpilot -p 8080:8080 \
   -v sshpilot-data:/data \
   -v /path/to/certs:/certs:ro \
   -e TLS_CERT=/certs/server.crt -e TLS_KEY=/certs/server.key \
-  sshpilot-web:1.27.4
+  sshpilot-web:1.27.5
 ```
 
 ## Installation on the NETGEAR Align Controller
@@ -151,7 +151,7 @@ Build the `.app` file yourself:
 | **Log out** (red) | Sign out |
 | Sun / sun-moon / moon | Light, system default, dark |
 
-Every button has a tooltip. In narrow windows "Connection" and "Log out" also show only their icon.
+The icons always sit in the middle of the bar, with the name on the left and user, log out and theme on the right. Every button has a tooltip. In narrow windows "Connection" and "Log out" also show only their icon, and in very narrow windows only the logo is shown on the left.
 
 ### Keyboard shortcuts
 
