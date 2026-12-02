@@ -26,11 +26,17 @@ body { display: flex; flex-direction: column; }
   <img class="brand-icon" src="icon.svg" alt="">
   <span id="solo-title">Terminal</span>
   <span id="solo-status">…</span>
+  <button class="btn small" id="solo-search-btn" title="🔍">🔍</button>
+  <button class="btn small" id="solo-export-btn" title="⬇">⬇</button>
+</div>
+<div id="solo-search-wrap" class="hidden" style="padding:4px 12px;background:var(--bg2);border-bottom:1px solid var(--border)">
+  <input id="solo-search-input" placeholder="Suchen …" style="width:240px">
 </div>
 <div id="solo-term"></div>
 <script src="i18n.js"></script>
 <script src="vendor/xterm.min.js"></script>
 <script src="vendor/addon-fit.min.js"></script>
+<script src="vendor/addon-search.min.js"></script>
 <script src="solo.js"></script>
 </body>
 </html>

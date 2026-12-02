@@ -15,7 +15,7 @@ als `.app`-Datei auf dem **NETGEAR Align Controller (GB406)** installiert werden
 |---|---|
 | 🗂 Verbindungsmanager | Verbindungen mit Gruppen, Farben, Notizen; CRUD über Web-UI |
 | 🔍 Netzwerk-Discovery | Subnetz-Scan (CIDR/Bereich/einzelner Host) nach SSH/Telnet/RDP/VNC mit Banner-Erkennung (Dropbear/OpenSSH); Treffer per Klick als Verbindung übernehmen – nur für Admins, mit Audit-Eintrag |
-| 🖥 Web-Terminal | Tabs mit echtem SSH-Terminal (xterm.js), Resize-fähig, mehrere Sitzungen parallel; kompatibel mit OpenSSH und Dropbear (Embedded-Linux/AV), Passwort- und Ed25519/RSA-Key-Auth |
+| 🖥 Web-Terminal | Tabs mit echtem SSH-Terminal (xterm.js), Resize-fähig, mehrere Sitzungen parallel; kompatibel mit OpenSSH und Dropbear (Embedded-Linux/AV), Passwort- und Ed25519/RSA-Key-Auth. Suche im Terminalverlauf (🔍, vorwärts/rückwärts) und Scrollback-Export als Textdatei (⬇) – auch in der Solo-Ansicht |
 | 📟 Telnet-Terminal | Rohes TCP mit IAC-Filter und automatischem Expect-Login (`login:`/`password:`). **Warnung vor Verbindungsaufbau und rotes Banner im Tab: Verbindung und Passwort werden im Klartext übertragen!** |
 | 🪟 RDP-Remote-Desktop | Volle RDP-Sessions (IronRDP, NLA/CredSSP + TLS) im Browser-Tab: Maus, Tastatur, Strg+Alt+Entf, Vollbild |
 | 🖼 VNC-Remote-Desktop | Eigene RFB-3.8-Implementierung (Raw/CopyRect/DesktopSize, VNC-Auth per DES, Clipboard, Server-Resize) |

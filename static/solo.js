@@ -50,8 +50,44 @@
   });
   const fit = new FitAddon.FitAddon();
   term.loadAddon(fit);
+  const search = new SearchAddon.SearchAddon();
+  term.loadAddon(search);
   term.open(host);
   host.classList.add("term-host");
+
+  // Suche + Scrollback-Export
+  const searchWrap = document.getElementById("solo-search-wrap");
+  const searchInput = document.getElementById("solo-search-input");
+  document.getElementById("solo-search-btn").onclick = () => {
+    searchWrap.classList.toggle("hidden");
+    if (!searchWrap.classList.contains("hidden")) searchInput.focus();
+    else search.clearDecorations();
+  };
+  searchInput.addEventListener("input", () => {
+    if (searchInput.value) search.findNext(searchInput.value);
+    else search.clearDecorations();
+  });
+  searchInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") search.findNext(searchInput.value);
+    if (e.key === "Escape") {
+      search.clearDecorations();
+      searchWrap.classList.add("hidden");
+    }
+  });
+  document.getElementById("solo-export-btn").onclick = () => {
+    const buf = term.buffer.active;
+    const lines = [];
+    for (let i = 0; i < buf.length; i++) {
+      const line = buf.getLine(i);
+      lines.push(line ? line.translateToString(true) : "");
+    }
+    const blob = new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "terminal-log.txt";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  };
 
   // Steuerung unten rechts: − + ⛶
   const controls = document.createElement("div");

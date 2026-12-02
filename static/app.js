@@ -1221,6 +1221,8 @@ function openTerminalTab(conn) {
     });
     const fit = new FitAddon.FitAddon();
     term.loadAddon(fit);
+    const search = new SearchAddon.SearchAddon();
+    term.loadAddon(search);
     term.open(body);
     entry.terms.push(term);
 
@@ -1291,9 +1293,53 @@ function openTerminalTab(conn) {
     bPop.target = "_blank";
     bPop.rel = "noopener";
     const bSnip = el("button", "btn small", "🧩"); bSnip.title = t("snip.run");
-    controls.append(bDec, bInc, bFs, bPop, bSnip);
+    const bSearch = el("button", "btn small", "🔍"); bSearch.title = t("term.search");
+    const bLog = el("button", "btn small", "⬇"); bLog.title = t("term.export");
+    controls.append(bDec, bInc, bFs, bPop, bSnip, bSearch, bLog);
     body.appendChild(controls);
     bSnip.onclick = () => openSnippetPicker(c, p);
+
+    // Suche im Terminal (xterm Search-Addon) + Scrollback-Export
+    const searchBar = el("div", "term-searchbar hidden");
+    const sInput = el("input");
+    sInput.placeholder = t("term.search.ph");
+    const bPrev = el("button", "btn small", "↑");
+    const bNext = el("button", "btn small", "↓");
+    const bSClose = el("button", "btn small", "✕");
+    searchBar.append(sInput, bPrev, bNext, bSClose);
+    body.appendChild(searchBar);
+    bSearch.onclick = () => {
+      searchBar.classList.toggle("hidden");
+      if (!searchBar.classList.contains("hidden")) sInput.focus();
+    };
+    sInput.addEventListener("input", () => {
+      if (sInput.value) search.findNext(sInput.value);
+      else search.clearDecorations();
+    });
+    sInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") search.findNext(sInput.value);
+      if (e.key === "Escape") bSClose.onclick();
+    });
+    bPrev.onclick = () => search.findPrevious(sInput.value);
+    bNext.onclick = () => search.findNext(sInput.value);
+    bSClose.onclick = () => {
+      search.clearDecorations();
+      searchBar.classList.add("hidden");
+    };
+    bLog.onclick = () => {
+      const buf = term.buffer.active;
+      const lines = [];
+      for (let i = 0; i < buf.length; i++) {
+        const line = buf.getLine(i);
+        lines.push(line ? line.translateToString(true) : "");
+      }
+      const blob = new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `${c.name.replace(/[^\w.-]+/g, "_")}-terminal.txt`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    };
     bDec.onclick = () => applyGlobalFont(-1);
     bInc.onclick = () => applyGlobalFont(1);
     bFs.onclick = () => {

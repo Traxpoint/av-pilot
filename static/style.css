@@ -490,6 +490,27 @@ input.invalid { border-color: var(--red) !important; }
   resize: vertical;
 }
 
+.term-searchbar {
+  position: absolute;
+  top: 6px;
+  right: 16px;
+  z-index: 6;
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px 6px;
+}
+.term-searchbar input {
+  width: 160px;
+  font-size: 12px;
+}
+.term-searchbar.hidden {
+  display: none;
+}
+
 .audit-list {
   max-height: 320px;
   overflow: auto;
