@@ -291,6 +291,12 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
   gap: 6px; align-items: center; margin-bottom: 6px;
 }
 .fwd-row select, .fwd-row input { margin: 0; padding: 6px 8px; font-size: 12px; }
+.fwd-socks {
+  display: grid; grid-template-columns: auto 1fr 1fr; gap: 6px; align-items: center;
+  margin: -2px 0 8px 92px;
+}
+.fwd-socks input { margin: 0; padding: 6px 8px; font-size: 12px; }
+@media (max-width: 640px) { .fwd-socks { grid-template-columns: 1fr; margin-left: 0; } }
 .fwd-status { font-size: 11px; color: var(--muted); min-width: 62px; }
 .fwd-status.running { color: var(--green); }
 .fwd-status.error { color: var(--red); }

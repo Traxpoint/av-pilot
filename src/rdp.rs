@@ -116,7 +116,7 @@ where
 type RdpFramed = ironrdp_async::Framed<TokioStream<ironrdp_tls::TlsStream<tokio::net::TcpStream>>>;
 
 async fn run_inner(
-    _state: Arc<AppState>,
+    state: Arc<AppState>,
     conn: Connection,
     req_width: u16,
     req_height: u16,
@@ -199,13 +199,24 @@ async fn run_inner(
         .await
         .map_err(|e| anyhow!("RDP-Verbindungsaufbau: {e}"))?;
 
-    // 2) TLS-Upgrade (Zertifikatsprüfung wie bei RDP-Clients üblich: Server-Key anzeigen statt ablehnen)
+    // 2) TLS-Upgrade. RDP-Server nutzen fast immer selbstsignierte Zertifikate,
+    //    eine CA-Prüfung scheitert daher praktisch immer. Stattdessen
+    //    Trust-On-First-Use wie bei SSH: Schlüssel beim ersten Kontakt merken,
+    //    danach muss er übereinstimmen – geprüft VOR CredSSP, damit ein
+    //    Man-in-the-Middle das Passwort nie zu sehen bekommt.
     let (tls_stream, cert) = ironrdp_tls::upgrade(framed.into_inner_no_leftover(), &conn.host)
         .await
         .context("RDP-TLS-Handshake fehlgeschlagen")?;
     let server_public_key = ironrdp_tls::extract_tls_server_public_key(&cert)
         .ok_or_else(|| anyhow!("Server-Zertifikat ohne Public Key"))?
         .to_vec();
+    match crate::hostkeys::check_rdp(&state.data_dir, &conn.host, conn.port, &server_public_key)? {
+        crate::hostkeys::RdpCheck::Match => {}
+        crate::hostkeys::RdpCheck::Learned(fp) => {
+            tracing::info!("RDP {}:{}: neuer Server-Schlüssel gespeichert ({fp})", conn.host, conn.port);
+            send_status(out, "info", format!("Neuer Server-Schlüssel gespeichert: {fp}"));
+        }
+    }
     let mut framed: RdpFramed = ironrdp_async::Framed::new(tls_stream);
     let upgraded = ironrdp_async::mark_as_upgraded(should_upgrade, &mut connector);
 

@@ -39,6 +39,8 @@ Zugangsdaten, Hostnamen oder privaten Schlüssel in Meldungen aufnehmen.
 - Per-user credential vault (AES-256-GCM, key in memory only), team vault
 - HTTPS by default with HTTP→HTTPS redirect, CSP/HSTS headers, one-time WebSocket tickets
 - Optional IP allowlist (`WEB_ALLOW`), SIEM export (`SIEM_MODE`)
+- Port forwarding: network binds admin-only (`FORWARD_PUBLIC`), source IP allowlist (`FORWARD_ALLOW`), SOCKS5 with username/password on network addresses
+- Trust-on-first-use for SSH host keys and RDP server certificates (`data/rdp_known_hosts.json`); RDP aborts before CredSSP on a key change
 - Supply chain: Dependabot, `cargo audit`, SBOM (GitHub Actions)
 
 Details: [README.md](README.md#datenschutz-sicherheit-und-compliance) (de) ·

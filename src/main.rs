@@ -6,6 +6,7 @@ mod discovery;
 mod https_redirect;
 mod vault;
 mod forward;
+mod hostkeys;
 mod models;
 mod netif;
 mod oidc;
@@ -328,6 +329,10 @@ fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/connections/{id}/test", post(api::test_connection))
         .route("/api/connections/{id}/install-key", post(api::install_key))
         .route(
+            "/api/connections/{id}/hostkey",
+            get(api::get_hostkey).delete(api::forget_hostkey),
+        )
+        .route(
             "/api/connections/{cid}/forwards/{fid}/start",
             post(api::start_forward),
         )
@@ -402,18 +407,8 @@ fn build_router(state: Arc<AppState>) -> Router {
 
 /// CIDR-Allowlist für die Web-UI (env WEB_ALLOW, leer = alle erlaubt).
 fn web_allowlist() -> Vec<(std::net::IpAddr, u8)> {
-    std::env::var("WEB_ALLOW")
-        .unwrap_or_default()
-        .split(',')
-        .filter_map(|s| {
-            let (base, prefix) = match s.trim().split_once('/') {
-                Some((b, p)) => (b.to_string(), p.to_string()),
-                // Nackte IP = Host-Route (/32 bzw. /128)
-                None => (s.trim().to_string(), "128".to_string()),
-            };
-            Some((base.parse().ok()?, prefix.parse().ok()?))
-        })
-        .collect()
+    // Nackte IPv4 = /32, IPv6 = /128 (vorher /128 auch für IPv4 → passte nie)
+    forward::parse_cidr_list(&std::env::var("WEB_ALLOW").unwrap_or_default())
 }
 
 /// Sicherheits-Header für alle Antworten (UI, API, Fehlerseiten).
@@ -458,7 +453,7 @@ async fn auth_middleware(
         if !list.is_empty() {
             let ip = api::client_ip(req.headers(), &peer.0);
             if let Ok(ip_addr) = ip.parse::<std::net::IpAddr>() {
-                if !list.iter().any(|(base, prefix)| tftp::ip_in_cidr(ip_addr, *base, *prefix)) {
+                if !forward::source_allowed(ip_addr, &list) {
                     return (
                         StatusCode::FORBIDDEN,
                         Json(serde_json::json!({"error": "ip_not_allowed"})),
