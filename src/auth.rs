@@ -799,6 +799,25 @@ impl Auth {
         self.persist();
     }
 
+    /// Passwort eines Benutzers prüfen (für den SFTP-Server; erstellt KEINE Session).
+    pub fn verify_user_password(&self, username: &str, password: &str) -> bool {
+        let file = self.file.read().unwrap();
+        file.users
+            .iter()
+            .find(|u| u.username.eq_ignore_ascii_case(username) && u.enabled)
+            .and_then(|u| u.password_hash.as_ref())
+            .map(|h| verify_password(password, h))
+            .unwrap_or(false)
+    }
+
+    /// Ist der Benutzer aktiviert? (für SFTP-Publickey-Auth)
+    pub fn user_enabled(&self, username: &str) -> bool {
+        let file = self.file.read().unwrap();
+        file.users
+            .iter()
+            .any(|u| u.username.eq_ignore_ascii_case(username) && u.enabled)
+    }
+
     // -----------------------------------------------------------------------
     // OIDC / SSO
     // -----------------------------------------------------------------------

@@ -9,6 +9,7 @@ mod models;
 mod oidc;
 mod rdp;
 mod sftp_ops;
+mod sftp_server;
 mod ssh_client;
 mod state;
 mod telnet;
@@ -54,6 +55,23 @@ async fn main() -> anyhow::Result<()> {
     }
 
     forward::autostart(&state);
+
+    // SFTP-Server optional aktivieren (Default: aus; Read-only für Firmware)
+    if std::env::var("SFTP_SERVER")
+        .map(|v| v.eq_ignore_ascii_case("on") || v == "1")
+        .unwrap_or(false)
+    {
+        let sftp_port: u16 = std::env::var("SFTP_SERVER_PORT")
+            .ok()
+            .and_then(|p| p.parse().ok())
+            .unwrap_or(2222);
+        let st = state.clone();
+        tokio::spawn(async move {
+            if let Err(e) = sftp_server::serve(st, sftp_port).await {
+                tracing::error!("SFTP-Server: {e}");
+            }
+        });
+    }
 
     // TFTP-Server optional aktivieren (Default: aus; Read-only für Firmware)
     if std::env::var("TFTP_SERVER")

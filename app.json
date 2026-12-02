@@ -1,14 +1,14 @@
 {
   "name": "sshpilot-web",
   "displayName": "SSH Pilot Web",
-  "version": "1.21.0",
+  "version": "1.22.0",
   "description": "SSH-, Telnet-, RDP- & VNC-Client und Verbindungsmanager mit Web-Terminal, Remote Desktop, SFTP, Schlüsselverwaltung, Port-Weiterleitungen und Export/Archiv. Open Source (GPL-3.0), funktional angelehnt an SSH Pilot.",
   "license": "GPL-3.0-or-later",
   "homepage": "https://github.com/mfat/sshpilot",
   "architectures": [
     "amd64"
   ],
-  "image": "sshpilot-web:1.21.0",
+  "image": "sshpilot-web:1.22.0",
   "ports": [
     {
       "container": 8080,
@@ -63,6 +63,16 @@
       "name": "SSHPILOT_TOKEN",
       "default": "",
       "description": "Legacy/optional: Startpasswort des Benutzers admin – wird nur übernommen, solange noch kein Benutzer existiert (sonst gilt admin/password)"
+    },
+    {
+      "name": "SFTP_SERVER",
+      "default": "off",
+      "description": "on = SFTP-Server (SSH) für Firmware-Download (Auth: App-Benutzer/SSH-Keys, read-only)"
+    },
+    {
+      "name": "SFTP_SERVER_PORT",
+      "default": "2222",
+      "description": "TCP-Port des SFTP-Servers"
     },
     {
       "name": "TFTP_SERVER",

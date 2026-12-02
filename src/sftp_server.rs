@@ -1,0 +1,412 @@
+//! SFTP-Server (russh + russh-sftp) für Firmware-Distribution an AV-Geräte.
+//!
+//! - Auth: App-Benutzer (PBKDF2) + registrierte SSH-Publickeys
+//! - Read-only Virtual FS über dem Firmware-Repository (Jail, kein Schreiben)
+//! - Pfade: /<typ>/<version>/<datei> und /<typ>/current/<datei>
+//! - Host-Key: ed25519, persistent in data/ssh_host_ed25519 (0600)
+
+use std::collections::HashMap;
+use std::net::SocketAddr;
+use std::sync::Arc;
+
+use anyhow::{Context, Result};
+use russh::server::{Auth, Handler, Msg, Server as _, Session};
+use russh::{Channel, ChannelId};
+use russh_sftp::protocol::{Attrs, Data, File, FileAttributes, Handle, Name, OpenFlags, Status, StatusCode, Version};
+use russh_sftp::server::Handler as SftpHandler;
+use tokio::sync::Mutex;
+
+use crate::state::AppState;
+
+const MAX_FILE_BYTES: usize = 256 * 1024 * 1024;
+
+// ---------------------------------------------------------------------------
+// Host-Key
+// ---------------------------------------------------------------------------
+
+fn host_key(state: &AppState) -> Result<russh::keys::PrivateKey> {
+    let path = state.data_dir.join("ssh_host_ed25519");
+    if path.exists() {
+        let text = std::fs::read_to_string(&path)?;
+        return russh::keys::PrivateKey::from_openssh(&text).context("Host-Key lesen");
+    }
+    let mut rng = ssh_key::rand_core::OsRng;
+    let key = ssh_key::PrivateKey::random(&mut rng, ssh_key::Algorithm::Ed25519)?;
+    let text = key.to_openssh(ssh_key::LineEnding::LF)?;
+    std::fs::write(&path, text.as_bytes())?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
+    }
+    russh::keys::PrivateKey::from_openssh(text.as_str()).context("Host-Key erzeugen")
+}
+
+// ---------------------------------------------------------------------------
+// Server + SSH-Handler (Auth, Channel, Subsystem)
+// ---------------------------------------------------------------------------
+
+#[derive(Clone)]
+struct SshServer {
+    state: Arc<AppState>,
+}
+
+impl russh::server::Server for SshServer {
+    type Handler = SshSession;
+
+    fn new_client(&mut self, _: Option<SocketAddr>) -> Self::Handler {
+        SshSession::new(self.state.clone())
+    }
+}
+
+struct SshSession {
+    state: Arc<AppState>,
+    clients: Arc<Mutex<HashMap<ChannelId, Channel<Msg>>>>,
+    username: Option<String>,
+}
+
+impl SshSession {
+    fn new(state: Arc<AppState>) -> Self {
+        Self {
+            state,
+            clients: Arc::new(Mutex::new(HashMap::new())),
+            username: None,
+        }
+    }
+}
+
+impl Handler for SshSession {
+    type Error = anyhow::Error;
+
+    async fn auth_password(&mut self, user: &str, password: &str) -> Result<Auth, Self::Error> {
+        if self.state.auth.verify_user_password(user, password) {
+            self.username = Some(user.to_string());
+            return Ok(Auth::Accept);
+        }
+        Ok(Auth::reject())
+    }
+
+    async fn auth_publickey(
+        &mut self,
+        user: &str,
+        public_key: &russh::keys::PublicKey,
+    ) -> Result<Auth, Self::Error> {
+        let presented = public_key.to_openssh().unwrap_or_default();
+        let store = self.state.store.read().unwrap();
+        let user_enabled = self.state.auth.user_enabled(user);
+        let key_ok = store.keys.iter().any(|k| {
+            k.public_key.trim() == presented.trim()
+                && (k.owner.as_deref().map(|o| o.eq_ignore_ascii_case(user)).unwrap_or(true))
+        });
+        if user_enabled && key_ok {
+            self.username = Some(user.to_string());
+            return Ok(Auth::Accept);
+        }
+        Ok(Auth::reject())
+    }
+
+    async fn channel_open_session(
+        &mut self,
+        channel: Channel<Msg>,
+        _session: &mut Session,
+    ) -> Result<bool, Self::Error> {
+        self.clients.lock().await.insert(channel.id(), channel);
+        Ok(true)
+    }
+
+    async fn channel_eof(&mut self, channel: ChannelId, session: &mut Session) -> Result<(), Self::Error> {
+        session.close(channel)?;
+        Ok(())
+    }
+
+    async fn subsystem_request(
+        &mut self,
+        channel_id: ChannelId,
+        name: &str,
+        session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        if name == "sftp" {
+            let channel = self.clients.lock().await.remove(&channel_id).expect("channel");
+            let vfs = Vfs::new(self.state.clone(), self.username.clone().unwrap_or_default());
+            session.channel_success(channel_id)?;
+            russh_sftp::server::run(channel.into_stream(), vfs).await;
+        } else {
+            session.channel_failure(channel_id)?;
+        }
+        Ok(())
+    }
+}
+
+/// SFTP-Server starten (Task); läuft bis zum App-Ende.
+pub async fn serve(state: Arc<AppState>, port: u16) -> Result<()> {
+    let config = russh::server::Config {
+        keys: vec![host_key(&state)?],
+        ..Default::default()
+    };
+    tracing::info!("SFTP-Server (read-only, Firmware) läuft auf port {port}");
+    SshServer { state }
+        .run_on_address(Arc::new(config), ("0.0.0.0", port))
+        .await
+        .context("SFTP-Server")
+}
+
+// ---------------------------------------------------------------------------
+// Read-only Virtual FS (Firmware-Repository)
+// ---------------------------------------------------------------------------
+
+#[derive(Clone)]
+struct DirEntry {
+    name: String,
+    attrs: FileAttributes,
+}
+
+struct Vfs {
+    state: Arc<AppState>,
+    username: String,
+    files: HashMap<String, (Vec<u8>, String)>,
+    dirs: HashMap<String, (Vec<DirEntry>, usize)>,
+    next_handle: u64,
+}
+
+impl Vfs {
+    fn new(state: Arc<AppState>, username: String) -> Self {
+        Self {
+            state,
+            username,
+            files: HashMap::new(),
+            dirs: HashMap::new(),
+            next_handle: 1,
+        }
+    }
+
+    fn handle(&mut self) -> String {
+        let h = format!("h{}", self.next_handle);
+        self.next_handle += 1;
+        h
+    }
+
+    fn file_attrs(size: u64) -> FileAttributes {
+        FileAttributes {
+            size: Some(size),
+            // S_IFREG (0o100000) + Leserechte
+            permissions: Some(0o100000 | 0o444),
+            ..Default::default()
+        }
+    }
+
+    fn dir_attrs() -> FileAttributes {
+        FileAttributes {
+            size: Some(0),
+            // S_IFDIR (0o40000) + Lese-/Traverse-Rechte
+            permissions: Some(0o40000 | 0o555),
+            ..Default::default()
+        }
+    }
+
+    /// Pfad normalisieren: "." und leere Segmente entfernen, ".." kollabieren
+    /// (niemals über die Wurzel hinaus).
+    fn normalize(path: &str) -> String {
+        let mut out: Vec<&str> = Vec::new();
+        for seg in path.split('/') {
+            match seg {
+                "" | "." => {}
+                ".." => {
+                    out.pop();
+                }
+                s => out.push(s),
+            }
+        }
+        out.join("/")
+    }
+
+    /// Verzeichnisinhalt: / = Gerätetypen, /<typ> = Versionen + current,
+    /// /<typ>/<version> = Dateien.
+    fn list_dir(&self, path: &str) -> Result<Vec<DirEntry>, StatusCode> {
+        let store = self.state.store.read().unwrap();
+        let path = Self::normalize(path);
+        if path.is_empty() {
+            let mut types: Vec<String> = store.firmware.iter().map(|f| f.device_type.clone()).collect();
+            types.sort();
+            types.dedup();
+            return Ok(types
+                .into_iter()
+                .map(|name| DirEntry { name, attrs: Self::dir_attrs() })
+                .collect());
+        }
+        let parts: Vec<&str> = path.split('/').collect();
+        match parts.len() {
+            1 => {
+                let typ = parts[0];
+                let mut versions: Vec<String> = store
+                    .firmware
+                    .iter()
+                    .filter(|f| f.device_type == typ)
+                    .map(|f| f.version.clone())
+                    .collect();
+                if store.firmware.iter().any(|f| f.device_type == typ && f.is_current) {
+                    versions.push("current".to_string());
+                }
+                versions.sort();
+                versions.dedup();
+                if versions.is_empty() {
+                    return Err(StatusCode::NoSuchFile);
+                }
+                Ok(versions
+                    .into_iter()
+                    .map(|name| DirEntry { name, attrs: Self::dir_attrs() })
+                    .collect())
+            }
+            2 => {
+                let (typ, version) = (parts[0], parts[1]);
+                let files: Vec<DirEntry> = store
+                    .firmware
+                    .iter()
+                    .filter(|f| {
+                        f.device_type == typ && (f.version == version || (version == "current" && f.is_current))
+                    })
+                    .map(|f| DirEntry {
+                        name: f.filename.clone(),
+                        attrs: Self::file_attrs(f.size),
+                    })
+                    .collect();
+                if files.is_empty() {
+                    return Err(StatusCode::NoSuchFile);
+                }
+                Ok(files)
+            }
+            _ => Err(StatusCode::NoSuchFile),
+        }
+    }
+
+    fn resolve(&self, path: &str) -> Result<(Vec<u8>, String), StatusCode> {
+        let clean = path.trim_start_matches('/');
+        let (rec, fs_path) = crate::tftp::resolve_firmware(&self.state, clean).ok_or(StatusCode::NoSuchFile)?;
+        let data = std::fs::read(&fs_path).map_err(|_| StatusCode::Failure)?;
+        if data.len() > MAX_FILE_BYTES {
+            return Err(StatusCode::Failure);
+        }
+        Ok((data, format!("{}/{}: {}", rec.device_type, rec.version, rec.filename)))
+    }
+}
+
+impl SftpHandler for Vfs {
+    type Error = StatusCode;
+
+    fn unimplemented(&self) -> Self::Error {
+        StatusCode::OpUnsupported
+    }
+
+    async fn init(&mut self, _version: u32, _extensions: HashMap<String, String>) -> Result<Version, Self::Error> {
+        Ok(Version::new())
+    }
+
+    async fn close(&mut self, _id: u32, handle: String) -> Result<Status, Self::Error> {
+        self.files.remove(&handle);
+        self.dirs.remove(&handle);
+        Ok(Status {
+            id: _id,
+            status_code: StatusCode::Ok,
+            error_message: "Ok".to_string(),
+            language_tag: "en-US".to_string(),
+        })
+    }
+
+    async fn open(
+        &mut self,
+        id: u32,
+        filename: String,
+        _pflags: OpenFlags,
+        _attrs: FileAttributes,
+    ) -> Result<Handle, Self::Error> {
+        let (data, audit_path) = self.resolve(&filename)?;
+        crate::audit::log(
+            &self.state.data_dir,
+            &self.username,
+            "sftp.download",
+            &audit_path,
+            None,
+        );
+        let handle = self.handle();
+        self.files.insert(handle.clone(), (data, filename));
+        Ok(Handle { id, handle })
+    }
+
+    async fn read(&mut self, id: u32, handle: String, offset: u64, len: u32) -> Result<Data, Self::Error> {
+        let (data, _) = self.files.get(&handle).ok_or(StatusCode::NoSuchFile)?;
+        // Dateiende: mit Eof-Status antworten (nicht mit leerem DATA-Paket)
+        if offset as usize >= data.len() {
+            return Err(StatusCode::Eof);
+        }
+        let start = offset as usize;
+        let end = (start + len as usize).min(data.len());
+        Ok(Data {
+            id,
+            data: data[start..end].to_vec(),
+        })
+    }
+
+    async fn fstat(&mut self, id: u32, handle: String) -> Result<Attrs, Self::Error> {
+        let (data, _) = self.files.get(&handle).ok_or(StatusCode::NoSuchFile)?;
+        Ok(Attrs {
+            id,
+            attrs: Self::file_attrs(data.len() as u64),
+        })
+    }
+
+    async fn stat(&mut self, id: u32, path: String) -> Result<Attrs, Self::Error> {
+        let clean = Self::normalize(&path);
+        if clean.is_empty() || self.list_dir(&clean).is_ok() {
+            return Ok(Attrs {
+                id,
+                attrs: Self::dir_attrs(),
+            });
+        }
+        let (_, fs_path) = crate::tftp::resolve_firmware(&self.state, &clean).ok_or(StatusCode::NoSuchFile)?;
+        let meta = std::fs::metadata(&fs_path).map_err(|_| StatusCode::NoSuchFile)?;
+        Ok(Attrs {
+            id,
+            attrs: Self::file_attrs(meta.len()),
+        })
+    }
+
+    async fn lstat(&mut self, id: u32, path: String) -> Result<Attrs, Self::Error> {
+        self.stat(id, path).await
+    }
+
+    async fn opendir(&mut self, id: u32, path: String) -> Result<Handle, Self::Error> {
+        let entries = self.list_dir(&path)?;
+        let handle = self.handle();
+        self.dirs.insert(handle.clone(), (entries, 0));
+        Ok(Handle { id, handle })
+    }
+
+    async fn readdir(&mut self, id: u32, handle: String) -> Result<Name, Self::Error> {
+        let (entries, pos) = self.dirs.get_mut(&handle).ok_or(StatusCode::NoSuchFile)?;
+        if *pos >= entries.len() {
+            return Err(StatusCode::Eof);
+        }
+        let end = (*pos + 32).min(entries.len());
+        let files: Vec<File> = entries[*pos..end]
+            .iter()
+            .map(|e| File {
+                filename: e.name.clone(),
+                longname: e.name.clone(),
+                attrs: e.attrs.clone(),
+            })
+            .collect();
+        *pos = end;
+        Ok(Name { id, files })
+    }
+
+    async fn realpath(&mut self, id: u32, path: String) -> Result<Name, Self::Error> {
+        let clean = format!("/{}", Self::normalize(&path));
+        Ok(Name {
+            id,
+            files: vec![File {
+                filename: clean,
+                longname: String::new(),
+                attrs: Self::dir_attrs(),
+            }],
+        })
+    }
+}

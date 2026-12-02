@@ -209,6 +209,8 @@ it for third-party apps.
 | `TLS_KEY` | *(empty)* | Path to the PEM private key |
 | `DATA_DIR` | `/data` (local: `./data`) | Data directory (mount a volume!) |
 | `SSHPILOT_TOKEN` | *(empty)* | Legacy: initial password of the `admin` user; only applied while no user exists. Not an API/bearer token |
+| `SFTP_SERVER` | `off` | `on` = enable SFTP (SSH) server for firmware download: auth with app users/SSH keys, read-only jail on the repository, host key in `data/ssh_host_ed25519` |
+| `SFTP_SERVER_PORT` | `2222` | TCP port of the SFTP server |
 | `TFTP_SERVER` | `off` | `on` = enable TFTP server for firmware download (read-only) |
 | `TFTP_SERVER_PORT` | `1069` | UDP port of the TFTP server (69 requires root/CAP_NET_BIND_SERVICE) |
 | `TFTP_ALLOW` | `192.168.0.0/16,10.0.0.0/8,172.16.0.0/12` | Comma-separated CIDR allowlist for TFTP clients |
