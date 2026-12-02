@@ -10,6 +10,7 @@ use serde_json::json;
 
 use crate::forward;
 use crate::models::*;
+use sha2::Digest;
 use crate::ssh_client;
 use crate::state::AppState;
 
@@ -2181,6 +2182,184 @@ pub async fn multiexec(
         &format!("{} Verbindungen, {} erfolgreich", results.len(), ok_count),
     );
     Ok(Json(json!({"results": results})))
+}
+
+// ---------------------------------------------------------------------------
+// Firmware-Repository (Ablage für AV-Geräte; TFTP/SFTP folgen später)
+// ---------------------------------------------------------------------------
+
+/// Erlaubte Pfad-Bestandteile (Gerätetyp, Version, Dateiname) validieren:
+/// nur alphanumerisch + -_. ; kein "..", kein führender Punkt, max. 64 Zeichen.
+fn sanitize_fw_part(s: &str) -> Option<String> {
+    let s = s.trim();
+    if s.is_empty() || s.len() > 64 || s.starts_with('.') || s.contains("..") {
+        return None;
+    }
+    if !s.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c)) {
+        return None;
+    }
+    Some(s.to_string())
+}
+
+fn firmware_visible(au: &crate::auth::AuthUser, f: &FirmwareFile) -> bool {
+    au.is_admin || f.allowed_groups.is_empty() || f.allowed_groups.iter().any(|g| au.groups.contains(g))
+}
+
+fn firmware_path(state: &AppState, f: &FirmwareFile) -> std::path::PathBuf {
+    state
+        .data_dir
+        .join("firmware")
+        .join(&f.device_type)
+        .join(&f.version)
+        .join(&f.filename)
+}
+
+/// GET /api/firmware – Liste (Sichtbarkeit pro Benutzergruppe).
+pub async fn list_firmware(
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let au = auth_user(&state, &headers);
+    let store = state.store.read().unwrap();
+    let mut out: Vec<_> = store.firmware.iter().filter(|f| firmware_visible(&au, f)).cloned().collect();
+    out.sort_by(|a, b| a.device_type.cmp(&b.device_type).then(b.uploaded_at.cmp(&a.uploaded_at)));
+    Ok(Json(json!(out)))
+}
+
+#[derive(Deserialize)]
+pub struct FirmwareUploadQuery {
+    pub device_type: String,
+    pub version: String,
+    pub filename: String,
+    pub notes: Option<String>,
+}
+
+/// PUT /api/firmware – Upload (nur Admins, Binärbody). SHA-256 wird berechnet;
+/// gleiche Typ/Version/Datei-Kombination wird aktualisiert statt dupliziert.
+pub async fn upload_firmware(
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+    axum::extract::Query(q): axum::extract::Query<FirmwareUploadQuery>,
+    body: axum::body::Bytes,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    require_admin(&state, &headers)?;
+    let (Some(device_type), Some(version), Some(filename)) = (
+        sanitize_fw_part(&q.device_type),
+        sanitize_fw_part(&q.version),
+        sanitize_fw_part(&q.filename),
+    ) else {
+        return Err(ApiError::bad_request("Ungültiger Gerätetyp, Version oder Dateiname"));
+    };
+    if body.is_empty() {
+        return Err(ApiError::bad_request("Leere Datei"));
+    }
+    let user = session_user(&state, &headers).unwrap_or_else(|| "admin".to_string());
+    let sha = sha2::Sha256::digest(&body).iter().map(|b| format!("{b:02x}")).collect::<String>();
+    let rec = FirmwareFile {
+        id: new_id(),
+        device_type: device_type.clone(),
+        version: version.clone(),
+        filename: filename.clone(),
+        size: body.len() as u64,
+        sha256: sha,
+        notes: q.notes.unwrap_or_default().chars().take(300).collect(),
+        allowed_groups: Vec::new(),
+        uploaded_by: user,
+        uploaded_at: now_epoch(),
+        is_current: false,
+    };
+    let path = firmware_path(&state, &rec);
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| ApiError::internal(e.into()))?;
+    }
+    std::fs::write(&path, &body).map_err(|e| ApiError::internal(e.into()))?;
+    let mut store = state.store.write().unwrap();
+    // Bestehende Datei gleicher Adresse ersetzen (ID stabil halten)
+    let existing = store
+        .firmware
+        .iter()
+        .position(|f| f.device_type == rec.device_type && f.version == rec.version && f.filename == rec.filename);
+    let mut rec = rec;
+    if let Some(pos) = existing {
+        rec.id = store.firmware[pos].id.clone();
+        rec.is_current = store.firmware[pos].is_current;
+        store.firmware[pos] = rec.clone();
+    } else {
+        store.firmware.push(rec.clone());
+    }
+    drop(store);
+    audit(&state, &headers, "firmware.upload", &format!("{}/{}: {}", device_type, version, filename));
+    state.save().map_err(|e| ApiError::internal(e.into()))?;
+    Ok(Json(json!(rec)))
+}
+
+/// Sichtbare Firmware laden (404 ohne Existenz-Leak).
+fn visible_firmware(state: &AppState, headers: &axum::http::HeaderMap, id: &str) -> Result<FirmwareFile, ApiError> {
+    let au = auth_user(state, headers);
+    let store = state.store.read().unwrap();
+    store
+        .firmware
+        .iter()
+        .find(|f| f.id == id && firmware_visible(&au, f))
+        .cloned()
+        .ok_or_else(|| ApiError::not_found("Firmware nicht gefunden"))
+}
+
+/// GET /api/firmware/{id}/download – Binärdownload (Sichtbarkeit geprüft).
+pub async fn download_firmware(
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+    AxPath(id): AxPath<String>,
+) -> Result<axum::response::Response, ApiError> {
+    let rec = visible_firmware(&state, &headers, &id)?;
+    let path = firmware_path(&state, &rec);
+    let data = std::fs::read(&path).map_err(|_| ApiError::not_found("Datei fehlt am Server"))?;
+    audit(&state, &headers, "firmware.download", &format!("{}/{}: {}", rec.device_type, rec.version, rec.filename));
+    Ok((
+        [
+            (header::CONTENT_TYPE, "application/octet-stream"),
+            (header::CONTENT_DISPOSITION, &format!("attachment; filename=\"{}\"", rec.filename)),
+        ],
+        data,
+    )
+        .into_response())
+}
+
+/// DELETE /api/firmware/{id} – Löschen (nur Admins).
+pub async fn delete_firmware(
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+    AxPath(id): AxPath<String>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    require_admin(&state, &headers)?;
+    let rec = visible_firmware(&state, &headers, &id)?;
+    let path = firmware_path(&state, &rec);
+    let _ = std::fs::remove_file(&path);
+    state.store.write().unwrap().firmware.retain(|f| f.id != id);
+    audit(&state, &headers, "firmware.delete", &format!("{}/{}: {}", rec.device_type, rec.version, rec.filename));
+    state.save().map_err(|e| ApiError::internal(e.into()))?;
+    Ok(Json(json!({"ok": true})))
+}
+
+/// POST /api/firmware/{id}/current – als empfohlene Version des Typs setzen
+/// (nur Admins; bisherige "current"-Markierungen des Typs werden entfernt).
+pub async fn set_firmware_current(
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+    AxPath(id): AxPath<String>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    require_admin(&state, &headers)?;
+    let rec = visible_firmware(&state, &headers, &id)?;
+    let mut store = state.store.write().unwrap();
+    for f in store.firmware.iter_mut() {
+        if f.device_type == rec.device_type {
+            f.is_current = f.id == rec.id;
+        }
+    }
+    drop(store);
+    audit(&state, &headers, "firmware.current", &format!("{}/{}: {}", rec.device_type, rec.version, rec.filename));
+    state.save().map_err(|e| ApiError::internal(e.into()))?;
+    Ok(Json(json!({"ok": true})))
 }
 
 // ---------------------------------------------------------------------------

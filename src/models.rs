@@ -170,6 +170,25 @@ pub struct KeyRecord {
     pub owner: Option<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FirmwareFile {
+    pub id: String,
+    pub device_type: String,
+    pub version: String,
+    pub filename: String,
+    pub size: u64,
+    pub sha256: String,
+    #[serde(default)]
+    pub notes: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub allowed_groups: Vec<String>,
+    pub uploaded_by: String,
+    pub uploaded_at: i64,
+    /// Empfohlene Version für diesen Gerätetyp (max. eine pro Typ)
+    #[serde(default, skip_serializing_if = "is_false_bool")]
+    pub is_current: bool,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Store {
     #[serde(default)]
@@ -180,6 +199,8 @@ pub struct Store {
     pub keys: Vec<KeyRecord>,
     #[serde(default)]
     pub snippets: Vec<Snippet>,
+    #[serde(default)]
+    pub firmware: Vec<FirmwareFile>,
 }
 
 pub fn now_epoch() -> i64 {

@@ -21,6 +21,7 @@
       <button id="btn-snippets" class="btn" data-i18n="top.snippets">🧩 Snippets</button>
       <button id="btn-discovery" class="btn" data-i18n="top.discovery">🔍 Discovery</button>
       <button id="btn-multiexec" class="btn" data-i18n="top.multiexec">⚡ Multi-Exec</button>
+      <button id="btn-firmware" class="btn" data-i18n="top.firmware">📦 Firmware</button>
       <button id="btn-import" class="btn" data-i18n="top.import">⤓ Import</button>
       <button id="btn-archive" class="btn" data-i18n="top.archive">🗄 Archive</button>
       <button id="btn-security" class="btn" data-i18n="top.security">🛡 Security</button>
@@ -401,6 +402,30 @@
       <button class="btn primary btn-login" id="btn-login" data-i18n="login.btn">Sign in</button>
       <a class="btn btn-login hidden" id="btn-oidc-login" href="/api/auth/oidc/login" data-i18n="login.oidc">Sign in with SSO</a>
     </div>
+  </div>
+</div>
+
+<!-- Modal: Firmware-Repository -->
+<div class="modal-backdrop hidden" id="modal-firmware">
+  <div class="modal modal-wide">
+    <div class="modal-title" data-i18n="fw.title">Firmware repository</div>
+    <div class="modal-body">
+      <details class="key-details admin-only" id="fw-upload-details" open>
+        <summary data-i18n="fw.upload">Upload firmware</summary>
+        <div class="form-grid">
+          <label><span data-i18n="fw.type">Device type</span><input id="fw-type" type="text" placeholder="decoder-x100" autocomplete="off"></label>
+          <label><span data-i18n="fw.version">Version</span><input id="fw-version" type="text" placeholder="1.4.2" autocomplete="off"></label>
+        </div>
+        <label class="full"><span data-i18n="fw.file">Firmware file</span><input id="fw-file" type="file"></label>
+        <label class="full"><span data-i18n="fw.notes">Notes (optional)</span><input id="fw-notes" type="text" data-i18n-ph="conn.optional" placeholder="(optional)"></label>
+        <div class="archive-actions">
+          <button class="btn primary" id="btn-fw-upload" data-i18n="fw.upload.btn">Upload</button>
+          <span id="fw-upload-status" class="muted"></span>
+        </div>
+      </details>
+      <div id="firmware-list"></div>
+    </div>
+    <div class="modal-footer"><button class="btn" data-close data-i18n="common.close">Close</button></div>
   </div>
 </div>
 

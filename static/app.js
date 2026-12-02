@@ -1376,6 +1376,84 @@ function applyGlobalFont(delta) {
 }
 
 // ---------------------------------------------------------------------------
+// Firmware-Repository: Upload (Admin), Versionen, Download, current-Pointer
+// ---------------------------------------------------------------------------
+function openFirmwareModal() {
+  renderFirmware();
+  document.querySelectorAll("#modal-firmware .admin-only").forEach((n) => n.classList.toggle("hidden", !S.isAdmin));
+  $("#modal-firmware").classList.remove("hidden");
+}
+
+async function renderFirmware() {
+  const wrap = $("#firmware-list");
+  wrap.innerHTML = "";
+  let files = [];
+  try { files = await api("/api/firmware"); } catch (e) { wrap.textContent = e.message; return; }
+  if (!files.length) { wrap.textContent = t("fw.empty"); return; }
+  const byType = {};
+  for (const f of files) (byType[f.device_type] = byType[f.device_type] || []).push(f);
+  for (const [type, list] of Object.entries(byType)) {
+    const det = el("details", "key-details");
+    det.open = true;
+    det.appendChild(el("summary", "", `📦 ${type}`));
+    for (const f of list) {
+      const row = el("div", "key-row snippet-row");
+      const meta = el("div", "kmeta");
+      const sha = f.sha256.slice(0, 16) + "…";
+      meta.innerHTML = `<div class="kname">${f.is_current ? "⭐ " : ""}${esc(f.version)} <span class="kfp">${esc(f.filename)} · ${fmtSize(f.size)} · sha256 ${sha}</span></div>` +
+        (f.notes ? `<div class="kfp">${esc(f.notes)}</div>` : "");
+      const bDl = el("a", "btn small", "⬇");
+      bDl.title = t("fw.download");
+      bDl.href = authedUrl(`/api/firmware/${f.id}/download`);
+      const bCur = el("button", "btn small", "⭐");
+      bCur.title = t("fw.current");
+      bCur.onclick = async () => {
+        try { await api(`/api/firmware/${f.id}/current`, { method: "POST" }); renderFirmware(); } catch (e) { toast(e.message, "error"); }
+      };
+      const bDel = el("button", "btn small danger", "🗑");
+      bDel.title = t("fw.delete");
+      bDel.onclick = async () => {
+        if (!confirm(t("fw.delete.confirm", { name: f.filename }))) return;
+        try { await api(`/api/firmware/${f.id}`, { method: "DELETE" }); renderFirmware(); } catch (e) { toast(e.message, "error"); }
+      };
+      row.append(meta, bDl);
+      if (S.isAdmin && !f.is_current) row.appendChild(bCur);
+      if (S.isAdmin) row.appendChild(bDel);
+      det.appendChild(row);
+    }
+    wrap.appendChild(det);
+  }
+}
+
+async function uploadFirmware() {
+  const type = $("#fw-type").value.trim();
+  const version = $("#fw-version").value.trim();
+  const file = $("#fw-file").files[0];
+  if (!type || !version || !file) { toast(t("fw.incomplete"), "error"); return; }
+  const q = new URLSearchParams({ device_type: type, version, filename: file.name, notes: $("#fw-notes").value });
+  const btn = $("#btn-fw-upload");
+  btn.disabled = true;
+  $("#fw-upload-status").textContent = t("fw.uploading");
+  try {
+    const r = await fetch(`/api/firmware?${q}`, {
+      method: "PUT",
+      headers: { Authorization: "Bearer " + S.token, "Content-Type": "application/octet-stream" },
+      body: file,
+    });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+    $("#fw-upload-status").textContent = t("fw.uploaded", { name: j.filename });
+    $("#fw-file").value = "";
+    $("#fw-notes").value = "";
+    renderFirmware();
+  } catch (e) {
+    $("#fw-upload-status").textContent = e.message;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Multi-Exec: Befehle auf mehreren Geräten gleichzeitig ausführen
 // ---------------------------------------------------------------------------
 function openMultiExecModal() {
@@ -2338,6 +2416,8 @@ function init() {
   $("#btn-snippets").onclick = openSnippetsModal;
   $("#btn-discovery").onclick = openDiscoveryModal;
   $("#btn-multiexec").onclick = openMultiExecModal;
+  $("#btn-firmware").onclick = openFirmwareModal;
+  $("#btn-fw-upload").onclick = uploadFirmware;
   $("#btn-multi-run").onclick = runMultiExec;
   $("#btn-multi-all").onclick = () => document.querySelectorAll("#multi-conn-list input").forEach((c) => (c.checked = true));
   $("#btn-multi-none").onclick = () => document.querySelectorAll("#multi-conn-list input").forEach((c) => (c.checked = false));

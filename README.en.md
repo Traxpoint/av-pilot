@@ -20,6 +20,7 @@ installed as an `.app` file on the **NETGEAR Align Controller (GB406)**.
 | 🪟 RDP remote desktop | Full RDP sessions (IronRDP, NLA/CredSSP + TLS) in a browser tab: mouse, keyboard, Ctrl+Alt+Del, fullscreen |
 | 🖼 VNC remote desktop | Custom RFB 3.8 implementation (Raw/CopyRect/DesktopSize, VNC auth via DES, clipboard, server resize) |
 | 📁 SFTP file manager | Browse, upload/download, rename, delete, create folders |
+| 📦 Firmware repository | Versioned firmware repository (device type/version/file) for AV devices: upload via web UI (admin), SHA-256 hash, recommended `current` version per device type, download with group permissions, audit entries |
 | 🔑 Key management | Generate and import Ed25519/RSA keys, copy public keys |
 | 📤 ssh-copy-id | Install a public key into the server's `authorized_keys` with one click |
 | ↪ Port forwarding | Local (`-L`), remote (`-R`) and dynamic (`-D`, SOCKS5) with autostart |
