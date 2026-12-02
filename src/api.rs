@@ -2010,6 +2010,39 @@ pub async fn restore_archive(
 }
 
 // ---------------------------------------------------------------------------
+// Netzwerk-Discovery (nur Admins)
+// ---------------------------------------------------------------------------
+
+#[derive(Deserialize)]
+pub struct DiscoveryScanBody {
+    pub target: String,
+    pub ports: Option<Vec<u16>>,
+}
+
+/// Scannt Subnetz/Bereich auf SSH-/Telnet-/RDP-/VNC-Dienste (nur Admins).
+pub async fn discovery_scan(
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+    Json(body): Json<DiscoveryScanBody>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    require_admin(&state, &headers)?;
+    let targets = crate::discovery::parse_targets(&body.target)
+        .map_err(|e| ApiError::bad_request(e.to_string()))?;
+    let ports = body
+        .ports
+        .filter(|p| !p.is_empty() && p.len() <= 10 && p.iter().all(|x| *x > 0))
+        .unwrap_or_else(|| vec![22, 23, 3389, 5900]);
+    let hits = crate::discovery::scan(targets, ports.clone()).await;
+    audit(
+        &state,
+        &headers,
+        "discovery.scan",
+        &format!("{} ({} Treffer)", body.target, hits.len()),
+    );
+    Ok(Json(json!({"hits": hits, "ports": ports})))
+}
+
+// ---------------------------------------------------------------------------
 // Audit-Log (nur Admins)
 // ---------------------------------------------------------------------------
 

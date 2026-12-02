@@ -19,6 +19,7 @@
       <button id="btn-new-conn" class="btn primary" data-i18n="top.new_conn">+ Connection</button>
       <button id="btn-keys" class="btn" data-i18n="top.keys">🔑 Keys</button>
       <button id="btn-snippets" class="btn" data-i18n="top.snippets">🧩 Snippets</button>
+      <button id="btn-discovery" class="btn" data-i18n="top.discovery">🔍 Discovery</button>
       <button id="btn-import" class="btn" data-i18n="top.import">⤓ Import</button>
       <button id="btn-archive" class="btn" data-i18n="top.archive">🗄 Archive</button>
       <button id="btn-security" class="btn" data-i18n="top.security">🛡 Security</button>
@@ -379,6 +380,29 @@
       <label id="login-totp-wrap"><span data-i18n="login.totp">One-time code (6 digits, if enabled)</span><input id="login-totp" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></label>
       <button class="btn primary btn-login" id="btn-login" data-i18n="login.btn">Sign in</button>
     </div>
+  </div>
+</div>
+
+<!-- Modal: Netzwerk-Discovery -->
+<div class="modal-backdrop hidden" id="modal-discovery">
+  <div class="modal modal-wide">
+    <div class="modal-title" data-i18n="disc.title">Network discovery</div>
+    <div class="modal-body">
+      <div class="form-grid">
+        <label><span data-i18n="disc.target">Target (CIDR, range or host)</span>
+          <input id="disc-target" type="text" data-i18n-ph="disc.target.ph" placeholder="192.168.1.0/24" autocomplete="off">
+        </label>
+        <label><span data-i18n="disc.ports">Ports (comma separated)</span>
+          <input id="disc-ports" type="text" value="22,23,3389,5900" autocomplete="off">
+        </label>
+      </div>
+      <div class="archive-actions">
+        <button class="btn primary" id="btn-disc-start" data-i18n="disc.start">Start scan</button>
+        <span id="disc-status" class="muted"></span>
+      </div>
+      <div id="disc-results" class="audit-list"></div>
+    </div>
+    <div class="modal-footer"><button class="btn" data-close data-i18n="common.close">Close</button></div>
   </div>
 </div>
 

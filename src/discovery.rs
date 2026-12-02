@@ -1,0 +1,203 @@
+//! Netzwerk-Discovery: findet SSH-/Telnet-/RDP-/VNC-Dienste im Subnetz.
+//! Nur für Admins (Netzwerkscans sind eine privilegierte Aktion).
+
+use std::net::IpAddr;
+use std::time::Duration;
+
+use anyhow::{bail, Result};
+use serde::Serialize;
+use tokio::net::TcpStream;
+use tokio::sync::Semaphore;
+use std::sync::Arc;
+
+const MAX_HOSTS: usize = 1024;
+const CONNECT_TIMEOUT_MS: u64 = 400;
+const BANNER_TIMEOUT_MS: u64 = 600;
+const CONCURRENCY: usize = 128;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct DiscoveryHit {
+    pub host: String,
+    pub port: u16,
+    pub banner: Option<String>,
+}
+
+/// Ziel-Angabe parsen: CIDR (a.b.c.d/24), einzelne IP/Host, Bereich
+/// (a.b.c.d-a.b.c.e oder a.b.c.d-e mit Suffix). Max. MAX_HOSTS Adressen.
+pub fn parse_targets(input: &str) -> Result<Vec<IpAddr>> {
+    let input = input.trim();
+    if input.is_empty() {
+        bail!("Ziel darf nicht leer sein");
+    }
+    // CIDR
+    if let Some((base, prefix)) = input.split_once('/') {
+        let base: IpAddr = base.parse().map_err(|_| anyhow_ip(base))?;
+        let prefix: u8 = prefix.parse().map_err(|_| anyhow_ip(prefix))?;
+        let addrs = cidr_hosts(base, prefix)?;
+        if addrs.len() > MAX_HOSTS {
+            bail!("Zu viele Adressen (max. {MAX_HOSTS}, CIDR zu groß)");
+        }
+        return Ok(addrs);
+    }
+    // Bereich mit '-'
+    if let Some((start, end)) = input.split_once('-') {
+        let start_ip: IpAddr = start.trim().parse().map_err(|_| anyhow_ip(start))?;
+        let end_ip: IpAddr = if end.contains('.') || end.contains(':') {
+            end.trim().parse().map_err(|_| anyhow_ip(end))?
+        } else {
+            // Suffix-Form: 192.168.1.10-50 → letztes Oktett ersetzen
+            match start_ip {
+                IpAddr::V4(v4) => {
+                    let suffix: u8 = end.trim().parse().map_err(|_| anyhow_ip(end))?;
+                    IpAddr::V4(std::net::Ipv4Addr::new(v4.octets()[0], v4.octets()[1], v4.octets()[2], suffix))
+                }
+                _ => bail!("Suffix-Bereiche nur bei IPv4"),
+            }
+        };
+        let addrs = range_hosts(start_ip, end_ip)?;
+        if addrs.len() > MAX_HOSTS {
+            bail!("Zu viele Adressen (max. {MAX_HOSTS})");
+        }
+        return Ok(addrs);
+    }
+    // Einzelne Adresse
+    let ip: IpAddr = input.parse().map_err(|_| anyhow_ip(input))?;
+    Ok(vec![ip])
+}
+
+fn anyhow_ip(s: &str) -> anyhow::Error {
+    anyhow::anyhow!("Ungültige Adresse: {s}")
+}
+
+fn cidr_hosts(base: IpAddr, prefix: u8) -> Result<Vec<IpAddr>> {
+    match base {
+        IpAddr::V4(base) => {
+            if prefix > 32 {
+                bail!("Ungültige Präfix-Länge");
+            }
+            let host_bits = 32 - prefix;
+            let count = 1u64 << host_bits;
+            let base_u = u32::from(base);
+            let mask = if prefix == 0 { 0 } else { u32::MAX << host_bits };
+            let network = base_u & mask;
+            let mut out = Vec::new();
+            // Netz- und Broadcast-Adresse überspringen (außer /31, /32)
+            let skip = if host_bits >= 2 { 1 } else { 0 };
+            for i in skip..(count - skip).min(1 << 16) {
+                out.push(IpAddr::V4((network + i as u32).into()));
+                if out.len() > MAX_HOSTS {
+                    bail!("Zu viele Adressen (max. {MAX_HOSTS})");
+                }
+            }
+            Ok(out)
+        }
+        IpAddr::V6(_) => bail!("IPv6-Subnets werden nicht unterstützt"),
+    }
+}
+
+fn range_hosts(start: IpAddr, end: IpAddr) -> Result<Vec<IpAddr>> {
+    match (start, end) {
+        (IpAddr::V4(s), IpAddr::V4(e)) => {
+            let (s, e) = (u32::from(s), u32::from(e));
+            if e < s {
+                bail!("Bereichsende liegt vor dem Anfang");
+            }
+            if (e - s) as usize >= MAX_HOSTS {
+                bail!("Zu viele Adressen (max. {MAX_HOSTS})");
+            }
+            Ok((s..=e).map(|i| IpAddr::V4(i.into())).collect())
+        }
+        _ => bail!("Bereiche nur bei IPv4"),
+    }
+}
+
+/// Scannt alle Ziele parallel (Semaphore) mit kurzen Timeouts; liest optional
+/// ein Banner (z. B. SSH-Versionszeile) zur Identifikation.
+pub async fn scan(targets: Vec<IpAddr>, ports: Vec<u16>) -> Vec<DiscoveryHit> {
+    let sem = Arc::new(Semaphore::new(CONCURRENCY));
+    let mut tasks = Vec::new();
+    for ip in targets {
+        for port in ports.clone() {
+            let sem = sem.clone();
+            tasks.push(tokio::spawn(async move {
+                let _permit = sem.acquire().await.ok()?;
+                probe(ip, port).await
+            }));
+        }
+    }
+    let mut hits = Vec::new();
+    for t in tasks {
+        if let Ok(Some(hit)) = t.await {
+            hits.push(hit);
+        }
+    }
+    hits.sort_by(|a, b| a.host.cmp(&b.host).then(a.port.cmp(&b.port)));
+    hits
+}
+
+async fn probe(ip: IpAddr, port: u16) -> Option<DiscoveryHit> {
+    let addr = std::net::SocketAddr::new(ip, port);
+    let mut stream = tokio::time::timeout(
+        Duration::from_millis(CONNECT_TIMEOUT_MS),
+        TcpStream::connect(addr),
+    )
+    .await
+    .ok()?
+    .ok()?;
+    // Banner (optional): SSH-Server senden sofort eine Versionszeile
+    let mut buf = vec![0u8; 128];
+    let banner = match tokio::time::timeout(
+        Duration::from_millis(BANNER_TIMEOUT_MS),
+        tokio::io::AsyncReadExt::read(&mut stream, &mut buf),
+    )
+    .await
+    {
+        Ok(Ok(n)) if n > 0 => {
+            let text = String::from_utf8_lossy(&buf[..n]).trim().to_string();
+            // Steuerzeichen entfernen, kurz halten
+            let clean: String = text.chars().filter(|c| !c.is_control() || *c == ' ').take(120).collect();
+            if clean.is_empty() { None } else { Some(clean) }
+        }
+        _ => None,
+    };
+    Some(DiscoveryHit {
+        host: ip.to_string(),
+        port,
+        banner,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_single_and_cidr() {
+        assert_eq!(parse_targets("192.168.1.5").unwrap().len(), 1);
+        let net = parse_targets("192.168.1.0/30").unwrap();
+        assert_eq!(net.len(), 2); // .1 und .2 (Netz/Broadcast ausgenommen)
+        assert_eq!(net[0].to_string(), "192.168.1.1");
+        assert_eq!(net[1].to_string(), "192.168.1.2");
+        let host = parse_targets("10.0.0.7/32").unwrap();
+        assert_eq!(host.len(), 1);
+    }
+
+    #[test]
+    fn parse_ranges() {
+        let r = parse_targets("192.168.1.10-192.168.1.12").unwrap();
+        assert_eq!(r.len(), 3);
+        let suffix = parse_targets("192.168.1.10-12").unwrap();
+        assert_eq!(suffix.len(), 3);
+        assert_eq!(suffix[2].to_string(), "192.168.1.12");
+        assert!(parse_targets("192.168.1.12-10").is_err());
+    }
+
+    #[test]
+    fn parse_rejects_invalid_and_too_large() {
+        assert!(parse_targets("").is_err());
+        assert!(parse_targets("keine-ip").is_err());
+        assert!(parse_targets("10.0.0.0/16").is_err()); // > 1024 Hosts
+        assert!(parse_targets("192.168.0.0-192.168.5.0").is_err()); // 1281 Hosts > 1024
+        assert!(parse_targets("10.0.0.0/33").is_err());
+    }
+}

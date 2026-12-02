@@ -1278,6 +1278,57 @@ function applyGlobalFont(delta) {
 }
 
 // ---------------------------------------------------------------------------
+// Netzwerk-Discovery (Admins): Dienste im Subnetz finden und übernehmen
+// ---------------------------------------------------------------------------
+function openDiscoveryModal() {
+  $("#disc-results").innerHTML = "";
+  $("#disc-status").textContent = "";
+  $("#modal-discovery").classList.remove("hidden");
+  $("#disc-target").focus();
+}
+
+async function runDiscoveryScan() {
+  const target = $("#disc-target").value.trim();
+  const ports = $("#disc-ports").value.split(",").map((s) => parseInt(s.trim())).filter((n) => n > 0);
+  const btn = $("#btn-disc-start");
+  btn.disabled = true;
+  $("#disc-status").textContent = t("disc.scanning");
+  $("#disc-results").innerHTML = "";
+  try {
+    const r = await api("/api/discovery/scan", { method: "POST", json: { target, ports } });
+    $("#disc-status").textContent = t("disc.done", { n: r.hits.length });
+    const wrap = $("#disc-results");
+    if (!r.hits.length) {
+      wrap.textContent = t("disc.empty");
+      return;
+    }
+    const table = el("table", "sftp-table audit-table");
+    table.innerHTML = `<thead><tr><th>${esc(t("disc.col.host"))}</th><th>${esc(t("disc.col.port"))}</th><th>${esc(t("disc.col.banner"))}</th><th></th></tr></thead>`;
+    const tb = el("tbody");
+    for (const h of r.hits) {
+      const tr = el("tr");
+      const proto = h.port === 22 ? "ssh" : h.port === 23 ? "telnet" : h.port === 3389 ? "rdp" : "vnc";
+      tr.innerHTML = `<td>${esc(h.host)}</td><td>${h.port}</td><td>${esc(h.banner || "–")}</td>`;
+      const bAdd = el("button", "btn small primary", t("disc.add"));
+      bAdd.onclick = () => {
+        $("#modal-discovery").classList.add("hidden");
+        openConnModal({ name: `${h.host} (${proto.toUpperCase()})`, protocol: proto, host: h.host, port: h.port });
+      };
+      const td = el("td");
+      td.appendChild(bAdd);
+      tr.appendChild(td);
+      tb.appendChild(tr);
+    }
+    table.appendChild(tb);
+    wrap.appendChild(table);
+  } catch (e) {
+    $("#disc-status").textContent = e.message;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Befehls-Snippets (Bibliothek + Ausführung im Terminal)
 // ---------------------------------------------------------------------------
 function openSnippetsModal() {
@@ -2136,6 +2187,8 @@ function init() {
   $("#btn-security").onclick = openSecurityModal;
   $("#btn-audit-refresh").onclick = renderAudit;
   $("#btn-snippets").onclick = openSnippetsModal;
+  $("#btn-discovery").onclick = openDiscoveryModal;
+  $("#btn-disc-start").onclick = runDiscoveryScan;
   $("#btn-snippet-save").onclick = saveSnippet;
   $("#btn-snippet-new").onclick = () => {
     S.editingSnippet = null;

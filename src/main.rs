@@ -2,6 +2,7 @@ mod api;
 mod audit;
 mod auth;
 mod desktop;
+mod discovery;
 mod vault;
 mod forward;
 mod models;
@@ -230,6 +231,7 @@ fn build_router(state: Arc<AppState>) -> Router {
             "/api/snippets/{id}",
             put(api::update_snippet).delete(api::delete_snippet),
         )
+        .route("/api/discovery/scan", post(api::discovery_scan))
         .route("/api/audit", get(api::audit_list))
         .route("/api/ws/ticket", post(api::ws_ticket))
         .route("/ws/terminal", get(terminal::ws_terminal))

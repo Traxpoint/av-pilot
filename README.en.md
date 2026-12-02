@@ -14,6 +14,7 @@ installed as an `.app` file on the **NETGEAR Align Controller (GB406)**.
 | Feature | Description |
 |---|---|
 | 🗂 Connection manager | Connections with groups, colors, notes; CRUD via web UI |
+| 🔍 Network discovery | Subnet scan (CIDR/range/single host) for SSH/Telnet/RDP/VNC with banner detection (Dropbear/OpenSSH); adopt hits as connections with one click – admins only, with audit entry |
 | 🖥 Web terminal | Tabs with a real SSH terminal (xterm.js), resizable, multiple sessions in parallel; compatible with OpenSSH and Dropbear (embedded Linux/AV), password and Ed25519/RSA key auth |
 | 📟 Telnet terminal | Raw TCP with IAC filtering and automatic expect-login (`login:`/`password:`). **Warning before connecting and a red banner in the tab: the connection and the password are transmitted in plain text!** |
 | 🪟 RDP remote desktop | Full RDP sessions (IronRDP, NLA/CredSSP + TLS) in a browser tab: mouse, keyboard, Ctrl+Alt+Del, fullscreen |
