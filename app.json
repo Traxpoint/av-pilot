@@ -1,14 +1,14 @@
 {
   "name": "sshpilot-web",
   "displayName": "SSH Pilot Web",
-  "version": "1.26.0",
+  "version": "1.26.1",
   "description": "SSH-, Telnet-, RDP- & VNC-Client und Verbindungsmanager mit Web-Terminal, Remote Desktop, SFTP, Schlüsselverwaltung, Port-Weiterleitungen und Export/Archiv. Open Source (GPL-3.0), funktional angelehnt an SSH Pilot.",
   "license": "GPL-3.0-or-later",
   "homepage": "https://github.com/mfat/sshpilot",
   "architectures": [
     "amd64"
   ],
-  "image": "sshpilot-web:1.26.0",
+  "image": "sshpilot-web:1.26.1",
   "ports": [
     {
       "container": 8080,
@@ -43,6 +43,11 @@
       "name": "TLS_PORT",
       "default": "8443",
       "description": "HTTPS-Port im Modus both"
+    },
+    {
+      "name": "HTTPS_REDIRECT",
+      "default": "on",
+      "description": "http://-Aufrufe auf dem HTTPS-Port per 301 auf https:// umleiten (off = abschalten)"
     },
     {
       "name": "TLS_CERT",

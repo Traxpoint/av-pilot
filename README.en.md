@@ -208,6 +208,7 @@ it for third-party apps.
 | `PORT` | `8080` | Web UI port (HTTPS, or HTTP with `off`/`both`) |
 | `TLS_MODE` | `https` | `https` (HTTPS only), `both` (HTTP on `PORT` + HTTPS on `TLS_PORT`), `off` (HTTP only) |
 | `TLS_PORT` | `8443` | HTTPS port in `both` mode |
+| `HTTPS_REDIRECT` | `on` | Automatically redirect `http://` requests on the HTTPS port to `https://` via 301 (`off` = disable) |
 | `TLS_CERT` | *(empty)* | Path to a PEM certificate file (custom certificate) |
 | `TLS_KEY` | *(empty)* | Path to the PEM private key |
 | `DATA_DIR` | `/data` (local: `./data`) | Data directory (mount a volume!) |
@@ -231,6 +232,8 @@ it for third-party apps.
 certificate in `data/tls/` on first start (reused afterwards). The browser will
 expectedly show a certificate warning (confirm once or use your own
 certificates). Terminals and desktops use **WSS** (wss://).
+Accidental `http://` requests are automatically redirected to `https://` on
+the same port.
 
 The `/data` volume contains:
 

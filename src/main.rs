@@ -3,6 +3,7 @@ mod audit;
 mod auth;
 mod desktop;
 mod discovery;
+mod https_redirect;
 mod vault;
 mod forward;
 mod models;
@@ -181,7 +182,7 @@ async fn main() -> anyhow::Result<()> {
                 let app_https = app.clone();
                 let cfg = config.clone();
                 handles.push(tokio::spawn(async move {
-                    let _ = axum_server::bind_rustls(addr, cfg)
+                    let _ = tls_server(addr, cfg)
                         .serve(app_https.into_make_service_with_connect_info::<std::net::SocketAddr>())
                         .await;
                 }));
@@ -197,7 +198,7 @@ async fn main() -> anyhow::Result<()> {
                 let app_https = app.clone();
                 let cfg = config.clone();
                 handles.push(tokio::spawn(async move {
-                    let _ = axum_server::bind_rustls(addr, cfg)
+                    let _ = tls_server(addr, cfg)
                         .serve(app_https.into_make_service_with_connect_info::<std::net::SocketAddr>())
                         .await;
                 }));
@@ -205,7 +206,7 @@ async fn main() -> anyhow::Result<()> {
             if handles.is_empty() {
                 let addr = std::net::SocketAddr::from(([0, 0, 0, 0], port));
                 tracing::warn!("Keine konfigurierte Adresse nutzbar – Fallback auf {addr}");
-                axum_server::bind_rustls(addr, config)
+                tls_server(addr, config)
                     .serve(app.into_make_service_with_connect_info::<std::net::SocketAddr>())
                     .await?;
             } else {
@@ -214,6 +215,20 @@ async fn main() -> anyhow::Result<()> {
         }
     }
     Ok(())
+}
+
+/// HTTPS-Server mit HTTP→HTTPS-Umleitung auf demselben Port: Klartext-HTTP
+/// wird vor dem TLS-Handshake erkannt und per 301 auf https:// umgeleitet.
+fn tls_server(
+    addr: std::net::SocketAddr,
+    config: axum_server::tls_rustls::RustlsConfig,
+) -> axum_server::Server<
+    std::net::SocketAddr,
+    axum_server::tls_rustls::RustlsAcceptor<https_redirect::RedirectAcceptor>,
+> {
+    let acceptor = axum_server::tls_rustls::RustlsAcceptor::new(config)
+        .acceptor(https_redirect::RedirectAcceptor);
+    axum_server::bind(addr).acceptor(acceptor)
 }
 
 /// Adressliste aus Env (kommagetrennte IPs; leer = 0.0.0.0).

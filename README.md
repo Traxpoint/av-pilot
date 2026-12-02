@@ -209,6 +209,7 @@ für Drittanbieter-Apps veröffentlicht.
 | `PORT` | `8080` | Port der Weboberfläche (HTTPS oder HTTP bei `off`/`both`) |
 | `TLS_MODE` | `https` | `https` (nur HTTPS), `both` (HTTP auf `PORT` + HTTPS auf `TLS_PORT`), `off` (nur HTTP) |
 | `TLS_PORT` | `8443` | HTTPS-Port im Modus `both` |
+| `HTTPS_REDIRECT` | `on` | `http://`-Aufrufe auf dem HTTPS-Port automatisch per 301 auf `https://` umleiten (`off` = abschalten) |
 | `TLS_CERT` | *(leer)* | Pfad zur PEM-Zertifikatsdatei (eigenes Zertifikat) |
 | `TLS_KEY` | *(leer)* | Pfad zum PEM-Privatschlüssel |
 | `DATA_DIR` | `/data` (lokal: `./data`) | Datenverzeichnis (Volume einhängen!) |
@@ -232,6 +233,8 @@ für Drittanbieter-Apps veröffentlicht.
 selbstsigniertes Zertifikat in `data/tls/` (wiederverwendet). Der Browser zeigt
 dabei erwartungsgemäß eine Zertifikatswarnung (einmalig bestätigen oder eigene
 Zertifikate verwenden). Terminals und Desktops nutzen **WSS** (wss://).
+Wer versehentlich `http://` aufruft, wird auf demselben Port automatisch auf
+`https://` umgeleitet.
 
 Im Volume `/data` liegen:
 
