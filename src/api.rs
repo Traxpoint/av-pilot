@@ -1902,10 +1902,40 @@ pub async fn export_connections(
     export_response(&ef, &format!("sshpilot-export-{}.json", now_epoch()))
 }
 
+/// Prüft alle IDs eines Imports, bevor irgendetwas geschrieben oder gelöscht
+/// wird. Schlüssel-IDs werden als Dateinamen verwendet (`keys/<id>`), ein
+/// präparierter Import mit `../…` könnte sonst Dateien außerhalb von `keys/`
+/// überschreiben.
+fn validate_import_ids(ef: &ExportFile) -> Result<()> {
+    let check = |kind: &str, id: &str| -> Result<()> {
+        if crate::models::is_safe_id(id) {
+            Ok(())
+        } else {
+            anyhow::bail!("Ungültige {kind}-ID im Import: {:?}", id.chars().take(80).collect::<String>())
+        }
+    };
+    for g in &ef.groups {
+        check("Gruppen", &g.id)?;
+    }
+    for k in &ef.keys {
+        check("Schlüssel", &k.record.id)?;
+    }
+    for c in &ef.connections {
+        check("Verbindungs", &c.id)?;
+        for (kind, r) in [("Gruppen", &c.group_id), ("Schlüssel", &c.key_id), ("Jump-Host", &c.jump_id)] {
+            if let Some(id) = r.as_deref().filter(|s| !s.is_empty()) {
+                check(kind, id)?;
+            }
+        }
+    }
+    Ok(())
+}
+
 fn do_import(state: &AppState, ef: ExportFile, mode: &str) -> Result<(usize, usize)> {
     if ef.format != "sshpilot-export" {
         anyhow::bail!("Kein SSH-Pilot-Export (Format: {})", ef.format);
     }
+    validate_import_ids(&ef)?;
     let replace = mode == "replace";
     let mut store = state.store.write().unwrap();
     if replace {
@@ -2628,4 +2658,39 @@ pub async fn stop_forward(
     visible_conn(&state, &headers, &cid)?;
     forward::stop_forward(&state, &cid, &fid).map_err(ApiError::internal)?;
     Ok(Json(json!({"ok": true})))
+}
+
+#[cfg(test)]
+mod import_tests {
+    use super::*;
+
+    fn export_with_key_id(id: &str) -> ExportFile {
+        serde_json::from_value(serde_json::json!({
+            "format": "sshpilot-export",
+            "version": 1,
+            "exported_at": 0,
+            "keys": [{
+                "id": id,
+                "name": "k",
+                "key_type": "ed25519",
+                "public_key": "ssh-ed25519 AAAA",
+                "fingerprint": "SHA256:x",
+                "has_passphrase": false,
+                "created_at": 0,
+                "private_key": "-----BEGIN OPENSSH PRIVATE KEY-----"
+            }]
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn import_rejects_path_traversal_key_id() {
+        assert!(validate_import_ids(&export_with_key_id("../known_hosts")).is_err());
+        assert!(validate_import_ids(&export_with_key_id("../../etc/passwd")).is_err());
+    }
+
+    #[test]
+    fn import_accepts_normal_ids() {
+        assert!(validate_import_ids(&export_with_key_id(&crate::models::new_id())).is_ok());
+    }
 }

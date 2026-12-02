@@ -642,11 +642,15 @@ impl Auth {
                         // LDAP-Benutzer oder unbekannt → LDAP versuchen
                         if file.ldap.as_ref().map(|l| l.enabled).unwrap_or(false) {
                             match password {
-                                Some(pw) => FirstStep::Ldap(
+                                // Leeres Passwort niemals an LDAP weitergeben: ein
+                                // Simple Bind ohne Passwort ist laut RFC 4513 ein
+                                // "unauthenticated bind" und wird von vielen
+                                // Servern (u. a. AD) als Erfolg gemeldet.
+                                Some(pw) if !pw.is_empty() => FirstStep::Ldap(
                                     file.ldap.clone().unwrap_or_default(),
                                     pw.to_string(),
                                 ),
-                                None => FirstStep::Invalid,
+                                _ => FirstStep::Invalid,
                             }
                         } else if user.is_none() {
                             FirstStep::Invalid
@@ -1368,6 +1372,10 @@ pub(crate) async fn ldap_bind_and_groups(
     use ldap3::{LdapConnAsync, Scope};
     use std::time::Duration;
 
+    if password.is_empty() {
+        // Schutz gegen "unauthenticated bind" (RFC 4513, 5.1.2)
+        anyhow::bail!("Leeres Passwort ist für LDAP nicht zulässig");
+    }
     if cfg.server.trim().is_empty() {
         anyhow::bail!("LDAP-Server nicht konfiguriert");
     }
@@ -1593,6 +1601,25 @@ fn base32_decode(s: &str) -> Option<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ldap_rejects_empty_password_before_bind() {
+        // Server zeigt absichtlich auf eine nicht erreichbare Adresse: die
+        // Prüfung muss VOR jedem Netzwerkzugriff greifen.
+        let cfg = LdapConfig {
+            enabled: true,
+            server: "ldap://192.0.2.1:389".into(),
+            ..Default::default()
+        };
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let err = rt
+            .block_on(ldap_bind_and_groups(&cfg, "alice", ""))
+            .unwrap_err();
+        assert!(err.to_string().contains("Leeres Passwort"), "{err}");
+    }
 
     #[test]
     fn totp_rfc6238_vector() {
