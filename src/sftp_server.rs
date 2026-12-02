@@ -10,13 +10,20 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 
 use anyhow::{Context, Result};
-use russh::server::{Auth, Handler, Msg, Server as _, Session};
+use russh::server::{Auth, ChannelOpenHandle, Handler, Msg, Server as _, Session, VerifiedPublicKey};
 use russh::{Channel, ChannelId};
-use russh_sftp::protocol::{Attrs, Data, File, FileAttributes, Handle, Name, OpenFlags, Status, StatusCode, Version};
+use russh_sftp::protocol::{
+    Attrs, Data, File, FileAttributes, Handle, Name, OpenFlags, SftpHandle, Status, StatusCode, Version,
+};
 use russh_sftp::server::Handler as SftpHandler;
 use tokio::sync::Mutex;
 
 use crate::state::AppState;
+
+/// SFTP-Handles sind seit russh-sftp 4 Bytefolgen; intern als String verwaltet.
+fn handle_key(h: &SftpHandle) -> String {
+    String::from_utf8_lossy(h.as_bytes()).into_owned()
+}
 
 const MAX_FILE_BYTES: usize = 256 * 1024 * 1024;
 
@@ -89,9 +96,10 @@ impl Handler for SshSession {
     async fn auth_publickey(
         &mut self,
         user: &str,
-        public_key: &russh::keys::PublicKey,
+        verified: VerifiedPublicKey<'_>,
     ) -> Result<Auth, Self::Error> {
-        let presented = public_key.to_openssh().unwrap_or_default();
+        // Seit russh 0.65 erst nach geprüfter Signatur aufgerufen
+        let presented = verified.public_key.to_openssh().unwrap_or_default();
         let store = self.state.store.read().unwrap();
         let user_enabled = self.state.auth.user_enabled(user);
         let key_ok = store.keys.iter().any(|k| {
@@ -108,10 +116,12 @@ impl Handler for SshSession {
     async fn channel_open_session(
         &mut self,
         channel: Channel<Msg>,
+        reply: ChannelOpenHandle,
         _session: &mut Session,
-    ) -> Result<bool, Self::Error> {
+    ) -> Result<(), Self::Error> {
         self.clients.lock().await.insert(channel.id(), channel);
-        Ok(true)
+        reply.accept().await;
+        Ok(())
     }
 
     async fn channel_eof(&mut self, channel: ChannelId, session: &mut Session) -> Result<(), Self::Error> {
@@ -300,7 +310,8 @@ impl SftpHandler for Vfs {
         Ok(Version::new())
     }
 
-    async fn close(&mut self, _id: u32, handle: String) -> Result<Status, Self::Error> {
+    async fn close(&mut self, _id: u32, handle: SftpHandle) -> Result<Status, Self::Error> {
+        let handle = handle_key(&handle);
         self.files.remove(&handle);
         self.dirs.remove(&handle);
         Ok(Status {
@@ -328,10 +339,11 @@ impl SftpHandler for Vfs {
         );
         let handle = self.handle();
         self.files.insert(handle.clone(), (data, filename));
-        Ok(Handle { id, handle })
+        Ok(Handle { id, handle: handle.into() })
     }
 
-    async fn read(&mut self, id: u32, handle: String, offset: u64, len: u32) -> Result<Data, Self::Error> {
+    async fn read(&mut self, id: u32, handle: SftpHandle, offset: u64, len: u32) -> Result<Data, Self::Error> {
+        let handle = handle_key(&handle);
         let (data, _) = self.files.get(&handle).ok_or(StatusCode::NoSuchFile)?;
         // Dateiende: mit Eof-Status antworten (nicht mit leerem DATA-Paket)
         if offset as usize >= data.len() {
@@ -345,7 +357,8 @@ impl SftpHandler for Vfs {
         })
     }
 
-    async fn fstat(&mut self, id: u32, handle: String) -> Result<Attrs, Self::Error> {
+    async fn fstat(&mut self, id: u32, handle: SftpHandle) -> Result<Attrs, Self::Error> {
+        let handle = handle_key(&handle);
         let (data, _) = self.files.get(&handle).ok_or(StatusCode::NoSuchFile)?;
         Ok(Attrs {
             id,
@@ -377,10 +390,11 @@ impl SftpHandler for Vfs {
         let entries = self.list_dir(&path)?;
         let handle = self.handle();
         self.dirs.insert(handle.clone(), (entries, 0));
-        Ok(Handle { id, handle })
+        Ok(Handle { id, handle: handle.into() })
     }
 
-    async fn readdir(&mut self, id: u32, handle: String) -> Result<Name, Self::Error> {
+    async fn readdir(&mut self, id: u32, handle: SftpHandle) -> Result<Name, Self::Error> {
+        let handle = handle_key(&handle);
         let (entries, pos) = self.dirs.get_mut(&handle).ok_or(StatusCode::NoSuchFile)?;
         if *pos >= entries.len() {
             return Err(StatusCode::Eof);
