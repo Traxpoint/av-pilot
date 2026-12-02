@@ -21,6 +21,7 @@ installed as an `.app` file on the **NETGEAR Align Controller (GB406)**.
 | 🖼 VNC remote desktop | Custom RFB 3.8 implementation (Raw/CopyRect/DesktopSize, VNC auth via DES, clipboard, server resize) |
 | 📁 SFTP file manager | Browse, upload/download, rename, delete, create folders |
 | 📦 Firmware repository | Versioned firmware repository (device type/version/file) for AV devices: upload via web UI (admin), SHA-256 hash, recommended `current` version per device type, download with group permissions, audit entries |
+| 📡 TFTP server | Read-only firmware distribution to AV devices (RFC 1350, octet, blksize/tsize, retransmits): paths `<type>/<version>/<file>` and `<type>/current/<file>`; WRQ rejected, subnet allowlist (CIDR), audit with client IP. Opt-in via `TFTP_SERVER=on`, port `TFTP_SERVER_PORT` (1069) |
 | 🔑 Key management | Generate and import Ed25519/RSA keys, copy public keys |
 | 📤 ssh-copy-id | Install a public key into the server's `authorized_keys` with one click |
 | ↪ Port forwarding | Local (`-L`), remote (`-R`) and dynamic (`-D`, SOCKS5) with autostart |
@@ -208,6 +209,9 @@ it for third-party apps.
 | `TLS_KEY` | *(empty)* | Path to the PEM private key |
 | `DATA_DIR` | `/data` (local: `./data`) | Data directory (mount a volume!) |
 | `SSHPILOT_TOKEN` | *(empty)* | Legacy: initial password of the `admin` user; only applied while no user exists. Not an API/bearer token |
+| `TFTP_SERVER` | `off` | `on` = enable TFTP server for firmware download (read-only) |
+| `TFTP_SERVER_PORT` | `1069` | UDP port of the TFTP server (69 requires root/CAP_NET_BIND_SERVICE) |
+| `TFTP_ALLOW` | `192.168.0.0/16,10.0.0.0/8,172.16.0.0/12` | Comma-separated CIDR allowlist for TFTP clients |
 | `RUST_LOG` | `info` | Log level |
 
 **HTTPS:** Without `TLS_CERT`/`TLS_KEY` the app generates a self-signed

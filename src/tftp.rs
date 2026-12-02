@@ -1,0 +1,304 @@
+//! TFTP-Server (RFC 1350, read-only) für Firmware-Distribution an AV-Geräte.
+//!
+//! - Nur RRQ (Lesen): WRQ wird mit ERROR "write not allowed" abgelehnt
+//! - Octet-Mode, blksize (8–1428) und tsize-Option (RFC 2348/2349)
+//! - Pro Session eigener UDP-Socket (eigene TID), Timeout + bis zu 5 Retransmits
+//! - Subnet-Allowlist (CIDR), Audit-Eintrag pro Download
+//! - Pfade: <typ>/<version>/<datei> oder <typ>/current/<datei> (current-Pointer)
+
+use std::net::{IpAddr, SocketAddr};
+use std::sync::Arc;
+use std::time::Duration;
+
+use tokio::net::UdpSocket;
+
+use crate::models::FirmwareFile;
+use crate::state::AppState;
+
+const MAX_FILE_BYTES: usize = 256 * 1024 * 1024;
+const TIMEOUT_MS: u64 = 700;
+const MAX_RETRIES: u32 = 5;
+
+/// CIDR-Match: liegt die IP innerhalb von base/prefix?
+pub fn ip_in_cidr(ip: IpAddr, base: IpAddr, prefix: u8) -> bool {
+    match (ip, base) {
+        (IpAddr::V4(ip), IpAddr::V4(base)) => {
+            if prefix > 32 {
+                return false;
+            }
+            let host_bits = 32 - prefix;
+            let mask = if prefix == 0 { 0 } else { u32::MAX << host_bits };
+            (u32::from(ip) & mask) == (u32::from(base) & mask)
+        }
+        (IpAddr::V6(ip), IpAddr::V6(base)) => {
+            if prefix > 128 {
+                return false;
+            }
+            let host_bits = 128 - prefix;
+            let mask = if prefix == 0 { 0 } else { u128::MAX << host_bits };
+            (u128::from(ip) & mask) == (u128::from(base) & mask)
+        }
+        _ => false,
+    }
+}
+
+/// Allowlist aus Umgebungsvariable TFTP_ALLOW (Default: private Netze).
+fn allowlist() -> Vec<(IpAddr, u8)> {
+    let raw = std::env::var("TFTP_ALLOW")
+        .unwrap_or_else(|_| "192.168.0.0/16,10.0.0.0/8,172.16.0.0/12".to_string());
+    raw.split(',')
+        .filter_map(|s| {
+            let (base, prefix) = s.trim().split_once('/')?;
+            Some((base.parse().ok()?, prefix.parse().ok()?))
+        })
+        .collect()
+}
+
+fn allowed(ip: IpAddr, list: &[(IpAddr, u8)]) -> bool {
+    list.iter().any(|(base, prefix)| ip_in_cidr(ip, *base, *prefix))
+}
+
+/// Dateiname im RRQ validieren (gleiche Regeln wie im Repository).
+fn valid_part(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= 64
+        && !s.starts_with('.')
+        && !s.contains("..")
+        && s.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))
+}
+
+/// Repository-Pfad auflösen: <typ>/<version|current>/<datei>.
+pub fn resolve_firmware(state: &AppState, path: &str) -> Option<(FirmwareFile, std::path::PathBuf)> {
+    let mut parts = path.split('/');
+    let (Some(typ), Some(version), Some(filename), None) =
+        (parts.next(), parts.next(), parts.next(), parts.next())
+    else {
+        return None;
+    };
+    if !valid_part(typ) || !valid_part(version) || !valid_part(filename) {
+        return None;
+    }
+    let store = state.store.read().unwrap();
+    let rec = if version == "current" {
+        store.firmware.iter().find(|f| f.device_type == typ && f.is_current && f.filename == filename)
+    } else {
+        store
+            .firmware
+            .iter()
+            .find(|f| f.device_type == typ && f.version == version && f.filename == filename)
+    }?;
+    let path = state
+        .data_dir
+        .join("firmware")
+        .join(&rec.device_type)
+        .join(&rec.version)
+        .join(&rec.filename);
+    Some((rec.clone(), path))
+}
+
+/// RRQ-Paket zerlegen: Dateiname, Modus, Optionen (blksize, tsize).
+pub fn parse_rrq(data: &[u8]) -> Option<(String, String, Vec<(String, String)>)> {
+    if data.len() < 4 || data[0] != 0 || data[1] != 1 {
+        return None;
+    }
+    let mut parts = data[2..].split(|b| *b == 0).filter(|p| !p.is_empty());
+    let filename = String::from_utf8(parts.next()?.to_vec()).ok()?;
+    let mode = String::from_utf8(parts.next()?.to_vec()).ok()?.to_lowercase();
+    let mut options = Vec::new();
+    while let (Some(k), Some(v)) = (parts.next(), parts.next()) {
+        options.push((
+            String::from_utf8_lossy(k).to_lowercase(),
+            String::from_utf8_lossy(v).to_string(),
+        ));
+    }
+    Some((filename, mode, options))
+}
+
+pub fn data_packet(block: u16, payload: &[u8]) -> Vec<u8> {
+    let mut out = vec![0, 3, (block >> 8) as u8, block as u8];
+    out.extend_from_slice(payload);
+    out
+}
+
+pub fn error_packet(code: u16, msg: &str) -> Vec<u8> {
+    let mut out = vec![0, 5, (code >> 8) as u8, code as u8];
+    out.extend_from_slice(msg.as_bytes());
+    out.push(0);
+    out
+}
+
+fn ack_block(data: &[u8]) -> Option<u16> {
+    if data.len() == 4 && data[0] == 0 && data[1] == 4 {
+        Some(((data[2] as u16) << 8) | data[3] as u16)
+    } else {
+        None
+    }
+}
+
+/// TFTP-Server starten (Task); läuft bis zum App-Ende.
+pub async fn serve(state: Arc<AppState>, port: u16) -> anyhow::Result<()> {
+    let sock = UdpSocket::bind(("0.0.0.0", port)).await?;
+    tracing::info!("TFTP-Server (read-only) läuft auf udp://0.0.0.0:{port}");
+    let list = allowlist();
+    let mut buf = vec![0u8; 2048];
+    loop {
+        let (n, peer) = match sock.recv_from(&mut buf).await {
+            Ok(v) => v,
+            Err(_) => continue,
+        };
+        let data = &buf[..n];
+        // WRQ und alles andere außer RRQ ablehnen
+        if data.len() >= 2 && data[0] == 0 && data[1] == 2 {
+            let _ = sock.send_to(&error_packet(4, "write not allowed"), peer).await;
+            continue;
+        }
+        let Some((filename, mode, options)) = parse_rrq(data) else {
+            continue;
+        };
+        if !allowed(peer.ip(), &list) {
+            let _ = sock.send_to(&error_packet(2, "not allowed"), peer).await;
+            continue;
+        }
+        if mode != "octet" {
+            let _ = sock.send_to(&error_packet(4, "only octet mode"), peer).await;
+            continue;
+        }
+        let state = state.clone();
+        tokio::spawn(async move {
+            if let Err(e) = handle_rrq(state, peer, filename, options).await {
+                tracing::debug!("TFTP-Session {peer}: {e}");
+            }
+        });
+    }
+}
+
+async fn handle_rrq(state: Arc<AppState>, peer: SocketAddr, filename: String, options: Vec<(String, String)>) -> anyhow::Result<()> {
+    let sock = UdpSocket::bind(("0.0.0.0", 0)).await?;
+    let Some((rec, path)) = resolve_firmware(&state, &filename) else {
+        sock.send_to(&error_packet(1, "file not found"), peer).await?;
+        return Ok(());
+    };
+    let data = match std::fs::read(&path) {
+        Ok(d) if d.len() <= MAX_FILE_BYTES => d,
+        _ => {
+            sock.send_to(&error_packet(3, "file unreadable"), peer).await?;
+            return Ok(());
+        }
+    };
+    // Optionen: blksize (8–1428) und tsize
+    let mut blksize = 512usize;
+    let mut oack = false;
+    let mut oack_opts: Vec<(String, String)> = Vec::new();
+    for (k, v) in &options {
+        match k.as_str() {
+            "blksize" => {
+                if let Ok(n) = v.parse::<usize>() {
+                    blksize = n.clamp(8, 1428);
+                    oack = true;
+                    oack_opts.push(("blksize".to_string(), blksize.to_string()));
+                }
+            }
+            "tsize" => {
+                oack = true;
+                oack_opts.push(("tsize".to_string(), data.len().to_string()));
+            }
+            _ => {}
+        }
+    }
+    crate::audit::log(
+        &state.data_dir,
+        "tftp",
+        "tftp.download",
+        &format!("{}/{}: {}", rec.device_type, rec.version, rec.filename),
+        Some(&peer.ip().to_string()),
+    );
+    // OACK senden (falls Optionen), dann DATA-Blöcke; mit Retransmits
+    let mut block: u16 = 0;
+    if oack {
+        let mut pkt = vec![0, 6];
+        for (k, v) in &oack_opts {
+            pkt.extend_from_slice(k.as_bytes());
+            pkt.push(0);
+            pkt.extend_from_slice(v.as_bytes());
+            pkt.push(0);
+        }
+        send_reliable(&sock, peer, &pkt, 0).await?;
+    }
+    let mut offset = 0usize;
+    block = 1;
+    loop {
+        let end = (offset + blksize).min(data.len());
+        let pkt = data_packet(block, &data[offset..end]);
+        send_reliable(&sock, peer, &pkt, block).await?;
+        offset = end;
+        if offset >= data.len() {
+            break;
+        }
+        block = block.wrapping_add(1);
+        if block == 0 {
+            break;
+        }
+    }
+    Ok(())
+}
+
+/// Paket senden und auf passende ACK warten (Timeout + Retransmits).
+async fn send_reliable(sock: &UdpSocket, peer: SocketAddr, pkt: &[u8], expected_ack: u16) -> anyhow::Result<()> {
+    for _ in 0..MAX_RETRIES {
+        sock.send_to(pkt, peer).await?;
+        let mut buf = [0u8; 2048];
+        match tokio::time::timeout(Duration::from_millis(TIMEOUT_MS), sock.recv_from(&mut buf)).await {
+            Ok(Ok((_, from))) if from == peer => {
+                if ack_block(&buf[..4]) == Some(expected_ack) {
+                    return Ok(());
+                }
+                // Anderes Paket (z. B. alter DATA-Duplikat): ignorieren und weiter warten
+            }
+            _ => {}
+        }
+    }
+    anyhow::bail!("kein ACK für Block {expected_ack}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cidr_matching() {
+        let base: IpAddr = "192.168.1.0".parse().unwrap();
+        assert!(ip_in_cidr("192.168.1.77".parse().unwrap(), base, 24));
+        assert!(!ip_in_cidr("192.168.2.1".parse().unwrap(), base, 24));
+        assert!(ip_in_cidr("10.9.8.7".parse().unwrap(), "10.0.0.0".parse().unwrap(), 8));
+        assert!(!ip_in_cidr("11.0.0.1".parse().unwrap(), "10.0.0.0".parse().unwrap(), 8));
+    }
+
+    #[test]
+    fn rrq_parsing() {
+        let mut pkt = vec![0, 1];
+        pkt.extend_from_slice(b"decoder-x100/current/decoder.bin\0octet\0blksize\0512\0tsize\00\0");
+        let (file, mode, opts) = parse_rrq(&pkt).unwrap();
+        assert_eq!(file, "decoder-x100/current/decoder.bin");
+        assert_eq!(mode, "octet");
+        assert_eq!(opts.len(), 2);
+        assert!(parse_rrq(&[0, 2, 1, 2]).is_none()); // WRQ ist kein RRQ
+    }
+
+    #[test]
+    fn packet_encoding() {
+        assert_eq!(data_packet(258, b"ab"), vec![0, 3, 1, 2, b'a', b'b']);
+        let err = error_packet(1, "file not found");
+        assert_eq!(&err[..4], &[0, 5, 0, 1]);
+        assert_eq!(ack_block(&[0, 4, 1, 2]), Some(258));
+    }
+
+    #[test]
+    fn part_validation() {
+        assert!(valid_part("decoder-x100"));
+        assert!(valid_part("1.4.2"));
+        assert!(!valid_part(".."));
+        assert!(!valid_part(".hidden"));
+        assert!(!valid_part("a/b"));
+        assert!(!valid_part(""));
+    }
+}

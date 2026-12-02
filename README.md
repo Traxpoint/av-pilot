@@ -21,6 +21,7 @@ als `.app`-Datei auf dem **NETGEAR Align Controller (GB406)** installiert werden
 | 🖼 VNC-Remote-Desktop | Eigene RFB-3.8-Implementierung (Raw/CopyRect/DesktopSize, VNC-Auth per DES, Clipboard, Server-Resize) |
 | 📁 SFTP-Dateimanager | Browsen, Up-/Download, Umbenennen, Löschen, Ordner anlegen |
 | 📦 Firmware-Ablage | Versioniertes Firmware-Repository (Gerätetyp/Version/Datei) für AV-Geräte: Upload per Web-UI (Admin), SHA-256-Hash, empfohlene `current`-Version pro Gerätetyp, Download mit Gruppenrechten, Audit-Einträge |
+| 📡 TFTP-Server | Read-only-Firmware-Verteilung an AV-Geräte (RFC 1350, Octet, blksize/tsize, Retransmits): Pfade `<typ>/<version>/<datei>` und `<typ>/current/<datei>`; WRQ abgelehnt, Subnet-Allowlist (CIDR), Audit mit Client-IP. Opt-in via `TFTP_SERVER=on`, Port `TFTP_SERVER_PORT` (1069) |
 | 🔑 Schlüsselverwaltung | Ed25519/RSA-Schlüssel erzeugen, importieren, Public Keys kopieren |
 | 📤 ssh-copy-id | Öffentlichen Schlüssel per Klick in `authorized_keys` des Servers installieren |
 | ↪ Port-Weiterleitung | Lokal (`-L`), Remote (`-R`) und Dynamisch (`-D`, SOCKS5) mit Autostart |
@@ -209,6 +210,9 @@ für Drittanbieter-Apps veröffentlicht.
 | `TLS_KEY` | *(leer)* | Pfad zum PEM-Privatschlüssel |
 | `DATA_DIR` | `/data` (lokal: `./data`) | Datenverzeichnis (Volume einhängen!) |
 | `SSHPILOT_TOKEN` | *(leer)* | Legacy: Startpasswort des Benutzers `admin`; wird nur übernommen, solange noch kein Benutzer existiert. Kein API-/Bearer-Token |
+| `TFTP_SERVER` | `off` | `on` = TFTP-Server für Firmware-Download (read-only) aktivieren |
+| `TFTP_SERVER_PORT` | `1069` | UDP-Port des TFTP-Servers (69 erfordert Root/CAP_NET_BIND_SERVICE) |
+| `TFTP_ALLOW` | `192.168.0.0/16,10.0.0.0/8,172.16.0.0/12` | Kommagetrennte CIDR-Allowlist für TFTP-Clients |
 | `RUST_LOG` | `info` | Log-Level |
 
 **HTTPS:** Ohne `TLS_CERT`/`TLS_KEY` erzeugt die App beim ersten Start ein

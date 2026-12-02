@@ -1,14 +1,14 @@
 {
   "name": "sshpilot-web",
   "displayName": "SSH Pilot Web",
-  "version": "1.20.0",
+  "version": "1.21.0",
   "description": "SSH-, Telnet-, RDP- & VNC-Client und Verbindungsmanager mit Web-Terminal, Remote Desktop, SFTP, Schlüsselverwaltung, Port-Weiterleitungen und Export/Archiv. Open Source (GPL-3.0), funktional angelehnt an SSH Pilot.",
   "license": "GPL-3.0-or-later",
   "homepage": "https://github.com/mfat/sshpilot",
   "architectures": [
     "amd64"
   ],
-  "image": "sshpilot-web:1.20.0",
+  "image": "sshpilot-web:1.21.0",
   "ports": [
     {
       "container": 8080,
@@ -63,6 +63,21 @@
       "name": "SSHPILOT_TOKEN",
       "default": "",
       "description": "Legacy/optional: Startpasswort des Benutzers admin – wird nur übernommen, solange noch kein Benutzer existiert (sonst gilt admin/password)"
+    },
+    {
+      "name": "TFTP_SERVER",
+      "default": "off",
+      "description": "on = TFTP-Server für Firmware-Download an AV-Geräte (read-only)"
+    },
+    {
+      "name": "TFTP_SERVER_PORT",
+      "default": "1069",
+      "description": "UDP-Port des TFTP-Servers (69 erfordert Root)"
+    },
+    {
+      "name": "TFTP_ALLOW",
+      "default": "192.168.0.0/16,10.0.0.0/8,172.16.0.0/12",
+      "description": "CIDR-Allowlist für TFTP-Clients (kommagetrennt)"
     },
     {
       "name": "RUST_LOG",

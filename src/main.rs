@@ -13,6 +13,7 @@ mod ssh_client;
 mod state;
 mod telnet;
 mod terminal;
+mod tftp;
 mod vnc;
 mod ws_desktop;
 
@@ -53,6 +54,23 @@ async fn main() -> anyhow::Result<()> {
     }
 
     forward::autostart(&state);
+
+    // TFTP-Server optional aktivieren (Default: aus; Read-only für Firmware)
+    if std::env::var("TFTP_SERVER")
+        .map(|v| v.eq_ignore_ascii_case("on") || v == "1")
+        .unwrap_or(false)
+    {
+        let tftp_port: u16 = std::env::var("TFTP_SERVER_PORT")
+            .ok()
+            .and_then(|p| p.parse().ok())
+            .unwrap_or(1069);
+        let st = state.clone();
+        tokio::spawn(async move {
+            if let Err(e) = tftp::serve(st, tftp_port).await {
+                tracing::error!("TFTP-Server: {e}");
+            }
+        });
+    }
 
     let app = build_router(state.clone());
     let port: u16 = std::env::var("PORT")
