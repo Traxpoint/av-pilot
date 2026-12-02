@@ -1831,7 +1831,7 @@ function currentProtocol() {
   return $("#f-protocol").value || "ssh";
 }
 
-function openConnModal(conn) {
+async function openConnModal(conn) {
   S.editingConn = conn ? conn.id : null;
   $("#modal-conn-title").textContent = conn ? t("conn.edit") : t("conn.new");
   $("#f-name").value = conn ? conn.name : "";

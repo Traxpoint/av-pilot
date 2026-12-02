@@ -1,6 +1,6 @@
 [package]
 name = "sshpilot-web"
-version = "1.25.0"
+version = "1.25.1"
 edition = "2021"
 license = "GPL-3.0-or-later"
 description = "Web-basierter SSH- & SFTP-Client und Verbindungsmanager (funktional angelehnt an SSH Pilot), als Docker-Image für den NETGEAR Align Controller"
