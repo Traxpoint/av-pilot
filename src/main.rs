@@ -39,8 +39,31 @@ use crate::state::AppState;
 
 static STATIC_DIR: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/static");
 
+/// Legt den rustls-Krypto-Provider prozessweit fest. Ohne diesen Aufruf
+/// bricht jeder TLS-Aufbau ab, der den Standard-Provider nutzt (u. a. RDP über
+/// ironrdp-tls): Seit dem SFTP-Server (russh) sind sowohl `aws-lc-rs` als auch
+/// `ring` einkompiliert, und rustls kann dann nicht selbst wählen.
+fn install_crypto_provider() {
+    // Fehler heißt nur: ist bereits installiert.
+    let _ = rustls::crypto::ring::default_provider().install_default();
+}
+
+#[cfg(test)]
+mod crypto_tests {
+    #[test]
+    fn default_provider_is_available_for_tls_clients() {
+        super::install_crypto_provider();
+        assert!(rustls::crypto::CryptoProvider::get_default().is_some());
+        // Würde ohne installierten Provider paniken (wie beim RDP-Aufbau)
+        let _ = rustls::ClientConfig::builder()
+            .with_root_certificates(rustls::RootCertStore::empty())
+            .with_no_client_auth();
+    }
+}
+
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
+    install_crypto_provider();
     tracing_subscriber::fmt()
         .with_env_filter(
             EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
