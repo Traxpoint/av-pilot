@@ -491,6 +491,31 @@ input.invalid { border-color: var(--red) !important; }
   resize: vertical;
 }
 
+.fw-urls {
+  margin: 4px 0 10px 12px;
+  padding: 8px 10px;
+  border-left: 3px solid var(--accent, #4a90d9);
+  background: var(--bg2);
+  border-radius: 4px;
+}
+.fw-url-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 3px 0;
+  font-size: 12px;
+}
+.fw-url-label {
+  min-width: 110px;
+  opacity: 0.8;
+}
+.fw-url-line code {
+  flex: 1;
+  overflow-x: auto;
+  white-space: nowrap;
+  user-select: all;
+}
+
 .multi-output {
   background: var(--bg-term);
   border: 1px solid var(--border);

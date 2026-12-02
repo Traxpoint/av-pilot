@@ -1385,7 +1385,83 @@ function applyGlobalFont(delta) {
 // ---------------------------------------------------------------------------
 // Firmware-Repository: Upload (Admin), Versionen, Download, current-Pointer
 // ---------------------------------------------------------------------------
+// Download-Adressen (Schnittstellen-IPs + aktive Dienste) für die Geräte
+async function loadFirmwareServers() {
+  try { S.fwServers = await api("/api/firmware/servers"); }
+  catch (_) { S.fwServers = null; }
+  renderFirmwareServers();
+}
+
+function renderFirmwareServers() {
+  const wrap = $("#fw-servers");
+  wrap.innerHTML = "";
+  const srv = S.fwServers;
+  if (!srv) { wrap.textContent = t("fw.servers.error"); return; }
+  if (!srv.tftp.enabled && !srv.sftp.enabled) {
+    wrap.appendChild(el("div", "form-hint", t("fw.servers.none")));
+    return;
+  }
+  if (srv.bridge_suspected) {
+    wrap.appendChild(el("div", "telnet-warn", t("fw.servers.bridge")));
+  }
+  const svc = [];
+  if (srv.tftp.enabled) svc.push(`TFTP udp/${srv.tftp.port}`);
+  if (srv.sftp.enabled) svc.push(`SFTP tcp/${srv.sftp.port}`);
+  wrap.appendChild(el("div", "form-hint", t("fw.servers.active", { svc: svc.join(" · ") })));
+  if (!srv.addresses.length) { wrap.appendChild(el("div", "form-hint", t("fw.servers.noaddr"))); return; }
+  const table = el("table", "sftp-table audit-table");
+  table.innerHTML = `<thead><tr><th>${esc(t("fw.servers.iface"))}</th><th>${esc(t("fw.servers.ip"))}</th><th>TFTP</th><th>SFTP</th></tr></thead>`;
+  const tb = el("tbody");
+  for (const a of srv.addresses) {
+    const tr = el("tr");
+    tr.innerHTML = `<td>${esc(a.name)}</td><td><code>${esc(a.addr)}</code></td>` +
+      `<td>${a.tftp ? "✅" : "–"}</td><td>${a.sftp ? "✅" : "–"}</td>`;
+    tb.appendChild(tr);
+  }
+  table.appendChild(tb);
+  wrap.appendChild(table);
+}
+
+// Fertige URLs für eine Firmware-Datei pro Adresse (current oder feste Version)
+function firmwareUrls(f, useCurrent) {
+  const srv = S.fwServers;
+  if (!srv) return [];
+  const path = `${f.device_type}/${useCurrent ? "current" : f.version}/${f.filename}`;
+  const out = [];
+  for (const a of srv.addresses) {
+    if (a.tftp) out.push({ label: `TFTP · ${a.name}`, url: `tftp://${a.addr}:${srv.tftp.port}/${encodeURI(path)}` });
+    if (a.sftp) out.push({ label: `SFTP · ${a.name}`, url: `sftp -P ${srv.sftp.port} <user>@${a.addr}:"/${path}"` });
+  }
+  return out;
+}
+
+function toggleFirmwareUrls(row, f) {
+  const existing = row.nextElementSibling;
+  if (existing && existing.classList.contains("fw-urls")) { existing.remove(); return; }
+  const box = el("div", "fw-urls");
+  const urls = firmwareUrls(f, f.is_current);
+  if (!urls.length) {
+    box.textContent = t("fw.servers.none");
+  } else {
+    if (f.is_current) box.appendChild(el("div", "form-hint", t("fw.urls.current")));
+    for (const u of urls) {
+      const line = el("div", "fw-url-line");
+      const code = el("code", "", u.url);
+      const bCopy = el("button", "btn small", "📋");
+      bCopy.title = t("fw.urls.copy");
+      bCopy.onclick = async () => {
+        try { await navigator.clipboard.writeText(u.url); toast(t("fw.urls.copied")); }
+        catch (_) { prompt(t("fw.urls.copy"), u.url); }
+      };
+      line.append(el("span", "fw-url-label", u.label), code, bCopy);
+      box.appendChild(line);
+    }
+  }
+  row.after(box);
+}
+
 function openFirmwareModal() {
+  loadFirmwareServers();
   renderFirmware();
   document.querySelectorAll("#modal-firmware .admin-only").forEach((n) => n.classList.toggle("hidden", !S.isAdmin));
   $("#modal-firmware").classList.remove("hidden");
@@ -1423,7 +1499,10 @@ async function renderFirmware() {
         if (!confirm(t("fw.delete.confirm", { name: f.filename }))) return;
         try { await api(`/api/firmware/${f.id}`, { method: "DELETE" }); renderFirmware(); } catch (e) { toast(e.message, "error"); }
       };
-      row.append(meta, bDl);
+      const bUrls = el("button", "btn small", "🔗");
+      bUrls.title = t("fw.urls");
+      bUrls.onclick = () => toggleFirmwareUrls(row, f);
+      row.append(meta, bDl, bUrls);
       if (S.isAdmin && !f.is_current) row.appendChild(bCur);
       if (S.isAdmin) row.appendChild(bDel);
       det.appendChild(row);

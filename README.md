@@ -21,6 +21,7 @@ als `.app`-Datei auf dem **NETGEAR Align Controller (GB406)** installiert werden
 | 🖼 VNC-Remote-Desktop | Eigene RFB-3.8-Implementierung (Raw/CopyRect/DesktopSize, VNC-Auth per DES, Clipboard, Server-Resize) |
 | 📁 SFTP-Dateimanager | Browsen, Up-/Download, Umbenennen, Löschen, Ordner anlegen |
 | 📦 Firmware-Ablage | Versioniertes Firmware-Repository (Gerätetyp/Version/Datei) für AV-Geräte: Upload per Web-UI (Admin), SHA-256-Hash, empfohlene `current`-Version pro Gerätetyp, Download mit Gruppenrechten, Audit-Einträge |
+| 🔗 Download-Adressen | Der Firmware-Dialog zeigt, unter welcher IP (pro Schnittstelle, DHCP-aktuell) und mit welchen Diensten die Geräte Firmware laden können, plus fertige kopierbare TFTP-/SFTP-URLs pro Datei; Warnung im Docker-Bridge-Modus |
 | 📡 TFTP-/SFTP-Server | Read-only-Firmware-Verteilung an AV-Geräte (RFC 1350, Octet, blksize/tsize, Retransmits): Pfade `<typ>/<version>/<datei>` und `<typ>/current/<datei>`; WRQ abgelehnt, Subnet-Allowlist (CIDR), Audit mit Client-IP. Opt-in via `TFTP_SERVER=on`, Port `TFTP_SERVER_PORT` (1069) |
 | 🔐 SFTP-Server | SFTP-Firmware-Download mit App-Benutzer oder SSH-Publickey (russh): Read-only-Jail auf das Repository, Pfade `/<typ>/<version>/<datei>` und `/<typ>/current/<datei>`, persistenter ed25519-Host-Key, Audit. Opt-in via `SFTP_SERVER=on`, Port `SFTP_SERVER_PORT` (2222) |
 | 🔑 Schlüsselverwaltung | Ed25519/RSA-Schlüssel erzeugen, importieren, Public Keys kopieren |
@@ -224,6 +225,7 @@ für Drittanbieter-Apps veröffentlicht.
 | `WEB_LISTEN_ADDRS` | `0.0.0.0` | Adressliste für die Web-UI (kommagetrennte IPs, z. B. `192.168.1.10,192.168.50.20` = nur diese LANs; nicht vorhandene Adressen werden mit Warnung übersprungen) |
 | `SFTP_LISTEN_ADDR` | `0.0.0.0` | Adressliste für den SFTP-Server (wie WEB_LISTEN_ADDRS) |
 | `TFTP_LISTEN_ADDR` | `0.0.0.0` | Adressliste für den TFTP-Server (wie WEB_LISTEN_ADDRS) |
+| `PUBLIC_HOSTS` | *(leer)* | IPs, die im Firmware-Dialog als Download-Adressen angezeigt werden (z. B. Controller-IPs im Docker-Bridge-Modus). Leer = automatisch aus den Schnittstellen |
 | `RUST_LOG` | `info` | Log-Level |
 
 **HTTPS:** Ohne `TLS_CERT`/`TLS_KEY` erzeugt die App beim ersten Start ein

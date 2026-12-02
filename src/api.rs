@@ -2460,6 +2460,91 @@ pub async fn user_export(
     })))
 }
 
+/// Ist ein Dienst per Env aktiviert ("on"/"1")?
+fn env_on(var: &str) -> bool {
+    std::env::var(var)
+        .map(|v| v.eq_ignore_ascii_case("on") || v == "1")
+        .unwrap_or(false)
+}
+
+/// Port aus Env (Fallback auf Default).
+fn env_port(var: &str, default: u16) -> u16 {
+    std::env::var(var).ok().and_then(|p| p.parse().ok()).unwrap_or(default)
+}
+
+/// Konfigurierte Listen-Adressen eines Dienstes (leer = alle Adressen).
+fn env_listen(var: &str) -> Vec<String> {
+    std::env::var(var)
+        .unwrap_or_default()
+        .split(',')
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty() && s != "0.0.0.0")
+        .collect()
+}
+
+/// GET /api/firmware/servers – Adressen, unter denen Clients Firmware laden
+/// können: Schnittstellen-IPs (DHCP-aktuell), aktive Dienste mit Port und die
+/// pro Adresse erreichbaren Dienste (unter Beachtung der *_LISTEN_ADDR).
+/// PUBLIC_HOSTS überschreibt die Adressen (z. B. im Docker-Bridge-Modus).
+pub async fn firmware_servers(
+    State(state): State<Arc<AppState>>,
+) -> Json<serde_json::Value> {
+    let _ = state;
+    let tftp_on = env_on("TFTP_SERVER");
+    let sftp_on = env_on("SFTP_SERVER");
+    let tftp_port = env_port("TFTP_SERVER_PORT", 1069);
+    let sftp_port = env_port("SFTP_SERVER_PORT", 2222);
+    let tftp_listen = env_listen("TFTP_LISTEN_ADDR");
+    let sftp_listen = env_listen("SFTP_LISTEN_ADDR");
+
+    // Explizit konfigurierte öffentliche Adressen haben Vorrang
+    let public: Vec<String> = std::env::var("PUBLIC_HOSTS")
+        .unwrap_or_default()
+        .split(',')
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
+
+    let mut addresses = Vec::new();
+    if public.is_empty() {
+        for nif in crate::netif::list() {
+            let Ok(ip) = nif.addr.parse::<std::net::IpAddr>() else { continue };
+            // Loopback und IPv6 (Link-Local etc.) sind für Geräte nicht relevant
+            if ip.is_loopback() || ip.is_ipv6() {
+                continue;
+            }
+            let tftp = tftp_on && (tftp_listen.is_empty() || tftp_listen.contains(&nif.addr));
+            let sftp = sftp_on && (sftp_listen.is_empty() || sftp_listen.contains(&nif.addr));
+            addresses.push(json!({"name": nif.name, "addr": nif.addr, "tftp": tftp, "sftp": sftp}));
+        }
+    } else {
+        for addr in &public {
+            addresses.push(json!({"name": "PUBLIC_HOSTS", "addr": addr, "tftp": tftp_on, "sftp": sftp_on}));
+        }
+    }
+
+    // Docker-Bridge-Verdacht: im Container und alle IPv4 im Docker-Netz 172.16/12
+    let in_container = std::path::Path::new("/.dockerenv").exists();
+    let docker_net: (std::net::IpAddr, u8) = ("172.16.0.0".parse().unwrap(), 12);
+    let all_docker = !addresses.is_empty()
+        && addresses.iter().all(|a| {
+            a["addr"]
+                .as_str()
+                .and_then(|s| s.parse::<std::net::IpAddr>().ok())
+                .map(|ip| crate::tftp::ip_in_cidr(ip, docker_net.0, docker_net.1))
+                .unwrap_or(false)
+        });
+    let bridge_suspected = public.is_empty() && in_container && all_docker;
+
+    Json(json!({
+        "addresses": addresses,
+        "tftp": {"enabled": tftp_on, "port": tftp_port},
+        "sftp": {"enabled": sftp_on, "port": sftp_port},
+        "public_hosts": !public.is_empty(),
+        "bridge_suspected": bridge_suspected,
+    }))
+}
+
 /// GET /api/netifs – lokale Schnittstellen (Multi-LAN-Dropdown im Editor).
 pub async fn list_netifs(
     State(state): State<Arc<AppState>>,

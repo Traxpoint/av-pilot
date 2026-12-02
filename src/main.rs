@@ -356,6 +356,7 @@ fn build_router(state: Arc<AppState>) -> Router {
         )
         .route("/api/user-export", get(api::user_export))
         .route("/api/firmware", get(api::list_firmware).put(api::upload_firmware))
+        .route("/api/firmware/servers", get(api::firmware_servers))
         .route(
             "/api/firmware/{id}/download",
             get(api::download_firmware),
@@ -516,6 +517,11 @@ fn serve_embedded(path: &str) -> Response {
     let path = if path.is_empty() { "index.html" } else { path };
     match STATIC_DIR.get_file(path) {
         Some(f) => {
+            // Frontend-Dateien nicht cachen: verhindert veraltete app.js nach Updates
+            let no_cache = matches!(
+                path.rsplit('.').next(),
+                Some("html") | Some("js") | Some("css") | Some("mjs")
+            );
             let mime: &'static str = match path.rsplit('.').next().unwrap_or("") {
                 "html" => "text/html; charset=utf-8",
                 "css" => "text/css; charset=utf-8",
@@ -535,7 +541,10 @@ fn serve_embedded(path: &str) -> Response {
             Response::builder()
                 .status(StatusCode::OK)
                 .header(header::CONTENT_TYPE, mime)
-                .header(header::CACHE_CONTROL, "no-cache")
+                .header(
+                    header::CACHE_CONTROL,
+                    if no_cache { "no-cache, no-store, must-revalidate" } else { "public, max-age=3600" },
+                )
                 .body(Body::from(f.contents()))
                 .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
         }
