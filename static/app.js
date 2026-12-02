@@ -2207,7 +2207,10 @@ async function renderArchives() {
     const bMerge = el("button", "btn small", t("arch.merge"));
     bMerge.onclick = async () => {
       try {
-        const r = await api(`/api/archives/${encodeURIComponent(a.name)}/restore`, { method: "POST", json: { mode: "merge" } });
+        const r = await api(`/api/archives/${encodeURIComponent(a.name)}/restore`, {
+          method: "POST",
+          json: { mode: "merge", passphrase: $("#arc-passphrase").value || null },
+        });
         await loadState();
         toast(t("arch.restored", { imported: r.imported, skipped: r.skipped }));
       } catch (err) { toast(t("toast.error.prefix.archive") + err.message, "error"); }
@@ -2217,7 +2220,10 @@ async function renderArchives() {
     bReplace.onclick = async () => {
       if (!confirm(t("arch.replace.confirm", { name: a.name }))) return;
       try {
-        const r = await api(`/api/archives/${encodeURIComponent(a.name)}/restore`, { method: "POST", json: { mode: "replace" } });
+        const r = await api(`/api/archives/${encodeURIComponent(a.name)}/restore`, {
+          method: "POST",
+          json: { mode: "replace", passphrase: $("#arc-passphrase").value || null },
+        });
         await loadState();
         toast(t("arch.replaced", { imported: r.imported }));
       } catch (err) { toast(t("toast.error.prefix.archive") + err.message, "error"); }
@@ -2235,7 +2241,10 @@ async function renderArchives() {
 
 async function createArchive() {
   try {
-    const r = await api("/api/archives", { method: "POST", json: {} });
+    const r = await api("/api/archives", {
+      method: "POST",
+      json: { passphrase: $("#arc-passphrase").value || null },
+    });
     toast(t("arch.created", { name: r.name }));
     renderArchives();
   } catch (err) { toast(t("toast.error.prefix.archive") + err.message, "error"); }
@@ -2247,7 +2256,10 @@ async function doArchiveImport() {
   const mode = $("#arc-replace").checked ? "replace" : "merge";
   if (mode === "replace" && !confirm(t("arch.import.replace.confirm"))) return;
   try {
-    const r = await api("/api/import/archive", { method: "POST", json: { content, mode } });
+    const r = await api("/api/import/archive", {
+      method: "POST",
+      json: { content, mode, passphrase: $("#arc-import-pass").value || null },
+    });
     await loadState();
     toast(t("arch.import.done", { mode, imported: r.imported, skipped: r.skipped }));
     $("#arc-content").value = "";
@@ -2419,6 +2431,19 @@ function init() {
   $("#btn-archive").onclick = openArchiveModal;
   $("#btn-security").onclick = openSecurityModal;
   $("#btn-audit-refresh").onclick = renderAudit;
+  $("#btn-user-export").onclick = async () => {
+    try {
+      const r = await fetch("/api/user-export", { headers: { Authorization: "Bearer " + S.token } });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const blob = await r.blob();
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `user-export-${S.username || "user"}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      toast(t("sec.userexport.done"));
+    } catch (e) { toast(e.message, "error"); }
+  };
   $("#btn-oidc-save").onclick = saveOidc;
   $("#btn-snippets").onclick = openSnippetsModal;
   $("#btn-discovery").onclick = openDiscoveryModal;

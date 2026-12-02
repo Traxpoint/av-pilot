@@ -217,6 +217,10 @@
           <button class="btn primary" id="btn-create-archive" data-i18n="arch.create">+ Create archive now</button>
           <span class="muted" data-i18n="arch.create.note">Archives always contain all data including credentials</span>
         </div>
+        <label><span data-i18n="arch.passphrase">Passphrase (optional, for encrypted backups)</span>
+          <input id="arc-passphrase" type="password" autocomplete="new-password" data-i18n-ph="arch.passphrase.ph" placeholder="(unencrypted if empty)">
+          <span class="form-hint" data-i18n="arch.passphrase.hint">With a passphrase the archive is encrypted (AES-256-GCM). Restore/import requires the same passphrase.</span>
+        </label>
       </details>
       <details class="key-details">
         <summary data-i18n="arch.import">Import / restore export file</summary>
@@ -225,6 +229,9 @@
           <label class="radio"><input type="radio" name="arc-mode" id="arc-merge" checked> <span data-i18n="arch.import.merge">Merge (skip duplicates)</span></label>
           <label class="radio"><input type="radio" name="arc-mode" id="arc-replace"> <span data-i18n="arch.import.replace">Replace (deletes existing data!)</span></label>
         </div>
+        <label><span data-i18n="arch.passphrase">Passphrase (optional, for encrypted backups)</span>
+          <input id="arc-import-pass" type="password" autocomplete="new-password" data-i18n-ph="arch.passphrase.ph" placeholder="(unencrypted if empty)">
+        </label>
         <button class="btn primary" id="btn-do-arc-import" data-i18n="arch.import.btn">Import</button>
       </details>
     </div>
@@ -253,6 +260,10 @@
           </label>
         </div>
         <button class="btn primary" id="btn-sec-pw" data-i18n="sec.pw.btn">Change password</button>
+        <div class="archive-actions">
+          <button class="btn" id="btn-user-export" data-i18n="sec.userexport">⬇ Export my data (GDPR)</button>
+          <span class="form-hint" data-i18n="sec.userexport.hint">Account, connections, snippets, public key data and your audit events as JSON (no passwords or private keys).</span>
+        </div>
         <hr class="sec-hr">
         <div id="totp-status" class="totp-status"></div>
         <div id="totp-setup" class="hidden">
