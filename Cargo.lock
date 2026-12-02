@@ -4227,7 +4227,7 @@ dependencies = [
 
 [[package]]
 name = "sshpilot-web"
-version = "1.27.5"
+version = "1.27.6"
 dependencies = [
  "aes-gcm 0.11.1",
  "anyhow",
@@ -4253,6 +4253,7 @@ dependencies = [
  "reqwest",
  "russh",
  "russh-sftp",
+ "rustls",
  "serde",
  "serde_json",
  "sha1 0.11.0",
