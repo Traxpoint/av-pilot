@@ -21,7 +21,8 @@ installed as an `.app` file on the **NETGEAR Align Controller (GB406)**.
 | 🖼 VNC remote desktop | Custom RFB 3.8 implementation (Raw/CopyRect/DesktopSize, VNC auth via DES, clipboard, server resize) |
 | 📁 SFTP file manager | Browse, upload/download, rename, delete, create folders |
 | 📦 Firmware repository | Versioned firmware repository (device type/version/file) for AV devices: upload via web UI (admin), SHA-256 hash, recommended `current` version per device type, download with group permissions, audit entries |
-| 📡 TFTP server | Read-only firmware distribution to AV devices (RFC 1350, octet, blksize/tsize, retransmits): paths `<type>/<version>/<file>` and `<type>/current/<file>`; WRQ rejected, subnet allowlist (CIDR), audit with client IP. Opt-in via `TFTP_SERVER=on`, port `TFTP_SERVER_PORT` (1069) |
+| 📡 TFTP-/SFTP-Server | Read-only firmware distribution to AV devices (RFC 1350, octet, blksize/tsize, retransmits): paths `<type>/<version>/<file>` and `<type>/current/<file>`; WRQ rejected, subnet allowlist (CIDR), audit with client IP. Opt-in via `TFTP_SERVER=on`, port `TFTP_SERVER_PORT` (1069) |
+| 🔐 SFTP server | SFTP firmware download with app user or SSH public key (russh): read-only jail on the repository, paths `/<type>/<version>/<file>` and `/<type>/current/<file>`, persistent ed25519 host key, audit. Opt-in via `SFTP_SERVER=on`, port `SFTP_SERVER_PORT` (2222) |
 | 🔑 Key management | Generate and import Ed25519/RSA keys, copy public keys |
 | 📤 ssh-copy-id | Install a public key into the server's `authorized_keys` with one click |
 | ↪ Port forwarding | Local (`-L`), remote (`-R`) and dynamic (`-D`, SOCKS5) with autostart |
