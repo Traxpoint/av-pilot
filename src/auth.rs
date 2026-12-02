@@ -39,6 +39,11 @@ pub struct User {
     /// Authentifizierung via LDAP/Active Directory (kein lokales Passwort)
     #[serde(default)]
     pub ldap: bool,
+    /// Stabiles Vault-Geheimnis für externe Benutzer ohne lokales Passwort
+    /// (OIDC/SSO): wird bei der Provisionierung zufällig erzeugt und erlaubt
+    /// eine über Logins hinweg stabile Schlüsselableitung.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vault_secret: Option<String>,
     /// Passwort muss beim nächsten Login geändert werden (z. B. Standardpasswort).
     /// Bis dahin sind nur die Endpunkte aus `allowed_while_password_change_required`
     /// erreichbar.
@@ -133,6 +138,41 @@ struct AuthFile {
     sessions: HashMap<String, Session>,
     #[serde(default)]
     ldap: Option<LdapConfig>,
+    #[serde(default)]
+    oidc: Option<OidcConfig>,
+}
+
+/// OpenID-Connect-Konfiguration (SSO via Keycloak, Authentik, Entra ID …).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct OidcConfig {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default)]
+    pub issuer: String,
+    #[serde(default)]
+    pub client_id: String,
+    /// Optional: leer = Public Client (nur PKCE, kein Secret nötig)
+    #[serde(default)]
+    pub client_secret: Option<String>,
+    #[serde(default = "default_oidc_scopes")]
+    pub scopes: String,
+    #[serde(default = "default_oidc_group_claim")]
+    pub group_claim: String,
+    #[serde(default)]
+    pub auto_provision: bool,
+    #[serde(default)]
+    pub default_groups: Vec<String>,
+    /// Mapping: Teilstring des Gruppen-Claims → lokale Gruppen-ID
+    #[serde(default)]
+    pub group_mapping: Vec<(String, String)>,
+}
+
+fn default_oidc_scopes() -> String {
+    "openid profile email".to_string()
+}
+
+fn default_oidc_group_claim() -> String {
+    "groups".to_string()
 }
 
 #[derive(Debug, Clone)]
@@ -194,7 +234,7 @@ impl Auth {
                         groups: vec![gid],
                         enabled: true,
                         created_at: now_epoch(),
-                        ldap: false,
+                        ldap: false, vault_secret: None,
                         must_change_password: false,
                     });
                 }
@@ -216,7 +256,7 @@ impl Auth {
                 groups: vec![gid],
                 enabled: true,
                 created_at: now_epoch(),
-                ldap: false,
+                ldap: false, vault_secret: None,
                 must_change_password: true,
             });
             tracing::warn!(
@@ -260,9 +300,11 @@ impl Auth {
         match password {
             Some(pw) => Some(pbkdf2_sha256(pw.as_bytes(), &salt, PBKDF2_ITERATIONS)),
             None => {
-                // TOTP-only-Benutzer: Ableitung aus dem TOTP-Secret
+                // TOTP-only-Benutzer: Ableitung aus dem TOTP-Secret; externe
+                // Benutzer (OIDC): aus dem stabilen vault_secret
                 user.totp_secret
                     .as_ref()
+                    .or(user.vault_secret.as_ref())
                     .map(|s| pbkdf2_sha256(s.as_bytes(), &salt, PBKDF2_ITERATIONS))
             }
         }
@@ -343,7 +385,7 @@ impl Auth {
                 groups: vec![gid],
                 enabled: true,
                 created_at: now_epoch(),
-                ldap: false,
+                ldap: false, vault_secret: None,
                 must_change_password: false,
             });
         }
@@ -735,7 +777,7 @@ impl Auth {
                 groups,
                 enabled: true,
                 created_at: now_epoch(),
-                ldap: true,
+                ldap: true, vault_secret: None,
                 must_change_password: false,
             });
         }
@@ -755,6 +797,114 @@ impl Auth {
     pub fn set_ldap_config(&self, cfg: LdapConfig) {
         self.file.write().unwrap().ldap = Some(cfg);
         self.persist();
+    }
+
+    // -----------------------------------------------------------------------
+    // OIDC / SSO
+    // -----------------------------------------------------------------------
+
+    pub fn get_oidc_config(&self) -> Option<OidcConfig> {
+        self.file.read().unwrap().oidc.clone()
+    }
+
+    pub fn set_oidc_config(&self, cfg: OidcConfig) {
+        self.file.write().unwrap().oidc = Some(cfg);
+        self.persist();
+    }
+
+    /// Ist OIDC/SSO aktiv (für den Login-Button)?
+    pub fn oidc_enabled(&self) -> bool {
+        self.get_oidc_config()
+            .map(|c| c.enabled && !c.issuer.trim().is_empty() && !c.client_id.trim().is_empty())
+            .unwrap_or(false)
+    }
+
+    /// Session für extern authentifizierte Benutzer (OIDC-Callback).
+    /// Vault-Schlüssel kommt aus dem stabilen vault_secret (kein Passwort nötig).
+    pub fn login_external(&self, username: &str) -> Result<(String, i64, bool), &'static str> {
+        let token = format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple());
+        let exp = now_epoch() + SESSION_TTL_SECS;
+        let mut file = self.file.write().unwrap();
+        let user = file
+            .users
+            .iter()
+            .find(|u| u.username.eq_ignore_ascii_case(username) && u.enabled)
+            .ok_or("invalid_credentials")?;
+        let uname = user.username.clone();
+        let is_admin = Self::user_is_admin(&file, &uname);
+        file.sessions.insert(
+            token.clone(),
+            Session {
+                username: uname.clone(),
+                exp,
+            },
+        );
+        drop(file);
+        if let Some(key) = self.derive_vault_key(&uname, None) {
+            self.vault_keys.lock().unwrap().insert(token.clone(), key);
+        }
+        self.persist();
+        Ok((token, exp, is_admin))
+    }
+
+    /// OIDC-Benutzer provisionieren (Auto-Provision) und Gruppen synchronisieren.
+    /// Bestehende lokale Benutzer bleiben erhalten (Passwort-Login koexistiert).
+    pub fn provision_oidc_user(&self, username: &str, claim_groups: &[String]) -> Result<(), &'static str> {
+        let Some(cfg) = self.get_oidc_config() else {
+            return Err("oidc_disabled");
+        };
+        let mut file = self.file.write().unwrap();
+        if !cfg.auto_provision
+            && !file
+                .users
+                .iter()
+                .any(|u| u.username.eq_ignore_ascii_case(username))
+        {
+            return Err("invalid_credentials");
+        }
+        let mut groups: Vec<String> = cfg
+            .default_groups
+            .iter()
+            .filter(|gid| file.groups.iter().any(|g| &g.id == *gid))
+            .cloned()
+            .collect();
+        for (needle, local_id) in &cfg.group_mapping {
+            let n = needle.to_lowercase();
+            if claim_groups.iter().any(|g| g.to_lowercase().contains(&n))
+                && file.groups.iter().any(|g| &g.id == local_id)
+                && !groups.contains(local_id)
+            {
+                groups.push(local_id.clone());
+            }
+        }
+        if let Some(u) = file
+            .users
+            .iter_mut()
+            .find(|u| u.username.eq_ignore_ascii_case(username))
+        {
+            u.groups = groups;
+            u.enabled = true;
+            // Stabiles Vault-Geheimnis nachrüsten, falls noch keins existiert
+            if u.vault_secret.is_none() {
+                u.vault_secret = Some(uuid::Uuid::new_v4().simple().to_string());
+            }
+        } else {
+            file.users.push(User {
+                id: new_id(),
+                username: username.to_string(),
+                password_hash: None,
+                totp_secret: None,
+                groups,
+                enabled: true,
+                created_at: now_epoch(),
+                ldap: true,
+                vault_secret: Some(uuid::Uuid::new_v4().simple().to_string()),
+                must_change_password: false,
+            });
+        }
+        drop(file);
+        self.persist();
+        Ok(())
     }
 
     pub fn logout(&self, token: &str) {
@@ -939,7 +1089,7 @@ impl Auth {
                 groups,
                 enabled: true,
                 created_at: now_epoch(),
-                ldap: false,
+                ldap: false, vault_secret: None,
                 must_change_password: false,
             };
             file.users.push(user.clone());
@@ -1499,7 +1649,7 @@ mod tests {
             groups: Vec::new(),
             enabled: true,
             created_at: 0,
-            ldap: false,
+            ldap: false, vault_secret: None,
             must_change_password: false,
         }
     }

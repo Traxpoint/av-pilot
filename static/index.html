@@ -299,6 +299,25 @@
         </div>
       </details>
 
+      <details class="key-details admin-only" id="sec-oidc-details">
+        <summary data-i18n="sec.oidc">Single Sign-On (OIDC)</summary>
+        <label class="radio"><input type="checkbox" id="oidc-enabled"> <span data-i18n="sec.oidc.enabled">Enable OIDC/SSO login (Keycloak, Authentik, Entra ID)</span></label>
+        <div class="form-grid">
+          <label><span data-i18n="sec.oidc.issuer">Issuer URL</span><input id="oidc-issuer" type="text" placeholder="https://keycloak.firma.de/realms/main" autocomplete="off"></label>
+          <label><span data-i18n="sec.oidc.clientid">Client ID</span><input id="oidc-client-id" type="text" autocomplete="off"></label>
+          <label><span data-i18n="sec.oidc.secret">Client secret (empty = public client/PKCE)</span><input id="oidc-client-secret" type="password" autocomplete="new-password" data-i18n-ph="conn.optional" placeholder="(optional)"></label>
+          <label><span data-i18n="sec.oidc.scopes">Scopes</span><input id="oidc-scopes" type="text" value="openid profile email" autocomplete="off"></label>
+          <label><span data-i18n="sec.oidc.groupclaim">Group claim</span><input id="oidc-group-claim" type="text" value="groups" autocomplete="off"></label>
+        </div>
+        <label class="radio"><input type="checkbox" id="oidc-auto-provision"> <span data-i18n="sec.oidc.autoprovision">Auto-provision users with default groups + group mapping</span></label>
+        <label><span data-i18n="sec.oidc.mapping">Group mapping (one per line: claim substring = local group name)</span>
+          <textarea id="oidc-group-mapping" rows="3" placeholder="admins=Administratoren"></textarea>
+        </label>
+        <div class="archive-actions">
+          <button class="btn primary" id="btn-oidc-save" data-i18n="sec.oidc.save">Save OIDC configuration</button>
+        </div>
+      </details>
+
       <details class="key-details admin-only" id="sec-audit-details">
         <summary data-i18n="audit.title">Audit log</summary>
         <div class="archive-actions">
@@ -379,6 +398,7 @@
       <label id="login-pw-wrap"><span data-i18n="login.password">Password</span><input id="login-password" type="password" autocomplete="current-password"></label>
       <label id="login-totp-wrap"><span data-i18n="login.totp">One-time code (6 digits, if enabled)</span><input id="login-totp" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></label>
       <button class="btn primary btn-login" id="btn-login" data-i18n="login.btn">Sign in</button>
+      <a class="btn btn-login hidden" id="btn-oidc-login" href="/api/auth/oidc/login" data-i18n="login.oidc">Sign in with SSO</a>
     </div>
   </div>
 </div>

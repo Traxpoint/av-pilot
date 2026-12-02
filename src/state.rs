@@ -17,6 +17,8 @@ pub struct AppState {
     pub auth: Auth,
     /// Legacy: SSHPILOT_TOKEN (wird beim ersten Start als Passwort migriert)
     pub token: Option<String>,
+    /// OIDC/SSO: ausstehende Logins, Discovery-/JWKS-Cache
+    pub oidc: crate::oidc::OidcState,
 }
 
 impl AppState {
@@ -40,6 +42,7 @@ impl AppState {
             forwards: Mutex::new(HashMap::new()),
             auth,
             token,
+            oidc: crate::oidc::OidcState::default(),
         }))
     }
 

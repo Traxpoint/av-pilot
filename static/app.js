@@ -113,6 +113,7 @@ async function refreshAuthStatus() {
     S.totpEnabled = !!st.totp_enabled;
     S.vaultLocked = !!st.vault_locked;
     S.mustChangePassword = !!st.must_change_password;
+    $("#btn-oidc-login").classList.toggle("hidden", !st.oidc_enabled);
     const showUser = !st.open_access && st.authenticated && S.username;
     $("#btn-logout").classList.toggle("hidden", !showUser);
     $("#user-chip").classList.toggle("hidden", !showUser);
@@ -263,9 +264,60 @@ async function openSecurityModal() {
     renderUsers();
     renderUserGroups();
     renderLdap();
+    renderOidc();
     renderAudit();
   }
   $("#modal-security").classList.remove("hidden");
+}
+
+// OIDC/SSO-Konfiguration (Admin)
+async function renderOidc() {
+  let cfg = {};
+  try { cfg = await api("/api/oidc"); } catch (_) {}
+  S.oidcCfg = cfg;
+  $("#oidc-enabled").checked = !!cfg.enabled;
+  $("#oidc-issuer").value = cfg.issuer || "";
+  $("#oidc-client-id").value = cfg.client_id || "";
+  $("#oidc-client-secret").value = "";
+  $("#oidc-client-secret").placeholder = cfg.has_secret ? "••••••••" : "(optional)";
+  $("#oidc-scopes").value = cfg.scopes || "openid profile email";
+  $("#oidc-group-claim").value = cfg.group_claim || "groups";
+  $("#oidc-auto-provision").checked = !!cfg.auto_provision;
+  let groups = [];
+  try { groups = await api("/api/user-groups"); } catch (_) {}
+  S.oidcGroups = groups;
+  const byId = Object.fromEntries(groups.map((g) => [g.id, g.name]));
+  $("#oidc-group-mapping").value = (cfg.group_mapping || [])
+    .map(([needle, gid]) => `${needle}=${byId[gid] || gid}`)
+    .join("\n");
+}
+
+async function saveOidc() {
+  const byName = Object.fromEntries((S.oidcGroups || []).map((g) => [g.name.toLowerCase(), g.id]));
+  const mapping = $("#oidc-group-mapping").value
+    .split("\n").map((s) => s.trim()).filter(Boolean)
+    .map((line) => {
+      const [needle, gname] = line.split("=").map((s) => s.trim());
+      return [needle, byName[(gname || "").toLowerCase()] || gname];
+    })
+    .filter(([n, g]) => n && g);
+  const body = {
+    enabled: $("#oidc-enabled").checked,
+    issuer: $("#oidc-issuer").value.trim(),
+    client_id: $("#oidc-client-id").value.trim(),
+    client_secret: $("#oidc-client-secret").value || null,
+    scopes: $("#oidc-scopes").value.trim() || "openid profile email",
+    group_claim: $("#oidc-group-claim").value.trim() || "groups",
+    auto_provision: $("#oidc-auto-provision").checked,
+    default_groups: (S.oidcCfg && S.oidcCfg.default_groups) || [],
+    group_mapping: mapping,
+  };
+  try {
+    await api("/api/oidc", { method: "PUT", json: body });
+    S.oidcCfg = body;
+    toast(t("toast.saved.conn"));
+    await refreshAuthStatus();
+  } catch (e) { toast(t("toast.error.prefix.save") + e.message, "error"); }
 }
 
 // Audit-Log (nur Admins): letzte Ereignisse, neueste zuerst
@@ -2186,6 +2238,7 @@ function init() {
   $("#btn-archive").onclick = openArchiveModal;
   $("#btn-security").onclick = openSecurityModal;
   $("#btn-audit-refresh").onclick = renderAudit;
+  $("#btn-oidc-save").onclick = saveOidc;
   $("#btn-snippets").onclick = openSnippetsModal;
   $("#btn-discovery").onclick = openDiscoveryModal;
   $("#btn-disc-start").onclick = runDiscoveryScan;

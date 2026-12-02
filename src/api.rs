@@ -345,6 +345,7 @@ pub async fn auth_status(
         "vault_locked": vault_locked,
         "must_change_password": must_change_password,
         "ldap_enabled": state.auth.get_ldap_config().map(|l| l.enabled).unwrap_or(false),
+        "oidc_enabled": state.auth.oidc_enabled(),
     }))
 }
 
@@ -430,6 +431,113 @@ pub async fn ws_ticket(
     }
     let ticket = state.auth.issue_ws_ticket(&token);
     Ok(Json(json!({"ticket": ticket, "expires_in": 60})))
+}
+
+// ---------------------------------------------------------------------------
+// OIDC / SSO (Authorization Code Flow mit PKCE)
+// ---------------------------------------------------------------------------
+
+/// Basis-URL für IdP-Redirects bestimmen (Proxy-Header beachten).
+fn external_base(headers: &axum::http::HeaderMap) -> String {
+    let host = headers
+        .get("x-forwarded-host")
+        .or_else(|| headers.get("host"))
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("localhost");
+    let proto = headers
+        .get("x-forwarded-proto")
+        .and_then(|v| v.to_str().ok())
+        .map(|s| s.to_string())
+        .unwrap_or_else(|| {
+            let tls = std::env::var("TLS_MODE").unwrap_or_else(|_| "https".to_string());
+            if tls.eq_ignore_ascii_case("off") { "http".to_string() } else { "https".to_string() }
+        });
+    format!("{proto}://{host}")
+}
+
+/// Login-Start: Redirect zum Identity Provider (öffentlich).
+pub async fn oidc_login_start(
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+) -> Result<axum::response::Response, ApiError> {
+    if !state.auth.oidc_enabled() {
+        return Err(ApiError::bad_request("oidc_disabled"));
+    }
+    let redirect = format!("{}/api/auth/oidc/callback", external_base(&headers));
+    let url = crate::oidc::begin(&state.auth, &state.oidc, &redirect)
+        .await
+        .map_err(|e| ApiError::internal(e))?;
+    Ok(axum::response::Redirect::temporary(&url).into_response())
+}
+
+#[derive(Deserialize)]
+pub struct OidcCallbackQuery {
+    pub code: Option<String>,
+    pub state: Option<String>,
+}
+
+/// IdP-Callback: Code einlösen, validieren, provisionieren, Session ausstellen.
+/// Liefert eine kleine HTML-Seite, die das Session-Token ins localStorage legt.
+pub async fn oidc_callback(
+    State(state): State<Arc<AppState>>,
+    axum::extract::Query(q): axum::extract::Query<OidcCallbackQuery>,
+) -> Result<axum::response::Response, ApiError> {
+    let code = q.code.ok_or_else(|| ApiError::bad_request("code fehlt"))?;
+    let state_id = q.state.ok_or_else(|| ApiError::bad_request("state fehlt"))?;
+    let (username, groups) = crate::oidc::finish(&state.auth, &state.oidc, &code, &state_id)
+        .await
+        .map_err(|e| {
+            tracing::warn!("OIDC-Callback fehlgeschlagen: {e:#}");
+            ApiError::unauthorized("oidc_failed")
+        })?;
+    state
+        .auth
+        .provision_oidc_user(&username, &groups)
+        .map_err(ApiError::unauthorized)?;
+    let (token, _exp, _is_admin) = state
+        .auth
+        .login_external(&username)
+        .map_err(ApiError::unauthorized)?;
+    crate::audit::log(&state.data_dir, &username, "login.oidc", "SSO erfolgreich", None);
+    let html = format!(
+        "<!doctype html><html><head><meta charset=\"utf-8\"><title>SSO Login</title></head>\
+         <body><p>Anmeldung erfolgreich – Weiterleitung …</p><script>\
+         localStorage.setItem(\"sshpilot_token\",{token:?});location.replace(\"/\");\
+         </script></body></html>",
+        token = token
+    );
+    Ok(([(axum::http::header::CONTENT_TYPE, "text/html; charset=utf-8")], html).into_response())
+}
+
+/// OIDC-Konfiguration lesen (Admin; Secret maskiert).
+pub async fn get_oidc_config(
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    require_admin(&state, &headers)?;
+    let cfg = state.auth.get_oidc_config().unwrap_or_default();
+    let mut v = serde_json::to_value(&cfg).map_err(|e| ApiError::internal(e.into()))?;
+    if let Some(obj) = v.as_object_mut() {
+        obj.insert("has_secret".to_string(), json!(cfg.client_secret.as_deref().map(|s| !s.is_empty()).unwrap_or(false)));
+        obj.insert("client_secret".to_string(), json!(null));
+    }
+    Ok(Json(v))
+}
+
+/// OIDC-Konfiguration speichern (Admin; leeres Secret = unverändert behalten).
+pub async fn set_oidc_config(
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+    Json(mut body): Json<crate::auth::OidcConfig>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    require_admin(&state, &headers)?;
+    let old = state.auth.get_oidc_config().unwrap_or_default();
+    if body.client_secret.as_deref().map(|s| s.is_empty()).unwrap_or(true) {
+        body.client_secret = old.client_secret.clone();
+    }
+    state.auth.set_oidc_config(body.clone());
+    audit(&state, &headers, "oidc.config", if body.enabled { "aktiviert" } else { "deaktiviert" });
+    Ok(Json(json!({"ok": true})))
 }
 
 pub async fn auth_logout(

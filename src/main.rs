@@ -6,6 +6,7 @@ mod discovery;
 mod vault;
 mod forward;
 mod models;
+mod oidc;
 mod rdp;
 mod sftp_ops;
 mod ssh_client;
@@ -232,6 +233,9 @@ fn build_router(state: Arc<AppState>) -> Router {
             put(api::update_snippet).delete(api::delete_snippet),
         )
         .route("/api/discovery/scan", post(api::discovery_scan))
+        .route("/api/auth/oidc/login", get(api::oidc_login_start))
+        .route("/api/auth/oidc/callback", get(api::oidc_callback))
+        .route("/api/oidc", get(api::get_oidc_config).put(api::set_oidc_config))
         .route("/api/audit", get(api::audit_list))
         .route("/api/ws/ticket", post(api::ws_ticket))
         .route("/ws/terminal", get(terminal::ws_terminal))
@@ -283,7 +287,9 @@ async fn auth_middleware(
     let path = req.uri().path();
     let protected = (path.starts_with("/api") || path.starts_with("/ws"))
         && path != "/api/auth/status"
-        && path != "/api/auth/login";
+        && path != "/api/auth/login"
+        && path != "/api/auth/oidc/login"
+        && path != "/api/auth/oidc/callback";
     if protected && !state.auth.open_access() {
         let header_token = req
             .headers()
