@@ -1763,7 +1763,7 @@ function openSftpTab(conn) {
   const btnGo = el("button", "btn small", t("sftp.open"));
   const btnRefresh = iconEl("button", "btn small", "refresh-cw"); btnRefresh.title = t("sftp.refresh");
   const btnMkdir = el("button", "btn small", t("sftp.newfolder"));
-  const btnUpload = el("button", "btn small primary", t("sftp.upload"));
+  const btnUpload = iconButton("btn small primary with-icon", "upload", "", t("sftp.upload"), 14);
   const fileInput = el("input");
   fileInput.type = "file"; fileInput.multiple = true; fileInput.className = "hidden";
   toolbar.append(btnUp, pathInput, btnGo, btnRefresh, btnMkdir, btnUpload, fileInput);
@@ -2427,7 +2427,7 @@ const Sidebar = {
 // ---------------------------------------------------------------------------
 // Hilfe / Bedienungsanleitung
 // ---------------------------------------------------------------------------
-const HELP_SECTIONS = 9;
+const HELP_SECTIONS = 14;
 
 function buildHelp() {
   const wrap = $("#help-content");
@@ -2435,7 +2435,8 @@ function buildHelp() {
   for (let i = 1; i <= HELP_SECTIONS; i++) {
     const h = el("h2", "", t(`help.s${i}.title`));
     const div = el("div");
-    div.innerHTML = t(`help.s${i}.html`);
+    // [i:name] im Hilfetext → Lucide-Icon wie in der Oberfläche
+    div.innerHTML = t(`help.s${i}.html`).replace(/\[i:([a-z0-9-]+)\]/g, (_, n) => inlineIcon(n));
     wrap.append(h, div);
   }
 }

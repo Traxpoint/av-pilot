@@ -1,27 +1,32 @@
 # AGENTS.md – SSH Pilot Web
 
 ## Projekt
-Webbasierter SSH/RDP/VNC-Verbindungsmanager in Rust (GPL-3.0), angelehnt an SSH Pilot
-(https://github.com/mfat/sshpilot). Deployment als Docker-Image / .app-Datei
+Webbasierter SSH/Telnet/RDP/VNC-Verbindungsmanager mit Firmware-Verteilung (TFTP/SFTP)
+in Rust (GPL-3.0), angelehnt an SSH Pilot (https://github.com/mfat/sshpilot).
+Repo: https://github.com/Traxpoint/ssh-web-pilot Deployment als Docker-Image / .app-Datei
 (gzip-komprimierter `docker save`-Tarball) für den NETGEAR Align Controller (GB406).
 
 ## Stack
 - Rust (Edition 2021): axum 0.8 (HTTP+WS), ssh2 0.9 (libssh2), ssh-key 0.6,
   IronRDP (ironrdp-connector/-session/-async/-tls/-input/-pdu/-graphics) für RDP,
   eigene RFB-Implementierung (VNC) mit des-Crate, jpeg-encoder, tokio, serde,
-  hmac/sha1/sha2 (Login), include_dir (bettet `static/` zur Compile-Zeit ein).
+  hmac/sha1/sha2 (Login), include_dir (bettet `static/` zur Compile-Zeit ein),
+  russh 0.54 + russh-sftp 2.4 (SFTP-Server; Version gepinnt wegen pkcs1-Konflikt
+  mit IronRDP), aes-gcm (Tresor), ldap3, axum-server 0.9 (Rustls).
 - Frontend: Vanilla-JS in `static/` (i18n.js, app.js, desktop.js, style.css,
   index.html), xterm.js + qrcode-generator vendored in `static/vendor/` (MIT),
   Lucide-Icons (ISC) eingebettet in `static/icons.js` (icon()/iconEl()/inlineIcon(),
   statisch per data-icon; keine Emojis als UI-Icons verwenden),
   Icon: static/icon.svg (+ PNGs).
 - Persistenz: JSON in `$DATA_DIR` (Standard `./data`, im Container `/data`):
-  `store.json` + `keys/` + `known_hosts` (TOFU) + `archives/` (JSON-Archive)
-  + `auth.json` (Login, 0600).
+  `store.json` (Verbindungen, Gruppen, Snippets) + `keys/` + `known_hosts` (TOFU)
+  + `archives/` + `auth.json` (Login/LDAP/OIDC, 0600) + `vaults/` (Tresore,
+  `_team.key`) + `firmware/` + `audit.jsonl` + `tls/` + `ssh_host_ed25519`.
 
 ## Auth & i18n
 - `auth.rs`: Mehrbenutzer: users[] + groups[] (Admin-Flag) + sessions + ldap
-  (LdapConfig) in auth.json. Kein Benutzer = offener Zugriff. Pro Benutzer
+  (LdapConfig) + oidc (OidcConfig) in auth.json. Login ist Pflicht: ohne Benutzer
+  wird admin/password angelegt (erzwungener Wechsel). Pro Benutzer
   Passwort und/oder TOTP (beides = 2FA, nur TOTP = Passwort-Alternative),
   ldap-Flag für LDAP-Benutzer (kein lokales Passwort). PBKDF2-HMAC-SHA256 (100k),
   TOTP RFC 6238, Sessions 7 Tage. Migration aus Altformat + SSHPILOT_TOKEN.
@@ -39,7 +44,9 @@ Webbasierter SSH/RDP/VNC-Verbindungsmanager in Rust (GPL-3.0), angelehnt an SSH 
 - Rechte: `allowed_groups` an Connection (leer=alle). Alle verbindungsbezogenen
   Endpunkte nutzen `visible_conn()` (404 statt 403). get_state filtert
   Verbindungen+Ordner pro Benutzer; Nicht-Admins können allowed_groups nicht ändern.
-- TLS (main.rs): axum-server 0.9 bind_rustls; TLS_MODE=https (Default, PORT),
+- TLS (main.rs): axum-server 0.9, tls_server() = RustlsAcceptor mit innerem
+  https_redirect::RedirectAcceptor (peek erstes Byte: 0x16 → TLS, sonst 301 auf
+  https://, HTTPS_REDIRECT=off schaltet ab); TLS_MODE=https (Default, PORT),
   both (HTTP auf PORT + HTTPS auf TLS_PORT=8443), off. Selbstsigniert via rcgen
   in data/tls/ (einmalig). Eigenes Zertifikat via TLS_CERT/TLS_KEY (PEM).
   WS läuft als WSS über denselben Server. Produktiv: Browser-Warnung beachten.
@@ -59,15 +66,17 @@ Webbasierter SSH/RDP/VNC-Verbindungsmanager in Rust (GPL-3.0), angelehnt an SSH 
   Fehlercodes (login.err.*/err.*) werden im Frontend lokalisiert.
 - Neue UI-Texte: Schlüssel in allen drei Sprachen in i18n.js pflegen,
   statische Texte via data-i18n / data-i18n-ph / data-i18n-title.
-- Sidebar (app.js `Sidebar`): Breite (Splitter), ausblendbar (☰/«),
-  rechts andockbar (⇄); Persistenz in localStorage
+- Sidebar (app.js `Sidebar`): Breite (Splitter), ausblendbar (panel-left/
+  chevrons-left), rechts andockbar (arrow-left-right); Persistenz in localStorage
   (sshpilot_sidebar_width/_hidden/_right). Filter-Input #sidebar-filter (/).
-- Hilfe-Modal: 9 Abschnitte help.s1..s9 (title+html) in i18n.js;
+- Hilfe-Modal: 14 Abschnitte help.s1..s14 (title+html) in i18n.js, Anzahl in
+  app.js HELP_SECTIONS; Platzhalter [i:icon-name] im HTML → Lucide-Icon. Bei neuen
+  Funktionen Hilfe (de/en/fr) und README.md/README.en.md mitpflegen;
   F1 öffnet/schließt (in desktop.js NICHT abfangen!), Escape schließt.
 - Tastatur (app.js setupGlobalKeys/setupSidebarKeys): Alt+N/G, Alt+1..9,
   Strg+Bild↑/↓, /, Esc, ↑/↓+Enter/Strg+E/Entf in der Sidebar.
   In Desktop-Tabs gehen Tasten an den Remote-Host (capture+stopPropagation).
-- DnD Benutzer→Gruppe: .user-row (draggable, ⠿-Griff) → .group-row (drop);
+- DnD Benutzer→Gruppe: .user-row (draggable, grip-vertical-Griff) → .group-row (drop);
   während dragstart hat #dnd-groups-panel Klasse dnd-active (Drop-Zonen-Styling
   mit data-drop-label). Anlegen-Dialog: #modal-user (#btn-new-user Topbar, Admin).
 - Browser-Kompat: nur Standards ES2020+; Fullscreen mit WebKit-Fallback;
@@ -81,6 +90,14 @@ Webbasierter SSH/RDP/VNC-Verbindungsmanager in Rust (GPL-3.0), angelehnt an SSH 
 - `vnc.rs`: VNC in eigenem Thread. WICHTIG: read-Timeout nur beim Warten auf
   Nachrichten-Typ (5 ms); während einer Nachricht 10 s – sonst verwirft read_exact
   Teil-Nachrichten (Stream-Desync!).
+- `terminal.rs`/`telnet.rs`: WS ↔ SSH-PTY bzw. Telnet (IAC-Filter, Expect-Login).
+- `ssh_client.rs`: tcp_connect (bind_device = SO_BINDTODEVICE), Bastion/ProxyJump, TOFU.
+- `oidc.rs`: Authorization Code + PKCE, JWKS; Callback /api/auth/oidc/callback.
+- `audit.rs`/`siem.rs`: audit.jsonl (Rotation 5 MB, Retention, Pseudonymisierung),
+  Export Syslog/Webhook. `discovery.rs`: Scan (max. 1024 Adressen, nur Admins).
+- `tftp.rs`/`sftp_server.rs`: read-only Firmware-Server (TFTP_SERVER/SFTP_SERVER),
+  Listener pro Adresse (`*_LISTEN_ADDR`). `netif.rs`: Schnittstellen (/api/netifs).
+- `https_redirect.rs`: HTTP→HTTPS auf demselben Port (siehe TLS).
 - Frontend-Eingaben: druckbare Zeichen → `text` (Unicode, layout-sicher);
   Tastenkombis/Steuertasten → `key` (Browser `code` → Scancode/Keysym).
 
@@ -90,6 +107,8 @@ Webbasierter SSH/RDP/VNC-Verbindungsmanager in Rust (GPL-3.0), angelehnt an SSH 
   `docker run --rm -v $PWD:/app -w /app rust:1-bookworm bash -c "apt-get update && apt-get install -y pkg-config libssh2-1-dev libssl-dev && cargo check"`
 - `docker build -t sshpilot-web .`
 - `./build-app.sh` erzeugt `dist/sshpilot-web-<version>.app`.
+- Release: Version in Cargo.toml + app.json (version/image), Tag vX.Y.Z,
+  GitHub-Release mit zweisprachigen Notes (en/de) und `.app` als ZIP-Asset.
 - E2E-Testumgebung: `test/` (docker-compose: OpenSSH-Server, Nginx, TigerVNC, xrdp).
   VNC: Host test-vnc:5901, Passwort secret123. RDP: test-rdp:3389, pilot/secret123
   (xrdp zeigt grafischen Login – NLA-Fallback; Passwort ins Login-Feld eingeben).

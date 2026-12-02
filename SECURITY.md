@@ -2,6 +2,11 @@
 
 ## Supported Versions / Unterstützte Versionen
 
+| Version | Supported / Unterstützt |
+|---|---|
+| 1.27.x (latest) | yes / ja |
+| < 1.27 | no – please update / nein – bitte aktualisieren |
+
 Security fixes are provided for the latest minor release series.
 
 Sicherheitsupdates gibt es für die jeweils aktuelle Minor-Release-Serie.
@@ -30,3 +35,11 @@ Zugangsdaten, Hostnamen oder privaten Schlüssel in Meldungen aufnehmen.
 - Per-user data export (GDPR Art. 15/20): `GET /api/user-export`
 - Encrypted backups (AES-256-GCM with passphrase): archive create/restore/import
 - Pseudonymization of deleted users' audit entries (GDPR Art. 17)
+- Login throttling, mandatory password change of the default account, TOTP 2FA, LDAP, OIDC (PKCE)
+- Per-user credential vault (AES-256-GCM, key in memory only), team vault
+- HTTPS by default with HTTP→HTTPS redirect, CSP/HSTS headers, one-time WebSocket tickets
+- Optional IP allowlist (`WEB_ALLOW`), SIEM export (`SIEM_MODE`)
+- Supply chain: Dependabot, `cargo audit`, SBOM (GitHub Actions)
+
+Details: [README.md](README.md#datenschutz-sicherheit-und-compliance) (de) ·
+[README.en.md](README.en.md#privacy-security-and-compliance) (en)

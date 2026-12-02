@@ -1,14 +1,14 @@
 {
   "name": "sshpilot-web",
   "displayName": "SSH Pilot Web",
-  "version": "1.27.0",
-  "description": "SSH-, Telnet-, RDP- & VNC-Client und Verbindungsmanager mit Web-Terminal, Remote Desktop, SFTP, Schlüsselverwaltung, Port-Weiterleitungen und Export/Archiv. Open Source (GPL-3.0), funktional angelehnt an SSH Pilot.",
+  "version": "1.27.1",
+  "description": "SSH-, Telnet-, RDP- & VNC-Client und Verbindungsmanager mit Web-Terminal, Remote Desktop, SFTP, Schlüsselverwaltung, Port-Weiterleitungen, Firmware-Verteilung per TFTP/SFTP und Export/Archiv. Open Source (GPL-3.0), funktional angelehnt an SSH Pilot.",
   "license": "GPL-3.0-or-later",
-  "homepage": "https://github.com/mfat/sshpilot",
+  "homepage": "https://github.com/Traxpoint/ssh-web-pilot",
   "architectures": [
     "amd64"
   ],
-  "image": "sshpilot-web:1.27.0",
+  "image": "sshpilot-web:1.27.1",
   "ports": [
     {
       "container": 8080,
@@ -20,12 +20,24 @@
       "protocol": "tcp",
       "optional": true,
       "description": "HTTPS-Port nur im Modus TLS_MODE=both"
+    },
+    {
+      "container": 1069,
+      "protocol": "udp",
+      "optional": true,
+      "description": "TFTP-Server für Firmware (nur bei TFTP_SERVER=on, Port TFTP_SERVER_PORT)"
+    },
+    {
+      "container": 2222,
+      "protocol": "tcp",
+      "optional": true,
+      "description": "SFTP-Server für Firmware (nur bei SFTP_SERVER=on, Port SFTP_SERVER_PORT)"
     }
   ],
   "volumes": [
     {
       "container": "/data",
-      "description": "Verbindungen (store.json), Benutzer (auth.json), verschlüsselte Tresore (vaults/), Schlüssel (keys/), known_hosts, TLS-Zertifikat (tls/), Archive"
+      "description": "Verbindungen (store.json), Benutzer (auth.json), verschlüsselte Tresore (vaults/), Schlüssel (keys/), known_hosts, Firmware (firmware/), Archive, Audit-Log, TLS-Zertifikat (tls/), SFTP-Host-Key"
     }
   ],
   "environment": [
