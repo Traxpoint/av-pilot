@@ -35,6 +35,7 @@ an `.app` file on the **NETGEAR Align Controller (GB406)**. The app also distrib
 - **Bastion / ProxyJump:** SSH through a jump host (one level). Works for terminal, SFTP, forwards and tests.
 - **Groups, colours, notes** and a filter in the sidebar; **test connection** before saving.
 - **Host key verification** with trust on first use (`data/known_hosts`) and a warning on mismatch.
+- **RDP certificate verification** with trust on first use (`data/rdp_known_hosts.json`): if the server's key changes, the app aborts before signing in, so a man-in-the-middle never sees the password. Admins reset the stored key in the connection dialog (**Forget server key**, also works for SSH).
 
 ### Working in the terminal
 - **Split view** with up to four terminals per tab, **broadcast** input to all terminals.
@@ -46,7 +47,7 @@ an `.app` file on the **NETGEAR Align Controller (GB406)**. The app also distrib
 ### Files, keys, network
 - **SFTP file manager:** browse, upload, download, rename, delete, create folders.
 - **Key management:** generate or import Ed25519/RSA keys, install the public key on a server with one click (like `ssh-copy-id`).
-- **Port forwarding:** local (`-L`), remote (`-R`) and dynamic (`-D`, SOCKS5), optionally with autostart.
+- **Port forwarding:** local (`-L`), remote (`-R`) and dynamic (`-D`, SOCKS5), optionally with autostart. Regular users bind to `127.0.0.1` only; network addresses (e.g. `0.0.0.0`) are reserved for admins (`FORWARD_PUBLIC`) and accept clients from `FORWARD_ALLOW` only. A SOCKS5 proxy on a network address requires a username and password.
 - **Network discovery** (admins): subnet scan for SSH, Telnet, RDP and VNC with banner detection; add hits as connections with one click.
 - **SSH config import:** imports `Host` blocks from a pasted `~/.ssh/config`.
 - **Multi-LAN:** bind outgoing connections to an interface; restrict the web UI and firmware servers to specific networks.
@@ -264,6 +265,16 @@ All settings are made via environment variables.
 | `WEB_ALLOW` | *(empty = all)* | CIDR allowlist for the interface, e.g. `192.168.1.0/24,10.0.0.5` |
 | `WEB_LISTEN_ADDRS` | `0.0.0.0` | Listen only on these IP addresses (comma-separated) |
 
+### Port forwarding
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `FORWARD_PUBLIC` | `admin` | Who may bind forwards to network addresses (anything except `127.0.0.1`/`::1`)? `admin` = admins only · `all` = all users · `off` = nobody |
+| `FORWARD_ALLOW` | private networks | Source IPs a forward on a network address accepts (CIDR list). Default: `127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,169.254.0.0/16,fc00::/7,fe80::/10` |
+
+A SOCKS5 proxy (`-D`) on a network address only starts with a username and password
+(RFC 1929). Enter them in the browser, or use `curl --socks5-hostname user:pass@controller:1080`.
+
 `TLS_MODE=off` only makes sense behind a reverse proxy with TLS, as passwords would otherwise
 be sent unencrypted.
 
@@ -300,6 +311,7 @@ be sent unencrypted.
 | `vaults/` | Encrypted per-user vaults and the team vault |
 | `keys/` | Private SSH keys |
 | `known_hosts` | Known host keys (trust on first use) |
+| `rdp_known_hosts.json` | Known RDP server keys (SHA-256, trust on first use) |
 | `firmware/` | Firmware repository |
 | `archives/` | Server-side archives |
 | `audit.jsonl` | Audit log (rotated at about 5 MB) |

@@ -137,6 +137,16 @@
       "description": "Ziel des SIEM-Exports (Host:Port für Syslog, URL für Webhook)"
     },
     {
+      "name": "FORWARD_PUBLIC",
+      "default": "admin",
+      "description": "Wer darf Port-Weiterleitungen an Netzwerk-Adressen (nicht 127.0.0.1) binden: admin, all oder off"
+    },
+    {
+      "name": "FORWARD_ALLOW",
+      "default": "",
+      "description": "CIDR-Allowlist der Quell-IPs für Weiterleitungen auf Netzwerk-Adressen (leer = private Netze)"
+    },
+    {
       "name": "WEB_ALLOW",
       "default": "",
       "description": "Optionale CIDR-Allowlist für die Web-UI (leer = alle erlaubt)"

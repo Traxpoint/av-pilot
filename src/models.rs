@@ -59,6 +59,21 @@ pub struct ForwardRule {
     pub target_host: String,
     #[serde(default)]
     pub target_port: u16,
+    /// SOCKS5-Benutzername (RFC 1929). Pflicht bei dynamischer Weiterleitung
+    /// auf einer Nicht-Loopback-Adresse.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub socks_user: Option<String>,
+    /// SOCKS5-Passwort als PBKDF2-Hash. Wird nie an den Browser ausgeliefert
+    /// (siehe api::public_conn).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub socks_pass_hash: Option<String>,
+    /// Nur Eingabe: neues SOCKS5-Passwort im Klartext (wird beim Speichern
+    /// gehasht, nie gespeichert oder ausgeliefert).
+    #[serde(default, skip_serializing)]
+    pub socks_pass: Option<String>,
+    /// Nur Ausgabe: ist ein SOCKS5-Passwort gesetzt?
+    #[serde(default, skip_deserializing, skip_serializing_if = "std::ops::Not::not")]
+    pub socks_pass_set: bool,
 }
 
 fn default_bind_addr() -> String {

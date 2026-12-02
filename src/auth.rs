@@ -814,6 +814,17 @@ impl Auth {
             .unwrap_or(false)
     }
 
+    /// Ist der Benutzer Mitglied einer Admin-Gruppe? (z. B. für Weiterleitungs-Regeln
+    /// beim Autostart, wenn keine Session vorliegt)
+    pub fn is_admin_user(&self, username: &str) -> bool {
+        let file = self.file.read().unwrap();
+        file.users
+            .iter()
+            .find(|u| u.username.eq_ignore_ascii_case(username))
+            .map(|u| Self::user_is_admin(&file, &u.username))
+            .unwrap_or(false)
+    }
+
     /// Ist der Benutzer aktiviert? (für SFTP-Publickey-Auth)
     pub fn user_enabled(&self, username: &str) -> bool {
         let file = self.file.read().unwrap();
@@ -1483,7 +1494,7 @@ pub fn pbkdf2_sha256(password: &[u8], salt: &[u8], iterations: u32) -> [u8; 32] 
     out
 }
 
-fn hash_password(pw: &str) -> String {
+pub(crate) fn hash_password(pw: &str) -> String {
     // Salz aus kryptografischem Zufall (OsRng statt UUID)
     let mut salt = [0u8; 16];
     ssh_key::rand_core::RngCore::fill_bytes(&mut ssh_key::rand_core::OsRng, &mut salt);
@@ -1495,7 +1506,7 @@ fn hash_password(pw: &str) -> String {
     )
 }
 
-fn verify_password(pw: &str, stored: &str) -> bool {
+pub(crate) fn verify_password(pw: &str, stored: &str) -> bool {
     let mut parts = stored.split('$');
     if parts.next() != Some("pbkdf2") {
         return false;
