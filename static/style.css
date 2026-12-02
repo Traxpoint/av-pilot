@@ -490,6 +490,18 @@ input.invalid { border-color: var(--red) !important; }
   resize: vertical;
 }
 
+.multi-output {
+  background: var(--bg-term);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 10px;
+  font-size: 12px;
+  max-height: 260px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
 .term-searchbar {
   position: absolute;
   top: 6px;

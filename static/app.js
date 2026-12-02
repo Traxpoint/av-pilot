@@ -1376,6 +1376,56 @@ function applyGlobalFont(delta) {
 }
 
 // ---------------------------------------------------------------------------
+// Multi-Exec: Befehle auf mehreren Geräten gleichzeitig ausführen
+// ---------------------------------------------------------------------------
+function openMultiExecModal() {
+  const wrap = $("#multi-conn-list");
+  wrap.innerHTML = "";
+  for (const c of S.connections.filter((x) => (x.protocol || "ssh") === "ssh")) {
+    const lbl = el("label", "radio group-check");
+    const cb = el("input");
+    cb.type = "checkbox";
+    cb.value = c.id;
+    lbl.append(cb, document.createTextNode(` ${c.name} (${c.username}@${c.host}:${c.port})`));
+    wrap.appendChild(lbl);
+  }
+  $("#multi-results").innerHTML = "";
+  $("#multi-status").textContent = "";
+  $("#modal-multiexec").classList.remove("hidden");
+}
+
+async function runMultiExec() {
+  const ids = [...document.querySelectorAll("#multi-conn-list input:checked")].map((c) => c.value);
+  const commands = $("#multi-cmds").value.split("\n").map((s) => s.trim()).filter(Boolean);
+  if (!ids.length) { toast(t("multi.noconns"), "error"); return; }
+  if (!commands.length) { toast(t("multi.nocmds"), "error"); return; }
+  const btn = $("#btn-multi-run");
+  btn.disabled = true;
+  $("#multi-status").textContent = t("multi.running");
+  $("#multi-results").innerHTML = "";
+  try {
+    const r = await api("/api/multiexec", { method: "POST", json: { connection_ids: ids, commands } });
+    const ok = r.results.filter((x) => x.ok).length;
+    $("#multi-status").textContent = t("multi.done", { ok, n: r.results.length });
+    const wrap = $("#multi-results");
+    for (const res of r.results) {
+      const det = el("details", "key-details");
+      det.open = true;
+      const sum = el("summary");
+      sum.textContent = `${res.ok ? "✅" : "❌"} ${res.name}`;
+      const pre = el("pre", "multi-output");
+      pre.textContent = res.ok ? res.output : res.error;
+      det.append(sum, pre);
+      wrap.appendChild(det);
+    }
+  } catch (e) {
+    $("#multi-status").textContent = e.message;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Netzwerk-Discovery (Admins): Dienste im Subnetz finden und übernehmen
 // ---------------------------------------------------------------------------
 function openDiscoveryModal() {
@@ -2287,6 +2337,10 @@ function init() {
   $("#btn-oidc-save").onclick = saveOidc;
   $("#btn-snippets").onclick = openSnippetsModal;
   $("#btn-discovery").onclick = openDiscoveryModal;
+  $("#btn-multiexec").onclick = openMultiExecModal;
+  $("#btn-multi-run").onclick = runMultiExec;
+  $("#btn-multi-all").onclick = () => document.querySelectorAll("#multi-conn-list input").forEach((c) => (c.checked = true));
+  $("#btn-multi-none").onclick = () => document.querySelectorAll("#multi-conn-list input").forEach((c) => (c.checked = false));
   $("#btn-disc-start").onclick = runDiscoveryScan;
   $("#btn-snippet-save").onclick = saveSnippet;
   $("#btn-snippet-new").onclick = () => {

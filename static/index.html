@@ -20,6 +20,7 @@
       <button id="btn-keys" class="btn" data-i18n="top.keys">🔑 Keys</button>
       <button id="btn-snippets" class="btn" data-i18n="top.snippets">🧩 Snippets</button>
       <button id="btn-discovery" class="btn" data-i18n="top.discovery">🔍 Discovery</button>
+      <button id="btn-multiexec" class="btn" data-i18n="top.multiexec">⚡ Multi-Exec</button>
       <button id="btn-import" class="btn" data-i18n="top.import">⤓ Import</button>
       <button id="btn-archive" class="btn" data-i18n="top.archive">🗄 Archive</button>
       <button id="btn-security" class="btn" data-i18n="top.security">🛡 Security</button>
@@ -400,6 +401,31 @@
       <button class="btn primary btn-login" id="btn-login" data-i18n="login.btn">Sign in</button>
       <a class="btn btn-login hidden" id="btn-oidc-login" href="/api/auth/oidc/login" data-i18n="login.oidc">Sign in with SSO</a>
     </div>
+  </div>
+</div>
+
+<!-- Modal: Multi-Exec auf Gerätegruppen -->
+<div class="modal-backdrop hidden" id="modal-multiexec">
+  <div class="modal modal-wide">
+    <div class="modal-title" data-i18n="multi.title">Multi-Exec (run commands on multiple devices)</div>
+    <div class="modal-body">
+      <div class="dnd-col-title"><span data-i18n="multi.conns">Devices (SSH only)</span>
+        <span class="archive-actions">
+          <button class="btn small" id="btn-multi-all" data-i18n="multi.all">All</button>
+          <button class="btn small" id="btn-multi-none" data-i18n="multi.none">None</button>
+        </span>
+      </div>
+      <div id="multi-conn-list" class="group-picker"></div>
+      <label class="full"><span data-i18n="multi.commands">Commands (one per line)</span>
+        <textarea id="multi-cmds" rows="4" placeholder="uptime"></textarea>
+      </label>
+      <div class="archive-actions">
+        <button class="btn primary" id="btn-multi-run" data-i18n="multi.run">Run on selected devices</button>
+        <span id="multi-status" class="muted"></span>
+      </div>
+      <div id="multi-results"></div>
+    </div>
+    <div class="modal-footer"><button class="btn" data-close data-i18n="common.close">Close</button></div>
   </div>
 </div>
 

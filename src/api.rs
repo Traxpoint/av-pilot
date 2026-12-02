@@ -2118,6 +2118,72 @@ pub async fn restore_archive(
 }
 
 // ---------------------------------------------------------------------------
+// Multi-Exec: Befehle auf mehreren SSH-Verbindungen ausführen
+// ---------------------------------------------------------------------------
+
+#[derive(Deserialize)]
+pub struct MultiExecBody {
+    pub connection_ids: Vec<String>,
+    pub commands: Vec<String>,
+}
+
+/// Führt Befehle parallel auf mehreren SSH-Verbindungen aus (sichtbare
+/// Verbindungen; Team-Credentials werden genutzt, niemals ausgegeben).
+pub async fn multiexec(
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+    Json(body): Json<MultiExecBody>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    if body.connection_ids.is_empty() || body.connection_ids.len() > 20 {
+        return Err(ApiError::bad_request("1–20 Verbindungen erforderlich"));
+    }
+    if body.commands.is_empty() || body.commands.len() > 50 {
+        return Err(ApiError::bad_request("1–50 Befehle erforderlich"));
+    }
+    let cmd = body.commands.join("\n");
+    let mut tasks = Vec::new();
+    for cid in body.connection_ids.clone() {
+        let state = state.clone();
+        let headers = headers.clone();
+        let cmd = cmd.clone();
+        tasks.push(tokio::spawn(async move {
+            let conn = visible_conn_for_use(&state, &headers, &cid);
+            match conn {
+                Ok(conn) if conn.protocol == Protocol::Ssh => {
+                    let name = conn.name.clone();
+                    let data_dir = state.data_dir.clone();
+                    let result = tokio::task::spawn_blocking(move || {
+                        ssh_client::run_command(&conn, &data_dir, &cmd)
+                    })
+                    .await;
+                    match result {
+                        Ok(Ok((out, _))) => json!({"id": cid, "name": name, "ok": true, "output": out}),
+                        Ok(Err(e)) => json!({"id": cid, "name": name, "ok": false, "error": format!("{e:#}")}),
+                        Err(e) => json!({"id": cid, "name": name, "ok": false, "error": format!("{e}")}),
+                    }
+                }
+                Ok(conn) => json!({"id": cid, "name": conn.name, "ok": false, "error": "Nur SSH-Verbindungen unterstützt"}),
+                Err(_) => json!({"id": cid, "name": cid, "ok": false, "error": "Verbindung nicht gefunden"}),
+            }
+        }));
+    }
+    let mut results = Vec::new();
+    for t in tasks {
+        if let Ok(r) = t.await {
+            results.push(r);
+        }
+    }
+    let ok_count = results.iter().filter(|r| r["ok"].as_bool().unwrap_or(false)).count();
+    audit(
+        &state,
+        &headers,
+        "multiexec.run",
+        &format!("{} Verbindungen, {} erfolgreich", results.len(), ok_count),
+    );
+    Ok(Json(json!({"results": results})))
+}
+
+// ---------------------------------------------------------------------------
 // Netzwerk-Discovery (nur Admins)
 // ---------------------------------------------------------------------------
 

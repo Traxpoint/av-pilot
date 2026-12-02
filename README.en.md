@@ -27,6 +27,7 @@ installed as an `.app` file on the **NETGEAR Align Controller (GB406)**.
 | ⤓ SSH config import | Imports `Host` blocks from a pasted `~/.ssh/config` |
 | 🧩 Command snippets | Personal snippet library (name, category, commands) per user; one-click execution in the terminal, placeholders `{host}`/`{username}`/`{port}`, optional broadcast to all terminal panes |
 | ⚡ Post-login commands | Per-connection commands that run automatically after SSH/Telnet login (e.g. status queries on AV devices) |
+| ⚡ Multi-exec | Run commands on up to 20 SSH devices in parallel (checkbox selection, team credentials supported); per-device output, audit entry |
 | 🗄 Export & archive | JSON export (with/without credentials), server-side archives in `data/archives/`, merge/replace restore |
 | 🛡 Host key verification | Trust on first use against `data/known_hosts`, mismatch warning |
 | 🔐 Login & 2FA | Password login (PBKDF2-HMAC-SHA256, 7-day sessions) and/or TOTP one-time codes (RFC 6238, also as a password alternative), QR code setup |
@@ -289,7 +290,7 @@ Both send JPEG tiles (~15 fps, dirty-region coalescing) to the browser.
 
 | Component | License |
 |---|---|
-| [xterm.js](https://xtermjs.org) (+ Fit addon) | MIT |
+| [xterm.js](https://xtermjs.org) (+ Fit and Search addons) | MIT |
 | [libssh2](https://libssh2.org) | BSD-3-Clause |
 | [IronRDP](https://github.com/Devolutions/IronRDP) (Devolutions) | MIT/Apache-2.0 |
 | [axum](https://github.com/tokio-rs/axum), [tokio](https://tokio.rs) | MIT |
