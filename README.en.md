@@ -299,7 +299,7 @@ static/
 ├── desktop.js     – remote desktop canvas (tiles, mouse/keyboard)
 ├── solo.html/.js  – single terminal in its own browser tab
 ├── icon.svg       – app logo (vector) + PNG variants
-└── vendor/        – xterm.js, qrcode-generator (both MIT)
+└── vendor/        – xterm.js, qrcode-generator (both MIT), lucide.LICENSE (ISC)
 ```
 
 SSH functionality uses [libssh2](https://libssh2.org) via the `ssh2` crate
@@ -318,6 +318,7 @@ Both send JPEG tiles (~15 fps, dirty-region coalescing) to the browser.
 | [ssh2-rs](https://github.com/alexcrichton/ssh2-rs) | MIT/Apache-2.0 |
 | [ssh-key](https://github.com/RustCrypto/SSH), des, hmac, sha1, sha2 (RustCrypto) | MIT/Apache-2.0 |
 | [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) | MIT |
+| [Lucide](https://lucide.dev) Icons (`static/icons.js`, embedded) | ISC |
 | jpeg-encoder | MIT/Apache-2.0 |
 | aes-gcm (RustCrypto) | MIT/Apache-2.0 |
 | [rustls](https://github.com/rustls/rustls), axum-server, rcgen | MIT/Apache-2.0/ISC |

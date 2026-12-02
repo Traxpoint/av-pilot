@@ -12,6 +12,8 @@ Webbasierter SSH/RDP/VNC-Verbindungsmanager in Rust (GPL-3.0), angelehnt an SSH 
   hmac/sha1/sha2 (Login), include_dir (bettet `static/` zur Compile-Zeit ein).
 - Frontend: Vanilla-JS in `static/` (i18n.js, app.js, desktop.js, style.css,
   index.html), xterm.js + qrcode-generator vendored in `static/vendor/` (MIT),
+  Lucide-Icons (ISC) eingebettet in `static/icons.js` (icon()/iconEl()/inlineIcon(),
+  statisch per data-icon; keine Emojis als UI-Icons verwenden),
   Icon: static/icon.svg (+ PNGs).
 - Persistenz: JSON in `$DATA_DIR` (Standard `./data`, im Container `/data`):
   `store.json` + `keys/` + `known_hosts` (TOFU) + `archives/` (JSON-Archive)

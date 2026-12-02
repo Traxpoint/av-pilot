@@ -93,11 +93,11 @@
   const controls = document.createElement("div");
   controls.className = "term-controls";
   const bDec = document.createElement("button");
-  bDec.className = "btn small"; bDec.textContent = "−"; bDec.title = t("term.font.dec");
+  bDec.className = "btn small"; bDec.innerHTML = icon("a-arrow-down", 16); bDec.title = t("term.font.dec");
   const bInc = document.createElement("button");
-  bInc.className = "btn small"; bInc.textContent = "+"; bInc.title = t("term.font.inc");
+  bInc.className = "btn small"; bInc.innerHTML = icon("a-arrow-up", 16); bInc.title = t("term.font.inc");
   const bFs = document.createElement("button");
-  bFs.className = "btn small"; bFs.textContent = "⛶"; bFs.title = t("desk.fullscreen");
+  bFs.className = "btn small"; bFs.innerHTML = icon("maximize", 16); bFs.title = t("desk.fullscreen");
   controls.append(bDec, bInc, bFs);
   host.appendChild(controls);
 

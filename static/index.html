@@ -15,23 +15,26 @@
   <header id="topbar">
     <div class="brand"><img class="brand-icon" src="icon.svg" alt="SSH Pilot Web"> SSH Pilot <span class="brand-web">Web</span></div>
     <div class="topbar-actions">
-      <button id="btn-sidebar" class="btn icon" data-i18n-title="top.sidebar" title="Show/hide sidebar">☰</button>
-      <button id="btn-new-conn" class="btn primary" data-i18n="top.new_conn" data-i18n-title="top.new_conn.title" title="Create new connection">+ Connection</button>
-      <button id="btn-keys" class="btn icon" data-i18n-title="top.keys" title="Keys">🔑</button>
-      <button id="btn-snippets" class="btn icon" data-i18n-title="top.snippets" title="Snippets">🧩</button>
-      <button id="btn-discovery" class="btn icon" data-i18n-title="top.discovery" title="Discovery">🔍</button>
-      <button id="btn-multiexec" class="btn icon" data-i18n-title="top.multiexec" title="Multi-Exec">⚡</button>
-      <button id="btn-firmware" class="btn icon" data-i18n-title="top.firmware" title="Firmware">📦</button>
-      <button id="btn-import" class="btn icon" data-i18n-title="top.import" title="Import">⤓</button>
-      <button id="btn-archive" class="btn icon" data-i18n-title="top.archive" title="Archive">🗄</button>
-      <button id="btn-security" class="btn icon" data-i18n-title="top.security" title="Security">🛡</button>
-      <button id="btn-help" class="btn icon" data-i18n-title="top.help" title="Help">❓</button>
+      <button id="btn-sidebar" class="btn icon" data-icon="panel-left" data-icon-size="20" data-i18n-title="top.sidebar" title="Show/hide sidebar"></button>
+      <button id="btn-new-conn" class="btn primary with-icon" data-icon="plus" data-i18n-title="top.new_conn.title" title="Create new connection"><span data-i18n="top.new_conn">Connection</span></button>
+      <span class="topbar-sep" aria-hidden="true"></span>
+      <button id="btn-keys" class="btn icon" data-icon="key-round" data-icon-size="20" data-i18n-title="top.keys" title="Keys"></button>
+      <button id="btn-snippets" class="btn icon" data-icon="square-code" data-icon-size="20" data-i18n-title="top.snippets" title="Snippets"></button>
+      <button id="btn-discovery" class="btn icon" data-icon="radar" data-icon-size="20" data-i18n-title="top.discovery" title="Discovery"></button>
+      <button id="btn-multiexec" class="btn icon" data-icon="zap" data-icon-size="20" data-i18n-title="top.multiexec" title="Multi-Exec"></button>
+      <button id="btn-firmware" class="btn icon" data-icon="hard-drive-download" data-icon-size="20" data-i18n-title="top.firmware" title="Firmware"></button>
+      <span class="topbar-sep" aria-hidden="true"></span>
+      <button id="btn-import" class="btn icon" data-icon="download" data-icon-size="20" data-i18n-title="top.import" title="Import"></button>
+      <button id="btn-archive" class="btn icon" data-icon="archive" data-icon-size="20" data-i18n-title="top.archive" title="Archive"></button>
+      <button id="btn-security" class="btn icon" data-icon="shield-check" data-icon-size="20" data-i18n-title="top.security" title="Security"></button>
+      <button id="btn-help" class="btn icon" data-icon="circle-help" data-icon-size="20" data-i18n-title="top.help" title="Help"></button>
+      <span class="topbar-sep" aria-hidden="true"></span>
       <span id="user-chip" class="user-chip hidden"></span>
-      <button id="btn-logout" class="btn danger hidden" data-i18n="top.logout" data-i18n-title="top.logout.title" title="Sign out">Log out</button>
+      <button id="btn-logout" class="btn danger hidden with-icon" data-icon="log-out" data-i18n-title="top.logout.title" title="Sign out"><span data-i18n="top.logout">Log out</span></button>
       <div id="theme-toggle" class="theme-toggle" role="group" aria-label="Theme">
-        <button class="btn icon" data-theme-val="light" data-i18n-title="theme.light" title="Light">☀️</button>
-        <button class="btn icon" data-theme-val="auto" data-i18n-title="theme.autoos" title="OS default">🌓</button>
-        <button class="btn icon" data-theme-val="dark" data-i18n-title="theme.dark" title="Dark">🌙</button>
+        <button class="btn icon" data-theme-val="light" data-icon="sun" data-i18n-title="theme.light" title="Light"></button>
+        <button class="btn icon" data-theme-val="auto" data-icon="sun-moon" data-i18n-title="theme.autoos" title="OS default"></button>
+        <button class="btn icon" data-theme-val="dark" data-icon="moon" data-i18n-title="theme.dark" title="Dark"></button>
       </div>
     </div>
   </header>
@@ -40,9 +43,9 @@
       <div id="sidebar-head">
         <span id="sidebar-title" data-i18n="side.title">Connections</span>
         <span class="spacer"></span>
-        <button id="btn-side-new-group" class="btn icon" data-i18n-title="top.new_group" title="+ Group">+</button>
-        <button id="btn-dock" class="btn icon" data-i18n-title="side.dock" title="Dock sidebar left/right">⇄</button>
-        <button id="btn-hide" class="btn icon" data-i18n-title="side.hide" title="Hide sidebar">«</button>
+        <button id="btn-side-new-group" class="btn icon" data-icon="folder-plus" data-i18n-title="top.new_group" title="+ Group"></button>
+        <button id="btn-dock" class="btn icon" data-icon="arrow-left-right" data-i18n-title="side.dock" title="Dock sidebar left/right"></button>
+        <button id="btn-hide" class="btn icon" data-icon="chevrons-left" data-i18n-title="side.hide" title="Hide sidebar"></button>
       </div>
       <input id="sidebar-filter" type="text" data-i18n-ph="side.filter" placeholder="Filter ( / )" data-i18n-title="side.filter.title" title="Filter connections (key /)" autocomplete="off">
       <div id="conn-tree"></div>
@@ -89,11 +92,11 @@
           <label class="radio"><input type="radio" name="auth" id="auth-key"> <span data-i18n="conn.auth.key">Key</span></label>
         </div>
         <label id="wrap-password"><span id="label-password" data-i18n="conn.password">Password</span>
-          <span class="pw-field"><input id="f-password" type="password" autocomplete="new-password"><button type="button" class="pw-eye" data-pw-eye="f-password" data-i18n-title="conn.password.show" title="Show password">👁</button></span>
+          <span class="pw-field"><input id="f-password" type="password" autocomplete="new-password"><button type="button" class="pw-eye" data-pw-eye="f-password" data-i18n-title="conn.password.show" title="Show password" data-icon="eye" data-icon-size="16"></button></span>
         </label>
         <label id="wrap-key" class="hidden only-ssh"><span data-i18n="conn.key">Key</span><select id="f-key"></select></label>
         <label id="wrap-keypass" class="hidden only-ssh"><span data-i18n="conn.keypass">Key passphrase</span>
-          <span class="pw-field"><input id="f-keypass" type="password" autocomplete="new-password" data-i18n-ph="conn.optional" placeholder="(optional)"><button type="button" class="pw-eye" data-pw-eye="f-keypass" data-i18n-title="conn.password.show" title="Show password">👁</button></span>
+          <span class="pw-field"><input id="f-keypass" type="password" autocomplete="new-password" data-i18n-ph="conn.optional" placeholder="(optional)"><button type="button" class="pw-eye" data-pw-eye="f-keypass" data-i18n-title="conn.password.show" title="Show password" data-icon="eye" data-icon-size="16"></button></span>
         </label>
         <label id="wrap-bind-device"><span data-i18n="conn.bind_device">Interface (optional)</span><select id="f-bind-device"></select>
           <span class="form-hint" data-i18n="conn.bind_device.hint">Bind outgoing connections to an interface (multi-LAN). Empty = automatic routing.</span>
@@ -211,7 +214,7 @@
       <details class="key-details" open>
         <summary data-i18n="arch.export">Export (download as JSON file)</summary>
         <label class="radio"><input type="checkbox" id="exp-secrets"> <span data-i18n="arch.export.secrets">Include credentials &amp; private keys (sensitive data!)</span></label>
-        <button class="btn primary" id="btn-do-export" data-i18n="arch.export.btn">⬇ Download export</button>
+        <button class="btn primary with-icon" id="btn-do-export" data-icon="download"><span data-i18n="arch.export.btn">Download export</span></button>
       </details>
       <details class="key-details" open>
         <summary data-i18n="arch.server">Server-side archives</summary>
@@ -264,7 +267,7 @@
         </div>
         <button class="btn primary" id="btn-sec-pw" data-i18n="sec.pw.btn">Change password</button>
         <div class="archive-actions">
-          <button class="btn" id="btn-user-export" data-i18n="sec.userexport">⬇ Export my data (GDPR)</button>
+          <button class="btn with-icon" id="btn-user-export" data-icon="file-down"><span data-i18n="sec.userexport">Export my data (GDPR)</span></button>
           <span class="form-hint" data-i18n="sec.userexport.hint">Account, connections, snippets, public key data and your audit events as JSON (no passwords or private keys).</span>
         </div>
         <hr class="sec-hr">
@@ -290,7 +293,7 @@
       <details class="key-details admin-only" id="sec-users-details" open>
         <summary data-i18n="sec.usersgroups">Users &amp; groups</summary>
         <div class="dnd-hint">
-          <span class="dnd-hint-icon">🖱</span>
+          <span class="dnd-hint-icon" data-icon="mouse-pointer-click"></span>
           <span data-i18n="sec.users.draghint2">Drag a user onto a group to add them.</span>
         </div>
         <div class="dnd-columns">
@@ -300,7 +303,7 @@
             </div>
             <div id="users-list"></div>
           </div>
-          <div class="dnd-arrow" aria-hidden="true">⤳</div>
+          <div class="dnd-arrow" aria-hidden="true" data-icon="move-right" data-icon-size="28"></div>
           <div class="dnd-col" id="dnd-groups-panel">
             <div class="dnd-col-title"><span data-i18n="sec.groups">User groups</span></div>
             <div id="user-groups-list"></div>
@@ -567,6 +570,7 @@
 <div id="toast" class="hidden"></div>
 
 <script src="i18n.js"></script>
+<script src="icons.js"></script>
 <script src="vendor/xterm.min.js"></script>
 <script src="vendor/addon-fit.min.js"></script>
 <script src="vendor/addon-search.min.js"></script>

@@ -117,7 +117,7 @@ async function refreshAuthStatus() {
     const showUser = !st.open_access && st.authenticated && S.username;
     $("#btn-logout").classList.toggle("hidden", !showUser);
     $("#user-chip").classList.toggle("hidden", !showUser);
-    if (showUser) $("#user-chip").textContent = "👤 " + S.username + (S.isAdmin ? " (Admin)" : "");
+    if (showUser) $("#user-chip").innerHTML = inlineIcon("user", 16) + esc(S.username) + (S.isAdmin ? " (Admin)" : "");
     return st;
   } catch (_) {
     return { open_access: true, authenticated: true };
@@ -254,7 +254,7 @@ async function openSecurityModal() {
   await refreshAuthStatus();
   $("#sec-account-info").textContent = S.openAccess
     ? t("sec.users.empty")
-    : `${t("sec.account.loggedin")} 👤 ${S.username}${S.isAdmin ? " (Admin)" : ""}`;
+    : `${t("sec.account.loggedin")} ${S.username}${S.isAdmin ? " (Admin)" : ""}`;
   $("#sec-account-info").classList.toggle("muted", S.openAccess);
   document.querySelectorAll(".admin-only").forEach((n) => n.classList.toggle("hidden", !S.isAdmin));
   renderTotpStatus();
@@ -420,7 +420,7 @@ async function renderUsers() {
     row.draggable = true;
     row.dataset.userId = u.id;
     // Deutlicher Drag-Griff
-    const handle = el("span", "drag-handle", "⠿");
+    const handle = iconEl("span", "drag-handle", "grip-vertical");
     handle.title = t("sec.users.draghint2");
     row.appendChild(handle);
     row.addEventListener("dragstart", (e) => {
@@ -437,10 +437,10 @@ async function renderUsers() {
     const ldapBadge = u.ldap ? ` <span class="badge-ldap">${t("sec.users.ldapbadge")}</span>` : "";
     const chips = (u.groups || []).map((gid, i) => {
       const name = (u.group_names || [])[i] || gid;
-      return `<span class="group-chip" data-uid="${esc(u.id)}" data-gid="${esc(gid)}">${esc(name)}<button class="chip-x" title="✕">✕</button></span>`;
+      return `<span class="group-chip" data-uid="${esc(u.id)}" data-gid="${esc(gid)}">${esc(name)}<button class="chip-x" title="${esc(t("common.delete"))}">${icon("x", 12)}</button></span>`;
     }).join(" ");
-    meta.innerHTML = `<div class="kname">👤 ${esc(u.username)}${u.totp_enabled ? " 🔒" : ""}${ldapBadge} <span class="kfp">${chips || "–"}</span></div>
-      <div class="kfp">${t("sec.users.col.totp")}: ${u.totp_enabled ? "✔" : "–"} · ${t("sec.users.col.status")}: ${u.enabled ? t("sec.users.enabled") : t("sec.users.disabled")}</div>`;
+    meta.innerHTML = `<div class="kname">${inlineIcon("user")}${esc(u.username)}${u.totp_enabled ? inlineIcon("lock") : ""}${ldapBadge} <span class="kfp">${chips || "–"}</span></div>
+      <div class="kfp">${t("sec.users.col.totp")}: ${u.totp_enabled ? inlineIcon("check") : "–"} · ${t("sec.users.col.status")}: ${u.enabled ? t("sec.users.enabled") : t("sec.users.disabled")}</div>`;
     row.appendChild(meta);
     // Gruppen-Chip entfernen
     meta.querySelectorAll(".chip-x").forEach((btn) => {
@@ -499,7 +499,7 @@ async function renderUsers() {
       };
       row.appendChild(bTotp);
     }
-    const bDel = el("button", "btn small danger", "🗑");
+    const bDel = iconEl("button", "btn small danger", "trash-2");
     bDel.onclick = async () => {
       if (!confirm(t("sec.users.delete.confirm", { name: u.username }))) return;
       try {
@@ -564,7 +564,7 @@ async function renderUserGroups() {
       try { await api(`/api/user-groups/${g.id}`, { method: "PUT", json: { admin: !g.admin } }); renderUserGroups(); }
       catch (err) { toast(authErrorText(err.message), "error"); }
     };
-    const bDel = el("button", "btn small danger", "🗑");
+    const bDel = iconEl("button", "btn small danger", "trash-2");
     bDel.onclick = async () => {
       if (!confirm(t("sec.groups.delete.confirm", { name: g.name }))) return;
       try { await api(`/api/user-groups/${g.id}`, { method: "DELETE" }); toast(t("sec.groups.deleted")); renderUserGroups(); renderUsers(); }
@@ -663,7 +663,7 @@ async function drawLdapMapping() {
       sel.appendChild(o);
     }
     sel.onchange = () => (row.gid = sel.value);
-    const del = el("button", "btn icon danger", "🗑");
+    const del = iconEl("button", "btn icon danger", "trash-2");
     del.onclick = () => { ldapMappingRows.splice(i, 1); drawLdapMapping(); };
     div.append(dn, sel, del);
     wrap.appendChild(div);
@@ -927,22 +927,22 @@ function renderTree() {
     const hasFwd = c.forwards && c.forwards.length > 0;
     const anyRunning = hasFwd && c.forwards.some((r) => (S.forwards[`${c.id}/${r.id}`] || {}).state === "running");
     const name = el("div", "cname");
-    const pIcon = proto === "ssh" ? "" : proto === "rdp" ? "🪟 " : proto === "telnet" ? "📟 " : "🖼 ";
-    const lockIcon = c.owner && S.username && c.owner.toLowerCase() === S.username.toLowerCase() ? "🔒 " : "";
-    const teamIcon = c.share_credentials ? "👥 " : "";
+    const pIcon = inlineIcon(proto === "rdp" ? "monitor" : proto === "vnc" ? "screen-share" : "square-terminal");
+    const lockIcon = c.owner && S.username && c.owner.toLowerCase() === S.username.toLowerCase() ? inlineIcon("lock") : "";
+    const teamIcon = c.share_credentials ? inlineIcon("users") : "";
     const userHost = proto === "vnc" && !c.username ? `${esc(c.host)}:${c.port}` : `${esc(c.username)}@${esc(c.host)}:${c.port}`;
     name.innerHTML = `${pIcon}${lockIcon}${teamIcon}${esc(c.name)}<span class="chost">${userHost}</span>`;
     row.appendChild(name);
     if (anyRunning) row.appendChild(el("span", "fwd-dot"));
     const acts = el("div", "actions");
     if (proto === "ssh") {
-      const bSftp = el("button", "btn icon", "📁"); bSftp.title = t("sftp.title");
+      const bSftp = iconEl("button", "btn icon", "folder-open"); bSftp.title = t("sftp.title");
       bSftp.onclick = (e) => { e.stopPropagation(); openSftpTab(c); };
       acts.appendChild(bSftp);
     }
-    const bEdit = el("button", "btn icon", "✏️"); bEdit.title = t("conn.editbtn");
+    const bEdit = iconEl("button", "btn icon", "pencil"); bEdit.title = t("conn.editbtn");
     bEdit.onclick = (e) => { e.stopPropagation(); openConnModal(c); };
-    const bDel = el("button", "btn icon", "🗑"); bDel.title = t("common.delete");
+    const bDel = iconEl("button", "btn icon", "trash-2"); bDel.title = t("common.delete");
     bDel.onclick = async (e) => {
       e.stopPropagation();
       if (!confirm(t("confirm.delete.conn", { name: c.name }))) return;
@@ -966,16 +966,16 @@ function renderTree() {
   for (const g of S.groups) {
     const wrap = el("div", "tree-group");
     const head = el("div", "tree-group-head");
-    const arrow = el("span", "arrow", collapsed.has(g.id) ? "▶" : "▼");
+    const arrow = iconEl("span", "arrow", collapsed.has(g.id) ? "chevron-right" : "chevron-down", 14);
     const grip = el("span", "grip");
     if (g.color) grip.style.background = g.color;
     head.append(arrow, grip, el("span", "", esc(g.name)));
     const spacer = el("span", "spacer");
     head.appendChild(spacer);
-    const bEdit = el("button", "btn icon", "✏️");
+    const bEdit = iconEl("button", "btn icon", "pencil");
     bEdit.title = t("conn.editbtn");
     bEdit.onclick = (e) => { e.stopPropagation(); openGroupModal(g); };
-    const bDel = el("button", "btn icon", "🗑");
+    const bDel = iconEl("button", "btn icon", "trash-2");
     bDel.title = t("common.delete");
     bDel.onclick = async (e) => {
       e.stopPropagation();
@@ -1009,9 +1009,12 @@ function renderTree() {
 function addTab(type, title, pane, onClose) {
   const id = "tab-" + Math.random().toString(36).slice(2);
   const tab = el("div", "tab");
-  const icon = type === "term" ? "🖥 " : type === "sftp" ? "📁 " : "🖼 ";
-  tab.append(el("span", "", icon + title));
-  const close = el("button", "close", "×");
+  const tabIcon = type === "term" ? "square-terminal" : type === "sftp" ? "folder" : "monitor";
+  const tabLabel = el("span", "tab-label");
+  tabLabel.innerHTML = inlineIcon(tabIcon);
+  tabLabel.appendChild(document.createTextNode(title));
+  tab.append(tabLabel);
+  const close = iconEl("button", "close", "x", 14);
   close.title = t("tab.close");
   tab.appendChild(close);
   $("#tabbar").appendChild(tab);
@@ -1145,9 +1148,9 @@ function openTerminalTab(conn) {
   }
   // Toolbar: Split-Buttons (bis zu 4 Terminals im Raster)
   const toolbar = el("div", "term-tab-toolbar");
-  const bSplitH = el("button", "btn small", "⬌"); bSplitH.title = t("term.split.h");
-  const bSplitV = el("button", "btn small", "⬍"); bSplitV.title = t("term.split.v");
-  const bBcast = el("button", "btn small", "⇉"); bBcast.title = t("term.broadcast");
+  const bSplitH = iconEl("button", "btn small", "columns-2"); bSplitH.title = t("term.split.h");
+  const bSplitV = iconEl("button", "btn small", "rows-2"); bSplitV.title = t("term.split.v");
+  const bBcast = iconEl("button", "btn small", "radio-tower"); bBcast.title = t("term.broadcast");
   toolbar.append(bSplitH, bSplitV, bBcast);
   const splitBox = el("div", "term-split split-1");
   pane.append(toolbar, splitBox);
@@ -1188,7 +1191,7 @@ function openTerminalTab(conn) {
     }
     const btns = el("div", "term-chooser-btns");
     const open = el("button", "btn primary small", t("term.split.open"));
-    const cancel = el("button", "btn small", "×");
+    const cancel = iconEl("button", "btn small", "x");
     cancel.title = t("term.split.cancel");
     btns.append(open, cancel);
     box.append(sel, btns);
@@ -1211,7 +1214,7 @@ function openTerminalTab(conn) {
     const paneEl = el("div", "term-pane");
     const head = el("div", "term-pane-head");
     const nameEl = el("span", "term-pane-name", c.name);
-    const closeB = el("button", "btn icon", "×");
+    const closeB = iconEl("button", "btn icon", "x");
     closeB.title = t("term.pane.close");
     head.append(nameEl, el("span", "spacer"), closeB);
     const body = el("div", "term-pane-body");
@@ -1288,17 +1291,17 @@ function openTerminalTab(conn) {
 
     // Steuerung unten rechts: − + Schrift, ⛶ Vollbild, ↗ Pop-out (pro Bereich)
     const controls = el("div", "term-controls");
-    const bDec = el("button", "btn small", "−"); bDec.title = t("term.font.dec");
-    const bInc = el("button", "btn small", "+"); bInc.title = t("term.font.inc");
-    const bFs = el("button", "btn small", "⛶"); bFs.title = t("desk.fullscreen");
-    const bPop = el("a", "btn small", "↗");
+    const bDec = iconEl("button", "btn small", "a-arrow-down"); bDec.title = t("term.font.dec");
+    const bInc = iconEl("button", "btn small", "a-arrow-up"); bInc.title = t("term.font.inc");
+    const bFs = iconEl("button", "btn small", "maximize"); bFs.title = t("desk.fullscreen");
+    const bPop = iconEl("a", "btn small", "external-link");
     bPop.title = t("term.popout");
     bPop.href = `solo.html?c=${encodeURIComponent(c.id)}`;
     bPop.target = "_blank";
     bPop.rel = "noopener";
-    const bSnip = el("button", "btn small", "🧩"); bSnip.title = t("snip.run");
-    const bSearch = el("button", "btn small", "🔍"); bSearch.title = t("term.search");
-    const bLog = el("button", "btn small", "⬇"); bLog.title = t("term.export");
+    const bSnip = iconEl("button", "btn small", "square-code"); bSnip.title = t("snip.run");
+    const bSearch = iconEl("button", "btn small", "search"); bSearch.title = t("term.search");
+    const bLog = iconEl("button", "btn small", "file-down"); bLog.title = t("term.export");
     controls.append(bDec, bInc, bFs, bPop, bSnip, bSearch, bLog);
     body.appendChild(controls);
     bSnip.onclick = () => openSnippetPicker(c, p);
@@ -1307,11 +1310,11 @@ function openTerminalTab(conn) {
     const searchBar = el("div", "term-searchbar hidden");
     const sInput = el("input");
     sInput.placeholder = t("term.search.ph");
-    const bPrev = el("button", "btn small", "↑");
+    const bPrev = iconEl("button", "btn small", "chevron-up");
     bPrev.title = t("term.search.prev");
-    const bNext = el("button", "btn small", "↓");
+    const bNext = iconEl("button", "btn small", "chevron-down");
     bNext.title = t("term.search.next");
-    const bSClose = el("button", "btn small", "✕");
+    const bSClose = iconEl("button", "btn small", "x");
     bSClose.title = t("term.search.close");
     searchBar.append(sInput, bPrev, bNext, bSClose);
     body.appendChild(searchBar);
@@ -1415,7 +1418,7 @@ function renderFirmwareServers() {
   for (const a of srv.addresses) {
     const tr = el("tr");
     tr.innerHTML = `<td>${esc(a.name)}</td><td><code>${esc(a.addr)}</code></td>` +
-      `<td>${a.tftp ? "✅" : "–"}</td><td>${a.sftp ? "✅" : "–"}</td>`;
+      `<td>${a.tftp ? inlineIcon("circle-check") : "–"}</td><td>${a.sftp ? inlineIcon("circle-check") : "–"}</td>`;
     tb.appendChild(tr);
   }
   table.appendChild(tb);
@@ -1447,7 +1450,7 @@ function toggleFirmwareUrls(row, f) {
     for (const u of urls) {
       const line = el("div", "fw-url-line");
       const code = el("code", "", u.url);
-      const bCopy = el("button", "btn small", "📋");
+      const bCopy = iconEl("button", "btn small", "copy");
       bCopy.title = t("fw.urls.copy");
       bCopy.onclick = async () => {
         try { await navigator.clipboard.writeText(u.url); toast(t("fw.urls.copied")); }
@@ -1478,28 +1481,28 @@ async function renderFirmware() {
   for (const [type, list] of Object.entries(byType)) {
     const det = el("details", "key-details");
     det.open = true;
-    det.appendChild(el("summary", "", `📦 ${type}`));
+    det.appendChild(el("summary", "", type));
     for (const f of list) {
       const row = el("div", "key-row snippet-row");
       const meta = el("div", "kmeta");
       const sha = f.sha256.slice(0, 16) + "…";
-      meta.innerHTML = `<div class="kname">${f.is_current ? "⭐ " : ""}${esc(f.version)} <span class="kfp">${esc(f.filename)} · ${fmtSize(f.size)} · sha256 ${sha}</span></div>` +
+      meta.innerHTML = `<div class="kname">${f.is_current ? inlineIcon("star") : ""}${esc(f.version)} <span class="kfp">${esc(f.filename)} · ${fmtSize(f.size)} · sha256 ${sha}</span></div>` +
         (f.notes ? `<div class="kfp">${esc(f.notes)}</div>` : "");
-      const bDl = el("a", "btn small", "⬇");
+      const bDl = iconEl("a", "btn small", "download");
       bDl.title = t("fw.download");
       bDl.href = authedUrl(`/api/firmware/${f.id}/download`);
-      const bCur = el("button", "btn small", "⭐");
+      const bCur = iconEl("button", "btn small", "star");
       bCur.title = t("fw.current");
       bCur.onclick = async () => {
         try { await api(`/api/firmware/${f.id}/current`, { method: "POST" }); renderFirmware(); } catch (e) { toast(e.message, "error"); }
       };
-      const bDel = el("button", "btn small danger", "🗑");
+      const bDel = iconEl("button", "btn small danger", "trash-2");
       bDel.title = t("fw.delete");
       bDel.onclick = async () => {
         if (!confirm(t("fw.delete.confirm", { name: f.filename }))) return;
         try { await api(`/api/firmware/${f.id}`, { method: "DELETE" }); renderFirmware(); } catch (e) { toast(e.message, "error"); }
       };
-      const bUrls = el("button", "btn small", "🔗");
+      const bUrls = iconEl("button", "btn small", "link");
       bUrls.title = t("fw.urls");
       bUrls.onclick = () => toggleFirmwareUrls(row, f);
       row.append(meta, bDl, bUrls);
@@ -1576,7 +1579,7 @@ async function runMultiExec() {
       const det = el("details", "key-details");
       det.open = true;
       const sum = el("summary");
-      sum.textContent = `${res.ok ? "✅" : "❌"} ${res.name}`;
+      sum.innerHTML = inlineIcon(res.ok ? "circle-check" : "circle-x") + esc(res.name);
       const pre = el("pre", "multi-output");
       pre.textContent = res.ok ? res.output : res.error;
       det.append(sum, pre);
@@ -1662,15 +1665,15 @@ function renderSnippets() {
   for (const s of S.snippets) {
     const row = el("div", "key-row snippet-row");
     const meta = el("div", "kmeta");
-    meta.innerHTML = `<div class="kname">🧩 ${esc(s.name)}${s.category ? ` <span class="kfp">${esc(s.category)}</span>` : ""}</div><div class="kfp">${esc(s.commands.join(" ⏎ "))}</div>`;
-    const bEdit = el("button", "btn small", "✎");
+    meta.innerHTML = `<div class="kname">${inlineIcon("square-code")}${esc(s.name)}${s.category ? ` <span class="kfp">${esc(s.category)}</span>` : ""}</div><div class="kfp">${esc(s.commands.join(" ⏎ "))}</div>`;
+    const bEdit = iconEl("button", "btn small", "pencil");
     bEdit.onclick = () => {
       S.editingSnippet = s.id;
       $("#snip-name").value = s.name;
       $("#snip-cat").value = s.category || "";
       $("#snip-cmds").value = s.commands.join("\n");
     };
-    const bDel = el("button", "btn small danger", "🗑");
+    const bDel = iconEl("button", "btn small danger", "trash-2");
     bDel.onclick = async () => {
       if (!confirm(t("snip.delete.confirm", { name: s.name }))) return;
       try {
@@ -1721,7 +1724,7 @@ function openSnippetPicker(conn, p) {
   wrap.innerHTML = "";
   for (const s of S.snippets) {
     const row = el("button", "btn snippet-pick-row");
-    row.innerHTML = `🧩 ${esc(s.name)}${s.category ? ` <span class="muted">(${esc(s.category)})</span>` : ""}`;
+    row.innerHTML = `${inlineIcon("square-code")}${esc(s.name)}${s.category ? ` <span class="muted">(${esc(s.category)})</span>` : ""}`;
     row.onclick = () => {
       const eol = (conn.protocol || "ssh") === "telnet" ? "\r\n" : "\r";
       for (const cmd of s.commands) p.sendText(substituteSnip(cmd, conn) + eol);
@@ -1754,11 +1757,11 @@ function joinPath(base, name) {
 function openSftpTab(conn) {
   const pane = el("div", "pane");
   const toolbar = el("div", "sftp-toolbar");
-  const btnUp = el("button", "btn small", "⬆"); btnUp.title = t("sftp.up");
+  const btnUp = iconEl("button", "btn small", "arrow-up"); btnUp.title = t("sftp.up");
   const pathInput = el("input");
   pathInput.type = "text"; pathInput.value = "/";
   const btnGo = el("button", "btn small", t("sftp.open"));
-  const btnRefresh = el("button", "btn small", "↻"); btnRefresh.title = t("sftp.refresh");
+  const btnRefresh = iconEl("button", "btn small", "refresh-cw"); btnRefresh.title = t("sftp.refresh");
   const btnMkdir = el("button", "btn small", t("sftp.newfolder"));
   const btnUpload = el("button", "btn small primary", t("sftp.upload"));
   const fileInput = el("input");
@@ -1798,7 +1801,7 @@ function openSftpTab(conn) {
     for (const f of entries) {
       const tr = el("tr", "file");
       const nameTd = el("td", "fname" + (f.is_dir ? " isdir" : ""));
-      nameTd.textContent = (f.is_dir ? "📁 " : "📄 ") + f.name;
+      nameTd.innerHTML = inlineIcon(f.is_dir ? "folder" : "file") + esc(f.name);
       const perms = f.permissions != null ? (f.permissions & 0o7777).toString(8).padStart(4, "0") : "";
       tr.append(
         nameTd,
@@ -1808,7 +1811,7 @@ function openSftpTab(conn) {
       );
       const acts = el("td", "actions");
       if (!f.is_dir) {
-        const bDl = el("button", "btn icon", "⬇"); bDl.title = t("sftp.download");
+        const bDl = iconEl("button", "btn icon", "download"); bDl.title = t("sftp.download");
         bDl.onclick = (e) => {
           e.stopPropagation();
           const a = document.createElement("a");
@@ -1818,7 +1821,7 @@ function openSftpTab(conn) {
         };
         acts.appendChild(bDl);
       }
-      const bRen = el("button", "btn icon", "✏️"); bRen.title = t("sftp.rename");
+      const bRen = iconEl("button", "btn icon", "pencil"); bRen.title = t("sftp.rename");
       bRen.onclick = async (e) => {
         e.stopPropagation();
         const to = prompt(t("sftp.rename.prompt"), f.path);
@@ -1826,7 +1829,7 @@ function openSftpTab(conn) {
         try { await api(`/api/sftp/${conn.id}/rename`, { method: "POST", json: { from: f.path, to } }); load(cwd); }
         catch (err) { toast(t("toast.error.prefix.rename") + err.message, "error"); }
       };
-      const bDel = el("button", "btn icon", "🗑"); bDel.title = t("sftp.delete");
+      const bDel = iconEl("button", "btn icon", "trash-2"); bDel.title = t("sftp.delete");
       bDel.onclick = async (e) => {
         e.stopPropagation();
         if (!confirm(t("confirm.delete.file", { name: f.name }))) return;
@@ -1927,7 +1930,7 @@ async function openConnModal(conn) {
   // Passwort-Sichtbarkeit: immer ausgeblendet beim Öffnen
   $("#f-password").type = "password";
   $("#f-keypass").type = "password";
-  document.querySelectorAll(".pw-eye").forEach((b) => { b.textContent = "👁"; b.title = t("conn.password.show"); });
+  document.querySelectorAll(".pw-eye").forEach((b) => { b.innerHTML = icon("eye", 16); b.title = t("conn.password.show"); });
   fillKeySelect($("#f-key"), conn ? conn.key_id : null);
   $("#f-keypass").value = conn && conn.key_passphrase ? conn.key_passphrase : "";
   $("#f-domain").value = conn && conn.domain ? conn.domain : "";
@@ -2045,7 +2048,7 @@ function drawForwardRows() {
     const statusEl = el("span", "fwd-status");
     row.appendChild(statusEl);
     r._statusEl = statusEl;
-    const bRun = el("button", "btn small", "▶"); bRun.title = t("conn.fwd.startstop");
+    const bRun = iconEl("button", "btn small", "play"); bRun.title = t("conn.fwd.startstop");
     bRun.onclick = async () => {
       if (!S.editingConn) { toast(t("conn.fwd.savefirst"), "error"); return; }
       const key = `${S.editingConn}/${r.id}`;
@@ -2057,7 +2060,7 @@ function drawForwardRows() {
       } catch (err) { toast(t("toast.error.prefix.forward") + err.message, "error"); }
     };
     row.appendChild(bRun);
-    const bDel = el("button", "btn icon danger", "🗑"); bDel.title = t("conn.fwd.remove");
+    const bDel = iconEl("button", "btn icon danger", "trash-2"); bDel.title = t("conn.fwd.remove");
     bDel.onclick = () => { forwardRows.splice(i, 1); drawForwardRows(); };
     row.appendChild(bDel);
     wrap.appendChild(row);
@@ -2187,7 +2190,7 @@ function renderKeys() {
   for (const k of S.keys) {
     const row = el("div", "key-row");
     const meta = el("div", "kmeta");
-    meta.innerHTML = `<div class="kname">${esc(k.name)} <span class="kfp">${esc(k.key_type)}${k.has_passphrase ? " 🔒" : ""}</span></div><div class="kfp">${esc(k.fingerprint)}</div>`;
+    meta.innerHTML = `<div class="kname">${esc(k.name)} <span class="kfp">${esc(k.key_type)}${k.has_passphrase ? inlineIcon("lock") : ""}</span></div><div class="kfp">${esc(k.fingerprint)}</div>`;
     row.appendChild(meta);
     const bPub = el("button", "btn small", t("keys.pub"));
     bPub.title = k.public_key;
@@ -2198,7 +2201,7 @@ function renderKeys() {
     const bInstall = el("button", "btn small", t("keys.install"));
     bInstall.title = t("keys.install.title");
     bInstall.onclick = () => installKeyDialog(k);
-    const bDel = el("button", "btn small danger", "🗑");
+    const bDel = iconEl("button", "btn small danger", "trash-2");
     bDel.onclick = async () => {
       if (!confirm(t("keys.delete.confirm", { name: k.name }))) return;
       try { await api(`/api/keys/${k.id}`, { method: "DELETE" }); await loadState(); renderKeys(); toast(t("toast.deleted.key")); }
@@ -2292,7 +2295,7 @@ async function renderArchives() {
     const date = a.created_at ? fmtTime(a.created_at) : "";
     meta.innerHTML = `<div class="kname">${esc(a.name)}</div><div class="kfp">${date} · ${(a.size / 1024).toFixed(1)} KB</div>`;
     row.appendChild(meta);
-    const bDl = el("button", "btn small", "⬇");
+    const bDl = iconEl("button", "btn small", "download");
     bDl.title = t("arch.download");
     bDl.onclick = () => {
       const link = document.createElement("a");
@@ -2323,7 +2326,7 @@ async function renderArchives() {
         toast(t("arch.replaced", { imported: r.imported }));
       } catch (err) { toast(t("toast.error.prefix.archive") + err.message, "error"); }
     };
-    const bDel = el("button", "btn small danger", "🗑");
+    const bDel = iconEl("button", "btn small danger", "trash-2");
     bDel.onclick = async () => {
       if (!confirm(t("arch.delete.confirm", { name: a.name }))) return;
       try { await api(`/api/archives/${encodeURIComponent(a.name)}`, { method: "DELETE" }); renderArchives(); }
@@ -2380,7 +2383,7 @@ const Sidebar = {
   },
   updateArrows() {
     const right = $("#workspace").classList.contains("sidebar-right");
-    $("#btn-hide").textContent = right ? "»" : "«";
+    $("#btn-hide").innerHTML = icon(right ? "chevrons-right" : "chevrons-left");
     $("#btn-sidebar").classList.toggle("primary", !$("#workspace").classList.contains("sidebar-hidden"));
   },
   toggle() {
@@ -2571,7 +2574,7 @@ function init() {
       if (!input) return;
       const show = input.type === "password";
       input.type = show ? "text" : "password";
-      b.textContent = show ? "🙈" : "👁";
+      b.innerHTML = icon(show ? "eye-off" : "eye", 16);
       b.title = show ? t("conn.password.hide") : t("conn.password.show");
     });
   });
