@@ -8,7 +8,7 @@ reimplementation with a web interface. It runs as a **Docker container** and can
 an `.app` file on the **NETGEAR Align Controller (GB406)**. The app also distributes
 **firmware via TFTP/SFTP** to AV devices on the network.
 
-**License:** [GPL-3.0-or-later](LICENSE), same as the original. · **Downloads:** [Releases](https://github.com/Traxpoint/ssh-web-pilot/releases)
+**License:** [GPL-3.0-or-later](LICENSE), same as the original. · **Downloads:** [Releases](https://github.com/Traxpoint/ssh-web-pilot/releases) · **Changes:** [CHANGELOG](CHANGELOG.md)
 
 ## Contents
 
@@ -80,11 +80,11 @@ Ready-made images are available as `.app` files in the [releases](https://github
 (unzip first). The `.app` is a gzip-compressed `docker save` tarball:
 
 ```bash
-docker load -i sshpilot-web-1.27.7.app
+docker load -i sshpilot-web-1.28.0.app
 docker run -d --name sshpilot \
   -p 8080:8080 \
   -v sshpilot-data:/data \
-  sshpilot-web:1.27.7
+  sshpilot-web:1.28.0
 ```
 
 Or build it yourself: `docker build -t sshpilot-web .`
@@ -101,7 +101,7 @@ With firmware servers and access to all network interfaces (recommended for mult
 docker run -d --name sshpilot --network host \
   -e TFTP_SERVER=on -e SFTP_SERVER=on \
   -v sshpilot-data:/data \
-  sshpilot-web:1.27.7
+  sshpilot-web:1.28.0
 ```
 
 With your own certificate, for example from an internal CA:
@@ -111,7 +111,7 @@ docker run -d --name sshpilot -p 8080:8080 \
   -v sshpilot-data:/data \
   -v /path/to/certs:/certs:ro \
   -e TLS_CERT=/certs/server.crt -e TLS_KEY=/certs/server.key \
-  sshpilot-web:1.27.7
+  sshpilot-web:1.28.0
 ```
 
 ## Installation on the NETGEAR Align Controller

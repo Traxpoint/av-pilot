@@ -1,0 +1,197 @@
+# Changelog / Änderungsprotokoll
+
+Alle nennenswerten Änderungen an SSH Pilot Web. Ausführliche, zweisprachige (de/en) Hinweise
+und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoint/ssh-web-pilot/releases).
+
+All notable changes to SSH Pilot Web. Detailed bilingual (de/en) notes and the `.app` packages
+are in the [GitHub releases](https://github.com/Traxpoint/ssh-web-pilot/releases).
+
+## [1.28.0](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.28.0) – 2026-12-03
+
+Security hardening / Sicherheits-Härtung
+
+- SSH-Schlüssel nur noch für ihren Besitzer nutzbar (Admins: alle), auch beim Jump-Host
+- Verbindungen ohne Besitzer werden beim Start/Import in den Team-Tresor migriert
+- VNC: Framebuffer und Update-Rechtecke werden geprüft (max. 8192×8192)
+- Downloads über Einmal-Tickets, kein `?token=` mehr in URLs
+- TFTP: max. 32 gleichzeitige Übertragungen (4 pro IP), blockweises Lesen
+
+## [1.27.9](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.27.9) – 2026-12-03
+
+Security hardening / Sicherheits-Härtung
+
+- OIDC-Konten an Aussteller + Subject (`iss`/`sub`) gebunden, keine Übernahme lokaler Konten
+- LDAP reaktiviert gesperrte Benutzer nicht mehr
+- SFTP-Server: Login-Bremse, kein Login mit ausstehendem Passwortwechsel (Standard-`admin`) oder mit 2FA, nur eigene Schlüssel, Firmware nach Gruppenrechten
+
+## [1.27.8](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.27.8) – 2026-12-03
+
+Security hardening / Sicherheits-Härtung
+
+- Proxy-Header (`X-Forwarded-For`) nur noch von `TRUSTED_PROXIES`
+- Body-Limit 1 MB (Uploads 512 MB nur angemeldet)
+- Audit-Log und SIEM-Export gegen überlange/manipulierte Eingaben abgesichert
+
+## [1.27.7](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.27.7) – 2026-12-03
+
+Discovery per interface / Discovery pro Schnittstelle
+
+## [1.27.6](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.27.6) – 2026-12-02
+
+RDP repariert
+
+## [1.27.5](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.27.5) – 2026-12-02
+
+Zentrierte obere Leiste
+
+## [1.27.4](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.27.4) – 2026-12-02
+
+SFTP-Server: russh-Update
+
+## [1.27.3](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.27.3) – 2026-12-02
+
+Port-Weiterleitung und RDP abgesichert
+
+## [1.27.2](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.27.2) – 2026-12-02
+
+Sicherheitsfixes (LDAP, Import)
+
+## [1.27.1](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.27.1) – 2026-12-02
+
+Dokumentation überarbeitet
+
+## [1.27.0](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.27.0) – 2026-12-02
+
+Lucide-Icons
+
+## [1.26.1](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.26.1) – 2026-12-02
+
+HTTP→HTTPS-Umleitung
+
+## [1.26.0](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.26.0) – 2026-12-02
+
+Download-Adressen im Firmware-Dialog, Cache-Header
+
+## [1.25.1](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.25.1) – 2026-12-02
+
+Hotfix: Login-Seite rendert wieder
+
+## [1.25.0](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.25.0) – 2026-12-02
+
+Multi-LAN-Support
+
+## [1.24.0](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.24.0) – 2026-12-02
+
+SIEM (Wazuh), Dependabot/SBOM, IP-Allowlist
+
+## [1.23.0](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.23.0) – 2026-12-02
+
+DSGVO/NIS2-Compliance
+
+## [1.22.3](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.22.3) – 2026-12-02
+
+Dateinamen mit Klammern/Leerzeichen; Abmelden-Button rot
+
+## [1.22.2](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.22.2) – 2026-12-02
+
+Tooltips für alle Buttons der Hauptansicht
+
+## [1.22.1](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.22.1) – 2026-12-02
+
+UI: Helligkeits-Auswahl rechts, kompakte Topbar
+
+## [1.22.0](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.22.0) – 2026-12-02
+
+SFTP-Server für Firmware-Distribution
+
+## [1.21.0](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.21.0) – 2026-12-02
+
+TFTP-Server für Firmware-Distribution
+
+## [1.20.0](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.20.0) – 2026-12-02
+
+Firmware-Repository
+
+## [1.19.0](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.19.0) – 2026-12-02
+
+Multi-Exec auf Gerätegruppen
+
+## [1.18.0](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.18.0) – 2026-12-02
+
+Terminal-Suche & Scrollback-Export
+
+## [1.17.0](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.17.0) – 2026-12-02
+
+OIDC / Single Sign-On
+
+## [1.16.0](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.16.0) – 2026-12-02
+
+Netzwerk-Discovery
+
+## [1.15.0](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.15.0) – 2026-12-01
+
+Bastion / ProxyJump
+
+## [1.14.0](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.14.0) – 2026-12-01
+
+Team-Credentials: nutzen ohne Einsicht
+
+## [1.13.0](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.13.0) – 2026-12-01
+
+Befehls-Snippets, Post-Login-Befehle, Terminal-Broadcast
+
+## [1.12.0](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.12.0) – 2026-12-01
+
+Audit-Log: Logins, Sitzungen und Änderungen nachvollziehbar
+
+## [1.11.3](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.11.3) – 2026-12-01
+
+OsRng-Nonces/Salze, Import-Body-Limits
+
+## [1.11.2](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.11.2) – 2026-12-01
+
+Security-Härtung: WS-Einmal-Tickets, Security-Header, IP-Login-Bremse
+
+## [1.11.1](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.11.1) – 2026-12-01
+
+Security: Mehrbenutzer-Isolation (Export, Archive, SSH-Schlüssel)
+
+## [1.11.0](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.11.0) – 2026-12-01
+
+Erzwungener Passwortwechsel, Über-Tab, TLS-Healthcheck
+
+## 1.10.0 – 2026-12-01
+
+Telnet-Unterstützung, WebSocket-Vault-Fix, Dropbear-Verifikation
+
+## 1.9.4 – 2026-11-29
+
+Frühe Entwicklungsversion (ohne Release-Notes) / early development version
+
+## 1.9.3 – 2026-11-29
+
+Frühe Entwicklungsversion (ohne Release-Notes) / early development version
+
+## 1.9.2 – 2026-11-29
+
+Frühe Entwicklungsversion (ohne Release-Notes) / early development version
+
+## 1.9.1 – 2026-11-29
+
+Frühe Entwicklungsversion (ohne Release-Notes) / early development version
+
+## 1.9.0 – 2026-11-29
+
+Frühe Entwicklungsversion (ohne Release-Notes) / early development version
+
+## 1.7.0 – 2026-11-29
+
+Frühe Entwicklungsversion (ohne Release-Notes) / early development version
+
+## 1.6.0 – 2026-11-29
+
+Frühe Entwicklungsversion (ohne Release-Notes) / early development version
+
+## 1.5.1 – 2026-11-29
+
+Frühe Entwicklungsversion (ohne Release-Notes) / early development version
