@@ -48,7 +48,7 @@ an `.app` file on the **NETGEAR Align Controller (GB406)**. The app also distrib
 - **SFTP file manager:** browse, upload, download, rename, delete, create folders.
 - **Key management:** generate or import Ed25519/RSA keys, install the public key on a server with one click (like `ssh-copy-id`).
 - **Port forwarding:** local (`-L`), remote (`-R`) and dynamic (`-D`, SOCKS5), optionally with autostart. Regular users bind to `127.0.0.1` only; network addresses (e.g. `0.0.0.0`) are reserved for admins (`FORWARD_PUBLIC`) and accept clients from `FORWARD_ALLOW` only. A SOCKS5 proxy on a network address requires a username and password.
-- **Network discovery** (admins): subnet scan for SSH, Telnet, RDP and VNC with banner detection; add hits as connections with one click.
+- **Network discovery** (admins): subnet scan for SSH, Telnet, RDP and VNC with banner detection, optionally via a specific controller interface; add hits as connections with one click.
 - **SSH config import:** imports `Host` blocks from a pasted `~/.ssh/config`.
 - **Multi-LAN:** bind outgoing connections to an interface; restrict the web UI and firmware servers to specific networks.
 
@@ -80,11 +80,11 @@ Ready-made images are available as `.app` files in the [releases](https://github
 (unzip first). The `.app` is a gzip-compressed `docker save` tarball:
 
 ```bash
-docker load -i sshpilot-web-1.27.6.app
+docker load -i sshpilot-web-1.27.7.app
 docker run -d --name sshpilot \
   -p 8080:8080 \
   -v sshpilot-data:/data \
-  sshpilot-web:1.27.6
+  sshpilot-web:1.27.7
 ```
 
 Or build it yourself: `docker build -t sshpilot-web .`
@@ -101,7 +101,7 @@ With firmware servers and access to all network interfaces (recommended for mult
 docker run -d --name sshpilot --network host \
   -e TFTP_SERVER=on -e SFTP_SERVER=on \
   -v sshpilot-data:/data \
-  sshpilot-web:1.27.6
+  sshpilot-web:1.27.7
 ```
 
 With your own certificate, for example from an internal CA:
@@ -111,7 +111,7 @@ docker run -d --name sshpilot -p 8080:8080 \
   -v sshpilot-data:/data \
   -v /path/to/certs:/certs:ro \
   -e TLS_CERT=/certs/server.crt -e TLS_KEY=/certs/server.key \
-  sshpilot-web:1.27.6
+  sshpilot-web:1.27.7
 ```
 
 ## Installation on the NETGEAR Align Controller
@@ -194,6 +194,7 @@ cannot reach. Either use `--network host` (recommended) or put the controller IP
 The Align Controller has several network interfaces, which usually get their addresses via DHCP.
 
 - **Outgoing:** in the connection dialog, choose an interface under "Interface (optional)". The connection is then bound to that interface via `SO_BINDTODEVICE`, which stays stable when DHCP addresses change. Empty means automatic routing.
+- **Network discovery:** in the discovery dialog, choose under "Interface" which LAN to scan. The interface's subnet is filled in as target (at most a /22, i.e. 1024 addresses) and can be edited. All probes go out through that interface via `SO_BINDTODEVICE`; "+ Connection" carries it over into the new connection.
 - **Incoming:** `WEB_LISTEN_ADDRS`, `SFTP_LISTEN_ADDR` and `TFTP_LISTEN_ADDR` restrict the services to specific IP addresses (comma-separated). The app opens one socket per address. Missing addresses are skipped with a warning; if none exists, the app listens on all addresses.
 - Both require the container to see the real interfaces, i.e. to run with `--network host`.
 

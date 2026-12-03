@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use anyhow::{bail, Result};
 use serde::Serialize;
-use tokio::net::TcpStream;
+use tokio::net::TcpSocket;
 use tokio::sync::Semaphore;
 use std::sync::Arc;
 
@@ -111,17 +111,41 @@ fn range_hosts(start: IpAddr, end: IpAddr) -> Result<Vec<IpAddr>> {
     }
 }
 
+/// Erzeugt einen TCP-Socket passend zur Adressfamilie, optional per
+/// SO_BINDTODEVICE an eine Schnittstelle gebunden (Multi-LAN).
+fn new_socket(ip: IpAddr, iface: Option<&str>) -> std::io::Result<TcpSocket> {
+    let sock = match ip {
+        IpAddr::V4(_) => TcpSocket::new_v4()?,
+        IpAddr::V6(_) => TcpSocket::new_v6()?,
+    };
+    if let Some(dev) = iface {
+        sock.bind_device(Some(dev.as_bytes()))?;
+    }
+    Ok(sock)
+}
+
+/// Prüft vor dem Scan, ob die Bindung an die Schnittstelle überhaupt klappt
+/// (sonst würde jeder Probe still scheitern und der Scan „0 Treffer“ melden).
+pub fn check_interface(iface: &str, sample: IpAddr) -> Result<()> {
+    new_socket(sample, Some(iface))
+        .map(|_| ())
+        .map_err(|e| anyhow::anyhow!("Schnittstelle {iface} kann nicht gebunden werden: {e}"))
+}
+
 /// Scannt alle Ziele parallel (Semaphore) mit kurzen Timeouts; liest optional
-/// ein Banner (z. B. SSH-Versionszeile) zur Identifikation.
-pub async fn scan(targets: Vec<IpAddr>, ports: Vec<u16>) -> Vec<DiscoveryHit> {
+/// ein Banner (z. B. SSH-Versionszeile) zur Identifikation. Mit `iface`
+/// laufen alle Proben über diese Schnittstelle.
+pub async fn scan(targets: Vec<IpAddr>, ports: Vec<u16>, iface: Option<String>) -> Vec<DiscoveryHit> {
     let sem = Arc::new(Semaphore::new(CONCURRENCY));
+    let iface: Option<Arc<str>> = iface.map(Arc::from);
     let mut tasks = Vec::new();
     for ip in targets {
         for port in ports.clone() {
             let sem = sem.clone();
+            let iface = iface.clone();
             tasks.push(tokio::spawn(async move {
                 let _permit = sem.acquire().await.ok()?;
-                probe(ip, port).await
+                probe(ip, port, iface.as_deref()).await
             }));
         }
     }
@@ -135,11 +159,12 @@ pub async fn scan(targets: Vec<IpAddr>, ports: Vec<u16>) -> Vec<DiscoveryHit> {
     hits
 }
 
-async fn probe(ip: IpAddr, port: u16) -> Option<DiscoveryHit> {
+async fn probe(ip: IpAddr, port: u16, iface: Option<&str>) -> Option<DiscoveryHit> {
     let addr = std::net::SocketAddr::new(ip, port);
+    let sock = new_socket(ip, iface).ok()?;
     let mut stream = tokio::time::timeout(
         Duration::from_millis(CONNECT_TIMEOUT_MS),
-        TcpStream::connect(addr),
+        sock.connect(addr),
     )
     .await
     .ok()?
@@ -190,6 +215,22 @@ mod tests {
         assert_eq!(suffix.len(), 3);
         assert_eq!(suffix[2].to_string(), "192.168.1.12");
         assert!(parse_targets("192.168.1.12-10").is_err());
+    }
+
+    #[test]
+    fn bind_unknown_interface_fails() {
+        let ip: IpAddr = "127.0.0.1".parse().unwrap();
+        assert!(check_interface("gibt-es-nicht0", ip).is_err());
+    }
+
+    #[tokio::test]
+    async fn scan_bound_to_loopback_finds_listener() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let ip: IpAddr = "127.0.0.1".parse().unwrap();
+        let hits = scan(vec![ip], vec![port], Some("lo".into())).await;
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].port, port);
     }
 
     #[test]
