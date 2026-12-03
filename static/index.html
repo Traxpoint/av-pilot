@@ -484,6 +484,10 @@
     <div class="modal-title" data-i18n="disc.title">Network discovery</div>
     <div class="modal-body">
       <div class="form-grid">
+        <label><span data-i18n="disc.iface">Interface</span>
+          <select id="disc-iface" data-i18n-title="disc.iface.hint" title="Scan via this interface of the controller (multi-LAN)"></select>
+          <span class="form-hint" data-i18n="disc.iface.hint">Scan via this interface of the controller (multi-LAN). Choosing one fills in its subnet as target.</span>
+        </label>
         <label><span data-i18n="disc.target">Target (CIDR, range or host)</span>
           <input id="disc-target" type="text" data-i18n-ph="disc.target.ph" placeholder="192.168.1.0/24" autocomplete="off">
         </label>

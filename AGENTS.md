@@ -94,7 +94,7 @@ Repo: https://github.com/Traxpoint/ssh-web-pilot Deployment als Docker-Image / .
 - `ssh_client.rs`: tcp_connect (bind_device = SO_BINDTODEVICE), Bastion/ProxyJump, TOFU.
 - `oidc.rs`: Authorization Code + PKCE, JWKS; Callback /api/auth/oidc/callback.
 - `audit.rs`/`siem.rs`: audit.jsonl (Rotation 5 MB, Retention, Pseudonymisierung),
-  Export Syslog/Webhook. `discovery.rs`: Scan (max. 1024 Adressen, nur Admins).
+  Export Syslog/Webhook. `discovery.rs`: Scan (max. 1024 Adressen, nur Admins, optional an eine Schnittstelle gebunden).
 - `tftp.rs`/`sftp_server.rs`: read-only Firmware-Server (TFTP_SERVER/SFTP_SERVER),
   Listener pro Adresse (`*_LISTEN_ADDR`). `netif.rs`: Schnittstellen (/api/netifs).
 - `https_redirect.rs`: HTTP→HTTPS auf demselben Port (siehe TLS).

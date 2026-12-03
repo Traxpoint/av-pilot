@@ -1596,22 +1596,79 @@ async function runMultiExec() {
 // ---------------------------------------------------------------------------
 // Netzwerk-Discovery (Admins): Dienste im Subnetz finden und übernehmen
 // ---------------------------------------------------------------------------
+// Zuletzt automatisch eingetragenes Ziel (wird beim Schnittstellenwechsel ersetzt,
+// eine eigene Eingabe des Benutzers dagegen nicht)
+let discAutoTarget = "";
+
+// IPv4-Netz einer Schnittstelle als CIDR, höchstens 1024 Adressen (/22).
+function discSubnetFor(addr, prefix) {
+  const parts = addr.split(".").map((x) => parseInt(x, 10));
+  if (parts.length !== 4 || parts.some((x) => isNaN(x))) return "";
+  const p = Math.min(30, Math.max(22, prefix || 24));
+  const ip = ((parts[0] << 24) | (parts[1] << 16) | (parts[2] << 8) | parts[3]) >>> 0;
+  const mask = p === 0 ? 0 : (0xffffffff << (32 - p)) >>> 0;
+  const net = (ip & mask) >>> 0;
+  return `${net >>> 24}.${(net >>> 16) & 255}.${(net >>> 8) & 255}.${net & 255}/${p}`;
+}
+
+async function fillDiscoveryInterfaces() {
+  const sel = $("#disc-iface");
+  const prev = sel.value;
+  sel.innerHTML = "";
+  const auto = el("option", "", t("disc.iface.auto"));
+  auto.value = "";
+  sel.appendChild(auto);
+  let ifs = [];
+  try {
+    ifs = await api("/api/netifs");
+  } catch (_) {}
+  // Pro Schnittstelle eine Zeile, IPv4 zuerst (Loopback ausgelassen)
+  const byName = new Map();
+  for (const i of ifs) {
+    if (i.name === "lo") continue;
+    if (!byName.has(i.name)) byName.set(i.name, []);
+    byName.get(i.name).push(i);
+  }
+  for (const [name, list] of byName) {
+    const v4 = list.filter((i) => !i.addr.includes(":"));
+    const shown = (v4.length ? v4 : list).map((i) => (i.prefix != null ? `${i.addr}/${i.prefix}` : i.addr));
+    const o = el("option", "", `${name} (${shown.join(", ")})`);
+    o.value = name;
+    if (v4.length) o.dataset.subnet = discSubnetFor(v4[0].addr, v4[0].prefix);
+    sel.appendChild(o);
+  }
+  sel.value = [...sel.options].some((o) => o.value === prev) ? prev : "";
+}
+
+function onDiscoveryIfaceChange() {
+  const opt = $("#disc-iface").selectedOptions[0];
+  const subnet = opt && opt.dataset.subnet;
+  const input = $("#disc-target");
+  const cur = input.value.trim();
+  if (subnet && (!cur || cur === discAutoTarget)) {
+    input.value = subnet;
+    discAutoTarget = subnet;
+  }
+}
+
 function openDiscoveryModal() {
   $("#disc-results").innerHTML = "";
   $("#disc-status").textContent = "";
   $("#modal-discovery").classList.remove("hidden");
+  fillDiscoveryInterfaces();
   $("#disc-target").focus();
 }
 
 async function runDiscoveryScan() {
   const target = $("#disc-target").value.trim();
+  const iface = $("#disc-iface").value || null;
   const ports = $("#disc-ports").value.split(",").map((s) => parseInt(s.trim())).filter((n) => n > 0);
   const btn = $("#btn-disc-start");
   btn.disabled = true;
   $("#disc-status").textContent = t("disc.scanning");
   $("#disc-results").innerHTML = "";
   try {
-    const r = await api("/api/discovery/scan", { method: "POST", json: { target, ports } });
+    const r = await api("/api/discovery/scan", { method: "POST", json: { target, ports, interface: iface } });
     $("#disc-status").textContent = t("disc.done", { n: r.hits.length });
     const wrap = $("#disc-results");
     if (!r.hits.length) {
@@ -1628,7 +1685,7 @@ async function runDiscoveryScan() {
       const bAdd = el("button", "btn small primary", t("disc.add"));
       bAdd.onclick = () => {
         $("#modal-discovery").classList.add("hidden");
-        openConnModal({ name: `${h.host} (${proto.toUpperCase()})`, protocol: proto, host: h.host, port: h.port });
+        openConnModal({ name: `${h.host} (${proto.toUpperCase()})`, protocol: proto, host: h.host, port: h.port, bind_device: r.interface || null });
       };
       const td = el("td");
       td.appendChild(bAdd);
@@ -2580,6 +2637,7 @@ function init() {
   $("#btn-multi-all").onclick = () => document.querySelectorAll("#multi-conn-list input").forEach((c) => (c.checked = true));
   $("#btn-multi-none").onclick = () => document.querySelectorAll("#multi-conn-list input").forEach((c) => (c.checked = false));
   $("#btn-disc-start").onclick = runDiscoveryScan;
+  $("#disc-iface").onchange = onDiscoveryIfaceChange;
   $("#btn-snippet-save").onclick = saveSnippet;
   $("#btn-snippet-new").onclick = () => {
     S.editingSnippet = null;

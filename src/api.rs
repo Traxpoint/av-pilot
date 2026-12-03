@@ -2643,6 +2643,8 @@ pub async fn list_netifs(
 pub struct DiscoveryScanBody {
     pub target: String,
     pub ports: Option<Vec<u16>>,
+    /// Optionale Schnittstelle (Multi-LAN), z. B. "eth2". Leer = Routing-Tabelle.
+    pub interface: Option<String>,
 }
 
 /// Scannt Subnetz/Bereich auf SSH-/Telnet-/RDP-/VNC-Dienste (nur Admins).
@@ -2658,14 +2660,28 @@ pub async fn discovery_scan(
         .ports
         .filter(|p| !p.is_empty() && p.len() <= 10 && p.iter().all(|x| *x > 0))
         .unwrap_or_else(|| vec![22, 23, 3389, 5900]);
-    let hits = crate::discovery::scan(targets, ports.clone()).await;
+    let iface = body
+        .interface
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    if let Some(name) = &iface {
+        if !crate::netif::exists(name) {
+            return Err(ApiError::bad_request(format!("Unbekannte Schnittstelle: {name}")));
+        }
+        if let Some(first) = targets.first() {
+            crate::discovery::check_interface(name, *first)
+                .map_err(|e| ApiError::bad_request(e.to_string()))?;
+        }
+    }
+    let hits = crate::discovery::scan(targets, ports.clone(), iface.clone()).await;
+    let via = iface.as_deref().map(|n| format!(" über {n}")).unwrap_or_default();
     audit(
         &state,
         &headers,
         "discovery.scan",
-        &format!("{} ({} Treffer)", body.target, hits.len()),
+        &format!("{}{} ({} Treffer)", body.target, via, hits.len()),
     );
-    Ok(Json(json!({"hits": hits, "ports": ports})))
+    Ok(Json(json!({"hits": hits, "ports": ports, "interface": iface})))
 }
 
 // ---------------------------------------------------------------------------

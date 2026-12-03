@@ -48,7 +48,7 @@ auf dem **NETGEAR Align Controller (GB406)** installieren. Zusätzlich verteilt 
 - **SFTP-Dateimanager:** Browsen, Hoch- und Herunterladen, Umbenennen, Löschen, Ordner anlegen.
 - **Schlüsselverwaltung:** Ed25519/RSA erzeugen oder importieren, öffentlichen Schlüssel per Klick auf dem Server installieren (wie `ssh-copy-id`).
 - **Port-Weiterleitungen:** lokal (`-L`), remote (`-R`) und dynamisch (`-D`, SOCKS5), optional mit Autostart. Normalbenutzer binden nur an `127.0.0.1`; Netzwerk-Adressen (z. B. `0.0.0.0`) sind Admins vorbehalten (`FORWARD_PUBLIC`) und nehmen nur Clients aus `FORWARD_ALLOW` an. Ein SOCKS5-Proxy auf einer Netzwerk-Adresse verlangt Benutzername und Passwort.
-- **Netzwerk-Discovery** (Admins): Subnetz-Scan nach SSH, Telnet, RDP und VNC mit Banner-Erkennung; Treffer per Klick als Verbindung übernehmen.
+- **Netzwerk-Discovery** (Admins): Subnetz-Scan nach SSH, Telnet, RDP und VNC mit Banner-Erkennung, wahlweise über eine bestimmte Schnittstelle des Controllers; Treffer per Klick als Verbindung übernehmen.
 - **SSH-Config-Import:** übernimmt `Host`-Blöcke aus einer eingefügten `~/.ssh/config`.
 - **Multi-LAN:** ausgehende Verbindungen an eine Schnittstelle binden; Web-UI und Firmware-Server auf bestimmte Netze beschränken.
 
@@ -80,11 +80,11 @@ Fertige Images gibt es als `.app`-Datei in den [Releases](https://github.com/Tra
 (ZIP entpacken). Die `.app` ist ein gzip-komprimierter `docker save`-Tarball:
 
 ```bash
-docker load -i sshpilot-web-1.27.6.app
+docker load -i sshpilot-web-1.27.7.app
 docker run -d --name sshpilot \
   -p 8080:8080 \
   -v sshpilot-data:/data \
-  sshpilot-web:1.27.6
+  sshpilot-web:1.27.7
 ```
 
 Alternativ selbst bauen: `docker build -t sshpilot-web .`
@@ -101,7 +101,7 @@ Mit Firmware-Servern und Zugriff auf alle Netzwerkschnittstellen (empfohlen für
 docker run -d --name sshpilot --network host \
   -e TFTP_SERVER=on -e SFTP_SERVER=on \
   -v sshpilot-data:/data \
-  sshpilot-web:1.27.6
+  sshpilot-web:1.27.7
 ```
 
 Mit eigenem Zertifikat, zum Beispiel von der internen CA:
@@ -111,7 +111,7 @@ docker run -d --name sshpilot -p 8080:8080 \
   -v sshpilot-data:/data \
   -v /pfad/zu/certs:/certs:ro \
   -e TLS_CERT=/certs/server.crt -e TLS_KEY=/certs/server.key \
-  sshpilot-web:1.27.6
+  sshpilot-web:1.27.7
 ```
 
 ## Installation auf dem NETGEAR Align Controller
@@ -194,6 +194,7 @@ in `PUBLIC_HOSTS` eintragen und die Ports veröffentlichen (`-p 1069:1069/udp -p
 Der Align Controller hat mehrere Netzwerkschnittstellen, die ihre Adressen meist per DHCP beziehen.
 
 - **Ausgehend:** Im Verbindungsdialog unter „Schnittstelle (optional)“ eine Schnittstelle wählen. Die Verbindung wird dann per `SO_BINDTODEVICE` an diese Schnittstelle gebunden. Das bleibt auch bei wechselnden DHCP-Adressen stabil. Leer bedeutet: automatisches Routing.
+- **Netzwerk-Discovery:** Im Discovery-Dialog unter „Schnittstelle“ wählen, in welchem LAN gesucht wird. Das Subnetz der Schnittstelle wird als Ziel eingetragen (höchstens ein /22, also 1024 Adressen) und lässt sich anpassen. Alle Proben laufen per `SO_BINDTODEVICE` über diese Schnittstelle; „+ Verbindung“ übernimmt sie in die neue Verbindung.
 - **Eingehend:** `WEB_LISTEN_ADDRS`, `SFTP_LISTEN_ADDR` und `TFTP_LISTEN_ADDR` beschränken die Dienste auf bestimmte IP-Adressen (kommagetrennt). Für jede Adresse öffnet die App einen eigenen Socket. Nicht vorhandene Adressen werden mit Warnung übersprungen; ist keine vorhanden, lauscht die App auf allen Adressen.
 - Für beides muss der Container die echten Schnittstellen sehen, also mit `--network host` laufen.
 
