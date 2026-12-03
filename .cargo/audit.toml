@@ -1,0 +1,27 @@
+# cargo-audit-Konfiguration (wird von `cargo audit` im Security-Workflow gelesen).
+#
+# Die folgenden Advisories betreffen transitive Abhängigkeiten, für die es mit den
+# aktuell nutzbaren Versionen von ssh-key / IronRDP / russh noch kein Update gibt.
+# Jede Ausnahme ist begründet und wird bei jedem Abhängigkeits-Update neu geprüft.
+# Stand: 2026-12-03 (v1.28.0)
+
+[advisories]
+ignore = [
+    # rsa – "Marvin Attack" (Timing-Seitenkanal bei RSA-Entschlüsselung).
+    # Kommt über ssh-key 0.6 (rsa 0.9) und IronRDP/picky + russh (rsa 0.10.0-rc).
+    # Die App entschlüsselt keine RSA-Chiffrate, die ein Angreifer liefert und deren
+    # Laufzeit er messen kann; RSA dient nur zum Parsen/Signieren mit eigenen Schlüsseln.
+    # Erledigt sich mit ssh-key 0.7 und einer finalen rsa-0.10-Version in IronRDP/russh.
+    "RUSTSEC-2023-0071",
+
+    # curve25519-dalek 4.1 (über ssh-key 0.6 / ed25519-dalek) – Fehler im AVX-512-Backend.
+    # Dieses Backend wird nur mit Nightly-Rust und expliziter Aktivierung gebaut,
+    # der Release-Build (stable, x86_64) nutzt es nicht.
+    "RUSTSEC-2026-0620",
+
+    # crypto-bigint 0.5 – Timing-Unterschiede in Konstantzeit-Operationen.
+    # Steht nur über elliptic-curve 0.13 in Cargo.lock; die ECDSA-Features von
+    # ssh-key 0.6 sind nicht aktiviert, die Crate wird nicht in das Binary gebaut
+    # (`cargo tree -i crypto-bigint@0.5.5` ist leer).
+    "RUSTSEC-2026-0387",
+]
