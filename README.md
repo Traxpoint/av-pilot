@@ -266,6 +266,7 @@ Alle Einstellungen erfolgen über Umgebungsvariablen.
 | `TLS_CERT` / `TLS_KEY` | *(leer)* | Eigenes Zertifikat und Schlüssel (PEM). Leer = selbstsigniert in `data/tls/` |
 | `HTTPS_REDIRECT` | `on` | `http://`-Aufrufe auf dem HTTPS-Port per 301 auf `https://` umleiten (`off` = aus) |
 | `WEB_ALLOW` | *(leer = alle)* | CIDR-Allowlist für die Oberfläche, z. B. `192.168.1.0/24,10.0.0.5` |
+| `TRUSTED_PROXIES` | *(leer = keiner)* | Reverse-Proxys, deren `X-Forwarded-For`/`X-Real-IP` für Client-IP, `WEB_ALLOW`, Login-Bremse und Audit-Log gilt, z. B. `127.0.0.1,172.17.0.1`. Ohne Eintrag zählt immer die direkte Peer-Adresse. |
 | `WEB_LISTEN_ADDRS` | `0.0.0.0` | Nur auf diesen IP-Adressen lauschen (kommagetrennt) |
 
 ### Port-Weiterleitungen
@@ -317,7 +318,7 @@ unverschlüsselt übertragen werden.
 | `rdp_known_hosts.json` | Bekannte RDP-Server-Schlüssel (SHA-256, Trust-On-First-Use) |
 | `firmware/` | Firmware-Ablage |
 | `archives/` | Serverseitige Archive |
-| `audit.jsonl` | Audit-Log (Rotation bei ca. 5 MB) |
+| `audit.jsonl` | Audit-Log (Rotation bei ca. 5 MB, 5 Sicherungen `audit.jsonl.1`–`.5`) |
 | `tls/` | Selbstsigniertes Zertifikat |
 | `ssh_host_ed25519` | Host-Key des SFTP-Servers |
 

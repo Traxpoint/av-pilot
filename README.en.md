@@ -264,6 +264,7 @@ All settings are made via environment variables.
 | `TLS_CERT` / `TLS_KEY` | *(empty)* | Your own certificate and key (PEM). Empty = self-signed in `data/tls/` |
 | `HTTPS_REDIRECT` | `on` | Redirect `http://` requests on the HTTPS port to `https://` via 301 (`off` = disabled) |
 | `WEB_ALLOW` | *(empty = all)* | CIDR allowlist for the interface, e.g. `192.168.1.0/24,10.0.0.5` |
+| `TRUSTED_PROXIES` | *(empty = none)* | Reverse proxies whose `X-Forwarded-For`/`X-Real-IP` is used for the client IP, `WEB_ALLOW`, login throttling and the audit log, e.g. `127.0.0.1,172.17.0.1`. Without an entry the direct peer address always counts. |
 | `WEB_LISTEN_ADDRS` | `0.0.0.0` | Listen only on these IP addresses (comma-separated) |
 
 ### Port forwarding
@@ -315,7 +316,7 @@ be sent unencrypted.
 | `rdp_known_hosts.json` | Known RDP server keys (SHA-256, trust on first use) |
 | `firmware/` | Firmware repository |
 | `archives/` | Server-side archives |
-| `audit.jsonl` | Audit log (rotated at about 5 MB) |
+| `audit.jsonl` | Audit log (rotated at about 5 MB, 5 backups `audit.jsonl.1`–`.5`) |
 | `tls/` | Self-signed certificate |
 | `ssh_host_ed25519` | Host key of the SFTP server |
 

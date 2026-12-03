@@ -45,8 +45,10 @@ pub fn syslog_line(ev: &AuditEvent) -> String {
     )
 }
 
+/// JSON-String inkl. Escaping von Zeilenumbrüchen und Steuerzeichen: sonst
+/// könnte z. B. ein Benutzername mit "\n" gefälschte Syslog-Zeilen erzeugen.
 fn json_str(s: &str) -> String {
-    format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
+    serde_json::to_string(s).unwrap_or_else(|_| "\"\"".to_string())
 }
 
 /// Ereignis exportieren (best effort, blockiert die Aktion nicht).
@@ -129,5 +131,22 @@ mod tests {
 
         let ok = AuditEvent { action: "conn.create".to_string(), ..ev };
         assert!(syslog_line(&ok).starts_with("<38>1 "));
+    }
+
+    #[test]
+    fn syslog_escapes_newlines() {
+        let ev = AuditEvent {
+            ts: 1796170000,
+            user: "x\n<38>1 2026-01-01T00:00:00Z sshpilot-web sshpilot-web: {\"user\":\"admin\"}".to_string(),
+            action: "login.fail".to_string(),
+            detail: "a\r\nb\u{0}".to_string(),
+            ip: None,
+        };
+        let line = syslog_line(&ev);
+        assert!(!line.contains('\n') && !line.contains('\r') && !line.contains('\u{0}'));
+        // Payload bleibt gültiges JSON
+        let json = &line[line.find('{').unwrap()..];
+        let v: serde_json::Value = serde_json::from_str(json).unwrap();
+        assert!(v["user"].as_str().unwrap().starts_with("x\n<38>"));
     }
 }

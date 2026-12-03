@@ -1,14 +1,14 @@
 {
   "name": "sshpilot-web",
   "displayName": "SSH Pilot Web",
-  "version": "1.27.7",
+  "version": "1.27.8",
   "description": "SSH-, Telnet-, RDP- & VNC-Client und Verbindungsmanager mit Web-Terminal, Remote Desktop, SFTP, Schlüsselverwaltung, Port-Weiterleitungen, Firmware-Verteilung per TFTP/SFTP und Export/Archiv. Open Source (GPL-3.0), funktional angelehnt an SSH Pilot.",
   "license": "GPL-3.0-or-later",
   "homepage": "https://github.com/Traxpoint/ssh-web-pilot",
   "architectures": [
     "amd64"
   ],
-  "image": "sshpilot-web:1.27.7",
+  "image": "sshpilot-web:1.27.8",
   "ports": [
     {
       "container": 8080,
@@ -150,6 +150,11 @@
       "name": "WEB_ALLOW",
       "default": "",
       "description": "Optionale CIDR-Allowlist für die Web-UI (leer = alle erlaubt)"
+    },
+    {
+      "name": "TRUSTED_PROXIES",
+      "default": "",
+      "description": "CIDR-Liste vertrauenswürdiger Reverse-Proxys; nur von diesen wird X-Forwarded-For/X-Real-IP ausgewertet (leer = nie)"
     },
     {
       "name": "AUDIT_RETENTION_DAYS",

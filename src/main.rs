@@ -308,6 +308,12 @@ async fn self_signed(state: &AppState) -> anyhow::Result<(Vec<u8>, Vec<u8>)> {
     Ok((tokio::fs::read(crt_path).await?, tokio::fs::read(key_path).await?))
 }
 
+/// Standard-Body-Limit für alle Routen (JSON-API, auch der öffentliche Login):
+/// ohne Anmeldung soll niemand große Bodies in den Speicher schieben können.
+const DEFAULT_BODY_LIMIT: usize = 1024 * 1024;
+/// Limit für SFTP- und Firmware-Uploads (nur angemeldet; Firmware nur Admins).
+const UPLOAD_BODY_LIMIT: usize = 512 * 1024 * 1024;
+
 fn build_router(state: Arc<AppState>) -> Router {
     Router::new()
         .route("/api/auth/status", get(api::auth_status))
@@ -365,7 +371,7 @@ fn build_router(state: Arc<AppState>) -> Router {
         )
         .route("/api/keys/generate", post(api::generate_key))
         // Import-Endpunkte mit eigenem, kleinem Body-Limit am MethodRouter
-        // (das globale 512-MB-Limit ist nur für SFTP-Uploads gedacht).
+        // (größer als das globale 1-MB-Limit, kleiner als Uploads).
         .route(
             "/api/keys/import",
             post(api::import_key).layer(DefaultBodyLimit::max(1024 * 1024)),
@@ -388,7 +394,11 @@ fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/archives/{name}/restore", post(api::restore_archive))
         .route("/api/sftp/{id}/list", get(sftp_ops::sftp_list))
         .route("/api/sftp/{id}/download", get(sftp_ops::sftp_download))
-        .route("/api/sftp/{id}/upload", put(sftp_ops::sftp_upload))
+        // Große Uploads nur hier (SFTP, Firmware); global gilt ein kleines Limit
+        .route(
+            "/api/sftp/{id}/upload",
+            put(sftp_ops::sftp_upload).layer(DefaultBodyLimit::max(UPLOAD_BODY_LIMIT)),
+        )
         .route("/api/sftp/{id}/mkdir", post(sftp_ops::sftp_mkdir))
         .route("/api/sftp/{id}/rename", post(sftp_ops::sftp_rename))
         .route("/api/sftp/{id}/delete", delete(sftp_ops::sftp_delete))
@@ -398,7 +408,12 @@ fn build_router(state: Arc<AppState>) -> Router {
             put(api::update_snippet).delete(api::delete_snippet),
         )
         .route("/api/user-export", get(api::user_export))
-        .route("/api/firmware", get(api::list_firmware).put(api::upload_firmware))
+        .route(
+            "/api/firmware",
+            get(api::list_firmware)
+                .put(api::upload_firmware)
+                .layer(DefaultBodyLimit::max(UPLOAD_BODY_LIMIT)),
+        )
         .route("/api/firmware/servers", get(api::firmware_servers))
         .route(
             "/api/firmware/{id}/download",
@@ -422,7 +437,7 @@ fn build_router(state: Arc<AppState>) -> Router {
         .route("/ws/desktop", get(ws_desktop::ws_desktop))
         .route("/", get(index))
         .route("/{*path}", get(serve_static))
-        .layer(DefaultBodyLimit::max(512 * 1024 * 1024))
+        .layer(DefaultBodyLimit::max(DEFAULT_BODY_LIMIT))
         .layer(middleware::from_fn_with_state(state.clone(), auth_middleware))
         .layer(middleware::from_fn(security_headers))
         .with_state(state)
