@@ -183,7 +183,7 @@ layout-sicher als Unicode gesendet, Kombinationen als Hardware-Tastencodes (RDP:
 
 Beide Server sind **nur lesend**: Schreibzugriffe werden abgelehnt, und SFTP sieht nur das
 Firmware-Verzeichnis. Jeder Download erscheint mit Client-IP im Audit-Log. TFTP unterstützt
-`blksize`/`tsize` und Wiederholungen. Der Standard-Port 69 erfordert Root-Rechte, deshalb ist 1069 voreingestellt.
+`blksize`/`tsize` und Wiederholungen, liest Dateien blockweise und erlaubt höchstens 32 gleichzeitige Übertragungen (4 pro Client-IP). Der Standard-Port 69 erfordert Root-Rechte, deshalb ist 1069 voreingestellt.
 
 **Docker-Netzwerk:** Im Bridge-Modus zeigt die App nur interne Container-IPs, die die Geräte
 nicht erreichen. Dann entweder `--network host` verwenden (empfohlen) oder die Controller-IPs
@@ -332,8 +332,9 @@ Sensible Dateien werden mit Rechten `0600` angelegt. Private Schlüssel in `keys
 ihre eigene Passphrase geschützt, daher das Volume entsprechend absichern.
 
 > **Ältere Installationen:** Verbindungen ohne Besitzer (vor Einführung des Tresors angelegt)
-> speichern ihre Zugangsdaten weiterhin im Klartext in `store.json`. Diese Verbindungen am besten
-> neu anlegen.
+> werden ab v1.28.0 beim Start automatisch umgestellt: Besitzer wird der erste Admin, die
+> Zugangsdaten wandern in den Team-Tresor (Team-Verbindung). Benutzer mit Sichtrecht können sie
+> weiter nutzen, aber nicht mehr einsehen oder ändern. Dasselbe gilt für importierte Verbindungen.
 
 ## Fehlerbehebung
 
@@ -357,7 +358,7 @@ Zugangsdaten (diese nur verschlüsselt im Tresor).
 - **Löschung (Art. 17 DSGVO):** Beim Löschen eines Benutzers werden seine Audit-Einträge pseudonymisiert (Name durch Hash ersetzt, IP-Adressen entfernt) und sein Tresor vernichtet.
 - **Auskunft (Art. 15/20 DSGVO):** Jeder Benutzer exportiert unter **Sicherheit → Mein Konto** seine Daten als JSON (ohne Passwörter und private Schlüssel).
 - **Verschlüsselte Backups:** Archive optional mit Passphrase (AES-256-GCM); Wiederherstellung und Import verlangen dieselbe Passphrase.
-- **Härtung:** Security-Header (CSP, HSTS), Einmal-Tickets für WebSocket-Verbindungen (keine Sitzungs-Tokens in URLs oder Logs), Login-Bremse, IP-Allowlist.
+- **Härtung:** Security-Header (CSP, HSTS), Einmal-Tickets für WebSocket-Verbindungen und Downloads (keine Sitzungs-Tokens in URLs oder Logs), Login-Bremse, IP-Allowlist.
 - **SIEM:** Audit-Ereignisse per Syslog oder Webhook an Wazuh oder andere Systeme, mit erhöhter Priorität bei fehlgeschlagenen Logins.
 - **Lieferkette:** Dependabot, `cargo audit` und eine SBOM werden in GitHub Actions erzeugt.
 - **Schwachstellen melden:** siehe [SECURITY.md](SECURITY.md) und `/.well-known/security.txt` (RFC 9116).

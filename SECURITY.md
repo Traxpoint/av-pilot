@@ -37,11 +37,13 @@ Zugangsdaten, Hostnamen oder privaten Schlüssel in Meldungen aufnehmen.
 - Pseudonymization of deleted users' audit entries (GDPR Art. 17)
 - Login throttling, mandatory password change of the default account, TOTP 2FA, LDAP, OIDC (PKCE)
 - Per-user credential vault (AES-256-GCM, key in memory only), team vault
-- HTTPS by default with HTTP→HTTPS redirect, CSP/HSTS headers, one-time WebSocket tickets
+- HTTPS by default with HTTP→HTTPS redirect, CSP/HSTS headers, one-time tickets for WebSockets and downloads (no session tokens in URLs)
 - Optional IP allowlist (`WEB_ALLOW`); proxy headers only from `TRUSTED_PROXIES`; SIEM export (`SIEM_MODE`)
 - Request body limit 1 MB (uploads for SFTP/firmware: 512 MB, signed-in only)
 - Port forwarding: network binds admin-only (`FORWARD_PUBLIC`), source IP allowlist (`FORWARD_ALLOW`), SOCKS5 with username/password on network addresses
 - Trust-on-first-use for SSH host keys and RDP server certificates (`data/rdp_known_hosts.json`); RDP aborts before CredSSP on a key change
+- SSH keys: only the owner (or an admin) can use a private key; legacy connections without an owner are moved to the team vault at startup
+- VNC: framebuffer and update rectangles are bounds-checked (max. 8192×8192); TFTP: max. 32 concurrent transfers, 4 per client IP
 - Supply chain: Dependabot, `cargo audit`, SBOM (GitHub Actions)
 
 Details: [README.md](README.md#datenschutz-sicherheit-und-compliance) (de) ·

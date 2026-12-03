@@ -121,6 +121,7 @@ fn run_inner(
     se.extend_from_slice(&(-223i32).to_be_bytes());
     sock.write_all(&se)?;
 
+    check_fb_size(fb_width, fb_height)?;
     let mut fb = vec![0u8; fb_width as usize * fb_height as usize * 4];
     send_status(out, "info", format!("Verbunden mit {} ({})", conn.host, String::from_utf8_lossy(&name)));
     send_resize(out, fb_width, fb_height);
@@ -266,6 +267,7 @@ fn handle_server_message(
                 let enc = i32::from_be_bytes([rh[8], rh[9], rh[10], rh[11]]);
                 match enc {
                     0 => {
+                        check_rect(*fb_width, *fb_height, x, y, w, h)?;
                         read_raw_rect(sock, fb, *fb_width, x, y, w, h)?;
                         dirty.add(x, y, w, h);
                     }
@@ -274,11 +276,14 @@ fn handle_server_message(
                         sock.read_exact(&mut s)?;
                         let sx = u16::from_be_bytes([s[0], s[1]]);
                         let sy = u16::from_be_bytes([s[2], s[3]]);
+                        check_rect(*fb_width, *fb_height, x, y, w, h)?;
+                        check_rect(*fb_width, *fb_height, sx, sy, w, h)?;
                         copy_rect(fb, *fb_width, *fb_height, sx, sy, x, y, w, h);
                         dirty.add(x, y, w, h);
                     }
                     -223 => {
                         // DesktopSize: Server hat Auflösung geändert
+                        check_fb_size(w, h)?;
                         *fb_width = w;
                         *fb_height = h;
                         *fb = vec![0u8; w as usize * h as usize * 4];
@@ -368,6 +373,26 @@ fn read_u32_be(sock: &mut TcpStream) -> Result<u32> {
     let mut b = [0u8; 4];
     sock.read_exact(&mut b)?;
     Ok(u32::from_be_bytes(b))
+}
+
+/// Höchste akzeptierte Framebuffer-Größe. Ein böswilliger oder defekter
+/// Server könnte sonst 65535×65535 melden (≈17 GB) – eine gescheiterte
+/// Allokation beendet den ganzen Prozess.
+const MAX_FB_DIM: u16 = 8192;
+
+fn check_fb_size(w: u16, h: u16) -> Result<()> {
+    if w == 0 || h == 0 || w > MAX_FB_DIM || h > MAX_FB_DIM {
+        bail!("VNC-Server meldet ungültige Auflösung {w}x{h} (max. {MAX_FB_DIM}x{MAX_FB_DIM})");
+    }
+    Ok(())
+}
+
+/// Rechteck muss vollständig im Framebuffer liegen (sonst Panic/Überlauf).
+fn check_rect(fb_w: u16, fb_h: u16, x: u16, y: u16, w: u16, h: u16) -> Result<()> {
+    if x as u32 + w as u32 > fb_w as u32 || y as u32 + h as u32 > fb_h as u32 {
+        bail!("VNC-Server sendet Rechteck außerhalb des Bildes ({x},{y} {w}x{h} bei {fb_w}x{fb_h})");
+    }
+    Ok(())
 }
 
 fn read_raw_rect(
@@ -503,4 +528,26 @@ fn keysym_for_code(code: &str) -> Option<u32> {
         c if c.starts_with("Numpad") && c.len() == 7 => 0xFFB0 + (c.as_bytes()[6] - b'0') as u32,
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod bounds_tests {
+    use super::*;
+
+    #[test]
+    fn rejects_huge_or_empty_framebuffer() {
+        assert!(check_fb_size(1920, 1080).is_ok());
+        assert!(check_fb_size(8192, 8192).is_ok());
+        assert!(check_fb_size(65535, 65535).is_err());
+        assert!(check_fb_size(0, 600).is_err());
+    }
+
+    #[test]
+    fn rejects_rect_outside_framebuffer() {
+        assert!(check_rect(800, 600, 0, 0, 800, 600).is_ok());
+        assert!(check_rect(800, 600, 799, 599, 1, 1).is_ok());
+        assert!(check_rect(800, 600, 700, 0, 101, 10).is_err());
+        assert!(check_rect(800, 600, 0, 590, 10, 11).is_err());
+        assert!(check_rect(800, 600, 65535, 65535, 65535, 65535).is_err());
+    }
 }

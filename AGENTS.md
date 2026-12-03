@@ -103,7 +103,12 @@ Repo: https://github.com/Traxpoint/ssh-web-pilot Deployment als Docker-Image / .
 - `oidc.rs`: Authorization Code + PKCE, JWKS; Callback /api/auth/oidc/callback.
 - `audit.rs`/`siem.rs`: audit.jsonl (Rotation 5 MB, Retention, Pseudonymisierung),
   Export Syslog/Webhook. `discovery.rs`: Scan (max. 1024 Adressen, nur Admins, optional an eine Schnittstelle gebunden).
+- Schlüssel-Nutzung: `api::require_key_for_use` (in visible_conn_for_use, auch für Jump-Host).
+  `api::migrate_legacy_connections` (Start + Import): owner=None → erster Admin + Team-Tresor.
+  Downloads im Frontend nur per `download()` mit Einmal-Ticket; `?token=` gibt es nicht mehr.
+- `vnc.rs`: `check_fb_size`/`check_rect` (max. 8192) vor jeder Allokation/Kopie.
 - `tftp.rs`/`sftp_server.rs`: read-only Firmware-Server (TFTP_SERVER/SFTP_SERVER),
+  TFTP: `SessionSlot` (max. 32, 4 pro IP), liest blockweise per `read_exact_at`,
   Listener pro Adresse (`*_LISTEN_ADDR`). `netif.rs`: Schnittstellen (/api/netifs).
 - `https_redirect.rs`: HTTP→HTTPS auf demselben Port (siehe TLS).
 - Frontend-Eingaben: druckbare Zeichen → `text` (Unicode, layout-sicher);
