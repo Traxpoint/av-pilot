@@ -43,7 +43,9 @@ struct IdpClaims {
     sub: Option<String>,
     preferred_username: Option<String>,
     email: Option<String>,
-    name: Option<String>,
+    /// Manche IdPs liefern den Wert als String ("true")
+    #[serde(default)]
+    email_verified: serde_json::Value,
     nonce: Option<String>,
     #[serde(default)]
     groups: serde_json::Value,
@@ -127,7 +129,17 @@ pub async fn begin(auth: &Auth, state: &OidcState, redirect_uri: &str) -> Result
 }
 
 /// Callback: Code einlösen, ID-Token validieren, Benutzer + Gruppen extrahieren.
-pub async fn finish(auth: &Auth, state: &OidcState, code: &str, state_id: &str) -> Result<(String, Vec<String>)> {
+/// Ergebnis eines erfolgreichen OIDC-Logins.
+#[derive(Debug)]
+pub struct OidcIdentity {
+    /// Vorschlag für den lokalen Benutzernamen (nur Anzeige/Neuanlage)
+    pub username: String,
+    /// Feste Identität "<issuer>|<sub>" für die Kontozuordnung
+    pub subject: String,
+    pub groups: Vec<String>,
+}
+
+pub async fn finish(auth: &Auth, state: &OidcState, code: &str, state_id: &str) -> Result<OidcIdentity> {
     let cfg = auth.get_oidc_config().context("oidc_disabled")?;
     let (verifier, expected_nonce, redirect_uri, created) = state
         .pending
@@ -183,19 +195,57 @@ pub async fn finish(auth: &Auth, state: &OidcState, code: &str, state_id: &str) 
         );
         bail!("Nonce stimmt nicht überein");
     }
-    let username = claims
-        .preferred_username
-        .or(claims.email)
-        .or(claims.name)
-        .or(claims.sub)
-        .context("Kein Benutzername im ID-Token")?;
+    // Zuordnung nur über iss+sub (unveränderlich pro IdP-Konto). Der Name ist
+    // nur ein Vorschlag für neue Konten; der frei änderbare Anzeigename (`name`)
+    // wird nie genutzt, E-Mail nur mit email_verified.
+    let sub = claims
+        .sub
+        .filter(|s| !s.trim().is_empty())
+        .context("ID-Token ohne sub")?;
+    let subject = format!("{}|{}", cfg.issuer.trim_end_matches('/'), sub);
+    let username = pick_username(claims.preferred_username, claims.email, &claims.email_verified, &sub);
     // Gruppen: Array oder kommagetrennter String
     let groups: Vec<String> = match &claims.groups {
         serde_json::Value::Array(arr) => arr.iter().filter_map(|g| g.as_str().map(|s| s.to_string())).collect(),
         serde_json::Value::String(s) => s.split([',', ' ']).filter(|x| !x.is_empty()).map(|x| x.to_string()).collect(),
         _ => Vec::new(),
     };
-    Ok((username, groups))
+    Ok(OidcIdentity { username, subject, groups })
+}
+
+/// Benutzername-Vorschlag: preferred_username, sonst verifizierte E-Mail, sonst sub.
+fn pick_username(
+    preferred: Option<String>,
+    email: Option<String>,
+    email_verified: &serde_json::Value,
+    sub: &str,
+) -> String {
+    let verified = match email_verified {
+        serde_json::Value::Bool(b) => *b,
+        serde_json::Value::String(s) => s.eq_ignore_ascii_case("true"),
+        _ => false,
+    };
+    preferred
+        .filter(|s| !s.trim().is_empty())
+        .or(email.filter(|e| verified && !e.trim().is_empty()))
+        .unwrap_or_else(|| sub.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn username_ignores_unverified_email_and_name() {
+        let v = serde_json::Value::Null;
+        assert_eq!(pick_username(None, Some("a@b.de".into()), &v, "s1"), "s1");
+        let t = serde_json::Value::Bool(true);
+        assert_eq!(pick_username(None, Some("a@b.de".into()), &t, "s1"), "a@b.de");
+        let ts = serde_json::Value::String("true".into());
+        assert_eq!(pick_username(None, Some("a@b.de".into()), &ts, "s1"), "a@b.de");
+        assert_eq!(pick_username(Some("anna".into()), Some("a@b.de".into()), &t, "s1"), "anna");
+        assert_eq!(pick_username(Some(" ".into()), None, &t, "s1"), "s1");
+    }
 }
 
 fn urlenc(s: &str) -> String {

@@ -54,7 +54,7 @@ auf dem **NETGEAR Align Controller (GB406)** installieren. Zusätzlich verteilt 
 
 ### Firmware für AV-Geräte
 - **Firmware-Ablage** mit Gerätetyp, Version, SHA-256-Prüfsumme und empfohlener Version (`current`) pro Gerätetyp.
-- **TFTP-Server** (nur lesen) und **SFTP-Server** (nur lesen, Login mit App-Benutzer oder SSH-Schlüssel) zur Verteilung an die Geräte.
+- **TFTP-Server** (nur lesen) und **SFTP-Server** (nur lesen, Login mit App-Benutzer oder eigenem SSH-Schlüssel; Benutzer mit 2FA nur per Schlüssel, gleiche Login-Bremse wie im Web, nur die für den Benutzer sichtbare Firmware) zur Verteilung an die Geräte.
 - Der Firmware-Dialog zeigt die **Download-Adressen** pro Schnittstelle und fertige TFTP-/SFTP-URLs zum Kopieren.
 
 ### Sicherheit und Verwaltung
@@ -233,6 +233,12 @@ https://<adresse-der-app>:8080/api/auth/oidc/callback
 
 Ablauf: Authorization Code Flow mit **PKCE**, Prüfung der Signatur (JWKS), von Nonce, Issuer,
 Audience und Ablaufzeit. Lokaler Login und LDAP bleiben parallel möglich.
+
+Konten werden fest über **Issuer + `sub`** zugeordnet, nicht über den Namen. Der Benutzername
+eines neuen Kontos kommt aus `preferred_username`, sonst aus der E-Mail (nur mit
+`email_verified`), sonst aus `sub`. Ein bestehendes lokales oder LDAP-Konto mit gleichem Namen
+wird **nicht** übernommen (Fehler `oidc_username_taken`); gesperrte Konten bleiben gesperrt.
+OIDC-Konten aus Versionen vor 1.27.9 werden beim ersten Login einmalig gebunden.
 
 ### Rechte pro Verbindung
 Admins wählen pro Verbindung die Benutzergruppen, die sie sehen dürfen (leer = alle). Die App

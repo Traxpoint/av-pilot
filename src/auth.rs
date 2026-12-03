@@ -49,6 +49,17 @@ pub struct User {
     /// erreichbar.
     #[serde(default, skip_serializing_if = "is_false")]
     pub must_change_password: bool,
+    /// OIDC-Identität "<issuer>|<sub>": bindet ein Konto fest an genau ein
+    /// IdP-Konto (Benutzernamen-Claims sind änderbar und kein Identitätsmerkmal).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub oidc_subject: Option<String>,
+}
+
+/// OIDC-Konto aus Versionen vor 1.27.9 (noch ohne Subject-Bindung): extern,
+/// ohne lokales Passwort und mit stabilem Vault-Geheimnis. Nur solche Konten
+/// dürfen beim ersten OIDC-Login einmalig an ein Subject gebunden werden.
+fn is_unbound_legacy_oidc(u: &User) -> bool {
+    u.oidc_subject.is_none() && u.ldap && u.password_hash.is_none() && u.vault_secret.is_some()
 }
 
 /// Standardpasswort des automatisch angelegten Admin-Benutzers.
@@ -236,6 +247,7 @@ impl Auth {
                         created_at: now_epoch(),
                         ldap: false, vault_secret: None,
                         must_change_password: false,
+                        oidc_subject: None,
                     });
                 }
             }
@@ -258,6 +270,7 @@ impl Auth {
                 created_at: now_epoch(),
                 ldap: false, vault_secret: None,
                 must_change_password: true,
+                oidc_subject: None,
             });
             tracing::warn!(
                 "Standardnutzer 'admin' mit Standardpasswort 'password' angelegt – \
@@ -387,6 +400,7 @@ impl Auth {
                 created_at: now_epoch(),
                 ldap: false, vault_secret: None,
                 must_change_password: false,
+                oidc_subject: None,
             });
         }
         if let Some(obj) = raw.get("sessions").and_then(|v| v.as_object()) {
@@ -617,11 +631,14 @@ impl Auth {
             if file.users.is_empty() {
                 FirstStep::Local
             } else {
+                // Gesperrte Benutzer werden hier abgewiesen und fallen NICHT in
+                // den LDAP-Zweig (dort würden sie sonst wieder aktiviert).
                 let user = file
                     .users
                     .iter()
-                    .find(|u| u.username.eq_ignore_ascii_case(username) && u.enabled);
+                    .find(|u| u.username.eq_ignore_ascii_case(username));
                 match user {
+                    Some(u) if !u.enabled => FirstStep::Invalid,
                     Some(u) if !u.ldap => {
                         // Lokale Authentifizierung
                         match &u.password_hash {
@@ -769,9 +786,12 @@ impl Auth {
             .iter_mut()
             .find(|u| u.username.eq_ignore_ascii_case(username))
         {
-            u.ldap = true;
+            // Nur echte LDAP-Konten synchronisieren: lokale Konten werden nie per
+            // LDAP übernommen, gesperrte bleiben gesperrt.
+            if !u.ldap || !u.enabled || u.oidc_subject.is_some() {
+                return Err("invalid_credentials");
+            }
             u.groups = groups;
-            u.enabled = true;
         } else {
             file.users.push(User {
                 id: new_id(),
@@ -783,6 +803,7 @@ impl Auth {
                 created_at: now_epoch(),
                 ldap: true, vault_secret: None,
                 must_change_password: false,
+                oidc_subject: None,
             });
         }
         drop(file);
@@ -803,15 +824,74 @@ impl Auth {
         self.persist();
     }
 
-    /// Passwort eines Benutzers prüfen (für den SFTP-Server; erstellt KEINE Session).
-    pub fn verify_user_password(&self, username: &str, password: &str) -> bool {
+    /// Passwort-Anmeldung am SFTP-Server (erstellt KEINE Session).
+    ///
+    /// Gleiche Login-Bremse wie im Web (pro Benutzer und pro IP). Abgelehnt
+    /// werden: gesperrte und externe Konten, Konten mit ausstehendem
+    /// Passwortwechsel (z. B. admin/password) und Konten mit TOTP – SFTP kann
+    /// keinen zweiten Faktor abfragen, diese Benutzer nutzen einen Schlüssel.
+    /// Ok = kanonischer Benutzername.
+    pub fn verify_sftp_password(&self, username: &str, password: &str, ip: &str) -> Result<String, &'static str> {
+        let username = username.trim();
+        let ukey = username.to_lowercase();
+        let now = now_epoch();
+        if self.login_fails.lock().unwrap().get(&ukey).map(|(_, until)| *until > now).unwrap_or(false) {
+            return Err("too_many_attempts");
+        }
+        self.ip_rate_check(ip)?;
+        let result = {
+            let file = self.file.read().unwrap();
+            match file.users.iter().find(|u| u.username.eq_ignore_ascii_case(username)) {
+                Some(u) if u.enabled && !u.ldap => match &u.password_hash {
+                    Some(h) if verify_password(password, h) => {
+                        if u.must_change_password {
+                            Err("password_change_required")
+                        } else if u.totp_secret.is_some() {
+                            Err("totp_required")
+                        } else {
+                            Ok(u.username.clone())
+                        }
+                    }
+                    _ => Err("invalid_credentials"),
+                },
+                _ => Err("invalid_credentials"),
+            }
+        };
+        // Nur falsche Passwörter zählen als Fehlversuch
+        let failed = matches!(result, Err("invalid_credentials"));
+        {
+            let mut fails = self.login_fails.lock().unwrap();
+            if failed {
+                let e = fails.entry(ukey.clone()).or_insert((0, 0));
+                e.0 += 1;
+                if e.0 >= LOGIN_MAX_FAILS {
+                    e.1 = now + LOGIN_LOCK_SECS;
+                    e.0 = 0;
+                }
+            } else if result.is_ok() {
+                fails.remove(&ukey);
+            }
+        }
+        if failed || result.is_ok() {
+            self.ip_rate_note(ip, result.is_ok());
+        }
+        result
+    }
+
+    /// Gruppen und Admin-Status eines aktivierten Benutzers (für Rechteprüfungen
+    /// ohne Session, z. B. im SFTP-Server). None = unbekannt oder gesperrt.
+    pub fn user_access(&self, username: &str) -> Option<AuthUser> {
         let file = self.file.read().unwrap();
-        file.users
+        let u = file
+            .users
             .iter()
-            .find(|u| u.username.eq_ignore_ascii_case(username) && u.enabled)
-            .and_then(|u| u.password_hash.as_ref())
-            .map(|h| verify_password(password, h))
-            .unwrap_or(false)
+            .find(|u| u.username.eq_ignore_ascii_case(username) && u.enabled)?;
+        Some(AuthUser {
+            username: Some(u.username.clone()),
+            is_admin: Self::user_is_admin(&file, &u.username),
+            groups: u.groups.clone(),
+            must_change_password: u.must_change_password,
+        })
     }
 
     /// Ist der Benutzer Mitglied einer Admin-Gruppe? (z. B. für Weiterleitungs-Regeln
@@ -881,64 +961,101 @@ impl Auth {
         Ok((token, exp, is_admin))
     }
 
-    /// OIDC-Benutzer provisionieren (Auto-Provision) und Gruppen synchronisieren.
-    /// Bestehende lokale Benutzer bleiben erhalten (Passwort-Login koexistiert).
-    pub fn provision_oidc_user(&self, username: &str, claim_groups: &[String]) -> Result<(), &'static str> {
+    /// OIDC-Benutzer provisionieren und Gruppen synchronisieren. Liefert den
+    /// lokalen Benutzernamen, für den die Session ausgestellt wird.
+    ///
+    /// Zuordnung ausschließlich über `subject` ("<issuer>|<sub>"):
+    /// - Konto mit diesem Subject vorhanden → dieses Konto (gesperrt = Abbruch)
+    /// - sonst gleichnamiges Konto: nur ein bisher ungebundenes OIDC-Konto aus
+    ///   älteren Versionen wird einmalig gebunden; lokale, LDAP- und fremd
+    ///   gebundene Konten werden NIE übernommen
+    /// - sonst Neuanlage (nur mit Auto-Provision)
+    pub fn provision_oidc_user(
+        &self,
+        username: &str,
+        subject: &str,
+        claim_groups: &[String],
+    ) -> Result<String, &'static str> {
         let Some(cfg) = self.get_oidc_config() else {
             return Err("oidc_disabled");
         };
-        let mut file = self.file.write().unwrap();
-        if !cfg.auto_provision
-            && !file
-                .users
-                .iter()
-                .any(|u| u.username.eq_ignore_ascii_case(username))
-        {
+        let username = username.trim();
+        if username.is_empty() || username.chars().count() > 128 || username.chars().any(|c| c.is_control()) {
             return Err("invalid_credentials");
         }
+        let mut work = self.file.read().unwrap().clone();
         let mut groups: Vec<String> = cfg
             .default_groups
             .iter()
-            .filter(|gid| file.groups.iter().any(|g| &g.id == *gid))
+            .filter(|gid| work.groups.iter().any(|g| &g.id == *gid))
             .cloned()
             .collect();
         for (needle, local_id) in &cfg.group_mapping {
             let n = needle.to_lowercase();
             if claim_groups.iter().any(|g| g.to_lowercase().contains(&n))
-                && file.groups.iter().any(|g| &g.id == local_id)
+                && work.groups.iter().any(|g| &g.id == local_id)
                 && !groups.contains(local_id)
             {
                 groups.push(local_id.clone());
             }
         }
-        if let Some(u) = file
+        let idx = match work
             .users
-            .iter_mut()
-            .find(|u| u.username.eq_ignore_ascii_case(username))
+            .iter()
+            .position(|u| u.oidc_subject.as_deref() == Some(subject))
         {
-            u.groups = groups;
-            u.enabled = true;
-            // Stabiles Vault-Geheimnis nachrüsten, falls noch keins existiert
-            if u.vault_secret.is_none() {
-                u.vault_secret = Some(uuid::Uuid::new_v4().simple().to_string());
+            Some(i) => Some(i),
+            None => match work
+                .users
+                .iter()
+                .position(|u| u.username.eq_ignore_ascii_case(username))
+            {
+                Some(i) if is_unbound_legacy_oidc(&work.users[i]) => {
+                    work.users[i].oidc_subject = Some(subject.to_string());
+                    Some(i)
+                }
+                Some(_) => return Err("oidc_username_taken"),
+                None => None,
+            },
+        };
+        let uname = match idx {
+            Some(i) => {
+                if !work.users[i].enabled {
+                    return Err("invalid_credentials");
+                }
+                work.users[i].groups = groups;
+                if work.users[i].vault_secret.is_none() {
+                    work.users[i].vault_secret = Some(uuid::Uuid::new_v4().simple().to_string());
+                }
+                work.users[i].username.clone()
             }
-        } else {
-            file.users.push(User {
-                id: new_id(),
-                username: username.to_string(),
-                password_hash: None,
-                totp_secret: None,
-                groups,
-                enabled: true,
-                created_at: now_epoch(),
-                ldap: true,
-                vault_secret: Some(uuid::Uuid::new_v4().simple().to_string()),
-                must_change_password: false,
-            });
+            None => {
+                if !cfg.auto_provision {
+                    return Err("invalid_credentials");
+                }
+                work.users.push(User {
+                    id: new_id(),
+                    username: username.to_string(),
+                    password_hash: None,
+                    totp_secret: None,
+                    groups,
+                    enabled: true,
+                    created_at: now_epoch(),
+                    ldap: true,
+                    vault_secret: Some(uuid::Uuid::new_v4().simple().to_string()),
+                    must_change_password: false,
+                    oidc_subject: Some(subject.to_string()),
+                });
+                username.to_string()
+            }
+        };
+        // Gruppen-Sync darf nicht den letzten Admin entfernen
+        if !Self::has_admin(&work) {
+            return Err("last_admin");
         }
-        drop(file);
+        *self.file.write().unwrap() = work;
         self.persist();
-        Ok(())
+        Ok(uname)
     }
 
     pub fn logout(&self, token: &str) {
@@ -1125,6 +1242,7 @@ impl Auth {
                 created_at: now_epoch(),
                 ldap: false, vault_secret: None,
                 must_change_password: false,
+                oidc_subject: None,
             };
             file.users.push(user.clone());
             user
@@ -1708,6 +1826,7 @@ mod tests {
             created_at: 0,
             ldap: false, vault_secret: None,
             must_change_password: false,
+            oidc_subject: None,
         }
     }
 
@@ -1852,5 +1971,127 @@ mod tests {
         // Sperre läuft ab
         auth.login_fails_ip.lock().unwrap().get_mut("203.0.113.9").unwrap().1 = now_epoch() - 1;
         assert!(auth.ip_rate_check("203.0.113.9").is_ok());
+    }
+
+    fn auth_with_oidc(dir: &TempDir) -> Auth {
+        let auth = Auth::load(&dir.0);
+        auth.change_own_password("admin", Some(DEFAULT_ADMIN_PASSWORD), "neues-geheimnis").unwrap();
+        auth.set_oidc_config(OidcConfig {
+            enabled: true,
+            issuer: "https://idp.example".into(),
+            client_id: "sshpilot".into(),
+            auto_provision: true,
+            ..Default::default()
+        });
+        auth
+    }
+
+    #[test]
+    fn oidc_never_takes_over_local_accounts() {
+        let dir = TempDir::new();
+        let auth = auth_with_oidc(&dir);
+        let before = auth.list_users()[0].groups.clone();
+        assert_eq!(
+            auth.provision_oidc_user("Admin", "https://idp.example|evil", &[]),
+            Err("oidc_username_taken")
+        );
+        let admin = &auth.list_users()[0];
+        assert_eq!(admin.groups, before);
+        assert!(admin.oidc_subject.is_none());
+    }
+
+    #[test]
+    fn oidc_maps_by_subject_not_by_name() {
+        let dir = TempDir::new();
+        let auth = auth_with_oidc(&dir);
+        assert_eq!(auth.provision_oidc_user("anna", "https://idp.example|1", &[]).unwrap(), "anna");
+        // Umbenennung beim IdP: gleiches Konto
+        assert_eq!(auth.provision_oidc_user("anna.neu", "https://idp.example|1", &[]).unwrap(), "anna");
+        // Anderes IdP-Konto mit gleichem Namen: abgelehnt
+        assert_eq!(
+            auth.provision_oidc_user("anna", "https://idp.example|2", &[]),
+            Err("oidc_username_taken")
+        );
+        assert_eq!(auth.list_users().len(), 2);
+    }
+
+    #[test]
+    fn oidc_disabled_account_stays_disabled() {
+        let dir = TempDir::new();
+        let auth = auth_with_oidc(&dir);
+        auth.provision_oidc_user("anna", "https://idp.example|1", &[]).unwrap();
+        let id = auth.list_users().iter().find(|u| u.username == "anna").unwrap().id.clone();
+        auth.update_user(&id, None, None, Some(false), "admin").unwrap();
+        assert!(auth.provision_oidc_user("anna", "https://idp.example|1", &[]).is_err());
+        assert!(!auth.list_users().iter().find(|u| u.username == "anna").unwrap().enabled);
+    }
+
+    #[test]
+    fn oidc_binds_legacy_account_once() {
+        let dir = TempDir::new();
+        let auth = auth_with_oidc(&dir);
+        {
+            let mut f = auth.file.write().unwrap();
+            let mut u = local_user("bert", "x");
+            u.password_hash = None;
+            u.ldap = true;
+            u.vault_secret = Some("v".into());
+            f.users.push(u);
+        }
+        assert_eq!(auth.provision_oidc_user("bert", "https://idp.example|b", &[]).unwrap(), "bert");
+        // Danach fest gebunden: ein anderes Subject mit dem Namen kommt nicht mehr rein
+        assert!(auth.provision_oidc_user("bert", "https://idp.example|x", &[]).is_err());
+    }
+
+    #[test]
+    fn ldap_provision_never_takes_over_or_reenables() {
+        let dir = TempDir::new();
+        let auth = Auth::load(&dir.0);
+        auth.set_ldap_config(LdapConfig { enabled: true, auto_provision: true, ..Default::default() });
+        {
+            let mut f = auth.file.write().unwrap();
+            f.users.push(local_user("carl", "geheimnis1"));
+            let mut d = local_user("dora", "x");
+            d.password_hash = None;
+            d.ldap = true;
+            d.enabled = false;
+            f.users.push(d);
+        }
+        assert!(auth.provision_ldap_user("carl", &[]).is_err());
+        assert!(!auth.list_users().iter().find(|u| u.username == "carl").unwrap().ldap);
+        assert!(auth.provision_ldap_user("dora", &[]).is_err());
+        assert!(!auth.list_users().iter().find(|u| u.username == "dora").unwrap().enabled);
+        // Gesperrter Benutzer: Login scheitert, ohne LDAP zu fragen
+        assert_eq!(block_on(auth.login("dora", Some("pw"), None)), Err("invalid_credentials"));
+        // Neuer LDAP-Benutzer wird weiterhin angelegt
+        assert!(auth.provision_ldap_user("emil", &[]).is_ok());
+    }
+
+    #[test]
+    fn sftp_password_rules() {
+        let dir = TempDir::new();
+        let auth = Auth::load(&dir.0);
+        // Standardpasswort: abgelehnt, bis es geändert ist
+        assert_eq!(
+            auth.verify_sftp_password("admin", DEFAULT_ADMIN_PASSWORD, "192.0.2.1"),
+            Err("password_change_required")
+        );
+        auth.change_own_password("admin", Some(DEFAULT_ADMIN_PASSWORD), "neues-geheimnis").unwrap();
+        assert_eq!(auth.verify_sftp_password("ADMIN", "neues-geheimnis", "192.0.2.1").unwrap(), "admin");
+        // Mit TOTP: Passwort allein reicht nicht
+        auth.file.write().unwrap().users[0].totp_secret = Some(base32_encode(b"12345678901234567890"));
+        assert_eq!(
+            auth.verify_sftp_password("admin", "neues-geheimnis", "192.0.2.1"),
+            Err("totp_required")
+        );
+        auth.file.write().unwrap().users[0].totp_secret = None;
+        // Login-Bremse greift
+        for _ in 0..LOGIN_MAX_FAILS {
+            let _ = auth.verify_sftp_password("admin", "falsch", "192.0.2.2");
+        }
+        assert_eq!(
+            auth.verify_sftp_password("admin", "neues-geheimnis", "192.0.2.3"),
+            Err("too_many_attempts")
+        );
     }
 }
