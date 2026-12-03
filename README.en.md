@@ -131,6 +131,15 @@ Build the `.app` file yourself:
 ./build-app.sh        # creates dist/sshpilot-web-<version>.app
 ```
 
+**Verify a download:** every release contains a `SHA256SUMS` file. Download the ZIP and `SHA256SUMS` into the
+same folder and check:
+
+```bash
+sha256sum -c SHA256SUMS
+```
+
+On Windows (PowerShell), compare the output of `Get-FileHash sshpilot-web-<version>-app.zip` with the value in `SHA256SUMS`.
+
 ## Usage
 
 ### Toolbar
