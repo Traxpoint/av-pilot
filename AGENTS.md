@@ -121,7 +121,10 @@ Repo: https://github.com/Traxpoint/ssh-web-pilot Deployment als Docker-Image / .
 - `docker build -t sshpilot-web .`
 - `./build-app.sh` erzeugt `dist/sshpilot-web-<version>.app`.
 - Release: Version in Cargo.toml + app.json (version/image), Tag vX.Y.Z,
-  GitHub-Release mit zweisprachigen Notes (en/de) und `.app` als ZIP-Asset.
+  GitHub-Release mit zweisprachigen Notes (en/de), `.app` als ZIP-Asset und
+  `SHA256SUMS` (beides aus `build-app.sh`). Workflow `checksums.yml` prüft
+  SHA256SUMS beim Veröffentlichen bzw. ergänzt Datei und Notes-Abschnitt
+  (`scripts/release-checksums.sh`, auch lokal; DRY_RUN=1 = nur prüfen).
 - E2E-Testumgebung: `test/` (docker-compose: OpenSSH-Server, Nginx, TigerVNC, xrdp).
   VNC: Host test-vnc:5901, Passwort secret123. RDP: test-rdp:3389, pilot/secret123
   (xrdp zeigt grafischen Login – NLA-Fallback; Passwort ins Login-Feld eingeben).
