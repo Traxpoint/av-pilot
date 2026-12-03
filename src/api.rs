@@ -530,16 +530,19 @@ pub async fn oidc_callback(
 ) -> Result<axum::response::Response, ApiError> {
     let code = q.code.ok_or_else(|| ApiError::bad_request("code fehlt"))?;
     let state_id = q.state.ok_or_else(|| ApiError::bad_request("state fehlt"))?;
-    let (username, groups) = crate::oidc::finish(&state.auth, &state.oidc, &code, &state_id)
+    let ident = crate::oidc::finish(&state.auth, &state.oidc, &code, &state_id)
         .await
         .map_err(|e| {
             tracing::warn!("OIDC-Callback fehlgeschlagen: {e:#}");
             ApiError::unauthorized("oidc_failed")
         })?;
-    state
-        .auth
-        .provision_oidc_user(&username, &groups)
-        .map_err(ApiError::unauthorized)?;
+    let username = match state.auth.provision_oidc_user(&ident.username, &ident.subject, &ident.groups) {
+        Ok(u) => u,
+        Err(e) => {
+            crate::audit::log(&state.data_dir, &ident.username, "login.oidc.fail", e, None);
+            return Err(ApiError::unauthorized(e));
+        }
+    };
     let (token, _exp, _is_admin) = state
         .auth
         .login_external(&username)
@@ -2376,7 +2379,7 @@ fn sanitize_fw_part(s: &str) -> Option<String> {
     Some(s.to_string())
 }
 
-fn firmware_visible(au: &crate::auth::AuthUser, f: &FirmwareFile) -> bool {
+pub fn firmware_visible(au: &crate::auth::AuthUser, f: &FirmwareFile) -> bool {
     au.is_admin || f.allowed_groups.is_empty() || f.allowed_groups.iter().any(|g| au.groups.contains(g))
 }
 

@@ -54,7 +54,7 @@ an `.app` file on the **NETGEAR Align Controller (GB406)**. The app also distrib
 
 ### Firmware for AV devices
 - **Firmware repository** with device type, version, SHA-256 checksum and a recommended version (`current`) per device type.
-- **TFTP server** (read-only) and **SFTP server** (read-only, login with app user or SSH key) to distribute files to devices.
+- **TFTP server** (read-only) and **SFTP server** (read-only, login with app user or own SSH key; users with 2FA only by key, same login throttling as the web UI, only the firmware visible to that user) to distribute files to devices.
 - The firmware dialog shows the **download addresses** per interface and ready-to-copy TFTP/SFTP URLs.
 
 ### Security and administration
@@ -233,6 +233,12 @@ https://<app-address>:8080/api/auth/oidc/callback
 
 Flow: authorization code flow with **PKCE**, verification of the signature (JWKS), nonce,
 issuer, audience and expiry. Local sign-in and LDAP remain available in parallel.
+
+Accounts are bound to **issuer + `sub`**, not to the name. A new account's user name comes from
+`preferred_username`, otherwise the e-mail (only with `email_verified`), otherwise `sub`. An
+existing local or LDAP account with the same name is **not** taken over (error
+`oidc_username_taken`); disabled accounts stay disabled. OIDC accounts from versions before
+1.27.9 are bound once on their first sign-in.
 
 ### Permissions per connection
 Admins choose per connection which user groups may see it (empty = all). The app enforces

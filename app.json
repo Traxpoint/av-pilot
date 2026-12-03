@@ -1,14 +1,14 @@
 {
   "name": "sshpilot-web",
   "displayName": "SSH Pilot Web",
-  "version": "1.27.8",
+  "version": "1.27.9",
   "description": "SSH-, Telnet-, RDP- & VNC-Client und Verbindungsmanager mit Web-Terminal, Remote Desktop, SFTP, Schlüsselverwaltung, Port-Weiterleitungen, Firmware-Verteilung per TFTP/SFTP und Export/Archiv. Open Source (GPL-3.0), funktional angelehnt an SSH Pilot.",
   "license": "GPL-3.0-or-later",
   "homepage": "https://github.com/Traxpoint/ssh-web-pilot",
   "architectures": [
     "amd64"
   ],
-  "image": "sshpilot-web:1.27.8",
+  "image": "sshpilot-web:1.27.9",
   "ports": [
     {
       "container": 8080,

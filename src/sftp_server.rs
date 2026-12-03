@@ -1,6 +1,8 @@
 //! SFTP-Server (russh + russh-sftp) für Firmware-Distribution an AV-Geräte.
 //!
-//! - Auth: App-Benutzer (PBKDF2) + registrierte SSH-Publickeys
+//! - Auth: App-Benutzer (PBKDF2, gleiche Login-Bremse wie im Web; nicht für
+//!   Konten mit TOTP oder ausstehendem Passwortwechsel) + eigene SSH-Publickeys
+//! - Sichtbarkeit: nur Firmware, die der Benutzer auch in der Web-UI sieht
 //! - Read-only Virtual FS über dem Firmware-Repository (Jail, kein Schreiben)
 //! - Pfade: /<typ>/<version>/<datei> und /<typ>/current/<datei>
 //! - Host-Key: ed25519, persistent in data/ssh_host_ed25519 (0600)
@@ -61,8 +63,8 @@ struct SshServer {
 impl russh::server::Server for SshServer {
     type Handler = SshSession;
 
-    fn new_client(&mut self, _: Option<SocketAddr>) -> Self::Handler {
-        SshSession::new(self.state.clone())
+    fn new_client(&mut self, peer: Option<SocketAddr>) -> Self::Handler {
+        SshSession::new(self.state.clone(), peer)
     }
 }
 
@@ -70,14 +72,18 @@ struct SshSession {
     state: Arc<AppState>,
     clients: Arc<Mutex<HashMap<ChannelId, Channel<Msg>>>>,
     username: Option<String>,
+    peer_ip: String,
 }
 
 impl SshSession {
-    fn new(state: Arc<AppState>) -> Self {
+    fn new(state: Arc<AppState>, peer: Option<SocketAddr>) -> Self {
         Self {
             state,
             clients: Arc::new(Mutex::new(HashMap::new())),
             username: None,
+            peer_ip: peer
+                .map(|p| p.ip().to_canonical().to_string())
+                .unwrap_or_else(|| "-".to_string()),
         }
     }
 }
@@ -86,11 +92,17 @@ impl Handler for SshSession {
     type Error = anyhow::Error;
 
     async fn auth_password(&mut self, user: &str, password: &str) -> Result<Auth, Self::Error> {
-        if self.state.auth.verify_user_password(user, password) {
-            self.username = Some(user.to_string());
-            return Ok(Auth::Accept);
+        match self.state.auth.verify_sftp_password(user, password, &self.peer_ip) {
+            Ok(name) => {
+                crate::audit::log(&self.state.data_dir, &name, "sftp.login.ok", "Passwort", Some(&self.peer_ip));
+                self.username = Some(name);
+                Ok(Auth::Accept)
+            }
+            Err(e) => {
+                crate::audit::log(&self.state.data_dir, user, "sftp.login.fail", e, Some(&self.peer_ip));
+                Ok(Auth::reject())
+            }
         }
-        Ok(Auth::reject())
     }
 
     async fn auth_publickey(
@@ -99,15 +111,23 @@ impl Handler for SshSession {
         verified: VerifiedPublicKey<'_>,
     ) -> Result<Auth, Self::Error> {
         // Seit russh 0.65 erst nach geprüfter Signatur aufgerufen
+        // Nur Schlüssel, die diesem Benutzer gehören (Legacy-Schlüssel ohne
+        // Besitzer gelten für niemanden).
         let presented = verified.public_key.to_openssh().unwrap_or_default();
-        let store = self.state.store.read().unwrap();
-        let user_enabled = self.state.auth.user_enabled(user);
-        let key_ok = store.keys.iter().any(|k| {
-            k.public_key.trim() == presented.trim()
-                && (k.owner.as_deref().map(|o| o.eq_ignore_ascii_case(user)).unwrap_or(true))
-        });
-        if user_enabled && key_ok {
-            self.username = Some(user.to_string());
+        let Some(access) = self.state.auth.user_access(user) else {
+            return Ok(Auth::reject());
+        };
+        let name = access.username.clone().unwrap_or_default();
+        let key_ok = {
+            let store = self.state.store.read().unwrap();
+            store.keys.iter().any(|k| {
+                k.public_key.trim() == presented.trim()
+                    && k.owner.as_deref().map(|o| o.eq_ignore_ascii_case(&name)).unwrap_or(false)
+            })
+        };
+        if key_ok {
+            crate::audit::log(&self.state.data_dir, &name, "sftp.login.ok", "Schlüssel", Some(&self.peer_ip));
+            self.username = Some(name);
             return Ok(Auth::Accept);
         }
         Ok(Auth::reject())
@@ -136,7 +156,10 @@ impl Handler for SshSession {
         session: &mut Session,
     ) -> Result<(), Self::Error> {
         if name == "sftp" {
-            let channel = self.clients.lock().await.remove(&channel_id).expect("channel");
+            let Some(channel) = self.clients.lock().await.remove(&channel_id) else {
+                session.channel_failure(channel_id)?;
+                return Ok(());
+            };
             let vfs = Vfs::new(self.state.clone(), self.username.clone().unwrap_or_default());
             session.channel_success(channel_id)?;
             russh_sftp::server::run(channel.into_stream(), vfs).await;
@@ -229,13 +252,28 @@ impl Vfs {
         out.join("/")
     }
 
+    /// Firmware-Einträge, die der Benutzer sehen darf (wie in der Web-UI:
+    /// Admin alles, sonst ohne Einschränkung oder mit passender Gruppe).
+    fn visible(&self) -> Vec<crate::models::FirmwareFile> {
+        let Some(au) = self.state.auth.user_access(&self.username) else {
+            return Vec::new();
+        };
+        let store = self.state.store.read().unwrap();
+        store
+            .firmware
+            .iter()
+            .filter(|f| crate::api::firmware_visible(&au, f))
+            .cloned()
+            .collect()
+    }
+
     /// Verzeichnisinhalt: / = Gerätetypen, /<typ> = Versionen + current,
     /// /<typ>/<version> = Dateien.
     fn list_dir(&self, path: &str) -> Result<Vec<DirEntry>, StatusCode> {
-        let store = self.state.store.read().unwrap();
+        let firmware = self.visible();
         let path = Self::normalize(path);
         if path.is_empty() {
-            let mut types: Vec<String> = store.firmware.iter().map(|f| f.device_type.clone()).collect();
+            let mut types: Vec<String> = firmware.iter().map(|f| f.device_type.clone()).collect();
             types.sort();
             types.dedup();
             return Ok(types
@@ -247,13 +285,12 @@ impl Vfs {
         match parts.len() {
             1 => {
                 let typ = parts[0];
-                let mut versions: Vec<String> = store
-                    .firmware
+                let mut versions: Vec<String> = firmware
                     .iter()
                     .filter(|f| f.device_type == typ)
                     .map(|f| f.version.clone())
                     .collect();
-                if store.firmware.iter().any(|f| f.device_type == typ && f.is_current) {
+                if firmware.iter().any(|f| f.device_type == typ && f.is_current) {
                     versions.push("current".to_string());
                 }
                 versions.sort();
@@ -268,8 +305,7 @@ impl Vfs {
             }
             2 => {
                 let (typ, version) = (parts[0], parts[1]);
-                let files: Vec<DirEntry> = store
-                    .firmware
+                let files: Vec<DirEntry> = firmware
                     .iter()
                     .filter(|f| {
                         f.device_type == typ && (f.version == version || (version == "current" && f.is_current))
@@ -291,6 +327,9 @@ impl Vfs {
     fn resolve(&self, path: &str) -> Result<(Vec<u8>, String), StatusCode> {
         let clean = path.trim_start_matches('/');
         let (rec, fs_path) = crate::tftp::resolve_firmware(&self.state, clean).ok_or(StatusCode::NoSuchFile)?;
+        if !self.visible().iter().any(|f| f.id == rec.id) {
+            return Err(StatusCode::NoSuchFile);
+        }
         let data = std::fs::read(&fs_path).map_err(|_| StatusCode::Failure)?;
         if data.len() > MAX_FILE_BYTES {
             return Err(StatusCode::Failure);
@@ -374,7 +413,10 @@ impl SftpHandler for Vfs {
                 attrs: Self::dir_attrs(),
             });
         }
-        let (_, fs_path) = crate::tftp::resolve_firmware(&self.state, &clean).ok_or(StatusCode::NoSuchFile)?;
+        let (rec, fs_path) = crate::tftp::resolve_firmware(&self.state, &clean).ok_or(StatusCode::NoSuchFile)?;
+        if !self.visible().iter().any(|f| f.id == rec.id) {
+            return Err(StatusCode::NoSuchFile);
+        }
         let meta = std::fs::metadata(&fs_path).map_err(|_| StatusCode::NoSuchFile)?;
         Ok(Attrs {
             id,

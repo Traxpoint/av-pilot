@@ -59,6 +59,14 @@ Repo: https://github.com/Traxpoint/ssh-web-pilot Deployment als Docker-Image / .
   Verbindung nur durch Besitzer oder Admin (require_owner_or_admin → not_owner).
   Forwards: Autostart beim Boot nur für Legacy (owner=None); Benutzer-Forwards
   starten bei Login/Unlock (autostart_for_user), stoppen bei Logout.
+- Client-IP: api::client_ip wertet X-Forwarded-For/X-Real-IP NUR aus, wenn der
+  Peer in TRUSTED_PROXIES steht (rechtester nicht vertrauenswürdiger Eintrag).
+  Body-Limit global 1 MB, 512 MB nur an SFTP-/Firmware-Upload (MethodRouter-Layer).
+- OIDC: Zuordnung NUR über User.oidc_subject ("<issuer>|<sub>"), nie über den
+  Namen; lokale/LDAP-Konten werden nie übernommen, gesperrte nie reaktiviert.
+- SFTP-Server: Passwort-Login über auth.verify_sftp_password (Login-Bremse,
+  kein TOTP-/Standardpasswort-Konto), Publickey nur eigene Schlüssel,
+  Firmware-Sichtbarkeit wie in der Web-UI (api::firmware_visible).
 - LDAP: Bind als Benutzer (bind_dn_template), dann memberOf-Suche
   (service_dn falls nötig – osixia-ACLs!), Auto-Provision + Mapping bei jedem Login.
 - i18n: nur Frontend (static/i18n.js). Sprache = navigator.language
