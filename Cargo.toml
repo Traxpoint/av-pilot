@@ -5,6 +5,10 @@ edition = "2021"
 license = "GPL-3.0-or-later"
 description = "Web-basierter SSH- & SFTP-Client und Verbindungsmanager (funktional angelehnt an SSH Pilot), als Docker-Image für den NETGEAR Align Controller"
 authors = ["SSH Pilot Web Contributors"]
+repository = "https://github.com/Traxpoint/ssh-web-pilot"
+homepage = "https://github.com/Traxpoint/ssh-web-pilot"
+readme = "README.md"
+publish = false
 
 [dependencies]
 axum = { version = "0.8", features = ["ws"] }

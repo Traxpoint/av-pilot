@@ -8,7 +8,7 @@ Neuentwicklung mit Web-Oberfläche. Läuft als **Docker-Container** und lässt s
 auf dem **NETGEAR Align Controller (GB406)** installieren. Zusätzlich verteilt die App
 **Firmware per TFTP/SFTP** an AV-Geräte im Netz.
 
-**Lizenz:** [GPL-3.0-or-later](LICENSE), wie das Original. · **Downloads:** [Releases](https://github.com/Traxpoint/ssh-web-pilot/releases)
+**Lizenz:** [GPL-3.0-or-later](LICENSE), wie das Original. · **Downloads:** [Releases](https://github.com/Traxpoint/ssh-web-pilot/releases) · **Änderungen:** [CHANGELOG](CHANGELOG.md)
 
 ## Inhalt
 
@@ -80,11 +80,11 @@ Fertige Images gibt es als `.app`-Datei in den [Releases](https://github.com/Tra
 (ZIP entpacken). Die `.app` ist ein gzip-komprimierter `docker save`-Tarball:
 
 ```bash
-docker load -i sshpilot-web-1.27.7.app
+docker load -i sshpilot-web-1.28.0.app
 docker run -d --name sshpilot \
   -p 8080:8080 \
   -v sshpilot-data:/data \
-  sshpilot-web:1.27.7
+  sshpilot-web:1.28.0
 ```
 
 Alternativ selbst bauen: `docker build -t sshpilot-web .`
@@ -101,7 +101,7 @@ Mit Firmware-Servern und Zugriff auf alle Netzwerkschnittstellen (empfohlen für
 docker run -d --name sshpilot --network host \
   -e TFTP_SERVER=on -e SFTP_SERVER=on \
   -v sshpilot-data:/data \
-  sshpilot-web:1.27.7
+  sshpilot-web:1.28.0
 ```
 
 Mit eigenem Zertifikat, zum Beispiel von der internen CA:
@@ -111,7 +111,7 @@ docker run -d --name sshpilot -p 8080:8080 \
   -v sshpilot-data:/data \
   -v /pfad/zu/certs:/certs:ro \
   -e TLS_CERT=/certs/server.crt -e TLS_KEY=/certs/server.key \
-  sshpilot-web:1.27.7
+  sshpilot-web:1.28.0
 ```
 
 ## Installation auf dem NETGEAR Align Controller

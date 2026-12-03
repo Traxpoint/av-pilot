@@ -4,8 +4,8 @@
 
 | Version | Supported / Unterstützt |
 |---|---|
-| 1.27.x (latest) | yes / ja |
-| < 1.27 | no – please update / nein – bitte aktualisieren |
+| 1.28.x (latest) | yes / ja |
+| < 1.28 | no – please update / nein – bitte aktualisieren |
 
 Security fixes are provided for the latest minor release series.
 
