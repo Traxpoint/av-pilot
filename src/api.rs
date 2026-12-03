@@ -357,27 +357,69 @@ pub struct LoginBody {
     pub totp_code: Option<String>,
 }
 
-/// Client-IP bestimmen: Peer-Adresse; X-Forwarded-For/X-Real-IP nur dann
-/// auswerten, wenn der Peer ein lokaler/privater Proxy ist (Align/Docker).
-pub fn client_ip(headers: &axum::http::HeaderMap, peer: &std::net::SocketAddr) -> String {
-    let ip = peer.ip();
-    let trusted_proxy = match ip {
-        std::net::IpAddr::V4(v4) => v4.is_loopback() || v4.is_private() || v4.is_link_local(),
-        std::net::IpAddr::V6(v6) => v6.is_loopback(),
-    };
-    if trusted_proxy {
-        if let Some(v) = headers
-            .get("x-forwarded-for")
-            .or_else(|| headers.get("x-real-ip"))
-            .and_then(|v| v.to_str().ok())
-        {
-            if let Some(first) = v.split(',').next().map(|s| s.trim()).filter(|s| !s.is_empty()) {
-                return first.to_string();
-            }
-        }
-    }
-    ip.to_string()
+/// Vertrauenswürdige Reverse-Proxys (env TRUSTED_PROXIES, CIDR-Liste, Standard
+/// leer). Nur von diesen Adressen werden X-Forwarded-For/X-Real-IP ausgewertet –
+/// sonst könnte jeder Client im LAN seine Adresse frei wählen (WEB_ALLOW und
+/// IP-Login-Bremse wären umgehbar).
+fn trusted_proxies() -> Vec<(std::net::IpAddr, u8)> {
+    crate::forward::parse_cidr_list(&std::env::var("TRUSTED_PROXIES").unwrap_or_default())
 }
+
+/// Client-IP bestimmen: Peer-Adresse; Proxy-Header nur, wenn der Peer in
+/// TRUSTED_PROXIES steht.
+pub fn client_ip(headers: &axum::http::HeaderMap, peer: &std::net::SocketAddr) -> String {
+    client_ip_with(headers, peer.ip(), &trusted_proxies())
+}
+
+/// Kern von `client_ip`: X-Forwarded-For wird von rechts nach links gelesen
+/// (rechts hängt der nächste Proxy an, links kann der Client beliebiges
+/// eintragen); Ergebnis ist die erste Adresse, die kein vertrauenswürdiger
+/// Proxy ist.
+fn client_ip_with(
+    headers: &axum::http::HeaderMap,
+    peer: std::net::IpAddr,
+    trusted: &[(std::net::IpAddr, u8)],
+) -> String {
+    use std::net::IpAddr;
+    let peer = peer.to_canonical();
+    if trusted.is_empty() || !crate::forward::source_allowed(peer, trusted) {
+        return peer.to_string();
+    }
+    // Mehrere X-Forwarded-For-Header gelten als eine kommagetrennte Liste
+    let xff: Vec<String> = headers
+        .get_all("x-forwarded-for")
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(',').map(|s| s.trim().to_string()))
+        .filter(|s| !s.is_empty())
+        .collect();
+    if !xff.is_empty() {
+        let mut last_trusted: Option<IpAddr> = None;
+        for entry in xff.iter().rev() {
+            let Ok(ip) = entry.parse::<IpAddr>() else {
+                break; // ungültiger Eintrag: Kette nicht weiter verfolgen
+            };
+            let ip = ip.to_canonical();
+            if crate::forward::source_allowed(ip, trusted) {
+                last_trusted = Some(ip);
+                continue;
+            }
+            return ip.to_string();
+        }
+        return last_trusted.unwrap_or(peer).to_string();
+    }
+    if let Some(ip) = headers
+        .get("x-real-ip")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.trim().parse::<IpAddr>().ok())
+    {
+        return ip.to_canonical().to_string();
+    }
+    peer.to_string()
+}
+
+/// Obergrenze für Benutzernamen beim Login (landet in Audit-Log und SIEM).
+const MAX_USERNAME_LEN: usize = 128;
 
 pub async fn auth_login(
     State(state): State<Arc<AppState>>,
@@ -388,6 +430,9 @@ pub async fn auth_login(
     let username = body.username.clone().unwrap_or_default();
     if username.trim().is_empty() && !state.auth.open_access() {
         return Err(ApiError::bad_request("username_required"));
+    }
+    if username.chars().count() > MAX_USERNAME_LEN || username.chars().any(|c| c.is_control()) {
+        return Err(ApiError::bad_request("username_too_long"));
     }
     let ip = client_ip(&headers, &peer);
     state.auth.ip_rate_check(&ip).map_err(ApiError::unauthorized)?;
@@ -2806,5 +2851,55 @@ mod import_tests {
     #[test]
     fn import_accepts_normal_ids() {
         assert!(validate_import_ids(&export_with_key_id(&crate::models::new_id())).is_ok());
+    }
+}
+
+#[cfg(test)]
+mod client_ip_tests {
+    use super::*;
+    use axum::http::{HeaderMap, HeaderValue};
+
+    fn headers(xff: &str) -> HeaderMap {
+        let mut h = HeaderMap::new();
+        h.insert("x-forwarded-for", HeaderValue::from_str(xff).unwrap());
+        h
+    }
+
+    #[test]
+    fn ignores_proxy_headers_without_trusted_proxies() {
+        // Standard: kein vertrauenswürdiger Proxy → Peer-Adresse, auch aus dem LAN
+        let ip = client_ip_with(&headers("10.9.9.9"), "192.168.1.50".parse().unwrap(), &[]);
+        assert_eq!(ip, "192.168.1.50");
+    }
+
+    #[test]
+    fn ignores_proxy_headers_from_untrusted_peer() {
+        let trusted = crate::forward::parse_cidr_list("192.168.1.1");
+        let ip = client_ip_with(&headers("10.9.9.9"), "192.168.1.50".parse().unwrap(), &trusted);
+        assert_eq!(ip, "192.168.1.50");
+    }
+
+    #[test]
+    fn takes_rightmost_untrusted_address_from_trusted_proxy() {
+        let trusted = crate::forward::parse_cidr_list("192.168.1.1,10.0.0.0/8");
+        // Client trägt links "1.2.3.4" ein, Proxy-Kette hängt rechts an
+        let h = headers("1.2.3.4, 192.168.1.77, 10.0.0.5");
+        let ip = client_ip_with(&h, "192.168.1.1".parse().unwrap(), &trusted);
+        assert_eq!(ip, "192.168.1.77");
+    }
+
+    #[test]
+    fn x_real_ip_only_from_trusted_proxy() {
+        let trusted = crate::forward::parse_cidr_list("127.0.0.1");
+        let mut h = HeaderMap::new();
+        h.insert("x-real-ip", HeaderValue::from_static("192.168.5.5"));
+        assert_eq!(client_ip_with(&h, "127.0.0.1".parse().unwrap(), &trusted), "192.168.5.5");
+        assert_eq!(client_ip_with(&h, "192.168.1.9".parse().unwrap(), &trusted), "192.168.1.9");
+    }
+
+    #[test]
+    fn mapped_ipv6_peer_is_canonical() {
+        let ip = client_ip_with(&HeaderMap::new(), "::ffff:192.168.1.50".parse().unwrap(), &[]);
+        assert_eq!(ip, "192.168.1.50");
     }
 }

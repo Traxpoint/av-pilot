@@ -38,7 +38,8 @@ Zugangsdaten, Hostnamen oder privaten Schlüssel in Meldungen aufnehmen.
 - Login throttling, mandatory password change of the default account, TOTP 2FA, LDAP, OIDC (PKCE)
 - Per-user credential vault (AES-256-GCM, key in memory only), team vault
 - HTTPS by default with HTTP→HTTPS redirect, CSP/HSTS headers, one-time WebSocket tickets
-- Optional IP allowlist (`WEB_ALLOW`), SIEM export (`SIEM_MODE`)
+- Optional IP allowlist (`WEB_ALLOW`); proxy headers only from `TRUSTED_PROXIES`; SIEM export (`SIEM_MODE`)
+- Request body limit 1 MB (uploads for SFTP/firmware: 512 MB, signed-in only)
 - Port forwarding: network binds admin-only (`FORWARD_PUBLIC`), source IP allowlist (`FORWARD_ALLOW`), SOCKS5 with username/password on network addresses
 - Trust-on-first-use for SSH host keys and RDP server certificates (`data/rdp_known_hosts.json`); RDP aborts before CredSSP on a key change
 - Supply chain: Dependabot, `cargo audit`, SBOM (GitHub Actions)
