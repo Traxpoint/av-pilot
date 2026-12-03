@@ -183,7 +183,7 @@ layout-safe as Unicode, key combinations as hardware key codes (RDP: scancodes, 
 
 Both servers are **read-only**: write requests are rejected, and SFTP only sees the firmware
 directory. Every download is recorded in the audit log with the client IP. TFTP supports
-`blksize`/`tsize` and retransmits. The standard port 69 requires root, so 1069 is the default.
+`blksize`/`tsize` and retransmits, reads files block by block and allows at most 32 concurrent transfers (4 per client IP). The standard port 69 requires root, so 1069 is the default.
 
 **Docker networking:** in bridge mode the app only sees internal container IPs that devices
 cannot reach. Either use `--network host` (recommended) or put the controller IPs in
@@ -330,8 +330,9 @@ Sensitive files are created with permissions `0600`. Private keys in `keys/` are
 by their own passphrase, so secure the volume accordingly.
 
 > **Older installations:** connections without an owner (created before the vault was
-> introduced) still store their credentials in plain text in `store.json`. It is best to
-> recreate these connections.
+> introduced) are migrated automatically at startup from v1.28.0: the first admin becomes the
+> owner and the credentials move to the team vault (team connection). Users who can see them can
+> still use them, but can no longer view or edit them. The same applies to imported connections.
 
 ## Troubleshooting
 
@@ -355,7 +356,7 @@ only encrypted in the vault).
 - **Erasure (GDPR Art. 17):** deleting a user pseudonymises their audit entries (name replaced by a hash, IP addresses removed) and destroys their vault.
 - **Access (GDPR Art. 15/20):** each user can export their data as JSON under **Security → My account** (without passwords and private keys).
 - **Encrypted backups:** archives optionally with a passphrase (AES-256-GCM); restore and import require the same passphrase.
-- **Hardening:** security headers (CSP, HSTS), one-time tickets for WebSocket connections (no session tokens in URLs or logs), login throttling, IP allowlist.
+- **Hardening:** security headers (CSP, HSTS), one-time tickets for WebSocket connections and downloads (no session tokens in URLs or logs), login throttling, IP allowlist.
 - **SIEM:** audit events via syslog or webhook to Wazuh or other systems, with raised severity for failed sign-ins.
 - **Supply chain:** Dependabot, `cargo audit` and an SBOM are produced in GitHub Actions.
 - **Reporting vulnerabilities:** see [SECURITY.md](SECURITY.md) and `/.well-known/security.txt` (RFC 9116).

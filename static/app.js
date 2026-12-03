@@ -82,8 +82,20 @@ async function api(path, opts = {}) {
   return data;
 }
 
-function authedUrl(path) {
-  return S.token ? path + (path.includes("?") ? "&" : "?") + "token=" + encodeURIComponent(S.token) : path;
+// Downloads: Einmal-Ticket (60 s) statt Session-Token in der URL – das Token
+// landet so nicht in Browser-Verlauf, Download-Liste oder Proxy-Logs.
+async function download(path, filename) {
+  try {
+    const url = await wsAuthedUrl(path);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename || "";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  } catch (e) {
+    toast(e.message, "error");
+  }
 }
 
 // WebSocket-URLs: kurzlebiges Einmal-Ticket (60 s) statt Session-Token in der URL.
@@ -1489,9 +1501,9 @@ async function renderFirmware() {
       const sha = f.sha256.slice(0, 16) + "…";
       meta.innerHTML = `<div class="kname">${f.is_current ? inlineIcon("star") : ""}${esc(f.version)} <span class="kfp">${esc(f.filename)} · ${fmtSize(f.size)} · sha256 ${sha}</span></div>` +
         (f.notes ? `<div class="kfp">${esc(f.notes)}</div>` : "");
-      const bDl = iconEl("a", "btn small", "download");
+      const bDl = iconEl("button", "btn small", "download");
       bDl.title = t("fw.download");
-      bDl.href = authedUrl(`/api/firmware/${f.id}/download`);
+      bDl.onclick = () => download(`/api/firmware/${f.id}/download`, f.filename);
       const bCur = iconEl("button", "btn small", "star");
       bCur.title = t("fw.current");
       bCur.onclick = async () => {
@@ -1872,10 +1884,7 @@ function openSftpTab(conn) {
         const bDl = iconEl("button", "btn icon", "download"); bDl.title = t("sftp.download");
         bDl.onclick = (e) => {
           e.stopPropagation();
-          const a = document.createElement("a");
-          a.href = authedUrl(`/api/sftp/${conn.id}/download?path=` + encodeURIComponent(f.path));
-          a.download = f.name;
-          a.click();
+          download(`/api/sftp/${conn.id}/download?path=` + encodeURIComponent(f.path), f.name);
         };
         acts.appendChild(bDl);
       }
@@ -2357,11 +2366,7 @@ function openArchiveModal() {
 function doExport() {
   const secrets = $("#exp-secrets").checked;
   if (secrets && !confirm(t("arch.export.warn"))) return;
-  const a = document.createElement("a");
-  a.href = authedUrl(`/api/export?secrets=${secrets ? 1 : 0}`);
-  a.download = "";
-  a.click();
-  toast(t("arch.export.done"));
+  download(`/api/export?secrets=${secrets ? 1 : 0}`).then(() => toast(t("arch.export.done")));
 }
 
 async function renderArchives() {
@@ -2381,11 +2386,7 @@ async function renderArchives() {
     row.appendChild(meta);
     const bDl = iconEl("button", "btn small", "download");
     bDl.title = t("arch.download");
-    bDl.onclick = () => {
-      const link = document.createElement("a");
-      link.href = authedUrl(`/api/archives/${encodeURIComponent(a.name)}`);
-      link.click();
-    };
+    bDl.onclick = () => download(`/api/archives/${encodeURIComponent(a.name)}`, a.name);
     const bMerge = el("button", "btn small", t("arch.merge"));
     bMerge.onclick = async () => {
       try {

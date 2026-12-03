@@ -38,6 +38,12 @@ impl ApiError {
             msg: msg.into(),
         }
     }
+    pub fn forbidden(msg: impl Into<String>) -> Self {
+        Self {
+            status: StatusCode::FORBIDDEN,
+            msg: msg.into(),
+        }
+    }
 }
 
 impl From<anyhow::Error> for ApiError {
@@ -268,6 +274,8 @@ pub fn visible_conn_for_use(
     id: &str,
 ) -> Result<Connection, ApiError> {
     let mut conn = visible_conn(state, headers, id)?;
+    let au = auth_user(state, headers);
+    require_key_for_use(state, &au, &conn)?;
     if conn.share_credentials && conn.password.is_none() && conn.key_passphrase.is_none() {
         if let Some(e) = crate::vault::team_get(state.auth.data_dir(), &conn.id) {
             conn.password = e.password;
@@ -283,10 +291,10 @@ pub fn visible_conn_for_use(
         let Some(jc) = jump else {
             return Err(ApiError::not_found("Bastion-Verbindung nicht gefunden"));
         };
-        let au = auth_user(state, headers);
         if !can_see(&au, &jc) {
             return Err(ApiError::not_found("Bastion-Verbindung nicht gefunden"));
         }
+        require_key_for_use(state, &au, &jc)?;
         let mut jc = fill_secrets(state, headers, &jc);
         if jc.share_credentials && jc.password.is_none() && jc.key_passphrase.is_none() {
             if let Some(e) = crate::vault::team_get(state.auth.data_dir(), &jc.id) {
@@ -299,19 +307,88 @@ pub fn visible_conn_for_use(
     Ok(conn)
 }
 
+/// Migration von Legacy-Verbindungen (ohne Besitzer, Zugangsdaten im Klartext
+/// in store.json): Besitzer = erster Admin, Zugangsdaten in den Team-Tresor,
+/// Team-Verbindung. Wer die Verbindung bisher nutzen konnte, kann es weiter –
+/// aber niemand außer dem Besitzer bekommt das Passwort noch zu sehen, und nur
+/// Besitzer/Admins dürfen sie ändern. Liefert die Anzahl migrierter Einträge.
+pub fn migrate_legacy_connections(state: &AppState) -> usize {
+    let Some(admin) = state.auth.first_admin_username() else {
+        return 0;
+    };
+    let data_dir = state.auth.data_dir().to_path_buf();
+    let mut migrated = 0;
+    {
+        let mut store = state.store.write().unwrap();
+        for c in store.connections.iter_mut().filter(|c| c.owner.is_none()) {
+            let has_secrets = c.password.is_some() || c.key_passphrase.is_some();
+            if has_secrets {
+                let entry = crate::vault::VaultEntry {
+                    password: c.password.clone(),
+                    key_passphrase: c.key_passphrase.clone(),
+                };
+                if let Err(e) = crate::vault::team_set(&data_dir, &c.id, &entry) {
+                    tracing::warn!("Legacy-Verbindung {}: Team-Tresor nicht schreibbar: {e}", c.name);
+                    continue; // Klartext bleibt, lieber als Zugangsdaten zu verlieren
+                }
+                c.password = None;
+                c.key_passphrase = None;
+            }
+            c.share_credentials = true;
+            c.owner = Some(admin.clone());
+            migrated += 1;
+        }
+    }
+    if migrated > 0 {
+        if let Err(e) = state.save() {
+            tracing::error!("Migration der Legacy-Verbindungen nicht gespeichert: {e}");
+        } else {
+            tracing::info!("{migrated} Legacy-Verbindung(en) an {admin} übergeben (Team-Tresor)");
+            crate::audit::log(&state.data_dir, "-", "conn.migrate", &format!("{migrated} Legacy-Verbindungen → {admin}"), None);
+        }
+    }
+    migrated
+}
+
+/// Schlüssel bei der NUTZUNG prüfen: Wer eine sichtbare Verbindung öffnet,
+/// darf deren privaten Schlüssel nur verwenden, wenn er ihn auch selbst nutzen
+/// dürfte (eigener/Legacy-Schlüssel, Admin) – oder wenn der Besitzer die
+/// Verbindung als Team-Verbindung (share_credentials) freigegeben hat.
+fn require_key_for_use(
+    state: &AppState,
+    au: &crate::auth::AuthUser,
+    conn: &Connection,
+) -> Result<(), ApiError> {
+    if conn.protocol != Protocol::Ssh || conn.auth_method != AuthMethod::Key || conn.share_credentials {
+        return Ok(());
+    }
+    let Some(kid) = conn.key_id.as_deref() else { return Ok(()) };
+    let store = state.store.read().unwrap();
+    match store.keys.iter().find(|k| k.id == kid) {
+        Some(k) if key_usable(au, k) => Ok(()),
+        Some(_) => Err(ApiError::forbidden(
+            "Der Schlüssel dieser Verbindung gehört einem anderen Benutzer \
+             (Besitzer kann sie als Team-Verbindung freigeben)",
+        )),
+        None => Err(ApiError::not_found("Schlüssel nicht gefunden")),
+    }
+}
+
 /// Bearbeiten/Löschen: nur Besitzer oder Admin (Besitzerregel für Zugangsdaten).
 fn require_owner_or_admin(
     state: &AppState,
     headers: &axum::http::HeaderMap,
     conn: &Connection,
 ) -> Result<(), ApiError> {
-    let Some(owner) = &conn.owner else {
-        return Ok(()); // geteilte Legacy-Verbindung: bestehende Regeln
-    };
     let au = auth_user(state, headers);
     if au.is_admin {
         return Ok(());
     }
+    // Legacy-Verbindung ohne Besitzer (sollte nach der Migration nicht mehr
+    // vorkommen): nur Admins
+    let Some(owner) = &conn.owner else {
+        return Err(ApiError::unauthorized("not_owner"));
+    };
     match &au.username {
         Some(u) if u.eq_ignore_ascii_case(owner) => Ok(()),
         _ => Err(ApiError::unauthorized("not_owner")),
@@ -2086,6 +2163,8 @@ fn do_import(state: &AppState, ef: ExportFile, mode: &str) -> Result<(usize, usi
     }
     drop(store);
     state.save()?;
+    // Importierte Verbindungen ohne Besitzer sofort absichern
+    migrate_legacy_connections(state);
     Ok((imported, skipped))
 }
 
@@ -2904,5 +2983,76 @@ mod client_ip_tests {
     fn mapped_ipv6_peer_is_canonical() {
         let ip = client_ip_with(&HeaderMap::new(), "::ffff:192.168.1.50".parse().unwrap(), &[]);
         assert_eq!(ip, "192.168.1.50");
+    }
+}
+
+#[cfg(test)]
+mod ownership_tests {
+    use super::*;
+
+    fn state() -> (Arc<AppState>, std::path::PathBuf) {
+        let dir = std::env::temp_dir().join(format!("sshpilot-api-{}", uuid::Uuid::new_v4().simple()));
+        let st = AppState::load(dir.clone()).unwrap();
+        (st, dir)
+    }
+
+    fn conn(v: serde_json::Value) -> Connection {
+        serde_json::from_value(v).unwrap()
+    }
+
+    fn user(name: &str, admin: bool) -> crate::auth::AuthUser {
+        crate::auth::AuthUser {
+            username: Some(name.to_string()),
+            is_admin: admin,
+            groups: Vec::new(),
+            must_change_password: false,
+        }
+    }
+
+    #[test]
+    fn legacy_connections_are_migrated_to_team_vault() {
+        let (st, dir) = state();
+        st.store.write().unwrap().connections.push(conn(serde_json::json!({
+            "id": "legacy-1", "name": "Alt", "host": "10.0.0.1", "username": "root",
+            "password": "geheim"
+        })));
+        assert_eq!(migrate_legacy_connections(&st), 1);
+        let c = st.store.read().unwrap().connections[0].clone();
+        assert_eq!(c.owner.as_deref(), Some("admin"));
+        assert!(c.password.is_none() && c.share_credentials);
+        let e = crate::vault::team_get(&dir, "legacy-1").unwrap();
+        assert_eq!(e.password.as_deref(), Some("geheim"));
+        // Auf der Platte steht kein Klartext mehr
+        let on_disk = std::fs::read_to_string(dir.join("store.json")).unwrap();
+        assert!(!on_disk.contains("geheim"));
+        // Zweiter Lauf: nichts mehr zu tun
+        assert_eq!(migrate_legacy_connections(&st), 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn foreign_keys_are_not_usable() {
+        let (st, dir) = state();
+        st.store.write().unwrap().keys.push(KeyRecord {
+            id: "k1".into(),
+            name: "anna".into(),
+            key_type: "ed25519".into(),
+            public_key: String::new(),
+            fingerprint: String::new(),
+            has_passphrase: false,
+            created_at: 0,
+            owner: Some("anna".into()),
+        });
+        let mut c = conn(serde_json::json!({
+            "id": "c1", "name": "Server", "host": "10.0.0.2", "username": "root",
+            "auth_method": "key", "key_id": "k1", "owner": "anna"
+        }));
+        assert!(require_key_for_use(&st, &user("anna", false), &c).is_ok());
+        assert!(require_key_for_use(&st, &user("admin", true), &c).is_ok());
+        assert!(require_key_for_use(&st, &user("bob", false), &c).is_err());
+        // Als Team-Verbindung freigegeben: Nutzung erlaubt
+        c.share_credentials = true;
+        assert!(require_key_for_use(&st, &user("bob", false), &c).is_ok());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -905,6 +905,15 @@ impl Auth {
             .unwrap_or(false)
     }
 
+    /// Erster aktivierter Admin (z. B. als Besitzer migrierter Altdaten).
+    pub fn first_admin_username(&self) -> Option<String> {
+        let file = self.file.read().unwrap();
+        file.users
+            .iter()
+            .find(|u| u.enabled && Self::user_is_admin(&file, &u.username))
+            .map(|u| u.username.clone())
+    }
+
     /// Ist der Benutzer aktiviert? (für SFTP-Publickey-Auth)
     pub fn user_enabled(&self, username: &str) -> bool {
         let file = self.file.read().unwrap();

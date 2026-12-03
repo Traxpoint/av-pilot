@@ -81,6 +81,8 @@ async fn main() -> anyhow::Result<()> {
         tracing::info!("Anmeldung erforderlich (Standardnutzer admin/password oder eingerichtete Benutzer)");
     }
 
+    // Legacy-Verbindungen (Klartext, ohne Besitzer) absichern
+    api::migrate_legacy_connections(&state);
     forward::autostart(&state);
 
     // DSGVO-Speicherbegrenzung: Audit-Retention (Default 90 Tage, 0 = deaktiviert)
@@ -513,17 +515,15 @@ async fn auth_middleware(
             .and_then(|v| v.to_str().ok())
             .and_then(|v| v.strip_prefix("Bearer "))
             .map(|s| s.trim().to_string());
-        // Einmal-Ticket (60 s, wird konsumiert) vor Legacy-Query-Token prüfen
+        // Einmal-Ticket (60 s, wird konsumiert) für WebSockets und Downloads.
+        // Session-Tokens in der URL (?token=) werden seit 1.28.0 nicht mehr
+        // angenommen: sie landeten in Verlauf, Download-Listen und Proxy-Logs.
         let ticket_token = req.uri().query().and_then(|q| {
             q.split('&')
                 .find_map(|p| p.strip_prefix("ticket=").map(|t| t.to_string()))
         });
         let ticket_session = ticket_token.and_then(|t| state.auth.consume_ws_ticket(&t));
-        let query_token = req.uri().query().and_then(|q| {
-            q.split('&')
-                .find_map(|p| p.strip_prefix("token=").map(|t| t.to_string()))
-        });
-        let token = header_token.or(ticket_session).or(query_token);
+        let token = header_token.or(ticket_session);
         let Some(au) = state.auth.is_authenticated(token.as_deref()) else {
             return (
                 StatusCode::UNAUTHORIZED,
@@ -539,8 +539,8 @@ async fn auth_middleware(
             )
                 .into_response();
         }
-        // Query-Token (WebSockets können keine Header setzen) als Authorization-
-        // Header injizieren, damit visible_conn()/conn_secrets() die Vault
+        // Ticket-Session (WebSockets/Downloads können keine Header setzen) als
+        // Authorization-Header injizieren, damit visible_conn()/conn_secrets() die Vault
         // benutzerbezogen auflösen können.
         if let Some(t) = token {
             if let Ok(v) = axum::http::HeaderValue::from_str(&format!("Bearer {t}")) {

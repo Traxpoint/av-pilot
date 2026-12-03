@@ -18,6 +18,42 @@ use crate::state::AppState;
 const MAX_FILE_BYTES: usize = 256 * 1024 * 1024;
 const TIMEOUT_MS: u64 = 700;
 const MAX_RETRIES: u32 = 5;
+/// Gleichzeitige Übertragungen gesamt / pro Client-IP. UDP-Absender lassen sich
+/// fälschen; ohne Grenze könnte jeder im erlaubten Netz beliebig viele
+/// Sessions starten (Speicher, Threads, Reflexion an fremde Adressen).
+const MAX_SESSIONS: usize = 32;
+const MAX_SESSIONS_PER_IP: usize = 4;
+
+static SESSIONS: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<IpAddr, usize>>> =
+    std::sync::LazyLock::new(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+
+/// Platz für eine Übertragung; wird beim Drop wieder freigegeben.
+struct SessionSlot(IpAddr);
+
+impl SessionSlot {
+    fn acquire(ip: IpAddr) -> Option<Self> {
+        let mut m = SESSIONS.lock().unwrap();
+        let total: usize = m.values().sum();
+        let mine = m.get(&ip).copied().unwrap_or(0);
+        if total >= MAX_SESSIONS || mine >= MAX_SESSIONS_PER_IP {
+            return None;
+        }
+        m.insert(ip, mine + 1);
+        Some(Self(ip))
+    }
+}
+
+impl Drop for SessionSlot {
+    fn drop(&mut self) {
+        let mut m = SESSIONS.lock().unwrap();
+        if let Some(n) = m.get_mut(&self.0) {
+            *n -= 1;
+            if *n == 0 {
+                m.remove(&self.0);
+            }
+        }
+    }
+}
 
 /// CIDR-Match: liegt die IP innerhalb von base/prefix?
 pub fn ip_in_cidr(ip: IpAddr, base: IpAddr, prefix: u8) -> bool {
@@ -163,8 +199,13 @@ pub async fn serve(state: Arc<AppState>, addr: std::net::SocketAddr) -> anyhow::
             let _ = sock.send_to(&error_packet(4, "only octet mode"), peer).await;
             continue;
         }
+        let Some(slot) = SessionSlot::acquire(peer.ip()) else {
+            let _ = sock.send_to(&error_packet(0, "too many transfers"), peer).await;
+            continue;
+        };
         let state = state.clone();
         tokio::spawn(async move {
+            let _slot = slot;
             if let Err(e) = handle_rrq(state, peer, filename, options).await {
                 tracing::debug!("TFTP-Session {peer}: {e}");
             }
@@ -178,8 +219,16 @@ async fn handle_rrq(state: Arc<AppState>, peer: SocketAddr, filename: String, op
         sock.send_to(&error_packet(1, "file not found"), peer).await?;
         return Ok(());
     };
-    let data = match std::fs::read(&path) {
-        Ok(d) if d.len() <= MAX_FILE_BYTES => d,
+    // Datei blockweise lesen statt komplett in den Speicher
+    let file = match std::fs::File::open(&path) {
+        Ok(f) => f,
+        Err(_) => {
+            sock.send_to(&error_packet(3, "file unreadable"), peer).await?;
+            return Ok(());
+        }
+    };
+    let total = match file.metadata() {
+        Ok(m) if m.len() as usize <= MAX_FILE_BYTES => m.len() as usize,
         _ => {
             sock.send_to(&error_packet(3, "file unreadable"), peer).await?;
             return Ok(());
@@ -200,7 +249,7 @@ async fn handle_rrq(state: Arc<AppState>, peer: SocketAddr, filename: String, op
             }
             "tsize" => {
                 oack = true;
-                oack_opts.push(("tsize".to_string(), data.len().to_string()));
+                oack_opts.push(("tsize".to_string(), total.to_string()));
             }
             _ => {}
         }
@@ -225,13 +274,16 @@ async fn handle_rrq(state: Arc<AppState>, peer: SocketAddr, filename: String, op
         send_reliable(&sock, peer, &pkt, 0).await?;
     }
     let mut offset = 0usize;
+    let mut chunk = vec![0u8; blksize];
     block = 1;
     loop {
-        let end = (offset + blksize).min(data.len());
-        let pkt = data_packet(block, &data[offset..end]);
+        let len = blksize.min(total - offset);
+        read_exact_at(&file, &mut chunk[..len], offset as u64)?;
+        let pkt = data_packet(block, &chunk[..len]);
         send_reliable(&sock, peer, &pkt, block).await?;
-        offset = end;
-        if offset >= data.len() {
+        offset += len;
+        // Letzter Block ist kürzer als blksize (ggf. 0 Byte bei exakt passender Größe)
+        if len < blksize {
             break;
         }
         block = block.wrapping_add(1);
@@ -240,6 +292,12 @@ async fn handle_rrq(state: Arc<AppState>, peer: SocketAddr, filename: String, op
         }
     }
     Ok(())
+}
+
+/// `len` Bytes ab `offset` lesen (Unix: pread, ohne gemeinsamen Dateizeiger).
+fn read_exact_at(file: &std::fs::File, buf: &mut [u8], offset: u64) -> std::io::Result<()> {
+    use std::os::unix::fs::FileExt;
+    file.read_exact_at(buf, offset)
 }
 
 /// Paket senden und auf passende ACK warten (Timeout + Retransmits).
@@ -303,5 +361,14 @@ mod tests {
         assert!(!valid_part(".hidden"));
         assert!(!valid_part("a/b"));
         assert!(!valid_part(""));
+    }
+
+    #[test]
+    fn session_slots_are_limited_and_released() {
+        let ip: IpAddr = "198.51.100.7".parse().unwrap();
+        let slots: Vec<_> = (0..MAX_SESSIONS_PER_IP).map(|_| SessionSlot::acquire(ip).unwrap()).collect();
+        assert!(SessionSlot::acquire(ip).is_none());
+        drop(slots);
+        assert!(SessionSlot::acquire(ip).is_some());
     }
 }

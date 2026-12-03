@@ -261,13 +261,28 @@ pub fn statuses(state: &Arc<AppState>) -> serde_json::Value {
 /// Startet alle als "enabled" markierten Weiterleitungen (beim App-Start).
 /// Vault-gebundene Verbindungen werden übersprungen (erst nach Login/Unlock startbar).
 pub fn autostart(state: &Arc<AppState>) {
+    // Legacy-Verbindungen und Team-Verbindungen von Admins (dazu werden
+    // migrierte Legacy-Verbindungen): deren Zugangsdaten liegen im Team-Tresor
+    // und sind ohne Benutzer-Login verfügbar.
     let conns: Vec<Connection> = {
         let store = state.store.read().unwrap();
         store
             .connections
             .iter()
-            .filter(|c| c.owner.is_none())
+            .filter(|c| match &c.owner {
+                None => true,
+                Some(o) => c.share_credentials && state.auth.is_admin_user(o),
+            })
             .cloned()
+            .map(|mut c| {
+                if c.share_credentials {
+                    if let Some(e) = crate::vault::team_get(state.auth.data_dir(), &c.id) {
+                        c.password = e.password;
+                        c.key_passphrase = e.key_passphrase;
+                    }
+                }
+                c
+            })
             .collect()
     };
     autostart_conns(state, conns);
