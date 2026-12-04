@@ -1683,11 +1683,18 @@ const AV_STANDARDS = [
   { key: "ravenna", icon: "av-ravenna", label: "RAVENNA" },
   { key: "st2110", icon: "av-st2110", label: "ST 2110" },
   { key: "nmos", icon: "av-nmos", label: "NMOS" },
+  { key: "ipmx", icon: "av-ipmx", label: "IPMX" },
   { key: "avb", icon: "av-avb", label: "AVB/Milan" },
   { key: "qsys", icon: "av-qsys", label: "Q-SYS" },
   { key: "airplay", icon: "av-airplay", label: "AirPlay" },
 ];
 const AV_BY_KEY = Object.fromEntries(AV_STANDARDS.map((s) => [s.key, s]));
+// Haupt-Icon eines Geräts: der spezifischste Standard zuerst (IPMX vor ST 2110/NMOS)
+const AV_PRIORITY = ["ipmx", "ndi", "dante", "qsys", "ravenna", "aes67", "st2110", "nmos", "avb", "airplay"];
+function primaryStd(list) {
+  const l = list || [];
+  return AV_PRIORITY.find((k) => l.includes(k)) || l[0];
+}
 
 // Badge: Icon + Kurzname, Tooltip mit Beschreibung (und optional Quelle)
 function avBadge(key, opts = {}) {
@@ -2006,11 +2013,11 @@ function devRow(d, depth) {
   main.appendChild(el("span", "dev-row-host muted", d.host));
   row.appendChild(dot);
   const glyph = el("span", "dev-row-icon");
-  const first = (d.standards || [])[0];
+  const first = primaryStd(d.standards);
   glyph.innerHTML = first ? `<span class="av-dot av-${first}">${icon(AV_BY_KEY[first].icon, 14)}</span>` : icon("server", 15);
   row.appendChild(glyph);
   row.appendChild(main);
-  row.appendChild(avBadges((d.standards || []).slice(first ? 1 : 0), d.evidence, true));
+  row.appendChild(avBadges((d.standards || []).filter((k) => k !== first), d.evidence, true));
   const select = () => {
     DEV.sel = d.id;
     DEV.view = "device";
@@ -2035,7 +2042,7 @@ function renderDevDetail() {
   }
   // Kopf
   const head = el("div", "dev-head");
-  const first = (d.standards || [])[0];
+  const first = primaryStd(d.standards);
   const big = el("div", "dev-head-icon" + (first ? ` av-${first}` : ""));
   big.innerHTML = icon(first ? AV_BY_KEY[first].icon : "server", 28);
   head.appendChild(big);

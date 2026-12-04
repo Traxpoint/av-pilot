@@ -2923,6 +2923,32 @@ pub async fn discovery_scan(
     };
     let (hits, snmp_res, passive) = tokio::join!(tcp, snmp_fut, passive_fut);
 
+    // NMOS-Nodes (aus mDNS) per IS-04 auf IPMX-Merkmale prüfen (parallel, max. 64)
+    let nmos_targets: Vec<(std::net::IpAddr, u16)> = passive
+        .iter()
+        .filter_map(|(ip, f)| {
+            let port = f.mdns.as_ref()?.ports.get("_nmos-node._tcp.local").copied()?;
+            Some((*ip, port))
+        })
+        .take(64)
+        .collect();
+    let nmos_res: std::collections::HashMap<std::net::IpAddr, Vec<crate::av::Evidence>> = {
+        let mut tasks = Vec::new();
+        for (ip, port) in nmos_targets {
+            let iface = iface.clone();
+            tasks.push(tokio::spawn(async move { (ip, crate::av::probe_nmos_ipmx(ip, port, iface).await) }));
+        }
+        let mut m = std::collections::HashMap::new();
+        for t in tasks {
+            if let Ok((ip, ev)) = t.await {
+                if !ev.is_empty() {
+                    m.insert(ip, ev);
+                }
+            }
+        }
+        m
+    };
+
     // Pro Host zusammenführen und klassifizieren
     let arp = crate::av::arp_table();
     let target_set: std::collections::HashSet<std::net::IpAddr> = targets.iter().copied().collect();
@@ -2953,6 +2979,9 @@ pub async fn discovery_scan(
         let snmp_hit = snmp_res.get(ip);
         if let Some((_, si)) = snmp_hit {
             evidence.extend(crate::av::snmp_hints(si.descr.as_deref(), si.object_id.as_deref()));
+        }
+        if let Some(ev) = nmos_res.get(ip) {
+            evidence.extend(ev.iter().cloned());
         }
         let pf = passive.get(ip);
         if let Some(pf) = pf {
