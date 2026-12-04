@@ -126,6 +126,8 @@ async function refreshAuthStatus() {
     S.vaultLocked = !!st.vault_locked;
     S.mustChangePassword = !!st.must_change_password;
     $("#btn-oidc-login").classList.toggle("hidden", !st.oidc_enabled);
+    // Geräte & Überwachung nur für Admins (Backend prüft ebenfalls)
+    $("#btn-devices").classList.toggle("hidden", !(S.isAdmin || st.open_access));
     const showUser = !st.open_access && st.authenticated && S.username;
     $("#btn-logout").classList.toggle("hidden", !showUser);
     $("#user-chip").classList.toggle("hidden", !showUser);
@@ -1671,46 +1673,844 @@ function openDiscoveryModal() {
   $("#disc-target").focus();
 }
 
+// ---------------------------------------------------------------------------
+// AV-Standards: eigene neutrale Icons, Farben (CSS .av-<key>) und Beschreibung
+// ---------------------------------------------------------------------------
+const AV_STANDARDS = [
+  { key: "ndi", icon: "av-ndi", label: "NDI" },
+  { key: "dante", icon: "av-dante", label: "Dante" },
+  { key: "aes67", icon: "av-aes67", label: "AES67" },
+  { key: "ravenna", icon: "av-ravenna", label: "RAVENNA" },
+  { key: "st2110", icon: "av-st2110", label: "ST 2110" },
+  { key: "nmos", icon: "av-nmos", label: "NMOS" },
+  { key: "avb", icon: "av-avb", label: "AVB/Milan" },
+  { key: "qsys", icon: "av-qsys", label: "Q-SYS" },
+  { key: "airplay", icon: "av-airplay", label: "AirPlay" },
+];
+const AV_BY_KEY = Object.fromEntries(AV_STANDARDS.map((s) => [s.key, s]));
+
+// Badge: Icon + Kurzname, Tooltip mit Beschreibung (und optional Quelle)
+function avBadge(key, opts = {}) {
+  const s = AV_BY_KEY[key];
+  if (!s) return el("span");
+  const b = el("span", `av-badge av-${key}${opts.compact ? " compact" : ""}`);
+  b.innerHTML = icon(s.icon, opts.compact ? 13 : 14) + (opts.compact ? "" : `<span>${esc(s.label)}</span>`);
+  b.title = `${s.label} – ${t(`av.${key}.desc`)}${opts.why ? `\n${t("av.why")}: ${opts.why}` : ""}`;
+  return b;
+}
+
+function avBadges(keys, evidence, compact) {
+  const wrap = el("span", "av-badges");
+  for (const k of keys || []) {
+    const why = (evidence || []).filter((e) => e.standard === k).map((e) => e.source).join(", ");
+    wrap.appendChild(avBadge(k, { compact, why }));
+  }
+  return wrap;
+}
+
+// ---------------------------------------------------------------------------
+// Discovery-Ergebnis (pro Host): Dienste, SNMP, AV-Standards, Übernahme ins Inventar
+// ---------------------------------------------------------------------------
+let discLast = null;
+
+function discSnmpBody() {
+  if (!$("#disc-snmp").checked) return null;
+  const version = $("#disc-snmp-ver").value;
+  return {
+    enabled: true,
+    version,
+    port: parseInt($("#disc-snmp-port").value, 10) || 161,
+    communities: $("#disc-snmp-comm").value.split(",").map((s) => s.trim()).filter(Boolean).slice(0, 5),
+    v3_user: $("#disc-snmp-user").value.trim(),
+    auth: $("#disc-snmp-auth").value,
+    auth_pass: $("#disc-snmp-authpass").value,
+    privp: $("#disc-snmp-priv").value,
+    priv_pass: $("#disc-snmp-privpass").value,
+  };
+}
+
+function onDiscSnmpToggle() {
+  $("#disc-snmp-box").classList.toggle("hidden", !$("#disc-snmp").checked);
+  const v3 = $("#disc-snmp-ver").value === "v3";
+  document.querySelectorAll(".disc-snmp-v3").forEach((n) => n.classList.toggle("hidden", !v3));
+  document.querySelectorAll(".disc-snmp-comm").forEach((n) => n.classList.toggle("hidden", v3));
+}
+
+const PORT_PROTO = { 22: "ssh", 23: "telnet", 3389: "rdp", 5900: "vnc" };
+
 async function runDiscoveryScan() {
   const target = $("#disc-target").value.trim();
   const iface = $("#disc-iface").value || null;
   const ports = $("#disc-ports").value.split(",").map((s) => parseInt(s.trim())).filter((n) => n > 0);
+  const snmp = discSnmpBody();
   const btn = $("#btn-disc-start");
   btn.disabled = true;
   $("#disc-status").textContent = t("disc.scanning");
   $("#disc-results").innerHTML = "";
+  $("#disc-import-bar").classList.add("hidden");
   try {
-    const r = await api("/api/discovery/scan", { method: "POST", json: { target, ports, interface: iface } });
-    $("#disc-status").textContent = t("disc.done", { n: r.hits.length });
+    const r = await api("/api/discovery/scan", {
+      method: "POST",
+      json: { target, ports, interface: iface, snmp, av: $("#disc-av").checked },
+    });
+    discLast = { r, snmp };
+    const hosts = r.hosts || [];
+    $("#disc-status").textContent = t("disc.done.hosts", { n: hosts.length, s: r.hits.length });
     const wrap = $("#disc-results");
-    if (!r.hits.length) {
+    if (!hosts.length) {
       wrap.textContent = t("disc.empty");
       return;
     }
-    const table = el("table", "sftp-table audit-table");
-    table.innerHTML = `<thead><tr><th>${esc(t("disc.col.host"))}</th><th>${esc(t("disc.col.port"))}</th><th>${esc(t("disc.col.banner"))}</th><th></th></tr></thead>`;
+    const table = el("table", "sftp-table audit-table disc-table");
+    table.innerHTML = `<thead><tr><th><input type="checkbox" id="disc-all" title="${esc(t("disc.selectall"))}"></th><th>${esc(t("disc.col.host"))}</th><th>${esc(t("disc.col.std"))}</th><th>${esc(t("disc.col.services"))}</th><th>${esc(t("disc.col.info"))}</th></tr></thead>`;
     const tb = el("tbody");
-    for (const h of r.hits) {
+    hosts.forEach((h, idx) => {
       const tr = el("tr");
-      const proto = h.port === 22 ? "ssh" : h.port === 23 ? "telnet" : h.port === 3389 ? "rdp" : "vnc";
-      tr.innerHTML = `<td>${esc(h.host)}</td><td>${h.port}</td><td>${esc(h.banner || "–")}</td>`;
-      const bAdd = el("button", "btn small primary", t("disc.add"));
-      bAdd.onclick = () => {
-        $("#modal-discovery").classList.add("hidden");
-        openConnModal({ name: `${h.host} (${proto.toUpperCase()})`, protocol: proto, host: h.host, port: h.port, bind_device: r.interface || null });
-      };
-      const td = el("td");
-      td.appendChild(bAdd);
-      tr.appendChild(td);
+      const tdSel = el("td");
+      const cb = el("input");
+      cb.type = "checkbox";
+      cb.className = "disc-sel";
+      cb.dataset.idx = idx;
+      cb.checked = !h.device_id && ((h.standards || []).length > 0 || !!h.snmp);
+      tdSel.appendChild(cb);
+      const tdHost = el("td");
+      tdHost.innerHTML = `<b>${esc(h.host)}</b>` + (h.mac ? `<div class="muted small">${esc(h.mac)}${h.vendor ? " · " + esc(h.vendor) : ""}</div>` : "");
+      if (h.device_id) tdHost.appendChild(el("div", "pill-known", t("disc.known")));
+      const tdStd = el("td");
+      tdStd.appendChild(avBadges(h.standards, h.evidence));
+      const tdSvc = el("td", "disc-svcs");
+      for (const s of h.services || []) {
+        const proto = PORT_PROTO[s.port];
+        const chip = el("span", "svc-chip", String(s.port));
+        if (s.banner) chip.title = s.banner;
+        if (proto) {
+          const add = iconButton("btn small icon", "plus", t("disc.add.title", { p: proto.toUpperCase() }));
+          add.onclick = () => {
+            $("#modal-discovery").classList.add("hidden");
+            openConnModal({ name: `${(h.snmp && h.snmp.sys.name) || h.host} (${proto.toUpperCase()})`, protocol: proto, host: h.host, port: s.port, bind_device: r.interface || null });
+          };
+          chip.appendChild(add);
+        }
+        tdSvc.appendChild(chip);
+      }
+      const tdInfo = el("td", "disc-info");
+      const lines = [];
+      if (h.snmp && h.snmp.sys) {
+        const sy = h.snmp.sys;
+        lines.push(`<span class="tag">SNMP</span> ${esc(sy.name || "")} ${sy.descr ? `<span class="muted">${esc(sy.descr.slice(0, 90))}</span>` : ""}`);
+      }
+      if (h.mdns && (h.mdns.instances || []).length) lines.push(`<span class="tag">mDNS</span> ${esc(h.mdns.instances.slice(0, 3).join(", "))}`);
+      if ((h.sap_sessions || []).length) lines.push(`<span class="tag">SAP</span> ${esc(h.sap_sessions.slice(0, 3).join(", "))}`);
+      if (h.qdp && Object.keys(h.qdp).length) lines.push(`<span class="tag">QDP</span> ${esc(Object.values(h.qdp).join(" · "))}`);
+      tdInfo.innerHTML = lines.join("<br>") || "–";
+      [tdSel, tdHost, tdStd, tdSvc, tdInfo].forEach((td) => tr.appendChild(td));
       tb.appendChild(tr);
-    }
+    });
     table.appendChild(tb);
     wrap.appendChild(table);
+    $("#disc-all").onchange = (e) => document.querySelectorAll(".disc-sel").forEach((c) => (c.checked = e.target.checked));
+    $("#disc-import-bar").classList.remove("hidden");
+    $("#disc-import-status").textContent = "";
   } catch (e) {
     $("#disc-status").textContent = e.message;
   } finally {
     btn.disabled = false;
   }
+}
+
+// Ausgewählte Hosts ins Geräte-Inventar übernehmen (inkl. der SNMP-Zugangsdaten,
+// mit denen der Host geantwortet hat – serverseitig verschlüsselt gespeichert)
+async function importDiscovered() {
+  if (!discLast) return;
+  const { r, snmp } = discLast;
+  const items = [];
+  document.querySelectorAll(".disc-sel:checked").forEach((cb) => {
+    const h = r.hosts[parseInt(cb.dataset.idx)];
+    const it = {
+      host: h.host,
+      mac: h.mac || undefined,
+      vendor: h.vendor || undefined,
+      interface: r.interface || "",
+      evidence: h.evidence,
+      services: h.services,
+      mdns_names: h.mdns ? h.mdns.instances : [],
+      sap_sessions: h.sap_sessions || [],
+    };
+    if (h.mdns && h.mdns.txt && h.mdns.txt.model) it.model = h.mdns.txt.model;
+    if (h.snmp && h.snmp.sys) {
+      const sy = h.snmp.sys;
+      it.sys_descr = sy.descr || undefined;
+      it.sys_object_id = sy.object_id || undefined;
+      it.sys_name = sy.name || undefined;
+      it.location = sy.location || undefined;
+      it.name = sy.name || undefined;
+      if (snmp) {
+        it.snmp = {
+          enabled: true,
+          version: snmp.version,
+          port: snmp.port || 161,
+          v3_user: snmp.v3_user,
+          auth: snmp.auth,
+          privp: snmp.privp,
+          context: "",
+          poll_interval: 300,
+        };
+        if (snmp.version === "v3") {
+          it.auth_pass = snmp.auth_pass;
+          it.priv_pass = snmp.priv_pass;
+        } else {
+          it.community = snmp.communities[h.snmp.cred_index] || "";
+        }
+      }
+    }
+    if (!it.name && h.mdns && (h.mdns.instances || []).length) it.name = h.mdns.instances[0];
+    items.push(it);
+  });
+  if (!items.length) {
+    $("#disc-import-status").textContent = t("disc.import.none");
+    return;
+  }
+  try {
+    const res = await api("/api/devices/import", { method: "POST", json: items });
+    $("#disc-import-status").textContent = t("disc.import.done", { c: res.created, u: res.updated });
+    toast(t("disc.import.done", { c: res.created, u: res.updated }));
+  } catch (e) {
+    $("#disc-import-status").textContent = e.message;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Geräte & Überwachung: Baum (gruppiert) + Detailansicht mit Zugangsdaten
+// ---------------------------------------------------------------------------
+const DEV = { list: [], settings: {}, info: {}, sel: null, view: "device", tab: "general", collapsed: new Set(), clear: new Set() };
+
+async function openDevicesModal() {
+  $("#modal-devices").classList.remove("hidden");
+  renderLegend();
+  await loadDevices();
+}
+
+async function loadDevices(keepSel = true) {
+  try {
+    const r = await api("/api/devices");
+    DEV.list = r.devices || [];
+    DEV.settings = r.settings || {};
+    DEV.info = r;
+    if (!keepSel || (DEV.sel && !DEV.list.some((d) => d.id === DEV.sel))) DEV.sel = null;
+    renderDevTree();
+    renderDevDetail();
+  } catch (e) {
+    toast(e.message, "error");
+  }
+}
+
+function renderLegend() {
+  const lg = $("#dev-legend");
+  lg.innerHTML = "";
+  for (const s of AV_STANDARDS) lg.appendChild(avBadge(s.key));
+}
+
+function devStatus(d) {
+  return (d.status && d.status.state) || "unknown";
+}
+
+function devMatches(d, q) {
+  if (!q) return true;
+  const hay = [d.name, d.host, d.group, d.vendor, d.model, d.mac, d.sys_descr, d.location, ...(d.standards || []).map((k) => (AV_BY_KEY[k] || {}).label)]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+  return hay.includes(q);
+}
+
+// Baumstruktur: { name, path, children: Map, devices: [] }
+function buildDevTree(list, groupBy) {
+  const root = { name: "", path: "", children: new Map(), devices: [] };
+  const add = (path, d) => {
+    let node = root;
+    let acc = "";
+    for (const part of path) {
+      acc = acc ? `${acc}/${part}` : part;
+      if (!node.children.has(part)) node.children.set(part, { name: part, path: `${groupBy}:${acc}`, children: new Map(), devices: [] });
+      node = node.children.get(part);
+    }
+    node.devices.push(d);
+  };
+  for (const d of list) {
+    if (groupBy === "group") add(d.group ? d.group.split("/") : [t("dev.nogroup")], d);
+    else if (groupBy === "standard") {
+      const st = d.standards || [];
+      if (!st.length) add([t("dev.nostandard")], d);
+      st.forEach((k) => add([(AV_BY_KEY[k] || {}).label || k], d));
+    } else if (groupBy === "status") add([t(`dev.status.${devStatus(d)}`)], d);
+    else add([d.vendor || t("dev.novendor")], d);
+  }
+  return root;
+}
+
+function countDevices(node) {
+  let n = node.devices.length;
+  for (const c of node.children.values()) n += countDevices(c);
+  return n;
+}
+
+function renderDevTree() {
+  const tree = $("#dev-tree");
+  tree.innerHTML = "";
+  const q = $("#dev-filter").value.trim().toLowerCase();
+  const groupBy = $("#dev-groupby").value;
+  const list = DEV.list.filter((d) => devMatches(d, q)).sort((a, b) => a.name.localeCompare(b.name));
+  if (!DEV.list.length) {
+    tree.appendChild(el("div", "muted dev-empty", t("dev.empty")));
+    return;
+  }
+  const root = buildDevTree(list, groupBy);
+  const sortedChildren = (n) => [...n.children.values()].sort((a, b) => a.name.localeCompare(b.name));
+  const draw = (node, parent, depth) => {
+    for (const c of sortedChildren(node)) {
+      const head = el("div", "dev-node");
+      head.setAttribute("role", "treeitem");
+      head.tabIndex = 0;
+      head.style.paddingLeft = `${6 + depth * 14}px`;
+      const open = !DEV.collapsed.has(c.path) || !!q;
+      head.setAttribute("aria-expanded", open ? "true" : "false");
+      const std = groupBy === "standard" ? AV_STANDARDS.find((s) => s.label === c.name) : null;
+      head.innerHTML = icon(open ? "chevron-down" : "chevron-right", 14) + (std ? `<span class="av-dot av-${std.key}">${icon(std.icon, 14)}</span>` : icon(open ? "folder-open" : "folder", 15)) + `<span class="dev-node-name">${esc(c.name)}</span><span class="dev-count">${countDevices(c)}</span>`;
+      const toggle = () => {
+        if (DEV.collapsed.has(c.path)) DEV.collapsed.delete(c.path);
+        else DEV.collapsed.add(c.path);
+        renderDevTree();
+      };
+      head.onclick = toggle;
+      head.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } };
+      parent.appendChild(head);
+      if (open) {
+        draw(c, parent, depth + 1);
+        for (const d of c.devices) parent.appendChild(devRow(d, depth + 1));
+      }
+    }
+  };
+  draw(root, tree, 0);
+}
+
+function devRow(d, depth) {
+  const row = el("div", "dev-row" + (DEV.sel === d.id && DEV.view === "device" ? " active" : ""));
+  row.setAttribute("role", "treeitem");
+  row.tabIndex = 0;
+  row.style.paddingLeft = `${10 + depth * 14}px`;
+  const st = devStatus(d);
+  row.title = `${d.name} – ${d.host}\n${t(`dev.status.${st}`)}`;
+  const dot = el("span", `status-dot ${st}`);
+  const main = el("span", "dev-row-main");
+  main.appendChild(el("span", "dev-row-name", d.name));
+  main.appendChild(el("span", "dev-row-host muted", d.host));
+  row.appendChild(dot);
+  const glyph = el("span", "dev-row-icon");
+  const first = (d.standards || [])[0];
+  glyph.innerHTML = first ? `<span class="av-dot av-${first}">${icon(AV_BY_KEY[first].icon, 14)}</span>` : icon("server", 15);
+  row.appendChild(glyph);
+  row.appendChild(main);
+  row.appendChild(avBadges((d.standards || []).slice(first ? 1 : 0), d.evidence, true));
+  const select = () => {
+    DEV.sel = d.id;
+    DEV.view = "device";
+    DEV.clear = new Set();
+    renderDevTree();
+    renderDevDetail();
+  };
+  row.onclick = select;
+  row.onkeydown = (e) => { if (e.key === "Enter") select(); };
+  return row;
+}
+
+function renderDevDetail() {
+  const pane = $("#dev-detail");
+  pane.innerHTML = "";
+  if (DEV.view === "traps") return renderTrapView(pane);
+  if (DEV.view === "settings") return renderTrapSettings(pane);
+  const d = DEV.view === "new" ? { id: null, name: "", host: "", group: "", standards: [], evidence: [], snmp: { enabled: false, version: "v2c", port: 161, auth: "sha256", privp: "aes", poll_interval: 300, v3_user: "", context: "" }, access: {}, monitor: {}, standards_manual: [], standards_excluded: [] } : DEV.list.find((x) => x.id === DEV.sel);
+  if (!d) {
+    pane.appendChild(el("div", "muted dev-placeholder", t("dev.select")));
+    return;
+  }
+  // Kopf
+  const head = el("div", "dev-head");
+  const first = (d.standards || [])[0];
+  const big = el("div", "dev-head-icon" + (first ? ` av-${first}` : ""));
+  big.innerHTML = icon(first ? AV_BY_KEY[first].icon : "server", 28);
+  head.appendChild(big);
+  const ht = el("div", "dev-head-text");
+  ht.appendChild(el("div", "dev-head-name", d.name || t("dev.new.title")));
+  if (d.host) ht.appendChild(el("div", "muted", [d.host, d.vendor, d.model].filter(Boolean).join(" · ")));
+  ht.appendChild(avBadges(d.standards, d.evidence));
+  head.appendChild(ht);
+  if (d.status) {
+    const s = el("div", `dev-head-status ${d.status.state}`);
+    s.innerHTML = `<span class="status-dot ${d.status.state}"></span> ${esc(t(`dev.status.${d.status.state}`))}`;
+    head.appendChild(s);
+  }
+  pane.appendChild(head);
+  // Standards-Beschreibung
+  if ((d.standards || []).length) {
+    const info = el("div", "dev-std-info");
+    for (const k of d.standards) {
+      const s = AV_BY_KEY[k];
+      if (!s) continue;
+      const why = (d.evidence || []).filter((e) => e.standard === k).map((e) => e.source);
+      const manual = (d.standards_manual || []).includes(k) && !why.length;
+      const p = el("div", "dev-std-line");
+      p.innerHTML = `<span class="av-dot av-${k}">${icon(s.icon, 14)}</span><span><b>${esc(s.label)}</b> – ${esc(t(`av.${k}.desc`))} <span class="muted">(${esc(manual ? t("dev.std.manual") : why.join(", "))})</span></span>`;
+      info.appendChild(p);
+    }
+    pane.appendChild(info);
+  }
+  // Tabs
+  const tabs = el("div", "help-tabs dev-tabs");
+  const TABS = ["general", "snmp", "access", "monitor", "traps"];
+  for (const tb of TABS) {
+    if (tb === "traps" && !d.id) continue;
+    const b = el("button", "help-tab" + (DEV.tab === tb ? " active" : ""), t(`dev.tab.${tb}`));
+    b.onclick = () => { DEV.tab = tb; renderDevDetail(); };
+    tabs.appendChild(b);
+  }
+  pane.appendChild(tabs);
+  const body = el("div", "dev-tab-body");
+  pane.appendChild(body);
+  if (DEV.tab === "traps" && d.id) {
+    renderTrapList(body, d.id);
+  } else {
+    body.appendChild(devForm(d));
+  }
+}
+
+function field(label, input, hint) {
+  const l = el("label");
+  l.appendChild(el("span", "", label));
+  l.appendChild(input);
+  if (hint) l.appendChild(el("span", "form-hint", hint));
+  return l;
+}
+
+function inp(id, value, type = "text", attrs = {}) {
+  const i = el("input");
+  i.id = id;
+  i.type = type;
+  i.value = value == null ? "" : value;
+  i.autocomplete = type === "password" ? "new-password" : "off";
+  Object.assign(i, attrs);
+  return i;
+}
+
+function sel(id, options, value) {
+  const s = el("select");
+  s.id = id;
+  for (const [v, txt] of options) {
+    const o = el("option", "", txt);
+    o.value = v;
+    if (v === value) o.selected = true;
+    s.appendChild(o);
+  }
+  return s;
+}
+
+// Geheimnisfeld: write-only; zeigt nur „gespeichert“, × markiert zum Löschen
+function secretField(id, label, has, hint) {
+  const wrap = el("div", "secret-wrap");
+  const i = inp(id, "", "password", { placeholder: has && !DEV.clear.has(id) ? t("dev.secret.saved") : "" });
+  wrap.appendChild(i);
+  if (has) {
+    const x = iconButton("btn small icon", DEV.clear.has(id) ? "refresh-cw" : "trash-2", DEV.clear.has(id) ? t("dev.secret.keep") : t("dev.secret.clear"));
+    x.type = "button";
+    x.onclick = () => {
+      if (DEV.clear.has(id)) DEV.clear.delete(id);
+      else DEV.clear.add(id);
+      i.placeholder = DEV.clear.has(id) ? t("dev.secret.willclear") : t("dev.secret.saved");
+      x.innerHTML = icon(DEV.clear.has(id) ? "refresh-cw" : "trash-2", 16);
+      x.title = DEV.clear.has(id) ? t("dev.secret.keep") : t("dev.secret.clear");
+    };
+    wrap.appendChild(x);
+  }
+  return field(label, wrap, hint);
+}
+
+function devForm(d) {
+  const f = el("div", "dev-form");
+  const tab = DEV.tab;
+  const grid = el("div", "form-grid");
+  f.appendChild(grid);
+  const sn = d.snmp || {};
+  const ac = d.access || {};
+  const mo = d.monitor || {};
+  // Alle Felder werden erzeugt (Werte bleiben beim Tab-Wechsel nicht erhalten → Speichern pro Tab)
+  if (tab === "general") {
+    grid.appendChild(field(t("dev.f.name"), inp("dv-name", d.name)));
+    grid.appendChild(field(t("dev.f.host"), inp("dv-host", d.host, "text", { placeholder: "192.168.1.20" })));
+    grid.appendChild(field(t("dev.f.group"), inp("dv-group", d.group, "text", { placeholder: t("dev.f.group.ph") }), t("dev.f.group.hint")));
+    grid.appendChild(field(t("dev.f.location"), inp("dv-location", d.location)));
+    grid.appendChild(field(t("dev.f.vendor"), inp("dv-vendor", d.vendor)));
+    grid.appendChild(field(t("dev.f.model"), inp("dv-model", d.model)));
+    grid.appendChild(field(t("dev.f.mac"), inp("dv-mac", d.mac, "text", { placeholder: "00:1d:c1:…" })));
+    const ifSel = sel("dv-iface", [["", t("disc.iface.auto")]], d.interface || "");
+    api("/api/netifs").then((ifs) => {
+      const names = [...new Set((ifs || []).map((i) => i.name).filter((n) => n !== "lo"))];
+      for (const n of names) {
+        const o = el("option", "", n);
+        o.value = n;
+        if (n === d.interface) o.selected = true;
+        ifSel.appendChild(o);
+      }
+    }).catch(() => {});
+    grid.appendChild(field(t("disc.iface"), ifSel));
+    // Standards manuell zuordnen/ausschließen
+    const stdBox = el("div", "dev-std-pick full");
+    stdBox.appendChild(el("span", "", t("dev.f.standards")));
+    const auto = new Set((d.evidence || []).map((e) => e.standard));
+    const cur = new Set(d.standards || []);
+    const grid2 = el("div", "dev-std-grid");
+    for (const s of AV_STANDARDS) {
+      const l = el("label", "radio dev-std-opt");
+      const c = el("input");
+      c.type = "checkbox";
+      c.dataset.std = s.key;
+      c.dataset.auto = auto.has(s.key) ? "1" : "";
+      c.checked = cur.has(s.key);
+      l.appendChild(c);
+      l.appendChild(avBadge(s.key));
+      if (auto.has(s.key)) l.appendChild(el("span", "muted small", t("dev.std.auto")));
+      grid2.appendChild(l);
+    }
+    stdBox.appendChild(grid2);
+    stdBox.appendChild(el("span", "form-hint", t("dev.f.standards.hint")));
+    f.appendChild(stdBox);
+    const notes = el("textarea");
+    notes.id = "dv-notes";
+    notes.rows = 3;
+    notes.value = d.notes || "";
+    const nl = field(t("dev.f.notes"), notes);
+    nl.classList.add("full");
+    f.appendChild(nl);
+    if (d.sys_descr || (d.services || []).length || (d.mdns_names || []).length) {
+      const dl = el("dl", "about-list dev-facts");
+      const add = (k, v) => { if (v) { dl.appendChild(el("dt", "", k)); dl.appendChild(el("dd", "", v)); } };
+      add("sysName", d.sys_name);
+      add("sysDescr", d.sys_descr);
+      add("sysObjectID", d.sys_object_id);
+      add(t("disc.col.services"), (d.services || []).map((s) => s.port + (s.banner ? ` (${s.banner.slice(0, 40)})` : "")).join(", "));
+      add("mDNS", (d.mdns_names || []).join(", "));
+      add("SAP", (d.sap_sessions || []).join(", "));
+      add(t("dev.f.lastseen"), d.last_seen ? new Date(d.last_seen * 1000).toLocaleString() : "");
+      f.appendChild(dl);
+    }
+  } else if (tab === "snmp") {
+    const en = el("label", "radio full");
+    const c = el("input");
+    c.type = "checkbox";
+    c.id = "dv-snmp-en";
+    c.checked = !!sn.enabled;
+    en.appendChild(c);
+    en.appendChild(el("span", "", " " + t("dev.snmp.enabled")));
+    f.insertBefore(en, grid);
+    grid.appendChild(field(t("snmp.version"), sel("dv-snmp-ver", [["v1", "v1"], ["v2c", "v2c"], ["v3", "v3"]], sn.version || "v2c")));
+    grid.appendChild(field(t("dev.snmp.port"), inp("dv-snmp-port", sn.port || 161, "number", { min: 1, max: 65535 })));
+    grid.appendChild(secretField("dv-community", t("dev.snmp.community"), d.has_community, t("dev.secret.hint")));
+    grid.appendChild(field(t("snmp.v3user"), inp("dv-snmp-user", sn.v3_user)));
+    grid.appendChild(field(t("snmp.auth"), sel("dv-snmp-auth", [["none", "noAuth"], ["md5", "MD5"], ["sha1", "SHA-1"], ["sha224", "SHA-224"], ["sha256", "SHA-256"], ["sha384", "SHA-384"], ["sha512", "SHA-512"]], sn.auth || "sha256")));
+    grid.appendChild(secretField("dv-authpass", t("snmp.authpass"), d.has_auth_pass));
+    grid.appendChild(field(t("snmp.priv"), sel("dv-snmp-priv", [["none", "noPriv"], ["des", "DES"], ["aes", "AES-128"]], sn.privp || "aes"), t("dev.snmp.priv.hint")));
+    grid.appendChild(secretField("dv-privpass", t("snmp.privpass"), d.has_priv_pass));
+    grid.appendChild(field(t("dev.snmp.context"), inp("dv-snmp-ctx", sn.context)));
+    grid.appendChild(field(t("dev.snmp.interval"), sel("dv-snmp-iv", [["0", t("dev.iv.off")], ["60", "1 min"], ["300", "5 min"], ["900", "15 min"], ["3600", "1 h"]], String(sn.poll_interval ?? 300))));
+    const upd = () => {
+      const v3 = $("#dv-snmp-ver").value === "v3";
+      ["dv-snmp-user", "dv-snmp-auth", "dv-authpass", "dv-snmp-priv", "dv-privpass", "dv-snmp-ctx"].forEach((id) => $("#" + id).closest("label").classList.toggle("hidden", !v3));
+      $("#dv-community").closest("label").classList.toggle("hidden", v3);
+    };
+    setTimeout(() => { $("#dv-snmp-ver").onchange = upd; upd(); }, 0);
+  } else if (tab === "access") {
+    grid.appendChild(field(t("dev.acc.protocol"), sel("dv-acc-proto", [["", "–"], ["ssh", "SSH"], ["telnet", "Telnet"], ["rdp", "RDP"], ["vnc", "VNC"], ["http", "HTTP"], ["https", "HTTPS"]], ac.protocol || "")));
+    grid.appendChild(field(t("dev.acc.port"), inp("dv-acc-port", ac.port || "", "number", { min: 1, max: 65535 })));
+    grid.appendChild(field(t("dev.acc.user"), inp("dv-acc-user", ac.username)));
+    grid.appendChild(secretField("dv-loginpass", t("dev.acc.password"), d.has_login_password, t("dev.secret.hint")));
+    const wl = field(t("dev.acc.web"), inp("dv-acc-web", ac.web_url, "url", { placeholder: "https://192.168.1.20/" }));
+    wl.classList.add("full");
+    f.appendChild(wl);
+    if (d.id) {
+      const bar = el("div", "archive-actions");
+      const bConn = iconButton("btn with-icon", "plus", t("dev.acc.conn.title"), t("dev.acc.conn"));
+      bConn.onclick = () => {
+        const proto = ["ssh", "telnet", "rdp", "vnc"].includes(ac.protocol) ? ac.protocol : "ssh";
+        $("#modal-devices").classList.add("hidden");
+        openConnModal({ name: d.name, protocol: proto, host: d.host, port: ac.port || { ssh: 22, telnet: 23, rdp: 3389, vnc: 5900 }[proto], username: ac.username || "", bind_device: d.interface || null });
+      };
+      bar.appendChild(bConn);
+      if (ac.web_url && /^https?:\/\//.test(ac.web_url)) {
+        const a = el("a", "btn with-icon");
+        a.href = ac.web_url;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        a.innerHTML = icon("external-link", 16) + `<span>${esc(t("dev.acc.openweb"))}</span>`;
+        bar.appendChild(a);
+      }
+      f.appendChild(bar);
+      f.appendChild(el("p", "form-hint", t("dev.acc.conn.hint")));
+    }
+  } else if (tab === "monitor") {
+    grid.appendChild(field(t("dev.mon.tcp"), inp("dv-mon-tcp", mo.tcp_port || "", "number", { min: 1, max: 65535, placeholder: "80" }), t("dev.mon.tcp.hint")));
+    grid.appendChild(field(t("dev.snmp.interval"), sel("dv-mon-iv", [["0", t("dev.iv.off")], ["60", "1 min"], ["300", "5 min"], ["900", "15 min"], ["3600", "1 h"]], String(sn.poll_interval ?? 0))));
+    const st = d.status;
+    const dl = el("dl", "about-list dev-facts");
+    const add = (k, v) => { dl.appendChild(el("dt", "", k)); dl.appendChild(el("dd", "", v == null || v === "" ? "–" : String(v))); };
+    add(t("dev.mon.state"), st ? t(`dev.status.${st.state}`) : t("dev.status.unknown"));
+    add(t("dev.mon.checked"), st && st.checked_at ? new Date(st.checked_at * 1000).toLocaleString() : "");
+    add("sysUpTime", st && st.uptime);
+    add(t("dev.mon.ifs"), st && st.ifs_up != null ? t("dev.mon.ifs.val", { u: st.ifs_up, d: st.ifs_down }) : "");
+    add("SNMP", st && st.snmp_ok != null ? (st.snmp_ok ? "OK" : t("dev.mon.fail")) : "");
+    add("TCP", st && st.tcp_ok != null ? (st.tcp_ok ? "OK" : t("dev.mon.fail")) : "");
+    if (st && st.error) add(t("dev.mon.error"), st.error);
+    f.appendChild(dl);
+  }
+  // Aktionen
+  const bar = el("div", "archive-actions dev-actions");
+  const bSave = iconButton("btn primary with-icon", "check", t("dev.save.title"), t("common.save"));
+  bSave.onclick = () => saveDevice(d);
+  bar.appendChild(bSave);
+  if (d.id) {
+    const bPoll = iconButton("btn with-icon", "activity", t("dev.poll.title"), t("dev.poll"));
+    bPoll.onclick = async () => {
+      bPoll.disabled = true;
+      try {
+        const nd = await api(`/api/devices/${encodeURIComponent(d.id)}/poll`, { method: "POST" });
+        const i = DEV.list.findIndex((x) => x.id === d.id);
+        if (i >= 0) DEV.list[i] = nd;
+        const st = nd.status || {};
+        toast(st.state === "up" ? t("dev.poll.ok") : (st.error || t("dev.status." + (st.state || "unknown"))), st.state === "up" ? "ok" : "error");
+        renderDevTree();
+        renderDevDetail();
+      } catch (e) {
+        toast(e.message, "error");
+      } finally {
+        bPoll.disabled = false;
+      }
+    };
+    bar.appendChild(bPoll);
+    const bDel = iconButton("btn danger with-icon", "trash-2", t("dev.delete.title"), t("common.delete"));
+    bDel.onclick = async () => {
+      if (!confirm(t("dev.delete.confirm", { n: d.name }))) return;
+      try {
+        await api(`/api/devices/${encodeURIComponent(d.id)}`, { method: "DELETE" });
+        DEV.sel = null;
+        await loadDevices(false);
+      } catch (e) {
+        toast(e.message, "error");
+      }
+    };
+    bar.appendChild(bDel);
+  }
+  f.appendChild(bar);
+  return f;
+}
+
+function numOrNull(v) {
+  const n = parseInt(v, 10);
+  return n > 0 && n < 65536 ? n : null;
+}
+
+// Nur die Felder des aktiven Tabs senden (andere bleiben serverseitig unverändert)
+async function saveDevice(d) {
+  const body = {};
+  const secret = (id, key) => {
+    const e = $("#" + id);
+    if (!e) return;
+    if (DEV.clear.has(id)) body[key] = "";
+    else if (e.value) body[key] = e.value;
+  };
+  const tab = DEV.tab;
+  if (tab === "general") {
+    Object.assign(body, {
+      name: $("#dv-name").value,
+      host: $("#dv-host").value,
+      group: $("#dv-group").value,
+      location: $("#dv-location").value,
+      vendor: $("#dv-vendor").value,
+      model: $("#dv-model").value,
+      mac: $("#dv-mac").value,
+      interface: $("#dv-iface").value,
+      notes: $("#dv-notes").value,
+    });
+    const manual = [];
+    const excluded = [];
+    document.querySelectorAll(".dev-std-opt input").forEach((c) => {
+      if (c.checked && !c.dataset.auto) manual.push(c.dataset.std);
+      if (!c.checked && c.dataset.auto) excluded.push(c.dataset.std);
+    });
+    body.standards_manual = manual;
+    body.standards_excluded = excluded;
+  } else if (tab === "snmp") {
+    body.snmp = {
+      enabled: $("#dv-snmp-en").checked,
+      version: $("#dv-snmp-ver").value,
+      port: numOrNull($("#dv-snmp-port").value) || 161,
+      v3_user: $("#dv-snmp-user").value,
+      auth: $("#dv-snmp-auth").value,
+      privp: $("#dv-snmp-priv").value,
+      context: $("#dv-snmp-ctx").value,
+      poll_interval: parseInt($("#dv-snmp-iv").value, 10) || 0,
+    };
+    secret("dv-community", "community");
+    secret("dv-authpass", "auth_pass");
+    secret("dv-privpass", "priv_pass");
+  } else if (tab === "access") {
+    body.access = {
+      protocol: $("#dv-acc-proto").value,
+      port: numOrNull($("#dv-acc-port").value),
+      username: $("#dv-acc-user").value,
+      web_url: $("#dv-acc-web").value.trim(),
+    };
+    secret("dv-loginpass", "login_password");
+  } else if (tab === "monitor") {
+    body.monitor = Object.assign({}, d.monitor || {}, { tcp_port: numOrNull($("#dv-mon-tcp").value) });
+    body.snmp = Object.assign({}, d.snmp || {}, { poll_interval: parseInt($("#dv-mon-iv").value, 10) || 0 });
+  }
+  try {
+    let nd;
+    if (d.id) {
+      nd = await api(`/api/devices/${encodeURIComponent(d.id)}`, { method: "PUT", json: body });
+    } else {
+      if (tab !== "general") {
+        toast(t("dev.new.firstgeneral"), "error");
+        return;
+      }
+      nd = await api("/api/devices", { method: "POST", json: body });
+    }
+    DEV.sel = nd.id;
+    DEV.view = "device";
+    DEV.clear = new Set();
+    toast(t("dev.saved"));
+    await loadDevices();
+  } catch (e) {
+    toast(e.message, "error");
+  }
+}
+
+// --- Traps ---------------------------------------------------------------
+async function renderTrapList(container, deviceId) {
+  container.innerHTML = "";
+  container.appendChild(el("div", "muted", t("common.loading")));
+  try {
+    const q = deviceId ? `?limit=200&device=${encodeURIComponent(deviceId)}` : "?limit=500";
+    const r = await api("/api/snmp/traps" + q);
+    container.innerHTML = "";
+    if (!deviceId) {
+      const info = el("div", "dev-trap-info");
+      const ls = (r.listeners || []).map((l) => "udp/" + l).join(", ");
+      info.innerHTML = `<div class="trap-listen">${icon("bell", 14)} ${esc(ls ? t("trap.listening", { a: ls }) : t("trap.notlistening"))}</div>` +
+        (r.error ? `<div class="err">${esc(r.error)}</div>` : "") +
+        (r.dropped_unverified || r.rejected || r.dropped_rate
+          ? `<div class="muted">${esc(t("trap.dropped", { u: r.dropped_unverified, r: r.rejected, l: r.dropped_rate }))}${r.last_dropped_source ? " · " + esc(t("trap.lastsrc", { s: r.last_dropped_source })) : ""}</div>`
+          : "");
+      container.appendChild(info);
+    }
+    if (!(r.traps || []).length) {
+      container.appendChild(el("div", "muted dev-placeholder", t("trap.empty")));
+      return;
+    }
+    const table = el("table", "sftp-table audit-table trap-table");
+    table.innerHTML = `<thead><tr><th>${esc(t("trap.col.time"))}</th><th>${esc(t("trap.col.source"))}</th><th>${esc(t("trap.col.trap"))}</th><th>${esc(t("trap.col.data"))}</th></tr></thead>`;
+    const tb = el("tbody");
+    for (const tr of r.traps) {
+      const row = el("tr");
+      const ver = tr.verified ? `<span class="tag ok" title="${esc(t("trap.verified.title"))}">${esc(t("trap.verified"))}</span>` : `<span class="tag warn" title="${esc(t("trap.unverified.title"))}">${esc(t("trap.unverified"))}</span>`;
+      row.innerHTML = `<td>${esc(new Date(tr.ts * 1000).toLocaleString())}</td>` +
+        `<td>${esc(tr.device_name || tr.source)}${tr.device_name ? `<div class="muted small">${esc(tr.source)}</div>` : ""}</td>` +
+        `<td><b>${esc(tr.trap_name || tr.trap_oid)}</b><div class="muted small">${esc(tr.version)} ${esc(tr.kind)}${tr.user ? " · " + esc(tr.user) : ""}${tr.uptime ? " · up " + esc(tr.uptime) : ""}</div>${ver}</td>` +
+        `<td class="trap-vbs">${(tr.varbinds || []).slice(0, 8).map(([o, v]) => `<div><code>${esc(o)}</code> = ${esc(v)}</div>`).join("") || "–"}</td>`;
+      tb.appendChild(row);
+    }
+    table.appendChild(tb);
+    container.appendChild(table);
+  } catch (e) {
+    container.innerHTML = "";
+    container.appendChild(el("div", "err", e.message));
+  }
+}
+
+function renderTrapView(pane) {
+  const head = el("div", "dev-head");
+  const big = el("div", "dev-head-icon");
+  big.innerHTML = icon("bell", 28);
+  head.appendChild(big);
+  const ht = el("div", "dev-head-text");
+  ht.appendChild(el("div", "dev-head-name", t("trap.title")));
+  ht.appendChild(el("div", "muted", t("trap.subtitle")));
+  head.appendChild(ht);
+  pane.appendChild(head);
+  const bar = el("div", "archive-actions");
+  const bRef = iconButton("btn small with-icon", "refresh-cw", t("dev.refresh"), t("dev.refresh"));
+  const list = el("div", "dev-tab-body");
+  bRef.onclick = () => renderTrapList(list, null);
+  const bClr = iconButton("btn small danger with-icon", "trash-2", t("trap.clear.title"), t("trap.clear"));
+  bClr.onclick = async () => {
+    if (!confirm(t("trap.clear.confirm"))) return;
+    try {
+      await api("/api/snmp/traps", { method: "DELETE" });
+      renderTrapList(list, null);
+    } catch (e) {
+      toast(e.message, "error");
+    }
+  };
+  bar.appendChild(bRef);
+  bar.appendChild(bClr);
+  pane.appendChild(bar);
+  pane.appendChild(list);
+  renderTrapList(list, null);
+}
+
+function renderTrapSettings(pane) {
+  const head = el("div", "dev-head");
+  const big = el("div", "dev-head-icon");
+  big.innerHTML = icon("settings-2", 28);
+  head.appendChild(big);
+  const ht = el("div", "dev-head-text");
+  ht.appendChild(el("div", "dev-head-name", t("trap.settings")));
+  const ls = (DEV.info.trap_listeners || []).map((l) => "udp/" + l).join(", ");
+  ht.appendChild(el("div", "muted", ls ? t("trap.listening", { a: ls }) : t("trap.notlistening")));
+  head.appendChild(ht);
+  pane.appendChild(head);
+  if (DEV.info.trap_error) pane.appendChild(el("div", "err", DEV.info.trap_error));
+  const f = el("div", "dev-form");
+  const l = el("label", "radio full");
+  const c = el("input");
+  c.type = "checkbox";
+  c.id = "ts-unverified";
+  c.checked = !!DEV.settings.accept_unverified_traps;
+  l.appendChild(c);
+  l.appendChild(el("span", "", " " + t("trap.accept_unverified")));
+  f.appendChild(l);
+  f.appendChild(el("p", "form-hint", t("trap.accept_unverified.hint")));
+  const grid = el("div", "form-grid");
+  grid.appendChild(secretField("ts-community", t("trap.community"), DEV.info.has_trap_community, t("trap.community.hint")));
+  f.appendChild(grid);
+  const how = el("div", "dev-how");
+  how.innerHTML = t("trap.howto.html");
+  f.appendChild(how);
+  const bar = el("div", "archive-actions");
+  const b = iconButton("btn primary with-icon", "check", t("common.save"), t("common.save"));
+  b.onclick = async () => {
+    const body = { accept_unverified_traps: $("#ts-unverified").checked };
+    if (DEV.clear.has("ts-community")) body.trap_community = "";
+    else if ($("#ts-community").value) body.trap_community = $("#ts-community").value;
+    try {
+      await api("/api/snmp/settings", { method: "PUT", json: body });
+      DEV.clear = new Set();
+      toast(t("dev.saved"));
+      await loadDevices();
+    } catch (e) {
+      toast(e.message, "error");
+    }
+  };
+  bar.appendChild(b);
+  f.appendChild(bar);
+  pane.appendChild(f);
 }
 
 // ---------------------------------------------------------------------------
@@ -2512,7 +3312,7 @@ const Sidebar = {
 // ---------------------------------------------------------------------------
 // Hilfe / Bedienungsanleitung
 // ---------------------------------------------------------------------------
-const HELP_SECTIONS = 14;
+const HELP_SECTIONS = 15;
 
 function buildHelp() {
   const wrap = $("#help-content");
@@ -2639,6 +3439,16 @@ function init() {
   $("#btn-multi-none").onclick = () => document.querySelectorAll("#multi-conn-list input").forEach((c) => (c.checked = false));
   $("#btn-disc-start").onclick = runDiscoveryScan;
   $("#disc-iface").onchange = onDiscoveryIfaceChange;
+  $("#disc-snmp").onchange = onDiscSnmpToggle;
+  $("#disc-snmp-ver").onchange = onDiscSnmpToggle;
+  $("#btn-disc-import").onclick = importDiscovered;
+  $("#btn-devices").onclick = openDevicesModal;
+  $("#dev-filter").oninput = renderDevTree;
+  $("#dev-groupby").onchange = renderDevTree;
+  $("#btn-dev-refresh").onclick = () => loadDevices();
+  $("#btn-dev-new").onclick = () => { DEV.view = "new"; DEV.sel = null; DEV.tab = "general"; DEV.clear = new Set(); renderDevTree(); renderDevDetail(); };
+  $("#btn-dev-traps").onclick = () => { DEV.view = "traps"; renderDevTree(); renderDevDetail(); };
+  $("#btn-dev-settings").onclick = () => { DEV.view = "settings"; DEV.clear = new Set(); renderDevTree(); renderDevDetail(); };
   $("#btn-snippet-save").onclick = saveSnippet;
   $("#btn-snippet-new").onclick = () => {
     S.editingSnippet = null;

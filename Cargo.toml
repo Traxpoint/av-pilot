@@ -1,6 +1,6 @@
 [package]
 name = "sshpilot-web"
-version = "1.28.0"
+version = "1.29.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
 description = "Web-basierter SSH- & SFTP-Client und Verbindungsmanager (funktional angelehnt an SSH Pilot), als Docker-Image für den NETGEAR Align Controller"
@@ -37,6 +37,9 @@ sha1 = "0.11.0"
 sha2 = "0.11.2"
 ldap3 = "0.12.1"
 aes-gcm = "0.11.1"
+# SNMPv3-Privacy (AES-128-CFB) und HMAC-MD5-96
+aes = "0.9.4"
+md5 = { package = "md-5", version = "0.11.0" }
 axum-server = { version = "0.9.2", features = ["tls-rustls"] }
 rcgen = "0.14.10"
 # Expliziter Krypto-Provider: aws-lc-rs (russh) und ring (IronRDP) sind beide

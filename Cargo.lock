@@ -4227,8 +4227,9 @@ dependencies = [
 
 [[package]]
 name = "sshpilot-web"
-version = "1.28.0"
+version = "1.29.0"
 dependencies = [
+ "aes 0.9.4",
  "aes-gcm 0.11.1",
  "anyhow",
  "axum",
@@ -4249,6 +4250,7 @@ dependencies = [
  "jsonwebtoken",
  "ldap3",
  "libc",
+ "md-5 0.11.0",
  "rcgen",
  "reqwest",
  "russh",

@@ -103,6 +103,16 @@ Repo: https://github.com/Traxpoint/ssh-web-pilot Deployment als Docker-Image / .
 - `oidc.rs`: Authorization Code + PKCE, JWKS; Callback /api/auth/oidc/callback.
 - `audit.rs`/`siem.rs`: audit.jsonl (Rotation 5 MB, Retention, Pseudonymisierung),
   Export Syslog/Webhook. `discovery.rs`: Scan (max. 1024 Adressen, nur Admins, optional an eine Schnittstelle gebunden).
+  `snmp.rs`: eigener SNMP-Client v1/v2c/v3 (BER, USM mit HMAC-MD5/SHA-1/SHA-2, DES/AES-128,
+  RFC-3414-Testvektoren) + Trap-/Inform-Parser; Debug-Ausgaben verbergen Geheimnisse.
+  Interop-Test gegen net-snmp: `SNMP_IT_ADDR=127.0.0.1:16161 cargo test interop -- --ignored`.
+  `av.rs`: AV-Klassifizierung (AvStandard: NDI, Dante, AES67, RAVENNA, ST 2110, NMOS, AVB,
+  Q-SYS, AirPlay) aus mDNS/DNS-SD, SAP/SDP, QDP, Ports, MAC-OUI, sysDescr; passive_probe()
+  läuft parallel zum TCP-Scan. `devices.rs`: Geräte-Inventar data/devices/devices.json,
+  Geheimnisse NUR über vault::device_secret_* (data/devices/secrets.json, Team-Schlüssel,
+  AAD "device:<id>"), API liefert nur has_*-Flags; Poller (10-s-Takt, Intervall ≥ 30 s),
+  Trap-Empfänger udp/1162 (SNMP_TRAP/_PORT/_LISTEN_ADDR), nur verifizierte Traps per Default,
+  Ratenlimit, Informs nur für verifizierte Absender. Alle Endpunkte /api/devices*, /api/snmp/* nur Admins.
 - Schlüssel-Nutzung: `api::require_key_for_use` (in visible_conn_for_use, auch für Jump-Host).
   `api::migrate_legacy_connections` (Start + Import): owner=None → erster Admin + Team-Tresor.
   Downloads im Frontend nur per `download()` mit Einmal-Ticket; `?token=` gibt es nicht mehr.

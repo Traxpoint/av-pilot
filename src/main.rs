@@ -3,6 +3,9 @@ mod audit;
 mod auth;
 mod desktop;
 mod discovery;
+mod snmp;
+mod av;
+mod devices;
 mod https_redirect;
 mod vault;
 mod forward;
@@ -136,6 +139,28 @@ async fn main() -> anyhow::Result<()> {
             tokio::spawn(async move {
                 if let Err(e) = tftp::serve(st, (ip, tftp_port).into()).await {
                     tracing::error!("TFTP-Server {ip}: {e}");
+                }
+            });
+        }
+    }
+
+    // SNMP: Hintergrund-Abfrage der Geräte + Trap-Empfänger (Default an, udp/1162,
+    // da der Container ohne Root läuft; SNMP_TRAP=off schaltet ab)
+    devices::spawn_poller(state.clone());
+    if !std::env::var("SNMP_TRAP")
+        .map(|v| v.eq_ignore_ascii_case("off") || v == "0")
+        .unwrap_or(false)
+    {
+        let trap_port: u16 = std::env::var("SNMP_TRAP_PORT")
+            .ok()
+            .and_then(|p| p.parse().ok())
+            .unwrap_or(1162);
+        for ip in listen_addrs("SNMP_TRAP_LISTEN_ADDR") {
+            let st = state.clone();
+            tokio::spawn(async move {
+                if let Err(e) = devices::serve_traps(st.clone(), (ip, trap_port).into()).await {
+                    tracing::error!("SNMP-Trap-Empfänger {ip}:{trap_port}: {e}");
+                    *st.devices.trap_error.lock().unwrap() = Some(format!("udp/{ip}:{trap_port}: {e}"));
                 }
             });
         }
@@ -429,6 +454,12 @@ fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/multiexec", post(api::multiexec))
         .route("/api/netifs", get(api::list_netifs))
         .route("/api/discovery/scan", post(api::discovery_scan))
+        .route("/api/devices", get(devices::list_devices).post(devices::create_device))
+        .route("/api/devices/import", post(devices::import_devices))
+        .route("/api/devices/{id}", put(devices::update_device).delete(devices::delete_device))
+        .route("/api/devices/{id}/poll", post(devices::poll_device_now))
+        .route("/api/snmp/traps", get(devices::list_traps).delete(devices::clear_traps))
+        .route("/api/snmp/settings", put(devices::update_settings))
         .route("/api/auth/oidc/login", get(api::oidc_login_start))
         .route("/api/auth/oidc/callback", get(api::oidc_callback))
         .route("/api/oidc", get(api::get_oidc_config).put(api::set_oidc_config))

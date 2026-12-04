@@ -19,6 +19,8 @@ pub struct AppState {
     pub token: Option<String>,
     /// OIDC/SSO: ausstehende Logins, Discovery-/JWKS-Cache
     pub oidc: crate::oidc::OidcState,
+    /// Geräte-Inventar, SNMP-Status und Trap-Log
+    pub devices: crate::devices::Devices,
 }
 
 impl AppState {
@@ -36,6 +38,7 @@ impl AppState {
             .map(|t| t.trim().to_string())
             .filter(|t| !t.is_empty());
         let auth = Auth::load(&data_dir);
+        let devices = crate::devices::Devices::load(&data_dir);
         Ok(Arc::new(Self {
             data_dir,
             store: RwLock::new(store),
@@ -43,6 +46,7 @@ impl AppState {
             auth,
             token,
             oidc: crate::oidc::OidcState::default(),
+            devices,
         }))
     }
 
