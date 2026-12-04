@@ -37,6 +37,7 @@ Zugangsdaten, Hostnamen oder privaten Schlüssel in Meldungen aufnehmen.
 - Pseudonymization of deleted users' audit entries (GDPR Art. 17)
 - Login throttling, mandatory password change of the default account, TOTP 2FA, LDAP, OIDC (PKCE)
 - Per-user credential vault (AES-256-GCM, key in memory only), team vault
+- Device inventory (v1.29.0): SNMP communities, SNMPv3 and device passwords are write-only, encrypted with AES-256-GCM in `devices/secrets.json` and never logged; SNMP trap receiver stores only verified traps by default and is rate-limited
 - HTTPS by default with HTTP→HTTPS redirect, CSP/HSTS headers, one-time tickets for WebSockets and downloads (no session tokens in URLs)
 - Optional IP allowlist (`WEB_ALLOW`); proxy headers only from `TRUSTED_PROXIES`; SIEM export (`SIEM_MODE`)
 - Request body limit 1 MB (uploads for SFTP/firmware: 512 MB, signed-in only)

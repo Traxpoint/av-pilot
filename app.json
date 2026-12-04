@@ -1,14 +1,14 @@
 {
   "name": "sshpilot-web",
   "displayName": "SSH Pilot Web",
-  "version": "1.28.0",
+  "version": "1.29.0",
   "description": "SSH-, Telnet-, RDP- & VNC-Client und Verbindungsmanager mit Web-Terminal, Remote Desktop, SFTP, Schlüsselverwaltung, Port-Weiterleitungen, Firmware-Verteilung per TFTP/SFTP und Export/Archiv. Open Source (GPL-3.0), funktional angelehnt an SSH Pilot.",
   "license": "GPL-3.0-or-later",
   "homepage": "https://github.com/Traxpoint/ssh-web-pilot",
   "architectures": [
     "amd64"
   ],
-  "image": "sshpilot-web:1.28.0",
+  "image": "sshpilot-web:1.29.0",
   "ports": [
     {
       "container": 8080,
@@ -26,6 +26,12 @@
       "protocol": "udp",
       "optional": true,
       "description": "TFTP-Server für Firmware (nur bei TFTP_SERVER=on, Port TFTP_SERVER_PORT)"
+    },
+    {
+      "container": 1162,
+      "protocol": "udp",
+      "optional": true,
+      "description": "SNMP-Trap-Empfänger (SNMP_TRAP_PORT; Standardport 162 per Port-Mapping 162:1162/udp)"
     },
     {
       "container": 2222,
@@ -95,6 +101,21 @@
       "name": "TFTP_SERVER",
       "default": "off",
       "description": "on = TFTP-Server für Firmware-Download an AV-Geräte (read-only)"
+    },
+    {
+      "name": "SNMP_TRAP",
+      "default": "on",
+      "description": "off = SNMP-Trap-Empfänger abschalten"
+    },
+    {
+      "name": "SNMP_TRAP_PORT",
+      "default": "1162",
+      "description": "UDP-Port des SNMP-Trap-Empfängers (162 erfordert Root)"
+    },
+    {
+      "name": "SNMP_TRAP_LISTEN_ADDR",
+      "default": "0.0.0.0",
+      "description": "Trap-Empfänger nur auf diesen IP-Adressen (kommagetrennt)"
     },
     {
       "name": "TFTP_SERVER_PORT",

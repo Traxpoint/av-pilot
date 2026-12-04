@@ -18,6 +18,7 @@ auf dem **NETGEAR Align Controller (GB406)** installieren. Zusätzlich verteilt 
 - [Bedienung](#bedienung)
 - [Firmware-Verteilung (TFTP/SFTP)](#firmware-verteilung-tftpsftp)
 - [Mehrere Netzwerke (Multi-LAN)](#mehrere-netzwerke-multi-lan)
+- [Geräte, SNMP und AV-Standards](#geräte-snmp-und-av-standards)
 - [Benutzer, Anmeldung und Rechte](#benutzer-anmeldung-und-rechte)
 - [Konfiguration](#konfiguration)
 - [Fehlerbehebung](#fehlerbehebung)
@@ -48,7 +49,8 @@ auf dem **NETGEAR Align Controller (GB406)** installieren. Zusätzlich verteilt 
 - **SFTP-Dateimanager:** Browsen, Hoch- und Herunterladen, Umbenennen, Löschen, Ordner anlegen.
 - **Schlüsselverwaltung:** Ed25519/RSA erzeugen oder importieren, öffentlichen Schlüssel per Klick auf dem Server installieren (wie `ssh-copy-id`).
 - **Port-Weiterleitungen:** lokal (`-L`), remote (`-R`) und dynamisch (`-D`, SOCKS5), optional mit Autostart. Normalbenutzer binden nur an `127.0.0.1`; Netzwerk-Adressen (z. B. `0.0.0.0`) sind Admins vorbehalten (`FORWARD_PUBLIC`) und nehmen nur Clients aus `FORWARD_ALLOW` an. Ein SOCKS5-Proxy auf einer Netzwerk-Adresse verlangt Benutzername und Passwort.
-- **Netzwerk-Discovery** (Admins): Subnetz-Scan nach SSH, Telnet, RDP und VNC mit Banner-Erkennung, wahlweise über eine bestimmte Schnittstelle des Controllers; Treffer per Klick als Verbindung übernehmen.
+- **Netzwerk-Discovery** (Admins): Subnetz-Scan nach SSH, Telnet, RDP und VNC mit Banner-Erkennung, wahlweise über eine bestimmte Schnittstelle des Controllers; Treffer per Klick als Verbindung übernehmen. Optional SNMP v1/v2c/v3 und Erkennung von AV-Standards (NDI, Dante, AES67, RAVENNA, ST 2110, NMOS, AVB/Milan, Q-SYS, AirPlay).
+- **Geräte & Überwachung** (Admins): Geräte-Inventar im Baum mit verschlüsselt gespeicherten SNMP-/Login-Daten, SNMP-Polling und Trap-Empfang (v1/v2c/v3).
 - **SSH-Config-Import:** übernimmt `Host`-Blöcke aus einer eingefügten `~/.ssh/config`.
 - **Multi-LAN:** ausgehende Verbindungen an eine Schnittstelle binden; Web-UI und Firmware-Server auf bestimmte Netze beschränken.
 
@@ -80,11 +82,11 @@ Fertige Images gibt es als `.app`-Datei in den [Releases](https://github.com/Tra
 (ZIP entpacken). Die `.app` ist ein gzip-komprimierter `docker save`-Tarball:
 
 ```bash
-docker load -i sshpilot-web-1.28.0.app
+docker load -i sshpilot-web-1.29.0.app
 docker run -d --name sshpilot \
   -p 8080:8080 \
   -v sshpilot-data:/data \
-  sshpilot-web:1.28.0
+  sshpilot-web:1.29.0
 ```
 
 Alternativ selbst bauen: `docker build -t sshpilot-web .`
@@ -101,7 +103,7 @@ Mit Firmware-Servern und Zugriff auf alle Netzwerkschnittstellen (empfohlen für
 docker run -d --name sshpilot --network host \
   -e TFTP_SERVER=on -e SFTP_SERVER=on \
   -v sshpilot-data:/data \
-  sshpilot-web:1.28.0
+  sshpilot-web:1.29.0
 ```
 
 Mit eigenem Zertifikat, zum Beispiel von der internen CA:
@@ -111,7 +113,7 @@ docker run -d --name sshpilot -p 8080:8080 \
   -v sshpilot-data:/data \
   -v /pfad/zu/certs:/certs:ro \
   -e TLS_CERT=/certs/server.crt -e TLS_KEY=/certs/server.key \
-  sshpilot-web:1.28.0
+  sshpilot-web:1.29.0
 ```
 
 ## Installation auf dem NETGEAR Align Controller
@@ -151,6 +153,7 @@ Unter Windows (PowerShell) die Ausgabe von `Get-FileHash sshpilot-web-<version>-
 | Schlüssel | SSH-Schlüssel erzeugen, importieren, auf Server kopieren |
 | Code-Klammern | Befehls-Snippets verwalten |
 | Radar | Netzwerk-Discovery (Admins) |
+| Netzwerkbaum | Geräte & Überwachung: Inventar, SNMP, Traps (Admins) |
 | Blitz | Multi-Exec: Befehle auf mehreren Geräten |
 | Festplatte mit Pfeil | Firmware-Ablage und Download-Adressen |
 | Pfeil nach unten | SSH-Config importieren |
@@ -206,6 +209,47 @@ Der Align Controller hat mehrere Netzwerkschnittstellen, die ihre Adressen meist
 - **Netzwerk-Discovery:** Im Discovery-Dialog unter „Schnittstelle“ wählen, in welchem LAN gesucht wird. Das Subnetz der Schnittstelle wird als Ziel eingetragen (höchstens ein /22, also 1024 Adressen) und lässt sich anpassen. Alle Proben laufen per `SO_BINDTODEVICE` über diese Schnittstelle; „+ Verbindung“ übernimmt sie in die neue Verbindung.
 - **Eingehend:** `WEB_LISTEN_ADDRS`, `SFTP_LISTEN_ADDR` und `TFTP_LISTEN_ADDR` beschränken die Dienste auf bestimmte IP-Adressen (kommagetrennt). Für jede Adresse öffnet die App einen eigenen Socket. Nicht vorhandene Adressen werden mit Warnung übersprungen; ist keine vorhanden, lauscht die App auf allen Adressen.
 - Für beides muss der Container die echten Schnittstellen sehen, also mit `--network host` laufen.
+
+## Geräte, SNMP und AV-Standards
+
+Ab v1.29.0 erkennt die Discovery AV-Geräte genauer und übernimmt sie in ein **Geräte-Inventar**
+für die Überwachung (nur Admins).
+
+- **Discovery erweitert:** Neben dem TCP-Scan optional **SNMP v1/v2c/v3** (sysDescr, sysObjectID,
+  sysName; v1/v2c mit bis zu 5 Communities, v3 mit Auth MD5/SHA-1/SHA-224/256/384/512 und
+  Privacy DES/AES-128) sowie **AV-Proben**: mDNS/DNS-SD-Abfrage, Mithören von SAP/SDP-Ankündigungen
+  (239.255.255.255:9875) und der Q-SYS-Discovery (QDP, 224.0.23.175:2467). Ergebnisse erscheinen
+  pro Host mit den erkannten Standards; „Ausgewählte zu Geräten hinzufügen“ übernimmt sie.
+  Die Multicast-Proben brauchen `--network host` (wie Multi-LAN), sonst sieht der Container sie nicht.
+- **AV-Standards** mit eigenem Icon, Farbe und Beschreibung:
+
+  | Standard | Erkennung |
+  |---|---|
+  | NDI | mDNS `_ndi._tcp`, TCP 5960, Text „NDI“ |
+  | Dante | mDNS `_netaudio-arc/-cmc/-dbc/-chan._udp`, MAC-OUI Audinate, Text „Dante“ |
+  | AES67 | SDP mit PTP-Referenztakt + L16/L24, Text „AES67“ |
+  | RAVENNA | mDNS `_ravenna._sub._rtsp/_http._tcp`, SDP `a=clock-domain`, Text |
+  | SMPTE ST 2110 | SDP-Parameter (raw/90000, 2110TPN, smpte291), Text „2110“ |
+  | NMOS (IS-04/05) | mDNS `_nmos-node/-register/-registration/-query._tcp` |
+  | AVB/Milan | Layer 2, für IP-Scans unsichtbar: Text „AVB/Milan/AVDECC“ in SNMP/Namen oder manuell |
+  | Q-SYS | QDP-Multicast, TCP 1710, MAC-OUI QSC, Text „Q-SYS“ |
+  | AirPlay | mDNS `_airplay._tcp`, `_raop._tcp` |
+
+  Die Quelle jeder Zuordnung wird angezeigt; Standards lassen sich pro Gerät manuell ergänzen
+  oder ausschließen. Die Icons sind eigene, neutrale Zeichnungen (keine Hersteller-Logos).
+- **Geräte-Baum** (Symbol Netzwerkbaum): gruppiert nach eigenen Gruppen mit Unterordnern
+  (`Halle 1/FOH`), AV-Standard, Status oder Hersteller, mit Filter. Pro Gerät: Stammdaten,
+  SNMP-Zugangsdaten, Zugang (Benutzer, Passwort, Web-URL, „Verbindung anlegen“),
+  Überwachung (Abfrageintervall, TCP-Prüfung, Uptime, Schnittstellen aktiv/inaktiv) und Traps.
+- **SNMP-Traps:** Empfänger auf `udp/1162` (v1-/v2c-Traps, v2c-Informs, v3-Traps mit
+  Auth/Priv). Standardmäßig werden nur **verifizierte** Traps gespeichert (Community bzw.
+  v3-Benutzer eines Geräts im Inventar oder globale Trap-Community); Informs werden nur
+  verifizierten Absendern bestätigt. Ratenbegrenzung 20/s pro Quelle, 500/s gesamt; die
+  letzten 1000 Traps liegen in `data/devices/traps.jsonl`. Für den Standardport 162 in Docker
+  `-p 162:1162/udp` veröffentlichen.
+- **Sicherheit:** Communities und Passwörter sind write-only, werden mit AES-256-GCM in
+  `data/devices/secrets.json` (Team-Masterschlüssel, AAD = Geräte-ID) gespeichert, nie
+  angezeigt und nie protokolliert. Zugangsdaten im Discovery-Dialog gelten nur für den Scan.
 
 ## Benutzer, Anmeldung und Rechte
 
@@ -310,6 +354,14 @@ unverschlüsselt übertragen werden.
 | `SFTP_LISTEN_ADDR` | `0.0.0.0` | Nur auf diesen IP-Adressen lauschen |
 | `PUBLIC_HOSTS` | *(leer = automatisch)* | IP-Adressen, die der Firmware-Dialog als Download-Adressen anzeigt (z. B. im Bridge-Modus) |
 
+### SNMP
+
+| Variable | Standard | Bedeutung |
+|---|---|---|
+| `SNMP_TRAP` | `on` | `off` = Trap-Empfänger abschalten |
+| `SNMP_TRAP_PORT` | `1162` | UDP-Port des Trap-Empfängers (162 erfordert Root) |
+| `SNMP_TRAP_LISTEN_ADDR` | `0.0.0.0` | Nur auf diesen IP-Adressen lauschen |
+
 ### Audit, SIEM und Sonstiges
 
 | Variable | Standard | Bedeutung |
@@ -332,6 +384,7 @@ unverschlüsselt übertragen werden.
 | `known_hosts` | Bekannte Host-Keys (Trust-On-First-Use) |
 | `rdp_known_hosts.json` | Bekannte RDP-Server-Schlüssel (SHA-256, Trust-On-First-Use) |
 | `firmware/` | Firmware-Ablage |
+| `devices/` | Geräte-Inventar (`devices.json`), verschlüsselte Geräte-Zugangsdaten (`secrets.json`), Trap-Log (`traps.jsonl`) |
 | `archives/` | Serverseitige Archive |
 | `audit.jsonl` | Audit-Log (Rotation bei ca. 5 MB, 5 Sicherungen `audit.jsonl.1`–`.5`) |
 | `tls/` | Selbstsigniertes Zertifikat |
@@ -425,6 +478,9 @@ src/
 ├── forward.rs         Port-Weiterleitungen (-L, -R, -D)
 ├── ssh_client.rs      Verbindungsaufbau, Bastion, Host-Keys, ssh-copy-id
 ├── discovery.rs       Netzwerk-Scan
+├── snmp.rs            SNMP v1/v2c/v3 (BER, USM, Traps)
+├── av.rs              AV-Erkennung (mDNS, SAP, QDP, OUI)
+├── devices.rs         Geräte-Inventar, Polling, Trap-Empfänger
 ├── tftp.rs            TFTP-Server (Firmware)
 ├── sftp_server.rs     SFTP-Server (Firmware, russh)
 ├── netif.rs           Netzwerkschnittstellen

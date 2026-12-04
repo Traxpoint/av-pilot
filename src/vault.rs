@@ -276,6 +276,57 @@ pub fn team_delete(data_dir: &Path, conn_id: &str) -> io::Result<()> {
     delete(data_dir, "_team", conn_id)
 }
 
+// ---------------------------------------------------------------------------
+// Geräte-Geheimnisse (SNMP-Communities, v3-Passwörter, Geräte-Logins).
+// Eigene Datei data/devices/secrets.json (0600, außerhalb von vaults/, damit kein
+// Benutzername kollidieren kann), verschlüsselt mit dem Team-Masterschlüssel,
+// AES-256-GCM mit AAD = "device:<id>". Nur serverseitig lesen (Polling/Traps laufen
+// ohne angemeldeten Benutzer); die API liefert nur „gesetzt ja/nein“.
+// ---------------------------------------------------------------------------
+
+fn device_secrets_path(data_dir: &Path) -> PathBuf {
+    data_dir.join("devices").join("secrets.json")
+}
+
+/// Geheimnis-Blob (JSON) eines Geräts lesen.
+pub fn device_secret_get(data_dir: &Path, id: &str) -> Option<String> {
+    let key = team_key(data_dir).ok()?;
+    let f = read_file(&device_secrets_path(data_dir));
+    let enc = f.entries.get(id)?;
+    let nonce_bytes = hex_decode(&enc.nonce)?;
+    let ct = hex_decode(&enc.ct)?;
+    if nonce_bytes.len() != 12 {
+        return None;
+    }
+    let aad = format!("device:{id}");
+    let plain = Aes256Gcm::new((&key).into())
+        .decrypt(Nonce::from_slice(&nonce_bytes), Payload { msg: &ct, aad: aad.as_bytes() })
+        .ok()?;
+    String::from_utf8(plain).ok()
+}
+
+/// Geheimnis-Blob eines Geräts schreiben (None = löschen).
+pub fn device_secret_set(data_dir: &Path, id: &str, plain: Option<&str>) -> io::Result<()> {
+    let path = device_secrets_path(data_dir);
+    let mut f = read_file(&path);
+    match plain {
+        None => {
+            f.entries.remove(id);
+        }
+        Some(text) => {
+            let key = team_key(data_dir)?;
+            let mut nonce_bytes = [0u8; 12];
+            OsRng.fill_bytes(&mut nonce_bytes);
+            let aad = format!("device:{id}");
+            let ct = Aes256Gcm::new((&key).into())
+                .encrypt(Nonce::from_slice(&nonce_bytes), Payload { msg: text.as_bytes(), aad: aad.as_bytes() })
+                .map_err(|e| io::Error::other(format!("{e}")))?;
+            f.entries.insert(id.to_string(), EntryEnc { nonce: hex_encode(&nonce_bytes), ct: hex_encode(&ct) });
+        }
+    }
+    write_file(&path, &f)
+}
+
 /// Gesamten Tresor mit neuem Schlüssel neu verschlüsseln (Passwortänderung).
 pub fn reencrypt(
     data_dir: &Path,
@@ -311,6 +362,24 @@ fn hex_decode(s: &str) -> Option<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn device_secrets_encrypted() {
+        let dir = std::env::temp_dir().join(format!("vault-dev-{}", uuid::Uuid::new_v4()));
+        device_secret_set(&dir, "d1", Some("{\"community\":\"sehrgeheim\"}")).unwrap();
+        assert!(device_secret_get(&dir, "d1").unwrap().contains("sehrgeheim"));
+        let raw = std::fs::read_to_string(dir.join("devices").join("secrets.json")).unwrap();
+        assert!(!raw.contains("sehrgeheim"));
+        // AAD bindet an die ID: umkopierter Eintrag ist nicht lesbar
+        let mut v: serde_json::Value = serde_json::from_str(&raw).unwrap();
+        let e = v["entries"]["d1"].clone();
+        v["entries"]["d2"] = e;
+        std::fs::write(dir.join("devices").join("secrets.json"), v.to_string()).unwrap();
+        assert!(device_secret_get(&dir, "d2").is_none());
+        device_secret_set(&dir, "d1", None).unwrap();
+        assert!(device_secret_get(&dir, "d1").is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn roundtrip() {

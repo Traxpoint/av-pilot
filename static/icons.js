@@ -67,7 +67,23 @@ const ICONS = {
   "user": "<path d=\"M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2\" /><circle cx=\"12\" cy=\"7\" r=\"4\" />",
   "users": "<path d=\"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2\" /><path d=\"M16 3.128a4 4 0 0 1 0 7.744\" /><path d=\"M22 21v-2a4 4 0 0 0-3-3.87\" /><circle cx=\"9\" cy=\"7\" r=\"4\" />",
   "x": "<path d=\"M18 6 6 18\" /><path d=\"m6 6 12 12\" />",
-  "zap": "<path d=\"M15.914 4a1.5 1.5 0 00-2.474-1.561l-9 9A1.5 1.5 0 005.5 14h4.002a.5.5 0 01.471.666L8.086 20a1.5 1.5 0 002.475 1.56l9-9A1.5 1.5 0 0018.5 10h-3.997a.5.5 0 01-.472-.667z\" />"
+  "zap": "<path d=\"M15.914 4a1.5 1.5 0 00-2.474-1.561l-9 9A1.5 1.5 0 005.5 14h4.002a.5.5 0 01.471.666L8.086 20a1.5 1.5 0 002.475 1.56l9-9A1.5 1.5 0 0018.5 10h-3.997a.5.5 0 01-.472-.667z\" />",
+  // --- Eigene Icons (GPL-3.0, Projekt SSH Pilot Web): Geräte-Inventar & AV-Standards.
+  // Neutral gezeichnet, keine Hersteller-/Standard-Logos.
+  "network-tree": "<rect x=\"9\" y=\"2\" width=\"6\" height=\"6\" rx=\"1\" /><rect x=\"2\" y=\"16\" width=\"6\" height=\"6\" rx=\"1\" /><rect x=\"16\" y=\"16\" width=\"6\" height=\"6\" rx=\"1\" /><path d=\"M5 16v-3h14v3\" /><path d=\"M12 8v5\" />",
+  "bell": "<path d=\"M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9\" /><path d=\"M10.3 21a1.94 1.94 0 0 0 3.4 0\" />",
+  "server": "<rect x=\"3\" y=\"4\" width=\"18\" height=\"7\" rx=\"1.5\" /><rect x=\"3\" y=\"13\" width=\"18\" height=\"7\" rx=\"1.5\" /><path d=\"M7 7.5h.01\" /><path d=\"M7 16.5h.01\" />",
+  "activity": "<path d=\"M22 12h-4l-3 9L9 3l-3 9H2\" />",
+  "settings-2": "<path d=\"M4 6h10\" /><path d=\"M18 6h2\" /><circle cx=\"16\" cy=\"6\" r=\"2\" /><path d=\"M4 12h2\" /><path d=\"M10 12h10\" /><circle cx=\"8\" cy=\"12\" r=\"2\" /><path d=\"M4 18h10\" /><path d=\"M18 18h2\" /><circle cx=\"16\" cy=\"18\" r=\"2\" />",
+  "av-ndi": "<rect x=\"2\" y=\"7\" width=\"13\" height=\"10\" rx=\"2\" /><path d=\"m15 10.5 5-3v9l-5-3\" /><path d=\"M6 12h5\" /><path d=\"m9 10 2 2-2 2\" />",
+  "av-dante": "<path d=\"M3 12h2\" /><path d=\"M7 8v8\" /><path d=\"M11 5v14\" /><path d=\"M15 8v8\" /><path d=\"M19 11v2\" /><circle cx=\"21\" cy=\"12\" r=\"1\" />",
+  "av-aes67": "<circle cx=\"9\" cy=\"12\" r=\"6\" /><circle cx=\"15\" cy=\"12\" r=\"6\" /><path d=\"M12 9v6\" />",
+  "av-ravenna": "<circle cx=\"5\" cy=\"19\" r=\"1.5\" /><path d=\"M5 13a6 6 0 0 1 6 6\" /><path d=\"M5 8a11 11 0 0 1 11 11\" /><path d=\"M5 3a16 16 0 0 1 16 16\" />",
+  "av-st2110": "<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\" /><path d=\"M3 9h18\" /><path d=\"M3 15h18\" /><path d=\"M8 9v6\" /><path d=\"M16 9v6\" />",
+  "av-nmos": "<circle cx=\"12\" cy=\"5\" r=\"2.5\" /><circle cx=\"5\" cy=\"19\" r=\"2.5\" /><circle cx=\"19\" cy=\"19\" r=\"2.5\" /><path d=\"M12 7.5V12\" /><path d=\"m12 12-5.2 5.2\" /><path d=\"m12 12 5.2 5.2\" />",
+  "av-avb": "<circle cx=\"12\" cy=\"12\" r=\"9\" /><path d=\"M12 7v5l3 2\" /><path d=\"M3 12h2\" /><path d=\"M19 12h2\" />",
+  "av-qsys": "<rect x=\"4\" y=\"3\" width=\"16\" height=\"18\" rx=\"2\" /><path d=\"M9 7v10\" /><path d=\"M15 7v10\" /><path d=\"M7.5 10h3\" /><path d=\"M13.5 14h3\" />",
+  "av-airplay": "<path d=\"M4 9v6h4l5 4V5L8 9z\" /><path d=\"M16.5 9a4 4 0 0 1 0 6\" /><path d=\"M19 6a8 8 0 0 1 0 12\" />",
 };
 
 function icon(name, size = 18) {

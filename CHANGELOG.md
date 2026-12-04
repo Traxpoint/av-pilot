@@ -6,6 +6,15 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to SSH Pilot Web. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/ssh-web-pilot/releases).
 
+## [1.29.0](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.29.0) – 2026-12-04
+
+SNMP, AV standards & device tree / SNMP, AV-Standards & Geräte-Baum
+
+- Discovery: optional SNMP v1/v2c/v3 (Auth MD5/SHA-1/SHA-2, Priv DES/AES-128) und AV-Proben (mDNS/DNS-SD, SAP/SDP, Q-SYS QDP), Ergebnisse pro Host
+- AV-Standards mit eigenen Icons und Beschreibung: NDI, Dante, AES67, RAVENNA, SMPTE ST 2110, NMOS, AVB/Milan, Q-SYS, AirPlay (Erkennungsquelle sichtbar, manuell anpassbar)
+- Neu „Geräte & Überwachung“: Inventar im Baum (Gruppen, Standard, Status, Hersteller), verschlüsselte SNMP-/Login-Zugangsdaten, SNMP-Polling, TCP-Prüfung
+- SNMP-Trap-Empfänger (udp/1162, v1/v2c/v3, Informs), standardmäßig nur verifizierte Traps, Ratenbegrenzung
+
 ## [1.28.0](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.28.0) – 2026-12-03
 
 Security hardening / Sicherheits-Härtung

@@ -102,6 +102,16 @@ pub fn audit_session(state: &AppState, headers: &axum::http::HeaderMap, action: 
     );
 }
 
+/// Für andere Module (devices.rs): Admin-Rechte verlangen.
+pub(crate) fn require_admin_pub(state: &AppState, headers: &axum::http::HeaderMap) -> Result<String, ApiError> {
+    require_admin(state, headers)
+}
+
+/// Für andere Module (devices.rs): Audit-Ereignis protokollieren.
+pub(crate) fn audit_pub(state: &AppState, headers: &axum::http::HeaderMap, action: &str, detail: &str) {
+    audit(state, headers, action, detail)
+}
+
 /// Admin-Rechte verlangen.
 fn require_admin(state: &AppState, headers: &axum::http::HeaderMap) -> Result<String, ApiError> {
     if state.auth.open_access() {
@@ -2772,9 +2782,97 @@ pub struct DiscoveryScanBody {
     pub ports: Option<Vec<u16>>,
     /// Optionale Schnittstelle (Multi-LAN), z. B. "eth2". Leer = Routing-Tabelle.
     pub interface: Option<String>,
+    /// Optionale SNMP-Abfrage (sysDescr/sysObjectID/sysName) je Ziel
+    pub snmp: Option<DiscoverySnmp>,
+    /// AV-Proben (mDNS/DNS-SD, SAP, Q-SYS QDP), Standard: an
+    pub av: Option<bool>,
 }
 
-/// Scannt Subnetz/Bereich auf SSH-/Telnet-/RDP-/VNC-Dienste (nur Admins).
+/// SNMP-Zugangsdaten nur für diesen Scan (werden weder gespeichert noch geloggt).
+#[derive(Deserialize, Default)]
+#[serde(default)]
+pub struct DiscoverySnmp {
+    pub enabled: bool,
+    pub version: crate::devices::SnmpVersion,
+    pub port: Option<u16>,
+    pub communities: Vec<String>,
+    pub v3_user: String,
+    pub auth: crate::snmp::AuthProto,
+    pub auth_pass: String,
+    pub privp: crate::snmp::PrivProto,
+    pub priv_pass: String,
+}
+
+impl DiscoverySnmp {
+    /// Liste der zu probierenden Zugangsdaten (max. 5 Communities).
+    fn credentials(&self) -> Result<Vec<crate::snmp::Credentials>, ApiError> {
+        use crate::devices::SnmpVersion;
+        use crate::snmp::Credentials;
+        let list: Vec<Credentials> = match self.version {
+            SnmpVersion::V1 | SnmpVersion::V2c => {
+                let comms: Vec<&String> = self.communities.iter().filter(|c| !c.is_empty()).take(5).collect();
+                if comms.is_empty() {
+                    return Err(ApiError::bad_request("Mindestens eine SNMP-Community angeben"));
+                }
+                comms
+                    .into_iter()
+                    .map(|c| if self.version == SnmpVersion::V1 { Credentials::V1(c.clone()) } else { Credentials::V2c(c.clone()) })
+                    .collect()
+            }
+            SnmpVersion::V3 => vec![Credentials::V3(crate::snmp::V3Creds {
+                user: self.v3_user.trim().to_string(),
+                auth: self.auth,
+                auth_pass: self.auth_pass.clone(),
+                privp: if self.auth == crate::snmp::AuthProto::None { crate::snmp::PrivProto::None } else { self.privp },
+                priv_pass: self.priv_pass.clone(),
+                context: String::new(),
+            })],
+        };
+        for c in &list {
+            c.validate().map_err(|e| ApiError::bad_request(e.to_string()))?;
+        }
+        Ok(list)
+    }
+}
+
+/// SNMP-Systemgruppe aller Ziele abfragen (parallel, kurze Timeouts).
+/// Liefert IP → (Index der passenden Zugangsdaten, SysInfo).
+async fn discovery_snmp(
+    targets: &[std::net::IpAddr],
+    creds: Vec<crate::snmp::Credentials>,
+    port: u16,
+    iface: Option<String>,
+) -> std::collections::HashMap<std::net::IpAddr, (usize, crate::snmp::SysInfo)> {
+    let sem = Arc::new(tokio::sync::Semaphore::new(64));
+    let creds = Arc::new(creds);
+    let mut tasks = Vec::new();
+    for ip in targets.iter().copied() {
+        let (sem, creds, iface) = (sem.clone(), creds.clone(), iface.clone());
+        tasks.push(tokio::spawn(async move {
+            let _p = sem.acquire().await.ok()?;
+            let opts = crate::snmp::ClientOpts {
+                timeout: std::time::Duration::from_millis(800),
+                retries: 0,
+                iface,
+            };
+            for (i, c) in creds.iter().enumerate() {
+                if let Ok(si) = crate::snmp::get_sysinfo(std::net::SocketAddr::new(ip, port), c, &opts).await {
+                    return Some((ip, i, si));
+                }
+            }
+            None
+        }));
+    }
+    let mut out = std::collections::HashMap::new();
+    for t in tasks {
+        if let Ok(Some((ip, i, si))) = t.await {
+            out.insert(ip, (i, si));
+        }
+    }
+    out
+}
+
+/// Scannt Subnetz/Bereich auf Dienste, optional SNMP und AV-Protokolle (nur Admins).
 pub async fn discovery_scan(
     State(state): State<Arc<AppState>>,
     headers: axum::http::HeaderMap,
@@ -2800,15 +2898,99 @@ pub async fn discovery_scan(
                 .map_err(|e| ApiError::bad_request(e.to_string()))?;
         }
     }
-    let hits = crate::discovery::scan(targets, ports.clone(), iface.clone()).await;
+    let snmp_cfg = body.snmp.filter(|s| s.enabled);
+    let snmp_creds = match &snmp_cfg {
+        Some(s) => Some(s.credentials()?),
+        None => None,
+    };
+    let snmp_port = snmp_cfg.as_ref().and_then(|s| s.port).filter(|p| *p > 0).unwrap_or(161);
+    let av = body.av.unwrap_or(true);
+
+    // TCP-Scan, SNMP und passive AV-Proben laufen parallel
+    let tcp = crate::discovery::scan(targets.clone(), ports.clone(), iface.clone());
+    let snmp_fut = async {
+        match snmp_creds {
+            Some(c) => discovery_snmp(&targets, c, snmp_port, iface.clone()).await,
+            None => Default::default(),
+        }
+    };
+    let passive_fut = async {
+        if av {
+            crate::av::passive_probe(iface.clone(), std::time::Duration::from_millis(3500)).await
+        } else {
+            Default::default()
+        }
+    };
+    let (hits, snmp_res, passive) = tokio::join!(tcp, snmp_fut, passive_fut);
+
+    // Pro Host zusammenführen und klassifizieren
+    let arp = crate::av::arp_table();
+    let target_set: std::collections::HashSet<std::net::IpAddr> = targets.iter().copied().collect();
+    let mut ips: std::collections::BTreeSet<std::net::IpAddr> = hits.iter().filter_map(|h| h.host.parse().ok()).collect();
+    ips.extend(snmp_res.keys().copied());
+    ips.extend(passive.keys().copied().filter(|ip| target_set.contains(ip)));
+    let known = crate::devices::list_hosts(&state);
+    let mut hosts = Vec::new();
+    for ip in &ips {
+        let ip_s = ip.to_string();
+        let services: Vec<&crate::discovery::DiscoveryHit> = hits.iter().filter(|h| h.host == ip_s).collect();
+        let mut evidence: Vec<crate::av::Evidence> = Vec::new();
+        for (port, std, label) in crate::av::PORT_HINTS {
+            if services.iter().any(|h| h.port == *port) {
+                evidence.push(crate::av::Evidence { standard: *std, source: label.to_string() });
+            }
+        }
+        for h in &services {
+            if let Some(b) = &h.banner {
+                evidence.extend(crate::av::text_hints(b, &format!("Banner Port {}", h.port)));
+            }
+        }
+        let mac = arp.get(ip).cloned();
+        let vendor = mac.as_deref().and_then(crate::av::oui_vendor);
+        if let Some((v, Some(std))) = vendor {
+            evidence.push(crate::av::Evidence { standard: std, source: format!("MAC-OUI ({v})") });
+        }
+        let snmp_hit = snmp_res.get(ip);
+        if let Some((_, si)) = snmp_hit {
+            evidence.extend(crate::av::snmp_hints(si.descr.as_deref(), si.object_id.as_deref()));
+        }
+        let pf = passive.get(ip);
+        if let Some(pf) = pf {
+            evidence.extend(pf.evidence.iter().cloned());
+            if let Some(m) = &pf.mdns {
+                for inst in &m.instances {
+                    evidence.extend(crate::av::text_hints(inst, "mDNS-Name"));
+                }
+            }
+        }
+        evidence.sort();
+        evidence.dedup();
+        hosts.push(json!({
+            "host": ip_s,
+            "mac": mac,
+            "vendor": vendor.map(|v| v.0),
+            "services": services.iter().map(|h| json!({"port": h.port, "banner": h.banner})).collect::<Vec<_>>(),
+            "snmp": snmp_hit.map(|(i, si)| json!({"cred_index": i, "sys": si})),
+            "mdns": pf.and_then(|p| p.mdns.clone()),
+            "sap_sessions": pf.map(|p| p.sap_sessions.clone()).unwrap_or_default(),
+            "qdp": pf.and_then(|p| p.qdp.clone()),
+            "standards": crate::av::standards_of(&evidence),
+            "evidence": evidence,
+            "device_id": known.get(&ip_s),
+        }));
+    }
     let via = iface.as_deref().map(|n| format!(" über {n}")).unwrap_or_default();
+    let snmp_note = snmp_cfg
+        .as_ref()
+        .map(|s| format!(", SNMP {}", match s.version { crate::devices::SnmpVersion::V1 => "v1", crate::devices::SnmpVersion::V2c => "v2c", crate::devices::SnmpVersion::V3 => "v3" }))
+        .unwrap_or_default();
     audit(
         &state,
         &headers,
         "discovery.scan",
-        &format!("{}{} ({} Treffer)", body.target, via, hits.len()),
+        &format!("{}{}{} ({} Treffer, {} Hosts)", body.target, via, snmp_note, hits.len(), hosts.len()),
     );
-    Ok(Json(json!({"hits": hits, "ports": ports, "interface": iface})))
+    Ok(Json(json!({"hits": hits, "hosts": hosts, "ports": ports, "interface": iface})))
 }
 
 // ---------------------------------------------------------------------------

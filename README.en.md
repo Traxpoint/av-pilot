@@ -18,6 +18,7 @@ an `.app` file on the **NETGEAR Align Controller (GB406)**. The app also distrib
 - [Usage](#usage)
 - [Firmware distribution (TFTP/SFTP)](#firmware-distribution-tftpsftp)
 - [Multiple networks (multi-LAN)](#multiple-networks-multi-lan)
+- [Devices, SNMP and AV standards](#devices-snmp-and-av-standards)
 - [Users, sign-in and permissions](#users-sign-in-and-permissions)
 - [Configuration](#configuration)
 - [Troubleshooting](#troubleshooting)
@@ -48,7 +49,8 @@ an `.app` file on the **NETGEAR Align Controller (GB406)**. The app also distrib
 - **SFTP file manager:** browse, upload, download, rename, delete, create folders.
 - **Key management:** generate or import Ed25519/RSA keys, install the public key on a server with one click (like `ssh-copy-id`).
 - **Port forwarding:** local (`-L`), remote (`-R`) and dynamic (`-D`, SOCKS5), optionally with autostart. Regular users bind to `127.0.0.1` only; network addresses (e.g. `0.0.0.0`) are reserved for admins (`FORWARD_PUBLIC`) and accept clients from `FORWARD_ALLOW` only. A SOCKS5 proxy on a network address requires a username and password.
-- **Network discovery** (admins): subnet scan for SSH, Telnet, RDP and VNC with banner detection, optionally via a specific controller interface; add hits as connections with one click.
+- **Network discovery** (admins): subnet scan for SSH, Telnet, RDP and VNC with banner detection, optionally via a specific controller interface; add hits as connections with one click. Optional SNMP v1/v2c/v3 and detection of AV standards (NDI, Dante, AES67, RAVENNA, ST 2110, NMOS, AVB/Milan, Q-SYS, AirPlay).
+- **Devices & monitoring** (admins): device inventory as a tree with encrypted SNMP/login credentials, SNMP polling and trap reception (v1/v2c/v3).
 - **SSH config import:** imports `Host` blocks from a pasted `~/.ssh/config`.
 - **Multi-LAN:** bind outgoing connections to an interface; restrict the web UI and firmware servers to specific networks.
 
@@ -80,11 +82,11 @@ Ready-made images are available as `.app` files in the [releases](https://github
 (unzip first). The `.app` is a gzip-compressed `docker save` tarball:
 
 ```bash
-docker load -i sshpilot-web-1.28.0.app
+docker load -i sshpilot-web-1.29.0.app
 docker run -d --name sshpilot \
   -p 8080:8080 \
   -v sshpilot-data:/data \
-  sshpilot-web:1.28.0
+  sshpilot-web:1.29.0
 ```
 
 Or build it yourself: `docker build -t sshpilot-web .`
@@ -101,7 +103,7 @@ With firmware servers and access to all network interfaces (recommended for mult
 docker run -d --name sshpilot --network host \
   -e TFTP_SERVER=on -e SFTP_SERVER=on \
   -v sshpilot-data:/data \
-  sshpilot-web:1.28.0
+  sshpilot-web:1.29.0
 ```
 
 With your own certificate, for example from an internal CA:
@@ -111,7 +113,7 @@ docker run -d --name sshpilot -p 8080:8080 \
   -v sshpilot-data:/data \
   -v /path/to/certs:/certs:ro \
   -e TLS_CERT=/certs/server.crt -e TLS_KEY=/certs/server.key \
-  sshpilot-web:1.28.0
+  sshpilot-web:1.29.0
 ```
 
 ## Installation on the NETGEAR Align Controller
@@ -151,6 +153,7 @@ On Windows (PowerShell), compare the output of `Get-FileHash sshpilot-web-<versi
 | Key | Generate, import and copy SSH keys to servers |
 | Code brackets | Manage command snippets |
 | Radar | Network discovery (admins) |
+| Network tree | Devices & monitoring: inventory, SNMP, traps (admins) |
 | Lightning bolt | Multi-exec: commands on several devices |
 | Drive with arrow | Firmware repository and download addresses |
 | Down arrow | Import SSH config |
@@ -206,6 +209,46 @@ The Align Controller has several network interfaces, which usually get their add
 - **Network discovery:** in the discovery dialog, choose under "Interface" which LAN to scan. The interface's subnet is filled in as target (at most a /22, i.e. 1024 addresses) and can be edited. All probes go out through that interface via `SO_BINDTODEVICE`; "+ Connection" carries it over into the new connection.
 - **Incoming:** `WEB_LISTEN_ADDRS`, `SFTP_LISTEN_ADDR` and `TFTP_LISTEN_ADDR` restrict the services to specific IP addresses (comma-separated). The app opens one socket per address. Missing addresses are skipped with a warning; if none exists, the app listens on all addresses.
 - Both require the container to see the real interfaces, i.e. to run with `--network host`.
+
+## Devices, SNMP and AV standards
+
+Since v1.29.0 the discovery identifies AV devices more precisely and adds them to a **device
+inventory** for monitoring (admins only).
+
+- **Extended discovery:** besides the TCP scan, optional **SNMP v1/v2c/v3** (sysDescr,
+  sysObjectID, sysName; v1/v2c with up to 5 communities, v3 with auth MD5/SHA-1/SHA-224/256/384/512
+  and privacy DES/AES-128) plus **AV probes**: mDNS/DNS-SD query, listening for SAP/SDP
+  announcements (239.255.255.255:9875) and Q-SYS discovery (QDP, 224.0.23.175:2467). Results are
+  grouped per host with the detected standards; “Add selected to devices” imports them.
+  The multicast probes need `--network host` (as for multi-LAN), otherwise the container cannot see them.
+- **AV standards** with their own icon, colour and description:
+
+  | Standard | Detection |
+  |---|---|
+  | NDI | mDNS `_ndi._tcp`, TCP 5960, text “NDI” |
+  | Dante | mDNS `_netaudio-arc/-cmc/-dbc/-chan._udp`, Audinate MAC OUI, text “Dante” |
+  | AES67 | SDP with PTP reference clock + L16/L24, text “AES67” |
+  | RAVENNA | mDNS `_ravenna._sub._rtsp/_http._tcp`, SDP `a=clock-domain`, text |
+  | SMPTE ST 2110 | SDP parameters (raw/90000, 2110TPN, smpte291), text “2110” |
+  | NMOS (IS-04/05) | mDNS `_nmos-node/-register/-registration/-query._tcp` |
+  | AVB/Milan | layer 2, invisible to IP scans: text “AVB/Milan/AVDECC” in SNMP/names, or manual |
+  | Q-SYS | QDP multicast, TCP 1710, QSC MAC OUI, text “Q-SYS” |
+  | AirPlay | mDNS `_airplay._tcp`, `_raop._tcp` |
+
+  The source of every assignment is shown; standards can be added or excluded manually per
+  device. The icons are original, neutral drawings (no vendor logos).
+- **Device tree** (network tree icon): grouped by your own groups with sub-folders
+  (`Hall 1/FOH`), AV standard, status or vendor, with a filter. Per device: general data, SNMP
+  credentials, access (user, password, web URL, “Create connection”), monitoring (poll interval,
+  TCP check, uptime, interfaces up/down) and traps.
+- **SNMP traps:** receiver on `udp/1162` (v1/v2c traps, v2c informs, v3 traps with auth/priv).
+  By default only **verified** traps are stored (community or v3 user of a device in the
+  inventory, or the global trap community); informs are only acknowledged for verified senders.
+  Rate limit 20/s per source, 500/s overall; the last 1000 traps are kept in
+  `data/devices/traps.jsonl`. To use the standard port 162, publish `-p 162:1162/udp` in Docker.
+- **Security:** communities and passwords are write-only, stored with AES-256-GCM in
+  `data/devices/secrets.json` (team master key, AAD = device ID), never displayed and never
+  logged. Credentials typed in the discovery dialog are used for that scan only.
 
 ## Users, sign-in and permissions
 
@@ -308,6 +351,14 @@ be sent unencrypted.
 | `SFTP_LISTEN_ADDR` | `0.0.0.0` | Listen only on these IP addresses |
 | `PUBLIC_HOSTS` | *(empty = automatic)* | IP addresses shown as download addresses in the firmware dialog (e.g. in bridge mode) |
 
+### SNMP
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `SNMP_TRAP` | `on` | `off` = disable the trap receiver |
+| `SNMP_TRAP_PORT` | `1162` | UDP port of the trap receiver (162 requires root) |
+| `SNMP_TRAP_LISTEN_ADDR` | `0.0.0.0` | Only listen on these IP addresses |
+
 ### Audit, SIEM and other
 
 | Variable | Default | Meaning |
@@ -330,6 +381,7 @@ be sent unencrypted.
 | `known_hosts` | Known host keys (trust on first use) |
 | `rdp_known_hosts.json` | Known RDP server keys (SHA-256, trust on first use) |
 | `firmware/` | Firmware repository |
+| `devices/` | Device inventory (`devices.json`), encrypted device credentials (`secrets.json`), trap log (`traps.jsonl`) |
 | `archives/` | Server-side archives |
 | `audit.jsonl` | Audit log (rotated at about 5 MB, 5 backups `audit.jsonl.1`–`.5`) |
 | `tls/` | Self-signed certificate |
@@ -421,6 +473,9 @@ src/
 ├── sftp_ops.rs        SFTP file manager
 ├── forward.rs         Port forwarding (-L, -R, -D)
 ├── ssh_client.rs      Connection setup, bastion, host keys, ssh-copy-id
+├── snmp.rs            SNMP v1/v2c/v3 (BER, USM, traps)
+├── av.rs              AV detection (mDNS, SAP, QDP, OUI)
+├── devices.rs         device inventory, polling, trap receiver
 ├── discovery.rs       Network scan
 ├── tftp.rs            TFTP server (firmware)
 ├── sftp_server.rs     SFTP server (firmware, russh)
