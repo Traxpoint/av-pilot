@@ -6,6 +6,13 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to SSH Pilot Web. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/ssh-web-pilot/releases).
 
+## [1.29.1](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.29.1) – 2026-12-04
+
+IPMX as AV standard / IPMX als AV-Standard
+
+- Neuer Standard IPMX mit eigenem Icon und Beschreibung (de/en/fr)
+- Erkennung über die NMOS-IS-04-Node-API (Port aus mDNS, Capabilities `transport:hkep`/`transport:privacy`/`usb_class`, Transport `usb`), SDP `a=hkep`/`a=privacy` und Text „IPMX“
+
 ## [1.29.0](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.29.0) – 2026-12-04
 
 SNMP, AV standards & device tree / SNMP, AV-Standards & Geräte-Baum

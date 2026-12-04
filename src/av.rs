@@ -1,5 +1,5 @@
 //! AV-Erkennung: ordnet gefundene Geräte AV-Standards zu (NDI, Dante, AES67, RAVENNA,
-//! SMPTE ST 2110, NMOS, AVB/Milan, Q-SYS, AirPlay) – anhand von mDNS/DNS-SD-Diensten,
+//! SMPTE ST 2110, NMOS, IPMX, AVB/Milan, Q-SYS, AirPlay) – anhand von mDNS/DNS-SD-Diensten,
 //! SAP/SDP-Ankündigungen, Q-SYS-Discovery (QDP), offenen Ports, MAC-OUI und SNMP
 //! (sysDescr/sysObjectID).
 //!
@@ -22,19 +22,21 @@ pub enum AvStandard {
     Ravenna,
     St2110,
     Nmos,
+    Ipmx,
     Avb,
     Qsys,
     Airplay,
 }
 
 impl AvStandard {
-    pub const ALL: [AvStandard; 9] = [
+    pub const ALL: [AvStandard; 10] = [
         AvStandard::Ndi,
         AvStandard::Dante,
         AvStandard::Aes67,
         AvStandard::Ravenna,
         AvStandard::St2110,
         AvStandard::Nmos,
+        AvStandard::Ipmx,
         AvStandard::Avb,
         AvStandard::Qsys,
         AvStandard::Airplay,
@@ -99,6 +101,7 @@ const TEXT_HINTS: &[(&str, AvStandard)] = &[
     ("ravenna", AvStandard::Ravenna),
     ("2110", AvStandard::St2110),
     ("nmos", AvStandard::Nmos),
+    ("ipmx", AvStandard::Ipmx),
     ("milan", AvStandard::Avb),
     ("avb", AvStandard::Avb),
     ("avdecc", AvStandard::Avb),
@@ -146,6 +149,16 @@ pub fn sdp_hints(sdp: &str) -> Vec<Evidence> {
     if ptp && audio {
         out.push(Evidence { standard: AvStandard::Aes67, source: "SDP (PTP-Referenztakt + L16/L24)".into() });
     }
+    // IPMX (VSF TR-10-5 HKEP / TR-10-13 Privacy, AMWA BCP-005-02/-03; USB: TR-10-14, BCP-007-02)
+    if low.contains("a=hkep") {
+        out.push(Evidence { standard: AvStandard::Ipmx, source: "SDP a=hkep (IPMX HDCP)".into() });
+    }
+    if low.contains("a=privacy") {
+        out.push(Evidence { standard: AvStandard::Ipmx, source: "SDP a=privacy (IPMX PEP)".into() });
+    }
+    if low.contains("tcp usb") {
+        out.push(Evidence { standard: AvStandard::Ipmx, source: "SDP m=application … usb (IPMX USB)".into() });
+    }
     if low.contains("a=clock-domain:ptpv2") {
         out.push(Evidence { standard: AvStandard::Ravenna, source: "SDP (a=clock-domain)".into() });
     }
@@ -162,6 +175,8 @@ pub struct MdnsInfo {
     pub services: BTreeSet<String>,
     pub instances: BTreeSet<String>,
     pub txt: BTreeMap<String, String>,
+    /// Port je Diensttyp (aus SRV), z. B. für die NMOS-Node-API
+    pub ports: BTreeMap<String, u16>,
 }
 
 fn dns_name(out: &mut Vec<u8>, name: &str) {
@@ -255,6 +270,10 @@ pub fn parse_mdns(buf: &[u8], info: &mut MdnsInfo, addrs: &mut HashMap<String, I
                 info.hostname.get_or_insert(target.trim_end_matches('.').to_string());
                 if let Some(svc) = MDNS_SERVICES.iter().find(|(s, _)| lname.ends_with(s)) {
                     info.services.insert(svc.0.to_string());
+                    let port = u16::from_be_bytes([rdata[4], rdata[5]]);
+                    if port > 0 {
+                        info.ports.entry(svc.0.to_string()).or_insert(port);
+                    }
                 }
             }
             16 => {
@@ -436,6 +455,7 @@ pub async fn passive_probe(iface: Option<String>, dur: Duration) -> HashMap<IpAd
                         m.services.extend(info.services.iter().cloned());
                         m.instances.extend(info.instances);
                         m.txt.extend(info.txt);
+                        m.ports.extend(info.ports);
                         if m.hostname.is_none() { m.hostname = info.hostname; }
                         for svc in &info.services {
                             if let Some((_, std)) = MDNS_SERVICES.iter().find(|(s, _)| s == svc) {
@@ -472,6 +492,99 @@ pub async fn passive_probe(iface: Option<String>, dur: Duration) -> HashMap<IpAd
         f.evidence.dedup();
     }
     found
+}
+
+// ---------------------------------------------------------------------------
+// NMOS IS-04 (Node API) → IPMX-Merkmale
+// ---------------------------------------------------------------------------
+
+/// IPMX-Merkmale in IS-04-Ressourcen (Senders/Receivers als JSON-Text).
+/// Offizielle Kennungen aus den NMOS Parameter Registers (BCP-005-02 HKEP,
+/// BCP-005-03 Privacy, BCP-007-02 USB) plus die Sender-Attribute hkep/privacy.
+pub fn nmos_ipmx_hints(body: &str) -> Vec<Evidence> {
+    let low = body.to_ascii_lowercase();
+    let mut out = Vec::new();
+    let checks: &[(&str, &str)] = &[
+        ("urn:x-nmos:cap:transport:hkep", "IS-04 Capability transport:hkep"),
+        ("urn:x-nmos:cap:transport:privacy", "IS-04 Capability transport:privacy"),
+        ("urn:x-nmos:cap:transport:usb_class", "IS-04 Capability transport:usb_class"),
+        ("urn:x-nmos:transport:usb", "IS-04 Transport urn:x-nmos:transport:usb"),
+        ("application/usb", "IS-04 media_type application/usb"),
+        ("\"hkep\"", "IS-04 Sender-Attribut hkep"),
+        ("\"privacy\"", "IS-04 Sender-Attribut privacy"),
+        ("urn:x-matrox:hkep", "IS-04 Sender-Attribut hkep"),
+        ("urn:x-matrox:privacy", "IS-04 Sender-Attribut privacy"),
+        ("urn:x-matrox:info_block", "IS-04 IPMX-Info-Block"),
+    ];
+    for (needle, label) in checks {
+        if low.contains(needle) && !out.iter().any(|e: &Evidence| e.source == *label) {
+            out.push(Evidence { standard: AvStandard::Ipmx, source: label.to_string() });
+        }
+    }
+    if contains_word(&low, "ipmx") {
+        out.push(Evidence { standard: AvStandard::Ipmx, source: "IS-04: „IPMX“".into() });
+    }
+    out
+}
+
+/// Minimaler HTTP/1.0-GET (nur lesend, max. 512 KiB, kurze Timeouts), optional an
+/// eine Schnittstelle gebunden. Liefert den Body bei Status 200.
+async fn http_get(ip: IpAddr, port: u16, path: &str, iface: Option<&str>) -> Option<String> {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let sock = match ip {
+        IpAddr::V4(_) => tokio::net::TcpSocket::new_v4().ok()?,
+        IpAddr::V6(_) => tokio::net::TcpSocket::new_v6().ok()?,
+    };
+    if let Some(dev) = iface {
+        sock.bind_device(Some(dev.as_bytes())).ok()?;
+    }
+    let addr = SocketAddr::new(ip, port);
+    let mut s = tokio::time::timeout(Duration::from_millis(800), sock.connect(addr)).await.ok()?.ok()?;
+    let host = match ip {
+        IpAddr::V6(v6) => format!("[{v6}]:{port}"),
+        IpAddr::V4(v4) => format!("{v4}:{port}"),
+    };
+    let req = format!("GET {path} HTTP/1.0\r\nHost: {host}\r\nAccept: application/json\r\nConnection: close\r\n\r\n");
+    tokio::time::timeout(Duration::from_millis(800), s.write_all(req.as_bytes())).await.ok()?.ok()?;
+    let mut buf = Vec::new();
+    let mut chunk = [0u8; 8192];
+    let deadline = tokio::time::Instant::now() + Duration::from_millis(1500);
+    loop {
+        let left = deadline.saturating_duration_since(tokio::time::Instant::now());
+        match tokio::time::timeout(left, s.read(&mut chunk)).await {
+            Ok(Ok(0)) | Err(_) | Ok(Err(_)) => break,
+            Ok(Ok(n)) => {
+                buf.extend_from_slice(&chunk[..n]);
+                if buf.len() > 512 * 1024 {
+                    break;
+                }
+            }
+        }
+    }
+    let text = String::from_utf8_lossy(&buf);
+    let (head, body) = text.split_once("\r\n\r\n")?;
+    let status_ok = head.lines().next().map(|l| l.split_whitespace().nth(1) == Some("200")).unwrap_or(false);
+    if status_ok {
+        Some(body.to_string())
+    } else {
+        None
+    }
+}
+
+/// Fragt die IS-04-Node-API (v1.3, von IPMX vorausgesetzt) nach Senders/Receivers
+/// ab und sucht IPMX-Merkmale.
+pub async fn probe_nmos_ipmx(ip: IpAddr, port: u16, iface: Option<String>) -> Vec<Evidence> {
+    let mut out: Vec<Evidence> = Vec::new();
+    for path in ["/x-nmos/node/v1.3/senders/", "/x-nmos/node/v1.3/receivers/", "/x-nmos/node/v1.3/self/"] {
+        if let Some(body) = http_get(ip, port, path, iface.as_deref()).await {
+            for e in nmos_ipmx_hints(&body) {
+                if !out.contains(&e) {
+                    out.push(e);
+                }
+            }
+        }
+    }
+    out
 }
 
 /// ARP-Tabelle des Hosts (IP → MAC), nur Geräte im selben L2-Segment.
@@ -567,6 +680,38 @@ mod tests {
         assert!(text_hints("Q-SYS Core 110f", "x").iter().any(|e| e.standard == AvStandard::Qsys));
         assert_eq!(oui_vendor("00-1D-C1-12-34-56"), Some(("Audinate", Some(AvStandard::Dante))));
         assert_eq!(oui_vendor("aa:bb:cc:00:00:00"), None);
+    }
+
+    #[test]
+    fn ipmx_detection() {
+        let sdp = "v=0\r\ns=Desk 4K\r\na=hkep:5000 IN IP4 10.0.0.5 1 0\r\nm=video 5004 RTP/AVP 96\r\na=rtpmap:96 raw/90000\r\na=privacy:protocol=RTP;mode=AES-128-CTR\r\n";
+        let st = standards_of(&sdp_hints(sdp));
+        assert!(st.contains(&AvStandard::Ipmx) && st.contains(&AvStandard::St2110));
+        // reines ST 2110 ist kein IPMX
+        assert!(!standards_of(&sdp_hints("m=video 5004 RTP/AVP 96\r\na=rtpmap:96 raw/90000\r\n")).contains(&AvStandard::Ipmx));
+        let senders = r#"[{"id":"x","transport":"urn:x-nmos:transport:rtp.mcast","caps":{"constraint_sets":[{"urn:x-nmos:cap:transport:hkep":{"enum":[true]}}]}}]"#;
+        assert_eq!(standards_of(&nmos_ipmx_hints(senders)), vec![AvStandard::Ipmx]);
+        assert!(nmos_ipmx_hints(r#"[{"transport":"urn:x-nmos:transport:rtp"}]"#).is_empty());
+        assert!(!nmos_ipmx_hints(r#"[{"transport":"urn:x-nmos:transport:usb","media_type":"application/usb"}]"#).is_empty());
+    }
+
+    #[tokio::test]
+    async fn nmos_probe_against_fake_node() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = l.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            for _ in 0..3 {
+                let (mut s, _) = l.accept().await.unwrap();
+                let mut b = [0u8; 1024];
+                let n = s.read(&mut b).await.unwrap();
+                let req = String::from_utf8_lossy(&b[..n]).to_string();
+                let body = if req.starts_with("GET /x-nmos/node/v1.3/senders/") { r#"[{"hkep":true}]"# } else { "[]" };
+                let _ = s.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{body}").as_bytes()).await;
+            }
+        });
+        let ev = probe_nmos_ipmx("127.0.0.1".parse().unwrap(), port, None).await;
+        assert_eq!(standards_of(&ev), vec![AvStandard::Ipmx]);
     }
 
     #[test]
