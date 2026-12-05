@@ -106,7 +106,7 @@ Repo: https://github.com/Traxpoint/av-pilot Deployment als Docker-Image / .app-D
   `snmp.rs`: eigener SNMP-Client v1/v2c/v3 (BER, USM mit HMAC-MD5/SHA-1/SHA-2, DES/AES-128,
   RFC-3414-Testvektoren) + Trap-/Inform-Parser; Debug-Ausgaben verbergen Geheimnisse.
   Interop-Test gegen net-snmp: `SNMP_IT_ADDR=127.0.0.1:16161 cargo test interop -- --ignored`.
-  `av.rs`: AV-Klassifizierung (AvStandard: NDI, Dante, AES67, RAVENNA, ST 2110, NMOS, IPMX, AVB,
+  `av.rs`: AV-Klassifizierung (AvStandard: NDI, Dante, AES67, RAVENNA, ST 2110, NMOS, IPMX, SDVoE, AVB,
   Q-SYS, AirPlay) aus mDNS/DNS-SD, SAP/SDP, QDP, Ports, MAC-OUI, sysDescr; passive_probe()
   läuft parallel zum TCP-Scan; IPMX: probe_nmos_ipmx() fragt die IS-04-Node-API v1.3
   (Port aus mDNS-SRV _nmos-node._tcp) nach senders/receivers/self ab. `devices.rs`: Geräte-Inventar data/devices/devices.json,

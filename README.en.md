@@ -51,7 +51,7 @@ an `.app` file on the **NETGEAR Align Controller (GB406)**. The app also distrib
 - **SFTP file manager:** browse, upload, download, rename, delete, create folders.
 - **Key management:** generate or import Ed25519/RSA keys, install the public key on a server with one click (like `ssh-copy-id`).
 - **Port forwarding:** local (`-L`), remote (`-R`) and dynamic (`-D`, SOCKS5), optionally with autostart. Regular users bind to `127.0.0.1` only; network addresses (e.g. `0.0.0.0`) are reserved for admins (`FORWARD_PUBLIC`) and accept clients from `FORWARD_ALLOW` only. A SOCKS5 proxy on a network address requires a username and password.
-- **Network discovery** (admins): subnet scan for SSH, Telnet, RDP and VNC with banner detection, optionally via a specific controller interface; add hits as connections with one click. Optional SNMP v1/v2c/v3 and detection of AV standards (NDI, Dante, AES67, RAVENNA, ST 2110, NMOS, IPMX, AVB/Milan, Q-SYS, AirPlay).
+- **Network discovery** (admins): subnet scan for SSH, Telnet, RDP and VNC with banner detection, optionally via a specific controller interface; add hits as connections with one click. Optional SNMP v1/v2c/v3 and detection of AV standards (NDI, Dante, AES67, RAVENNA, ST 2110, NMOS, IPMX, SDVoE, AVB/Milan, Q-SYS, AirPlay).
 - **Devices & monitoring** (admins): device inventory as a tree with encrypted SNMP/login credentials, SNMP polling and trap reception (v1/v2c/v3).
 - **SSH config import:** imports `Host` blocks from a pasted `~/.ssh/config`.
 - **Multi-LAN:** bind outgoing connections to an interface; restrict the web UI and firmware servers to specific networks.
@@ -84,11 +84,11 @@ Ready-made images are available as `.app` files in the [releases](https://github
 (unzip first). The `.app` is a gzip-compressed `docker save` tarball:
 
 ```bash
-docker load -i av-pilot-1.30.0.app
+docker load -i av-pilot-1.30.1.app
 docker run -d --name av-pilot \
   -p 8080:8080 \
   -v avpilot-data:/data \
-  av-pilot:1.30.0
+  av-pilot:1.30.1
 ```
 
 Or build it yourself: `docker build -t av-pilot .`
@@ -105,7 +105,7 @@ With firmware servers and access to all network interfaces (recommended for mult
 docker run -d --name av-pilot --network host \
   -e TFTP_SERVER=on -e SFTP_SERVER=on \
   -v avpilot-data:/data \
-  av-pilot:1.30.0
+  av-pilot:1.30.1
 ```
 
 With your own certificate, for example from an internal CA:
@@ -115,7 +115,7 @@ docker run -d --name av-pilot -p 8080:8080 \
   -v avpilot-data:/data \
   -v /path/to/certs:/certs:ro \
   -e TLS_CERT=/certs/server.crt -e TLS_KEY=/certs/server.key \
-  av-pilot:1.30.0
+  av-pilot:1.30.1
 ```
 
 ## Installation on the NETGEAR Align Controller
@@ -251,6 +251,7 @@ inventory** for monitoring (admins only).
   | SMPTE ST 2110 | SDP parameters (raw/90000, 2110TPN, smpte291), text “2110” |
   | NMOS (IS-04/05) | mDNS `_nmos-node/-register/-registration/-query._tcp` |
   | IPMX | NMOS IS-04 query of the Node API (capabilities `transport:hkep`/`transport:privacy`/`usb_class`, transport `usb`), SDP `a=hkep`/`a=privacy`, text “IPMX” |
+  | SDVoE | TCP 6970 (SDVoE API server), text “SDVoE”/“BlueRiver”/“AptoVision” in SNMP, banners or mDNS names |
   | AVB/Milan | layer 2, invisible to IP scans: text “AVB/Milan/AVDECC” in SNMP/names, or manual |
   | Q-SYS | QDP multicast, TCP 1710, QSC MAC OUI, text “Q-SYS” |
   | AirPlay | mDNS `_airplay._tcp`, `_raop._tcp` |
