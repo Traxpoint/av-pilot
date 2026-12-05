@@ -1,26 +1,28 @@
 # Changelog / Änderungsprotokoll
 
 Alle nennenswerten Änderungen an AV Pilot. Ausführliche, zweisprachige (de/en) Hinweise
-und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoint/ssh-web-pilot/releases).
+und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoint/av-pilot/releases).
 
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
-are in the [GitHub releases](https://github.com/Traxpoint/ssh-web-pilot/releases).
+are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
-## [1.30.0](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.30.0) – 2026-12-05
+## [1.30.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.30.0) – 2026-12-05
 
 Renamed to AV Pilot / Umbenennung in AV Pilot
 
-- Die App heißt jetzt **AV Pilot** (Titel, Kopfzeile, Anmeldung, Über-Tab, Handbuch, de/en/fr, README, `app.json`-`displayName`, Docker-OCI-Labels, TOTP-Aussteller für neue 2FA-Einrichtungen). Image `sshpilot-web`, Binärdatei, Export-/Archivformate und Browser-Einstellungen bleiben unverändert.
-- The app is now called **AV Pilot** (title, top bar, login, About tab, manual, de/en/fr, README, `app.json` `displayName`, Docker OCI labels, TOTP issuer for new 2FA enrolments). Image `sshpilot-web`, binary, export/archive formats and browser settings are unchanged.
+- Die App heißt jetzt überall **AV Pilot**: Oberfläche, de/en/fr, README, `app.json`, Docker-Image und Programm `av-pilot`, Container-User `avpilot`, Repo `Traxpoint/av-pilot`, Exportformate `avpilot-export`/`avpilot-enc-v1`, Umgebungsvariable `AVPILOT_TOKEN`, SIEM-App-Name, TOTP-Aussteller. Verweise auf das frühere Vorbild entfernt.
+- Alte Exporte/Archive (`sshpilot-*`), `SSHPILOT_TOKEN` und Browser-Einstellungen werden weiter übernommen. Umstieg siehe README („Umstieg von SSH Pilot Web“).
+- The app is now called **AV Pilot** everywhere: UI, de/en/fr, README, `app.json`, Docker image and binary `av-pilot`, container user `avpilot`, repo `Traxpoint/av-pilot`, export formats `avpilot-export`/`avpilot-enc-v1`, environment variable `AVPILOT_TOKEN`, SIEM app name, TOTP issuer. References to the former inspiration removed.
+- Old exports/archives (`sshpilot-*`), `SSHPILOT_TOKEN` and browser settings are still accepted. Migration: see README ("Migrating from SSH Pilot Web").
 
-## [1.29.1](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.29.1) – 2026-12-04
+## [1.29.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.29.1) – 2026-12-04
 
 IPMX as AV standard / IPMX als AV-Standard
 
 - Neuer Standard IPMX mit eigenem Icon und Beschreibung (de/en/fr)
 - Erkennung über die NMOS-IS-04-Node-API (Port aus mDNS, Capabilities `transport:hkep`/`transport:privacy`/`usb_class`, Transport `usb`), SDP `a=hkep`/`a=privacy` und Text „IPMX“
 
-## [1.29.0](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.29.0) – 2026-12-04
+## [1.29.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.29.0) – 2026-12-04
 
 SNMP, AV standards & device tree / SNMP, AV-Standards & Geräte-Baum
 
@@ -29,7 +31,7 @@ SNMP, AV standards & device tree / SNMP, AV-Standards & Geräte-Baum
 - Neu „Geräte & Überwachung“: Inventar im Baum (Gruppen, Standard, Status, Hersteller), verschlüsselte SNMP-/Login-Zugangsdaten, SNMP-Polling, TCP-Prüfung
 - SNMP-Trap-Empfänger (udp/1162, v1/v2c/v3, Informs), standardmäßig nur verifizierte Traps, Ratenbegrenzung
 
-## [1.28.0](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.28.0) – 2026-12-03
+## [1.28.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.28.0) – 2026-12-03
 
 Security hardening / Sicherheits-Härtung
 
@@ -39,7 +41,7 @@ Security hardening / Sicherheits-Härtung
 - Downloads über Einmal-Tickets, kein `?token=` mehr in URLs
 - TFTP: max. 32 gleichzeitige Übertragungen (4 pro IP), blockweises Lesen
 
-## [1.27.9](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.27.9) – 2026-12-03
+## [1.27.9](https://github.com/Traxpoint/av-pilot/releases/tag/v1.27.9) – 2026-12-03
 
 Security hardening / Sicherheits-Härtung
 
@@ -47,7 +49,7 @@ Security hardening / Sicherheits-Härtung
 - LDAP reaktiviert gesperrte Benutzer nicht mehr
 - SFTP-Server: Login-Bremse, kein Login mit ausstehendem Passwortwechsel (Standard-`admin`) oder mit 2FA, nur eigene Schlüssel, Firmware nach Gruppenrechten
 
-## [1.27.8](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.27.8) – 2026-12-03
+## [1.27.8](https://github.com/Traxpoint/av-pilot/releases/tag/v1.27.8) – 2026-12-03
 
 Security hardening / Sicherheits-Härtung
 
@@ -55,131 +57,131 @@ Security hardening / Sicherheits-Härtung
 - Body-Limit 1 MB (Uploads 512 MB nur angemeldet)
 - Audit-Log und SIEM-Export gegen überlange/manipulierte Eingaben abgesichert
 
-## [1.27.7](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.27.7) – 2026-12-03
+## [1.27.7](https://github.com/Traxpoint/av-pilot/releases/tag/v1.27.7) – 2026-12-03
 
 Discovery per interface / Discovery pro Schnittstelle
 
-## [1.27.6](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.27.6) – 2026-12-02
+## [1.27.6](https://github.com/Traxpoint/av-pilot/releases/tag/v1.27.6) – 2026-12-02
 
 RDP repariert
 
-## [1.27.5](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.27.5) – 2026-12-02
+## [1.27.5](https://github.com/Traxpoint/av-pilot/releases/tag/v1.27.5) – 2026-12-02
 
 Zentrierte obere Leiste
 
-## [1.27.4](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.27.4) – 2026-12-02
+## [1.27.4](https://github.com/Traxpoint/av-pilot/releases/tag/v1.27.4) – 2026-12-02
 
 SFTP-Server: russh-Update
 
-## [1.27.3](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.27.3) – 2026-12-02
+## [1.27.3](https://github.com/Traxpoint/av-pilot/releases/tag/v1.27.3) – 2026-12-02
 
 Port-Weiterleitung und RDP abgesichert
 
-## [1.27.2](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.27.2) – 2026-12-02
+## [1.27.2](https://github.com/Traxpoint/av-pilot/releases/tag/v1.27.2) – 2026-12-02
 
 Sicherheitsfixes (LDAP, Import)
 
-## [1.27.1](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.27.1) – 2026-12-02
+## [1.27.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.27.1) – 2026-12-02
 
 Dokumentation überarbeitet
 
-## [1.27.0](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.27.0) – 2026-12-02
+## [1.27.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.27.0) – 2026-12-02
 
 Lucide-Icons
 
-## [1.26.1](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.26.1) – 2026-12-02
+## [1.26.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.26.1) – 2026-12-02
 
 HTTP→HTTPS-Umleitung
 
-## [1.26.0](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.26.0) – 2026-12-02
+## [1.26.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.26.0) – 2026-12-02
 
 Download-Adressen im Firmware-Dialog, Cache-Header
 
-## [1.25.1](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.25.1) – 2026-12-02
+## [1.25.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.25.1) – 2026-12-02
 
 Hotfix: Login-Seite rendert wieder
 
-## [1.25.0](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.25.0) – 2026-12-02
+## [1.25.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.25.0) – 2026-12-02
 
 Multi-LAN-Support
 
-## [1.24.0](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.24.0) – 2026-12-02
+## [1.24.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.24.0) – 2026-12-02
 
 SIEM (Wazuh), Dependabot/SBOM, IP-Allowlist
 
-## [1.23.0](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.23.0) – 2026-12-02
+## [1.23.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.23.0) – 2026-12-02
 
 DSGVO/NIS2-Compliance
 
-## [1.22.3](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.22.3) – 2026-12-02
+## [1.22.3](https://github.com/Traxpoint/av-pilot/releases/tag/v1.22.3) – 2026-12-02
 
 Dateinamen mit Klammern/Leerzeichen; Abmelden-Button rot
 
-## [1.22.2](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.22.2) – 2026-12-02
+## [1.22.2](https://github.com/Traxpoint/av-pilot/releases/tag/v1.22.2) – 2026-12-02
 
 Tooltips für alle Buttons der Hauptansicht
 
-## [1.22.1](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.22.1) – 2026-12-02
+## [1.22.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.22.1) – 2026-12-02
 
 UI: Helligkeits-Auswahl rechts, kompakte Topbar
 
-## [1.22.0](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.22.0) – 2026-12-02
+## [1.22.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.22.0) – 2026-12-02
 
 SFTP-Server für Firmware-Distribution
 
-## [1.21.0](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.21.0) – 2026-12-02
+## [1.21.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.21.0) – 2026-12-02
 
 TFTP-Server für Firmware-Distribution
 
-## [1.20.0](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.20.0) – 2026-12-02
+## [1.20.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.20.0) – 2026-12-02
 
 Firmware-Repository
 
-## [1.19.0](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.19.0) – 2026-12-02
+## [1.19.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.19.0) – 2026-12-02
 
 Multi-Exec auf Gerätegruppen
 
-## [1.18.0](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.18.0) – 2026-12-02
+## [1.18.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.18.0) – 2026-12-02
 
 Terminal-Suche & Scrollback-Export
 
-## [1.17.0](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.17.0) – 2026-12-02
+## [1.17.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.17.0) – 2026-12-02
 
 OIDC / Single Sign-On
 
-## [1.16.0](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.16.0) – 2026-12-02
+## [1.16.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.16.0) – 2026-12-02
 
 Netzwerk-Discovery
 
-## [1.15.0](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.15.0) – 2026-12-01
+## [1.15.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.15.0) – 2026-12-01
 
 Bastion / ProxyJump
 
-## [1.14.0](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.14.0) – 2026-12-01
+## [1.14.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.14.0) – 2026-12-01
 
 Team-Credentials: nutzen ohne Einsicht
 
-## [1.13.0](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.13.0) – 2026-12-01
+## [1.13.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.13.0) – 2026-12-01
 
 Befehls-Snippets, Post-Login-Befehle, Terminal-Broadcast
 
-## [1.12.0](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.12.0) – 2026-12-01
+## [1.12.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.12.0) – 2026-12-01
 
 Audit-Log: Logins, Sitzungen und Änderungen nachvollziehbar
 
-## [1.11.3](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.11.3) – 2026-12-01
+## [1.11.3](https://github.com/Traxpoint/av-pilot/releases/tag/v1.11.3) – 2026-12-01
 
 OsRng-Nonces/Salze, Import-Body-Limits
 
-## [1.11.2](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.11.2) – 2026-12-01
+## [1.11.2](https://github.com/Traxpoint/av-pilot/releases/tag/v1.11.2) – 2026-12-01
 
 Security-Härtung: WS-Einmal-Tickets, Security-Header, IP-Login-Bremse
 
-## [1.11.1](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.11.1) – 2026-12-01
+## [1.11.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.11.1) – 2026-12-01
 
 Security: Mehrbenutzer-Isolation (Export, Archive, SSH-Schlüssel)
 
-## [1.11.0](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.11.0) – 2026-12-01
+## [1.11.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.11.0) – 2026-12-01
 
 Erzwungener Passwortwechsel, Über-Tab, TLS-Healthcheck
 

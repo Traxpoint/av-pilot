@@ -11,7 +11,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa, padding
 
 ISSUER = "http://test-oidc:8081"
-CLIENT_ID = "sshpilot"
+CLIENT_ID = "avpilot"
 KID = "mock-key-1"
 NONCES = {}
 

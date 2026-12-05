@@ -7,15 +7,16 @@ An independent application with a web interface. It runs as a **Docker container
 an `.app` file on the **NETGEAR Align Controller (GB406)**. The app also distributes
 **firmware via TFTP/SFTP** to AV devices on the network.
 
-> **Note:** Since v1.30.0 the app is called **AV Pilot** (formerly "SSH Pilot Web"). Image name, binary, data formats and stored settings stay unchanged (`sshpilot-web`), so existing installations keep running without migration.
+> **Note:** Since v1.30.0 the app is called **AV Pilot** (formerly "SSH Pilot Web", repo `ssh-web-pilot`). If you run an older version, see [Migrating from SSH Pilot Web](#migrating-from-ssh-pilot-web).
 
-**License:** [GPL-3.0-or-later](LICENSE). · **Downloads:** [Releases](https://github.com/Traxpoint/ssh-web-pilot/releases) · **Changes:** [CHANGELOG](CHANGELOG.md)
+**License:** [GPL-3.0-or-later](LICENSE). · **Downloads:** [Releases](https://github.com/Traxpoint/av-pilot/releases) · **Changes:** [CHANGELOG](CHANGELOG.md)
 
 ## Contents
 
 - [Features](#features)
 - [Quick start (Docker)](#quick-start-docker)
 - [Installation on the NETGEAR Align Controller](#installation-on-the-netgear-align-controller)
+  - [Migrating from SSH Pilot Web](#migrating-from-ssh-pilot-web)
 - [Usage](#usage)
 - [Firmware distribution (TFTP/SFTP)](#firmware-distribution-tftpsftp)
 - [Multiple networks (multi-LAN)](#multiple-networks-multi-lan)
@@ -79,18 +80,18 @@ an `.app` file on the **NETGEAR Align Controller (GB406)**. The app also distrib
 
 ## Quick start (Docker)
 
-Ready-made images are available as `.app` files in the [releases](https://github.com/Traxpoint/ssh-web-pilot/releases)
+Ready-made images are available as `.app` files in the [releases](https://github.com/Traxpoint/av-pilot/releases)
 (unzip first). The `.app` is a gzip-compressed `docker save` tarball:
 
 ```bash
-docker load -i sshpilot-web-1.30.0.app
-docker run -d --name sshpilot \
+docker load -i av-pilot-1.30.0.app
+docker run -d --name av-pilot \
   -p 8080:8080 \
-  -v sshpilot-data:/data \
-  sshpilot-web:1.30.0
+  -v avpilot-data:/data \
+  av-pilot:1.30.0
 ```
 
-Or build it yourself: `docker build -t sshpilot-web .`
+Or build it yourself: `docker build -t av-pilot .`
 
 Then open **`https://localhost:8080`** in the browser:
 
@@ -101,27 +102,27 @@ Then open **`https://localhost:8080`** in the browser:
 With firmware servers and access to all network interfaces (recommended for multi-LAN and TFTP):
 
 ```bash
-docker run -d --name sshpilot --network host \
+docker run -d --name av-pilot --network host \
   -e TFTP_SERVER=on -e SFTP_SERVER=on \
-  -v sshpilot-data:/data \
-  sshpilot-web:1.30.0
+  -v avpilot-data:/data \
+  av-pilot:1.30.0
 ```
 
 With your own certificate, for example from an internal CA:
 
 ```bash
-docker run -d --name sshpilot -p 8080:8080 \
-  -v sshpilot-data:/data \
+docker run -d --name av-pilot -p 8080:8080 \
+  -v avpilot-data:/data \
   -v /path/to/certs:/certs:ro \
   -e TLS_CERT=/certs/server.crt -e TLS_KEY=/certs/server.key \
-  sshpilot-web:1.30.0
+  av-pilot:1.30.0
 ```
 
 ## Installation on the NETGEAR Align Controller
 
 The Align Controller (GB406) is a Docker appliance; apps are installed as Docker images.
 
-1. Download `sshpilot-web-<version>-app.zip` from the [releases](https://github.com/Traxpoint/ssh-web-pilot/releases) and unzip it.
+1. Download `av-pilot-<version>-app.zip` from the [releases](https://github.com/Traxpoint/av-pilot/releases) and unzip it.
 2. Upload the included `.app` file in the controller's app management.
 3. Open `https://<controller-ip>:8080` and sign in as described in the quick start.
 
@@ -131,7 +132,7 @@ To update, simply upload the new `.app`; the data in the `/data` volume is kept.
 Build the `.app` file yourself:
 
 ```bash
-./build-app.sh        # creates dist/sshpilot-web-<version>.app
+./build-app.sh        # creates dist/av-pilot-<version>.app
 ```
 
 **Verify a download:** every release contains a `SHA256SUMS` file. Download the ZIP and `SHA256SUMS` into the
@@ -141,7 +142,24 @@ same folder and check:
 sha256sum -c SHA256SUMS
 ```
 
-On Windows (PowerShell), compare the output of `Get-FileHash sshpilot-web-<version>-app.zip` with the value in `SHA256SUMS`.
+On Windows (PowerShell), compare the output of `Get-FileHash av-pilot-<version>-app.zip` with the value in `SHA256SUMS`.
+
+### Migrating from SSH Pilot Web
+
+With v1.30.0 the image, binary and repo names changed (`sshpilot-web` → `av-pilot`,
+`Traxpoint/ssh-web-pilot` → `Traxpoint/av-pilot`; old GitHub links are redirected).
+The data format in `/data` is unchanged, AV Pilot reads it directly.
+
+- **Docker:** stop the old container and start AV Pilot with the **existing volume**,
+  e.g. `docker run -d --name av-pilot -p 8080:8080 -v sshpilot-data:/data av-pilot:<version>`.
+- **Align Controller:** because the image name is new, the controller may create AV Pilot as a new
+  app with an empty volume. First export an (encrypted) archive under *Archive* in the old app,
+  install AV Pilot, import the archive there and remove the old app.
+- **Still accepted:** old exports and encrypted archives (`sshpilot-export`, `sshpilot-enc-v1`),
+  the environment variable `SSHPILOT_TOKEN` (new: `AVPILOT_TOKEN`) and browser settings
+  (taken over on first visit).
+- **Changed:** SIEM messages carry the app name `av-pilot` (adjust SIEM filters if needed),
+  new 2FA enrolments show up as "AV Pilot"; existing authenticator entries keep working.
 
 ## Usage
 
@@ -257,7 +275,7 @@ inventory** for monitoring (admins only).
 ### First sign-in
 On first start the app creates the user **`admin` / `password`** in the group "Administrators"
 and enforces a password change on first sign-in. This also applies to any local user still
-using `password`. If `SSHPILOT_TOKEN` is set on first start, its value is used as the initial
+using `password`. If `AVPILOT_TOKEN` is set on first start, its value is used as the initial
 password (without a forced change).
 
 ### Local users and 2FA
@@ -369,7 +387,7 @@ be sent unencrypted.
 | `SIEM_MODE` | `off` | `syslog_udp` (e.g. Wazuh), `syslog_tcp` or `webhook` (HTTP POST, JSON) |
 | `SIEM_TARGET` | `127.0.0.1:514` | `host:port` for syslog or URL for the webhook |
 | `DATA_DIR` | `/data` (locally `./data`) | Data directory; mount it as a volume |
-| `SSHPILOT_TOKEN` | *(empty)* | Only on the very first start: initial password for `admin`. Not an API token |
+| `AVPILOT_TOKEN` | *(empty)* | Only on the very first start: initial password for `admin`. Not an API token |
 | `RUST_LOG` | `info` | Log level |
 
 ### Data directory
@@ -403,7 +421,7 @@ by their own passphrase, so secure the volume accordingly.
 |---|---|
 | Browser warns about the certificate | Expected with the self-signed certificate. Accept it once or provide your own via `TLS_CERT`/`TLS_KEY`. |
 | Garbled characters instead of the interface | `http://` on the HTTPS port with `HTTPS_REDIRECT=off`. Use `https://` or enable the redirect. |
-| Page not reachable | Check the port mapping (`-p 8080:8080`), `WEB_ALLOW` and `WEB_LISTEN_ADDRS`. The container log (`docker logs sshpilot`) lists the bound addresses. |
+| Page not reachable | Check the port mapping (`-p 8080:8080`), `WEB_ALLOW` and `WEB_LISTEN_ADDRS`. The container log (`docker logs av-pilot`) lists the bound addresses. |
 | Devices cannot reach TFTP/SFTP | Is the server enabled? In bridge mode use `--network host` or set `PUBLIC_HOSTS` and publish the ports. For TFTP add the client IP to `TFTP_ALLOW`. |
 | Stored passwords missing after a restart | The vault is locked. Enter your password at the next sign-in or in the unlock dialog. |
 | Host key warning | The server presents a different key than on first connect. Only accept if the change is expected (e.g. reinstallation). |

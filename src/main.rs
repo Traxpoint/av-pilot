@@ -316,7 +316,7 @@ async fn self_signed(state: &AppState) -> anyhow::Result<(Vec<u8>, Vec<u8>)> {
     if !crt_path.exists() || !key_path.exists() {
         tracing::info!("Erzeuge selbstsigniertes TLS-Zertifikat in {}", dir.display());
         let mut params = rcgen::CertificateParams::new(vec![
-            "sshpilot-web".to_string(),
+            "av-pilot".to_string(),
             "localhost".to_string(),
         ])?;
         params

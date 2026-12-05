@@ -43,7 +43,7 @@ def login():
     # Die App löst den Code selbst am Token-Endpunkt ein (kein manueller JWT nötig)
     cb = req(APP + "/api/auth/oidc/callback?" + urllib.parse.urlencode({"code": state, "state": state}), redirect=True)
     html = cb.read().decode()
-    m = re.search(r'sshpilot_token","([0-9a-f]+)"', html)
+    m = re.search(r'avpilot_token","([0-9a-f]+)"', html)
     assert m, "Kein Session-Token im Callback: " + html[:200]
     return m.group(1)
 

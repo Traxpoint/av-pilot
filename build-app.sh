@@ -10,7 +10,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-IMAGE="sshpilot-web"
+IMAGE="av-pilot"
 VERSION=$(grep '^version' Cargo.toml | head -1 | cut -d'"' -f2)
 APP_FILE="dist/${IMAGE}-${VERSION}.app"
 ZIP_FILE="dist/${IMAGE}-${VERSION}-app.zip"
@@ -36,4 +36,4 @@ echo ""
 echo "Auf dem Align Controller: App-Verwaltung öffnen → .app-Datei hochladen."
 echo "Manuell auf einem Docker-Host:"
 echo "  docker load -i ${APP_FILE}"
-echo "  docker run -d --name sshpilot -p 8080:8080 -v sshpilot-data:/data ${IMAGE}:${VERSION}"
+echo "  docker run -d --name av-pilot -p 8080:8080 -v avpilot-data:/data ${IMAGE}:${VERSION}"

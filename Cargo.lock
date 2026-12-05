@@ -4226,7 +4226,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "sshpilot-web"
+name = "av-pilot"
 version = "1.30.0"
 dependencies = [
  "aes 0.9.4",

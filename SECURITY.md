@@ -16,9 +16,9 @@ Sicherheitsupdates gibt es für die jeweils aktuelle Minor-Release-Serie.
 **Please report security issues privately, not via public issues.**
 
 - **Contact:** Open a *private vulnerability report* on GitHub:
-  https://github.com/Traxpoint/ssh-web-pilot/security/advisories/new
+  https://github.com/Traxpoint/av-pilot/security/advisories/new
 - Alternatively open an issue marked **"Security"** with no sensitive details:
-  https://github.com/Traxpoint/ssh-web-pilot/issues
+  https://github.com/Traxpoint/av-pilot/issues
 - Include: affected version, reproduction steps, impact, suggested mitigation.
 - Response goal: acknowledgment within 7 days, fix depending on severity.
 - Please do not include real credentials, hostnames or private keys in reports.

@@ -15,7 +15,7 @@ pub struct AppState {
     pub forwards: Mutex<HashMap<String, Arc<ForwardHandle>>>,
     /// Login-Verwaltung (Passwort/TOTP/Sessions)
     pub auth: Auth,
-    /// Legacy: SSHPILOT_TOKEN (wird beim ersten Start als Passwort migriert)
+    /// Legacy: AVPILOT_TOKEN (früher SSHPILOT_TOKEN) (wird beim ersten Start als Passwort migriert)
     pub token: Option<String>,
     /// OIDC/SSO: ausstehende Logins, Discovery-/JWKS-Cache
     pub oidc: crate::oidc::OidcState,
@@ -33,8 +33,7 @@ impl AppState {
         } else {
             Store::default()
         };
-        let token = std::env::var("SSHPILOT_TOKEN")
-            .ok()
+        let token = crate::auth::initial_token_env()
             .map(|t| t.trim().to_string())
             .filter(|t| !t.is_empty());
         let auth = Auth::load(&data_dir);

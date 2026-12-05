@@ -1,4 +1,15 @@
 /* AV Pilot – Frontend */
+// Browser-Einstellungen aus Versionen vor 1.30 (Präfix "sshpilot_") übernehmen.
+(function migrateStorage() {
+  try {
+    for (const k of Object.keys(localStorage)) {
+      if (!k.startsWith("sshpilot_")) continue;
+      const nk = "avpilot_" + k.slice(9);
+      if (localStorage.getItem(nk) === null) localStorage.setItem(nk, localStorage.getItem(k));
+      localStorage.removeItem(k);
+    }
+  } catch (_) { /* localStorage nicht verfügbar */ }
+})();
 "use strict";
 
 const S = {
@@ -6,7 +17,7 @@ const S = {
   connections: [],
   keys: [],
   forwards: {},
-  token: localStorage.getItem("sshpilot_token") || "",
+  token: localStorage.getItem("avpilot_token") || "",
   openAccess: true,
   username: null,
   isAdmin: false,
@@ -201,7 +212,7 @@ async function doLogin() {
     });
     S.token = r.token;
     S.awaitingLogin = false;
-    localStorage.setItem("sshpilot_token", S.token);
+    localStorage.setItem("avpilot_token", S.token);
     $("#modal-login").classList.add("hidden");
     $("#login-password").value = "";
     $("#login-totp").value = "";
@@ -259,7 +270,7 @@ async function doForcedPasswordChange() {
 async function doLogout() {
   try { await api("/api/auth/logout", { method: "POST" }); } catch (_) {}
   S.token = "";
-  localStorage.removeItem("sshpilot_token");
+  localStorage.removeItem("avpilot_token");
   location.reload();
 }
 
@@ -928,7 +939,7 @@ function setupGlobalKeys() {
   });
 }
 
-const collapsed = new Set(JSON.parse(localStorage.getItem("sshpilot_collapsed") || "[]"));
+const collapsed = new Set(JSON.parse(localStorage.getItem("avpilot_collapsed") || "[]"));
 
 function renderTree() {
   const root = $("#conn-tree");
@@ -1004,7 +1015,7 @@ function renderTree() {
     for (const c of grouped.get(g.id)) items.appendChild(makeConnRow(c));
     head.onclick = () => {
       if (collapsed.has(g.id)) collapsed.delete(g.id); else collapsed.add(g.id);
-      localStorage.setItem("sshpilot_collapsed", JSON.stringify([...collapsed]));
+      localStorage.setItem("avpilot_collapsed", JSON.stringify([...collapsed]));
       renderTree();
     };
     wrap.append(head, items);
@@ -1076,7 +1087,7 @@ function closeTab(id) {
 // Farbschema (Auto = OS, Tageszeit, Hell, Dunkel)
 // ---------------------------------------------------------------------------
 const Theme = {
-  mode: localStorage.getItem("sshpilot_theme") || "auto",
+  mode: localStorage.getItem("avpilot_theme") || "auto",
   isDark: true,
   mq: window.matchMedia("(prefers-color-scheme: dark)"),
   computeDark() {
@@ -1101,7 +1112,7 @@ const Theme = {
   },
   set(mode) {
     this.mode = mode;
-    localStorage.setItem("sshpilot_theme", mode);
+    localStorage.setItem("avpilot_theme", mode);
     this.apply();
   },
   updateButtons() {
@@ -1147,7 +1158,7 @@ const TERM_THEME_LIGHT = {
 };
 
 // Schriftgröße aller Terminals (global, persistiert)
-const FONT_KEY = "sshpilot_fontsize";
+const FONT_KEY = "avpilot_fontsize";
 function currentFontSize() {
   return Math.min(28, Math.max(8, parseInt(localStorage.getItem(FONT_KEY)) || 14));
 }
@@ -3262,16 +3273,16 @@ async function doArchiveImport() {
 const Sidebar = {
   load() {
     const ws = $("#workspace");
-    const width = parseInt(localStorage.getItem("sshpilot_sidebar_width") || "280");
+    const width = parseInt(localStorage.getItem("avpilot_sidebar_width") || "280");
     $("#sidebar").style.width = Math.min(600, Math.max(180, width)) + "px";
-    ws.classList.toggle("sidebar-hidden", localStorage.getItem("sshpilot_sidebar_hidden") === "1");
-    ws.classList.toggle("sidebar-right", localStorage.getItem("sshpilot_sidebar_right") === "1");
+    ws.classList.toggle("sidebar-hidden", localStorage.getItem("avpilot_sidebar_hidden") === "1");
+    ws.classList.toggle("sidebar-right", localStorage.getItem("avpilot_sidebar_right") === "1");
     this.updateArrows();
   },
   save() {
-    localStorage.setItem("sshpilot_sidebar_width", String(parseInt($("#sidebar").style.width) || 280));
-    localStorage.setItem("sshpilot_sidebar_hidden", $("#workspace").classList.contains("sidebar-hidden") ? "1" : "0");
-    localStorage.setItem("sshpilot_sidebar_right", $("#workspace").classList.contains("sidebar-right") ? "1" : "0");
+    localStorage.setItem("avpilot_sidebar_width", String(parseInt($("#sidebar").style.width) || 280));
+    localStorage.setItem("avpilot_sidebar_hidden", $("#workspace").classList.contains("sidebar-hidden") ? "1" : "0");
+    localStorage.setItem("avpilot_sidebar_right", $("#workspace").classList.contains("sidebar-right") ? "1" : "0");
   },
   updateArrows() {
     const right = $("#workspace").classList.contains("sidebar-right");
@@ -3338,7 +3349,7 @@ const ABOUT = {
   author: "@Traxpoint",
   date: new Date(2026, 11, 1), // 01.12.2026, wird je Sprache formatiert
   authorUrl: "https://github.com/Traxpoint",
-  repoUrl: "https://github.com/Traxpoint/ssh-web-pilot",
+  repoUrl: "https://github.com/Traxpoint/av-pilot",
 };
 
 function buildAbout() {
@@ -3364,7 +3375,7 @@ function buildAbout() {
   };
   const date = el("div", "about-date", ABOUT.date.toLocaleDateString(LANG, { year: "numeric", month: "2-digit", day: "2-digit" }));
   row("about.author", link(ABOUT.authorUrl, ABOUT.author), date);
-  row("about.source", link(ABOUT.repoUrl, "github.com/Traxpoint/ssh-web-pilot"));
+  row("about.source", link(ABOUT.repoUrl, "github.com/Traxpoint/av-pilot"));
   row("about.license", "GNU GPL-3.0");
   wrap.append(head, desc, dl);
 }

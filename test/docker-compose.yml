@@ -29,9 +29,9 @@ services:
     networks: [e2e]
 
   app:
-    image: sshpilot-web:latest
+    image: av-pilot:latest
     build: ..
-    container_name: sshpilot-app
+    container_name: av-pilot-app
     ports:
       - "8090:8080"   # Weboberfläche (produktive Instanz läuft auf 8080)
       - "9090:9090"   # Test: lokale Weiterleitung (-L)

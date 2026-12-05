@@ -3,7 +3,7 @@
 ## Projekt
 Webbasierter SSH/Telnet/RDP/VNC-Verbindungsmanager mit Firmware-Verteilung (TFTP/SFTP)
 in Rust (GPL-3.0).
-Repo: https://github.com/Traxpoint/ssh-web-pilot Deployment als Docker-Image / .app-Datei
+Repo: https://github.com/Traxpoint/av-pilot Deployment als Docker-Image / .app-Datei
 (gzip-komprimierter `docker save`-Tarball) für den NETGEAR Align Controller (GB406).
 
 ## Stack
@@ -29,7 +29,7 @@ Repo: https://github.com/Traxpoint/ssh-web-pilot Deployment als Docker-Image / .
   wird admin/password angelegt (erzwungener Wechsel). Pro Benutzer
   Passwort und/oder TOTP (beides = 2FA, nur TOTP = Passwort-Alternative),
   ldap-Flag für LDAP-Benutzer (kein lokales Passwort). PBKDF2-HMAC-SHA256 (100k),
-  TOTP RFC 6238, Sessions 7 Tage. Migration aus Altformat + SSHPILOT_TOKEN.
+  TOTP RFC 6238, Sessions 7 Tage. Migration aus Altformat + AVPILOT_TOKEN (Fallback SSHPILOT_TOKEN).
   Login-Bremse (10 Fehler → 60 s, login_fails in-memory).
   Erzwungener Passwortwechsel: User.must_change_password (Standard-Admin; beim
   Laden auch jeder lokale Benutzer mit Passwort "password"). auth_middleware
@@ -76,7 +76,7 @@ Repo: https://github.com/Traxpoint/ssh-web-pilot Deployment als Docker-Image / .
   statische Texte via data-i18n / data-i18n-ph / data-i18n-title.
 - Sidebar (app.js `Sidebar`): Breite (Splitter), ausblendbar (panel-left/
   chevrons-left), rechts andockbar (arrow-left-right); Persistenz in localStorage
-  (sshpilot_sidebar_width/_hidden/_right). Filter-Input #sidebar-filter (/).
+  (avpilot_sidebar_width/_hidden/_right). Filter-Input #sidebar-filter (/).
 - Hilfe-Modal: 14 Abschnitte help.s1..s14 (title+html) in i18n.js, Anzahl in
   app.js HELP_SECTIONS; Platzhalter [i:icon-name] im HTML → Lucide-Icon. Bei neuen
   Funktionen Hilfe (de/en/fr) und README.md/README.en.md mitpflegen;
@@ -129,8 +129,8 @@ Repo: https://github.com/Traxpoint/ssh-web-pilot Deployment als Docker-Image / .
 - `cargo check` / `cargo run` (benötigt libssh2-1-dev, pkg-config, libssl-dev).
 - Alternativ ohne Host-Pakete: Build im Container
   `docker run --rm -v $PWD:/app -w /app rust:1-bookworm bash -c "apt-get update && apt-get install -y pkg-config libssh2-1-dev libssl-dev && cargo check"`
-- `docker build -t sshpilot-web .`
-- `./build-app.sh` erzeugt `dist/sshpilot-web-<version>.app`.
+- `docker build -t av-pilot .`
+- `./build-app.sh` erzeugt `dist/av-pilot-<version>.app`.
 - Release: Version in Cargo.toml + app.json (version/image), Tag vX.Y.Z,
   GitHub-Release mit zweisprachigen Notes (en/de), `.app` als ZIP-Asset und
   `SHA256SUMS` (beides aus `build-app.sh`). Workflow `checksums.yml` prüft

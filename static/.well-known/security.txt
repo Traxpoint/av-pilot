@@ -1,6 +1,6 @@
-Contact: https://github.com/Traxpoint/ssh-web-pilot/security/advisories/new
-Contact: https://github.com/Traxpoint/ssh-web-pilot/issues
+Contact: https://github.com/Traxpoint/av-pilot/security/advisories/new
+Contact: https://github.com/Traxpoint/av-pilot/issues
 Expires: 2027-12-31T23:59:59.000Z
 Preferred-Languages: de, en
-Canonical: https://github.com/Traxpoint/ssh-web-pilot/security/policy
-Policy: https://github.com/Traxpoint/ssh-web-pilot/blob/master/SECURITY.md
+Canonical: https://github.com/Traxpoint/av-pilot/security/policy
+Policy: https://github.com/Traxpoint/av-pilot/blob/master/SECURITY.md
