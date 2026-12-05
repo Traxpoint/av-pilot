@@ -22,6 +22,8 @@ Repo: https://github.com/Traxpoint/av-pilot Deployment als Docker-Image / .app-D
   `store.json` (Verbindungen, Gruppen, Snippets) + `keys/` + `known_hosts` (TOFU)
   + `archives/` + `auth.json` (Login/LDAP/OIDC, 0600) + `vaults/` (Tresore,
   `_team.key`) + `firmware/` + `audit.jsonl` + `tls/` + `ssh_host_ed25519`.
+  Periodisch erfasste Daten (Geräteabfragen, Traps) in SQLite `monitoring.db`
+  (rusqlite „bundled“, WAL) – siehe `monitoring.rs`.
 
 ## Auth & i18n
 - `auth.rs`: Mehrbenutzer: users[] + groups[] (Admin-Flag) + sessions + ldap
@@ -113,7 +115,12 @@ Repo: https://github.com/Traxpoint/av-pilot Deployment als Docker-Image / .app-D
   Geheimnisse NUR über vault::device_secret_* (data/devices/secrets.json, Team-Schlüssel,
   AAD "device:<id>"), API liefert nur has_*-Flags; Poller (10-s-Takt, Intervall ≥ 30 s),
   Trap-Empfänger udp/1162 (SNMP_TRAP/_PORT/_LISTEN_ADDR), nur verifizierte Traps per Default,
-  Ratenlimit, Informs nur für verifizierte Absender. Alle Endpunkte /api/devices*, /api/snmp/* nur Admins.
+  Ratenlimit, Informs nur für verifizierte Absender. Alle Endpunkte /api/devices*, /api/snmp/*, /api/monitoring* nur Admins.
+  `monitoring.rs`: MonitorDb (eine Connection hinter Mutex; Aufrufe aus async-Code per
+  spawn_blocking), Tabellen samples/samples_hourly/traps/meta, stündliche Wartung
+  (Verdichtung ab meta.agg_until, Retention MONITORING_RAW_DAYS/_RETENTION_DAYS, TRAP_RETENTION_DAYS),
+  Wartungs-Tab (/api/monitoring, POST /api/monitoring/maintain: maintain|vacuum|integrity|purge_history).
+  Migration: altes devices/traps.jsonl wird beim Start übernommen und gelöscht.
 - Schlüssel-Nutzung: `api::require_key_for_use` (in visible_conn_for_use, auch für Jump-Host).
   `api::migrate_legacy_connections` (Start + Import): owner=None → erster Admin + Team-Tresor.
   Downloads im Frontend nur per `download()` mit Einmal-Ticket; `?token=` gibt es nicht mehr.

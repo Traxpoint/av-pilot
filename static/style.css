@@ -777,3 +777,34 @@ svg.lucide-icon { display: block; flex-shrink: 0; }
 .disc-table td, .disc-table th, .trap-table td, .trap-table th { padding: 6px 8px; text-align: left; }
 .disc-table .pill-known { display: block; }
 .trap-listen { display: flex; align-items: center; gap: 6px; }
+
+/* Verlauf (Monitoring-Datenbank) */
+.dev-hist { margin-top: 16px; border-top: 1px solid var(--border); padding-top: 12px; }
+.dev-hist-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.dev-hist-title { font-weight: 600; }
+.seg { display: inline-flex; gap: 2px; }
+.seg .btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.hist-tiles { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.hist-tile { background: var(--bg3); border-radius: var(--radius); padding: 6px 12px; min-width: 96px; }
+.hist-tile-val { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.hist-strip { display: flex; gap: 2px; height: 26px; }
+.hist-strip .hist-cell { flex: 1 1 0; min-width: 2px; border-radius: 2px; }
+.hist-cell { display: inline-block; background: var(--bg3); }
+.hist-cell.up { background: var(--green); }
+.hist-cell.down { background: var(--red); }
+.hist-cell.mixed { background: var(--orange); }
+.hist-cell.none { background: var(--bg3); outline: 1px dashed var(--border); outline-offset: -1px; }
+.hist-strip .hist-cell:hover { filter: brightness(1.2); outline: 2px solid var(--fg); outline-offset: -2px; }
+.hist-axis { display: flex; justify-content: space-between; margin-top: 4px; }
+.hist-legend { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 6px; }
+.hist-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.hist-legend .hist-cell { width: 10px; height: 10px; border-radius: 2px; }
+
+/* Monitoring-Datenbank: Wartung */
+.db-meter { margin-bottom: 8px; }
+.db-meter-label { font-size: 12.5px; margin-bottom: 4px; }
+.db-bar { height: 10px; background: var(--bg3); border-radius: 5px; overflow: hidden; }
+.db-bar-fill { height: 100%; background: var(--accent); border-radius: 5px; }
+.db-table { margin-top: 12px; font-size: 12.5px; }
+.db-table td, .db-table th { padding: 6px 8px; text-align: left; }
+.db-table .num { text-align: right; font-variant-numeric: tabular-nums; }

@@ -265,8 +265,20 @@ inventory** for monitoring (admins only).
 - **SNMP traps:** receiver on `udp/1162` (v1/v2c traps, v2c informs, v3 traps with auth/priv).
   By default only **verified** traps are stored (community or v3 user of a device in the
   inventory, or the global trap community); informs are only acknowledged for verified senders.
-  Rate limit 20/s per source, 500/s overall; the last 1000 traps are kept in
-  `data/devices/traps.jsonl`. To use the standard port 162, publish `-p 162:1162/udp` in Docker.
+  Rate limit 20/s per source, 500/s overall; traps are kept in the monitoring database (see
+  below). To use the standard port 162, publish `-p 162:1162/udp` in Docker.
+- **Monitoring database (SQLite):** all periodically collected data – every device poll
+  (state, SNMP/TCP, interfaces, response time) and all traps – is stored in the embedded
+  database `data/monitoring.db` (WAL mode, no extra service). Every hour raw values are
+  aggregated into hourly values and data past the retention periods is deleted
+  (`MONITORING_RAW_DAYS`, `MONITORING_RETENTION_DAYS`, `TRAP_RETENTION_DAYS`). The monitoring tab
+  shows availability, failures and response time for 24 h to 90 days; the last state survives
+  restarts. An old `traps.jsonl` is imported on first start and deleted afterwards.
+- **Database maintenance** (database icon in device management): size (file + WAL), usage
+  (used/free pages, rows, storage, devices and oldest/newest entry per table), free disk space,
+  retention, aggregation state and last maintenance. Actions: *Maintain now*, *Check integrity*
+  (`PRAGMA integrity_check`), *Compact* (`VACUUM`) and *Delete history*; admins only, all in the
+  audit log. For a backup, copy `monitoring.db` with `-wal`/`-shm` while the container is stopped.
 - **Security:** communities and passwords are write-only, stored with AES-256-GCM in
   `data/devices/secrets.json` (team master key, AAD = device ID), never displayed and never
   logged. Credentials typed in the discovery dialog are used for that scan only.
@@ -385,6 +397,9 @@ be sent unencrypted.
 | Variable | Default | Meaning |
 |---|---|---|
 | `AUDIT_RETENTION_DAYS` | `90` | Delete audit events after this many days (0 = never) |
+| `MONITORING_RAW_DAYS` | `7` | Keep raw device poll values for this many days (min. 1), then hourly values only |
+| `MONITORING_RETENTION_DAYS` | `365` | Delete hourly values after this many days (0 = never) |
+| `TRAP_RETENTION_DAYS` | like `AUDIT_RETENTION_DAYS` (`90`) | Delete traps after this many days (0 = never) |
 | `SIEM_MODE` | `off` | `syslog_udp` (e.g. Wazuh), `syslog_tcp` or `webhook` (HTTP POST, JSON) |
 | `SIEM_TARGET` | `127.0.0.1:514` | `host:port` for syslog or URL for the webhook |
 | `DATA_DIR` | `/data` (locally `./data`) | Data directory; mount it as a volume |
@@ -402,7 +417,8 @@ be sent unencrypted.
 | `known_hosts` | Known host keys (trust on first use) |
 | `rdp_known_hosts.json` | Known RDP server keys (SHA-256, trust on first use) |
 | `firmware/` | Firmware repository |
-| `devices/` | Device inventory (`devices.json`), encrypted device credentials (`secrets.json`), trap log (`traps.jsonl`) |
+| `devices/` | Device inventory (`devices.json`), encrypted device credentials (`secrets.json`) |
+| `monitoring.db` (+ `-wal`, `-shm`) | Monitoring database (SQLite): poll history, hourly values, traps |
 | `archives/` | Server-side archives |
 | `audit.jsonl` | Audit log (rotated at about 5 MB, 5 backups `audit.jsonl.1`–`.5`) |
 | `tls/` | Self-signed certificate |
@@ -434,7 +450,7 @@ by their own passphrase, so secure the volume accordingly.
 throttling), connection data, snippets, TOTP secrets, SSH keys and stored credentials (the latter
 only encrypted in the vault).
 
-- **Storage limitation:** audit events are deleted automatically after `AUDIT_RETENTION_DAYS` (default 90).
+- **Storage limitation:** audit events are deleted automatically after `AUDIT_RETENTION_DAYS` (default 90), traps (contain source addresses and possibly SNMPv3 user names) after `TRAP_RETENTION_DAYS` (default like audit), monitoring values after `MONITORING_RETENTION_DAYS`.
 - **Erasure (GDPR Art. 17):** deleting a user pseudonymises their audit entries (name replaced by a hash, IP addresses removed) and destroys their vault.
 - **Access (GDPR Art. 15/20):** each user can export their data as JSON under **Security → My account** (without passwords and private keys).
 - **Encrypted backups:** archives optionally with a passphrase (AES-256-GCM); restore and import require the same passphrase.
@@ -497,6 +513,7 @@ src/
 ├── snmp.rs            SNMP v1/v2c/v3 (BER, USM, traps)
 ├── av.rs              AV detection (mDNS, SAP, QDP, OUI)
 ├── devices.rs         device inventory, polling, trap receiver
+├── monitoring.rs      monitoring database (SQLite): history, aggregation, retention, maintenance
 ├── discovery.rs       Network scan
 ├── tftp.rs            TFTP server (firmware)
 ├── sftp_server.rs     SFTP server (firmware, russh)
@@ -526,6 +543,7 @@ Tokio task, VNC in its own thread. Both send JPEG tiles (about 15 fps) to the br
 | [libssh2](https://libssh2.org), [ssh2-rs](https://github.com/alexcrichton/ssh2-rs) | BSD-3-Clause, MIT/Apache-2.0 |
 | [IronRDP](https://github.com/Devolutions/IronRDP) (Devolutions) | MIT/Apache-2.0 |
 | [russh](https://github.com/Eugeny/russh), russh-sftp | Apache-2.0 |
+| [rusqlite](https://github.com/rusqlite/rusqlite) (with bundled [SQLite](https://sqlite.org)) | MIT (SQLite: public domain) |
 | [axum](https://github.com/tokio-rs/axum), [tokio](https://tokio.rs) | MIT |
 | [rustls](https://github.com/rustls/rustls), axum-server, rcgen | MIT/Apache-2.0/ISC |
 | RustCrypto (ssh-key, aes-gcm, des, hmac, sha1, sha2) | MIT/Apache-2.0 |
