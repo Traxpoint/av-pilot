@@ -1918,6 +1918,9 @@ async function importDiscovered() {
 const DEV = { list: [], settings: {}, info: {}, sel: null, view: "device", tab: "general", collapsed: new Set(), clear: new Set() };
 
 async function openDevicesModal() {
+  // Datenbank-Wartung nur für Admins anzeigen (API ist zusätzlich gesperrt)
+  $("#btn-dev-db").classList.toggle("hidden", !S.isAdmin);
+  if (!S.isAdmin && DEV.view === "db") DEV.view = "device";
   $("#modal-devices").classList.remove("hidden");
   renderLegend();
   await loadDevices();
@@ -2568,6 +2571,7 @@ function devHistoryBlock(id) {
 // Monitoring-Datenbank: Wartung
 // ---------------------------------------------------------------------------
 async function renderDbView(pane) {
+  if (!S.isAdmin) return;
   const head = el("div", "dev-head");
   const big = el("div", "dev-head-icon");
   big.innerHTML = icon("database", 28);

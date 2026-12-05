@@ -10,8 +10,8 @@ are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
 Database icon highlighted / Datenbank-Symbol hervorgehoben
 
-- Das Datenbank-Symbol in der Werkzeugleiste der Geräteverwaltung ist jetzt gelb (helles und dunkles Theme) und damit leichter zu finden.
-- The database icon in the device management toolbar is now yellow (light and dark theme) so it is easier to find.
+- Das Datenbank-Symbol in der Werkzeugleiste der Geräteverwaltung ist jetzt gelb (helles und dunkles Theme) und damit leichter zu finden. Es wird nur Admins angezeigt.
+- The database icon in the device management toolbar is now yellow (light and dark theme) so it is easier to find. It is shown to admins only.
 
 ## [1.31.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.31.0) – 2026-12-05
 
