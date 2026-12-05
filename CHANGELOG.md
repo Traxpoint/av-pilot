@@ -6,6 +6,13 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.30.3](https://github.com/Traxpoint/av-pilot/releases/tag/v1.30.3) – 2026-12-05
+
+SSH config import removed / SSH-Config-Import entfernt
+
+- Menüpunkt „SSH-Config importieren“ (Pfeil-Symbol in der oberen Leiste) samt Dialog, Übersetzungen (de/en/fr), Anleitungstexten und dem Endpunkt `POST /api/import/ssh-config` entfernt. Export/Import über „Export & Archiv“ bleibt unverändert.
+- Removed the "Import SSH config" toolbar item (arrow icon) with its dialog, translations (de/en/fr), manual texts and the `POST /api/import/ssh-config` endpoint. Export/import via "Export & archive" is unchanged.
+
 ## [1.30.2](https://github.com/Traxpoint/av-pilot/releases/tag/v1.30.2) – 2026-12-05
 
 Show password when changing it / Passwort beim Wechsel anzeigen
