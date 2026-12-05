@@ -6,6 +6,15 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.33.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.33.0) – 2026-12-05
+
+E-mail on SNMP traps / E-Mail bei SNMP-Traps
+
+- Trap-Empfänger-Einstellungen (nur Admins): E-Mail-Benachrichtigung bei eingehenden Traps mit SMTP-Server, Port, STARTTLS/TLS, Absender, Benutzer/Passwort (verschlüsselt), bis zu 10 Empfängern, Filtern (nur verifizierte, Geräte, Trap-Name/OID) und Drosselung (pro Gerät und Trap, Höchstzahl pro Stunde). Test-Mail, Anzeige von letztem Versand/Fehler, Audit-Log. Nicht-Admins sehen nur die Empfänger.
+- Behoben: In der Trap-Ansicht stand für Nicht-Admins fälschlich „Trap-Empfänger läuft nicht“.
+- Trap receiver settings (admins only): e-mail notification on incoming traps with SMTP server, port, STARTTLS/TLS, sender, user/password (encrypted), up to 10 recipients, filters (verified only, devices, trap name/OID) and throttling (per device and trap, maximum per hour). Test mail, last delivery/error shown, audit log. Non-admins only see the recipients.
+- Fixed: the trap view wrongly said "trap receiver not running" for non-admins.
+
 ## [1.32.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.32.0) – 2026-12-05
 
 Device management read-only for non-admins / Geräteverwaltung für Nicht-Admins nur lesbar
