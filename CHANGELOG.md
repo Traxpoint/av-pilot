@@ -6,6 +6,15 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.32.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.32.0) – 2026-12-05
+
+Device management read-only for non-admins / Geräteverwaltung für Nicht-Admins nur lesbar
+
+- Geräte & Überwachung ist jetzt für alle angemeldeten Benutzer erreichbar: Nicht-Admins sehen Baum, Status, Verlauf und Traps nur lesend. Ändern, Anlegen, Löschen, Abfragen, Trap-Einstellungen und Datenbank-Wartung bleiben Admins vorbehalten; der Server setzt das durch und liefert Nicht-Admins keine Hinweise auf Zugangsdaten (kein SNMP-Tab, keine SNMPv3-/Login-Benutzer).
+- Das Datenbank-Symbol ist gelb (hell/dunkel) und nur für Admins sichtbar.
+- Device management is now available to all signed-in users: non-admins see the tree, status, history and traps read-only. Editing, adding, deleting, polling, trap settings and database maintenance stay admin-only; enforced on the server, which sends non-admins no credential details (no SNMP tab, no SNMPv3/login users).
+- The database icon is yellow (light/dark) and shown to admins only.
+
 ## [1.31.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.31.0) – 2026-12-05
 
 Monitoring database (SQLite) / Monitoring-Datenbank (SQLite)

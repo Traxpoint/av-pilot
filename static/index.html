@@ -21,7 +21,7 @@
       <button id="btn-keys" class="btn icon" data-icon="key-round" data-icon-size="20" data-i18n-title="top.keys" title="Keys"></button>
       <button id="btn-snippets" class="btn icon" data-icon="square-code" data-icon-size="20" data-i18n-title="top.snippets" title="Snippets"></button>
       <button id="btn-discovery" class="btn icon" data-icon="radar" data-icon-size="20" data-i18n-title="top.discovery" title="Discovery"></button>
-      <button id="btn-devices" class="btn icon admin-only hidden" data-icon="network-tree" data-icon-size="20" data-i18n-title="top.devices" title="Devices &amp; monitoring"></button>
+      <button id="btn-devices" class="btn icon hidden" data-icon="network-tree" data-icon-size="20" data-i18n-title="top.devices" title="Devices &amp; monitoring"></button>
       <button id="btn-multiexec" class="btn icon" data-icon="zap" data-icon-size="20" data-i18n-title="top.multiexec" title="Multi-Exec"></button>
       <button id="btn-firmware" class="btn icon" data-icon="hard-drive-download" data-icon-size="20" data-i18n-title="top.firmware" title="Firmware"></button>
       <span class="topbar-sep" aria-hidden="true"></span>
@@ -539,10 +539,11 @@
         <div class="dev-tree-actions">
           <button class="btn small with-icon" id="btn-dev-new" data-icon="plus" data-i18n-title="dev.new.title" title="Add device manually"><span data-i18n="dev.new">Device</span></button>
           <button class="btn small with-icon" id="btn-dev-traps" data-icon="bell" data-i18n-title="dev.traps.title" title="Received SNMP traps"><span data-i18n="dev.traps">Traps</span></button>
-          <button class="btn small icon" id="btn-dev-db" data-icon="database" data-i18n-title="db.btn.title" title="Monitoring database: size, usage, maintenance"></button>
+          <button class="btn small icon admin-only hidden" id="btn-dev-db" data-icon="database" data-i18n-title="db.btn.title" title="Monitoring database: size, usage, maintenance"></button>
           <button class="btn small icon" id="btn-dev-settings" data-icon="settings-2" data-i18n-title="dev.settings.title" title="Trap receiver settings"></button>
           <button class="btn small icon" id="btn-dev-refresh" data-icon="refresh-cw" data-i18n-title="dev.refresh" title="Refresh"></button>
         </div>
+        <div id="dev-ro-note" class="dev-ro-note hidden" data-i18n="dev.readonly">Read only – changes are reserved for admins.</div>
         <div id="dev-tree" class="dev-tree" role="tree"></div>
         <div id="dev-legend" class="dev-legend"></div>
       </div>

@@ -614,6 +614,34 @@ fn ct_eq(a: &[u8], b: &[u8]) -> bool {
 // API (nur Admins)
 // ---------------------------------------------------------------------------
 
+/// Lesezugriff auf die Geräteverwaltung: jeder angemeldete Benutzer (Admins
+/// zusätzlich schreibend). Liefert, ob der Aufrufer Admin ist.
+fn require_viewer(state: &AppState, headers: &axum::http::HeaderMap) -> Result<bool, ApiError> {
+    let u = crate::api::auth_user(state, headers);
+    if u.username.is_none() && !state.auth.open_access() {
+        return Err(ApiError::unauthorized("not_authorized"));
+    }
+    Ok(u.is_admin)
+}
+
+/// Für Nicht-Admins (nur lesen) alles entfernen, was Zugangsdaten betrifft:
+/// has_*-Flags, SNMPv3-Benutzer/Kontext, Login-Benutzer.
+fn redact_for_viewer(v: &mut serde_json::Value) {
+    if let Some(o) = v.as_object_mut() {
+        for k in ["has_community", "has_auth_pass", "has_priv_pass", "has_login_password"] {
+            o.remove(k);
+        }
+    }
+    if let Some(sn) = v.get_mut("snmp").and_then(|x| x.as_object_mut()) {
+        for k in ["v3_user", "context", "auth", "privp"] {
+            sn.remove(k);
+        }
+    }
+    if let Some(ac) = v.get_mut("access").and_then(|x| x.as_object_mut()) {
+        ac.remove("username");
+    }
+}
+
 /// Gerät für die API (ohne Geheimnisse, mit Flags und Status).
 fn device_json(state: &AppState, d: &Device) -> serde_json::Value {
     let s = DeviceSecrets::load(&state.data_dir, &d.id);
@@ -632,14 +660,28 @@ pub async fn list_devices(
     State(state): State<Arc<AppState>>,
     headers: axum::http::HeaderMap,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    crate::api::require_admin_pub(&state, &headers)?;
+    let admin = require_viewer(&state, &headers)?;
     let devices: Vec<serde_json::Value> = {
         let store = state.devices.store.read().unwrap();
-        store.devices.iter().map(|d| device_json(&state, d)).collect()
+        store
+            .devices
+            .iter()
+            .map(|d| {
+                let mut v = device_json(&state, d);
+                if !admin {
+                    redact_for_viewer(&mut v);
+                }
+                v
+            })
+            .collect()
     };
+    if !admin {
+        return Ok(Json(json!({ "devices": devices, "read_only": true })));
+    }
     let settings = state.devices.settings();
     let has_trap_community = DeviceSecrets::load(&state.data_dir, GLOBAL_TRAP_SECRET_ID).community.is_some();
     Ok(Json(json!({
+        "read_only": false,
         "devices": devices,
         "settings": settings,
         "has_trap_community": has_trap_community,
@@ -1000,7 +1042,7 @@ pub async fn device_history(
     AxPath(id): AxPath<String>,
     Query(q): Query<HistoryQuery>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    crate::api::require_admin_pub(&state, &headers)?;
+    require_viewer(&state, &headers)?;
     if state.devices.get(&id).is_none() {
         return Err(ApiError::not_found("Gerät nicht gefunden"));
     }
@@ -1110,14 +1152,19 @@ pub async fn list_traps(
     headers: axum::http::HeaderMap,
     Query(q): Query<TrapQuery>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    crate::api::require_admin_pub(&state, &headers)?;
+    let admin = require_viewer(&state, &headers)?;
     let limit = q.limit.unwrap_or(200).min(MAX_TRAPS);
-    let traps = {
+    let mut traps = {
         let st = state.clone();
         tokio::task::spawn_blocking(move || st.devices.db.list_traps(q.device.as_deref(), limit))
             .await
             .map_err(|e| ApiError::internal(e.into()))?
     };
+    if !admin {
+        // SNMPv3-Benutzernamen nur für Admins
+        traps.iter_mut().for_each(|t| t.user = None);
+        return Ok(Json(json!({ "traps": traps, "read_only": true })));
+    }
     let log = state.devices.traps.lock().unwrap();
     Ok(Json(json!({
         "traps": traps,
@@ -1237,6 +1284,22 @@ mod tests {
             handle_trap(&state, &v2c_trap("geheim"), src);
         }
         assert!(state.devices.traps.lock().unwrap().dropped_rate > 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn viewer_redaction() {
+        let (state, dir) = test_state();
+        let mut d = Device { id: "d1".into(), name: "Enc".into(), host: "10.0.0.5".into(), ..Default::default() };
+        d.snmp.v3_user = "usm-geheim".into();
+        d.access.username = "login-geheim".into();
+        let mut v = device_json(&state, &d);
+        assert!(v.get("has_community").is_some());
+        redact_for_viewer(&mut v);
+        let txt = v.to_string();
+        assert!(!txt.contains("has_community") && !txt.contains("has_login_password"));
+        assert!(!txt.contains("usm-geheim") && !txt.contains("login-geheim"));
+        assert_eq!(v["name"], "Enc");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

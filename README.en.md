@@ -52,7 +52,7 @@ an `.app` file on the **NETGEAR Align Controller (GB406)**. The app also distrib
 - **Key management:** generate or import Ed25519/RSA keys, install the public key on a server with one click (like `ssh-copy-id`).
 - **Port forwarding:** local (`-L`), remote (`-R`) and dynamic (`-D`, SOCKS5), optionally with autostart. Regular users bind to `127.0.0.1` only; network addresses (e.g. `0.0.0.0`) are reserved for admins (`FORWARD_PUBLIC`) and accept clients from `FORWARD_ALLOW` only. A SOCKS5 proxy on a network address requires a username and password.
 - **Network discovery** (admins): subnet scan for SSH, Telnet, RDP and VNC with banner detection, optionally via a specific controller interface; add hits as connections with one click. Optional SNMP v1/v2c/v3 and detection of AV standards (NDI, Dante, AES67, RAVENNA, ST 2110, NMOS, IPMX, SDVoE, AVB/Milan, Q-SYS, AirPlay).
-- **Devices & monitoring** (admins): device inventory as a tree with encrypted SNMP/login credentials, SNMP polling and trap reception (v1/v2c/v3).
+- **Devices & monitoring** (admins edit, everyone else read-only): device inventory as a tree with encrypted SNMP/login credentials, SNMP polling and trap reception (v1/v2c/v3).
 - **Multi-LAN:** bind outgoing connections to an interface; restrict the web UI and firmware servers to specific networks.
 
 ### Firmware for AV devices
@@ -171,7 +171,7 @@ The data format in `/data` is unchanged, AV Pilot reads it directly.
 | Key | Generate, import and copy SSH keys to servers |
 | Code brackets | Manage command snippets |
 | Radar | Network discovery (admins) |
-| Network tree | Devices & monitoring: inventory, SNMP, traps (admins) |
+| Network tree | Devices & monitoring: inventory, SNMP, traps (admins; others read-only) |
 | Lightning bolt | Multi-exec: commands on several devices |
 | Drive with arrow | Firmware repository and download addresses |
 | Archive box | Export, archives, restore |
@@ -230,7 +230,9 @@ The Align Controller has several network interfaces, which usually get their add
 ## Devices, SNMP and AV standards
 
 Since v1.29.0 the discovery identifies AV devices more precisely and adds them to a **device
-inventory** for monitoring (admins only).
+inventory** for monitoring. Admins add, change and delete devices; all other signed-in users see
+the tree, status, history and traps **read-only** – without the SNMP tab, credentials, SNMPv3 users,
+settings and database maintenance (enforced on the server).
 
 - **Extended discovery:** besides the TCP scan, optional **SNMP v1/v2c/v3** (sysDescr,
   sysObjectID, sysName; v1/v2c with up to 5 communities, v3 with auth MD5/SHA-1/SHA-224/256/384/512
