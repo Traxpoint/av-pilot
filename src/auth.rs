@@ -1145,7 +1145,7 @@ impl Auth {
         bytes[16..20].copy_from_slice(&u2.as_bytes()[..4]);
         let secret = base32_encode(&bytes);
         let url = format!(
-            "otpauth://totp/SSH%20Pilot%20Web:{username}?secret={secret}&issuer=SSH%20Pilot%20Web&algorithm=SHA1&digits=6&period={TOTP_STEP_SECS}"
+            "otpauth://totp/AV%20Pilot:{username}?secret={secret}&issuer=AV%20Pilot&algorithm=SHA1&digits=6&period={TOTP_STEP_SECS}"
         );
         self.pending_totp
             .lock()

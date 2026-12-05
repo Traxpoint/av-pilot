@@ -1,4 +1,4 @@
-/* SSH Pilot Web – Frontend */
+/* AV Pilot – Frontend */
 "use strict";
 
 const S = {
@@ -3333,13 +3333,12 @@ function buildHelp() {
   }
 }
 
-// Über-Tab: Autor, Repository, Lizenz und Danksagung an das Original.
+// Über-Tab: Autor, Repository und Lizenz.
 const ABOUT = {
   author: "@Traxpoint",
   date: new Date(2026, 11, 1), // 01.12.2026, wird je Sprache formatiert
   authorUrl: "https://github.com/Traxpoint",
   repoUrl: "https://github.com/Traxpoint/ssh-web-pilot",
-  upstreamUrl: "https://github.com/mfat/sshpilot",
 };
 
 function buildAbout() {
@@ -3352,7 +3351,7 @@ function buildAbout() {
   };
   const head = el("div", "about-head");
   const icon = el("img", "about-icon"); icon.src = "icon.svg"; icon.alt = "";
-  const name = el("div", "about-name", "SSH Pilot Web");
+  const name = el("div", "about-name", "AV Pilot");
   const ver = el("div", "about-version", S.version ? `${t("about.version")} ${S.version}` : "");
   const titles = el("div"); titles.append(name, ver);
   head.append(icon, titles);
@@ -3367,7 +3366,6 @@ function buildAbout() {
   row("about.author", link(ABOUT.authorUrl, ABOUT.author), date);
   row("about.source", link(ABOUT.repoUrl, "github.com/Traxpoint/ssh-web-pilot"));
   row("about.license", "GNU GPL-3.0");
-  row("about.based_on", link(ABOUT.upstreamUrl, "SSH Pilot"), ` ${t("about.by")} mfat`);
   wrap.append(head, desc, dl);
 }
 

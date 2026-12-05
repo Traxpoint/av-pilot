@@ -16,7 +16,7 @@ APP_FILE="dist/${IMAGE}-${VERSION}.app"
 ZIP_FILE="dist/${IMAGE}-${VERSION}-app.zip"
 
 echo "==> Baue Docker-Image ${IMAGE}:${VERSION} (linux/amd64) ..."
-docker build --platform linux/amd64 -t "${IMAGE}:${VERSION}" -t "${IMAGE}:latest" .
+docker build --platform linux/amd64 --build-arg VERSION="${VERSION}" -t "${IMAGE}:${VERSION}" -t "${IMAGE}:latest" .
 
 echo "==> Paketiere ${APP_FILE} ..."
 mkdir -p dist

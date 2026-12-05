@@ -1,14 +1,15 @@
-# <img src="static/icon.svg" width="48" align="left" style="margin-right:12px"> SSH Pilot Web
+# <img src="static/icon.svg" width="48" align="left" style="margin-right:12px"> AV Pilot
 
 **[Deutsch](README.md) | [English](README.en.md)**
 
 Webbasierter **SSH-, Telnet-, RDP- und VNC-Client mit Verbindungsmanager**, geschrieben in Rust.
-Funktional angelehnt an [SSH Pilot](https://github.com/mfat/sshpilot), aber eine eigenständige
-Neuentwicklung mit Web-Oberfläche. Läuft als **Docker-Container** und lässt sich als `.app`-Datei
+Eigenständige Entwicklung mit Web-Oberfläche. Läuft als **Docker-Container** und lässt sich als `.app`-Datei
 auf dem **NETGEAR Align Controller (GB406)** installieren. Zusätzlich verteilt die App
 **Firmware per TFTP/SFTP** an AV-Geräte im Netz.
 
-**Lizenz:** [GPL-3.0-or-later](LICENSE), wie das Original. · **Downloads:** [Releases](https://github.com/Traxpoint/ssh-web-pilot/releases) · **Änderungen:** [CHANGELOG](CHANGELOG.md)
+> **Hinweis:** Seit v1.30.0 heißt die App **AV Pilot** (vorher „SSH Pilot Web“). Image-Name, Binärdatei, Datenformate und gespeicherte Einstellungen bleiben unverändert (`sshpilot-web`), bestehende Installationen laufen ohne Migration weiter.
+
+**Lizenz:** [GPL-3.0-or-later](LICENSE). · **Downloads:** [Releases](https://github.com/Traxpoint/ssh-web-pilot/releases) · **Änderungen:** [CHANGELOG](CHANGELOG.md)
 
 ## Inhalt
 
@@ -82,11 +83,11 @@ Fertige Images gibt es als `.app`-Datei in den [Releases](https://github.com/Tra
 (ZIP entpacken). Die `.app` ist ein gzip-komprimierter `docker save`-Tarball:
 
 ```bash
-docker load -i sshpilot-web-1.29.1.app
+docker load -i sshpilot-web-1.30.0.app
 docker run -d --name sshpilot \
   -p 8080:8080 \
   -v sshpilot-data:/data \
-  sshpilot-web:1.29.1
+  sshpilot-web:1.30.0
 ```
 
 Alternativ selbst bauen: `docker build -t sshpilot-web .`
@@ -103,7 +104,7 @@ Mit Firmware-Servern und Zugriff auf alle Netzwerkschnittstellen (empfohlen für
 docker run -d --name sshpilot --network host \
   -e TFTP_SERVER=on -e SFTP_SERVER=on \
   -v sshpilot-data:/data \
-  sshpilot-web:1.29.1
+  sshpilot-web:1.30.0
 ```
 
 Mit eigenem Zertifikat, zum Beispiel von der internen CA:
@@ -113,7 +114,7 @@ docker run -d --name sshpilot -p 8080:8080 \
   -v sshpilot-data:/data \
   -v /pfad/zu/certs:/certs:ro \
   -e TLS_CERT=/certs/server.crt -e TLS_KEY=/certs/server.key \
-  sshpilot-web:1.29.1
+  sshpilot-web:1.30.0
 ```
 
 ## Installation auf dem NETGEAR Align Controller
@@ -516,9 +517,3 @@ per WebSocket an den Browser.
 | RustCrypto (ssh-key, aes-gcm, des, hmac, sha1, sha2) | MIT/Apache-2.0 |
 | ldap3, jpeg-encoder | MIT/Apache-2.0 |
 | Weitere Crates: siehe `Cargo.lock` | MIT/Apache-2.0/BSD |
-
-## Danksagung
-
-Inspiriert von **SSH Pilot** von [mfat](https://github.com/mfat/sshpilot), einem hervorragenden
-GTK-basierten SSH-Client. Dieses Projekt ist eine unabhängige Neuimplementierung für den
-Einsatz ohne Bildschirm und im Container und steht wie das Original unter der GPL-3.0.

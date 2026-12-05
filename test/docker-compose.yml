@@ -1,4 +1,4 @@
-# E2E-Testumgebung: OpenSSH-Server + Nginx (Forward-Ziel) + SSH Pilot Web
+# E2E-Testumgebung: OpenSSH-Server + Nginx (Forward-Ziel) + AV Pilot
 # Start:  docker compose -f test/docker-compose.yml up -d --build
 # Tests:  siehe test/README.md
 services:

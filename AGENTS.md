@@ -1,8 +1,8 @@
-# AGENTS.md – SSH Pilot Web
+# AGENTS.md – AV Pilot
 
 ## Projekt
 Webbasierter SSH/Telnet/RDP/VNC-Verbindungsmanager mit Firmware-Verteilung (TFTP/SFTP)
-in Rust (GPL-3.0), angelehnt an SSH Pilot (https://github.com/mfat/sshpilot).
+in Rust (GPL-3.0).
 Repo: https://github.com/Traxpoint/ssh-web-pilot Deployment als Docker-Image / .app-Datei
 (gzip-komprimierter `docker save`-Tarball) für den NETGEAR Align Controller (GB406).
 

@@ -1,11 +1,11 @@
-/* SSH Pilot Web – Internationalisierung (de/en/fr)
+/* AV Pilot – Internationalisierung (de/en/fr)
  * Spracherkennung: OS-/Browser-Sprache (navigator.language), Fallback: Englisch.
  */
 "use strict";
 
 const I18N_STRINGS = {
   en: {
-    "app.title": "SSH Pilot Web",
+    "app.title": "AV Pilot",
     "app.subtitle": "SSH, RDP & VNC connection manager for the NETGEAR Align Controller",
     "app.hint": "Select a connection on the left or create a new one.",
 
@@ -420,7 +420,7 @@ const I18N_STRINGS = {
     "sec.totp.disabled": "2FA disabled",
 
     "login.title": "Sign in",
-    "login.subtitle": "SSH Pilot Web",
+    "login.subtitle": "AV Pilot",
     "login.password": "Password",
     "login.totp": "One-time code (6 digits)",
     "login.btn": "Sign in",
@@ -653,8 +653,6 @@ const I18N_STRINGS = {
     "about.author": "Author",
     "about.source": "Source code",
     "about.license": "License",
-    "about.based_on": "Inspired by",
-    "about.by": "by",
 
     "theme.title": "Color scheme",
     "theme.autoos": "OS default (follows system)",
@@ -666,7 +664,7 @@ const I18N_STRINGS = {
   },
 
   de: {
-    "app.title": "SSH Pilot Web",
+    "app.title": "AV Pilot",
     "app.subtitle": "SSH-, RDP- & VNC-Verbindungsmanager für den NETGEAR Align Controller",
     "app.hint": "Wählen Sie links eine Verbindung oder erstellen Sie eine neue.",
 
@@ -1081,7 +1079,7 @@ const I18N_STRINGS = {
     "sec.totp.disabled": "2FA deaktiviert",
 
     "login.title": "Anmelden",
-    "login.subtitle": "SSH Pilot Web",
+    "login.subtitle": "AV Pilot",
     "login.password": "Passwort",
     "login.totp": "Einmalcode (6-stellig)",
     "login.btn": "Anmelden",
@@ -1314,8 +1312,6 @@ const I18N_STRINGS = {
     "about.author": "Autor",
     "about.source": "Quellcode",
     "about.license": "Lizenz",
-    "about.based_on": "Angelehnt an",
-    "about.by": "von",
 
     "theme.title": "Farbschema",
     "theme.autoos": "OS-Vorgabe (folgt System)",
@@ -1327,7 +1323,7 @@ const I18N_STRINGS = {
   },
 
   fr: {
-    "app.title": "SSH Pilot Web",
+    "app.title": "AV Pilot",
     "app.subtitle": "Gestionnaire de connexions SSH, RDP et VNC pour le contrôleur NETGEAR Align",
     "app.hint": "Sélectionnez une connexion à gauche ou créez-en une nouvelle.",
 
@@ -1742,7 +1738,7 @@ const I18N_STRINGS = {
     "sec.totp.disabled": "2FA désactivée",
 
     "login.title": "Connexion",
-    "login.subtitle": "SSH Pilot Web",
+    "login.subtitle": "AV Pilot",
     "login.password": "Mot de passe",
     "login.totp": "Code à usage unique (6 chiffres)",
     "login.btn": "Se connecter",
@@ -1975,8 +1971,6 @@ const I18N_STRINGS = {
     "about.author": "Auteur",
     "about.source": "Code source",
     "about.license": "Licence",
-    "about.based_on": "Inspiré de",
-    "about.by": "par",
 
     "theme.title": "Thème de couleur",
     "theme.autoos": "Défaut OS (suit le système)",

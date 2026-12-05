@@ -2120,7 +2120,7 @@ fn validate_import_ids(ef: &ExportFile) -> Result<()> {
 
 fn do_import(state: &AppState, ef: ExportFile, mode: &str) -> Result<(usize, usize)> {
     if ef.format != "sshpilot-export" {
-        anyhow::bail!("Kein SSH-Pilot-Export (Format: {})", ef.format);
+        anyhow::bail!("Kein AV-Pilot-Export (Format: {})", ef.format);
     }
     validate_import_ids(&ef)?;
     let replace = mode == "replace";

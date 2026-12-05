@@ -1,4 +1,4 @@
-/* SSH Pilot Web – Solo-Terminal (eigenständiger Browser-Tab) */
+/* AV Pilot – Solo-Terminal (eigenständiger Browser-Tab) */
 "use strict";
 
 (function () {
@@ -136,7 +136,7 @@
       if (conn) {
         const label = `${conn.name} (${conn.username}@${conn.host}:${conn.port})`;
         titleEl.textContent = label;
-        document.title = `${conn.name} – SSH Pilot Web`;
+        document.title = `${conn.name} – AV Pilot`;
       }
     })
     .catch(() => {});

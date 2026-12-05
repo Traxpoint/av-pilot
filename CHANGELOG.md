@@ -1,10 +1,17 @@
 # Changelog / Änderungsprotokoll
 
-Alle nennenswerten Änderungen an SSH Pilot Web. Ausführliche, zweisprachige (de/en) Hinweise
+Alle nennenswerten Änderungen an AV Pilot. Ausführliche, zweisprachige (de/en) Hinweise
 und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoint/ssh-web-pilot/releases).
 
-All notable changes to SSH Pilot Web. Detailed bilingual (de/en) notes and the `.app` packages
+All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/ssh-web-pilot/releases).
+
+## [1.30.0](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.30.0) – 2026-12-05
+
+Renamed to AV Pilot / Umbenennung in AV Pilot
+
+- Die App heißt jetzt **AV Pilot** (Titel, Kopfzeile, Anmeldung, Über-Tab, Handbuch, de/en/fr, README, `app.json`-`displayName`, Docker-OCI-Labels, TOTP-Aussteller für neue 2FA-Einrichtungen). Image `sshpilot-web`, Binärdatei, Export-/Archivformate und Browser-Einstellungen bleiben unverändert.
+- The app is now called **AV Pilot** (title, top bar, login, About tab, manual, de/en/fr, README, `app.json` `displayName`, Docker OCI labels, TOTP issuer for new 2FA enrolments). Image `sshpilot-web`, binary, export/archive formats and browser settings are unchanged.
 
 ## [1.29.1](https://github.com/Traxpoint/ssh-web-pilot/releases/tag/v1.29.1) – 2026-12-04
 

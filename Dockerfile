@@ -1,5 +1,5 @@
 # ---------------------------------------------------------------------------
-# SSH Pilot Web – Multi-Stage-Build für den NETGEAR Align Controller (x86_64)
+# AV Pilot – Multi-Stage-Build für den NETGEAR Align Controller (x86_64)
 # ---------------------------------------------------------------------------
 
 # Stage 1: Rust-Build
@@ -15,6 +15,12 @@ RUN cargo build --release --locked
 
 # Stage 2: Schlankes Laufzeit-Image
 FROM debian:bookworm-slim
+ARG VERSION=1.30.0
+LABEL org.opencontainers.image.title="AV Pilot" \
+      org.opencontainers.image.description="SSH-, Telnet-, RDP- & VNC-Client und Verbindungsmanager für AV-Geräte (NETGEAR Align Controller)" \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.source="https://github.com/Traxpoint/ssh-web-pilot" \
+      org.opencontainers.image.licenses="GPL-3.0-or-later"
 RUN apt-get update \
  && apt-get install -y --no-install-recommends libssh2-1 ca-certificates curl \
  && rm -rf /var/lib/apt/lists/* \
