@@ -261,11 +261,11 @@
         <summary data-i18n="sec.account">My account</summary>
         <div id="sec-account-info" class="sec-account-info"></div>
         <div class="pw-stack">
-          <label><span data-i18n="sec.pw.current">Current password</span><input id="sec-pw-cur" type="password" autocomplete="current-password"></label>
-          <label><span data-i18n="sec.pw.new">New password (min. 8 characters)</span><input id="sec-pw-new" type="password" autocomplete="new-password"></label>
+          <label><span data-i18n="sec.pw.current">Current password</span><span class="pw-field"><input id="sec-pw-cur" type="password" autocomplete="current-password"><button type="button" class="pw-eye" data-pw-eye="sec-pw-cur" data-i18n-title="conn.password.show" title="Show password" data-icon="eye" data-icon-size="16"></button></span></label>
+          <label><span data-i18n="sec.pw.new">New password (min. 8 characters)</span><span class="pw-field"><input id="sec-pw-new" type="password" autocomplete="new-password"><button type="button" class="pw-eye" data-pw-eye="sec-pw-new" data-i18n-title="conn.password.show" title="Show password" data-icon="eye" data-icon-size="16"></button></span></label>
           <label class="pw-repeat">
             <span data-i18n="sec.pw.repeat">Repeat new password</span>
-            <input id="sec-pw-new2" type="password" autocomplete="new-password">
+            <span class="pw-field"><input id="sec-pw-new2" type="password" autocomplete="new-password"><button type="button" class="pw-eye" data-pw-eye="sec-pw-new2" data-i18n-title="conn.password.show" title="Show password" data-icon="eye" data-icon-size="16"></button></span>
             <span class="form-hint" data-i18n="sec.pw.repeat.hint">Required: enter the new password again for confirmation.</span>
           </label>
         </div>
@@ -611,9 +611,9 @@
     <div class="modal-body">
       <p class="form-hint" data-i18n="pwchange.hint">For security reasons you must replace the initial password before you can continue.</p>
       <div id="pwchange-error" class="login-error hidden"></div>
-      <label><span data-i18n="sec.pw.current">Current password</span><input id="pwchange-cur" type="password" autocomplete="current-password"></label>
-      <label><span data-i18n="sec.pw.new">New password (min. 8 characters)</span><input id="pwchange-new" type="password" autocomplete="new-password"></label>
-      <label><span data-i18n="sec.pw.repeat">Repeat new password</span><input id="pwchange-new2" type="password" autocomplete="new-password"></label>
+      <label><span data-i18n="sec.pw.current">Current password</span><span class="pw-field"><input id="pwchange-cur" type="password" autocomplete="current-password"><button type="button" class="pw-eye" data-pw-eye="pwchange-cur" data-i18n-title="conn.password.show" title="Show password" data-icon="eye" data-icon-size="16"></button></span></label>
+      <label><span data-i18n="sec.pw.new">New password (min. 8 characters)</span><span class="pw-field"><input id="pwchange-new" type="password" autocomplete="new-password"><button type="button" class="pw-eye" data-pw-eye="pwchange-new" data-i18n-title="conn.password.show" title="Show password" data-icon="eye" data-icon-size="16"></button></span></label>
+      <label><span data-i18n="sec.pw.repeat">Repeat new password</span><span class="pw-field"><input id="pwchange-new2" type="password" autocomplete="new-password"><button type="button" class="pw-eye" data-pw-eye="pwchange-new2" data-i18n-title="conn.password.show" title="Show password" data-icon="eye" data-icon-size="16"></button></span></label>
       <button class="btn primary btn-login" id="btn-pwchange" data-i18n="pwchange.btn">Save password and continue</button>
       <button class="btn btn-login" id="btn-pwchange-logout" data-i18n="pwchange.logout">Sign out</button>
     </div>

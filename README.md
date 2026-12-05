@@ -84,11 +84,11 @@ Fertige Images gibt es als `.app`-Datei in den [Releases](https://github.com/Tra
 (ZIP entpacken). Die `.app` ist ein gzip-komprimierter `docker save`-Tarball:
 
 ```bash
-docker load -i av-pilot-1.30.0.app
+docker load -i av-pilot-1.30.1.app
 docker run -d --name av-pilot \
   -p 8080:8080 \
   -v avpilot-data:/data \
-  av-pilot:1.30.0
+  av-pilot:1.30.1
 ```
 
 Alternativ selbst bauen: `docker build -t av-pilot .`
@@ -105,7 +105,7 @@ Mit Firmware-Servern und Zugriff auf alle Netzwerkschnittstellen (empfohlen für
 docker run -d --name av-pilot --network host \
   -e TFTP_SERVER=on -e SFTP_SERVER=on \
   -v avpilot-data:/data \
-  av-pilot:1.30.0
+  av-pilot:1.30.1
 ```
 
 Mit eigenem Zertifikat, zum Beispiel von der internen CA:
@@ -115,7 +115,7 @@ docker run -d --name av-pilot -p 8080:8080 \
   -v avpilot-data:/data \
   -v /pfad/zu/certs:/certs:ro \
   -e TLS_CERT=/certs/server.crt -e TLS_KEY=/certs/server.key \
-  av-pilot:1.30.0
+  av-pilot:1.30.1
 ```
 
 ## Installation auf dem NETGEAR Align Controller

@@ -225,12 +225,23 @@ async function doLogin() {
   }
 }
 
+// Passwort-Augen in einem Bereich zurücksetzen: Felder wieder verdeckt, Icon/Tooltip "anzeigen"
+function resetPwEyes(root = document) {
+  root.querySelectorAll(".pw-eye").forEach((b) => {
+    const input = document.getElementById(b.dataset.pwEye);
+    if (input) input.type = "password";
+    b.innerHTML = icon("eye", 16);
+    b.title = t("conn.password.show");
+  });
+}
+
 // Erzwungener Passwortwechsel: blockiert die App, bis ein neues Passwort gesetzt ist
 function showPasswordChange() {
   const m = $("#modal-pwchange");
   const wasHidden = m.classList.contains("hidden");
   $("#modal-login").classList.add("hidden");
   $("#pwchange-error").classList.add("hidden");
+  if (wasHidden) resetPwEyes(m);
   m.classList.remove("hidden");
   if (wasHidden) $("#pwchange-cur").focus();
 }
@@ -257,6 +268,7 @@ async function doForcedPasswordChange() {
     });
     ["#pwchange-cur", "#pwchange-new", "#pwchange-new2"].forEach((id) => { $(id).value = ""; });
     $("#pwchange-new2").classList.remove("invalid");
+    resetPwEyes($("#modal-pwchange"));
     $("#modal-pwchange").classList.add("hidden");
     await refreshAuthStatus();
     toast(t("sec.pw.changed"));
@@ -292,6 +304,7 @@ async function openSecurityModal() {
     renderOidc();
     renderAudit();
   }
+  resetPwEyes($("#modal-security"));
   $("#modal-security").classList.remove("hidden");
 }
 
@@ -749,6 +762,7 @@ async function changePassword() {
     $("#sec-pw-new").value = "";
     $("#sec-pw-new2").value = "";
     $("#sec-pw-new2").classList.remove("invalid");
+    resetPwEyes($("#sec-pw-cur").closest(".pw-stack"));
     toast(t("sec.pw.changed"));
   } catch (err) { toast(authErrorText(err.message), "error"); }
 }
@@ -2815,7 +2829,7 @@ async function openConnModal(conn) {
   // Passwort-Sichtbarkeit: immer ausgeblendet beim Öffnen
   $("#f-password").type = "password";
   $("#f-keypass").type = "password";
-  document.querySelectorAll(".pw-eye").forEach((b) => { b.innerHTML = icon("eye", 16); b.title = t("conn.password.show"); });
+  resetPwEyes($("#modal-conn"));
   fillKeySelect($("#f-key"), conn ? conn.key_id : null);
   $("#f-keypass").value = conn && conn.key_passphrase ? conn.key_passphrase : "";
   $("#f-domain").value = conn && conn.domain ? conn.domain : "";
