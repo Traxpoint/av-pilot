@@ -3174,20 +3174,6 @@ async function importKey() {
 }
 
 // ---------------------------------------------------------------------------
-// SSH-Config-Import
-// ---------------------------------------------------------------------------
-async function doImport() {
-  const body = { content: $("#imp-content").value, group_name: $("#imp-group").value.trim() || null };
-  if (!body.content.trim()) { toast(t("import.empty"), "error"); return; }
-  try {
-    const res = await api("/api/import/ssh-config", { method: "POST", json: body });
-    await loadState();
-    $("#modal-import").classList.add("hidden");
-    toast(t("import.done", { imported: res.imported, skipped: res.skipped_duplicates }));
-  } catch (err) { toast(err.message, "error"); }
-}
-
-// ---------------------------------------------------------------------------
 // Archiv / Export / Import
 // ---------------------------------------------------------------------------
 function openArchiveModal() {
@@ -3442,7 +3428,6 @@ function init() {
   });
   $("#btn-new-conn").onclick = () => openConnModal(null);
   $("#btn-keys").onclick = () => { renderKeys(); $("#modal-keys").classList.remove("hidden"); };
-  $("#btn-import").onclick = () => $("#modal-import").classList.remove("hidden");
   $("#btn-archive").onclick = openArchiveModal;
   $("#btn-security").onclick = openSecurityModal;
   $("#btn-audit-refresh").onclick = renderAudit;
@@ -3511,7 +3496,6 @@ function init() {
   $("#btn-save-group").onclick = saveGroup;
   $("#btn-gen-key").onclick = generateKey;
   $("#btn-import-key").onclick = importKey;
-  $("#btn-do-import").onclick = doImport;
   $("#btn-do-export").onclick = doExport;
   $("#btn-create-archive").onclick = createArchive;
   $("#btn-do-arc-import").onclick = doArchiveImport;
