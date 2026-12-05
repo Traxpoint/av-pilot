@@ -1695,13 +1695,14 @@ const AV_STANDARDS = [
   { key: "st2110", icon: "av-st2110", label: "ST 2110" },
   { key: "nmos", icon: "av-nmos", label: "NMOS" },
   { key: "ipmx", icon: "av-ipmx", label: "IPMX" },
+  { key: "sdvoe", icon: "av-sdvoe", label: "SDVoE" },
   { key: "avb", icon: "av-avb", label: "AVB/Milan" },
   { key: "qsys", icon: "av-qsys", label: "Q-SYS" },
   { key: "airplay", icon: "av-airplay", label: "AirPlay" },
 ];
 const AV_BY_KEY = Object.fromEntries(AV_STANDARDS.map((s) => [s.key, s]));
 // Haupt-Icon eines Geräts: der spezifischste Standard zuerst (IPMX vor ST 2110/NMOS)
-const AV_PRIORITY = ["ipmx", "ndi", "dante", "qsys", "ravenna", "aes67", "st2110", "nmos", "avb", "airplay"];
+const AV_PRIORITY = ["ipmx", "sdvoe", "ndi", "dante", "qsys", "ravenna", "aes67", "st2110", "nmos", "avb", "airplay"];
 function primaryStd(list) {
   const l = list || [];
   return AV_PRIORITY.find((k) => l.includes(k)) || l[0];

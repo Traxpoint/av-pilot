@@ -6,6 +6,14 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.30.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.30.1) – 2026-12-05
+
+SDVoE as AV standard / SDVoE als AV-Standard
+
+- Neuer Standard SDVoE mit eigenem Icon (vernetzte Endpunkte), Farbe und Beschreibung (de/en/fr)
+- Erkennung über den Port des SDVoE-API-Servers (TCP 6970, jetzt in den Standard-Ports der Discovery) und Text „SDVoE“/„BlueRiver“/„AptoVision“ in SNMP, Bannern oder mDNS-Namen
+- New standard SDVoE with its own icon, colour and description; detected via the SDVoE API server port (TCP 6970, now in the default discovery ports) and the text "SDVoE"/"BlueRiver"/"AptoVision"
+
 ## [1.30.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.30.0) – 2026-12-05
 
 Renamed to AV Pilot / Umbenennung in AV Pilot

@@ -51,7 +51,7 @@ auf dem **NETGEAR Align Controller (GB406)** installieren. Zusätzlich verteilt 
 - **SFTP-Dateimanager:** Browsen, Hoch- und Herunterladen, Umbenennen, Löschen, Ordner anlegen.
 - **Schlüsselverwaltung:** Ed25519/RSA erzeugen oder importieren, öffentlichen Schlüssel per Klick auf dem Server installieren (wie `ssh-copy-id`).
 - **Port-Weiterleitungen:** lokal (`-L`), remote (`-R`) und dynamisch (`-D`, SOCKS5), optional mit Autostart. Normalbenutzer binden nur an `127.0.0.1`; Netzwerk-Adressen (z. B. `0.0.0.0`) sind Admins vorbehalten (`FORWARD_PUBLIC`) und nehmen nur Clients aus `FORWARD_ALLOW` an. Ein SOCKS5-Proxy auf einer Netzwerk-Adresse verlangt Benutzername und Passwort.
-- **Netzwerk-Discovery** (Admins): Subnetz-Scan nach SSH, Telnet, RDP und VNC mit Banner-Erkennung, wahlweise über eine bestimmte Schnittstelle des Controllers; Treffer per Klick als Verbindung übernehmen. Optional SNMP v1/v2c/v3 und Erkennung von AV-Standards (NDI, Dante, AES67, RAVENNA, ST 2110, NMOS, IPMX, AVB/Milan, Q-SYS, AirPlay).
+- **Netzwerk-Discovery** (Admins): Subnetz-Scan nach SSH, Telnet, RDP und VNC mit Banner-Erkennung, wahlweise über eine bestimmte Schnittstelle des Controllers; Treffer per Klick als Verbindung übernehmen. Optional SNMP v1/v2c/v3 und Erkennung von AV-Standards (NDI, Dante, AES67, RAVENNA, ST 2110, NMOS, IPMX, SDVoE, AVB/Milan, Q-SYS, AirPlay).
 - **Geräte & Überwachung** (Admins): Geräte-Inventar im Baum mit verschlüsselt gespeicherten SNMP-/Login-Daten, SNMP-Polling und Trap-Empfang (v1/v2c/v3).
 - **SSH-Config-Import:** übernimmt `Host`-Blöcke aus einer eingefügten `~/.ssh/config`.
 - **Multi-LAN:** ausgehende Verbindungen an eine Schnittstelle binden; Web-UI und Firmware-Server auf bestimmte Netze beschränken.
@@ -84,11 +84,11 @@ Fertige Images gibt es als `.app`-Datei in den [Releases](https://github.com/Tra
 (ZIP entpacken). Die `.app` ist ein gzip-komprimierter `docker save`-Tarball:
 
 ```bash
-docker load -i av-pilot-1.30.0.app
+docker load -i av-pilot-1.30.1.app
 docker run -d --name av-pilot \
   -p 8080:8080 \
   -v avpilot-data:/data \
-  av-pilot:1.30.0
+  av-pilot:1.30.1
 ```
 
 Alternativ selbst bauen: `docker build -t av-pilot .`
@@ -105,7 +105,7 @@ Mit Firmware-Servern und Zugriff auf alle Netzwerkschnittstellen (empfohlen für
 docker run -d --name av-pilot --network host \
   -e TFTP_SERVER=on -e SFTP_SERVER=on \
   -v avpilot-data:/data \
-  av-pilot:1.30.0
+  av-pilot:1.30.1
 ```
 
 Mit eigenem Zertifikat, zum Beispiel von der internen CA:
@@ -115,7 +115,7 @@ docker run -d --name av-pilot -p 8080:8080 \
   -v avpilot-data:/data \
   -v /pfad/zu/certs:/certs:ro \
   -e TLS_CERT=/certs/server.crt -e TLS_KEY=/certs/server.key \
-  av-pilot:1.30.0
+  av-pilot:1.30.1
 ```
 
 ## Installation auf dem NETGEAR Align Controller
@@ -251,6 +251,7 @@ für die Überwachung (nur Admins).
   | SMPTE ST 2110 | SDP-Parameter (raw/90000, 2110TPN, smpte291), Text „2110“ |
   | NMOS (IS-04/05) | mDNS `_nmos-node/-register/-registration/-query._tcp` |
   | IPMX | NMOS-IS-04-Abfrage der Node-API (Capabilities `transport:hkep`/`transport:privacy`/`usb_class`, Transport `usb`), SDP `a=hkep`/`a=privacy`, Text „IPMX“ |
+  | SDVoE | TCP 6970 (SDVoE-API-Server), Text „SDVoE“/„BlueRiver“/„AptoVision“ in SNMP, Bannern oder mDNS-Namen |
   | AVB/Milan | Layer 2, für IP-Scans unsichtbar: Text „AVB/Milan/AVDECC“ in SNMP/Namen oder manuell |
   | Q-SYS | QDP-Multicast, TCP 1710, MAC-OUI QSC, Text „Q-SYS“ |
   | AirPlay | mDNS `_airplay._tcp`, `_raop._tcp` |

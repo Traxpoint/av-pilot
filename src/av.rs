@@ -1,5 +1,5 @@
 //! AV-Erkennung: ordnet gefundene Geräte AV-Standards zu (NDI, Dante, AES67, RAVENNA,
-//! SMPTE ST 2110, NMOS, IPMX, AVB/Milan, Q-SYS, AirPlay) – anhand von mDNS/DNS-SD-Diensten,
+//! SMPTE ST 2110, NMOS, IPMX, SDVoE, AVB/Milan, Q-SYS, AirPlay) – anhand von mDNS/DNS-SD-Diensten,
 //! SAP/SDP-Ankündigungen, Q-SYS-Discovery (QDP), offenen Ports, MAC-OUI und SNMP
 //! (sysDescr/sysObjectID).
 //!
@@ -23,13 +23,14 @@ pub enum AvStandard {
     St2110,
     Nmos,
     Ipmx,
+    Sdvoe,
     Avb,
     Qsys,
     Airplay,
 }
 
 impl AvStandard {
-    pub const ALL: [AvStandard; 10] = [
+    pub const ALL: [AvStandard; 11] = [
         AvStandard::Ndi,
         AvStandard::Dante,
         AvStandard::Aes67,
@@ -37,6 +38,7 @@ impl AvStandard {
         AvStandard::St2110,
         AvStandard::Nmos,
         AvStandard::Ipmx,
+        AvStandard::Sdvoe,
         AvStandard::Avb,
         AvStandard::Qsys,
         AvStandard::Airplay,
@@ -76,6 +78,8 @@ pub const MDNS_SERVICES: &[(&str, AvStandard)] = &[
 pub const PORT_HINTS: &[(u16, AvStandard, &str)] = &[
     (5960, AvStandard::Ndi, "TCP 5960 (NDI-Messaging)"),
     (1710, AvStandard::Qsys, "TCP 1710 (Q-SYS QRC)"),
+    // BlueRiver Control Server (SDVoE-API, TCI-Protokoll)
+    (6970, AvStandard::Sdvoe, "TCP 6970 (SDVoE-API-Server)"),
 ];
 
 /// MAC-Präfixe (OUI) bekannter AV-Hersteller: (Präfix, Hersteller, Standard-Hinweis).
@@ -102,6 +106,9 @@ const TEXT_HINTS: &[(&str, AvStandard)] = &[
     ("2110", AvStandard::St2110),
     ("nmos", AvStandard::Nmos),
     ("ipmx", AvStandard::Ipmx),
+    ("sdvoe", AvStandard::Sdvoe),
+    ("blueriver", AvStandard::Sdvoe),
+    ("aptovision", AvStandard::Sdvoe),
     ("milan", AvStandard::Avb),
     ("avb", AvStandard::Avb),
     ("avdecc", AvStandard::Avb),
@@ -680,6 +687,14 @@ mod tests {
         assert!(text_hints("Q-SYS Core 110f", "x").iter().any(|e| e.standard == AvStandard::Qsys));
         assert_eq!(oui_vendor("00-1D-C1-12-34-56"), Some(("Audinate", Some(AvStandard::Dante))));
         assert_eq!(oui_vendor("aa:bb:cc:00:00:00"), None);
+    }
+
+    #[test]
+    fn sdvoe_detection() {
+        assert_eq!(standards_of(&text_hints("Lightware HDMI-TPN-TX SDVoE 10G encoder", "x")), vec![AvStandard::Sdvoe]);
+        assert_eq!(standards_of(&text_hints("BlueRiver NT2000 transmitter", "x")), vec![AvStandard::Sdvoe]);
+        assert!(text_hints("riverside office", "x").is_empty());
+        assert!(PORT_HINTS.iter().any(|(p, s, _)| *p == 6970 && *s == AvStandard::Sdvoe));
     }
 
     #[test]
