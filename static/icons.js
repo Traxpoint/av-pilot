@@ -82,6 +82,7 @@ const ICONS = {
   "av-st2110": "<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\" /><path d=\"M3 9h18\" /><path d=\"M3 15h18\" /><path d=\"M8 9v6\" /><path d=\"M16 9v6\" />",
   "av-nmos": "<circle cx=\"12\" cy=\"5\" r=\"2.5\" /><circle cx=\"5\" cy=\"19\" r=\"2.5\" /><circle cx=\"19\" cy=\"19\" r=\"2.5\" /><path d=\"M12 7.5V12\" /><path d=\"m12 12-5.2 5.2\" /><path d=\"m12 12 5.2 5.2\" />",
   "av-ipmx": "<rect x=\"2\" y=\"3\" width=\"20\" height=\"14\" rx=\"2\" /><path d=\"M8 21h8\" /><path d=\"M12 17v4\" /><path d=\"M7 10h10\" /><path d=\"m9 8-2 2 2 2\" /><path d=\"m15 8 2 2-2 2\" />",
+  "av-sdvoe": "<rect x=\"3\" y=\"4\" width=\"7\" height=\"6\" rx=\"1\" /><rect x=\"14\" y=\"4\" width=\"7\" height=\"6\" rx=\"1\" /><rect x=\"8.5\" y=\"16\" width=\"7\" height=\"5\" rx=\"1\" /><path d=\"M6.5 10v3h11v-3\" /><path d=\"M12 13v3\" />",
   "av-avb": "<circle cx=\"12\" cy=\"12\" r=\"9\" /><path d=\"M12 7v5l3 2\" /><path d=\"M3 12h2\" /><path d=\"M19 12h2\" />",
   "av-qsys": "<rect x=\"4\" y=\"3\" width=\"16\" height=\"18\" rx=\"2\" /><path d=\"M9 7v10\" /><path d=\"M15 7v10\" /><path d=\"M7.5 10h3\" /><path d=\"M13.5 14h3\" />",
   "av-airplay": "<path d=\"M4 9v6h4l5 4V5L8 9z\" /><path d=\"M16.5 9a4 4 0 0 1 0 6\" /><path d=\"M19 6a8 8 0 0 1 0 12\" />",
