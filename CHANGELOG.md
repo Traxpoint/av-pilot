@@ -6,12 +6,14 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
-## [1.31.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.31.1) – 2026-12-05
+## [1.32.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.32.0) – 2026-12-05
 
-Database icon highlighted / Datenbank-Symbol hervorgehoben
+Device management read-only for non-admins / Geräteverwaltung für Nicht-Admins nur lesbar
 
-- Das Datenbank-Symbol in der Werkzeugleiste der Geräteverwaltung ist jetzt gelb (helles und dunkles Theme) und damit leichter zu finden. Es wird nur Admins angezeigt.
-- The database icon in the device management toolbar is now yellow (light and dark theme) so it is easier to find. It is shown to admins only.
+- Geräte & Überwachung ist jetzt für alle angemeldeten Benutzer erreichbar: Nicht-Admins sehen Baum, Status, Verlauf und Traps nur lesend. Ändern, Anlegen, Löschen, Abfragen, Trap-Einstellungen und Datenbank-Wartung bleiben Admins vorbehalten; der Server setzt das durch und liefert Nicht-Admins keine Hinweise auf Zugangsdaten (kein SNMP-Tab, keine SNMPv3-/Login-Benutzer).
+- Das Datenbank-Symbol ist gelb (hell/dunkel) und nur für Admins sichtbar.
+- Device management is now available to all signed-in users: non-admins see the tree, status, history and traps read-only. Editing, adding, deleting, polling, trap settings and database maintenance stay admin-only; enforced on the server, which sends non-admins no credential details (no SNMP tab, no SNMPv3/login users).
+- The database icon is yellow (light/dark) and shown to admins only.
 
 ## [1.31.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.31.0) – 2026-12-05
 

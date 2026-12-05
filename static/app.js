@@ -137,8 +137,8 @@ async function refreshAuthStatus() {
     S.vaultLocked = !!st.vault_locked;
     S.mustChangePassword = !!st.must_change_password;
     $("#btn-oidc-login").classList.toggle("hidden", !st.oidc_enabled);
-    // Geräte & Überwachung nur für Admins (Backend prüft ebenfalls)
-    $("#btn-devices").classList.toggle("hidden", !(S.isAdmin || st.open_access));
+    // Geräte & Überwachung: alle Angemeldeten (Nicht-Admins nur lesend; Backend prüft ebenfalls)
+    $("#btn-devices").classList.toggle("hidden", !(st.authenticated || st.open_access));
     const showUser = !st.open_access && st.authenticated && S.username;
     $("#btn-logout").classList.toggle("hidden", !showUser);
     $("#user-chip").classList.toggle("hidden", !showUser);
@@ -1918,9 +1918,13 @@ async function importDiscovered() {
 const DEV = { list: [], settings: {}, info: {}, sel: null, view: "device", tab: "general", collapsed: new Set(), clear: new Set() };
 
 async function openDevicesModal() {
-  // Datenbank-Wartung nur für Admins anzeigen (API ist zusätzlich gesperrt)
-  $("#btn-dev-db").classList.toggle("hidden", !S.isAdmin);
-  if (!S.isAdmin && DEV.view === "db") DEV.view = "device";
+  // Nicht-Admins: nur lesen (Anlegen, Einstellungen und Datenbank-Wartung ausgeblendet;
+  // das Backend sperrt Schreibzugriffe und entfernt Zugangsdaten zusätzlich)
+  DEV.ro = !S.isAdmin;
+  for (const id of ["#btn-dev-new", "#btn-dev-settings", "#btn-dev-db"]) $(id).classList.toggle("hidden", DEV.ro);
+  $("#dev-ro-note").classList.toggle("hidden", !DEV.ro);
+  if (DEV.ro && ["db", "settings", "new"].includes(DEV.view)) DEV.view = "device";
+  if (DEV.ro && DEV.tab === "snmp") DEV.tab = "general";
   $("#modal-devices").classList.remove("hidden");
   renderLegend();
   await loadDevices();
@@ -2106,6 +2110,7 @@ function renderDevDetail() {
   const TABS = ["general", "snmp", "access", "monitor", "traps"];
   for (const tb of TABS) {
     if (tb === "traps" && !d.id) continue;
+    if (tb === "snmp" && DEV.ro) continue;
     const b = el("button", "help-tab" + (DEV.tab === tb ? " active" : ""), t(`dev.tab.${tb}`));
     b.onclick = () => { DEV.tab = tb; renderDevDetail(); };
     tabs.appendChild(b);
@@ -2117,7 +2122,17 @@ function renderDevDetail() {
     renderTrapList(body, d.id);
   } else {
     body.appendChild(devForm(d));
+    if (DEV.ro) makeReadOnly(body);
   }
+}
+
+// Formular nur lesbar: Eingaben sperren, Aktionen entfernen (Ausnahmen: data-ro-ok)
+function makeReadOnly(root) {
+  root.querySelectorAll(".dev-actions").forEach((n) => n.remove());
+  root.querySelectorAll("input, select, textarea").forEach((n) => { n.disabled = true; });
+  root.querySelectorAll("button").forEach((n) => {
+    if (!n.closest(".dev-hist") && !n.dataset.roOk) n.remove();
+  });
 }
 
 function field(label, input, hint) {
@@ -2274,6 +2289,7 @@ function devForm(d) {
     if (d.id) {
       const bar = el("div", "archive-actions");
       const bConn = iconButton("btn with-icon", "plus", t("dev.acc.conn.title"), t("dev.acc.conn"));
+      bConn.dataset.roOk = "1";
       bConn.onclick = () => {
         const proto = ["ssh", "telnet", "rdp", "vnc"].includes(ac.protocol) ? ac.protocol : "ssh";
         $("#modal-devices").classList.add("hidden");
@@ -2703,7 +2719,7 @@ function renderTrapView(pane) {
     }
   };
   bar.appendChild(bRef);
-  bar.appendChild(bClr);
+  if (!DEV.ro) bar.appendChild(bClr);
   pane.appendChild(bar);
   pane.appendChild(list);
   renderTrapList(list, null);

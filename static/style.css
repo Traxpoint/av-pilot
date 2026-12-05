@@ -814,3 +814,4 @@ svg.lucide-icon { display: block; flex-shrink: 0; }
 /* Datenbank-Symbol in der Geräte-Werkzeugleiste hervorheben (gelb, hell/dunkel) */
 #btn-dev-db { color: var(--yellow); }
 #btn-dev-db:hover { background: color-mix(in srgb, var(--yellow) 16%, transparent); }
+.dev-ro-note { font-size: 12px; color: var(--muted); background: var(--bg3); border-radius: var(--radius); padding: 4px 8px; margin: 0 8px 6px; }

@@ -52,7 +52,7 @@ auf dem **NETGEAR Align Controller (GB406)** installieren. Zusätzlich verteilt 
 - **Schlüsselverwaltung:** Ed25519/RSA erzeugen oder importieren, öffentlichen Schlüssel per Klick auf dem Server installieren (wie `ssh-copy-id`).
 - **Port-Weiterleitungen:** lokal (`-L`), remote (`-R`) und dynamisch (`-D`, SOCKS5), optional mit Autostart. Normalbenutzer binden nur an `127.0.0.1`; Netzwerk-Adressen (z. B. `0.0.0.0`) sind Admins vorbehalten (`FORWARD_PUBLIC`) und nehmen nur Clients aus `FORWARD_ALLOW` an. Ein SOCKS5-Proxy auf einer Netzwerk-Adresse verlangt Benutzername und Passwort.
 - **Netzwerk-Discovery** (Admins): Subnetz-Scan nach SSH, Telnet, RDP und VNC mit Banner-Erkennung, wahlweise über eine bestimmte Schnittstelle des Controllers; Treffer per Klick als Verbindung übernehmen. Optional SNMP v1/v2c/v3 und Erkennung von AV-Standards (NDI, Dante, AES67, RAVENNA, ST 2110, NMOS, IPMX, SDVoE, AVB/Milan, Q-SYS, AirPlay).
-- **Geräte & Überwachung** (Admins): Geräte-Inventar im Baum mit verschlüsselt gespeicherten SNMP-/Login-Daten, SNMP-Polling und Trap-Empfang (v1/v2c/v3).
+- **Geräte & Überwachung** (Admins bearbeiten, alle anderen nur lesen): Geräte-Inventar im Baum mit verschlüsselt gespeicherten SNMP-/Login-Daten, SNMP-Polling und Trap-Empfang (v1/v2c/v3).
 - **Multi-LAN:** ausgehende Verbindungen an eine Schnittstelle binden; Web-UI und Firmware-Server auf bestimmte Netze beschränken.
 
 ### Firmware für AV-Geräte
@@ -171,7 +171,7 @@ Das Datenformat in `/data` ist unverändert, AV Pilot liest es direkt weiter.
 | Schlüssel | SSH-Schlüssel erzeugen, importieren, auf Server kopieren |
 | Code-Klammern | Befehls-Snippets verwalten |
 | Radar | Netzwerk-Discovery (Admins) |
-| Netzwerkbaum | Geräte & Überwachung: Inventar, SNMP, Traps (Admins) |
+| Netzwerkbaum | Geräte & Überwachung: Inventar, SNMP, Traps (Admins; andere nur lesen) |
 | Blitz | Multi-Exec: Befehle auf mehreren Geräten |
 | Festplatte mit Pfeil | Firmware-Ablage und Download-Adressen |
 | Archivbox | Export, Archive, Wiederherstellung |
@@ -230,7 +230,9 @@ Der Align Controller hat mehrere Netzwerkschnittstellen, die ihre Adressen meist
 ## Geräte, SNMP und AV-Standards
 
 Ab v1.29.0 erkennt die Discovery AV-Geräte genauer und übernimmt sie in ein **Geräte-Inventar**
-für die Überwachung (nur Admins).
+für die Überwachung. Admins legen Geräte an, ändern und löschen sie; alle anderen angemeldeten
+Benutzer sehen Baum, Status, Verlauf und Traps **nur lesend** – ohne SNMP-Tab, Zugangsdaten,
+SNMPv3-Benutzer, Einstellungen und Datenbank-Wartung (serverseitig durchgesetzt).
 
 - **Discovery erweitert:** Neben dem TCP-Scan optional **SNMP v1/v2c/v3** (sysDescr, sysObjectID,
   sysName; v1/v2c mit bis zu 5 Communities, v3 mit Auth MD5/SHA-1/SHA-224/256/384/512 und

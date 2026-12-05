@@ -115,7 +115,7 @@ Repo: https://github.com/Traxpoint/av-pilot Deployment als Docker-Image / .app-D
   Geheimnisse NUR über vault::device_secret_* (data/devices/secrets.json, Team-Schlüssel,
   AAD "device:<id>"), API liefert nur has_*-Flags; Poller (10-s-Takt, Intervall ≥ 30 s),
   Trap-Empfänger udp/1162 (SNMP_TRAP/_PORT/_LISTEN_ADDR), nur verifizierte Traps per Default,
-  Ratenlimit, Informs nur für verifizierte Absender. Alle Endpunkte /api/devices*, /api/snmp/*, /api/monitoring* nur Admins.
+  Ratenlimit, Informs nur für verifizierte Absender. Schreibende Endpunkte /api/devices*, /api/snmp/*, /api/monitoring* nur Admins; lesend (GET /api/devices, /api/devices/{id}/history, GET /api/snmp/traps) jeder Angemeldete via devices::require_viewer, für Nicht-Admins ohne has_*-Flags/SNMPv3-Benutzer/Login-Benutzer (redact_for_viewer); Frontend DEV.ro + makeReadOnly().
   `monitoring.rs`: MonitorDb (eine Connection hinter Mutex; Aufrufe aus async-Code per
   spawn_blocking), Tabellen samples/samples_hourly/traps/meta, stündliche Wartung
   (Verdichtung ab meta.agg_until, Retention MONITORING_RAW_DAYS/_RETENTION_DAYS, TRAP_RETENTION_DAYS),
