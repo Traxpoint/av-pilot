@@ -6,6 +6,13 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.31.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.31.1) – 2026-12-05
+
+Database icon highlighted / Datenbank-Symbol hervorgehoben
+
+- Das Datenbank-Symbol in der Werkzeugleiste der Geräteverwaltung ist jetzt gelb (helles und dunkles Theme) und damit leichter zu finden.
+- The database icon in the device management toolbar is now yellow (light and dark theme) so it is easier to find.
+
 ## [1.31.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.31.0) – 2026-12-05
 
 Monitoring database (SQLite) / Monitoring-Datenbank (SQLite)

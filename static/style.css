@@ -10,6 +10,7 @@
   --green: #33d17a;
   --red: #e01b24;
   --orange: #ff7800;
+  --yellow: #f6d32d;
   --radius: 8px;
   --bg-term: #14161b;
   --bg-desktop: #0a0b0e;
@@ -30,6 +31,7 @@
   --green: #2e9e5b;
   --red: #d01b24;
   --orange: #e66100;
+  --yellow: #b8860b;
   --radius: 8px;
   --bg-term: #eef1f5;
   --bg-desktop: #dfe4ea;
@@ -808,3 +810,7 @@ svg.lucide-icon { display: block; flex-shrink: 0; }
 .db-table { margin-top: 12px; font-size: 12.5px; }
 .db-table td, .db-table th { padding: 6px 8px; text-align: left; }
 .db-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* Datenbank-Symbol in der Geräte-Werkzeugleiste hervorheben (gelb, hell/dunkel) */
+#btn-dev-db { color: var(--yellow); }
+#btn-dev-db:hover { background: color-mix(in srgb, var(--yellow) 16%, transparent); }
