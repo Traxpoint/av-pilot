@@ -2061,6 +2061,7 @@ function renderDevDetail() {
   pane.innerHTML = "";
   if (DEV.view === "traps") return renderTrapView(pane);
   if (DEV.view === "settings") return renderTrapSettings(pane);
+  if (DEV.view === "db") return renderDbView(pane);
   const d = DEV.view === "new" ? { id: null, name: "", host: "", group: "", standards: [], evidence: [], snmp: { enabled: false, version: "v2c", port: 161, auth: "sha256", privp: "aes", poll_interval: 300, v3_user: "", context: "" }, access: {}, monitor: {}, standards_manual: [], standards_excluded: [] } : DEV.list.find((x) => x.id === DEV.sel);
   if (!d) {
     pane.appendChild(el("div", "muted dev-placeholder", t("dev.select")));
@@ -2301,6 +2302,7 @@ function devForm(d) {
     add("TCP", st && st.tcp_ok != null ? (st.tcp_ok ? "OK" : t("dev.mon.fail")) : "");
     if (st && st.error) add(t("dev.mon.error"), st.error);
     f.appendChild(dl);
+    if (d.id) f.appendChild(devHistoryBlock(d.id));
   }
   // Aktionen
   const bar = el("div", "archive-actions dev-actions");
@@ -2465,6 +2467,211 @@ async function renderTrapList(container, deviceId) {
     container.innerHTML = "";
     container.appendChild(el("div", "err", e.message));
   }
+}
+
+// ---------------------------------------------------------------------------
+// Verlauf (Monitoring-Datenbank)
+// ---------------------------------------------------------------------------
+const HIST_RANGES = [[24, "24 h"], [168, "7 d"], [720, "30 d"], [2160, "90 d"]];
+
+// Fasst Punkte in n gleich breite Zeitfenster zusammen (für den Verfügbarkeitsstreifen).
+function histBins(h, n) {
+  const span = Math.max(1, h.to - h.from);
+  const bins = Array.from({ length: n }, (_, i) => ({ from: h.from + (span * i) / n, to: h.from + (span * (i + 1)) / n, up: 0, down: 0, n: 0, rtt: [] }));
+  for (const p of h.points) {
+    const i = Math.min(n - 1, Math.max(0, Math.floor(((p.ts - h.from) / span) * n)));
+    const b = bins[i];
+    b.up += p.up; b.down += p.down; b.n += p.n;
+    if (p.rtt_ms != null) b.rtt.push(p.rtt_ms);
+  }
+  return bins;
+}
+
+function devHistoryBlock(id) {
+  const box = el("div", "dev-hist");
+  const head = el("div", "dev-hist-head");
+  head.appendChild(el("div", "dev-hist-title", t("hist.title")));
+  const seg = el("div", "seg");
+  head.appendChild(seg);
+  box.appendChild(head);
+  const body = el("div", "dev-hist-body");
+  box.appendChild(body);
+  const load = async (hours) => {
+    DEV.histHours = hours;
+    seg.querySelectorAll("button").forEach((b) => b.classList.toggle("active", Number(b.dataset.h) === hours));
+    body.innerHTML = "";
+    body.appendChild(el("div", "muted small", t("common.loading")));
+    try {
+      const h = await api(`/api/devices/${encodeURIComponent(id)}/history?hours=${hours}`);
+      body.innerHTML = "";
+      if (!h.points.length) {
+        body.appendChild(el("div", "muted small", t("hist.empty")));
+        return;
+      }
+      // Kennzahlen
+      const tiles = el("div", "hist-tiles");
+      const tile = (label, value) => {
+        const tl = el("div", "hist-tile");
+        tl.appendChild(el("div", "hist-tile-val", value));
+        tl.appendChild(el("div", "muted small", label));
+        tiles.appendChild(tl);
+      };
+      const rtts = h.points.filter((p) => p.rtt_ms != null);
+      const n = h.points.reduce((a, p) => a + p.n, 0);
+      const down = h.points.reduce((a, p) => a + p.down, 0);
+      tile(t("hist.avail"), h.availability == null ? "–" : `${h.availability.toFixed(h.availability >= 99.95 || h.availability < 10 ? 0 : 2)} %`);
+      tile(t("hist.polls"), `${n}`);
+      tile(t("hist.downs"), `${down}`);
+      if (rtts.length) {
+        const avg = rtts.reduce((a, p) => a + p.rtt_ms * p.n, 0) / rtts.reduce((a, p) => a + p.n, 0);
+        tile(t("hist.rtt"), `${Math.round(avg)} ms`);
+      }
+      body.appendChild(tiles);
+      // Verfügbarkeitsstreifen: je Zeitfenster grün (nur up), rot (nur down), gemischt (beides), leer (keine Werte)
+      const bins = histBins(h, hours <= 24 ? 96 : hours <= 168 ? 84 : 90);
+      const strip = el("div", "hist-strip");
+      strip.setAttribute("role", "img");
+      strip.setAttribute("aria-label", t("hist.strip.aria", { a: h.availability == null ? "–" : h.availability.toFixed(2) }));
+      for (const b of bins) {
+        const cell = el("span", "hist-cell " + (b.n === 0 ? "none" : b.down === 0 ? "up" : b.up === 0 ? "down" : "mixed"));
+        const rtt = b.rtt.length ? ` · ${Math.round(b.rtt.reduce((a, v) => a + v, 0) / b.rtt.length)} ms` : "";
+        cell.title = `${fmtTime(Math.round(b.from))} – ${fmtTime(Math.round(b.to))}\n` +
+          (b.n ? t("hist.cell", { u: b.up, d: b.down }) + rtt : t("hist.nodata"));
+        strip.appendChild(cell);
+      }
+      body.appendChild(strip);
+      const axis = el("div", "hist-axis muted small");
+      axis.appendChild(el("span", "", fmtTime(h.from)));
+      axis.appendChild(el("span", "", t("hist.res." + h.resolution)));
+      axis.appendChild(el("span", "", fmtTime(h.to)));
+      body.appendChild(axis);
+      const legend = el("div", "hist-legend muted small");
+      legend.innerHTML = ["up", "mixed", "down", "none"].map((k) => `<span><i class="hist-cell ${k}"></i>${esc(t("hist.leg." + k))}</span>`).join("");
+      body.appendChild(legend);
+    } catch (e) {
+      body.innerHTML = "";
+      body.appendChild(el("div", "err", e.message));
+    }
+  };
+  for (const [hrs, label] of HIST_RANGES) {
+    const b = el("button", "btn small", label);
+    b.dataset.h = hrs;
+    b.title = t("hist.range", { r: label });
+    b.onclick = () => load(hrs);
+    seg.appendChild(b);
+  }
+  load(DEV.histHours || 24);
+  return box;
+}
+
+// ---------------------------------------------------------------------------
+// Monitoring-Datenbank: Wartung
+// ---------------------------------------------------------------------------
+async function renderDbView(pane) {
+  const head = el("div", "dev-head");
+  const big = el("div", "dev-head-icon");
+  big.innerHTML = icon("database", 28);
+  head.appendChild(big);
+  const ht = el("div", "dev-head-text");
+  ht.appendChild(el("div", "dev-head-name", t("db.title")));
+  const sub = el("div", "muted", t("db.subtitle"));
+  ht.appendChild(sub);
+  head.appendChild(ht);
+  pane.appendChild(head);
+  const body = el("div", "dev-form db-view");
+  pane.appendChild(body);
+  body.appendChild(el("div", "muted small", t("common.loading")));
+  let s;
+  try {
+    s = await api("/api/monitoring");
+  } catch (e) {
+    body.innerHTML = "";
+    body.appendChild(el("div", "err", e.message));
+    return;
+  }
+  if (DEV.view !== "db") return;
+  body.innerHTML = "";
+  sub.textContent = `SQLite ${s.sqlite_version} · ${String(s.journal_mode).toUpperCase()} · ${s.path}`;
+  if (s.in_memory) body.appendChild(el("div", "err", t("db.inmemory")));
+  // Belegung der Datei: belegte vs. freie Seiten
+  const used = Math.max(0, s.page_count - s.free_pages);
+  const pct = s.page_count ? (s.free_pages * 100) / s.page_count : 0;
+  const meter = el("div", "db-meter");
+  meter.appendChild(el("div", "db-meter-label", t("db.usage", { u: fmtSize(used * s.page_size), f: fmtSize(s.free_pages * s.page_size), p: pct.toFixed(1) })));
+  const bar = el("div", "db-bar");
+  bar.setAttribute("role", "meter");
+  bar.setAttribute("aria-valuemin", "0");
+  bar.setAttribute("aria-valuemax", "100");
+  bar.setAttribute("aria-valuenow", (100 - pct).toFixed(1));
+  bar.setAttribute("aria-label", t("db.usage.aria"));
+  const fill = el("div", "db-bar-fill");
+  fill.style.width = `${s.page_count ? 100 - pct : 0}%`;
+  fill.title = t("db.used") + ": " + fmtSize(used * s.page_size);
+  bar.appendChild(fill);
+  bar.title = t("db.free") + ": " + fmtSize(s.free_pages * s.page_size);
+  meter.appendChild(bar);
+  if (pct >= 20 && s.free_pages * s.page_size > 1024 * 1024) meter.appendChild(el("div", "form-hint", t("db.vacuum.suggest")));
+  body.appendChild(meter);
+  // Kennzahlen
+  const dl = el("dl", "about-list dev-facts");
+  const add = (k, v) => { dl.appendChild(el("dt", "", k)); dl.appendChild(el("dd", "", v == null || v === "" ? "–" : String(v))); };
+  add(t("db.size"), `${fmtSize(s.size_bytes)} (${t("db.size.detail", { f: fmtSize(s.file_bytes), w: fmtSize(s.wal_bytes) })})`);
+  add(t("db.pages"), t("db.pages.val", { n: s.page_count.toLocaleString(), s: fmtSize(s.page_size), f: s.free_pages.toLocaleString() }));
+  if (s.disk_total_bytes) add(t("db.disk"), t("db.disk.val", { f: fmtSize(s.disk_free_bytes), t: fmtSize(s.disk_total_bytes), p: ((s.size_bytes * 100) / s.disk_total_bytes).toFixed(2) }));
+  const r = s.retention || {};
+  const days = (v) => (v ? t("db.days", { n: v }) : t("db.unlimited"));
+  add(t("db.retention"), t("db.retention.val", { r: days(r.raw_days), h: days(r.hourly_days), t: days(r.trap_days) }));
+  add(t("db.aggregated"), fmtTime(s.aggregated_until));
+  add(t("db.last.maint"), fmtTime(s.last_maintenance));
+  add(t("db.last.vacuum"), fmtTime(s.last_vacuum) || t("db.never"));
+  add(t("db.last.integrity"), s.last_integrity_check ? `${fmtTime(s.last_integrity_check)} · ${s.last_integrity_ok ? "OK" : t("db.integrity.bad")}` : t("db.never"));
+  add(t("db.schema"), s.schema_version);
+  body.appendChild(dl);
+  // Tabellen
+  const table = el("table", "sftp-table audit-table db-table");
+  table.innerHTML = `<thead><tr><th>${esc(t("db.col.table"))}</th><th class="num">${esc(t("db.col.rows"))}</th><th class="num">${esc(t("db.col.bytes"))}</th><th class="num">${esc(t("db.col.devices"))}</th><th>${esc(t("db.col.oldest"))}</th><th>${esc(t("db.col.newest"))}</th></tr></thead>`;
+  const tb = el("tbody");
+  for (const x of s.tables || []) {
+    const row = el("tr");
+    row.innerHTML = `<td><b>${esc(t("db.tbl." + x.name))}</b><div class="muted small"><code>${esc(x.name)}</code></div></td>` +
+      `<td class="num">${x.rows.toLocaleString()}</td><td class="num">${x.bytes != null ? esc(fmtSize(x.bytes)) : "–"}</td>` +
+      `<td class="num">${x.devices ?? "–"}</td><td>${esc(fmtTime(x.oldest) || "–")}</td><td>${esc(fmtTime(x.newest) || "–")}</td>`;
+    tb.appendChild(row);
+  }
+  table.appendChild(tb);
+  body.appendChild(table);
+  // Aktionen
+  const acts = el("div", "archive-actions dev-actions");
+  const run = async (btn, action, confirmKey) => {
+    if (confirmKey && !confirm(t(confirmKey))) return;
+    btn.disabled = true;
+    try {
+      const res = await api("/api/monitoring/maintain", { method: "POST", json: { action } });
+      if (action === "integrity") toast(res.integrity_ok ? t("db.integrity.ok") : t("db.integrity.fail", { m: (res.messages || []).slice(0, 3).join("; ") }), res.integrity_ok ? "ok" : "error");
+      else toast(t("db.done", { b: fmtSize(res.size_before), a: fmtSize(res.size_after), ms: res.duration_ms }), "ok");
+      pane.innerHTML = "";
+      renderDbView(pane);
+    } catch (e) {
+      toast(e.message, "error");
+      btn.disabled = false;
+    }
+  };
+  const mk = (cls, ic, key, action, confirmKey) => {
+    const b = iconButton(cls, ic, t(key + ".title"), t(key));
+    b.onclick = () => run(b, action, confirmKey);
+    acts.appendChild(b);
+  };
+  mk("btn with-icon", "activity", "db.act.maintain", "maintain");
+  mk("btn with-icon", "shield-check", "db.act.integrity", "integrity");
+  mk("btn with-icon", "minimize-2", "db.act.vacuum", "vacuum");
+  mk("btn danger with-icon", "trash-2", "db.act.purge", "purge_history", "db.act.purge.confirm");
+  const bRef = iconButton("btn with-icon", "refresh-cw", t("dev.refresh"), t("dev.refresh"));
+  bRef.onclick = () => { pane.innerHTML = ""; renderDbView(pane); };
+  acts.appendChild(bRef);
+  body.appendChild(acts);
+  const how = el("div", "dev-how");
+  how.innerHTML = t("db.howto.html");
+  body.appendChild(how);
 }
 
 function renderTrapView(pane) {
@@ -3464,6 +3671,7 @@ function init() {
   $("#btn-dev-refresh").onclick = () => loadDevices();
   $("#btn-dev-new").onclick = () => { DEV.view = "new"; DEV.sel = null; DEV.tab = "general"; DEV.clear = new Set(); renderDevTree(); renderDevDetail(); };
   $("#btn-dev-traps").onclick = () => { DEV.view = "traps"; renderDevTree(); renderDevDetail(); };
+  $("#btn-dev-db").onclick = () => { DEV.view = "db"; renderDevTree(); renderDevDetail(); };
   $("#btn-dev-settings").onclick = () => { DEV.view = "settings"; DEV.clear = new Set(); renderDevTree(); renderDevDetail(); };
   $("#btn-snippet-save").onclick = saveSnippet;
   $("#btn-snippet-new").onclick = () => {

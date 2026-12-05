@@ -11,6 +11,7 @@ mod vault;
 mod forward;
 mod hostkeys;
 mod models;
+mod monitoring;
 mod netif;
 mod oidc;
 mod rdp;
@@ -147,6 +148,7 @@ async fn main() -> anyhow::Result<()> {
     // SNMP: Hintergrund-Abfrage der Geräte + Trap-Empfänger (Default an, udp/1162,
     // da der Container ohne Root läuft; SNMP_TRAP=off schaltet ab)
     devices::spawn_poller(state.clone());
+    devices::spawn_maintenance(state.clone());
     if !std::env::var("SNMP_TRAP")
         .map(|v| v.eq_ignore_ascii_case("off") || v == "0")
         .unwrap_or(false)
@@ -454,6 +456,9 @@ fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/devices/import", post(devices::import_devices))
         .route("/api/devices/{id}", put(devices::update_device).delete(devices::delete_device))
         .route("/api/devices/{id}/poll", post(devices::poll_device_now))
+        .route("/api/devices/{id}/history", get(devices::device_history))
+        .route("/api/monitoring", get(devices::monitoring_stats))
+        .route("/api/monitoring/maintain", post(devices::monitoring_maintain))
         .route("/api/snmp/traps", get(devices::list_traps).delete(devices::clear_traps))
         .route("/api/snmp/settings", put(devices::update_settings))
         .route("/api/auth/oidc/login", get(api::oidc_login_start))

@@ -263,9 +263,23 @@ für die Überwachung (nur Admins).
 - **SNMP-Traps:** Empfänger auf `udp/1162` (v1-/v2c-Traps, v2c-Informs, v3-Traps mit
   Auth/Priv). Standardmäßig werden nur **verifizierte** Traps gespeichert (Community bzw.
   v3-Benutzer eines Geräts im Inventar oder globale Trap-Community); Informs werden nur
-  verifizierten Absendern bestätigt. Ratenbegrenzung 20/s pro Quelle, 500/s gesamt; die
-  letzten 1000 Traps liegen in `data/devices/traps.jsonl`. Für den Standardport 162 in Docker
+  verifizierten Absendern bestätigt. Ratenbegrenzung 20/s pro Quelle, 500/s gesamt; Traps
+  liegen in der Monitoring-Datenbank (siehe unten). Für den Standardport 162 in Docker
   `-p 162:1162/udp` veröffentlichen.
+- **Monitoring-Datenbank (SQLite):** alle periodisch erfassten Daten – jede Geräteabfrage
+  (Status, SNMP/TCP, Schnittstellen, Antwortzeit) und alle Traps – liegen in der eingebetteten
+  Datenbank `data/monitoring.db` (WAL-Modus, kein zusätzlicher Dienst). Stündlich werden
+  Rohwerte zu Stundenwerten verdichtet und Daten außerhalb der Aufbewahrungsfristen gelöscht
+  (`MONITORING_RAW_DAYS`, `MONITORING_RETENTION_DAYS`, `TRAP_RETENTION_DAYS`). Der Tab
+  Überwachung zeigt Verfügbarkeit, Ausfälle und Antwortzeit für 24 h bis 90 Tage; der letzte
+  Status bleibt über Neustarts erhalten. Ein altes `traps.jsonl` wird beim ersten Start
+  übernommen und danach gelöscht.
+- **Datenbank-Wartung** (Symbol Datenbank in der Geräteverwaltung): Größe (Datei + WAL),
+  Belegung (belegte/freie Seiten, Zeilen, Speicher, Geräte sowie ältester/neuester Eintrag je
+  Tabelle), freier Platz auf dem Datenträger, Aufbewahrung, Stand der Verdichtung und letzte
+  Wartung. Aktionen: *Wartung jetzt*, *Integrität prüfen* (`PRAGMA integrity_check`),
+  *Komprimieren* (`VACUUM`) und *Verlauf löschen*; alle nur für Admins und im Audit-Log.
+  Für ein Backup `monitoring.db` mit `-wal`/`-shm` bei gestopptem Container sichern.
 - **Sicherheit:** Communities und Passwörter sind write-only, werden mit AES-256-GCM in
   `data/devices/secrets.json` (Team-Masterschlüssel, AAD = Geräte-ID) gespeichert, nie
   angezeigt und nie protokolliert. Zugangsdaten im Discovery-Dialog gelten nur für den Scan.
@@ -386,6 +400,9 @@ unverschlüsselt übertragen werden.
 | Variable | Standard | Bedeutung |
 |---|---|---|
 | `AUDIT_RETENTION_DAYS` | `90` | Audit-Ereignisse nach so vielen Tagen löschen (0 = nie) |
+| `MONITORING_RAW_DAYS` | `7` | Rohwerte der Geräteabfragen so viele Tage behalten (min. 1), danach nur Stundenwerte |
+| `MONITORING_RETENTION_DAYS` | `365` | Stundenwerte nach so vielen Tagen löschen (0 = nie) |
+| `TRAP_RETENTION_DAYS` | wie `AUDIT_RETENTION_DAYS` (`90`) | Traps nach so vielen Tagen löschen (0 = nie) |
 | `SIEM_MODE` | `off` | `syslog_udp` (z. B. Wazuh), `syslog_tcp` oder `webhook` (HTTP POST, JSON) |
 | `SIEM_TARGET` | `127.0.0.1:514` | `Host:Port` für Syslog oder URL für den Webhook |
 | `DATA_DIR` | `/data` (lokal `./data`) | Datenverzeichnis; als Volume einhängen |
@@ -403,7 +420,8 @@ unverschlüsselt übertragen werden.
 | `known_hosts` | Bekannte Host-Keys (Trust-On-First-Use) |
 | `rdp_known_hosts.json` | Bekannte RDP-Server-Schlüssel (SHA-256, Trust-On-First-Use) |
 | `firmware/` | Firmware-Ablage |
-| `devices/` | Geräte-Inventar (`devices.json`), verschlüsselte Geräte-Zugangsdaten (`secrets.json`), Trap-Log (`traps.jsonl`) |
+| `devices/` | Geräte-Inventar (`devices.json`), verschlüsselte Geräte-Zugangsdaten (`secrets.json`) |
+| `monitoring.db` (+ `-wal`, `-shm`) | Monitoring-Datenbank (SQLite): Abfrageverlauf, Stundenwerte, Traps |
 | `archives/` | Serverseitige Archive |
 | `audit.jsonl` | Audit-Log (Rotation bei ca. 5 MB, 5 Sicherungen `audit.jsonl.1`–`.5`) |
 | `tls/` | Selbstsigniertes Zertifikat |
@@ -435,7 +453,7 @@ ihre eigene Passphrase geschützt, daher das Volume entsprechend absichern.
 Login-Bremse), Verbindungsdaten, Snippets, TOTP-Geheimnisse, SSH-Schlüssel und gespeicherte
 Zugangsdaten (diese nur verschlüsselt im Tresor).
 
-- **Speicherbegrenzung:** Audit-Ereignisse werden nach `AUDIT_RETENTION_DAYS` (Standard 90) automatisch gelöscht.
+- **Speicherbegrenzung:** Audit-Ereignisse werden nach `AUDIT_RETENTION_DAYS` (Standard 90) automatisch gelöscht, Traps (enthalten Quelladressen und ggf. SNMPv3-Benutzernamen) nach `TRAP_RETENTION_DAYS` (Standard wie Audit), Monitoring-Werte nach `MONITORING_RETENTION_DAYS`.
 - **Löschung (Art. 17 DSGVO):** Beim Löschen eines Benutzers werden seine Audit-Einträge pseudonymisiert (Name durch Hash ersetzt, IP-Adressen entfernt) und sein Tresor vernichtet.
 - **Auskunft (Art. 15/20 DSGVO):** Jeder Benutzer exportiert unter **Sicherheit → Mein Konto** seine Daten als JSON (ohne Passwörter und private Schlüssel).
 - **Verschlüsselte Backups:** Archive optional mit Passphrase (AES-256-GCM); Wiederherstellung und Import verlangen dieselbe Passphrase.
@@ -500,6 +518,7 @@ src/
 ├── snmp.rs            SNMP v1/v2c/v3 (BER, USM, Traps)
 ├── av.rs              AV-Erkennung (mDNS, SAP, QDP, OUI)
 ├── devices.rs         Geräte-Inventar, Polling, Trap-Empfänger
+├── monitoring.rs      Monitoring-Datenbank (SQLite): Verlauf, Verdichtung, Aufbewahrung, Wartung
 ├── tftp.rs            TFTP-Server (Firmware)
 ├── sftp_server.rs     SFTP-Server (Firmware, russh)
 ├── netif.rs           Netzwerkschnittstellen
@@ -529,6 +548,7 @@ per WebSocket an den Browser.
 | [libssh2](https://libssh2.org), [ssh2-rs](https://github.com/alexcrichton/ssh2-rs) | BSD-3-Clause, MIT/Apache-2.0 |
 | [IronRDP](https://github.com/Devolutions/IronRDP) (Devolutions) | MIT/Apache-2.0 |
 | [russh](https://github.com/Eugeny/russh), russh-sftp | Apache-2.0 |
+| [rusqlite](https://github.com/rusqlite/rusqlite) (mit gebündeltem [SQLite](https://sqlite.org)) | MIT (SQLite: Public Domain) |
 | [axum](https://github.com/tokio-rs/axum), [tokio](https://tokio.rs) | MIT |
 | [rustls](https://github.com/rustls/rustls), axum-server, rcgen | MIT/Apache-2.0/ISC |
 | RustCrypto (ssh-key, aes-gcm, des, hmac, sha1, sha2) | MIT/Apache-2.0 |

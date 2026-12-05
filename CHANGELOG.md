@@ -6,6 +6,17 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.31.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.31.0) – 2026-12-05
+
+Monitoring database (SQLite) / Monitoring-Datenbank (SQLite)
+
+- Alle periodisch erfassten Daten (Geräteabfragen, SNMP-Traps) liegen in der eingebetteten SQLite-Datenbank `data/monitoring.db` (WAL). Stündliche Verdichtung Rohwerte → Stundenwerte, Aufbewahrung per `MONITORING_RAW_DAYS` (7), `MONITORING_RETENTION_DAYS` (365), `TRAP_RETENTION_DAYS` (wie Audit, 90). Altes `traps.jsonl` wird übernommen.
+- Tab Überwachung: Verlauf mit Verfügbarkeit, Ausfällen und Antwortzeit (24 h bis 90 Tage); letzter Status bleibt über Neustarts erhalten.
+- Neuer Bereich „Datenbank“ in der Geräteverwaltung: Größe, Belegung, Zeilen je Tabelle, ältester/neuester Eintrag, Datenträger, Aufbewahrung; Wartung jetzt, Integritätsprüfung, Komprimieren (VACUUM), Verlauf löschen.
+- All periodically collected data (device polls, SNMP traps) is stored in the embedded SQLite database `data/monitoring.db` (WAL). Hourly aggregation raw → hourly values, retention via `MONITORING_RAW_DAYS` (7), `MONITORING_RETENTION_DAYS` (365), `TRAP_RETENTION_DAYS` (like audit, 90). An old `traps.jsonl` is imported.
+- Monitoring tab: history with availability, failures and response time (24 h to 90 days); last state survives restarts.
+- New "Database" view in device management: size, usage, rows per table, oldest/newest entry, disk, retention; maintain now, integrity check, compact (VACUUM), delete history.
+
 ## [1.30.3](https://github.com/Traxpoint/av-pilot/releases/tag/v1.30.3) – 2026-12-05
 
 SSH config import removed / SSH-Config-Import entfernt

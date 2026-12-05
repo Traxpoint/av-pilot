@@ -1,14 +1,14 @@
 {
   "name": "av-pilot",
   "displayName": "AV Pilot",
-  "version": "1.30.3",
+  "version": "1.31.0",
   "description": "SSH-, Telnet-, RDP- & VNC-Client und Verbindungsmanager mit Web-Terminal, Remote Desktop, SFTP, Schlüsselverwaltung, Port-Weiterleitungen, Firmware-Verteilung per TFTP/SFTP und Export/Archiv. Open Source (GPL-3.0).",
   "license": "GPL-3.0-or-later",
   "homepage": "https://github.com/Traxpoint/av-pilot",
   "architectures": [
     "amd64"
   ],
-  "image": "av-pilot:1.30.3",
+  "image": "av-pilot:1.31.0",
   "ports": [
     {
       "container": 8080,
@@ -181,6 +181,21 @@
       "name": "AUDIT_RETENTION_DAYS",
       "default": "90",
       "description": "Tage, nach denen Audit-Ereignisse gelöscht werden (0 = deaktiviert)"
+    },
+    {
+      "name": "MONITORING_RAW_DAYS",
+      "default": "7",
+      "description": "Tage, die Rohwerte der Geräteabfragen in der Monitoring-Datenbank (SQLite) bleiben (min. 1), danach nur Stundenwerte"
+    },
+    {
+      "name": "MONITORING_RETENTION_DAYS",
+      "default": "365",
+      "description": "Tage, nach denen Stundenwerte der Geräteüberwachung gelöscht werden (0 = nie)"
+    },
+    {
+      "name": "TRAP_RETENTION_DAYS",
+      "default": "90",
+      "description": "Tage, nach denen empfangene SNMP-Traps gelöscht werden (Standard: wie AUDIT_RETENTION_DAYS; 0 = nie)"
     },
     {
       "name": "RUST_LOG",

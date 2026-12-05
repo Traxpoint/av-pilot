@@ -9,10 +9,12 @@
 //!   liefert nur `has_*`-Flags, Eingabefelder sind write-only.
 //! - Keine Geheimnisse in Logs/Audit; Traps werden ohne Community gespeichert.
 //! - Trap-Empfänger: Größen-/Ratenbegrenzung, Informs nur bei verifiziertem Absender.
+//!
+//! Periodisch erfasste Daten (Abfrageergebnisse, Traps) liegen in der
+//! SQLite-Datenbank `data/monitoring.db` (siehe `monitoring.rs`).
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::HashMap;
 use std::fs;
-use std::io::Write;
 use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
@@ -29,7 +31,7 @@ use crate::snmp::{self, AuthProto, Credentials, PrivProto, V3Creds};
 use crate::state::AppState;
 
 const MAX_DEVICES: usize = 4096;
-const MAX_TRAPS: usize = 1000;
+const MAX_TRAPS: usize = 1000; // max. Einträge pro API-Abfrage
 const TRAP_RATE_PER_SRC: u32 = 20; // pro Sekunde
 const TRAP_RATE_GLOBAL: u32 = 500;
 const POLL_TICK: Duration = Duration::from_secs(10);
@@ -267,10 +269,9 @@ pub struct TrapRecord {
     pub varbinds: Vec<(String, String)>,
 }
 
+/// Zähler des Trap-Empfängers (die Traps selbst liegen in der Monitoring-Datenbank)
 #[derive(Default)]
 struct TrapLog {
-    records: VecDeque<TrapRecord>,
-    next_id: u64,
     dropped_unverified: u64,
     dropped_rate: u64,
     rejected: u64,
@@ -310,6 +311,10 @@ pub struct Devices {
     /// Trap-Empfänger: Adressen, auf denen gelauscht wird (oder Fehlermeldung)
     pub trap_listeners: Mutex<Vec<String>>,
     pub trap_error: Mutex<Option<String>>,
+    /// SQLite-Datenbank für Abfrageverlauf und Traps
+    pub db: crate::monitoring::MonitorDb,
+    /// Aufbewahrungsfristen der Monitoring-Daten
+    pub retention: crate::monitoring::Retention,
 }
 
 impl Devices {
@@ -319,27 +324,22 @@ impl Devices {
             .ok()
             .and_then(|c| serde_json::from_str(&c).ok())
             .unwrap_or_default();
-        let mut log = TrapLog::default();
-        if let Ok(text) = fs::read_to_string(dir.join("traps.jsonl")) {
-            for line in text.lines() {
-                if let Ok(r) = serde_json::from_str::<TrapRecord>(line) {
-                    log.next_id = log.next_id.max(r.id + 1);
-                    log.records.push_back(r);
-                    if log.records.len() > MAX_TRAPS {
-                        log.records.pop_front();
-                    }
-                }
-            }
-        }
+        // übernimmt beim ersten Start auch ein altes traps.jsonl
+        let db = crate::monitoring::MonitorDb::open(data_dir);
+        // letzten bekannten Status wiederherstellen (nur für vorhandene Geräte)
+        let status: HashMap<String, DeviceStatus> =
+            db.last_status().into_iter().filter(|(id, _)| store.devices.iter().any(|d| &d.id == id)).collect();
         Self {
             dir,
             store: RwLock::new(store),
-            status: Mutex::new(HashMap::new()),
+            status: Mutex::new(status),
             last_poll: Mutex::new(HashMap::new()),
-            traps: Mutex::new(log),
+            traps: Mutex::new(TrapLog::default()),
             rate: Mutex::new(RateLimiter::default()),
             trap_listeners: Mutex::new(Vec::new()),
             trap_error: Mutex::new(None),
+            db,
+            retention: crate::monitoring::Retention::from_env(),
         }
     }
 
@@ -369,32 +369,9 @@ impl Devices {
         self.store.read().unwrap().settings.clone()
     }
 
-    fn append_trap(&self, rec: TrapRecord) {
-        let path = self.dir.join("traps.jsonl");
-        let mut log = self.traps.lock().unwrap();
-        log.records.push_back(rec.clone());
-        let rotate = log.records.len() > MAX_TRAPS;
-        if rotate {
-            log.records.pop_front();
-        }
-        let _ = fs::create_dir_all(&self.dir);
-        // Datei gelegentlich auf den Speicherstand kürzen, sonst anhängen
-        let res = if rotate && rec.id % 100 == 0 {
-            let text: String = log.records.iter().filter_map(|r| serde_json::to_string(r).ok()).map(|l| l + "\n").collect();
-            fs::write(&path, text)
-        } else {
-            serde_json::to_string(&rec)
-                .map_err(std::io::Error::other)
-                .and_then(|l| fs::OpenOptions::new().create(true).append(true).open(&path).and_then(|mut f| f.write_all((l + "\n").as_bytes())))
-        };
-        if let Err(e) = res {
-            tracing::warn!("Trap-Log schreiben fehlgeschlagen: {e}");
-        }
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = fs::set_permissions(&path, fs::Permissions::from_mode(0o600));
-        }
+    /// Speichert einen Trap in der Datenbank und liefert die vergebene ID.
+    fn append_trap(&self, rec: &TrapRecord) -> Option<u64> {
+        self.db.insert_trap(rec)
     }
 }
 
@@ -426,6 +403,7 @@ pub async fn poll_device(state: &Arc<AppState>, id: &str) -> Result<DeviceStatus
     let dev = state.devices.get(id).ok_or_else(|| ApiError::not_found("Gerät nicht gefunden"))?;
     let secrets = DeviceSecrets::load(&state.data_dir, id);
     let mut st = DeviceStatus { state: "unknown".into(), checked_at: now(), ..Default::default() };
+    let started = Instant::now();
     let ip: Option<IpAddr> = dev.host.parse().ok();
     if let (Some(ip), Some(port)) = (ip, dev.monitor.tcp_port) {
         st.tcp_ok = Some(tcp_check(ip, port, dev.interface.as_deref()).await);
@@ -481,6 +459,12 @@ pub async fn poll_device(state: &Arc<AppState>, id: &str) -> Result<DeviceStatus
         if let Some(d) = store.devices.iter_mut().find(|d| d.id == id) {
             d.last_seen = Some(now());
         }
+    }
+    // Verlauf in der Monitoring-Datenbank (blockierend → eigener Thread)
+    if st.state != "unknown" {
+        let rtt = u32::try_from(started.elapsed().as_millis()).ok();
+        let (stc, sample, did) = (state.clone(), st.clone(), id.to_string());
+        let _ = tokio::task::spawn_blocking(move || stc.devices.db.insert_sample(&did, &sample, rtt)).await;
     }
     state.devices.status.lock().unwrap().insert(id.to_string(), st.clone());
     state.devices.last_poll.lock().unwrap().insert(id.to_string(), Instant::now());
@@ -593,14 +577,8 @@ fn handle_trap(state: &AppState, pkt: &[u8], src: IpAddr) -> Option<Vec<u8>> {
     }
     let dev = candidates.first();
     let info = parsed.info;
-    let id = {
-        let mut log = devs.traps.lock().unwrap();
-        let id = log.next_id;
-        log.next_id += 1;
-        id
-    };
-    devs.append_trap(TrapRecord {
-        id,
+    devs.append_trap(&TrapRecord {
+        id: 0,
         ts: now(),
         source: src_s,
         device_id: dev.map(|d| d.id.clone()),
@@ -927,6 +905,10 @@ pub async fn delete_device(
     };
     let _ = crate::vault::device_secret_set(&state.data_dir, &id, None);
     state.devices.status.lock().unwrap().remove(&id);
+    {
+        let (st, id) = (state.clone(), id.clone());
+        let _ = tokio::task::spawn_blocking(move || st.devices.db.delete_device(&id)).await;
+    }
     state.devices.save().map_err(|e| ApiError::internal(e.into()))?;
     crate::api::audit_pub(&state, &headers, "device.delete", &format!("{} ({})", removed.name, removed.host));
     Ok(Json(json!({"ok": true})))
@@ -1006,6 +988,118 @@ pub async fn poll_device_now(
 }
 
 #[derive(Deserialize)]
+pub struct HistoryQuery {
+    /// Zeitraum in Stunden (Default 24, max. 366 Tage)
+    pub hours: Option<i64>,
+}
+
+/// Verlauf eines Geräts aus der Monitoring-Datenbank (Rohwerte oder Stundenwerte).
+pub async fn device_history(
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+    AxPath(id): AxPath<String>,
+    Query(q): Query<HistoryQuery>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    crate::api::require_admin_pub(&state, &headers)?;
+    if state.devices.get(&id).is_none() {
+        return Err(ApiError::not_found("Gerät nicht gefunden"));
+    }
+    let hours = q.hours.unwrap_or(24);
+    let st = state.clone();
+    let raw_days = state.devices.retention.raw_days;
+    let h = tokio::task::spawn_blocking(move || st.devices.db.history(&id, hours, now(), raw_days))
+        .await
+        .map_err(|e| ApiError::internal(e.into()))?
+        .map_err(|e| ApiError::internal(e.into()))?;
+    Ok(Json(json!(h)))
+}
+
+/// Zustand der Monitoring-Datenbank (Größe, Zeilen, Aufbewahrung).
+pub async fn monitoring_stats(
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    crate::api::require_admin_pub(&state, &headers)?;
+    let st = state.clone();
+    let mut s = tokio::task::spawn_blocking(move || st.devices.db.stats()).await.map_err(|e| ApiError::internal(e.into()))?;
+    s.retention = Some(state.devices.retention);
+    // Pfad nicht preisgeben, nur den Dateinamen
+    s.path = "monitoring.db".into();
+    Ok(Json(json!(s)))
+}
+
+#[derive(Deserialize)]
+pub struct MaintainInput {
+    /// maintain | vacuum | integrity | purge_history
+    pub action: String,
+}
+
+/// Wartungsaktionen für die Monitoring-Datenbank (nur Admins, im Audit-Log).
+pub async fn monitoring_maintain(
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+    Json(inp): Json<MaintainInput>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    crate::api::require_admin_pub(&state, &headers)?;
+    let action = inp.action;
+    let (audit_action, label) = match action.as_str() {
+        "maintain" => ("monitoring.maintain", "Verdichtung und Aufbewahrung ausgeführt"),
+        "vacuum" => ("monitoring.vacuum", "Datenbank komprimiert (VACUUM)"),
+        "integrity" => ("monitoring.integrity", "Integritätsprüfung"),
+        "purge_history" => ("monitoring.purge", "Abfrageverlauf gelöscht"),
+        _ => return Err(ApiError::bad_request("Unbekannte Aktion")),
+    };
+    let st = state.clone();
+    let act = action.clone();
+    let res = tokio::task::spawn_blocking(move || -> rusqlite::Result<serde_json::Value> {
+        let db = &st.devices.db;
+        let started = Instant::now();
+        let before = db.stats().size_bytes;
+        let mut out = json!({});
+        match act.as_str() {
+            "maintain" => db.maintain(now(), &st.devices.retention)?,
+            "vacuum" => db.vacuum(now())?,
+            "integrity" => {
+                let (ok, msgs) = db.integrity_check(now())?;
+                out = json!({"integrity_ok": ok, "messages": msgs});
+            }
+            _ => db.purge_history()?,
+        }
+        out["duration_ms"] = json!(started.elapsed().as_millis() as u64);
+        out["size_before"] = json!(before);
+        out["size_after"] = json!(db.stats().size_bytes);
+        Ok(out)
+    })
+    .await
+    .map_err(|e| ApiError::internal(e.into()))?
+    .map_err(|e| ApiError::internal(e.into()))?;
+    let detail = match res.get("integrity_ok").and_then(|v| v.as_bool()) {
+        Some(ok) => format!("{label}: {}", if ok { "ok" } else { "Fehler gefunden" }),
+        None => label.to_string(),
+    };
+    crate::api::audit_pub(&state, &headers, audit_action, &detail);
+    let mut res = res;
+    res["ok"] = json!(true);
+    Ok(Json(res))
+}
+
+/// Stündliche Wartung der Monitoring-Datenbank (Verdichtung + Aufbewahrung).
+pub fn spawn_maintenance(state: Arc<AppState>) {
+    tokio::spawn(async move {
+        loop {
+            let st = state.clone();
+            let ret = state.devices.retention;
+            match tokio::task::spawn_blocking(move || st.devices.db.maintain(now(), &ret)).await {
+                Ok(Err(e)) => tracing::warn!("Monitoring-Wartung fehlgeschlagen: {e}"),
+                Err(e) => tracing::warn!("Monitoring-Wartung abgebrochen: {e}"),
+                _ => {}
+            }
+            tokio::time::sleep(Duration::from_secs(3600)).await;
+        }
+    });
+}
+
+#[derive(Deserialize)]
 pub struct TrapQuery {
     pub limit: Option<usize>,
     pub device: Option<String>,
@@ -1018,14 +1112,13 @@ pub async fn list_traps(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     crate::api::require_admin_pub(&state, &headers)?;
     let limit = q.limit.unwrap_or(200).min(MAX_TRAPS);
+    let traps = {
+        let st = state.clone();
+        tokio::task::spawn_blocking(move || st.devices.db.list_traps(q.device.as_deref(), limit))
+            .await
+            .map_err(|e| ApiError::internal(e.into()))?
+    };
     let log = state.devices.traps.lock().unwrap();
-    let traps: Vec<&TrapRecord> = log
-        .records
-        .iter()
-        .rev()
-        .filter(|r| q.device.as_ref().map(|d| r.device_id.as_ref() == Some(d)).unwrap_or(true))
-        .take(limit)
-        .collect();
     Ok(Json(json!({
         "traps": traps,
         "dropped_unverified": log.dropped_unverified,
@@ -1044,13 +1137,15 @@ pub async fn clear_traps(
     crate::api::require_admin_pub(&state, &headers)?;
     {
         let mut log = state.devices.traps.lock().unwrap();
-        log.records.clear();
         log.dropped_unverified = 0;
         log.dropped_rate = 0;
         log.rejected = 0;
         log.last_dropped_source = None;
     }
-    let _ = fs::write(state.devices.dir.join("traps.jsonl"), "");
+    {
+        let st = state.clone();
+        let _ = tokio::task::spawn_blocking(move || st.devices.db.clear_traps()).await;
+    }
     crate::api::audit_pub(&state, &headers, "snmp.traps.clear", "");
     Ok(Json(json!({"ok": true})))
 }
@@ -1118,21 +1213,22 @@ mod tests {
         let src: IpAddr = "10.1.2.3".parse().unwrap();
         // falsche Community → verworfen (Standard: nur verifizierte)
         assert!(handle_trap(&state, &v2c_trap("public"), src).is_none());
-        assert_eq!(state.devices.traps.lock().unwrap().records.len(), 0);
+        assert_eq!(state.devices.db.list_traps(None, 10).len(), 0);
         assert_eq!(state.devices.traps.lock().unwrap().dropped_unverified, 1);
         // richtige Community → gespeichert und dem Gerät zugeordnet
         handle_trap(&state, &v2c_trap("geheim"), src);
         {
-            let log = state.devices.traps.lock().unwrap();
-            assert_eq!(log.records.len(), 1);
-            let r = &log.records[0];
+            let log = state.devices.db.list_traps(None, 10);
+            assert_eq!(log.len(), 1);
+            let r = &log[0];
             assert!(r.verified);
             assert_eq!(r.device_name.as_deref(), Some("Stagebox"));
             assert_eq!(r.trap_name.as_deref(), Some("linkUp"));
         }
-        // Community steht weder im Trap-Log noch in devices.json
-        let raw = std::fs::read_to_string(dir.join("devices").join("traps.jsonl")).unwrap();
-        assert!(!raw.contains("geheim"));
+        // Community steht weder in der Monitoring-Datenbank noch in devices.json
+        let raw = std::fs::read(dir.join("monitoring.db")).unwrap();
+        let wal = std::fs::read(dir.join("monitoring.db-wal")).unwrap_or_default();
+        assert!(!raw.windows(6).chain(wal.windows(6)).any(|w| w == b"geheim"));
         state.devices.save().unwrap();
         let raw = std::fs::read_to_string(dir.join("devices").join("devices.json")).unwrap();
         assert!(!raw.contains("geheim"));

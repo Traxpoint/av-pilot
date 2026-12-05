@@ -1,0 +1,806 @@
+//! Monitoring-Datenbank: alle periodisch erfassten Daten (SNMP-/TCP-Abfragen der
+//! Geräte, empfangene Traps) liegen in einer eingebetteten SQLite-Datenbank
+//! `data/monitoring.db` (WAL-Modus, 0600). Kein zusätzlicher Dienst nötig.
+//!
+//! Tabellen:
+//! - `samples`        Rohwerte jeder Abfrage (Status, SNMP/TCP ok, Schnittstellen, Antwortzeit)
+//! - `samples_hourly` Stundenwerte (Verdichtung der Rohwerte)
+//! - `traps`          empfangene SNMP-Traps/Informs (ohne Community)
+//! - `meta`           Schema-Version und Verdichtungsstand
+//!
+//! Aufbewahrung (DSGVO-Speicherbegrenzung, stündlicher Wartungslauf):
+//! - Rohwerte: `MONITORING_RAW_DAYS` (Default 7), danach nur noch Stundenwerte
+//! - Stundenwerte: `MONITORING_RETENTION_DAYS` (Default 365)
+//! - Traps: `TRAP_RETENTION_DAYS` (Default wie `AUDIT_RETENTION_DAYS`, sonst 90),
+//!   da Traps Quelladressen und SNMPv3-Benutzernamen enthalten können
+//! - 0 = unbegrenzt
+//!
+//! Alte Trap-Logs (`data/devices/traps.jsonl`) werden beim ersten Start einmalig
+//! übernommen und danach gelöscht.
+
+use std::path::Path;
+use std::sync::Mutex;
+
+use rusqlite::{params, Connection, OptionalExtension};
+use serde::Serialize;
+
+use crate::devices::{DeviceStatus, TrapRecord};
+
+const SCHEMA_VERSION: i64 = 1;
+/// Obergrenze gespeicherter Traps (Schutz vor Trap-Fluten)
+pub const MAX_TRAP_ROWS: i64 = 100_000;
+const HOUR: i64 = 3600;
+const DAY: i64 = 86_400;
+
+/// Aufbewahrungsfristen in Tagen (0 = unbegrenzt)
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+pub struct Retention {
+    pub raw_days: i64,
+    pub hourly_days: i64,
+    pub trap_days: i64,
+}
+
+impl Default for Retention {
+    fn default() -> Self {
+        Self { raw_days: 7, hourly_days: 365, trap_days: 90 }
+    }
+}
+
+impl Retention {
+    pub fn from_env() -> Self {
+        let num = |k: &str| std::env::var(k).ok().and_then(|v| v.trim().parse::<i64>().ok()).filter(|v| *v >= 0);
+        let d = Self::default();
+        Self {
+            // Rohwerte mindestens 1 Tag, sonst gibt es nichts zu verdichten
+            raw_days: num("MONITORING_RAW_DAYS").map(|v| v.max(1)).unwrap_or(d.raw_days),
+            hourly_days: num("MONITORING_RETENTION_DAYS").unwrap_or(d.hourly_days),
+            trap_days: num("TRAP_RETENTION_DAYS").or_else(|| num("AUDIT_RETENTION_DAYS")).unwrap_or(d.trap_days),
+        }
+    }
+}
+
+/// Ein Punkt der Verlaufskurve (roh oder Stundenwert)
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct HistoryPoint {
+    pub ts: i64,
+    /// Anzahl Abfragen / davon „up“ / „down“
+    pub n: i64,
+    pub up: i64,
+    pub down: i64,
+    pub ifs_up: Option<f64>,
+    pub ifs_down: Option<f64>,
+    pub rtt_ms: Option<f64>,
+    pub rtt_max_ms: Option<f64>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct History {
+    /// "raw" | "hour"
+    pub resolution: &'static str,
+    pub from: i64,
+    pub to: i64,
+    pub points: Vec<HistoryPoint>,
+    /// Verfügbarkeit in Prozent (up / (up + down)), None ohne Messwerte
+    pub availability: Option<f64>,
+}
+
+/// Kennzahlen einer Tabelle für den Wartungs-Tab
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct TableStats {
+    pub name: &'static str,
+    pub rows: i64,
+    /// belegte Bytes inkl. Indizes (dbstat), None wenn nicht verfügbar
+    pub bytes: Option<i64>,
+    pub oldest: Option<i64>,
+    pub newest: Option<i64>,
+    pub devices: Option<i64>,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct DbStats {
+    pub path: String,
+    /// Datenbankdatei + WAL
+    pub size_bytes: u64,
+    pub file_bytes: u64,
+    pub wal_bytes: u64,
+    pub page_size: i64,
+    pub page_count: i64,
+    /// freie (wiederverwendbare) Seiten; per VACUUM freigebbar
+    pub free_pages: i64,
+    pub journal_mode: String,
+    pub sqlite_version: String,
+    pub schema_version: i64,
+    pub samples: i64,
+    pub hourly: i64,
+    pub traps: i64,
+    pub tables: Vec<TableStats>,
+    /// bis hierher (Unix-Zeit) sind Rohwerte zu Stundenwerten verdichtet
+    pub aggregated_until: Option<i64>,
+    pub last_maintenance: Option<i64>,
+    pub last_vacuum: Option<i64>,
+    pub last_integrity_check: Option<i64>,
+    pub last_integrity_ok: Option<bool>,
+    /// freier/gesamter Speicher des Datenträgers mit dem Datenverzeichnis
+    pub disk_free_bytes: Option<u64>,
+    pub disk_total_bytes: Option<u64>,
+    pub retention: Option<Retention>,
+    /// Datenbank liegt nur im Arbeitsspeicher (Datei nicht nutzbar)
+    pub in_memory: bool,
+}
+
+pub struct MonitorDb {
+    conn: Mutex<Connection>,
+    path: std::path::PathBuf,
+    in_memory: bool,
+}
+
+fn state_code(s: &str) -> i64 {
+    match s {
+        "up" => 1,
+        "down" => 2,
+        _ => 0,
+    }
+}
+
+impl MonitorDb {
+    /// Öffnet (oder erzeugt) `data/monitoring.db`. Schlägt das fehl, wird eine
+    /// In-Memory-Datenbank verwendet (die App bleibt nutzbar, Verlauf geht beim Neustart verloren).
+    pub fn open(data_dir: &Path) -> Self {
+        let path = data_dir.join("monitoring.db");
+        let _ = std::fs::create_dir_all(data_dir);
+        let mut in_memory = false;
+        let conn = match Connection::open(&path).and_then(|c| init(&c).map(|_| c)) {
+            Ok(c) => c,
+            Err(e) => {
+                in_memory = true;
+                tracing::error!("Monitoring-Datenbank {} nicht nutzbar ({e}) – verwende In-Memory-Datenbank", path.display());
+                let c = Connection::open_in_memory().expect("SQLite in-memory");
+                init(&c).expect("SQLite-Schema");
+                c
+            }
+        };
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            for p in [path.clone(), data_dir.join("monitoring.db-wal"), data_dir.join("monitoring.db-shm")] {
+                if p.exists() {
+                    let _ = std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o600));
+                }
+            }
+        }
+        let db = Self { conn: Mutex::new(conn), path, in_memory };
+        db.migrate_trap_jsonl(&data_dir.join("devices").join("traps.jsonl"));
+        db
+    }
+
+    fn with<T>(&self, f: impl FnOnce(&Connection) -> rusqlite::Result<T>) -> rusqlite::Result<T> {
+        let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        f(&c)
+    }
+
+    // ---------------------------------------------------------------- Abfragen
+
+    /// Speichert das Ergebnis einer Geräteabfrage.
+    pub fn insert_sample(&self, device_id: &str, st: &DeviceStatus, rtt_ms: Option<u32>) {
+        let r = self.with(|c| {
+            c.execute(
+                "INSERT INTO samples (device_id, ts, state, snmp_ok, tcp_ok, ifs_up, ifs_down, rtt_ms, uptime, error)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                params![
+                    device_id,
+                    st.checked_at,
+                    state_code(&st.state),
+                    st.snmp_ok,
+                    st.tcp_ok,
+                    st.ifs_up,
+                    st.ifs_down,
+                    rtt_ms,
+                    st.uptime,
+                    st.error.as_deref().map(|e| e.chars().take(500).collect::<String>()),
+                ],
+            )
+        });
+        if let Err(e) = r {
+            tracing::warn!("Monitoring-Wert speichern fehlgeschlagen: {e}");
+        }
+    }
+
+    /// Letzter gespeicherter Status je Gerät (stellt die Anzeige nach einem Neustart wieder her).
+    pub fn last_status(&self) -> Vec<(String, DeviceStatus)> {
+        self.with(|c| {
+            let mut stmt = c.prepare(
+                "SELECT s.device_id, s.ts, s.state, s.snmp_ok, s.tcp_ok, s.ifs_up, s.ifs_down, s.uptime, s.error
+                 FROM samples s JOIN (SELECT device_id, MAX(ts) AS mts FROM samples GROUP BY device_id) m
+                   ON s.device_id = m.device_id AND s.ts = m.mts",
+            )?;
+            let rows = stmt.query_map([], |r| {
+                let state: i64 = r.get(2)?;
+                Ok((
+                    r.get::<_, String>(0)?,
+                    DeviceStatus {
+                        state: match state {
+                            1 => "up",
+                            2 => "down",
+                            _ => "unknown",
+                        }
+                        .into(),
+                        checked_at: r.get(1)?,
+                        snmp_ok: r.get(3)?,
+                        tcp_ok: r.get(4)?,
+                        ifs_up: r.get(5)?,
+                        ifs_down: r.get(6)?,
+                        uptime: r.get(7)?,
+                        error: r.get(8)?,
+                    },
+                ))
+            })?;
+            rows.collect()
+        })
+        .unwrap_or_default()
+    }
+
+    /// Verlauf eines Geräts für die letzten `hours` Stunden. Innerhalb der
+    /// Rohdaten-Frist (und bis 48 h) Rohwerte, sonst Stundenwerte.
+    pub fn history(&self, device_id: &str, hours: i64, now: i64, raw_days: i64) -> rusqlite::Result<History> {
+        let hours = hours.clamp(1, 24 * 366);
+        let from = now - hours * HOUR;
+        let use_raw = hours <= 48 && hours <= raw_days.max(1) * 24;
+        self.with(|c| {
+            let points: Vec<HistoryPoint> = if use_raw {
+                let mut stmt = c.prepare(
+                    "SELECT ts, state, ifs_up, ifs_down, rtt_ms FROM samples
+                     WHERE device_id = ?1 AND ts >= ?2 ORDER BY ts",
+                )?;
+                let rows = stmt.query_map(params![device_id, from], |r| {
+                    let st: i64 = r.get(1)?;
+                    let rtt: Option<i64> = r.get(4)?;
+                    Ok(HistoryPoint {
+                        ts: r.get(0)?,
+                        n: 1,
+                        up: (st == 1) as i64,
+                        down: (st == 2) as i64,
+                        ifs_up: r.get::<_, Option<i64>>(2)?.map(|v| v as f64),
+                        ifs_down: r.get::<_, Option<i64>>(3)?.map(|v| v as f64),
+                        rtt_ms: rtt.map(|v| v as f64),
+                        rtt_max_ms: rtt.map(|v| v as f64),
+                    })
+                })?;
+                rows.collect::<rusqlite::Result<_>>()?
+            } else {
+                // Stundenwerte + noch nicht verdichtete Rohwerte (laufende Stunden)
+                let mut stmt = c.prepare(
+                    "SELECT hour, n, n_up, n_down, ifs_up_avg, ifs_down_avg, rtt_avg, rtt_max FROM samples_hourly
+                     WHERE device_id = ?1 AND hour >= ?2
+                     UNION ALL
+                     SELECT (ts / 3600) * 3600 AS hour, COUNT(*), SUM(state = 1), SUM(state = 2),
+                            AVG(ifs_up), AVG(ifs_down), AVG(rtt_ms), MAX(rtt_ms) FROM samples
+                     WHERE device_id = ?1 AND ts >= MAX(?2, ?3)
+                     GROUP BY hour
+                     ORDER BY hour",
+                )?;
+                let agg_until = get_meta(c, "agg_until")?.unwrap_or(0);
+                let rows = stmt.query_map(params![device_id, from - from.rem_euclid(HOUR), agg_until], |r| {
+                    Ok(HistoryPoint {
+                        ts: r.get(0)?,
+                        n: r.get(1)?,
+                        up: r.get(2)?,
+                        down: r.get(3)?,
+                        ifs_up: r.get(4)?,
+                        ifs_down: r.get(5)?,
+                        rtt_ms: r.get(6)?,
+                        rtt_max_ms: r.get::<_, Option<f64>>(7)?,
+                    })
+                })?;
+                rows.collect::<rusqlite::Result<_>>()?
+            };
+            let (up, down) = points.iter().fold((0, 0), |(u, d), p| (u + p.up, d + p.down));
+            let availability = if up + down > 0 { Some((up as f64) * 100.0 / ((up + down) as f64)) } else { None };
+            Ok(History { resolution: if use_raw { "raw" } else { "hour" }, from, to: now, points, availability })
+        })
+    }
+
+    /// Löscht alle Monitoring-Daten eines Geräts (beim Entfernen aus dem Inventar).
+    pub fn delete_device(&self, device_id: &str) {
+        let _ = self.with(|c| {
+            c.execute("DELETE FROM samples WHERE device_id = ?1", [device_id])?;
+            c.execute("DELETE FROM samples_hourly WHERE device_id = ?1", [device_id])?;
+            Ok(())
+        });
+    }
+
+    // ---------------------------------------------------------------- Traps
+
+    /// Speichert einen Trap und liefert die vergebene ID.
+    pub fn insert_trap(&self, rec: &TrapRecord) -> Option<u64> {
+        let r = self.with(|c| {
+            c.execute(
+                "INSERT INTO traps (ts, source, device_id, device_name, verified, version, kind, trap_oid, trap_name, uptime, user, varbinds)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+                params![
+                    rec.ts,
+                    rec.source,
+                    rec.device_id,
+                    rec.device_name,
+                    rec.verified,
+                    rec.version,
+                    rec.kind,
+                    rec.trap_oid,
+                    rec.trap_name,
+                    rec.uptime,
+                    rec.user,
+                    serde_json::to_string(&rec.varbinds).unwrap_or_else(|_| "[]".into()),
+                ],
+            )?;
+            let id = c.last_insert_rowid();
+            // Obergrenze: älteste Einträge verwerfen (gelegentlich prüfen)
+            if id % 500 == 0 {
+                c.execute("DELETE FROM traps WHERE id <= ?1", [id - MAX_TRAP_ROWS])?;
+            }
+            Ok(id as u64)
+        });
+        match r {
+            Ok(id) => Some(id),
+            Err(e) => {
+                tracing::warn!("Trap speichern fehlgeschlagen: {e}");
+                None
+            }
+        }
+    }
+
+    /// Neueste Traps zuerst, optional nur für ein Gerät.
+    pub fn list_traps(&self, device: Option<&str>, limit: usize) -> Vec<TrapRecord> {
+        self.with(|c| {
+            let mut stmt = c.prepare(
+                "SELECT id, ts, source, device_id, device_name, verified, version, kind, trap_oid, trap_name, uptime, user, varbinds
+                 FROM traps WHERE (?1 IS NULL OR device_id = ?1) ORDER BY id DESC LIMIT ?2",
+            )?;
+            let rows = stmt.query_map(params![device, limit as i64], |r| {
+                let vb: String = r.get(12)?;
+                Ok(TrapRecord {
+                    id: r.get::<_, i64>(0)? as u64,
+                    ts: r.get(1)?,
+                    source: r.get(2)?,
+                    device_id: r.get(3)?,
+                    device_name: r.get(4)?,
+                    verified: r.get(5)?,
+                    version: r.get(6)?,
+                    kind: r.get(7)?,
+                    trap_oid: r.get(8)?,
+                    trap_name: r.get(9)?,
+                    uptime: r.get(10)?,
+                    user: r.get(11)?,
+                    varbinds: serde_json::from_str(&vb).unwrap_or_default(),
+                })
+            })?;
+            rows.collect()
+        })
+        .unwrap_or_default()
+    }
+
+    pub fn clear_traps(&self) {
+        let _ = self.with(|c| c.execute("DELETE FROM traps", []));
+    }
+
+    /// Einmalige Übernahme des alten Trap-Logs (JSON Lines) in die Datenbank.
+    fn migrate_trap_jsonl(&self, path: &Path) {
+        let Ok(text) = std::fs::read_to_string(path) else { return };
+        let recs: Vec<TrapRecord> = text.lines().filter_map(|l| serde_json::from_str(l).ok()).collect();
+        let r = self.with(|c| {
+            c.execute_batch("BEGIN")?;
+            let res = (|| {
+                for rec in &recs {
+                    c.execute(
+                        "INSERT INTO traps (ts, source, device_id, device_name, verified, version, kind, trap_oid, trap_name, uptime, user, varbinds)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+                        params![
+                            rec.ts,
+                            rec.source,
+                            rec.device_id,
+                            rec.device_name,
+                            rec.verified,
+                            rec.version,
+                            rec.kind,
+                            rec.trap_oid,
+                            rec.trap_name,
+                            rec.uptime,
+                            rec.user,
+                            serde_json::to_string(&rec.varbinds).unwrap_or_else(|_| "[]".into()),
+                        ],
+                    )?;
+                }
+                Ok(())
+            })();
+            match res {
+                Ok(()) => c.execute_batch("COMMIT"),
+                Err(e) => {
+                    let _ = c.execute_batch("ROLLBACK");
+                    Err(e)
+                }
+            }
+        });
+        match r {
+            Ok(()) => {
+                let _ = std::fs::remove_file(path);
+                tracing::info!("{} Traps aus {} in die Monitoring-Datenbank übernommen", recs.len(), path.display());
+            }
+            Err(e) => tracing::error!("Übernahme von {} fehlgeschlagen: {e}", path.display()),
+        }
+    }
+
+    // ---------------------------------------------------------------- Wartung
+
+    /// Verdichtet abgeschlossene Stunden zu Stundenwerten und löscht Daten
+    /// außerhalb der Aufbewahrungsfristen.
+    pub fn maintain(&self, now: i64, ret: &Retention) -> rusqlite::Result<()> {
+        let cur_hour = now - now.rem_euclid(HOUR);
+        self.with(|c| {
+            let agg_from = match get_meta(c, "agg_until")? {
+                Some(v) => v,
+                None => c
+                    .query_row("SELECT MIN(ts) FROM samples", [], |r| r.get::<_, Option<i64>>(0))?
+                    .map(|t| t - t.rem_euclid(HOUR))
+                    .unwrap_or(cur_hour),
+            };
+            if agg_from < cur_hour {
+                c.execute_batch("BEGIN")?;
+                let res = (|| {
+                    c.execute(
+                        "INSERT OR REPLACE INTO samples_hourly
+                           (device_id, hour, n, n_up, n_down, ifs_up_avg, ifs_down_avg, ifs_down_max, rtt_avg, rtt_max)
+                         SELECT device_id, (ts / 3600) * 3600, COUNT(*), SUM(state = 1), SUM(state = 2),
+                                AVG(ifs_up), AVG(ifs_down), MAX(ifs_down), AVG(rtt_ms), MAX(rtt_ms)
+                         FROM samples WHERE ts >= ?1 AND ts < ?2
+                         GROUP BY device_id, (ts / 3600) * 3600",
+                        params![agg_from, cur_hour],
+                    )?;
+                    set_meta(c, "agg_until", cur_hour)
+                })();
+                match res {
+                    Ok(()) => c.execute_batch("COMMIT")?,
+                    Err(e) => {
+                        let _ = c.execute_batch("ROLLBACK");
+                        return Err(e);
+                    }
+                }
+            }
+            // Rohwerte nur löschen, wenn sie bereits verdichtet sind
+            let raw_cut = (now - ret.raw_days.max(1) * DAY).min(cur_hour);
+            c.execute("DELETE FROM samples WHERE ts < ?1", [raw_cut])?;
+            if ret.hourly_days > 0 {
+                c.execute("DELETE FROM samples_hourly WHERE hour < ?1", [now - ret.hourly_days * DAY])?;
+            }
+            if ret.trap_days > 0 {
+                c.execute("DELETE FROM traps WHERE ts < ?1", [now - ret.trap_days * DAY])?;
+            }
+            set_meta(c, "last_maintenance", now)?;
+            c.execute_batch("PRAGMA optimize; PRAGMA wal_checkpoint(TRUNCATE);")?;
+            Ok(())
+        })
+    }
+
+    /// Gibt freie Seiten an das Dateisystem zurück (VACUUM) und kürzt das WAL.
+    pub fn vacuum(&self, now: i64) -> rusqlite::Result<()> {
+        self.with(|c| {
+            c.execute_batch("VACUUM; PRAGMA wal_checkpoint(TRUNCATE);")?;
+            set_meta(c, "last_vacuum", now)
+        })
+    }
+
+    /// PRAGMA integrity_check; liefert (ok, Meldungen).
+    pub fn integrity_check(&self, now: i64) -> rusqlite::Result<(bool, Vec<String>)> {
+        self.with(|c| {
+            let mut stmt = c.prepare("PRAGMA integrity_check(50)")?;
+            let msgs: Vec<String> = stmt.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+            let ok = msgs.len() == 1 && msgs[0] == "ok";
+            set_meta(c, "last_integrity_check", now)?;
+            set_meta(c, "last_integrity_ok", ok as i64)?;
+            Ok((ok, msgs))
+        })
+    }
+
+    /// Löscht den gesamten Abfrageverlauf (Roh- und Stundenwerte); Traps bleiben.
+    pub fn purge_history(&self) -> rusqlite::Result<()> {
+        self.with(|c| {
+            c.execute_batch("DELETE FROM samples; DELETE FROM samples_hourly; DELETE FROM meta WHERE key = 'agg_until';")
+        })
+    }
+
+    pub fn stats(&self) -> DbStats {
+        let size = |p: &Path| std::fs::metadata(p).map(|m| m.len()).unwrap_or(0);
+        let mut s = self
+            .with(|c| {
+                let one = |q: &str| c.query_row(q, [], |r| r.get::<_, i64>(0));
+                // belegte Bytes je Tabelle inkl. ihrer Indizes (dbstat ist im gebündelten SQLite aktiv)
+                let bytes = |t: &str| -> Option<i64> {
+                    c.query_row(
+                        "SELECT SUM(pgsize) FROM dbstat WHERE name = ?1 OR name IN (SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = ?1)",
+                        [t],
+                        |r| r.get::<_, Option<i64>>(0),
+                    )
+                    .ok()
+                    .flatten()
+                };
+                let range = |q: &str| c.query_row(q, [], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, Option<i64>>(1)?, r.get::<_, Option<i64>>(2)?, r.get::<_, Option<i64>>(3)?)));
+                let mut tables = Vec::new();
+                for (name, q) in [
+                    ("samples", "SELECT COUNT(*), MIN(ts), MAX(ts), COUNT(DISTINCT device_id) FROM samples"),
+                    ("samples_hourly", "SELECT COUNT(*), MIN(hour), MAX(hour), COUNT(DISTINCT device_id) FROM samples_hourly"),
+                    ("traps", "SELECT COUNT(*), MIN(ts), MAX(ts), COUNT(DISTINCT device_id) FROM traps"),
+                ] {
+                    let (rows, oldest, newest, devices) = range(q)?;
+                    tables.push(TableStats { name, rows, bytes: bytes(name), oldest, newest, devices });
+                }
+                Ok(DbStats {
+                    page_size: one("PRAGMA page_size")?,
+                    page_count: one("PRAGMA page_count")?,
+                    free_pages: one("PRAGMA freelist_count")?,
+                    journal_mode: c.query_row("PRAGMA journal_mode", [], |r| r.get(0))?,
+                    sqlite_version: rusqlite::version().to_string(),
+                    schema_version: get_meta(c, "schema")?.unwrap_or(0),
+                    samples: tables[0].rows,
+                    hourly: tables[1].rows,
+                    traps: tables[2].rows,
+                    tables,
+                    aggregated_until: get_meta(c, "agg_until")?,
+                    last_maintenance: get_meta(c, "last_maintenance")?,
+                    last_vacuum: get_meta(c, "last_vacuum")?,
+                    last_integrity_check: get_meta(c, "last_integrity_check")?,
+                    last_integrity_ok: get_meta(c, "last_integrity_ok")?.map(|v| v != 0),
+                    ..Default::default()
+                })
+            })
+            .unwrap_or_default();
+        s.path = self.path.display().to_string();
+        s.in_memory = self.in_memory;
+        if !self.in_memory {
+            s.file_bytes = size(&self.path);
+            s.wal_bytes = size(&self.path.with_extension("db-wal"));
+        }
+        s.size_bytes = s.file_bytes + s.wal_bytes;
+        if let Some((free, total)) = self.path.parent().and_then(disk_space) {
+            s.disk_free_bytes = Some(free);
+            s.disk_total_bytes = Some(total);
+        }
+        s
+    }
+}
+
+/// Freier und gesamter Speicher des Dateisystems (statvfs).
+#[cfg(unix)]
+fn disk_space(dir: &Path) -> Option<(u64, u64)> {
+    use std::os::unix::ffi::OsStrExt;
+    let c = std::ffi::CString::new(dir.as_os_str().as_bytes()).ok()?;
+    let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
+    // SAFETY: gültiger, nullterminierter Pfad und beschreibbarer Puffer
+    if unsafe { libc::statvfs(c.as_ptr(), &mut st) } != 0 {
+        return None;
+    }
+    let f = st.f_frsize as u64;
+    Some((st.f_bavail as u64 * f, st.f_blocks as u64 * f))
+}
+
+#[cfg(not(unix))]
+fn disk_space(_dir: &Path) -> Option<(u64, u64)> {
+    None
+}
+
+fn get_meta(c: &Connection, key: &str) -> rusqlite::Result<Option<i64>> {
+    c.query_row("SELECT value FROM meta WHERE key = ?1", [key], |r| r.get::<_, i64>(0)).optional()
+}
+
+fn set_meta(c: &Connection, key: &str, value: i64) -> rusqlite::Result<()> {
+    c.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?1, ?2)", params![key, value]).map(|_| ())
+}
+
+fn init(c: &Connection) -> rusqlite::Result<()> {
+    c.busy_timeout(std::time::Duration::from_secs(5))?;
+    // WAL: Lesen blockiert Schreiben nicht; NORMAL reicht mit WAL (crash-sicher, schneller)
+    let _: String = c.query_row("PRAGMA journal_mode = WAL", [], |r| r.get(0))?;
+    c.execute_batch(
+        "PRAGMA synchronous = NORMAL;
+         PRAGMA foreign_keys = ON;
+         CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
+         CREATE TABLE IF NOT EXISTS samples (
+           device_id TEXT NOT NULL,
+           ts        INTEGER NOT NULL,
+           state     INTEGER NOT NULL,   -- 0 unknown, 1 up, 2 down
+           snmp_ok   INTEGER,
+           tcp_ok    INTEGER,
+           ifs_up    INTEGER,
+           ifs_down  INTEGER,
+           rtt_ms    INTEGER,
+           uptime    TEXT,
+           error     TEXT
+         );
+         CREATE INDEX IF NOT EXISTS samples_dev_ts ON samples (device_id, ts);
+         CREATE INDEX IF NOT EXISTS samples_ts ON samples (ts);
+         CREATE TABLE IF NOT EXISTS samples_hourly (
+           device_id    TEXT NOT NULL,
+           hour         INTEGER NOT NULL,
+           n            INTEGER NOT NULL,
+           n_up         INTEGER NOT NULL,
+           n_down       INTEGER NOT NULL,
+           ifs_up_avg   REAL,
+           ifs_down_avg REAL,
+           ifs_down_max INTEGER,
+           rtt_avg      REAL,
+           rtt_max      INTEGER,
+           PRIMARY KEY (device_id, hour)
+         ) WITHOUT ROWID;
+         CREATE INDEX IF NOT EXISTS hourly_hour ON samples_hourly (hour);
+         CREATE TABLE IF NOT EXISTS traps (
+           id          INTEGER PRIMARY KEY AUTOINCREMENT,
+           ts          INTEGER NOT NULL,
+           source      TEXT NOT NULL,
+           device_id   TEXT,
+           device_name TEXT,
+           verified    INTEGER NOT NULL,
+           version     TEXT NOT NULL,
+           kind        TEXT NOT NULL,
+           trap_oid    TEXT NOT NULL,
+           trap_name   TEXT,
+           uptime      TEXT,
+           user        TEXT,
+           varbinds    TEXT NOT NULL
+         );
+         CREATE INDEX IF NOT EXISTS traps_ts ON traps (ts);
+         CREATE INDEX IF NOT EXISTS traps_dev ON traps (device_id, id);",
+    )?;
+    if get_meta(c, "schema")?.is_none() {
+        set_meta(c, "schema", SCHEMA_VERSION)?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tmp() -> std::path::PathBuf {
+        let d = std::env::temp_dir().join(format!("mondb-test-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    fn st(state: &str, ts: i64) -> DeviceStatus {
+        DeviceStatus { state: state.into(), checked_at: ts, ifs_up: Some(4), ifs_down: Some(1), snmp_ok: Some(state == "up"), ..Default::default() }
+    }
+
+    #[test]
+    fn wal_samples_downsampling_and_retention() {
+        let dir = tmp();
+        let db = MonitorDb::open(&dir);
+        let mode: String = db.with(|c| c.query_row("PRAGMA journal_mode", [], |r| r.get(0))).unwrap();
+        assert_eq!(mode, "wal");
+        let base = 1_000_000 * HOUR; // volle Stunde
+        // 3 Stunden à 6 Werte, jeweils 1 x down
+        for h in 0..3 {
+            for i in 0..6 {
+                let ts = base + h * HOUR + i * 600;
+                db.insert_sample("d1", &st(if i == 0 { "down" } else { "up" }, ts), Some(10 + i as u32));
+            }
+        }
+        let now = base + 3 * HOUR + 60;
+        let ret = Retention { raw_days: 1, hourly_days: 30, trap_days: 7 };
+        db.maintain(now, &ret).unwrap();
+        let s = db.stats();
+        assert_eq!(s.hourly, 3);
+        assert_eq!(s.samples, 18, "Rohwerte innerhalb der Frist bleiben");
+        // Rohverlauf
+        let h = db.history("d1", 24, now, 1).unwrap();
+        assert_eq!(h.resolution, "raw");
+        assert_eq!(h.points.len(), 18);
+        assert!((h.availability.unwrap() - 15.0 * 100.0 / 18.0).abs() < 1e-9);
+        // Stundenverlauf (Rohfrist 1 Tag < 72 h)
+        let h = db.history("d1", 72, now, 1).unwrap();
+        assert_eq!(h.resolution, "hour");
+        assert_eq!(h.points.len(), 3);
+        assert_eq!((h.points[0].n, h.points[0].up, h.points[0].down), (6, 5, 1));
+        assert_eq!(h.points[0].rtt_max_ms, Some(15.0));
+        // neue Werte in der laufenden Stunde erscheinen auch im Stundenverlauf
+        db.insert_sample("d1", &st("up", now), None);
+        assert_eq!(db.history("d1", 72, now + 1, 1).unwrap().points.len(), 4);
+        // zweiter Lauf verdichtet nichts doppelt
+        db.maintain(now, &ret).unwrap();
+        assert_eq!(db.stats().hourly, 3);
+        // zwei Tage später: Rohwerte weg, Stundenwerte bleiben
+        let later = now + 2 * DAY;
+        db.maintain(later, &ret).unwrap();
+        let s = db.stats();
+        assert_eq!(s.samples, 0);
+        assert_eq!(s.hourly, 4);
+        // nach Ablauf der Stunden-Frist alles weg
+        db.maintain(now + 31 * DAY, &ret).unwrap();
+        assert_eq!(db.stats().hourly, 0);
+        // letzter Status / Löschen
+        db.insert_sample("d2", &st("down", later), Some(5));
+        let ls = db.last_status();
+        assert_eq!(ls.len(), 1);
+        assert_eq!(ls[0].1.state, "down");
+        db.delete_device("d2");
+        assert!(db.last_status().is_empty());
+        drop(db);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn trap(ts: i64, dev: Option<&str>) -> TrapRecord {
+        TrapRecord {
+            id: 0,
+            ts,
+            source: "10.0.0.1".into(),
+            device_id: dev.map(String::from),
+            device_name: None,
+            verified: true,
+            version: "v2c".into(),
+            kind: "trap".into(),
+            trap_oid: "1.3.6.1.6.3.1.1.5.4".into(),
+            trap_name: Some("linkUp".into()),
+            uptime: None,
+            user: None,
+            varbinds: vec![("1.3.6.1.2.1.2.2.1.1.1".into(), "1".into())],
+        }
+    }
+
+    #[test]
+    fn traps_migration_query_and_retention() {
+        let dir = tmp();
+        std::fs::create_dir_all(dir.join("devices")).unwrap();
+        let old: String = (1..=3).map(|i| serde_json::to_string(&TrapRecord { id: i, ..trap(1000 + i as i64, Some("a")) }).unwrap() + "\n").collect();
+        std::fs::write(dir.join("devices").join("traps.jsonl"), old).unwrap();
+        let db = MonitorDb::open(&dir);
+        assert!(!dir.join("devices").join("traps.jsonl").exists(), "altes Log wird nach Übernahme gelöscht");
+        assert_eq!(db.list_traps(None, 100).len(), 3);
+        let id = db.insert_trap(&trap(5 * DAY, Some("b"))).unwrap();
+        assert_eq!(id, 4);
+        let l = db.list_traps(None, 2);
+        assert_eq!(l.len(), 2);
+        assert_eq!(l[0].id, 4, "neueste zuerst");
+        assert_eq!(l[0].varbinds.len(), 1);
+        assert_eq!(db.list_traps(Some("b"), 100).len(), 1);
+        db.maintain(5 * DAY + 10, &Retention { raw_days: 1, hourly_days: 0, trap_days: 1 }).unwrap();
+        assert_eq!(db.list_traps(None, 100).len(), 1, "alte Traps gelöscht");
+        db.clear_traps();
+        assert!(db.list_traps(None, 100).is_empty());
+        drop(db);
+        // Daten überleben das erneute Öffnen
+        let db = MonitorDb::open(&dir);
+        db.insert_trap(&trap(1, None));
+        drop(db);
+        assert_eq!(MonitorDb::open(&dir).list_traps(None, 10).len(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn stats_vacuum_integrity_purge() {
+        let dir = tmp();
+        let db = MonitorDb::open(&dir);
+        for i in 0..2000 {
+            db.insert_sample(if i % 2 == 0 { "a" } else { "b" }, &st("up", 1000 + i), Some(3));
+        }
+        let s = db.stats();
+        assert_eq!(s.journal_mode, "wal");
+        assert_eq!(s.tables.len(), 3);
+        assert_eq!(s.tables[0].rows, 2000);
+        assert_eq!(s.tables[0].devices, Some(2));
+        assert_eq!((s.tables[0].oldest, s.tables[0].newest), (Some(1000), Some(2999)));
+        assert!(s.tables[0].bytes.unwrap_or(0) > 0, "dbstat liefert Belegung");
+        assert!(s.page_count > 0 && s.page_size > 0);
+        assert!(s.size_bytes > 0);
+        let (ok, msgs) = db.integrity_check(5).unwrap();
+        assert!(ok, "{msgs:?}");
+        db.purge_history().unwrap();
+        assert!(db.stats().free_pages > 0, "gelöschte Zeilen hinterlassen freie Seiten");
+        db.vacuum(6).unwrap();
+        let s = db.stats();
+        assert_eq!(s.free_pages, 0);
+        assert_eq!(s.samples, 0);
+        assert_eq!((s.last_vacuum, s.last_integrity_check, s.last_integrity_ok), (Some(6), Some(5), Some(true)));
+        drop(db);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn retention_env_defaults() {
+        assert_eq!(Retention::default(), Retention { raw_days: 7, hourly_days: 365, trap_days: 90 });
+    }
+}
