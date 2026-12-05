@@ -230,6 +230,8 @@ fn device_creds(d: &Device, s: &DeviceSecrets) -> Option<Credentials> {
 pub struct GlobalSettings {
     /// Traps ohne passende Community / v3-Authentifizierung trotzdem speichern
     pub accept_unverified_traps: bool,
+    /// E-Mail-Benachrichtigung bei Traps (SMTP-Passwort im Tresor)
+    pub mail: crate::trapmail::MailSettings,
 }
 
 #[derive(Debug, Serialize, Deserialize, Default)]
@@ -315,6 +317,8 @@ pub struct Devices {
     pub db: crate::monitoring::MonitorDb,
     /// Aufbewahrungsfristen der Monitoring-Daten
     pub retention: crate::monitoring::Retention,
+    /// Trap-Mails: Drosselung und letzter Versand/Fehler
+    pub mail: Mutex<crate::trapmail::MailState>,
 }
 
 impl Devices {
@@ -340,6 +344,7 @@ impl Devices {
             trap_error: Mutex::new(None),
             db,
             retention: crate::monitoring::Retention::from_env(),
+            mail: Mutex::new(crate::trapmail::MailState::default()),
         }
     }
 
@@ -365,7 +370,7 @@ impl Devices {
         self.store.read().unwrap().devices.iter().find(|d| d.id == id).cloned()
     }
 
-    fn settings(&self) -> GlobalSettings {
+    pub fn settings(&self) -> GlobalSettings {
         self.store.read().unwrap().settings.clone()
     }
 
@@ -530,7 +535,7 @@ pub async fn serve_traps(state: Arc<AppState>, addr: SocketAddr) -> anyhow::Resu
 }
 
 /// Verarbeitet ein Trap-Paket; liefert ggf. die Inform-Bestätigung.
-fn handle_trap(state: &AppState, pkt: &[u8], src: IpAddr) -> Option<Vec<u8>> {
+fn handle_trap(state: &Arc<AppState>, pkt: &[u8], src: IpAddr) -> Option<Vec<u8>> {
     let devs = &state.devices;
     if !snmp::plausible_source(src) {
         return None;
@@ -577,7 +582,7 @@ fn handle_trap(state: &AppState, pkt: &[u8], src: IpAddr) -> Option<Vec<u8>> {
     }
     let dev = candidates.first();
     let info = parsed.info;
-    devs.append_trap(&TrapRecord {
+    let mut rec = TrapRecord {
         id: 0,
         ts: now(),
         source: src_s,
@@ -591,7 +596,14 @@ fn handle_trap(state: &AppState, pkt: &[u8], src: IpAddr) -> Option<Vec<u8>> {
         uptime: info.uptime.map(snmp::format_ticks),
         user: info.user,
         varbinds: info.varbinds,
-    });
+    };
+    if let Some(id) = devs.append_trap(&rec) {
+        rec.id = id;
+        // E-Mail-Benachrichtigung (gefiltert, gedrosselt, asynchron)
+        if tokio::runtime::Handle::try_current().is_ok() {
+            crate::trapmail::on_trap(state, &rec);
+        }
+    }
     if let Some(d) = dev {
         let mut store = devs.store.write().unwrap();
         if let Some(x) = store.devices.iter_mut().find(|x| x.id == d.id) {
@@ -676,12 +688,17 @@ pub async fn list_devices(
             .collect()
     };
     if !admin {
-        return Ok(Json(json!({ "devices": devices, "read_only": true })));
+        return Ok(Json(json!({ "devices": devices, "read_only": true, "mail_recipients": mail_recipients(&state) })));
     }
     let settings = state.devices.settings();
     let has_trap_community = DeviceSecrets::load(&state.data_dir, GLOBAL_TRAP_SECRET_ID).community.is_some();
+    let has_smtp_password = crate::vault::device_secret_get(&state.data_dir, crate::trapmail::SMTP_SECRET_ID).is_some();
+    let mail_status = state.devices.mail.lock().unwrap().status();
     Ok(Json(json!({
         "read_only": false,
+        "has_smtp_password": has_smtp_password,
+        "mail_status": mail_status,
+        "mail_recipients": mail_recipients(&state),
         "devices": devices,
         "settings": settings,
         "has_trap_community": has_trap_community,
@@ -1163,7 +1180,13 @@ pub async fn list_traps(
     if !admin {
         // SNMPv3-Benutzernamen nur für Admins
         traps.iter_mut().for_each(|t| t.user = None);
-        return Ok(Json(json!({ "traps": traps, "read_only": true })));
+        return Ok(Json(json!({
+            "traps": traps,
+            "read_only": true,
+            "mail_recipients": mail_recipients(&state),
+            "listeners": *state.devices.trap_listeners.lock().unwrap(),
+            "error": *state.devices.trap_error.lock().unwrap(),
+        })));
     }
     let log = state.devices.traps.lock().unwrap();
     Ok(Json(json!({
@@ -1197,11 +1220,25 @@ pub async fn clear_traps(
     Ok(Json(json!({"ok": true})))
 }
 
+/// Empfänger der Trap-Mails (nur wenn aktiv) – auch für Nicht-Admins sichtbar.
+fn mail_recipients(state: &AppState) -> Vec<String> {
+    let m = state.devices.settings().mail;
+    if m.enabled {
+        m.recipients
+    } else {
+        Vec::new()
+    }
+}
+
 #[derive(Deserialize)]
 pub struct SettingsInput {
     pub accept_unverified_traps: Option<bool>,
     /// globale Trap-Community (write-only; "" = löschen)
     pub trap_community: Option<String>,
+    /// E-Mail-Benachrichtigung (vollständig ersetzen)
+    pub mail: Option<crate::trapmail::MailSettings>,
+    /// SMTP-Passwort (write-only; "" = löschen)
+    pub smtp_password: Option<String>,
 }
 
 pub async fn update_settings(
@@ -1210,6 +1247,32 @@ pub async fn update_settings(
     Json(inp): Json<SettingsInput>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     crate::api::require_admin_pub(&state, &headers)?;
+    if let Some(m) = &inp.mail {
+        let mut m = m.clone();
+        m.recipients = m.recipients.iter().map(|r| r.trim().to_string()).filter(|r| !r.is_empty()).collect();
+        m.host = m.host.trim().to_string();
+        m.from = m.from.trim().to_string();
+        crate::trapmail::validate(&m).map_err(|e| ApiError::bad_request(e))?;
+        let before = state.devices.settings().mail;
+        if before != m {
+            let detail = format!(
+                "Trap-Mail {} ({} Empfänger, SMTP {}:{})",
+                if m.enabled { "aktiv" } else { "aus" },
+                m.recipients.len(),
+                m.host,
+                m.port
+            );
+            state.devices.store.write().unwrap().settings.mail = m;
+            crate::api::audit_pub(&state, &headers, "snmp.mail", &detail);
+        }
+    }
+    if let Some(p) = inp.smtp_password {
+        if p.len() > 256 {
+            return Err(ApiError::bad_request("Passwort zu lang"));
+        }
+        crate::vault::device_secret_set(&state.data_dir, crate::trapmail::SMTP_SECRET_ID, if p.is_empty() { None } else { Some(&p) })
+            .map_err(|e| ApiError::internal(e.into()))?;
+    }
     if let Some(a) = inp.accept_unverified_traps {
         state.devices.store.write().unwrap().settings.accept_unverified_traps = a;
     }
@@ -1223,6 +1286,30 @@ pub async fn update_settings(
     state.devices.save().map_err(|e| ApiError::internal(e.into()))?;
     crate::api::audit_pub(&state, &headers, "snmp.settings", "Trap-Einstellungen geändert");
     Ok(Json(json!({"ok": true, "settings": state.devices.settings()})))
+}
+
+/// Test-Mail mit den gespeicherten Einstellungen (auch wenn der Versand noch aus ist).
+pub async fn test_mail(
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    crate::api::require_admin_pub(&state, &headers)?;
+    let cfg = state.devices.settings().mail;
+    let mut probe = cfg.clone();
+    probe.enabled = true;
+    crate::trapmail::validate(&probe).map_err(|e| ApiError::bad_request(e))?;
+    let pw = crate::vault::device_secret_get(&state.data_dir, crate::trapmail::SMTP_SECRET_ID);
+    let body = "Test-Mail von AV Pilot: Die E-Mail-Benachrichtigung für SNMP-Traps funktioniert.\n\
+                Test mail from AV Pilot: e-mail notification for SNMP traps works.\n"
+        .to_string();
+    let res = crate::trapmail::send(&cfg, pw, "[AV Pilot] Test-Mail / test mail", body).await;
+    let err = res.as_ref().err().map(|e| format!("{e:#}"));
+    crate::trapmail::record_result(&state.devices.mail, res);
+    crate::api::audit_pub(&state, &headers, "snmp.mail.test", if err.is_none() { "ok" } else { "fehlgeschlagen" });
+    match err {
+        None => Ok(Json(json!({"ok": true}))),
+        Some(e) => Err(ApiError::bad_request(format!("Versand fehlgeschlagen: {}", e.chars().take(300).collect::<String>()))),
+    }
 }
 
 #[cfg(test)]

@@ -815,3 +815,11 @@ svg.lucide-icon { display: block; flex-shrink: 0; }
 #btn-dev-db { color: var(--yellow); }
 #btn-dev-db:hover { background: color-mix(in srgb, var(--yellow) 16%, transparent); }
 .dev-ro-note { font-size: 12px; color: var(--muted); background: var(--bg3); border-radius: var(--radius); padding: 4px 8px; margin: 0 8px 6px; }
+
+/* Trap-Mails */
+.dev-mail { margin-top: 16px; border-top: 1px solid var(--border); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+.dev-mail-sub { margin-top: 6px; }
+.dev-mail-devs { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.dev-mail-devlist { display: flex; flex-wrap: wrap; gap: 4px 14px; max-height: 120px; overflow: auto; padding: 6px 8px; background: var(--bg3); border-radius: var(--radius); }
+.dev-mail-rcpt { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); margin: 4px 0 8px; }
+.dev-mail-rcpt b { color: var(--fg); font-weight: 500; }

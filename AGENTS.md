@@ -121,6 +121,10 @@ Repo: https://github.com/Traxpoint/av-pilot Deployment als Docker-Image / .app-D
   (Verdichtung ab meta.agg_until, Retention MONITORING_RAW_DAYS/_RETENTION_DAYS, TRAP_RETENTION_DAYS),
   Wartungs-Tab (/api/monitoring, POST /api/monitoring/maintain: maintain|vacuum|integrity|purge_history).
   Migration: altes devices/traps.jsonl wird beim Start übernommen und gelöscht.
+  `trapmail.rs`: E-Mail bei Traps (lettre, Tokio, rustls/ring): GlobalSettings.mail, SMTP-Passwort
+  NUR via vault::device_secret_* (ID `_smtp`), on_trap() aus handle_trap (Filter matches(),
+  Drosselung admit(), Versand per tokio::spawn), POST /api/snmp/mail/test; Nicht-Admins
+  bekommen nur `mail_recipients` (GET /api/devices, GET /api/snmp/traps).
 - Schlüssel-Nutzung: `api::require_key_for_use` (in visible_conn_for_use, auch für Jump-Host).
   `api::migrate_legacy_connections` (Start + Import): owner=None → erster Admin + Team-Tresor.
   Downloads im Frontend nur per `download()` mit Einmal-Ticket; `?token=` gibt es nicht mehr.

@@ -267,6 +267,12 @@ settings and database maintenance (enforced on the server).
   inventory, or the global trap community); informs are only acknowledged for verified senders.
   Rate limit 20/s per source, 500/s overall; traps are kept in the monitoring database (see
   below). To use the standard port 162, publish `-p 162:1162/udp` in Docker.
+- **E-mail on traps** (trap receiver settings, admins only): SMTP server, port, STARTTLS/TLS/none,
+  sender, user and password (encrypted in the team vault, write-only), up to 10 recipients.
+  Filters: verified traps only, device selection, trap name/OID include or exclude. Throttling:
+  one mail per device and trap every *n* minutes (default 5) and at most *m* mails per hour
+  (default 20); suppressed traps are counted in the next mail. Test mail button, last delivery/
+  error is shown, changes are audited. Non-admins only see the recipient addresses (in the trap view).
 - **Monitoring database (SQLite):** all periodically collected data – every device poll
   (state, SNMP/TCP, interfaces, response time) and all traps – is stored in the embedded
   database `data/monitoring.db` (WAL mode, no extra service). Every hour raw values are
@@ -543,6 +549,7 @@ Tokio task, VNC in its own thread. Both send JPEG tiles (about 15 fps) to the br
 | [libssh2](https://libssh2.org), [ssh2-rs](https://github.com/alexcrichton/ssh2-rs) | BSD-3-Clause, MIT/Apache-2.0 |
 | [IronRDP](https://github.com/Devolutions/IronRDP) (Devolutions) | MIT/Apache-2.0 |
 | [russh](https://github.com/Eugeny/russh), russh-sftp | Apache-2.0 |
+| [lettre](https://github.com/lettre/lettre) | MIT |
 | [rusqlite](https://github.com/rusqlite/rusqlite) (with bundled [SQLite](https://sqlite.org)) | MIT (SQLite: public domain) |
 | [axum](https://github.com/tokio-rs/axum), [tokio](https://tokio.rs) | MIT |
 | [rustls](https://github.com/rustls/rustls), axum-server, rcgen | MIT/Apache-2.0/ISC |

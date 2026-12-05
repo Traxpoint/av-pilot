@@ -76,6 +76,8 @@ const ICONS = {
   "activity": "<path d=\"M22 12h-4l-3 9L9 3l-3 9H2\" />",
   "database": "<ellipse cx=\"12\" cy=\"5\" rx=\"9\" ry=\"3\" /><path d=\"M3 5V19A9 3 0 0 0 21 19V5\" /><path d=\"M3 12A9 3 0 0 0 21 12\" />",
   "minimize-2": "<path d=\"m14 10 7-7\" /><path d=\"M20 10h-6V4\" /><path d=\"m3 21 7-7\" /><path d=\"M4 14h6v6\" />",
+  "mail": "<path d=\"m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7\" /><rect x=\"2\" y=\"4\" width=\"20\" height=\"16\" rx=\"2\" />",
+  "send": "<path d=\"M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z\" /><path d=\"m21.854 2.147-10.94 10.939\" />",
   "settings-2": "<path d=\"M4 6h10\" /><path d=\"M18 6h2\" /><circle cx=\"16\" cy=\"6\" r=\"2\" /><path d=\"M4 12h2\" /><path d=\"M10 12h10\" /><circle cx=\"8\" cy=\"12\" r=\"2\" /><path d=\"M4 18h10\" /><path d=\"M18 18h2\" /><circle cx=\"16\" cy=\"18\" r=\"2\" />",
   "av-ndi": "<rect x=\"2\" y=\"7\" width=\"13\" height=\"10\" rx=\"2\" /><path d=\"m15 10.5 5-3v9l-5-3\" /><path d=\"M6 12h5\" /><path d=\"m9 10 2 2-2 2\" />",
   "av-dante": "<path d=\"M3 12h2\" /><path d=\"M7 8v8\" /><path d=\"M11 5v14\" /><path d=\"M15 8v8\" /><path d=\"M19 11v2\" /><circle cx=\"21\" cy=\"12\" r=\"1\" />",
