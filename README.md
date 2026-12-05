@@ -53,7 +53,6 @@ auf dem **NETGEAR Align Controller (GB406)** installieren. Zusätzlich verteilt 
 - **Port-Weiterleitungen:** lokal (`-L`), remote (`-R`) und dynamisch (`-D`, SOCKS5), optional mit Autostart. Normalbenutzer binden nur an `127.0.0.1`; Netzwerk-Adressen (z. B. `0.0.0.0`) sind Admins vorbehalten (`FORWARD_PUBLIC`) und nehmen nur Clients aus `FORWARD_ALLOW` an. Ein SOCKS5-Proxy auf einer Netzwerk-Adresse verlangt Benutzername und Passwort.
 - **Netzwerk-Discovery** (Admins): Subnetz-Scan nach SSH, Telnet, RDP und VNC mit Banner-Erkennung, wahlweise über eine bestimmte Schnittstelle des Controllers; Treffer per Klick als Verbindung übernehmen. Optional SNMP v1/v2c/v3 und Erkennung von AV-Standards (NDI, Dante, AES67, RAVENNA, ST 2110, NMOS, IPMX, SDVoE, AVB/Milan, Q-SYS, AirPlay).
 - **Geräte & Überwachung** (Admins): Geräte-Inventar im Baum mit verschlüsselt gespeicherten SNMP-/Login-Daten, SNMP-Polling und Trap-Empfang (v1/v2c/v3).
-- **SSH-Config-Import:** übernimmt `Host`-Blöcke aus einer eingefügten `~/.ssh/config`.
 - **Multi-LAN:** ausgehende Verbindungen an eine Schnittstelle binden; Web-UI und Firmware-Server auf bestimmte Netze beschränken.
 
 ### Firmware für AV-Geräte
@@ -84,11 +83,11 @@ Fertige Images gibt es als `.app`-Datei in den [Releases](https://github.com/Tra
 (ZIP entpacken). Die `.app` ist ein gzip-komprimierter `docker save`-Tarball:
 
 ```bash
-docker load -i av-pilot-1.30.2.app
+docker load -i av-pilot-1.30.3.app
 docker run -d --name av-pilot \
   -p 8080:8080 \
   -v avpilot-data:/data \
-  av-pilot:1.30.2
+  av-pilot:1.30.3
 ```
 
 Alternativ selbst bauen: `docker build -t av-pilot .`
@@ -105,7 +104,7 @@ Mit Firmware-Servern und Zugriff auf alle Netzwerkschnittstellen (empfohlen für
 docker run -d --name av-pilot --network host \
   -e TFTP_SERVER=on -e SFTP_SERVER=on \
   -v avpilot-data:/data \
-  av-pilot:1.30.2
+  av-pilot:1.30.3
 ```
 
 Mit eigenem Zertifikat, zum Beispiel von der internen CA:
@@ -115,7 +114,7 @@ docker run -d --name av-pilot -p 8080:8080 \
   -v avpilot-data:/data \
   -v /pfad/zu/certs:/certs:ro \
   -e TLS_CERT=/certs/server.crt -e TLS_KEY=/certs/server.key \
-  av-pilot:1.30.2
+  av-pilot:1.30.3
 ```
 
 ## Installation auf dem NETGEAR Align Controller
@@ -175,7 +174,6 @@ Das Datenformat in `/data` ist unverändert, AV Pilot liest es direkt weiter.
 | Netzwerkbaum | Geräte & Überwachung: Inventar, SNMP, Traps (Admins) |
 | Blitz | Multi-Exec: Befehle auf mehreren Geräten |
 | Festplatte mit Pfeil | Firmware-Ablage und Download-Adressen |
-| Pfeil nach unten | SSH-Config importieren |
 | Archivbox | Export, Archive, Wiederherstellung |
 | Schild | Sicherheit: Konto, Benutzer und Gruppen, LDAP, SSO, Audit-Log |
 | Fragezeichen | Bedienungsanleitung (F1) |

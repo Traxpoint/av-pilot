@@ -25,7 +25,6 @@
       <button id="btn-multiexec" class="btn icon" data-icon="zap" data-icon-size="20" data-i18n-title="top.multiexec" title="Multi-Exec"></button>
       <button id="btn-firmware" class="btn icon" data-icon="hard-drive-download" data-icon-size="20" data-i18n-title="top.firmware" title="Firmware"></button>
       <span class="topbar-sep" aria-hidden="true"></span>
-      <button id="btn-import" class="btn icon" data-icon="download" data-icon-size="20" data-i18n-title="top.import" title="Import"></button>
       <button id="btn-archive" class="btn icon" data-icon="archive" data-icon-size="20" data-i18n-title="top.archive" title="Archive"></button>
       <button id="btn-security" class="btn icon" data-icon="shield-check" data-icon-size="20" data-i18n-title="top.security" title="Security"></button>
       <button id="btn-help" class="btn icon" data-icon="circle-help" data-icon-size="20" data-i18n-title="top.help" title="Help"></button>
@@ -191,22 +190,6 @@
       <button class="btn" data-close data-i18n="common.close">Close</button>
         <span class="spacer"></span>
           </div>
-  </div>
-</div>
-
-<!-- Modal: SSH-Config-Import -->
-<div class="modal-backdrop hidden" id="modal-import">
-  <div class="modal">
-    <div class="modal-title" data-i18n="import.title">Import ~/.ssh/config</div>
-    <div class="modal-body">
-      <label><span data-i18n="import.content">Paste configuration</span><textarea id="imp-content" rows="10" spellcheck="false" placeholder="Host web-1&#10;  HostName 203.0.113.10&#10;  User deploy&#10;  Port 22"></textarea></label>
-      <label><span data-i18n="import.group">Put into group</span><input id="imp-group" type="text" data-i18n-ph="conn.optional" placeholder="(optional)"></label>
-    </div>
-    <div class="modal-footer">
-      <button class="btn" data-close data-i18n="common.cancel">Cancel</button>
-        <span class="spacer"></span>
-            <button class="btn primary" id="btn-do-import" data-i18n="import.btn">Import</button>
-    </div>
   </div>
 </div>
 

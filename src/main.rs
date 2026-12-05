@@ -406,10 +406,6 @@ fn build_router(state: Arc<AppState>) -> Router {
             post(api::import_key).layer(DefaultBodyLimit::max(1024 * 1024)),
         )
         .route("/api/keys/{id}", delete(api::delete_key))
-        .route(
-            "/api/import/ssh-config",
-            post(api::import_ssh_config).layer(DefaultBodyLimit::max(10 * 1024 * 1024)),
-        )
         .route("/api/export", get(api::export_connections))
         .route(
             "/api/import/archive",
