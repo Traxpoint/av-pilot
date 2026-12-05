@@ -1,4 +1,4 @@
-/* SSH Pilot Web – Icons (Lucide v1.86.0, ISC-Lizenz, siehe vendor/lucide.LICENSE).
+/* AV Pilot – Icons (Lucide v1.86.0, ISC-Lizenz, siehe vendor/lucide.LICENSE).
  * Offline eingebettet: nur die genutzten Icons, gezeichnet in currentColor
  * (passt sich Hell/Dunkel automatisch an).
  *   icon("key-round")            -> SVG-String
@@ -68,7 +68,7 @@ const ICONS = {
   "users": "<path d=\"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2\" /><path d=\"M16 3.128a4 4 0 0 1 0 7.744\" /><path d=\"M22 21v-2a4 4 0 0 0-3-3.87\" /><circle cx=\"9\" cy=\"7\" r=\"4\" />",
   "x": "<path d=\"M18 6 6 18\" /><path d=\"m6 6 12 12\" />",
   "zap": "<path d=\"M15.914 4a1.5 1.5 0 00-2.474-1.561l-9 9A1.5 1.5 0 005.5 14h4.002a.5.5 0 01.471.666L8.086 20a1.5 1.5 0 002.475 1.56l9-9A1.5 1.5 0 0018.5 10h-3.997a.5.5 0 01-.472-.667z\" />",
-  // --- Eigene Icons (GPL-3.0, Projekt SSH Pilot Web): Geräte-Inventar & AV-Standards.
+  // --- Eigene Icons (GPL-3.0, Projekt AV Pilot): Geräte-Inventar & AV-Standards.
   // Neutral gezeichnet, keine Hersteller-/Standard-Logos.
   "network-tree": "<rect x=\"9\" y=\"2\" width=\"6\" height=\"6\" rx=\"1\" /><rect x=\"2\" y=\"16\" width=\"6\" height=\"6\" rx=\"1\" /><rect x=\"16\" y=\"16\" width=\"6\" height=\"6\" rx=\"1\" /><path d=\"M5 16v-3h14v3\" /><path d=\"M12 8v5\" />",
   "bell": "<path d=\"M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9\" /><path d=\"M10.3 21a1.94 1.94 0 0 0 3.4 0\" />",

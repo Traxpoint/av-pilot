@@ -1,5 +1,5 @@
 # ---------------------------------------------------------------------------
-# SSH Pilot Web – Multi-Stage-Build für den NETGEAR Align Controller (x86_64)
+# AV Pilot – Multi-Stage-Build für den NETGEAR Align Controller (x86_64)
 # ---------------------------------------------------------------------------
 
 # Stage 1: Rust-Build
@@ -15,23 +15,29 @@ RUN cargo build --release --locked
 
 # Stage 2: Schlankes Laufzeit-Image
 FROM debian:bookworm-slim
+ARG VERSION=1.30.0
+LABEL org.opencontainers.image.title="AV Pilot" \
+      org.opencontainers.image.description="SSH-, Telnet-, RDP- & VNC-Client und Verbindungsmanager für AV-Geräte (NETGEAR Align Controller)" \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.source="https://github.com/Traxpoint/av-pilot" \
+      org.opencontainers.image.licenses="GPL-3.0-or-later"
 RUN apt-get update \
  && apt-get install -y --no-install-recommends libssh2-1 ca-certificates curl \
  && rm -rf /var/lib/apt/lists/* \
- && groupadd -r sshpilot && useradd -r -g sshpilot -u 10001 sshpilot \
- && mkdir -p /data && chown sshpilot:sshpilot /data
+ && groupadd -r avpilot && useradd -r -g avpilot -u 10001 avpilot \
+ && mkdir -p /data && chown avpilot:avpilot /data
 WORKDIR /app
-COPY --from=builder /app/target/release/sshpilot-web /app/sshpilot-web
+COPY --from=builder /app/target/release/av-pilot /app/av-pilot
 
 ENV PORT=8080 \
     DATA_DIR=/data \
     RUST_LOG=info
 # Optional: TLS_MODE=https|both|off, TLS_CERT/TLS_KEY (eigenes Zertifikat),
-# SSHPILOT_TOKEN=<geheim> (Legacy: Startpasswort für admin, nur ohne Benutzer)
+# AVPILOT_TOKEN=<geheim> (alt: SSHPILOT_TOKEN; Legacy: Startpasswort für admin, nur ohne Benutzer)
 
 VOLUME ["/data"]
 EXPOSE 8080
-USER sshpilot
+USER avpilot
 
 # Healthcheck folgt TLS_MODE (wie main.rs): off/both → HTTP auf PORT,
 # sonst (https, Standard) → HTTPS auf PORT; -k wegen selbstsigniertem Zertifikat.
@@ -42,4 +48,4 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=10s \
       esac; \
       curl -fsSk -o /dev/null "$url" || exit 1
 
-ENTRYPOINT ["/app/sshpilot-web"]
+ENTRYPOINT ["/app/av-pilot"]

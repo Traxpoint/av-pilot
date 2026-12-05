@@ -638,7 +638,7 @@ pub async fn oidc_callback(
     let html = format!(
         "<!doctype html><html><head><meta charset=\"utf-8\"><title>SSO Login</title></head>\
          <body><p>Anmeldung erfolgreich – Weiterleitung …</p><script>\
-         localStorage.setItem(\"sshpilot_token\",{token:?});location.replace(\"/\");\
+         localStorage.setItem(\"avpilot_token\",{token:?});location.replace(\"/\");\
          </script></body></html>",
         token = token
     );
@@ -1457,13 +1457,13 @@ pub async fn test_connection(
     }
     let data_dir = state.data_dir.clone();
     let result = tokio::task::spawn_blocking(move || {
-        ssh_client::run_command(&conn, &data_dir, "echo SSHPILOT_OK && uname -srmo 2>/dev/null || true")
+        ssh_client::run_command(&conn, &data_dir, "echo AVPILOT_OK && uname -srmo 2>/dev/null || true")
     })
     .await
     .map_err(|e| ApiError::internal(anyhow!(e)))?;
     match result {
-        Ok((out, _)) if out.contains("SSHPILOT_OK") => Ok(Json(
-            json!({"ok": true, "message": out.replace("SSHPILOT_OK", "").trim()}),
+        Ok((out, _)) if out.contains("AVPILOT_OK") => Ok(Json(
+            json!({"ok": true, "message": out.replace("AVPILOT_OK", "").trim()}),
         )),
         Ok((out, status)) => Ok(Json(
             json!({"ok": false, "message": format!("Unerwartete Antwort (Status {status}): {out}")}),
@@ -2042,7 +2042,7 @@ fn build_export(
         }
     }
     ExportFile {
-        format: "sshpilot-export".to_string(),
+        format: "avpilot-export".to_string(),
         version: 1,
         exported_at: now_epoch(),
         groups: store.groups.clone(),
@@ -2086,7 +2086,7 @@ pub async fn export_connections(
     let au = auth_user(&state, &headers);
     let ef = build_export(&state, secrets, &au);
     audit(&state, &headers, if secrets { "export.secrets" } else { "export" }, "");
-    export_response(&ef, &format!("sshpilot-export-{}.json", now_epoch()))
+    export_response(&ef, &format!("avpilot-export-{}.json", now_epoch()))
 }
 
 /// Prüft alle IDs eines Imports, bevor irgendetwas geschrieben oder gelöscht
@@ -2119,8 +2119,9 @@ fn validate_import_ids(ef: &ExportFile) -> Result<()> {
 }
 
 fn do_import(state: &AppState, ef: ExportFile, mode: &str) -> Result<(usize, usize)> {
-    if ef.format != "sshpilot-export" {
-        anyhow::bail!("Kein SSH-Pilot-Export (Format: {})", ef.format);
+    // "sshpilot-export" = Exporte aus Versionen vor 1.30 (SSH Pilot Web)
+    if ef.format != "avpilot-export" && ef.format != "sshpilot-export" {
+        anyhow::bail!("Kein AV-Pilot-Export (Format: {})", ef.format);
     }
     validate_import_ids(&ef)?;
     let replace = mode == "replace";
@@ -2182,7 +2183,7 @@ fn do_import(state: &AppState, ef: ExportFile, mode: &str) -> Result<(usize, usi
 pub struct ImportArchiveBody {
     pub content: String,
     pub mode: Option<String>, // "merge" (Standard) | "replace"
-    /// Passphrase, falls der Inhalt verschlüsselt ist (sshpilot-enc-v1)
+    /// Passphrase, falls der Inhalt verschlüsselt ist (avpilot-enc-v1)
     pub passphrase: Option<String>,
 }
 
@@ -2194,7 +2195,7 @@ pub async fn import_archive(
     Json(body): Json<ImportArchiveBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     require_admin(&state, &headers)?;
-    // Verschlüsselter Inhalt (sshpilot-enc-v1) zuerst entschlüsseln
+    // Verschlüsselter Inhalt (avpilot-enc-v1) zuerst entschlüsseln
     let content = if crate::vault::is_encrypted_export(&body.content) {
         let pp = body
             .passphrase
@@ -2349,7 +2350,7 @@ pub async fn delete_archive(
 #[derive(Deserialize)]
 pub struct RestoreArchiveBody {
     pub mode: Option<String>,
-    /// Passphrase, falls das Archiv verschlüsselt ist (sshpilot-enc-v1)
+    /// Passphrase, falls das Archiv verschlüsselt ist (avpilot-enc-v1)
     pub passphrase: Option<String>,
 }
 
@@ -2365,7 +2366,7 @@ pub async fn restore_archive(
     let path = archives_dir(&state).join(&name);
     let content = std::fs::read_to_string(&path)
         .map_err(|_| ApiError::not_found("Archiv nicht gefunden"))?;
-    // Verschlüsselte Archive (sshpilot-enc-v1) zuerst entschlüsseln
+    // Verschlüsselte Archive (avpilot-enc-v1) zuerst entschlüsseln
     let content = if crate::vault::is_encrypted_export(&content) {
         let pp = body
             .passphrase
@@ -2661,7 +2662,7 @@ pub async fn user_export(
     let events = crate::audit::events_for_user(&state.data_dir, &username, 1000);
     audit(&state, &headers, "user.export", "");
     Ok(Json(json!({
-        "format": "sshpilot-user-export",
+        "format": "avpilot-user-export",
         "version": 1,
         "exported_at": now_epoch(),
         "account": user_info.map(|u| json!({
@@ -3202,7 +3203,7 @@ mod ownership_tests {
     use super::*;
 
     fn state() -> (Arc<AppState>, std::path::PathBuf) {
-        let dir = std::env::temp_dir().join(format!("sshpilot-api-{}", uuid::Uuid::new_v4().simple()));
+        let dir = std::env::temp_dir().join(format!("avpilot-api-{}", uuid::Uuid::new_v4().simple()));
         let st = AppState::load(dir.clone()).unwrap();
         (st, dir)
     }

@@ -1,14 +1,14 @@
 {
-  "name": "sshpilot-web",
-  "displayName": "SSH Pilot Web",
-  "version": "1.29.1",
-  "description": "SSH-, Telnet-, RDP- & VNC-Client und Verbindungsmanager mit Web-Terminal, Remote Desktop, SFTP, Schlüsselverwaltung, Port-Weiterleitungen, Firmware-Verteilung per TFTP/SFTP und Export/Archiv. Open Source (GPL-3.0), funktional angelehnt an SSH Pilot.",
+  "name": "av-pilot",
+  "displayName": "AV Pilot",
+  "version": "1.30.0",
+  "description": "SSH-, Telnet-, RDP- & VNC-Client und Verbindungsmanager mit Web-Terminal, Remote Desktop, SFTP, Schlüsselverwaltung, Port-Weiterleitungen, Firmware-Verteilung per TFTP/SFTP und Export/Archiv. Open Source (GPL-3.0).",
   "license": "GPL-3.0-or-later",
-  "homepage": "https://github.com/Traxpoint/ssh-web-pilot",
+  "homepage": "https://github.com/Traxpoint/av-pilot",
   "architectures": [
     "amd64"
   ],
-  "image": "sshpilot-web:1.29.1",
+  "image": "av-pilot:1.30.0",
   "ports": [
     {
       "container": 8080,
@@ -83,7 +83,7 @@
       "description": "Datenverzeichnis"
     },
     {
-      "name": "SSHPILOT_TOKEN",
+      "name": "AVPILOT_TOKEN",
       "default": "",
       "description": "Legacy/optional: Startpasswort des Benutzers admin – wird nur übernommen, solange noch kein Benutzer existiert (sonst gilt admin/password)"
     },

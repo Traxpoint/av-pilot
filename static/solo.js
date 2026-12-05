@@ -1,4 +1,15 @@
-/* SSH Pilot Web – Solo-Terminal (eigenständiger Browser-Tab) */
+/* AV Pilot – Solo-Terminal (eigenständiger Browser-Tab) */
+// Browser-Einstellungen aus Versionen vor 1.30 (Präfix "sshpilot_") übernehmen.
+(function migrateStorage() {
+  try {
+    for (const k of Object.keys(localStorage)) {
+      if (!k.startsWith("sshpilot_")) continue;
+      const nk = "avpilot_" + k.slice(9);
+      if (localStorage.getItem(nk) === null) localStorage.setItem(nk, localStorage.getItem(k));
+      localStorage.removeItem(k);
+    }
+  } catch (_) { /* localStorage nicht verfügbar */ }
+})();
 "use strict";
 
 (function () {
@@ -7,10 +18,10 @@
   const host = document.getElementById("solo-term");
   const titleEl = document.getElementById("solo-title");
   const statusEl = document.getElementById("solo-status");
-  const token = localStorage.getItem("sshpilot_token") || "";
+  const token = localStorage.getItem("avpilot_token") || "";
 
   // Farbschema wie in der Haupt-App anwenden
-  const mode = localStorage.getItem("sshpilot_theme") || "auto";
+  const mode = localStorage.getItem("avpilot_theme") || "auto";
   const isDark =
     mode === "dark" ||
     (mode === "time" && (new Date().getHours() < 7 || new Date().getHours() >= 19)) ||
@@ -40,7 +51,7 @@
   }
 
   // Schriftgröße (geteilt mit der Haupt-App)
-  const FONT_KEY = "sshpilot_fontsize";
+  const FONT_KEY = "avpilot_fontsize";
   let fontSize = Math.min(28, Math.max(8, parseInt(localStorage.getItem(FONT_KEY)) || 14));
 
   const term = new Terminal({
@@ -136,7 +147,7 @@
       if (conn) {
         const label = `${conn.name} (${conn.username}@${conn.host}:${conn.port})`;
         titleEl.textContent = label;
-        document.title = `${conn.name} – SSH Pilot Web`;
+        document.title = `${conn.name} – AV Pilot`;
       }
     })
     .catch(() => {});

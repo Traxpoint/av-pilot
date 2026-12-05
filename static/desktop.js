@@ -1,4 +1,4 @@
-/* SSH Pilot Web – Remote-Desktop-Tab (RDP/VNC)
+/* AV Pilot – Remote-Desktop-Tab (RDP/VNC)
  * Kachel-Protokoll: [u16 x][u16 y][u16 w][u16 h][u8 fmt] + JPEG-Daten
  * Steuerung: JSON-Textframes (resize/status/clipboard)
  */

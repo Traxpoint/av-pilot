@@ -173,7 +173,7 @@ fn check_host_key(sess: &Session, host: &str, port: u16, data_dir: &Path) -> Res
             } else {
                 format!("[{host}]:{port}")
             };
-            kh.add(&display_host, key, "sshpilot-web", fmt)?;
+            kh.add(&display_host, key, "av-pilot", fmt)?;
             kh.write_file(&kh_path, KnownHostFileKind::OpenSSH)?;
             Ok(())
         }
@@ -197,14 +197,14 @@ pub fn install_public_key(conn: &Connection, data_dir: &Path, public_key: &str) 
         "mkdir -p ~/.ssh && chmod 700 ~/.ssh && touch ~/.ssh/authorized_keys && \
          chmod 600 ~/.ssh/authorized_keys && \
          (grep -qxF '{public_key}' ~/.ssh/authorized_keys || echo '{public_key}' >> ~/.ssh/authorized_keys) && \
-         echo SSHPILOT_OK"
+         echo AVPILOT_OK"
     );
     ch.exec(&cmd)?;
     let mut out = String::new();
     ch.read_to_string(&mut out)?;
     let _ = ch.send_eof();
     ch.wait_close()?;
-    if out.contains("SSHPILOT_OK") {
+    if out.contains("AVPILOT_OK") {
         Ok("Schlüssel wurde auf dem Server installiert (authorized_keys).".to_string())
     } else {
         let _ = ch.close();

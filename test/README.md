@@ -8,7 +8,7 @@ docker compose -f test/docker-compose.yml up -d --build
 - **test-web**: Nginx als Ziel für Port-Weiterleitungen
 - **test-vnc**: TigerVNC (Xvnc :1, 1280x800), Passwort `secret123`
 - **test-rdp**: xrdp + Xorg, Benutzer `pilot` / Passwort `secret123`
-- **sshpilot-app**: <http://localhost:8080>
+- **av-pilot-app**: <http://localhost:8080>
 
 ## Manueller Testablauf
 

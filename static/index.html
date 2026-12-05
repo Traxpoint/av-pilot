@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>SSH Pilot Web</title>
+<title>AV Pilot</title>
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="alternate icon" type="image/png" href="favicon.png">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -13,7 +13,7 @@
 <body>
 <div id="app">
   <header id="topbar">
-    <div class="brand"><img class="brand-icon" src="icon.svg" alt="SSH Pilot Web"> SSH Pilot <span class="brand-web">Web</span></div>
+    <div class="brand"><img class="brand-icon" src="icon.svg" alt="AV Pilot"> AV <span class="brand-web">Pilot</span></div>
     <div class="topbar-actions">
       <button id="btn-sidebar" class="btn icon" data-icon="panel-left" data-icon-size="20" data-i18n-title="top.sidebar" title="Show/hide sidebar"></button>
       <button id="btn-new-conn" class="btn primary with-icon" data-icon="plus" data-i18n-title="top.new_conn.title" title="Create new connection"><span data-i18n="top.new_conn">Connection</span></button>
@@ -57,8 +57,8 @@
       <div id="tabbar"></div>
       <div id="tabcontent">
         <div id="welcome" class="welcome">
-          <img class="welcome-logo" src="icon.svg" alt="SSH Pilot Web">
-          <h1 data-i18n="app.title">SSH Pilot Web</h1>
+          <img class="welcome-logo" src="icon.svg" alt="AV Pilot">
+          <h1 data-i18n="app.title">AV Pilot</h1>
           <p data-i18n="app.subtitle">SSH, RDP &amp; VNC connection manager for the NETGEAR Align Controller</p>
           <p class="muted" data-i18n="app.hint">Select a connection on the left or create a new one.</p>
         </div>
@@ -234,7 +234,7 @@
       </details>
       <details class="key-details">
         <summary data-i18n="arch.import">Import / restore export file</summary>
-        <label><span data-i18n="arch.import.content">Paste JSON content</span><textarea id="arc-content" rows="6" spellcheck="false" placeholder='{"format":"sshpilot-export", ...}'></textarea></label>
+        <label><span data-i18n="arch.import.content">Paste JSON content</span><textarea id="arc-content" rows="6" spellcheck="false" placeholder='{"format":"avpilot-export", ...}'></textarea></label>
         <div class="auth-method">
           <label class="radio"><input type="radio" name="arc-mode" id="arc-merge" checked> <span data-i18n="arch.import.merge">Merge (skip duplicates)</span></label>
           <label class="radio"><input type="radio" name="arc-mode" id="arc-replace"> <span data-i18n="arch.import.replace">Replace (deletes existing data!)</span></label>
@@ -412,7 +412,7 @@
 <div class="modal-backdrop hidden" id="modal-login">
   <div class="modal modal-login">
     <div class="login-head">
-      <img src="icon.svg" alt="SSH Pilot Web" class="login-icon">
+      <img src="icon.svg" alt="AV Pilot" class="login-icon">
       <div class="modal-title" data-i18n="login.title">Sign in</div>
     </div>
     <div class="modal-body">
@@ -605,7 +605,7 @@
 <div class="modal-backdrop hidden" id="modal-pwchange">
   <div class="modal modal-login">
     <div class="login-head">
-      <img src="icon.svg" alt="SSH Pilot Web" class="login-icon">
+      <img src="icon.svg" alt="AV Pilot" class="login-icon">
       <div class="modal-title" data-i18n="pwchange.title">Set a new password</div>
     </div>
     <div class="modal-body">

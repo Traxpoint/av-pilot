@@ -183,7 +183,7 @@ async fn main() -> anyhow::Result<()> {
             for ip in addrs {
                 match tokio::net::TcpListener::bind((ip, port)).await {
                     Ok(listener) => {
-                        tracing::info!("SSH Pilot Web läuft auf http://{ip}:{port} (TLS deaktiviert)");
+                        tracing::info!("AV Pilot läuft auf http://{ip}:{port} (TLS deaktiviert)");
                         let app_http = app.clone();
                         handles.push(tokio::spawn(async move {
                             let _ = axum::serve(
@@ -208,7 +208,7 @@ async fn main() -> anyhow::Result<()> {
             for ip in addrs.clone() {
                 match tokio::net::TcpListener::bind((ip, port)).await {
                     Ok(listener) => {
-                        tracing::info!("SSH Pilot Web läuft auf http://{ip}:{port} (HTTP)");
+                        tracing::info!("AV Pilot läuft auf http://{ip}:{port} (HTTP)");
                         let app_http = app.clone();
                         tokio::spawn(async move {
                             let _ = axum::serve(
@@ -229,7 +229,7 @@ async fn main() -> anyhow::Result<()> {
             let mut handles = Vec::new();
             for ip in addrs {
                 let addr = std::net::SocketAddr::new(ip, tls_port);
-                tracing::info!("SSH Pilot Web läuft auf https://{addr} (HTTPS)");
+                tracing::info!("AV Pilot läuft auf https://{addr} (HTTPS)");
                 let app_https = app.clone();
                 let cfg = config.clone();
                 handles.push(tokio::spawn(async move {
@@ -316,7 +316,7 @@ async fn self_signed(state: &AppState) -> anyhow::Result<(Vec<u8>, Vec<u8>)> {
     if !crt_path.exists() || !key_path.exists() {
         tracing::info!("Erzeuge selbstsigniertes TLS-Zertifikat in {}", dir.display());
         let mut params = rcgen::CertificateParams::new(vec![
-            "sshpilot-web".to_string(),
+            "av-pilot".to_string(),
             "localhost".to_string(),
         ])?;
         params

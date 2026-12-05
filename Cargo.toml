@@ -1,12 +1,12 @@
 [package]
-name = "sshpilot-web"
-version = "1.29.1"
+name = "av-pilot"
+version = "1.30.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
-description = "Web-basierter SSH- & SFTP-Client und Verbindungsmanager (funktional angelehnt an SSH Pilot), als Docker-Image für den NETGEAR Align Controller"
-authors = ["SSH Pilot Web Contributors"]
-repository = "https://github.com/Traxpoint/ssh-web-pilot"
-homepage = "https://github.com/Traxpoint/ssh-web-pilot"
+description = "Web-basierter SSH- & SFTP-Client und Verbindungsmanager, als Docker-Image für den NETGEAR Align Controller"
+authors = ["AV Pilot Contributors"]
+repository = "https://github.com/Traxpoint/av-pilot"
+homepage = "https://github.com/Traxpoint/av-pilot"
 readme = "README.md"
 publish = false
 

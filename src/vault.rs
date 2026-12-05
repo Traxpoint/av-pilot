@@ -170,10 +170,17 @@ pub fn is_empty(data_dir: &Path, username: &str) -> bool {
 
 // ---------------------------------------------------------------------------
 // Verschlüsselte Backups (DSGVO): AES-256-GCM mit Passphrase, Format
-// "sshpilot-enc-v1" (JSON mit salt/nonce/ct; AAD = Formatname).
+// "avpilot-enc-v1" (JSON mit salt/nonce/ct; AAD = Formatname). Backups aus
+// Versionen vor 1.30 ("sshpilot-enc-v1") werden weiterhin entschlüsselt.
 // ---------------------------------------------------------------------------
 
-const ENC_FORMAT: &str = "sshpilot-enc-v1";
+const ENC_FORMAT: &str = "avpilot-enc-v1";
+/// Formatname bis v1.29 (SSH Pilot Web); nur noch zum Lesen.
+const LEGACY_ENC_FORMAT: &str = "sshpilot-enc-v1";
+
+fn is_enc_format(f: &str) -> bool {
+    f == ENC_FORMAT || f == LEGACY_ENC_FORMAT
+}
 
 /// Export-JSON mit Passphrase verschlüsseln.
 pub fn encrypt_export(plain: &str, passphrase: &str) -> serde_json::Value {
@@ -201,9 +208,9 @@ pub fn encrypt_export(plain: &str, passphrase: &str) -> serde_json::Value {
 /// Verschlüsselten Export entschlüsseln (falsche Passphrase → Fehler).
 pub fn decrypt_export(v: &serde_json::Value, passphrase: &str) -> Result<String, String> {
     let get = |k: &str| v.get(k).and_then(|x| x.as_str()).map(|s| s.to_string());
-    if get("format").as_deref() != Some(ENC_FORMAT) {
-        return Err("Kein verschlüsseltes Backup (sshpilot-enc-v1)".to_string());
-    }
+    let format = get("format").filter(|f| is_enc_format(f)).ok_or_else(|| {
+        "Kein verschlüsseltes Backup (avpilot-enc-v1)".to_string()
+    })?;
     let salt = hex_decode(&get("salt").ok_or("salt fehlt")?).ok_or("salt ungültig")?;
     let nonce_bytes = hex_decode(&get("nonce").ok_or("nonce fehlt")?).ok_or("nonce ungültig")?;
     let ct = hex_decode(&get("ct").ok_or("ct fehlt")?).ok_or("ct ungültig")?;
@@ -215,7 +222,7 @@ pub fn decrypt_export(v: &serde_json::Value, passphrase: &str) -> Result<String,
     let plain = cipher
         .decrypt(
             Nonce::from_slice(&nonce_bytes),
-            Payload { msg: &ct, aad: ENC_FORMAT.as_bytes() },
+            Payload { msg: &ct, aad: format.as_bytes() },
         )
         .map_err(|_| "Falsche Passphrase oder beschädigte Datei".to_string())?;
     String::from_utf8(plain).map_err(|_| "Ungültiges Format".to_string())
@@ -225,7 +232,7 @@ pub fn decrypt_export(v: &serde_json::Value, passphrase: &str) -> Result<String,
 pub fn is_encrypted_export(content: &str) -> bool {
     serde_json::from_str::<serde_json::Value>(content)
         .ok()
-        .and_then(|v| v.get("format").and_then(|f| f.as_str()).map(|f| f == ENC_FORMAT))
+        .and_then(|v| v.get("format").and_then(|f| f.as_str()).map(is_enc_format))
         .unwrap_or(false)
 }
 
@@ -362,6 +369,31 @@ fn hex_decode(s: &str) -> Option<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn encrypted_export_roundtrip_and_legacy_format() {
+        let v = encrypt_export("{\"a\":1}", "pw");
+        assert_eq!(v["format"], "avpilot-enc-v1");
+        assert!(is_encrypted_export(&v.to_string()));
+        assert_eq!(decrypt_export(&v, "pw").unwrap(), "{\"a\":1}");
+        assert!(decrypt_export(&v, "falsch").is_err());
+
+        // Backup aus Versionen vor 1.30: Formatname "sshpilot-enc-v1" ist zugleich AAD.
+        let mut salt = [0u8; 16];
+        let mut nonce = [0u8; 12];
+        OsRng.fill_bytes(&mut salt);
+        OsRng.fill_bytes(&mut nonce);
+        let key = crate::auth::pbkdf2_sha256(b"pw", &salt, 100_000);
+        let ct = Aes256Gcm::new(&key.into())
+            .encrypt(Nonce::from_slice(&nonce), Payload { msg: b"alt", aad: LEGACY_ENC_FORMAT.as_bytes() })
+            .unwrap();
+        let legacy = serde_json::json!({
+            "format": LEGACY_ENC_FORMAT, "kdf": "pbkdf2-sha256-100000",
+            "salt": hex_encode(&salt), "nonce": hex_encode(&nonce), "ct": hex_encode(&ct),
+        });
+        assert!(is_encrypted_export(&legacy.to_string()));
+        assert_eq!(decrypt_export(&legacy, "pw").unwrap(), "alt");
+    }
 
     #[test]
     fn device_secrets_encrypted() {

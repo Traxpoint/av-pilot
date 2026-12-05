@@ -226,9 +226,9 @@ impl Auth {
         } else {
             AuthFile::default()
         };
-        // Legacy: SSHPILOT_TOKEN als Passwort des Admin-Benutzers
+        // Legacy: AVPILOT_TOKEN (früher SSHPILOT_TOKEN) als Passwort des Admin-Benutzers
         if file.users.is_empty() {
-            if let Ok(tok) = std::env::var("SSHPILOT_TOKEN") {
+            if let Some(tok) = initial_token_env() {
                 let tok = tok.trim();
                 if !tok.is_empty() {
                     let gid = new_id();
@@ -1145,7 +1145,7 @@ impl Auth {
         bytes[16..20].copy_from_slice(&u2.as_bytes()[..4]);
         let secret = base32_encode(&bytes);
         let url = format!(
-            "otpauth://totp/SSH%20Pilot%20Web:{username}?secret={secret}&issuer=SSH%20Pilot%20Web&algorithm=SHA1&digits=6&period={TOTP_STEP_SECS}"
+            "otpauth://totp/AV%20Pilot:{username}?secret={secret}&issuer=AV%20Pilot&algorithm=SHA1&digits=6&period={TOTP_STEP_SECS}"
         );
         self.pending_totp
             .lock()
@@ -1736,6 +1736,13 @@ fn base32_decode(s: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 
+/// Startpasswort aus AVPILOT_TOKEN, ersatzweise aus dem alten Namen SSHPILOT_TOKEN.
+pub fn initial_token_env() -> Option<String> {
+    ["AVPILOT_TOKEN", "SSHPILOT_TOKEN"]
+        .iter()
+        .find_map(|k| std::env::var(k).ok().filter(|v| !v.trim().is_empty()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1805,7 +1812,7 @@ mod tests {
     struct TempDir(PathBuf);
     impl TempDir {
         fn new() -> Self {
-            let p = std::env::temp_dir().join(format!("sshpilot-test-{}", uuid::Uuid::new_v4().simple()));
+            let p = std::env::temp_dir().join(format!("avpilot-test-{}", uuid::Uuid::new_v4().simple()));
             std::fs::create_dir_all(&p).unwrap();
             Self(p)
         }
@@ -1988,7 +1995,7 @@ mod tests {
         auth.set_oidc_config(OidcConfig {
             enabled: true,
             issuer: "https://idp.example".into(),
-            client_id: "sshpilot".into(),
+            client_id: "avpilot".into(),
             auto_provision: true,
             ..Default::default()
         });

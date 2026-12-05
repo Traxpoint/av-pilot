@@ -37,7 +37,7 @@ pub fn syslog_line(ev: &AuditEvent) -> String {
         .map(|t| t.format(&time::format_description::well_known::Rfc3339).unwrap_or_default())
         .unwrap_or_else(|_| ev.ts.to_string());
     format!(
-        "<{pri}>1 {ts} sshpilot-web sshpilot-web: {{\"severity\":\"{severity}\",\"user\":{},\"action\":{},\"detail\":{},\"ip\":{}}}",
+        "<{pri}>1 {ts} av-pilot av-pilot: {{\"severity\":\"{severity}\",\"user\":{},\"action\":{},\"detail\":{},\"ip\":{}}}",
         json_str(&ev.user),
         json_str(&ev.action),
         json_str(&ev.detail),
@@ -91,7 +91,7 @@ pub fn emit(data_dir: &std::path::Path, ev: &AuditEvent) {
                 "detail": ev.detail,
                 "ip": ev.ip,
                 "ts": ev.ts,
-                "app": "sshpilot-web",
+                "app": "av-pilot",
             });
             let body = serde_json::to_string(&payload).unwrap_or_default();
             std::thread::spawn(move || {
@@ -124,7 +124,7 @@ mod tests {
         };
         let line = syslog_line(&ev);
         assert!(line.starts_with("<36>1 "));
-        assert!(line.contains("sshpilot-web"));
+        assert!(line.contains("av-pilot"));
         assert!(line.contains("\"severity\":\"warning\""));
         assert!(line.contains("\"action\":\"login.fail\""));
         assert!(line.contains("\"ip\":\"192.0.2.7\""));
@@ -137,7 +137,7 @@ mod tests {
     fn syslog_escapes_newlines() {
         let ev = AuditEvent {
             ts: 1796170000,
-            user: "x\n<38>1 2026-01-01T00:00:00Z sshpilot-web sshpilot-web: {\"user\":\"admin\"}".to_string(),
+            user: "x\n<38>1 2026-01-01T00:00:00Z av-pilot av-pilot: {\"user\":\"admin\"}".to_string(),
             action: "login.fail".to_string(),
             detail: "a\r\nb\u{0}".to_string(),
             ip: None,
