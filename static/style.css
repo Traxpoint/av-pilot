@@ -874,7 +874,13 @@ svg.lucide-icon { display: block; flex-shrink: 0; }
 /* Trap-Mails */
 .dev-mail { margin-top: 16px; border-top: 1px solid var(--border); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
 .dev-mail-sub { margin-top: 6px; }
+.dev-mail-server { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; padding: 6px 10px; background: var(--bg3); border-radius: var(--radius); }
+.dev-mail-server > span { flex: 1; min-width: 180px; }
+.dev-mail-server.warn { color: var(--orange); background: color-mix(in srgb, var(--orange) 12%, transparent); }
+details.dev-how > summary { cursor: pointer; font-weight: 600; }
+details.dev-how[open] > summary { margin-bottom: 4px; }
 .dev-mail-devs { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
 .dev-mail-devlist { display: flex; flex-wrap: wrap; gap: 4px 14px; max-height: 120px; overflow: auto; padding: 6px 8px; background: var(--bg3); border-radius: var(--radius); }
 .dev-mail-rcpt { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); margin: 4px 0 8px; }
 .dev-mail-rcpt b { color: var(--fg); font-weight: 500; }
+#sec-smtp-details > .form-hint { display: block; margin: 0 0 8px; }

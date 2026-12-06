@@ -1,6 +1,8 @@
 //! E-Mail-Benachrichtigung bei eingehenden SNMP-Traps.
 //!
-//! - Konfiguration (nur Admins) in `GlobalSettings.mail` (devices.json); das
+//! - Konfiguration (nur Admins) in `GlobalSettings.mail` (devices.json): die
+//!   Server-Verbindung (Host, Port, Absender …) unter Sicherheit → E-Mail-Server
+//!   (`/api/mail/smtp`), Empfänger/Filter/Drosselung im Traps-Dialog; das
 //!   SMTP-Passwort liegt verschlüsselt im Team-Tresor (`vault::device_secret_*`,
 //!   ID `_smtp`) und wird nie ausgeliefert.
 //! - Filter: nur verifizierte Traps (Standard), Geräteauswahl, Trap-Name/OID
@@ -238,7 +240,7 @@ pub fn validate(cfg: &MailSettings) -> Result<(), String> {
     }
     if cfg.enabled {
         if cfg.host.is_empty() || cfg.from.is_empty() || cfg.recipients.is_empty() {
-            return Err("Für den Versand werden SMTP-Server, Absender und mindestens ein Empfänger benötigt".into());
+            return Err("Für den Versand werden ein E-Mail-Server mit Absender (Sicherheit → E-Mail-Server) und mindestens ein Empfänger benötigt".into());
         }
         if cfg.port == 0 {
             return Err("Ungültiger Port".into());

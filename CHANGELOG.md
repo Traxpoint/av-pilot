@@ -6,6 +6,19 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.34.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.34.0) – 2026-12-06
+
+Trap settings moved into the Traps view / Trap-Einstellungen in die Trap-Ansicht verlegt
+
+- Das Einstellungs-Symbol über dem Gerätebaum ist entfallen. Die Trap-Einstellungen öffnen Admins jetzt in der Trap-Ansicht über **Einstellungen**; **Zurück zu den Traps** führt zur Liste.
+- Die Trap-Einstellungen enthalten nur noch, was für SNMP-Traps nötig ist: Empfang (globale Trap-Community, nicht verifizierte Traps speichern, Anzeige von Port und Aufbewahrungsdauer, aufklappbare Geräte-Anleitung) und E-Mail-Benachrichtigung (aktiv, Empfänger, Filter, Drosselung, Geräteauswahl, Test-Mail).
+- Die Verbindung zum Mailserver (SMTP-Server, Port, Verschlüsselung, Absender, Benutzer, Passwort, Zertifikatsprüfung) ist eine allgemeine Einstellung und liegt jetzt unter **Sicherheit → E-Mail-Server (SMTP)**, mit eigener Test-Mail (optional an einen eigenen Test-Empfänger). Bestehende Einstellungen bleiben erhalten. Neue API `GET/PUT /api/mail/smtp`, `POST /api/mail/test`.
+- Hilfe (F1), Anleitungen (de/en) und Bildschirmfotos angepasst.
+- The settings icon above the device tree is gone. Admins now open the trap settings from the Traps view via **Settings**; **Back to traps** returns to the list.
+- The trap settings now only contain what SNMP traps need: reception (global trap community, store unverified traps, receiver port and retention shown, collapsible device how-to) and e-mail notification (enabled, recipients, filters, throttling, device selection, test mail).
+- The mail server connection (SMTP server, port, encryption, sender, user, password, certificate check) is a general setting and now lives under **Security → E-mail server (SMTP)**, with its own test mail (optionally to a separate test recipient). Existing settings are kept. New API `GET/PUT /api/mail/smtp`, `POST /api/mail/test`.
+- Help (F1), guides (de/en) and screenshots updated.
+
 ## [1.33.3](https://github.com/Traxpoint/av-pilot/releases/tag/v1.33.3) – 2026-12-06
 
 Illustrated in-app help, English guides / Bebilderte Hilfe in der App, englische Anleitungen

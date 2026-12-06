@@ -305,6 +305,27 @@
         </div>
       </details>
 
+      <details class="key-details admin-only" id="sec-smtp-details">
+        <summary data-i18n="smtp.title">E-mail server (SMTP)</summary>
+        <p class="form-hint" data-i18n="smtp.hint">Connection used to send e-mail notifications, e.g. for SNMP traps. Recipients and filters are set in the Traps dialog (Devices &amp; monitoring → Traps → settings).</p>
+        <div class="form-grid">
+          <label><span data-i18n="mail.host">SMTP server</span><input id="smtp-host" type="text" placeholder="smtp.example.org" autocomplete="off"></label>
+          <label><span data-i18n="mail.port">Port</span><input id="smtp-port" type="number" value="587" min="1" max="65535"></label>
+          <label><span data-i18n="mail.security">Encryption</span><select id="smtp-sec"><option value="starttls">STARTTLS (587)</option><option value="tls">TLS/SMTPS (465)</option><option value="none" data-i18n="mail.sec.none">None (port 25, internal networks only)</option></select></label>
+          <label><span data-i18n="mail.from">Sender</span><input id="smtp-from" type="text" placeholder="AV Pilot &lt;avpilot@example.org&gt;" autocomplete="off"></label>
+          <label><span data-i18n="mail.user">SMTP user</span><input id="smtp-user" type="text" data-i18n-ph="mail.user.ph" placeholder="(optional)" autocomplete="off"></label>
+          <label><span data-i18n="mail.pass">SMTP password</span><span class="pw-field"><input id="smtp-pass" type="password" autocomplete="new-password"><button type="button" class="pw-eye" data-pw-eye="smtp-pass" data-i18n-title="conn.password.show" title="Show password" data-icon="eye" data-icon-size="16"></button></span></label>
+        </div>
+        <label class="radio"><input type="checkbox" id="smtp-clearpass"> <span data-i18n="smtp.clearpass">Delete stored password</span></label>
+        <label class="radio"><input type="checkbox" id="smtp-insecure"> <span data-i18n="mail.insecure">Do not verify the SMTP server certificate (self-signed)</span></label>
+        <div id="smtp-status" class="muted small"></div>
+        <div class="archive-actions">
+          <button class="btn primary" id="btn-smtp-save" data-i18n="common.save">Save</button>
+          <input id="smtp-test-to" type="text" data-i18n-ph="smtp.test.to" placeholder="Test recipient (optional)" autocomplete="off" style="max-width:240px">
+          <button class="btn with-icon" id="btn-smtp-test" data-icon="send"><span data-i18n="mail.test">Send test mail</span></button>
+        </div>
+      </details>
+
       <details class="key-details admin-only" id="sec-oidc-details">
         <summary data-i18n="sec.oidc">Single Sign-On (OIDC)</summary>
         <label class="radio"><input type="checkbox" id="oidc-enabled"> <span data-i18n="sec.oidc.enabled">Enable OIDC/SSO login (Keycloak, Authentik, Entra ID)</span></label>
@@ -540,7 +561,6 @@
           <button class="btn small with-icon" id="btn-dev-new" data-icon="plus" data-i18n-title="dev.new.title" title="Add device manually"><span data-i18n="dev.new">Device</span></button>
           <button class="btn small with-icon" id="btn-dev-traps" data-icon="bell" data-i18n-title="dev.traps.title" title="Received SNMP traps"><span data-i18n="dev.traps">Traps</span></button>
           <button class="btn small icon admin-only hidden" id="btn-dev-db" data-icon="database" data-i18n-title="db.btn.title" title="Monitoring database: size, usage, maintenance"></button>
-          <button class="btn small icon" id="btn-dev-settings" data-icon="settings-2" data-i18n-title="dev.settings.title" title="Trap receiver settings"></button>
           <button class="btn small icon" id="btn-dev-refresh" data-icon="refresh-cw" data-i18n-title="dev.refresh" title="Refresh"></button>
         </div>
         <div id="dev-ro-note" class="dev-ro-note hidden" data-i18n="dev.readonly">Read only – changes are reserved for admins.</div>
