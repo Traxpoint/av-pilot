@@ -93,13 +93,15 @@ fn audit(state: &AppState, headers: &axum::http::HeaderMap, action: &str, detail
 }
 
 /// Audit-Ereignis beim Öffnen einer Terminal-/Desktop-Sitzung.
-pub fn audit_session(state: &AppState, headers: &axum::http::HeaderMap, action: &str, conn: &Connection) {
+/// Liefert den Benutzernamen (für das Sitzungsende im App-Log).
+pub fn audit_session(state: &AppState, headers: &axum::http::HeaderMap, action: &str, conn: &Connection) -> String {
     audit(
         state,
         headers,
         action,
         &format!("{} ({}@{}:{})", conn.name, conn.username, conn.host, conn.port),
     );
+    session_user(state, headers).unwrap_or_else(|| "-".to_string())
 }
 
 /// Für andere Module (devices.rs): Admin-Rechte verlangen.
@@ -975,6 +977,8 @@ pub async fn delete_user(
     // DSGVO Art. 17: Audit-Einträge des gelöschten Benutzers pseudonymisieren
     if let Some(name) = username {
         crate::audit::anonymize_user(&state.data_dir, &name);
+        let n = name.clone();
+        let _ = tokio::task::spawn_blocking(move || crate::applog::anonymize_user(&n)).await;
     }
     audit(&state, &headers, "user.delete", &id);
     Ok(Json(json!({"ok": true})))
@@ -2500,6 +2504,10 @@ pub async fn user_export(
         .session_username(&token)
         .ok_or_else(|| ApiError::unauthorized("not_authorized"))?;
     let au = auth_user(&state, &headers);
+    let uname = username.clone();
+    let log_entries = tokio::task::spawn_blocking(move || crate::applog::entries_for_user(&uname, 1000))
+        .await
+        .unwrap_or_default();
     let store = state.store.read().unwrap();
     let connections: Vec<Connection> = store
         .connections
@@ -2534,6 +2542,7 @@ pub async fn user_export(
         "snippets": snippets,
         "keys": keys,
         "audit_events": events,
+        "log_entries": log_entries,
     })))
 }
 
@@ -2876,6 +2885,18 @@ pub async fn discovery_scan(
         &headers,
         "discovery.scan",
         &format!("{}{}{} ({} Treffer, {} Hosts)", body.target, via, snmp_note, hits.len(), hosts.len()),
+    );
+    audit(
+        &state,
+        &headers,
+        "discovery.scan",
+        &format!(
+            "{} ({} Adressen{}): {} Hosts gefunden",
+            body.target,
+            targets.len(),
+            iface.as_deref().map(|i| format!(", Schnittstelle {i}")).unwrap_or_default(),
+            hosts.len()
+        ),
     );
     Ok(Json(json!({"hits": hits, "hosts": hosts, "ports": ports, "interface": iface})))
 }

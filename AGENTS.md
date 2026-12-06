@@ -111,6 +111,14 @@ Repo: https://github.com/Traxpoint/av-pilot Deployment als Docker-Image / .app-D
 - `terminal.rs`/`telnet.rs`: WS ↔ SSH-PTY bzw. Telnet (IAC-Filter, Expect-Login).
 - `ssh_client.rs`: tcp_connect (bind_device = SO_BINDTODEVICE), Bastion/ProxyJump, TOFU.
 - `oidc.rs`: Authorization Code + PKCE, JWKS; Callback /api/auth/oidc/callback.
+- `applog.rs`: App-Log (Logging, nur Admins) in data/logs/app-YYYY-MM-DD-NNN.jsonl (Teile à 16 MB),
+  Einträge {ts ms, lvl, cat, ev, msg, user, ip, src}; globale Instanz (applog::init in main), Schreiben
+  über Thread + sync_channel (record()/app() blockieren nie). Quellen: audit::log → from_audit (jedes
+  Audit-Ereignis), tracing-Layer TracingLayer (App ab info, Bibliotheken ab warn), gezielte Ereignisse
+  (session.end/fail, device.state, trap.*, discovery.scan). Grenzen max. 30 Tage / 1024 MB (Settings in
+  logs/settings.json, LOG_*-Env als Startwerte), Wartung stündlich + bei Wachstum; Archiv gzip nach
+  <Ziel>/av-pilot-logs/, Ziele NUR aus LOG_ARCHIVE_DIRS (Standard /archive). API /api/logs* (require_admin).
+  Keine Geheimnisse übergeben! Pseudonymisierung bei Benutzer-Löschung, Einträge im Benutzer-Export.
 - `audit.rs`/`siem.rs`: audit.jsonl (Rotation 5 MB, Retention, Pseudonymisierung),
   Export Syslog/Webhook. `discovery.rs`: Scan (max. 1024 Adressen, nur Admins, optional an eine Schnittstelle gebunden).
   `snmp.rs`: eigener SNMP-Client v1/v2c/v3 (BER, USM mit HMAC-MD5/SHA-1/SHA-2, DES/AES-128,

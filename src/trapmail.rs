@@ -288,6 +288,10 @@ pub fn on_trap(state: &Arc<AppState>, rec: &TrapRecord) {
     tokio::spawn(async move {
         let pw = crate::vault::device_secret_get(&st.data_dir, SMTP_SECRET_ID);
         let res = send(&cfg, pw, &subject, body).await;
+        if res.is_ok() {
+            let msg = format!("Trap-Benachrichtigung an {} Empfänger versendet: {}", cfg.recipients.len(), clean_header(&subject, 200));
+            crate::applog::app(crate::applog::Level::Info, "snmp", "trap.mail", &msg, None);
+        }
         record_result(&st.devices.mail, res);
     });
 }

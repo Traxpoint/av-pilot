@@ -64,7 +64,7 @@ They are stored in a separate team vault (AES-256-GCM, key on the server only).
 throttling), connection data, snippets, TOTP secrets, SSH keys and stored credentials (the latter
 only encrypted in the vault).
 
-- **Storage limitation:** audit events are deleted automatically after `AUDIT_RETENTION_DAYS` (default 90), traps (contain source addresses and possibly SNMPv3 user names) after `TRAP_RETENTION_DAYS` (default like audit), monitoring values after `MONITORING_RETENTION_DAYS`.
+- **Storage limitation:** audit events are deleted automatically after `AUDIT_RETENTION_DAYS` (default 90), traps (contain source addresses and possibly SNMPv3 user names) after `TRAP_RETENTION_DAYS` (default like audit), monitoring values after `MONITORING_RETENTION_DAYS`, the app log (Logging) after at most 30 days or 1 GB. Deleting a user also pseudonymises their app log entries; the data export contains them.
 - **Erasure (GDPR Art. 17):** deleting a user pseudonymises their audit entries (name replaced by a hash, IP addresses removed) and destroys their vault.
 - **Access (GDPR Art. 15/20):** each user can export their data as JSON under **Security → My account** (without passwords and private keys).
 - **Encrypted backups:** archives optionally with a passphrase (AES-256-GCM); restore and import require the same passphrase.

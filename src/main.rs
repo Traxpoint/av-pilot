@@ -1,4 +1,5 @@
 mod api;
+mod applog;
 mod audit;
 mod auth;
 mod desktop;
@@ -69,15 +70,35 @@ mod crypto_tests {
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     install_crypto_provider();
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
-        )
-        .init();
+    {
+        use tracing_subscriber::layer::SubscriberExt;
+        use tracing_subscriber::util::SubscriberInitExt;
+        use tracing_subscriber::Layer;
+        // Konsole wie bisher (RUST_LOG); zusätzlich App-Log (eigener Filter:
+        // App-Module ab debug, Bibliotheken ab warn – Feinfilter im Layer)
+        tracing_subscriber::registry()
+            .with(
+                tracing_subscriber::fmt::layer().with_filter(
+                    EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
+                ),
+            )
+            .with(applog::TracingLayer.with_filter(EnvFilter::new("warn,av_pilot=debug")))
+            .init();
+    }
 
     let data_dir = std::env::var("DATA_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|_| PathBuf::from("./data"));
+    // App-Log vor allem anderen starten, damit auch Startmeldungen erfasst werden
+    applog::init(&data_dir);
+    applog::app(
+        applog::Level::Info,
+        "system",
+        "app.start",
+        &format!("AV Pilot {} gestartet", env!("CARGO_PKG_VERSION")),
+        None,
+    );
+    applog::spawn_maintenance();
     let state = AppState::load(data_dir)?;
     tracing::info!("Datenverzeichnis: {}", state.data_dir.display());
     if state.auth.open_access() {
@@ -469,6 +490,14 @@ fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/auth/oidc/callback", get(api::oidc_callback))
         .route("/api/oidc", get(api::get_oidc_config).put(api::set_oidc_config))
         .route("/api/audit", get(api::audit_list))
+        .route("/api/logs", get(applog::api_list))
+        .route("/api/logs/status", get(applog::api_status))
+        .route("/api/logs/settings", put(applog::api_settings))
+        .route("/api/logs/maintain", post(applog::api_maintain))
+        .route("/api/logs/archive", post(applog::api_archive))
+        .route("/api/logs/export", get(applog::api_export))
+        .route("/api/logs/archives", get(applog::api_archives).delete(applog::api_archive_delete))
+        .route("/api/logs/archives/download", get(applog::api_archive_download))
         .route("/api/ws/ticket", post(api::ws_ticket))
         .route("/ws/terminal", get(terminal::ws_terminal))
         .route("/ws/telnet", get(telnet::ws_telnet))

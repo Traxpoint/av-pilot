@@ -24,6 +24,7 @@ eintragen; die Nummern entsprechen den Schritten im Text.
 | 7 | [Monitoring-Datenbank warten](anleitungen/07-datenbank-wartung.md) | Admins |
 | 8 | [Benutzer, Gruppen und Rechte](anleitungen/08-benutzer-und-rollen.md) | Admins |
 | 9 | [Eigenes Passwort ändern](anleitungen/09-passwort-aendern.md) | alle |
+| 10 | [Logging: Aktivitäten ansehen, filtern und archivieren](anleitungen/10-logging.md) | Admins |
 
 Typischer Ablauf bei einer neuen Installation: **1 → 8** (Benutzer anlegen) **→ 4** (Geräte finden)
 **→ 5** (überwachen) **→ 6** (bei Störungen benachrichtigen) **→ 2** (Zugänge für die tägliche Arbeit).

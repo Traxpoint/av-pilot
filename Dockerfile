@@ -25,7 +25,7 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends libssh2-1 ca-certificates curl \
  && rm -rf /var/lib/apt/lists/* \
  && groupadd -r avpilot && useradd -r -g avpilot -u 10001 avpilot \
- && mkdir -p /data && chown avpilot:avpilot /data
+ && mkdir -p /data /archive && chown avpilot:avpilot /data /archive
 WORKDIR /app
 COPY --from=builder /app/target/release/av-pilot /app/av-pilot
 

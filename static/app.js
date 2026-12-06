@@ -139,6 +139,8 @@ async function refreshAuthStatus() {
     $("#btn-oidc-login").classList.toggle("hidden", !st.oidc_enabled);
     // Geräte & Überwachung: alle Angemeldeten (Nicht-Admins nur lesend; Backend prüft ebenfalls)
     $("#btn-devices").classList.toggle("hidden", !(st.authenticated || st.open_access));
+    // Logging: nur Admins (Logs enthalten Benutzernamen/IP-Adressen; Backend prüft ebenfalls)
+    $("#btn-logs").classList.toggle("hidden", !(st.open_access || (st.authenticated && S.isAdmin)));
     const showUser = !st.open_access && st.authenticated && S.username;
     $("#btn-logout").classList.toggle("hidden", !showUser);
     $("#user-chip").classList.toggle("hidden", !showUser);
@@ -3754,7 +3756,7 @@ const Sidebar = {
 // ---------------------------------------------------------------------------
 // Hilfe / Bedienungsanleitung
 // ---------------------------------------------------------------------------
-const HELP_SECTIONS = 15;
+const HELP_SECTIONS = 16;
 
 // Nachschlagen: Inhaltsverzeichnis + alle Abschnitte
 function buildHelp() {
@@ -3789,6 +3791,7 @@ const HELP_GUIDES = [
   { id: "monitor", icon: "activity", admin: true, steps: ["snmp", "monitor"] },
   { id: "traps", icon: "bell", admin: true, steps: ["traps", "trapset", "mail", "mail2", "smtp"] },
   { id: "db", icon: "database", admin: true, steps: ["db"] },
+  { id: "logs", icon: "scroll-text", admin: true, steps: ["logs", "logs-archive"] },
   { id: "users", icon: "users", admin: true, steps: ["users", "newuser", "readonly"] },
   { id: "pw", icon: "key-round", steps: ["pw"] },
 ];
@@ -3967,6 +3970,517 @@ async function refreshForwards() {
   } catch (_) {}
 }
 
+// ---------------------------------------------------------------------------
+// Logging: App-Log-Viewer, Speicher & Archiv, Einstellungen (nur Admins)
+// ---------------------------------------------------------------------------
+const LOG = {
+  tab: "view",
+  entries: [],
+  next: null,
+  status: null,
+  live: null,         // Intervall-ID im Live-Modus
+  source: null,       // {target, archive} = Archivdatei statt aktueller Logs
+  seq: 0,             // verwirft veraltete Antworten
+};
+const LOG_CATS = ["auth", "session", "connection", "device", "snmp", "monitoring", "firmware", "discovery", "users", "data", "logging", "system"];
+const LOG_CAT_ICON = { auth: "log-in", session: "square-terminal", connection: "link", device: "network-tree", snmp: "bell", monitoring: "activity", firmware: "hard-drive-download", discovery: "radar", users: "users", data: "archive", logging: "scroll-text", system: "server" };
+
+function logCatLabel(c) {
+  const k = "log.cat." + c;
+  return I18N_STRINGS.en[k] !== undefined ? t(k) : c;
+}
+function logEvLabel(ev) {
+  const k = "log.ev." + ev;
+  return I18N_STRINGS.en[k] !== undefined ? t(k) : "";
+}
+function fmtTimeMs(ms) {
+  if (!ms) return "";
+  return new Date(ms).toLocaleString(LANG === "de" ? "de-DE" : LANG === "fr" ? "fr-FR" : "en-US", {
+    year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit",
+  });
+}
+
+async function openLogsModal() {
+  $("#modal-logs").classList.remove("hidden");
+  showLogTab(LOG.tab);
+  await loadLogStatus();
+  if (LOG.tab === "view") queryLogs(false);
+}
+
+function showLogTab(tab) {
+  LOG.tab = tab;
+  document.querySelectorAll("#modal-logs .help-tab").forEach((b) => {
+    const on = b.dataset.logTab === tab;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-selected", on ? "true" : "false");
+  });
+  $("#log-view").classList.toggle("hidden", tab !== "view");
+  $("#log-store").classList.toggle("hidden", tab !== "store");
+  $("#log-settings").classList.toggle("hidden", tab !== "settings");
+  if (tab !== "view") setLogLive(false);
+  if (tab === "store") renderLogStore();
+  if (tab === "settings") renderLogSettings();
+}
+
+async function loadLogStatus() {
+  try {
+    LOG.status = await api("/api/logs/status");
+  } catch (e) {
+    toast(e.message, "error");
+    return null;
+  }
+  const s = LOG.status;
+  $("#log-subtitle").textContent = t("log.subtitle", {
+    s: fmtSize(s.total_bytes), m: s.settings.max_mb, d: Object.keys(s.days || {}).length, r: s.settings.retention_days,
+  });
+  fillLogSelects();
+  return s;
+}
+
+function fillLogSelects() {
+  const cat = $("#log-cat");
+  const ev = $("#log-ev");
+  const curCat = cat.value;
+  const curEv = ev.value;
+  cat.innerHTML = `<option value="">${esc(t("log.cat.all"))}</option>` +
+    LOG_CATS.map((c) => `<option value="${c}">${esc(logCatLabel(c))}</option>`).join("");
+  cat.value = curCat;
+  const evs = ((LOG.status && LOG.status.events) || []).filter((x) => !cat.value || x.cat === cat.value);
+  if (curEv && !evs.some((x) => x.ev === curEv)) evs.push({ ev: curEv, cat: cat.value });
+  evs.sort((a, b) => a.ev.localeCompare(b.ev));
+  ev.innerHTML = `<option value="">${esc(t("log.ev.all"))}</option>` +
+    evs.map((x) => {
+      const l = logEvLabel(x.ev);
+      return `<option value="${esc(x.ev)}">${esc(x.ev)}${l ? " – " + esc(l) : ""}</option>`;
+    }).join("");
+  ev.value = curEv;
+}
+
+function logParams() {
+  const p = new URLSearchParams();
+  const range = $("#log-range").value;
+  if (range === "custom") {
+    const f = $("#log-from").value;
+    const to = $("#log-to").value;
+    if (f) p.set("from", String(new Date(f).getTime()));
+    if (to) p.set("to", String(new Date(to).getTime() + 59999));
+  } else if (Number(range) > 0) {
+    p.set("from", String(Date.now() - Number(range) * 1000));
+  }
+  const set = (k, v) => { if (v && String(v).trim()) p.set(k, String(v).trim()); };
+  set("lvl", $("#log-lvl").value);
+  set("cat", $("#log-cat").value);
+  set("ev", $("#log-ev").value);
+  set("user", $("#log-user").value);
+  set("q", $("#log-q").value);
+  if (LOG.source) {
+    p.set("target", LOG.source.target);
+    p.set("archive", LOG.source.archive);
+  }
+  return p;
+}
+
+async function queryLogs(more) {
+  const seq = ++LOG.seq;
+  const p = logParams();
+  p.set("limit", "300");
+  if (more && LOG.next) p.set("cursor", LOG.next);
+  const list = $("#log-list");
+  if (!more && !LOG.entries.length) list.innerHTML = `<div class="muted small">${esc(t("common.loading"))}</div>`;
+  let r;
+  try {
+    r = await api("/api/logs?" + p.toString());
+  } catch (e) {
+    if (seq === LOG.seq) list.innerHTML = `<div class="err">${esc(e.message)}</div>`;
+    return;
+  }
+  if (seq !== LOG.seq) return;
+  LOG.entries = more ? LOG.entries.concat(r.entries) : r.entries;
+  LOG.next = r.next || null;
+  renderLogChips();
+  renderLogList();
+}
+
+// Filter „nur gleichartige Einträge“ setzen (Ereignistyp, Kategorie, Benutzer …)
+function setLogFilter(kind, value) {
+  if (kind === "ev") {
+    const e = (LOG.status && LOG.status.events || []).find((x) => x.ev === value);
+    if (e && $("#log-cat").value && $("#log-cat").value !== e.cat) $("#log-cat").value = "";
+    fillLogSelects();
+    $("#log-ev").value = value;
+    if ($("#log-ev").value !== value) {
+      const o = el("option", "", value);
+      o.value = value;
+      $("#log-ev").appendChild(o);
+      $("#log-ev").value = value;
+    }
+  } else if (kind === "cat") {
+    $("#log-cat").value = value;
+    $("#log-ev").value = "";
+    fillLogSelects();
+  } else if (kind === "user") {
+    $("#log-user").value = value;
+  } else if (kind === "lvl") {
+    $("#log-lvl").value = value;
+  }
+  queryLogs(false);
+}
+
+function renderLogChips() {
+  const box = $("#log-chips");
+  box.innerHTML = "";
+  const chips = [];
+  if ($("#log-lvl").value) chips.push(["lvl", $("#log-lvl").selectedOptions[0].textContent]);
+  if ($("#log-cat").value) chips.push(["cat", t("log.chip.cat", { v: logCatLabel($("#log-cat").value) })]);
+  if ($("#log-ev").value) chips.push(["ev", t("log.chip.ev", { v: $("#log-ev").value })]);
+  if ($("#log-user").value.trim()) chips.push(["user", t("log.chip.user", { v: $("#log-user").value.trim() })]);
+  if ($("#log-q").value.trim()) chips.push(["q", t("log.chip.q", { v: $("#log-q").value.trim() })]);
+  for (const [k, label] of chips) {
+    const c = el("span", "group-chip log-chip");
+    c.appendChild(el("span", "", label));
+    const x = el("button", "chip-x");
+    x.type = "button";
+    x.innerHTML = icon("x", 12);
+    x.title = t("log.chip.remove");
+    x.onclick = () => {
+      const m = { lvl: "#log-lvl", cat: "#log-cat", ev: "#log-ev", user: "#log-user", q: "#log-q" };
+      $(m[k]).value = "";
+      if (k === "cat") fillLogSelects();
+      queryLogs(false);
+    };
+    c.appendChild(x);
+    box.appendChild(c);
+  }
+  // Facetten: Verteilung der geladenen Einträge nach Kategorie (klickbar)
+  const fb = $("#log-facets");
+  fb.innerHTML = "";
+  const counts = {};
+  for (const e of LOG.entries) counts[e.cat] = (counts[e.cat] || 0) + 1;
+  const cats = Object.keys(counts).sort((a, b) => counts[b] - counts[a]);
+  if (cats.length > 1 && !$("#log-cat").value) {
+    for (const c of cats) {
+      const b = el("button", "log-facet");
+      b.type = "button";
+      b.innerHTML = `${icon(LOG_CAT_ICON[c] || "file", 13)}<span>${esc(logCatLabel(c))}</span><b>${counts[c]}</b>`;
+      b.title = t("log.facet.title", { c: logCatLabel(c) });
+      b.onclick = () => setLogFilter("cat", c);
+      fb.appendChild(b);
+    }
+  }
+}
+
+function renderLogList() {
+  const list = $("#log-list");
+  list.innerHTML = "";
+  $("#btn-log-more").classList.toggle("hidden", !LOG.next);
+  $("#log-count").textContent = t("log.count", { n: LOG.entries.length.toLocaleString() });
+  if (!LOG.entries.length) {
+    list.appendChild(el("div", "muted log-empty", t("log.empty")));
+    return;
+  }
+  const table = el("table", "sftp-table audit-table log-table");
+  table.innerHTML = `<thead><tr><th>${esc(t("log.col.time"))}</th><th>${esc(t("log.col.lvl"))}</th><th>${esc(t("log.col.cat"))}</th><th>${esc(t("log.col.ev"))}</th><th>${esc(t("log.col.user"))}</th><th>${esc(t("log.col.msg"))}</th><th></th></tr></thead>`;
+  const tb = el("tbody");
+  for (const e of LOG.entries) {
+    const row = el("tr", "log-row log-" + e.lvl);
+    const lvlTxt = t("log.lvl." + e.lvl);
+    row.innerHTML =
+      `<td class="log-time">${esc(fmtTimeMs(e.ts))}</td>` +
+      `<td><button type="button" class="log-lvl lvl-${esc(e.lvl)}" data-f="lvl" title="${esc(t("log.same.lvl"))}">${esc(lvlTxt)}</button></td>` +
+      `<td><button type="button" class="log-link" data-f="cat" title="${esc(t("log.same.cat"))}">${icon(LOG_CAT_ICON[e.cat] || "file", 13)} ${esc(logCatLabel(e.cat))}</button></td>` +
+      `<td><button type="button" class="log-link log-ev" data-f="ev" title="${esc(logEvLabel(e.ev) || t("log.same.ev"))}"><code>${esc(e.ev)}</code></button></td>` +
+      `<td>${e.user ? `<button type="button" class="log-link" data-f="user" title="${esc(t("log.same.user"))}">${esc(e.user)}</button>` : ""}${e.ip ? `<div class="muted small">${esc(e.ip)}</div>` : ""}</td>` +
+      `<td class="log-msg">${esc(e.msg)}${e.src && e.src !== "app" && e.src !== "audit" ? ` <span class="muted small">[${esc(e.src)}]</span>` : ""}</td>` +
+      `<td class="log-act"></td>`;
+    const same = iconButton("btn small icon log-same", "list-filter", t("log.same.title"));
+    same.onclick = () => setLogFilter("ev", e.ev);
+    row.querySelector(".log-act").appendChild(same);
+    row.querySelectorAll("[data-f]").forEach((b) => {
+      const f = b.dataset.f;
+      b.onclick = () => setLogFilter(f, f === "lvl" ? (e.lvl === "debug" ? "" : e.lvl) : e[f]);
+    });
+    tb.appendChild(row);
+  }
+  table.appendChild(tb);
+  list.appendChild(table);
+}
+
+function renderLogSource() {
+  const box = $("#log-source");
+  box.innerHTML = "";
+  box.classList.toggle("hidden", !LOG.source);
+  if (!LOG.source) return;
+  box.innerHTML = `${icon("archive", 16)}<span>${esc(t("log.source.archive", { n: LOG.source.archive, t: LOG.source.target }))}</span>`;
+  const b = iconButton("btn small with-icon", "x", t("log.source.live"), t("log.source.live"));
+  b.onclick = () => { LOG.source = null; renderLogSource(); queryLogs(false); };
+  box.appendChild(b);
+}
+
+function setLogLive(on) {
+  if (LOG.live) { clearInterval(LOG.live); LOG.live = null; }
+  if (on) {
+    LOG.live = setInterval(() => {
+      if ($("#modal-logs").classList.contains("hidden")) { setLogLive(false); return; }
+      queryLogs(false);
+    }, 5000);
+  }
+  const b = $("#btn-log-live");
+  b.innerHTML = icon(on ? "pause" : "play", 16);
+  b.title = t(on ? "log.live.off" : "log.live.on");
+  b.classList.toggle("primary", on);
+}
+
+function exportLogs(fmt) {
+  const p = logParams();
+  p.set("format", fmt);
+  download("/api/logs/export?" + p.toString(), "");
+}
+
+// Speicher & Archiv
+async function renderLogStore() {
+  const pane = $("#log-store");
+  pane.innerHTML = `<div class="muted small">${esc(t("common.loading"))}</div>`;
+  const s = await loadLogStatus();
+  if (!s || LOG.tab !== "store") return;
+  pane.innerHTML = "";
+  const maxB = s.settings.max_mb * 1024 * 1024;
+  const pct = Math.min(100, (s.total_bytes * 100) / maxB);
+  const days = Object.keys(s.days || {}).length;
+  const meter = el("div", "db-meter");
+  meter.appendChild(el("div", "db-meter-label", t("log.store.usage", { u: fmtSize(s.total_bytes), m: fmtSize(maxB), p: pct.toFixed(1), d: days, r: s.settings.retention_days })));
+  const bar = el("div", "db-bar");
+  bar.setAttribute("role", "meter");
+  bar.setAttribute("aria-valuemin", "0");
+  bar.setAttribute("aria-valuemax", "100");
+  bar.setAttribute("aria-valuenow", pct.toFixed(1));
+  bar.setAttribute("aria-label", t("log.store.usage.aria"));
+  const fill = el("div", "db-bar-fill" + (pct > 90 ? " warn" : ""));
+  fill.style.width = pct + "%";
+  bar.appendChild(fill);
+  meter.appendChild(bar);
+  pane.appendChild(meter);
+  const dl = el("dl", "about-list dev-facts");
+  const add = (k, v) => { dl.appendChild(el("dt", "", k)); dl.appendChild(el("dd", "", v == null || v === "" ? "–" : String(v))); };
+  add(t("log.store.range"), s.oldest_day ? `${s.oldest_day} – ${s.newest_day}` : "");
+  add(t("log.store.limits"), t("log.store.limits.val", { d: s.settings.retention_days, m: s.settings.max_mb }));
+  add(t("log.store.datafree"), s.data_free_bytes != null ? fmtSize(s.data_free_bytes) : "");
+  if (s.dropped) add(t("log.store.dropped"), s.dropped.toLocaleString());
+  const lm = s.last_maintenance;
+  add(t("log.store.lastmaint"), lm ? t("log.store.lastmaint.val", { t: fmtTimeMs(lm.ts), n: lm.deleted_age + lm.deleted_size, f: fmtSize(lm.freed_bytes) }) : t("db.never"));
+  const la = s.last_archive;
+  add(t("log.store.lastarch"), la ? t("log.store.lastarch.val", { t: fmtTimeMs(la.ts), n: la.archived, tg: la.target, e: la.errors.length }) : t("db.never"));
+  pane.appendChild(dl);
+  if (la && la.errors && la.errors.length) pane.appendChild(el("div", "err small", la.errors.slice(0, 3).join(" · ")));
+
+  const usable = (s.targets || []).filter((x) => x.available && x.writable);
+  // Lokale Log-Dateien
+  pane.appendChild(el("h3", "log-h3", t("log.files")));
+  const table = el("table", "sftp-table audit-table db-table");
+  table.innerHTML = `<thead><tr><th><input type="checkbox" id="log-file-all" title="${esc(t("multi.all"))}"></th><th>${esc(t("log.files.day"))}</th><th>${esc(t("log.files.name"))}</th><th class="num">${esc(t("db.col.bytes"))}</th><th></th></tr></thead>`;
+  const tb = el("tbody");
+  for (const f of s.files || []) {
+    const row = el("tr");
+    row.innerHTML = `<td><input type="checkbox" class="log-file-sel" value="${esc(f.name)}"></td><td>${esc(f.day)}</td><td><code>${esc(f.name)}</code>${f.active ? ` <span class="log-badge ok">${esc(t("log.files.active"))}</span>` : ""}</td><td class="num">${esc(fmtSize(f.bytes))}</td><td></td>`;
+    tb.appendChild(row);
+  }
+  table.appendChild(tb);
+  pane.appendChild(table);
+  table.querySelector("#log-file-all").onchange = (ev) => table.querySelectorAll(".log-file-sel").forEach((c) => (c.checked = ev.target.checked));
+
+  const acts = el("div", "archive-actions log-arch-acts");
+  const sel = el("select");
+  sel.id = "log-arch-target";
+  sel.title = t("log.arch.target");
+  for (const tg of usable) {
+    const o = el("option", "", tg.path);
+    o.value = tg.path;
+    sel.appendChild(o);
+  }
+  if (s.settings.archive_target) sel.value = s.settings.archive_target;
+  const delLbl = el("label", "radio");
+  delLbl.innerHTML = `<input type="checkbox" id="log-arch-del"> <span>${esc(t("log.arch.delete"))}</span>`;
+  const bArch = iconButton("btn primary with-icon", "archive", t("log.arch.btn.title"), t("log.arch.btn"));
+  bArch.disabled = !usable.length;
+  bArch.onclick = async () => {
+    const files = [...table.querySelectorAll(".log-file-sel:checked")].map((c) => c.value);
+    if (!files.length) { toast(t("log.arch.nosel"), "error"); return; }
+    const del = $("#log-arch-del").checked;
+    if (del && !confirm(t("log.arch.delete.confirm", { n: files.length }))) return;
+    bArch.disabled = true;
+    try {
+      const r = await api("/api/logs/archive", { method: "POST", json: { target: sel.value, files, delete_source: del } });
+      toast(t("log.arch.done", { n: r.archived, a: fmtSize(r.bytes_in), b: fmtSize(r.bytes_out), d: r.deleted }) + (r.errors.length ? " · " + r.errors[0] : ""), r.errors.length ? "error" : "ok");
+    } catch (e) {
+      toast(e.message, "error");
+    }
+    renderLogStore();
+  };
+  const bMaint = iconButton("btn with-icon", "activity", t("log.maint.title"), t("log.maint"));
+  bMaint.onclick = async () => {
+    bMaint.disabled = true;
+    try {
+      const r = await api("/api/logs/maintain", { method: "POST" });
+      toast(t("log.maint.done", { n: r.deleted_age + r.deleted_size, f: fmtSize(r.freed_bytes) }));
+    } catch (e) { toast(e.message, "error"); }
+    renderLogStore();
+  };
+  if (usable.length) { acts.appendChild(sel); acts.appendChild(delLbl); }
+  acts.appendChild(bArch);
+  acts.appendChild(bMaint);
+  pane.appendChild(acts);
+  if (!usable.length) pane.appendChild(el("div", "form-hint", t("log.arch.unavailable")));
+  // Archivziele
+  pane.appendChild(el("h3", "log-h3", t("log.targets")));
+  if (!(s.targets || []).length) {
+    pane.appendChild(el("div", "form-hint", t("log.targets.none")));
+  }
+  for (const tg of s.targets || []) {
+    const card = el("div", "log-target");
+    const st = !tg.available ? ["err", t("log.tg.missing")] : !tg.writable ? ["err", t("log.tg.ro")] : !tg.separate_device ? ["warn", t("log.tg.samedisk")] : ["ok", t("log.tg.ok")];
+    card.innerHTML = `<div class="log-target-head">${icon(tg.separate_device ? "usb" : "hard-drive", 18)}<code>${esc(tg.path)}</code><span class="log-badge ${st[0]}">${esc(st[1])}</span></div>` +
+      `<div class="muted small">${tg.total_bytes ? esc(t("log.tg.space", { f: fmtSize(tg.free_bytes), t: fmtSize(tg.total_bytes) })) + " · " : ""}${esc(t("log.tg.archives", { n: tg.archives, s: fmtSize(tg.archive_bytes) }))}</div>`;
+    if (tg.available) {
+      const bList = iconButton("btn small with-icon", "folder-open", t("log.tg.show.title"), t("log.tg.show"));
+      const listBox = el("div", "log-archives");
+      bList.onclick = () => renderLogArchives(tg.path, listBox);
+      const acts = el("div", "archive-actions");
+      acts.appendChild(bList);
+      card.appendChild(acts);
+      card.appendChild(listBox);
+    }
+    pane.appendChild(card);
+  }
+
+  const how = el("div", "dev-how");
+  how.innerHTML = t("log.store.howto.html");
+  pane.appendChild(how);
+}
+
+async function renderLogArchives(target, box) {
+  box.innerHTML = `<div class="muted small">${esc(t("common.loading"))}</div>`;
+  let r;
+  try {
+    r = await api("/api/logs/archives?target=" + encodeURIComponent(target));
+  } catch (e) {
+    box.innerHTML = `<div class="err">${esc(e.message)}</div>`;
+    return;
+  }
+  box.innerHTML = "";
+  if (!r.archives.length) { box.appendChild(el("div", "muted small", t("log.tg.empty"))); return; }
+  const table = el("table", "sftp-table audit-table db-table");
+  table.innerHTML = `<thead><tr><th>${esc(t("log.files.day"))}</th><th>${esc(t("log.files.name"))}</th><th class="num">${esc(t("db.col.bytes"))}</th><th></th></tr></thead>`;
+  const tb = el("tbody");
+  for (const a of r.archives) {
+    const row = el("tr");
+    row.innerHTML = `<td>${esc(a.day)}</td><td><code>${esc(a.name)}</code></td><td class="num">${esc(fmtSize(a.bytes))}</td><td class="log-arch-btns"></td>`;
+    const cell = row.querySelector(".log-arch-btns");
+    const bView = iconButton("btn small icon", "eye", t("log.tg.view"));
+    bView.onclick = () => {
+      LOG.source = { target, archive: a.name };
+      $("#log-range").value = "0";
+      showLogTab("view");
+      renderLogSource();
+      queryLogs(false);
+    };
+    const bDl = iconButton("btn small icon", "download", t("log.tg.download"));
+    bDl.onclick = () => download(`/api/logs/archives/download?target=${encodeURIComponent(target)}&name=${encodeURIComponent(a.name)}`, a.name);
+    const bDel = iconButton("btn small icon danger", "trash-2", t("log.tg.delete"));
+    bDel.onclick = async () => {
+      if (!confirm(t("log.tg.delete.confirm", { n: a.name }))) return;
+      try {
+        await api(`/api/logs/archives?target=${encodeURIComponent(target)}&name=${encodeURIComponent(a.name)}`, { method: "DELETE" });
+        renderLogArchives(target, box);
+      } catch (e) { toast(e.message, "error"); }
+    };
+    cell.append(bView, bDl, bDel);
+    tb.appendChild(row);
+  }
+  table.appendChild(tb);
+  box.appendChild(table);
+}
+
+// Einstellungen
+async function renderLogSettings() {
+  const pane = $("#log-settings");
+  const s = LOG.status || (await loadLogStatus());
+  if (!s || LOG.tab !== "settings") return;
+  const st = s.settings;
+  const lim = s.limits;
+  const usable = (s.targets || []).filter((x) => x.available && x.writable);
+  pane.innerHTML = `
+    <div class="form-grid">
+      <label><span>${esc(t("log.set.days"))}</span><input id="log-set-days" type="number" min="1" max="${lim.max_retention_days}" value="${st.retention_days}">
+        <span class="form-hint">${esc(t("log.set.days.hint", { n: lim.max_retention_days }))}</span></label>
+      <label><span>${esc(t("log.set.mb"))}</span><input id="log-set-mb" type="number" min="${lim.min_mb}" max="${lim.max_mb}" step="1" value="${st.max_mb}">
+        <span class="form-hint">${esc(t("log.set.mb.hint", { n: lim.max_mb }))}</span></label>
+      <label><span>${esc(t("log.set.lvl"))}</span><select id="log-set-lvl">
+        <option value="debug">${esc(t("log.lvl.debug"))}</option><option value="info">${esc(t("log.lvl.info"))}</option>
+        <option value="warn">${esc(t("log.lvl.warn"))}</option><option value="error">${esc(t("log.lvl.error"))}</option></select>
+        <span class="form-hint">${esc(t("log.set.lvl.hint"))}</span></label>
+      <label><span>${esc(t("log.set.target"))}</span><select id="log-set-target"><option value="">${esc(t("log.set.target.none"))}</option>
+        ${(s.targets || []).map((x) => `<option value="${esc(x.path)}"${x.available && x.writable ? "" : " disabled"}>${esc(x.path)}${x.available ? "" : " – " + esc(t("log.tg.missing"))}</option>`).join("")}</select>
+        <span class="form-hint">${esc(t("log.set.target.hint"))}</span></label>
+    </div>
+    <label class="radio"><input type="checkbox" id="log-set-auto"${st.archive_auto ? " checked" : ""}> <span>${esc(t("log.set.auto"))}</span></label>
+    <div class="form-hint">${esc(t("log.set.auto.hint"))}</div>
+    <div class="archive-actions"><button class="btn primary" id="btn-log-set-save">${esc(t("common.save"))}</button></div>
+    <div class="dev-how">${t("log.set.howto.html")}</div>`;
+  $("#log-set-lvl").value = st.min_level;
+  $("#log-set-target").value = st.archive_target || "";
+  if (!usable.length) $("#log-set-auto").disabled = !st.archive_auto;
+  $("#btn-log-set-save").onclick = async () => {
+    const body = {
+      retention_days: Number($("#log-set-days").value) || lim.max_retention_days,
+      max_mb: Number($("#log-set-mb").value) || lim.max_mb,
+      min_level: $("#log-set-lvl").value,
+      archive_auto: $("#log-set-auto").checked,
+      archive_target: $("#log-set-target").value,
+    };
+    try {
+      await api("/api/logs/settings", { method: "PUT", json: body });
+      toast(t("log.set.saved"));
+      await loadLogStatus();
+      renderLogSettings();
+    } catch (e) { toast(e.message, "error"); }
+  };
+}
+
+function setupLogs() {
+  $("#btn-logs").onclick = openLogsModal;
+  document.querySelectorAll("#modal-logs .help-tab").forEach((b) => {
+    b.onclick = () => { showLogTab(b.dataset.logTab); if (b.dataset.logTab === "view") queryLogs(false); };
+  });
+  const refilter = () => { renderLogChips(); queryLogs(false); };
+  $("#log-range").onchange = () => {
+    const c = $("#log-range").value === "custom";
+    $("#log-from").classList.toggle("hidden", !c);
+    $("#log-to").classList.toggle("hidden", !c);
+    if (!c) refilter();
+  };
+  $("#log-from").onchange = refilter;
+  $("#log-to").onchange = refilter;
+  $("#log-lvl").onchange = refilter;
+  $("#log-cat").onchange = () => { $("#log-ev").value = ""; fillLogSelects(); refilter(); };
+  $("#log-ev").onchange = refilter;
+  let tmr = null;
+  const debounced = () => { clearTimeout(tmr); tmr = setTimeout(refilter, 350); };
+  $("#log-user").oninput = debounced;
+  $("#log-q").oninput = debounced;
+  $("#btn-log-refresh").onclick = async () => { await loadLogStatus(); queryLogs(false); };
+  $("#btn-log-more").onclick = () => queryLogs(true);
+  $("#btn-log-live").onclick = () => setLogLive(!LOG.live);
+  $("#btn-log-reset").onclick = () => {
+    $("#log-range").value = "86400";
+    $("#log-from").classList.add("hidden");
+    $("#log-to").classList.add("hidden");
+    for (const id of ["#log-lvl", "#log-cat", "#log-ev", "#log-user", "#log-q"]) $(id).value = "";
+    fillLogSelects();
+    queryLogs(false);
+  };
+  $("#btn-log-csv").onclick = () => exportLogs("csv");
+  $("#btn-log-jsonl").onclick = () => exportLogs("jsonl");
+}
+
 function init() {
   applyI18n();
   Theme.init();
@@ -4111,6 +4625,7 @@ function init() {
   setupSidebarFilter();
   setupSidebarKeys();
   setupGlobalKeys();
+  setupLogs();
 
   (async () => {
     const st = await refreshAuthStatus();

@@ -471,6 +471,17 @@ pub async fn poll_device(state: &Arc<AppState>, id: &str) -> Result<DeviceStatus
         let (stc, sample, did) = (state.clone(), st.clone(), id.to_string());
         let _ = tokio::task::spawn_blocking(move || stc.devices.db.insert_sample(&did, &sample, rtt)).await;
     }
+    // Statuswechsel ins App-Log (erste Abfrage nach dem Start nur, wenn „down“)
+    let prev = state.devices.status.lock().unwrap().get(id).map(|s| s.state.clone());
+    if st.state != "unknown" && prev.as_deref() != Some(st.state.as_str()) && (prev.is_some() || st.state == "down") {
+        let (lvl, word) = if st.state == "up" {
+            (crate::applog::Level::Info, "erreichbar")
+        } else {
+            (crate::applog::Level::Warn, "nicht erreichbar")
+        };
+        let why = st.error.as_deref().map(|e| format!(" – {e}")).unwrap_or_default();
+        crate::applog::app(lvl, "device", "device.state", &format!("{} ({}) {word}{why}", dev.name, dev.host), None);
+    }
     state.devices.status.lock().unwrap().insert(id.to_string(), st.clone());
     state.devices.last_poll.lock().unwrap().insert(id.to_string(), Instant::now());
     Ok(st)
@@ -561,6 +572,7 @@ fn handle_trap(state: &Arc<AppState>, pkt: &[u8], src: IpAddr) -> Option<Vec<u8>
     let parsed = match snmp::parse_trap(pkt, &lookup) {
         Ok(p) => p,
         Err(_) => {
+            crate::applog::record(crate::applog::Level::Warn, "snmp", "trap.reject", &format!("Ungültiger/unbekannter Trap von {src_s}"), None, Some(&src_s), Some("app"));
             let mut log = devs.traps.lock().unwrap();
             log.rejected += 1;
             log.last_dropped_source = Some(src_s);
@@ -575,6 +587,7 @@ fn handle_trap(state: &Arc<AppState>, pkt: &[u8], src: IpAddr) -> Option<Vec<u8>
         parsed.v3_verified
     };
     if !verified && !devs.settings().accept_unverified_traps {
+        crate::applog::record(crate::applog::Level::Warn, "snmp", "trap.unverified", &format!("Nicht verifizierter Trap von {src_s} verworfen"), None, Some(&src_s), Some("app"));
         let mut log = devs.traps.lock().unwrap();
         log.dropped_unverified += 1;
         log.last_dropped_source = Some(src_s);
@@ -597,6 +610,21 @@ fn handle_trap(state: &Arc<AppState>, pkt: &[u8], src: IpAddr) -> Option<Vec<u8>
         user: info.user,
         varbinds: info.varbinds,
     };
+    crate::applog::record(
+        crate::applog::Level::Info,
+        "snmp",
+        "trap.recv",
+        &format!(
+            "{} von {}{}{}",
+            rec.trap_name.clone().unwrap_or_else(|| rec.trap_oid.clone()),
+            rec.source,
+            rec.device_name.as_deref().map(|n| format!(" ({n})")).unwrap_or_default(),
+            if verified { "" } else { " – nicht verifiziert" }
+        ),
+        None,
+        Some(&rec.source),
+        Some("app"),
+    );
     if let Some(id) = devs.append_trap(&rec) {
         rec.id = id;
         // E-Mail-Benachrichtigung (gefiltert, gedrosselt, asynchron)
@@ -1151,9 +1179,9 @@ pub fn spawn_maintenance(state: Arc<AppState>) {
             let st = state.clone();
             let ret = state.devices.retention;
             match tokio::task::spawn_blocking(move || st.devices.db.maintain(now(), &ret)).await {
+                Ok(Ok(_)) => crate::applog::app(crate::applog::Level::Debug, "monitoring", "monitoring.maintain", "Stündliche Wartung abgeschlossen", None),
                 Ok(Err(e)) => tracing::warn!("Monitoring-Wartung fehlgeschlagen: {e}"),
                 Err(e) => tracing::warn!("Monitoring-Wartung abgebrochen: {e}"),
-                _ => {}
             }
             tokio::time::sleep(Duration::from_secs(3600)).await;
         }
