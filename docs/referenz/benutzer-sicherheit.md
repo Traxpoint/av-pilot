@@ -66,7 +66,7 @@ Schlüssel nur auf dem Server).
 Login-Bremse), Verbindungsdaten, Snippets, TOTP-Geheimnisse, SSH-Schlüssel und gespeicherte
 Zugangsdaten (diese nur verschlüsselt im Tresor).
 
-- **Speicherbegrenzung:** Audit-Ereignisse werden nach `AUDIT_RETENTION_DAYS` (Standard 90) automatisch gelöscht, Traps (enthalten Quelladressen und ggf. SNMPv3-Benutzernamen) nach `TRAP_RETENTION_DAYS` (Standard wie Audit), Monitoring-Werte nach `MONITORING_RETENTION_DAYS`.
+- **Speicherbegrenzung:** Audit-Ereignisse werden nach `AUDIT_RETENTION_DAYS` (Standard 90) automatisch gelöscht, Traps (enthalten Quelladressen und ggf. SNMPv3-Benutzernamen) nach `TRAP_RETENTION_DAYS` (Standard wie Audit), Monitoring-Werte nach `MONITORING_RETENTION_DAYS`, das App-Log (Logging) nach höchstens 30 Tagen bzw. 1 GB. Beim Löschen eines Benutzers werden auch seine App-Log-Einträge pseudonymisiert; der Datenexport enthält sie.
 - **Löschung (Art. 17 DSGVO):** Beim Löschen eines Benutzers werden seine Audit-Einträge pseudonymisiert (Name durch Hash ersetzt, IP-Adressen entfernt) und sein Tresor vernichtet.
 - **Auskunft (Art. 15/20 DSGVO):** Jeder Benutzer exportiert unter **Sicherheit → Mein Konto** seine Daten als JSON (ohne Passwörter und private Schlüssel).
 - **Verschlüsselte Backups:** Archive optional mit Passphrase (AES-256-GCM); Wiederherstellung und Import verlangen dieselbe Passphrase.

@@ -26,6 +26,7 @@
       <button id="btn-firmware" class="btn icon" data-icon="hard-drive-download" data-icon-size="20" data-i18n-title="top.firmware" title="Firmware"></button>
       <span class="topbar-sep" aria-hidden="true"></span>
       <button id="btn-archive" class="btn icon" data-icon="archive" data-icon-size="20" data-i18n-title="top.archive" title="Archive"></button>
+      <button id="btn-logs" class="btn icon hidden" data-icon="scroll-text" data-icon-size="20" data-i18n-title="top.logs" title="Logging (admins)"></button>
       <button id="btn-security" class="btn icon" data-icon="shield-check" data-icon-size="20" data-i18n-title="top.security" title="Security"></button>
       <button id="btn-help" class="btn icon" data-icon="circle-help" data-icon-size="20" data-i18n-title="top.help" title="Help"></button>
     </div>
@@ -305,6 +306,27 @@
         </div>
       </details>
 
+      <details class="key-details admin-only" id="sec-smtp-details">
+        <summary data-i18n="smtp.title">E-mail server (SMTP)</summary>
+        <p class="form-hint" data-i18n="smtp.hint">Connection used to send e-mail notifications, e.g. for SNMP traps. Recipients and filters are set in the Traps dialog (Devices &amp; monitoring → Traps → settings).</p>
+        <div class="form-grid">
+          <label><span data-i18n="mail.host">SMTP server</span><input id="smtp-host" type="text" placeholder="smtp.example.org" autocomplete="off"></label>
+          <label><span data-i18n="mail.port">Port</span><input id="smtp-port" type="number" value="587" min="1" max="65535"></label>
+          <label><span data-i18n="mail.security">Encryption</span><select id="smtp-sec"><option value="starttls">STARTTLS (587)</option><option value="tls">TLS/SMTPS (465)</option><option value="none" data-i18n="mail.sec.none">None (port 25, internal networks only)</option></select></label>
+          <label><span data-i18n="mail.from">Sender</span><input id="smtp-from" type="text" placeholder="AV Pilot &lt;avpilot@example.org&gt;" autocomplete="off"></label>
+          <label><span data-i18n="mail.user">SMTP user</span><input id="smtp-user" type="text" data-i18n-ph="mail.user.ph" placeholder="(optional)" autocomplete="off"></label>
+          <label><span data-i18n="mail.pass">SMTP password</span><span class="pw-field"><input id="smtp-pass" type="password" autocomplete="new-password"><button type="button" class="pw-eye" data-pw-eye="smtp-pass" data-i18n-title="conn.password.show" title="Show password" data-icon="eye" data-icon-size="16"></button></span></label>
+        </div>
+        <label class="radio"><input type="checkbox" id="smtp-clearpass"> <span data-i18n="smtp.clearpass">Delete stored password</span></label>
+        <label class="radio"><input type="checkbox" id="smtp-insecure"> <span data-i18n="mail.insecure">Do not verify the SMTP server certificate (self-signed)</span></label>
+        <div id="smtp-status" class="muted small"></div>
+        <div class="archive-actions">
+          <button class="btn primary" id="btn-smtp-save" data-i18n="common.save">Save</button>
+          <input id="smtp-test-to" type="text" data-i18n-ph="smtp.test.to" placeholder="Test recipient (optional)" autocomplete="off" style="max-width:240px">
+          <button class="btn with-icon" id="btn-smtp-test" data-icon="send"><span data-i18n="mail.test">Send test mail</span></button>
+        </div>
+      </details>
+
       <details class="key-details admin-only" id="sec-oidc-details">
         <summary data-i18n="sec.oidc">Single Sign-On (OIDC)</summary>
         <label class="radio"><input type="checkbox" id="oidc-enabled"> <span data-i18n="sec.oidc.enabled">Enable OIDC/SSO login (Keycloak, Authentik, Entra ID)</span></label>
@@ -542,7 +564,6 @@
           <button class="btn small with-icon" id="btn-dev-alerts" data-icon="bell-ring" data-i18n-title="alert.btn.title" title="Threshold alerts"><span data-i18n="alert.btn">Alerts</span></button>
           <button class="btn small icon admin-only hidden" id="btn-dev-thresholds" data-icon="sliders-horizontal" data-i18n-title="thr.btn.title" title="Thresholds, alerts and polling intervals"></button>
           <button class="btn small icon admin-only hidden" id="btn-dev-db" data-icon="database" data-i18n-title="db.btn.title" title="Monitoring database: size, usage, maintenance"></button>
-          <button class="btn small icon" id="btn-dev-settings" data-icon="settings-2" data-i18n-title="dev.settings.title" title="Trap receiver settings"></button>
           <button class="btn small icon" id="btn-dev-refresh" data-icon="refresh-cw" data-i18n-title="dev.refresh" title="Refresh"></button>
         </div>
         <div id="dev-ro-note" class="dev-ro-note hidden" data-i18n="dev.readonly">Read only – changes are reserved for admins.</div>
@@ -551,6 +572,59 @@
       </div>
       <div class="dev-detail-pane" id="dev-detail"></div>
     </div>
+    <div class="modal-footer"><button class="btn" data-close data-i18n="common.close">Close</button></div>
+  </div>
+</div>
+
+<!-- Modal: Logging (App-Log-Viewer, Speicher & Archiv, Einstellungen; nur Admins) -->
+<div class="modal-backdrop hidden" id="modal-logs">
+  <div class="modal modal-logs">
+    <div class="modal-title"><span data-i18n="log.title">Logging</span> <span class="muted small" id="log-subtitle"></span></div>
+    <div class="help-tabs" role="tablist">
+      <button class="help-tab active" role="tab" aria-selected="true" data-log-tab="view" data-i18n="log.tab.view">Log viewer</button>
+      <button class="help-tab" role="tab" aria-selected="false" data-log-tab="store" data-i18n="log.tab.store">Storage &amp; archive</button>
+      <button class="help-tab" role="tab" aria-selected="false" data-log-tab="settings" data-i18n="log.tab.settings">Settings</button>
+    </div>
+    <div class="modal-body log-body" id="log-view" role="tabpanel">
+      <div id="log-source" class="log-source hidden"></div>
+      <div class="log-filters">
+        <select id="log-range" data-i18n-title="log.f.range" title="Time range">
+          <option value="900" data-i18n="log.range.15m">Last 15 minutes</option>
+          <option value="3600" data-i18n="log.range.1h">Last hour</option>
+          <option value="86400" selected data-i18n="log.range.24h">Last 24 hours</option>
+          <option value="604800" data-i18n="log.range.7d">Last 7 days</option>
+          <option value="0" data-i18n="log.range.all">Everything</option>
+          <option value="custom" data-i18n="log.range.custom">Custom …</option>
+        </select>
+        <input id="log-from" type="datetime-local" class="hidden" data-i18n-title="log.f.from" title="From">
+        <input id="log-to" type="datetime-local" class="hidden" data-i18n-title="log.f.to" title="To">
+        <select id="log-lvl" data-i18n-title="log.f.lvl" title="Minimum level">
+          <option value="" data-i18n="log.lvl.all">All levels</option>
+          <option value="info" data-i18n="log.lvl.info+">Info and above</option>
+          <option value="warn" data-i18n="log.lvl.warn+">Warnings and errors</option>
+          <option value="error" data-i18n="log.lvl.error+">Errors only</option>
+        </select>
+        <select id="log-cat" data-i18n-title="log.f.cat" title="Category"></select>
+        <select id="log-ev" data-i18n-title="log.f.ev" title="Event type"></select>
+        <input id="log-user" type="text" data-i18n-ph="log.f.user" placeholder="User" autocomplete="off" data-i18n-title="log.f.user" title="User">
+        <input id="log-q" type="search" data-i18n-ph="log.f.q" placeholder="Search text …" autocomplete="off" data-i18n-title="log.f.q" title="Search text">
+        <span class="spacer"></span>
+        <button class="btn small icon" id="btn-log-live" data-icon="play" data-i18n-title="log.live.on" title="Live: refresh every 5 s"></button>
+        <button class="btn small icon" id="btn-log-refresh" data-icon="refresh-cw" data-i18n-title="dev.refresh" title="Refresh"></button>
+        <button class="btn small icon" id="btn-log-reset" data-icon="x" data-i18n-title="log.reset" title="Reset filters"></button>
+        <button class="btn small with-icon" id="btn-log-csv" data-icon="file-down" data-i18n-title="log.export.csv.title" title="Export filtered entries as CSV"><span>CSV</span></button>
+        <button class="btn small with-icon" id="btn-log-jsonl" data-icon="file-down" data-i18n-title="log.export.jsonl.title" title="Export filtered entries as JSON Lines"><span>JSONL</span></button>
+      </div>
+      <div id="log-chips" class="log-chips"></div>
+      <div id="log-facets" class="log-facets"></div>
+      <div id="log-list" class="log-list"></div>
+      <div class="log-more">
+        <span id="log-count" class="muted small"></span>
+        <button class="btn small hidden" id="btn-log-more" data-i18n="log.more" data-i18n-title="log.more.title" title="Load older entries">Load older entries</button>
+      </div>
+    </div>
+    <div class="modal-body log-body hidden" id="log-store" role="tabpanel"></div>
+    <div class="modal-body log-body hidden" id="log-settings" role="tabpanel"></div>
     <div class="modal-footer"><button class="btn" data-close data-i18n="common.close">Close</button></div>
   </div>
 </div>

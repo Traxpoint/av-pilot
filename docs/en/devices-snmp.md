@@ -39,12 +39,16 @@ settings and database maintenance (enforced on the server).
   inventory, or the global trap community); informs are only acknowledged for verified senders.
   Rate limit 20/s per source, 500/s overall; traps are kept in the monitoring database (see
   below). To use the standard port 162, publish `-p 162:1162/udp` in Docker.
-- **E-mail on traps** (trap receiver settings, admins only): SMTP server, port, STARTTLS/TLS/none,
-  sender, user and password (encrypted in the team vault, write-only), up to 10 recipients.
-  Filters: verified traps only, device selection, trap name/OID include or exclude. Throttling:
+- **Trap settings** (admins only) are opened from the trap view via **Settings**: global trap
+  community, "Also store unverified traps", receiver port and retention period, and the e-mail
+  notification.
+- **E-mail on traps** (trap settings, admins only): up to 10 recipients. Filters: verified traps only, device selection, trap name/OID include or exclude. Throttling:
   one mail per device and trap every *n* minutes (default 5) and at most *m* mails per hour
   (default 20); suppressed traps are counted in the next mail. Test mail button, last delivery/
   error is shown, changes are audited. Non-admins only see the recipient addresses (in the trap view).
+- **E-mail server** (Security → E-mail server, admins only): SMTP server, port, STARTTLS/TLS/none,
+  sender, user and password (encrypted in the team vault, write-only), optional certificate check
+  bypass; test mail optionally to a separate recipient. Used by the trap notification.
 - **Monitoring database (SQLite):** all periodically collected data – every device poll
   (state, SNMP/TCP, interfaces, response time) and all traps – is stored in the embedded
   database `data/monitoring.db` (WAL mode, no extra service). Every hour raw values are

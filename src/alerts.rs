@@ -905,10 +905,22 @@ pub async fn process(state: &Arc<AppState>, dev: &Device, values: Vec<MetricValu
     }
     for e in &events {
         let (de, _) = metric_name(e.alert.metric.split(':').next().unwrap_or(""));
-        match e.kind {
-            EventKind::Clear => tracing::info!("Alarm beendet: {} – {de} {}", dev.name, e.alert.label),
-            _ => tracing::warn!("Alarm {}: {} – {de} {} = {}", sev_text(e.alert.severity), dev.name, e.alert.label, fmt_val(&e.alert)),
-        }
+        // ins App-Log (Kategorie „monitoring“, Logviewer filterbar nach alert.*)
+        let what = if e.alert.label.is_empty() { de.to_string() } else { format!("{de} {}", e.alert.label) };
+        let (lvl, ev, msg) = match e.kind {
+            EventKind::Clear => (crate::applog::Level::Info, "alert.clear", format!("Alarm beendet: {} ({}) – {what}", dev.name, dev.host)),
+            EventKind::Raise => (
+                if e.alert.severity >= 2 { crate::applog::Level::Error } else { crate::applog::Level::Warn },
+                "alert.raise",
+                format!("Alarm {}: {} ({}) – {what} = {}", sev_text(e.alert.severity), dev.name, dev.host, fmt_val(&e.alert)),
+            ),
+            EventKind::Change => (
+                if e.alert.severity >= 2 { crate::applog::Level::Error } else { crate::applog::Level::Warn },
+                "alert.change",
+                format!("Alarm jetzt {}: {} ({}) – {what} = {}", sev_text(e.alert.severity), dev.name, dev.host, fmt_val(&e.alert)),
+            ),
+        };
+        crate::applog::app(lvl, "monitoring", ev, &msg, None);
     }
     {
         let (st, evs) = (state.clone(), events.clone());
@@ -953,7 +965,7 @@ pub async fn process(state: &Arc<AppState>, dev: &Device, values: Vec<MetricValu
             }
             Err(e) => {
                 let msg = clean(&format!("{e:#}"), 300);
-                tracing::warn!("Alarm-Mail fehlgeschlagen: {msg}");
+                crate::applog::app(crate::applog::Level::Warn, "monitoring", "alert.mail.fail", &format!("Alarm-Mail fehlgeschlagen: {msg}"), None);
                 eng.last_error = Some((now(), msg));
             }
         }

@@ -1,14 +1,14 @@
 {
   "name": "av-pilot",
   "displayName": "AV Pilot",
-  "version": "1.33.3",
+  "version": "1.35.0",
   "description": "AV-Geräte Verbindungsmanager und Überwachung für den NETGEAR Align Controller.",
   "license": "GPL-3.0-or-later",
   "homepage": "https://github.com/Traxpoint/av-pilot",
   "architectures": [
     "amd64"
   ],
-  "image": "av-pilot:1.33.3",
+  "image": "av-pilot:1.35.0",
   "ports": [
     {
       "container": 8080,
@@ -43,7 +43,12 @@
   "volumes": [
     {
       "container": "/data",
-      "description": "Verbindungen (store.json), Benutzer (auth.json), verschlüsselte Tresore (vaults/), Schlüssel (keys/), known_hosts, Firmware (firmware/), Archive, Audit-Log, TLS-Zertifikat (tls/), SFTP-Host-Key"
+      "description": "Verbindungen (store.json), Benutzer (auth.json), verschlüsselte Tresore (vaults/), Schlüssel (keys/), known_hosts, Firmware (firmware/), Archive, Audit-Log, App-Log (logs/, max. 30 Tage / 1 GB), TLS-Zertifikat (tls/), SFTP-Host-Key"
+    },
+    {
+      "container": "/archive",
+      "optional": true,
+      "description": "Optional: externer Speicher für komprimierte Log-Archive (USB-Laufwerk oder zusätzliche SSD des Align Controllers), schreibbar für UID/GID 10001; weitere Ziele über LOG_ARCHIVE_DIRS"
     }
   ],
   "environment": [
@@ -181,6 +186,26 @@
       "name": "AUDIT_RETENTION_DAYS",
       "default": "90",
       "description": "Tage, nach denen Audit-Ereignisse gelöscht werden (0 = deaktiviert)"
+    },
+    {
+      "name": "LOG_RETENTION_DAYS",
+      "default": "30",
+      "description": "Startwert: Tage, die das App-Log (Logging) aufbewahrt wird (1–30, danach in der Oberfläche einstellbar)"
+    },
+    {
+      "name": "LOG_MAX_MB",
+      "default": "1024",
+      "description": "Startwert: maximale Gesamtgröße der App-Log-Dateien in MB (10–1024)"
+    },
+    {
+      "name": "LOG_LEVEL",
+      "default": "info",
+      "description": "Startwert: App-Log speichert ab diesem Level (debug, info, warn, error)"
+    },
+    {
+      "name": "LOG_ARCHIVE_DIRS",
+      "default": "/archive",
+      "description": "Kommagetrennte Archivziele für komprimierte Logs (eingebundene Volumes, z. B. USB-Laufwerk/SSD); nur diese sind in der Oberfläche wählbar"
     },
     {
       "name": "MONITORING_RAW_DAYS",

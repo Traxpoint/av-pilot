@@ -39,6 +39,7 @@ Rust, it works completely offline.
 | **Device inventory** | device tree with groups and subfolders; detection of NDI, Dante, AES67, RAVENNA, ST 2110, NMOS, IPMX, SDVoE, AVB/Milan, Q-SYS and AirPlay with own icon and description |
 | **Discovery** | subnet scan with banner detection, SNMP v1/v2c/v3, mDNS/DNS-SD, SAP/SDP and Q-SYS discovery; add hits to the inventory with one click |
 | **Monitoring** | periodic SNMP and TCP checks, state in the tree, availability, outages and response time for 24 h to 90 days in an embedded SQLite database with a maintenance view |
+| **Logging** | all app activities in a log viewer (admins only): filter by category, level, event type, user and text, "only entries of the same kind" with one click, live view, CSV/JSONL export; at most 30 days or 1 GB, older logs gzip-compressed to a USB drive or additional SSD |
 | **Alerting** | SNMP trap receiver (v1/v2c/v3), verified traps only, e-mail notification with filters and throttling |
 | **Firmware** | firmware store with checksums, read-only TFTP and SFTP servers for distribution to AV devices |
 | **Security** | mandatory login, user groups with admin flag, 2FA (TOTP), LDAP/Active Directory, single sign-on (OIDC), encrypted per-user vault, audit log with SIEM export, HTTPS, GDPR features |
@@ -54,11 +55,11 @@ Ready-made images are available as an `.app` file in the [releases](https://gith
 (unzip first). The `.app` is a gzip-compressed `docker save` tarball:
 
 ```bash
-docker load -i av-pilot-1.33.3.app
+docker load -i av-pilot-1.35.0.app
 docker run -d --name av-pilot \
   -p 8080:8080 \
   -v avpilot-data:/data \
-  av-pilot:1.33.3
+  av-pilot:1.35.0
 ```
 
 Or build it yourself: `docker build -t av-pilot .`
@@ -74,7 +75,7 @@ SNMP traps):
 docker run -d --name av-pilot --network host \
   -e TFTP_SERVER=on -e SFTP_SERVER=on \
   -v avpilot-data:/data \
-  av-pilot:1.33.3
+  av-pilot:1.35.0
 ```
 
 Your own certificate, e.g. from an internal CA:
@@ -84,7 +85,17 @@ docker run -d --name av-pilot -p 8080:8080 \
   -v avpilot-data:/data \
   -v /path/to/certs:/certs:ro \
   -e TLS_CERT=/certs/server.crt -e TLS_KEY=/certs/server.key \
-  av-pilot:1.33.3
+  av-pilot:1.35.0
+```
+
+Log archive on a USB drive or additional SSD (writable for UID 10001, see
+[guide 10](docs/en/guides/10-logging.md#mount-external-storage-usb-drive-additional-ssd)):
+
+```bash
+docker run -d --name av-pilot -p 8080:8080 \
+  -v avpilot-data:/data \
+  -v /media/usb:/archive \
+  av-pilot:1.35.0
 ```
 
 All settings: [configuration](docs/en/configuration.md).
@@ -145,10 +156,11 @@ click or what to enter. The same illustrated guides are built into the app: pres
 | 3 | [Add a device and use the device tree](docs/en/guides/03-add-device.md) | inventory, groups, AV standards, access |
 | 4 | [Find devices on the network](docs/en/guides/04-discovery-snmp.md) | discovery with SNMP and AV detection |
 | 5 | [Set up monitoring](docs/en/guides/05-monitoring.md) | SNMP, TCP check, history |
-| 6 | [Receive traps and alert by e-mail](docs/en/guides/06-traps-and-email.md) | trap receiver, SMTP, filters, test mail |
+| 6 | [Receive traps and alert by e-mail](docs/en/guides/06-traps-and-email.md) | trap list, trap settings, e-mail server, filters |
 | 7 | [Maintain the monitoring database](docs/en/guides/07-database-maintenance.md) | size, retention, maintenance, backup |
 | 8 | [Users, groups and permissions](docs/en/guides/08-users-and-roles.md) | admins, read-only access, visibility |
 | 9 | [Change your own password](docs/en/guides/09-change-password.md) | password, 2FA, data export |
+| 10 | [Logging](docs/en/guides/10-logging.md) | log viewer with filters, 30 days / 1 GB, archive to USB/SSD |
 
 <table>
 <tr>

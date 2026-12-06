@@ -42,13 +42,18 @@ SNMPv3-Benutzer, Einstellungen und Datenbank-Wartung (serverseitig durchgesetzt)
   verifizierten Absendern bestätigt. Ratenbegrenzung 20/s pro Quelle, 500/s gesamt; Traps
   liegen in der Monitoring-Datenbank (siehe unten). Für den Standardport 162 in Docker
   `-p 162:1162/udp` veröffentlichen.
-- **E-Mail bei Traps** (Trap-Empfänger-Einstellungen, nur Admins): SMTP-Server, Port,
-  STARTTLS/TLS/ohne, Absender, Benutzer und Passwort (verschlüsselt im Team-Tresor, write-only),
-  bis zu 10 Empfänger. Filter: nur verifizierte Traps, Geräteauswahl, Trap-Name/OID enthalten
+- **Trap-Einstellungen** (nur Admins) öffnen Sie in der Trap-Ansicht über **Einstellungen**:
+  globale Trap-Community, „Auch nicht verifizierte Traps speichern“, Anzeige von Empfangsport
+  und Aufbewahrungsdauer sowie die E-Mail-Benachrichtigung.
+- **E-Mail bei Traps** (Trap-Einstellungen, nur Admins): bis zu 10 Empfänger. Filter: nur verifizierte Traps, Geräteauswahl, Trap-Name/OID enthalten
   bzw. ausschließen. Drosselung: eine Mail pro Gerät und Trap je *n* Minuten (Standard 5) und
   höchstens *m* Mails pro Stunde (Standard 20); unterdrückte Traps werden in der nächsten Mail
   gezählt. Test-Mail-Knopf, letzter Versand/Fehler wird angezeigt, Änderungen im Audit-Log.
   Nicht-Admins sehen von der Konfiguration nur die Empfängeradressen (in der Trap-Ansicht).
+- **E-Mail-Server** (Sicherheit → E-Mail-Server, nur Admins): SMTP-Server, Port,
+  STARTTLS/TLS/ohne, Absender, Benutzer und Passwort (verschlüsselt im Team-Tresor, write-only),
+  Zertifikatsprüfung abschaltbar; Test-Mail optional an einen eigenen Empfänger. Wird von der
+  Trap-Benachrichtigung genutzt.
 - **Monitoring-Datenbank (SQLite):** alle periodisch erfassten Daten – jede Geräteabfrage
   (Status, SNMP/TCP, Schnittstellen, Antwortzeit) und alle Traps – liegen in der eingebetteten
   Datenbank `data/monitoring.db` (WAL-Modus, kein zusätzlicher Dienst). Stündlich werden

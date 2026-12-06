@@ -34,10 +34,10 @@ pub async fn ws_terminal(
     Query(q): Query<TerminalQuery>,
 ) -> Result<Response, crate::api::ApiError> {
     let conn = crate::api::visible_conn_for_use(&state, &headers, &q.connection_id)?;
-    crate::api::audit_session(&state, &headers, "session.ssh", &conn);
+    let user = crate::api::audit_session(&state, &headers, "session.ssh", &conn);
     let cols = q.cols.unwrap_or(120).max(2);
     let rows = q.rows.unwrap_or(30).max(2);
-    Ok(ws.on_upgrade(move |socket| terminal_session(socket, state, conn, cols, rows)))
+    Ok(ws.on_upgrade(move |socket| terminal_session(socket, state, conn, cols, rows, user)))
 }
 
 async fn terminal_session(
@@ -46,7 +46,10 @@ async fn terminal_session(
     conn: Connection,
     cols: u16,
     rows: u16,
+    user: String,
 ) {
+    let started = std::time::Instant::now();
+    let label = format!("{} ({}@{}:{})", conn.name, conn.username, conn.host, conn.port);
     let (mut ws_tx, mut ws_rx) = socket.split();
     let (in_tx, in_rx) = stdmpsc::channel::<TermIn>();
     let (out_tx, mut out_rx) = tokmpsc::unbounded_channel::<Vec<u8>>();
@@ -92,6 +95,7 @@ async fn terminal_session(
         _ = send_task => {},
     }
     let _ = in_tx.send(TermIn::Close); // SSH-Thread beenden
+    crate::applog::session_end("SSH", &user, &label, started);
 }
 
 fn run_ssh_terminal(
@@ -117,12 +121,26 @@ fn run_ssh_terminal(
             match ch_result {
                 Ok(ch) => (sess, ch),
                 Err(e) => {
+                    crate::applog::app(
+                        crate::applog::Level::Warn,
+                        "session",
+                        "session.fail",
+                        &format!("SSH {}@{}:{}: Kanal konnte nicht geöffnet werden: {e}", conn.username, conn.host, conn.port),
+                        conn.owner.as_deref(),
+                    );
                     send_text(&out, &format!("\r\n\x1b[1;31mKanal konnte nicht geöffnet werden: {e}\x1b[0m\r\n"));
                     return;
                 }
             }
         }
         Err(e) => {
+            crate::applog::app(
+                crate::applog::Level::Warn,
+                "session",
+                "session.fail",
+                &format!("SSH {}@{}:{}: Verbindung fehlgeschlagen: {e:#}", conn.username, conn.host, conn.port),
+                conn.owner.as_deref(),
+            );
             send_text(&out, &format!("\r\n\x1b[1;31mVerbindung fehlgeschlagen: {e:#}\x1b[0m\r\n"));
             return;
         }
