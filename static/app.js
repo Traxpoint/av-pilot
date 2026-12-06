@@ -302,10 +302,77 @@ async function openSecurityModal() {
     renderUserGroups();
     renderLdap();
     renderOidc();
+    renderSmtp();
     renderAudit();
   }
   resetPwEyes($("#modal-security"));
   $("#modal-security").classList.remove("hidden");
+}
+
+// E-Mail-Server (SMTP, Admin) – genutzt von der Trap-Benachrichtigung
+async function renderSmtp() {
+  let c = {};
+  try { c = await api("/api/mail/smtp"); } catch (_) {}
+  $("#smtp-host").value = c.host || "";
+  $("#smtp-port").value = c.port || 587;
+  $("#smtp-sec").value = c.security || "starttls";
+  $("#smtp-from").value = c.from || "";
+  $("#smtp-user").value = c.username || "";
+  $("#smtp-pass").value = "";
+  $("#smtp-pass").placeholder = c.has_password ? t("dev.secret.saved") : "";
+  $("#smtp-clearpass").checked = false;
+  $("#smtp-clearpass").closest("label").classList.toggle("hidden", !c.has_password);
+  $("#smtp-insecure").checked = !!c.tls_insecure;
+  $("#smtp-test-to").placeholder = (c.recipients || []).length ? t("smtp.test.to.default", { r: c.recipients.join(", ") }) : t("smtp.test.to");
+  const st = c.status || {};
+  const parts = [];
+  if (st.last_sent) parts.push(t("mail.last_sent", { t: fmtTime(st.last_sent) }));
+  if (st.sent_total) parts.push(t("mail.sent_total", { n: st.sent_total }));
+  if (st.last_error) parts.push(t("mail.last_error", { t: fmtTime(st.last_error_at), e: st.last_error }));
+  $("#smtp-status").textContent = parts.join(" · ");
+}
+
+async function saveSmtp() {
+  const body = {
+    host: $("#smtp-host").value.trim(),
+    port: Number($("#smtp-port").value) || 587,
+    security: $("#smtp-sec").value,
+    tls_insecure: $("#smtp-insecure").checked,
+    from: $("#smtp-from").value.trim(),
+    username: $("#smtp-user").value.trim(),
+  };
+  if ($("#smtp-clearpass").checked) body.password = "";
+  else if ($("#smtp-pass").value) body.password = $("#smtp-pass").value;
+  try {
+    await api("/api/mail/smtp", { method: "PUT", json: body });
+    toast(t("dev.saved"), "ok");
+    await renderSmtp();
+  } catch (e) {
+    toast(e.message, "error");
+  }
+}
+
+async function testSmtp() {
+  const b = $("#btn-smtp-test");
+  b.disabled = true;
+  try {
+    await api("/api/mail/test", { method: "POST", json: { to: $("#smtp-test-to").value.trim() } });
+    toast(t("mail.test.ok"), "ok");
+  } catch (e) {
+    toast(e.message, "error");
+  } finally {
+    b.disabled = false;
+    renderSmtp();
+  }
+}
+
+// Sicherheit öffnen und zum Abschnitt E-Mail-Server springen
+async function openSmtpSettings() {
+  $("#modal-devices").classList.add("hidden");
+  await openSecurityModal();
+  const d = $("#sec-smtp-details");
+  d.open = true;
+  d.scrollIntoView({ block: "start" });
 }
 
 // OIDC/SSO-Konfiguration (Admin)
@@ -1921,7 +1988,7 @@ async function openDevicesModal() {
   // Nicht-Admins: nur lesen (Anlegen, Einstellungen und Datenbank-Wartung ausgeblendet;
   // das Backend sperrt Schreibzugriffe und entfernt Zugangsdaten zusätzlich)
   DEV.ro = !S.isAdmin;
-  for (const id of ["#btn-dev-new", "#btn-dev-settings", "#btn-dev-db"]) $(id).classList.toggle("hidden", DEV.ro);
+  for (const id of ["#btn-dev-new", "#btn-dev-db"]) $(id).classList.toggle("hidden", DEV.ro);
   $("#dev-ro-note").classList.toggle("hidden", !DEV.ro);
   if (DEV.ro && ["db", "settings", "new"].includes(DEV.view)) DEV.view = "device";
   if (DEV.ro && DEV.tab === "snmp") DEV.tab = "general";
@@ -2719,7 +2786,13 @@ function renderTrapView(pane) {
     }
   };
   bar.appendChild(bRef);
-  if (!DEV.ro) bar.appendChild(bClr);
+  if (!DEV.ro) {
+    bar.appendChild(bClr);
+    const bSet = iconButton("btn small with-icon", "settings-2", t("dev.settings.title"), t("trap.settings.btn"));
+    bSet.id = "btn-trap-settings";
+    bSet.onclick = () => { DEV.view = "settings"; DEV.clear = new Set(); renderDevDetail(); };
+    bar.appendChild(bSet);
+  }
   pane.appendChild(bar);
   const rc = DEV.info.mail_recipients || [];
   if (rc.length) {
@@ -2742,8 +2815,19 @@ function renderTrapSettings(pane) {
   ht.appendChild(el("div", "muted", ls ? t("trap.listening", { a: ls }) : t("trap.notlistening")));
   head.appendChild(ht);
   pane.appendChild(head);
+  const nav = el("div", "archive-actions");
+  const bBack = iconButton("btn small with-icon", "arrow-left", t("trap.back"), t("trap.back"));
+  bBack.id = "btn-trap-back";
+  bBack.onclick = () => { DEV.view = "traps"; renderDevDetail(); };
+  nav.appendChild(bBack);
+  pane.appendChild(nav);
   if (DEV.info.trap_error) pane.appendChild(el("div", "err", DEV.info.trap_error));
   const f = el("div", "dev-form");
+  // Empfang: welche Traps angenommen und gespeichert werden
+  f.appendChild(el("div", "dev-hist-title dev-mail-sub", t("trap.recv.title")));
+  const grid = el("div", "form-grid");
+  grid.appendChild(secretField("ts-community", t("trap.community"), DEV.info.has_trap_community, t("trap.community.hint")));
+  f.appendChild(grid);
   const l = el("label", "radio full");
   const c = el("input");
   c.type = "checkbox";
@@ -2753,19 +2837,17 @@ function renderTrapSettings(pane) {
   l.appendChild(el("span", "", " " + t("trap.accept_unverified")));
   f.appendChild(l);
   f.appendChild(el("p", "form-hint", t("trap.accept_unverified.hint")));
-  const grid = el("div", "form-grid");
-  grid.appendChild(secretField("ts-community", t("trap.community"), DEV.info.has_trap_community, t("trap.community.hint")));
-  f.appendChild(grid);
-  const how = el("div", "dev-how");
-  how.innerHTML = t("trap.howto.html");
+  const days = DEV.info.trap_retention_days;
+  if (days != null) f.appendChild(el("p", "form-hint", days > 0 ? t("trap.retention", { n: days }) : t("trap.retention.none")));
+  const how = el("details", "dev-how");
+  how.innerHTML = `<summary>${esc(t("trap.howto.title"))}</summary>` + t("trap.howto.html");
   f.appendChild(how);
   f.appendChild(trapMailForm());
   const bar = el("div", "archive-actions");
   const b = iconButton("btn primary with-icon", "check", t("common.save"), t("common.save"));
+  b.id = "btn-trap-save";
   b.onclick = async () => {
     const body = { accept_unverified_traps: $("#ts-unverified").checked, mail: readTrapMailForm() };
-    if (DEV.clear.has("tm-pass")) body.smtp_password = "";
-    else if ($("#tm-pass").value) body.smtp_password = $("#tm-pass").value;
     if (DEV.clear.has("ts-community")) body.trap_community = "";
     else if ($("#ts-community").value) body.trap_community = $("#ts-community").value;
     try {
@@ -2782,7 +2864,7 @@ function renderTrapSettings(pane) {
   pane.appendChild(f);
 }
 
-// E-Mail-Benachrichtigung bei Traps (nur Admins; Passwort write-only)
+// E-Mail-Benachrichtigung bei Traps (nur Admins): Empfänger, Filter, Drosselung
 function trapMailForm() {
   const m = (DEV.settings && DEV.settings.mail) || {};
   const box = el("div", "dev-mail");
@@ -2795,25 +2877,18 @@ function trapMailForm() {
   le.appendChild(ce);
   le.appendChild(el("span", "", " " + t("mail.enabled")));
   box.appendChild(le);
-  const g = el("div", "form-grid");
-  g.appendChild(field(t("mail.host"), inp("tm-host", m.host || "", "text", { placeholder: "smtp.example.org" })));
-  g.appendChild(field(t("mail.port"), inp("tm-port", m.port || 587, "number", { min: 1, max: 65535 })));
-  const secSel = sel("tm-sec", [["starttls", "STARTTLS (587)"], ["tls", "TLS/SMTPS (465)"], ["none", t("mail.sec.none")]], m.security || "starttls");
-  secSel.onchange = () => { $("#tm-port").value = { starttls: 587, tls: 465, none: 25 }[secSel.value]; };
-  g.appendChild(field(t("mail.security"), secSel));
-  g.appendChild(field(t("mail.from"), inp("tm-from", m.from || "", "text", { placeholder: "AV Pilot <avpilot@example.org>" })));
-  g.appendChild(field(t("mail.user"), inp("tm-user", m.username || "", "text", { placeholder: t("mail.user.ph") })));
-  g.appendChild(secretField("tm-pass", t("mail.pass"), DEV.info.has_smtp_password));
-  box.appendChild(g);
+  // Versandweg: E-Mail-Server ist eine allgemeine Einstellung unter Sicherheit
+  const srv = el("div", "dev-mail-server");
+  const conf = DEV.info.smtp_configured;
+  srv.innerHTML = icon(conf ? "mail" : "triangle-alert", 15) + `<span id="tm-server">${esc(conf ? t("mail.via", { s: `${m.host}:${m.port}`, f: m.from }) : t("mail.noserver"))}</span>`;
+  const bs = iconButton("btn small with-icon", "settings-2", t("mail.server.btn"), t("mail.server.btn"));
+  bs.type = "button";
+  bs.id = "btn-tm-server";
+  bs.onclick = openSmtpSettings;
+  srv.appendChild(bs);
+  srv.classList.toggle("warn", !conf);
+  box.appendChild(srv);
   box.appendChild(field(t("mail.recipients"), inp("tm-rcpt", (m.recipients || []).join(", "), "text", { placeholder: "technik@example.org, noc@example.org" }), t("mail.recipients.hint")));
-  const li = el("label", "radio full");
-  const ci = el("input");
-  ci.type = "checkbox";
-  ci.id = "tm-insecure";
-  ci.checked = !!m.tls_insecure;
-  li.appendChild(ci);
-  li.appendChild(el("span", "", " " + t("mail.insecure")));
-  box.appendChild(li);
   // Filter und Drosselung
   box.appendChild(el("div", "dev-hist-title dev-mail-sub", t("mail.filter")));
   const lv = el("label", "radio full");
@@ -2880,15 +2955,10 @@ function trapMailForm() {
   return box;
 }
 
+// Nur Trap-bezogene Felder; der E-Mail-Server wird unter Sicherheit gepflegt.
 function readTrapMailForm() {
   return {
     enabled: $("#tm-enabled").checked,
-    host: $("#tm-host").value.trim(),
-    port: Number($("#tm-port").value) || 587,
-    security: $("#tm-sec").value,
-    tls_insecure: $("#tm-insecure").checked,
-    from: $("#tm-from").value.trim(),
-    username: $("#tm-user").value.trim(),
     recipients: $("#tm-rcpt").value.split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean),
     only_verified: $("#tm-verified").checked,
     devices: [...document.querySelectorAll(".tm-dev:checked")].map((c) => c.value),
@@ -3717,7 +3787,7 @@ const HELP_GUIDES = [
   { id: "device", icon: "network-tree", admin: true, steps: ["dev-new", "tree", "access"] },
   { id: "disc", icon: "radar", admin: true, steps: ["disc", "disc2"] },
   { id: "monitor", icon: "activity", admin: true, steps: ["snmp", "monitor"] },
-  { id: "traps", icon: "bell", admin: true, steps: ["trapset", "mail", "mail2", "traps"] },
+  { id: "traps", icon: "bell", admin: true, steps: ["traps", "trapset", "mail", "mail2", "smtp"] },
   { id: "db", icon: "database", admin: true, steps: ["db"] },
   { id: "users", icon: "users", admin: true, steps: ["users", "newuser", "readonly"] },
   { id: "pw", icon: "key-round", steps: ["pw"] },
@@ -3931,6 +4001,9 @@ function init() {
     } catch (e) { toast(e.message, "error"); }
   };
   $("#btn-oidc-save").onclick = saveOidc;
+  $("#btn-smtp-save").onclick = saveSmtp;
+  $("#btn-smtp-test").onclick = testSmtp;
+  $("#smtp-sec").onchange = () => { $("#smtp-port").value = { starttls: 587, tls: 465, none: 25 }[$("#smtp-sec").value]; };
   $("#btn-snippets").onclick = openSnippetsModal;
   $("#btn-discovery").onclick = openDiscoveryModal;
   $("#btn-multiexec").onclick = openMultiExecModal;
@@ -3951,7 +4024,6 @@ function init() {
   $("#btn-dev-new").onclick = () => { DEV.view = "new"; DEV.sel = null; DEV.tab = "general"; DEV.clear = new Set(); renderDevTree(); renderDevDetail(); };
   $("#btn-dev-traps").onclick = () => { DEV.view = "traps"; renderDevTree(); renderDevDetail(); };
   $("#btn-dev-db").onclick = () => { DEV.view = "db"; renderDevTree(); renderDevDetail(); };
-  $("#btn-dev-settings").onclick = () => { DEV.view = "settings"; DEV.clear = new Set(); renderDevTree(); renderDevDetail(); };
   $("#btn-snippet-save").onclick = saveSnippet;
   $("#btn-snippet-new").onclick = () => {
     S.editingSnippet = null;

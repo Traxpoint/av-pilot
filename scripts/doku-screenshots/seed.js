@@ -39,6 +39,7 @@ async function api(tok, path, method = 'GET', body) {
   for (const d of devs) { const r = await A('/api/devices', 'POST', d); ids[d.name] = r.id || (r.device && r.device.id); }
   console.log(JSON.stringify(ids));
   // Trap-Einstellungen + Mail
-  await A('/api/snmp/settings', 'PUT', { accept_unverified_traps: false, trap_community: 'avtraps', smtp_password: 'geheim', mail: { enabled: true, host: 'smtp.example.org', port: 587, security: 'starttls', tls_insecure: false, from: 'av-pilot@example.org', username: 'av-pilot@example.org', recipients: ['technik@example.org', 'leitstand@example.org'], only_verified: true, devices: [], match_traps: '', exclude_traps: '', throttle_minutes: 5, max_per_hour: 20 } });
+  await A('/api/mail/smtp', 'PUT', { host: 'smtp.example.org', port: 587, security: 'starttls', tls_insecure: false, from: 'av-pilot@example.org', username: 'av-pilot@example.org', password: 'geheim' });
+  await A('/api/snmp/settings', 'PUT', { accept_unverified_traps: false, trap_community: 'avtraps', mail: { enabled: true, recipients: ['technik@example.org', 'leitstand@example.org'], only_verified: true, devices: [], match_traps: '', exclude_traps: '', throttle_minutes: 5, max_per_hour: 20 } });
   require('fs').writeFileSync(require('path').join(__dirname, 'ids.json'), JSON.stringify(ids));
 })();
