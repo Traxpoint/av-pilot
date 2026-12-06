@@ -1,0 +1,60 @@
+# AV Pilot – Handbuch
+
+**AV-Geräte Verbindungsmanager und Überwachung für den NETGEAR Align Controller.**
+
+Dieses Handbuch zeigt Schritt für Schritt, wie Sie mit AV Pilot arbeiten. Jede Anleitung hat
+Bildschirmfotos aus der laufenden App. Rote Rahmen mit Nummern zeigen, wo Sie klicken oder etwas
+eintragen; die Nummern entsprechen den Schritten im Text.
+
+> Installation und Start beschreibt die [README](../README.md#schnellstart-docker).
+> English version: [docs/en](en/README.md) (die Anleitungen mit Bildern gibt es zurzeit nur auf Deutsch).
+
+## Anleitungen
+
+| Nr. | Anleitung | Für wen |
+|---|---|---|
+| 1 | [Erste Anmeldung und Überblick](anleitungen/01-erste-anmeldung.md) | alle |
+| 2 | [Verbindung anlegen (SSH, Telnet, RDP, VNC)](anleitungen/02-verbindung-anlegen.md) | alle |
+| 3 | [Gerät anlegen und im Gerätebaum finden](anleitungen/03-geraet-anlegen.md) | Admins |
+| 4 | [Geräte im Netz finden (Discovery mit SNMP)](anleitungen/04-discovery-snmp.md) | Admins |
+| 5 | [Überwachung (Monitoring) einrichten](anleitungen/05-monitoring-einrichten.md) | Admins |
+| 6 | [SNMP-Traps empfangen und per E-Mail melden](anleitungen/06-traps-und-email.md) | Admins |
+| 7 | [Monitoring-Datenbank warten](anleitungen/07-datenbank-wartung.md) | Admins |
+| 8 | [Benutzer, Gruppen und Rechte](anleitungen/08-benutzer-und-rollen.md) | Admins |
+| 9 | [Eigenes Passwort ändern](anleitungen/09-passwort-aendern.md) | alle |
+
+Typischer Ablauf bei einer neuen Installation: **1 → 8** (Benutzer anlegen) **→ 4** (Geräte finden)
+**→ 5** (überwachen) **→ 6** (bei Störungen benachrichtigen) **→ 2** (Zugänge für die tägliche Arbeit).
+
+## Nachschlagen
+
+| Thema | Inhalt |
+|---|---|
+| [Funktionsübersicht](referenz/funktionen.md) | alle Funktionen im Detail |
+| [Bedienung](referenz/bedienung.md) | Symbolleiste, Tastenkürzel |
+| [Geräte, SNMP und AV-Standards](referenz/geraete-snmp.md) | Erkennung der Standards, Traps, Monitoring-Datenbank technisch |
+| [Firmware-Verteilung und Multi-LAN](referenz/firmware-netzwerk.md) | TFTP/SFTP-Server, mehrere Netzwerkschnittstellen |
+| [Benutzer, Sicherheit und Datenschutz](referenz/benutzer-sicherheit.md) | 2FA, LDAP, SSO, Tresor, DSGVO |
+| [Konfiguration](referenz/konfiguration.md) | alle Umgebungsvariablen, Datenverzeichnis |
+| [Fehlerbehebung](referenz/fehlerbehebung.md) | häufige Probleme, unterstützte Browser |
+| [Entwicklung](referenz/entwicklung.md) | bauen, testen, Architektur |
+
+In der App selbst öffnet **F1** (oder das Fragezeichen in der Symbolleiste) eine kurze Anleitung.
+
+## Rollen auf einen Blick
+
+| Funktion | Admin | Benutzer ohne Admin-Recht |
+|---|---|---|
+| Eigene Verbindungen anlegen und nutzen | ja | ja |
+| Freigegebene Verbindungen nutzen | ja | ja (je nach Gruppe) |
+| Geräte & Überwachung ansehen (Baum, Status, Verlauf, Traps) | ja | ja, **nur lesen** |
+| Geräte anlegen, ändern, löschen, SNMP-Zugangsdaten | ja | nein |
+| Discovery, Trap-Einstellungen, E-Mail-Benachrichtigung | ja | nein (sieht nur die Empfänger) |
+| Datenbank-Wartung (gelbes Datenbank-Symbol) | ja | nein |
+| Benutzer, Gruppen, LDAP, SSO, Audit-Log | ja | nein |
+| Eigenes Passwort und 2FA | ja | ja |
+
+## Bilder aktualisieren
+
+Die Bildschirmfotos entstehen automatisch aus einer Demo-Installation, siehe
+[scripts/doku-screenshots](../scripts/doku-screenshots/README.md).

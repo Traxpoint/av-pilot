@@ -6,6 +6,17 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.33.2](https://github.com/Traxpoint/av-pilot/releases/tag/v1.33.2) – 2026-12-06
+
+New documentation with illustrated guides / Neue Dokumentation mit Bildanleitungen
+
+- Neues Handbuch unter `docs/`: neun Schritt-für-Schritt-Anleitungen mit Bildschirmfotos und nummerierten Markierungen (erste Anmeldung, Verbindung anlegen, Gerät anlegen und Gerätebaum, Discovery mit SNMP, Überwachung einrichten, Traps und E-Mail, Datenbank-Wartung, Benutzer und Rollen, Passwort ändern). README (de/en) neu gegliedert; Nachschlage-Teile (Konfiguration, SNMP-Details, Sicherheit, Fehlerbehebung, Entwicklung) liegen jetzt in `docs/referenz` bzw. `docs/en`. Skripte zum Neuerzeugen der Bilder in `scripts/doku-screenshots`.
+- Behoben: Unter Sicherheit → Benutzer & Gruppen erschien nur der erste Benutzer (JavaScript-Fehler `socksRow is not defined`).
+- Behoben: Das Feld „Weboberfläche (URL)“ im Geräte-Reiter Zugang war nicht wie die übrigen Eingabefelder gestaltet.
+- New manual in `docs/`: nine step-by-step guides (German) with screenshots and numbered markers (first sign-in, connections, adding devices and the device tree, discovery with SNMP, monitoring, traps and e-mail, database maintenance, users and roles, password change). README (de/en) restructured; reference parts (configuration, SNMP details, security, troubleshooting, development) moved to `docs/referenz` and `docs/en`. Scripts to regenerate the screenshots in `scripts/doku-screenshots`.
+- Fixed: Security → Users & groups only listed the first user (JavaScript error `socksRow is not defined`).
+- Fixed: the "Web interface (URL)" field in the device Access tab was not styled like the other inputs.
+
 ## [1.33.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.33.1) – 2026-12-06
 
 New software description / Neue Softwarebeschreibung

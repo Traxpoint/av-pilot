@@ -81,7 +81,9 @@ Repo: https://github.com/Traxpoint/av-pilot Deployment als Docker-Image / .app-D
   (avpilot_sidebar_width/_hidden/_right). Filter-Input #sidebar-filter (/).
 - Hilfe-Modal: 14 Abschnitte help.s1..s14 (title+html) in i18n.js, Anzahl in
   app.js HELP_SECTIONS; Platzhalter [i:icon-name] im HTML → Lucide-Icon. Bei neuen
-  Funktionen Hilfe (de/en/fr) und README.md/README.en.md mitpflegen;
+  Funktionen Hilfe (de/en/fr) und die Doku mitpflegen: README.md/README.en.md (Überblick,
+  Schnellstart), Anleitungen mit Bildern in docs/anleitungen (de), Nachschlage-Teile in
+  docs/referenz (de) und docs/en (en); Bilder in docs/bilder per scripts/doku-screenshots;
   F1 öffnet/schließt (in desktop.js NICHT abfangen!), Escape schließt.
 - Tastatur (app.js setupGlobalKeys/setupSidebarKeys): Alt+N/G, Alt+1..9,
   Strg+Bild↑/↓, /, Esc, ↑/↓+Enter/Strg+E/Entf in der Sidebar.

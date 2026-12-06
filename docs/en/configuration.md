@@ -1,0 +1,94 @@
+# Configuration (environment variables)
+
+
+All settings are made via environment variables.
+
+## Web interface and TLS
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `PORT` | `8080` | Port of the interface (HTTPS; HTTP with `TLS_MODE=off` or `both`) |
+| `TLS_MODE` | `https` | `https` = HTTPS only · `both` = HTTP on `PORT` and HTTPS on `TLS_PORT` · `off` = HTTP only |
+| `TLS_PORT` | `8443` | HTTPS port in `both` mode |
+| `TLS_CERT` / `TLS_KEY` | *(empty)* | Your own certificate and key (PEM). Empty = self-signed in `data/tls/` |
+| `HTTPS_REDIRECT` | `on` | Redirect `http://` requests on the HTTPS port to `https://` via 301 (`off` = disabled) |
+| `WEB_ALLOW` | *(empty = all)* | CIDR allowlist for the interface, e.g. `192.168.1.0/24,10.0.0.5` |
+| `TRUSTED_PROXIES` | *(empty = none)* | Reverse proxies whose `X-Forwarded-For`/`X-Real-IP` is used for the client IP, `WEB_ALLOW`, login throttling and the audit log, e.g. `127.0.0.1,172.17.0.1`. Without an entry the direct peer address always counts. |
+| `WEB_LISTEN_ADDRS` | `0.0.0.0` | Listen only on these IP addresses (comma-separated) |
+
+## Port forwarding
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `FORWARD_PUBLIC` | `admin` | Who may bind forwards to network addresses (anything except `127.0.0.1`/`::1`)? `admin` = admins only · `all` = all users · `off` = nobody |
+| `FORWARD_ALLOW` | private networks | Source IPs a forward on a network address accepts (CIDR list). Default: `127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,169.254.0.0/16,fc00::/7,fe80::/10` |
+
+A SOCKS5 proxy (`-D`) on a network address only starts with a username and password
+(RFC 1929). Enter them in the browser, or use `curl --socks5-hostname user:pass@controller:1080`.
+
+`TLS_MODE=off` only makes sense behind a reverse proxy with TLS, as passwords would otherwise
+be sent unencrypted.
+
+## Firmware servers
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `TFTP_SERVER` | `off` | `on` = enable the TFTP server (read-only) |
+| `TFTP_SERVER_PORT` | `1069` | UDP port (69 requires root) |
+| `TFTP_ALLOW` | `192.168.0.0/16,10.0.0.0/8,172.16.0.0/12` | CIDR allowlist for TFTP clients |
+| `TFTP_LISTEN_ADDR` | `0.0.0.0` | Listen only on these IP addresses |
+| `SFTP_SERVER` | `off` | `on` = enable the SFTP server (read-only; host key in `data/ssh_host_ed25519`) |
+| `SFTP_SERVER_PORT` | `2222` | TCP port |
+| `SFTP_LISTEN_ADDR` | `0.0.0.0` | Listen only on these IP addresses |
+| `PUBLIC_HOSTS` | *(empty = automatic)* | IP addresses shown as download addresses in the firmware dialog (e.g. in bridge mode) |
+
+## SNMP
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `SNMP_TRAP` | `on` | `off` = disable the trap receiver |
+| `SNMP_TRAP_PORT` | `1162` | UDP port of the trap receiver (162 requires root) |
+| `SNMP_TRAP_LISTEN_ADDR` | `0.0.0.0` | Only listen on these IP addresses |
+
+## Audit, SIEM and other
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `AUDIT_RETENTION_DAYS` | `90` | Delete audit events after this many days (0 = never) |
+| `MONITORING_RAW_DAYS` | `7` | Keep raw device poll values for this many days (min. 1), then hourly values only |
+| `MONITORING_RETENTION_DAYS` | `365` | Delete hourly values after this many days (0 = never) |
+| `TRAP_RETENTION_DAYS` | like `AUDIT_RETENTION_DAYS` (`90`) | Delete traps after this many days (0 = never) |
+| `SIEM_MODE` | `off` | `syslog_udp` (e.g. Wazuh), `syslog_tcp` or `webhook` (HTTP POST, JSON) |
+| `SIEM_TARGET` | `127.0.0.1:514` | `host:port` for syslog or URL for the webhook |
+| `DATA_DIR` | `/data` (locally `./data`) | Data directory; mount it as a volume |
+| `AVPILOT_TOKEN` | *(empty)* | Only on the very first start: initial password for `admin`. Not an API token |
+| `RUST_LOG` | `info` | Log level |
+
+## Data directory
+
+| Path in `/data` | Contents |
+|---|---|
+| `store.json` | Connections, groups, snippets, key registry (without vault secrets) |
+| `auth.json` | Users, groups, sessions, LDAP and OIDC configuration |
+| `vaults/` | Encrypted per-user vaults and the team vault |
+| `keys/` | Private SSH keys |
+| `known_hosts` | Known host keys (trust on first use) |
+| `rdp_known_hosts.json` | Known RDP server keys (SHA-256, trust on first use) |
+| `firmware/` | Firmware repository |
+| `devices/` | Device inventory (`devices.json`), encrypted device credentials (`secrets.json`) |
+| `monitoring.db` (+ `-wal`, `-shm`) | Monitoring database (SQLite): poll history, hourly values, traps |
+| `archives/` | Server-side archives |
+| `audit.jsonl` | Audit log (rotated at about 5 MB, 5 backups `audit.jsonl.1`–`.5`) |
+| `tls/` | Self-signed certificate |
+| `ssh_host_ed25519` | Host key of the SFTP server |
+
+Sensitive files are created with permissions `0600`. Private keys in `keys/` are only protected
+by their own passphrase, so secure the volume accordingly.
+
+> **Older installations:** connections without an owner (created before the vault was
+> introduced) are migrated automatically at startup from v1.28.0: the first admin becomes the
+> owner and the credentials move to the team vault (team connection). Users who can see them can
+> still use them, but can no longer view or edit them. The same applies to imported connections.
+
+---
+[← Back to the manual](README.md)

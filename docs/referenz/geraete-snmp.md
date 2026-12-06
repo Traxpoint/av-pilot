@@ -1,0 +1,71 @@
+# Geräte, SNMP und AV-Standards
+
+Technische Details zu Inventar, Erkennung, Traps und Monitoring-Datenbank. Die Bedienung zeigen die [Anleitungen](../README.md#anleitungen).
+
+
+Ab v1.29.0 erkennt die Discovery AV-Geräte genauer und übernimmt sie in ein **Geräte-Inventar**
+für die Überwachung. Admins legen Geräte an, ändern und löschen sie; alle anderen angemeldeten
+Benutzer sehen Baum, Status, Verlauf und Traps **nur lesend** – ohne SNMP-Tab, Zugangsdaten,
+SNMPv3-Benutzer, Einstellungen und Datenbank-Wartung (serverseitig durchgesetzt).
+
+- **Discovery erweitert:** Neben dem TCP-Scan optional **SNMP v1/v2c/v3** (sysDescr, sysObjectID,
+  sysName; v1/v2c mit bis zu 5 Communities, v3 mit Auth MD5/SHA-1/SHA-224/256/384/512 und
+  Privacy DES/AES-128) sowie **AV-Proben**: mDNS/DNS-SD-Abfrage, Mithören von SAP/SDP-Ankündigungen
+  (239.255.255.255:9875) und der Q-SYS-Discovery (QDP, 224.0.23.175:2467). Ergebnisse erscheinen
+  pro Host mit den erkannten Standards; „Ausgewählte zu Geräten hinzufügen“ übernimmt sie.
+  Die Multicast-Proben brauchen `--network host` (wie Multi-LAN), sonst sieht der Container sie nicht.
+- **AV-Standards** mit eigenem Icon, Farbe und Beschreibung:
+
+  | Standard | Erkennung |
+  |---|---|
+  | NDI | mDNS `_ndi._tcp`, TCP 5960, Text „NDI“ |
+  | Dante | mDNS `_netaudio-arc/-cmc/-dbc/-chan._udp`, MAC-OUI Audinate, Text „Dante“ |
+  | AES67 | SDP mit PTP-Referenztakt + L16/L24, Text „AES67“ |
+  | RAVENNA | mDNS `_ravenna._sub._rtsp/_http._tcp`, SDP `a=clock-domain`, Text |
+  | SMPTE ST 2110 | SDP-Parameter (raw/90000, 2110TPN, smpte291), Text „2110“ |
+  | NMOS (IS-04/05) | mDNS `_nmos-node/-register/-registration/-query._tcp` |
+  | IPMX | NMOS-IS-04-Abfrage der Node-API (Capabilities `transport:hkep`/`transport:privacy`/`usb_class`, Transport `usb`), SDP `a=hkep`/`a=privacy`, Text „IPMX“ |
+  | SDVoE | TCP 6970 (SDVoE-API-Server), Text „SDVoE“/„BlueRiver“/„AptoVision“ in SNMP, Bannern oder mDNS-Namen |
+  | AVB/Milan | Layer 2, für IP-Scans unsichtbar: Text „AVB/Milan/AVDECC“ in SNMP/Namen oder manuell |
+  | Q-SYS | QDP-Multicast, TCP 1710, MAC-OUI QSC, Text „Q-SYS“ |
+  | AirPlay | mDNS `_airplay._tcp`, `_raop._tcp` |
+
+  Die Quelle jeder Zuordnung wird angezeigt; Standards lassen sich pro Gerät manuell ergänzen
+  oder ausschließen. Die Icons sind eigene, neutrale Zeichnungen (keine Hersteller-Logos).
+- **Geräte-Baum** (Symbol Netzwerkbaum): gruppiert nach eigenen Gruppen mit Unterordnern
+  (`Halle 1/FOH`), AV-Standard, Status oder Hersteller, mit Filter. Pro Gerät: Stammdaten,
+  SNMP-Zugangsdaten, Zugang (Benutzer, Passwort, Web-URL, „Verbindung anlegen“),
+  Überwachung (Abfrageintervall, TCP-Prüfung, Uptime, Schnittstellen aktiv/inaktiv) und Traps.
+- **SNMP-Traps:** Empfänger auf `udp/1162` (v1-/v2c-Traps, v2c-Informs, v3-Traps mit
+  Auth/Priv). Standardmäßig werden nur **verifizierte** Traps gespeichert (Community bzw.
+  v3-Benutzer eines Geräts im Inventar oder globale Trap-Community); Informs werden nur
+  verifizierten Absendern bestätigt. Ratenbegrenzung 20/s pro Quelle, 500/s gesamt; Traps
+  liegen in der Monitoring-Datenbank (siehe unten). Für den Standardport 162 in Docker
+  `-p 162:1162/udp` veröffentlichen.
+- **E-Mail bei Traps** (Trap-Empfänger-Einstellungen, nur Admins): SMTP-Server, Port,
+  STARTTLS/TLS/ohne, Absender, Benutzer und Passwort (verschlüsselt im Team-Tresor, write-only),
+  bis zu 10 Empfänger. Filter: nur verifizierte Traps, Geräteauswahl, Trap-Name/OID enthalten
+  bzw. ausschließen. Drosselung: eine Mail pro Gerät und Trap je *n* Minuten (Standard 5) und
+  höchstens *m* Mails pro Stunde (Standard 20); unterdrückte Traps werden in der nächsten Mail
+  gezählt. Test-Mail-Knopf, letzter Versand/Fehler wird angezeigt, Änderungen im Audit-Log.
+  Nicht-Admins sehen von der Konfiguration nur die Empfängeradressen (in der Trap-Ansicht).
+- **Monitoring-Datenbank (SQLite):** alle periodisch erfassten Daten – jede Geräteabfrage
+  (Status, SNMP/TCP, Schnittstellen, Antwortzeit) und alle Traps – liegen in der eingebetteten
+  Datenbank `data/monitoring.db` (WAL-Modus, kein zusätzlicher Dienst). Stündlich werden
+  Rohwerte zu Stundenwerten verdichtet und Daten außerhalb der Aufbewahrungsfristen gelöscht
+  (`MONITORING_RAW_DAYS`, `MONITORING_RETENTION_DAYS`, `TRAP_RETENTION_DAYS`). Der Tab
+  Überwachung zeigt Verfügbarkeit, Ausfälle und Antwortzeit für 24 h bis 90 Tage; der letzte
+  Status bleibt über Neustarts erhalten. Ein altes `traps.jsonl` wird beim ersten Start
+  übernommen und danach gelöscht.
+- **Datenbank-Wartung** (Symbol Datenbank in der Geräteverwaltung): Größe (Datei + WAL),
+  Belegung (belegte/freie Seiten, Zeilen, Speicher, Geräte sowie ältester/neuester Eintrag je
+  Tabelle), freier Platz auf dem Datenträger, Aufbewahrung, Stand der Verdichtung und letzte
+  Wartung. Aktionen: *Wartung jetzt*, *Integrität prüfen* (`PRAGMA integrity_check`),
+  *Komprimieren* (`VACUUM`) und *Verlauf löschen*; alle nur für Admins und im Audit-Log.
+  Für ein Backup `monitoring.db` mit `-wal`/`-shm` bei gestopptem Container sichern.
+- **Sicherheit:** Communities und Passwörter sind write-only, werden mit AES-256-GCM in
+  `data/devices/secrets.json` (Team-Masterschlüssel, AAD = Geräte-ID) gespeichert, nie
+  angezeigt und nie protokolliert. Zugangsdaten im Discovery-Dialog gelten nur für den Scan.
+
+---
+[← Zurück zum Handbuch](../README.md)

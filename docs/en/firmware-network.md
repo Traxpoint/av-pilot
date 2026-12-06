@@ -1,0 +1,33 @@
+# Firmware distribution and multi-LAN
+
+## Firmware distribution (TFTP/SFTP)
+
+1. **Upload** (admin): open the firmware dialog, enter device type and version, choose the file. The app stores it under `data/firmware/<type>/<version>/` and computes the SHA-256 checksum.
+2. Mark the **recommended version** per device type (star). The `current` path always points to this file.
+3. Enable the **download servers**: `TFTP_SERVER=on` and/or `SFTP_SERVER=on`.
+4. The firmware dialog shows the **IP addresses** to enter on the device and ready-to-copy URLs per file.
+
+| Service | Port (default) | Paths | Authentication |
+|---|---|---|---|
+| TFTP | UDP 1069 (`TFTP_SERVER_PORT`) | `<type>/<version>/<file>`, `<type>/current/<file>` | none; only clients in `TFTP_ALLOW` |
+| SFTP | TCP 2222 (`SFTP_SERVER_PORT`) | `/<type>/<version>/<file>`, `/<type>/current/<file>` | app user (password) or SSH key |
+
+Both servers are **read-only**: write requests are rejected, and SFTP only sees the firmware
+directory. Every download is recorded in the audit log with the client IP. TFTP supports
+`blksize`/`tsize` and retransmits, reads files block by block and allows at most 32 concurrent transfers (4 per client IP). The standard port 69 requires root, so 1069 is the default.
+
+**Docker networking:** in bridge mode the app only sees internal container IPs that devices
+cannot reach. Either use `--network host` (recommended) or put the controller IPs in
+`PUBLIC_HOSTS` and publish the ports (`-p 1069:1069/udp -p 2222:2222`).
+
+## Multiple networks (multi-LAN)
+
+The Align Controller has several network interfaces, which usually get their addresses via DHCP.
+
+- **Outgoing:** in the connection dialog, choose an interface under "Interface (optional)". The connection is then bound to that interface via `SO_BINDTODEVICE`, which stays stable when DHCP addresses change. Empty means automatic routing.
+- **Network discovery:** in the discovery dialog, choose under "Interface" which LAN to scan. The interface's subnet is filled in as target (at most a /22, i.e. 1024 addresses) and can be edited. All probes go out through that interface via `SO_BINDTODEVICE`; "+ Connection" carries it over into the new connection.
+- **Incoming:** `WEB_LISTEN_ADDRS`, `SFTP_LISTEN_ADDR` and `TFTP_LISTEN_ADDR` restrict the services to specific IP addresses (comma-separated). The app opens one socket per address. Missing addresses are skipped with a warning; if none exists, the app listens on all addresses.
+- Both require the container to see the real interfaces, i.e. to run with `--network host`.
+
+---
+[← Back to the manual](README.md)

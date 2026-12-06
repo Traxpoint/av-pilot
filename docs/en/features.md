@@ -1,0 +1,53 @@
+# Feature overview
+
+All features of AV Pilot in detail.
+
+
+## Connections and protocols
+- **SSH terminal** in the browser (xterm.js) with password or key login (Ed25519/RSA). Compatible with OpenSSH and Dropbear (embedded Linux, AV devices).
+- **Telnet** with automatic login (`login:`/`password:`). The app warns before connecting and the tab shows a red banner, because Telnet sends everything in plain text.
+- **RDP** (IronRDP, NLA/CredSSP + TLS) and **VNC** (own RFB 3.8 implementation) as remote desktop in a browser tab, with mouse, keyboard, clipboard, Ctrl+Alt+Del and full screen.
+- **Bastion / ProxyJump:** SSH through a jump host (one level). Works for terminal, SFTP, forwards and tests.
+- **Groups, colours, notes** and a filter in the sidebar; **test connection** before saving.
+- **Host key verification** with trust on first use (`data/known_hosts`) and a warning on mismatch.
+- **RDP certificate verification** with trust on first use (`data/rdp_known_hosts.json`): if the server's key changes, the app aborts before signing in, so a man-in-the-middle never sees the password. Admins reset the stored key in the connection dialog (**Forget server key**, also works for SSH).
+
+## Working in the terminal
+- **Split view** with up to four terminals per tab, **broadcast** input to all terminals.
+- **Search** the terminal history and **export** it as a text file; font size, full screen and opening in a separate browser tab (solo view).
+- **Command snippets:** your own library with categories and placeholders `{host}`, `{username}`, `{port}`.
+- **Post-login commands:** commands stored per connection that run automatically after login.
+- **Multi-exec:** run commands in parallel on up to 20 SSH devices, with results per device.
+
+## Files, keys, network
+- **SFTP file manager:** browse, upload, download, rename, delete, create folders.
+- **Key management:** generate or import Ed25519/RSA keys, install the public key on a server with one click (like `ssh-copy-id`).
+- **Port forwarding:** local (`-L`), remote (`-R`) and dynamic (`-D`, SOCKS5), optionally with autostart. Regular users bind to `127.0.0.1` only; network addresses (e.g. `0.0.0.0`) are reserved for admins (`FORWARD_PUBLIC`) and accept clients from `FORWARD_ALLOW` only. A SOCKS5 proxy on a network address requires a username and password.
+- **Network discovery** (admins): subnet scan for SSH, Telnet, RDP and VNC with banner detection, optionally via a specific controller interface; add hits as connections with one click. Optional SNMP v1/v2c/v3 and detection of AV standards (NDI, Dante, AES67, RAVENNA, ST 2110, NMOS, IPMX, SDVoE, AVB/Milan, Q-SYS, AirPlay).
+- **Devices & monitoring** (admins edit, everyone else read-only): device inventory as a tree with encrypted SNMP/login credentials, SNMP polling and trap reception (v1/v2c/v3).
+- **Multi-LAN:** bind outgoing connections to an interface; restrict the web UI and firmware servers to specific networks.
+
+## Firmware for AV devices
+- **Firmware repository** with device type, version, SHA-256 checksum and a recommended version (`current`) per device type.
+- **TFTP server** (read-only) and **SFTP server** (read-only, login with app user or own SSH key; users with 2FA only by key, same login throttling as the web UI, only the firmware visible to that user) to distribute files to devices.
+- The firmware dialog shows the **download addresses** per interface and ready-to-copy TFTP/SFTP URLs.
+
+## Security and administration
+- **Sign-in is mandatory.** Local users with password and/or **TOTP 2FA**, **LDAP/Active Directory** and **single sign-on via OIDC** (Keycloak, Authentik, Entra ID).
+- **User groups** with admin rights; connections can be shared per group.
+- **Encrypted vault:** credentials encrypted per user with AES-256-GCM; the key is held in memory only.
+- **Team credentials:** team members can use stored credentials without seeing them.
+- **HTTPS** by default (self-signed or your own certificate), automatic redirect from `http://`.
+- **Audit log** with user, time and client IP; export to a **SIEM** (syslog/Wazuh, webhook).
+- **GDPR features:** retention period, pseudonymisation, data export, encrypted backups.
+- **Export and archive** as JSON; archives optionally encrypted with a passphrase.
+
+## Interface
+- Languages **German, English, French** (automatic, based on the browser language).
+- **Light/dark** following the system setting or manually; consistent [Lucide](https://lucide.dev) icons.
+- Resizable sidebar that can be hidden and docked left or right.
+- Fully **keyboard** operable; built-in manual via **F1**.
+- Runs completely **offline**: all libraries and icons are embedded.
+
+---
+[← Back to the manual](README.md)
