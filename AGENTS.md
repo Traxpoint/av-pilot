@@ -142,6 +142,9 @@ Repo: https://github.com/Traxpoint/av-pilot Deployment als Docker-Image / .app-D
   `/api/health` (Admin), Selbst-Alarm-Mails, HEARTBEAT_URL/_INTERVAL/_MAIL_HOUR, Uhrprüfung (CLOCK_NTP_SERVER/SNTP,
   Zeitsprünge → `maintenance_should_skip`), `shutdown()` bei SIGTERM (tini im Image). `sync.rs`: `lk()/rd()/wr()` statt
   `lock()/read()/write().unwrap()` – Sperren ohne Vergiftung, im neuen Code immer diese verwenden.
+  `notify.rs` (seit v1.39): Warteschlange `outbox` in monitoring.db für Mail/Webhook/Syslog (notify::mail/event statt
+  trapmail::send aus alerts/trapmail/health), Zusteller-Task mit Backoff 30 s…1 h bis retry_hours, GlobalSettings.notify,
+  Webhook-URL im Tresor (`_webhook`), API /api/notify*. Größengrenze MONITORING_MAX_MB → MonitorDb::enforce_size.
   `monitoring.rs`: MonitorDb (eine Connection hinter Mutex; Aufrufe aus async-Code per
   spawn_blocking), Tabellen samples/samples_hourly/traps/meta + metric_samples/metric_hourly/alerts (ALERT_RETENTION_DAYS), stündliche Wartung
   (Verdichtung ab meta.agg_until, Retention MONITORING_RAW_DAYS/_RETENTION_DAYS, TRAP_RETENTION_DAYS),

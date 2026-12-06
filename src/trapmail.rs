@@ -276,9 +276,12 @@ pub async fn send(cfg: &MailSettings, password: Option<String>, subject: &str, b
 }
 
 /// Wird für jeden gespeicherten Trap aufgerufen.
+/// Trap-Benachrichtigung: Filter und Drosselung wie bisher, Zustellung über die
+/// Warteschlange (notify.rs, mit Wiederholung) per Mail und ggf. zusätzlichem Kanal.
 pub fn on_trap(state: &Arc<AppState>, rec: &TrapRecord) {
     let cfg = state.devices.settings().mail;
-    if !cfg.enabled || !matches(&cfg, rec) {
+    let channels = crate::notify::channels_wanted(state, "trap");
+    if !(cfg.enabled || channels) || !matches(&cfg, rec) {
         return;
     }
     let key = format!("{}|{}", rec.source, rec.trap_oid);
@@ -286,16 +289,13 @@ pub fn on_trap(state: &Arc<AppState>, rec: &TrapRecord) {
         return;
     };
     let (subject, body) = compose(rec, suppressed);
-    let st = state.clone();
-    tokio::spawn(async move {
-        let pw = crate::vault::device_secret_get(&st.data_dir, SMTP_SECRET_ID);
-        let res = send(&cfg, pw, &subject, body).await;
-        if res.is_ok() {
-            let msg = format!("Trap-Benachrichtigung an {} Empfänger versendet: {}", cfg.recipients.len(), clean_header(&subject, 200));
-            crate::applog::app(crate::applog::Level::Info, "snmp", "trap.mail", &msg, None);
-        }
-        record_result(&st.devices.mail, res);
-    });
+    if cfg.enabled && crate::notify::mail(state, "trap", &cfg.recipients, &subject, &body) {
+        let msg = format!("Trap-Benachrichtigung an {} Empfänger eingereiht: {}", cfg.recipients.len(), clean_header(&subject, 200));
+        crate::applog::app(crate::applog::Level::Info, "snmp", "trap.mail", &msg, None);
+    }
+    if channels {
+        crate::notify::event(state, "trap", &subject, &body);
+    }
 }
 
 pub fn record_result(mail: &Mutex<MailState>, res: anyhow::Result<()>) {

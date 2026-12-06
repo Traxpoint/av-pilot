@@ -6,6 +6,17 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.39.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.39.0) – 2026-12-06
+
+Reliable alert delivery with a second channel, database size limit / Zuverlässige Alarmzustellung mit zweitem Kanal, Größengrenze der Datenbank
+
+- Alarm-, Trap- und Systemmeldungen gehen nicht mehr verloren, wenn Mailserver oder Netz gestört sind: Sie laufen über eine Warteschlange in der Monitoring-Datenbank und werden mit wachsendem Abstand bis zu 24 h (einstellbar) erneut zugestellt, auch über Neustarts hinweg. Verspätete Meldungen tragen den ursprünglichen Zeitpunkt.
+- Zusätzliche Alarmkanäle: Webhook (Slack, Mattermost, Teams-Workflow, Rocket.Chat, ntfy, Gotify) und Syslog (UDP/TCP), wahlweise für Alarme, Traps und Systemzustand, mit Testknopf (Schwellwerte → Benachrichtigung).
+- Größengrenze der Monitoring-Datenbank (`MONITORING_MAX_MB`, Standard 5 GB): darüber werden die ältesten Werte gelöscht; Anzeige in der Datenbank-Ansicht, Warnung im Systemzustand. Messwerte werden je Abfrage in einer Transaktion geschrieben.
+- Alert, trap and system messages are no longer lost when the mail server or network is down: they go through a queue in the monitoring database and are retried with growing intervals for up to 24 h (configurable), also across restarts. Late messages carry the original time.
+- Additional alert channels: webhook (Slack, Mattermost, Teams workflow, Rocket.Chat, ntfy, Gotify) and syslog (UDP/TCP), selectable for alerts, traps and system status, with a test button (Thresholds → Notification).
+- Size limit for the monitoring database (`MONITORING_MAX_MB`, default 5 GB): above it the oldest values are deleted; shown in the database view, warning in the system status. Measurements are written in one transaction per poll.
+
 ## [1.38.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.38.0) – 2026-12-06
 
 24/7 monitoring: device inventory in SQLite, self-monitoring, heartbeat / 24/7-Überwachung: Geräteliste in SQLite, Selbstüberwachung, Heartbeat

@@ -56,11 +56,11 @@ Ready-made images are available as an `.app` file in the [releases](https://gith
 (unzip first). The `.app` is a gzip-compressed `docker save` tarball:
 
 ```bash
-docker load -i av-pilot-1.38.0.app
+docker load -i av-pilot-1.39.0.app
 docker run -d --restart unless-stopped --name av-pilot \
   -p 8080:8080 \
   -v avpilot-data:/data \
-  av-pilot:1.38.0
+  av-pilot:1.39.0
 ```
 
 Or build it yourself: `docker build -t av-pilot .`
@@ -80,7 +80,7 @@ SNMP traps):
 docker run -d --restart unless-stopped --name av-pilot --network host \
   -e TFTP_SERVER=on -e SFTP_SERVER=on \
   -v avpilot-data:/data \
-  av-pilot:1.38.0
+  av-pilot:1.39.0
 ```
 
 Your own certificate, e.g. from an internal CA:
@@ -90,7 +90,7 @@ docker run -d --restart unless-stopped --name av-pilot -p 8080:8080 \
   -v avpilot-data:/data \
   -v /path/to/certs:/certs:ro \
   -e TLS_CERT=/certs/server.crt -e TLS_KEY=/certs/server.key \
-  av-pilot:1.38.0
+  av-pilot:1.39.0
 ```
 
 Log archive on a USB drive or additional SSD (writable for UID 10001, see
@@ -100,7 +100,7 @@ Log archive on a USB drive or additional SSD (writable for UID 10001, see
 docker run -d --restart unless-stopped --name av-pilot -p 8080:8080 \
   -v avpilot-data:/data \
   -v /media/usb:/archive \
-  av-pilot:1.38.0
+  av-pilot:1.39.0
 ```
 
 All settings: [configuration](docs/en/configuration.md).

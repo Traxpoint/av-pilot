@@ -360,6 +360,24 @@ pub fn evaluate(state: &AppState) -> Vec<Check> {
     } else {
         out.push(check("tasks", "warn", format!("neu gestartet: {}", recent.join("; "))));
     }
+    // Benachrichtigungs-Warteschlange
+    let ob = state.devices.db.outbox_stats();
+    match ob.oldest_pending {
+        Some(oldest) if t - oldest > 900 => out.push(check(
+            "notify",
+            "warn",
+            format!("{} Benachrichtigung(en) warten seit {} min{}", ob.pending, (t - oldest) / 60, ob.last_error.map(|e| format!(": {e}")).unwrap_or_default()),
+        )),
+        _ if ob.failed_24h > 0 => out.push(check("notify", "warn", format!("{} Benachrichtigung(en) in 24 h endgültig gescheitert", ob.failed_24h))),
+        _ => out.push(check("notify", "ok", format!("{} zugestellt in 24 h, {} wartend", ob.sent_24h, ob.pending))),
+    }
+    // Größengrenze der Monitoring-Datenbank
+    let max_mb = state.devices.retention.max_mb;
+    if max_mb > 0 {
+        let used = state.devices.db.used_bytes() / 1_048_576;
+        let level = if used * 100 >= max_mb * 95 { "warn" } else { "ok" };
+        out.push(check("db_size", level, format!("{used} von {max_mb} MB belegt")));
+    }
     // Heartbeat
     let hb = h.heartbeat.lk().clone();
     if hb.enabled {
@@ -538,28 +556,14 @@ async fn self_alert(state: &Arc<AppState>, checks: &[Check]) {
     }
 }
 
-/// Mail an die Alarm-Empfänger (sonst Trap-Empfänger) über den konfigurierten SMTP-Server.
+/// Meldung an die Alarm-Empfänger (sonst Trap-Empfänger) und die zusätzlichen Kanäle –
+/// über die Warteschlange (notify.rs) mit Wiederholung. Liefert, ob etwas eingereiht wurde.
 async fn send_mail(state: &Arc<AppState>, subject: &str, body: String) -> bool {
     let gs = state.devices.settings();
-    let mut cfg = gs.mail.clone();
-    if cfg.host.is_empty() || cfg.from.is_empty() {
-        return false;
-    }
-    if !gs.alerts.recipients.is_empty() {
-        cfg.recipients = gs.alerts.recipients.clone();
-    }
-    if cfg.recipients.is_empty() {
-        return false;
-    }
-    let pw = crate::vault::device_secret_get(&state.data_dir, crate::trapmail::SMTP_SECRET_ID);
-    match crate::trapmail::send(&cfg, pw, subject, body).await {
-        Ok(()) => true,
-        Err(e) => {
-            let msg = clip(&format!("Selbstüberwachungs-Mail fehlgeschlagen: {e:#}"), 300);
-            crate::applog::app(crate::applog::Level::Warn, "monitoring", "health.mail.fail", &msg, None);
-            false
-        }
-    }
+    let recipients = if gs.alerts.recipients.is_empty() { gs.mail.recipients.clone() } else { gs.alerts.recipients.clone() };
+    let a = crate::notify::mail(state, "health", &recipients, subject, &body);
+    let b = crate::notify::event(state, "health", subject, &body);
+    a || b
 }
 
 // ---------------------------------------------------------------------------
