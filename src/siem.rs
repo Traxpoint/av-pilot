@@ -10,6 +10,8 @@
 //! Exportiert werden die Audit-Ereignisse (JSON-Payload), Severity-Mapping:
 //! login.fail → warning, alles andere → info. Fehler blockieren nie die Aktion.
 
+#[allow(unused_imports)]
+use crate::sync::{LockExt, RwLockExt};
 use std::net::SocketAddr;
 use std::sync::Mutex;
 
@@ -19,7 +21,7 @@ static CONFIG: Mutex<Option<(String, String)>> = Mutex::new(None);
 static TCP: Mutex<Option<std::net::TcpStream>> = Mutex::new(None);
 
 fn config() -> (String, String) {
-    let mut cfg = CONFIG.lock().unwrap();
+    let mut cfg = CONFIG.lk();
     cfg.get_or_insert_with(|| {
         (
             std::env::var("SIEM_MODE").unwrap_or_else(|_| "off".to_string()),
@@ -68,7 +70,7 @@ pub fn emit(data_dir: &std::path::Path, ev: &AuditEvent) {
             use std::io::Write;
             let addr: Option<SocketAddr> = target.parse().ok();
             if let Some(addr) = addr {
-                let mut guard = TCP.lock().unwrap();
+                let mut guard = TCP.lk();
                 if guard.is_none() {
                     if let Ok(stream) = std::net::TcpStream::connect_timeout(&addr, std::time::Duration::from_millis(800)) {
                         let _ = stream.set_nonblocking(true);

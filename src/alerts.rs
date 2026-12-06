@@ -16,6 +16,8 @@
 //! - Alarme stehen in der Monitoring-Datenbank (Tabelle `alerts`), offene Alarme
 //!   überleben einen Neustart. E-Mail über den SMTP-Server der Trap-Mails.
 
+#[allow(unused_imports)]
+use crate::sync::{LockExt, RwLockExt};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -912,7 +914,7 @@ pub async fn process(state: &Arc<AppState>, dev: &Device, values: Vec<MetricValu
     }
     let kind = device_kind(dev);
     let events = {
-        let mut eng = state.devices.alerts.lock().unwrap();
+        let mut eng = state.devices.alerts.lk();
         eng.evaluate(&s, dev, &kind, &values, reachable, ts)
     };
     if events.is_empty() {
@@ -961,7 +963,7 @@ pub async fn process(state: &Arc<AppState>, dev: &Device, values: Vec<MetricValu
     if recipients.is_empty() {
         return;
     }
-    let (picked, suppressed) = state.devices.alerts.lock().unwrap().mail_select(&s, &events, Instant::now());
+    let (picked, suppressed) = state.devices.alerts.lk().mail_select(&s, &events, Instant::now());
     if picked.is_empty() {
         return;
     }
@@ -972,7 +974,7 @@ pub async fn process(state: &Arc<AppState>, dev: &Device, values: Vec<MetricValu
     tokio::spawn(async move {
         let pw = crate::vault::device_secret_get(&st.data_dir, crate::trapmail::SMTP_SECRET_ID);
         let res = crate::trapmail::send(&cfg, pw, &subject, body).await;
-        let mut eng = st.devices.alerts.lock().unwrap();
+        let mut eng = st.devices.alerts.lk();
         match res {
             Ok(()) => {
                 eng.last_mail = Some(now());
@@ -1170,7 +1172,7 @@ pub async fn get_config(
         g.sort();
         g
     };
-    let eng = state.devices.alerts.lock().unwrap();
+    let eng = state.devices.alerts.lk();
     Ok(Json(json!({
         "settings": gs.alerts,
         "catalog": metrics::CATALOG,
@@ -1211,7 +1213,7 @@ pub async fn put_config(
     state.devices.set_alert_settings(inp).map_err(|e| ApiError::internal(e.into()))?;
     if was_enabled && !enabled {
         // abgeschaltet: offene Alarme beenden
-        state.devices.alerts.lock().unwrap().states.clear();
+        state.devices.alerts.lk().states.clear();
         let st = state.clone();
         let _ = tokio::task::spawn_blocking(move || st.devices.db.alert_close_where(None, now())).await;
     }
@@ -1237,7 +1239,7 @@ pub async fn device_metrics(
     let kind = device_kind(&dev);
     let rules: Vec<AlertRule> = applicable(&gs.alerts.rules, &dev, &kind).into_iter().cloned().collect();
     let (current, at, groups) = state.devices.current_metrics(&id);
-    let states = state.devices.alerts.lock().unwrap().device_states(&id);
+    let states = state.devices.alerts.lk().device_states(&id);
     // Zustand je Messwert: Regel + Stufe
     let values: Vec<serde_json::Value> = current
         .iter()

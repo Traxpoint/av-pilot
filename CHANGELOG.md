@@ -6,6 +6,23 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.38.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.38.0) – 2026-12-06
+
+24/7 monitoring: device inventory in SQLite, self-monitoring, heartbeat / 24/7-Überwachung: Geräteliste in SQLite, Selbstüberwachung, Heartbeat
+
+- Geräteliste, Gruppen, Schwellwerte und Einstellungen liegen jetzt in der SQLite-Datenbank `devices/inventory.db` statt in `devices.json`: transaktional, nur bei echten Änderungen geschrieben (spart bei vielen Geräten viele GB Schreiblast pro Tag), sicher gegen Absturz und Stromausfall. `devices.json` wird beim ersten Start einmalig übernommen und als `devices.json.migriert` aufbewahrt; eine unlesbare Datei wird nie mehr überschrieben.
+- Selbstheilung: Geräteabfrage, Trap-Empfänger und Wartung laufen unter einem Supervisor und starten nach einem Absturz oder Hänger von selbst neu; ein einzelner Fehler legt nicht mehr alle Abfragen lahm. Trap-Port wird bei Fehlern alle 30 s neu gebunden, jede Geräteabfrage ist auf 120 s begrenzt.
+- Health-Prüfung `/healthz` für den Docker-Healthcheck (Geräteabfrage, Trap-Empfänger, Datenbanken, Speicherplatz, Uhr, Tasks, Heartbeat), Systemzustand oben in der Datenbank-Ansicht, Selbst-Alarm per Mail mit Entwarnung.
+- Externer Heartbeat (`HEARTBEAT_URL`, z. B. Healthchecks.io/Uptime Kuma) meldet auch einen Totalausfall von App oder Controller; optionale tägliche Statusmail (`HEARTBEAT_MAIL_HOUR`).
+- Uhrprüfung gegen NTP (`CLOCK_NTP_SERVER`) bzw. Heartbeat-Gegenstelle, Erkennung von Zeitsprüngen; die DB-Wartung setzt bei falscher Uhr aus.
+- Geordnetes Herunterfahren bei Update/Neustart (SIGTERM, `tini` im Image): App-Log und Datenbanken werden sauber abgeschlossen.
+- Device list, groups, thresholds and settings now live in the SQLite database `devices/inventory.db` instead of `devices.json`: transactional, written only on real changes (saves many GB of writes per day with many devices), safe against crashes and power cuts. `devices.json` is imported once on first start and kept as `devices.json.migriert`; an unreadable file is never overwritten again.
+- Self-healing: device polling, trap receiver and maintenance run under a supervisor and restart by themselves after a crash or hang; a single fault no longer stops all polling. The trap port is re-bound every 30 s on errors, every device poll is limited to 120 s.
+- Health check `/healthz` for the Docker health check (polling, trap receiver, databases, disk space, clock, tasks, heartbeat), system status at the top of the database view, self-alert e-mails with clear mails.
+- External heartbeat (`HEARTBEAT_URL`, e.g. Healthchecks.io/Uptime Kuma) also reports a complete outage of the app or the controller; optional daily status mail (`HEARTBEAT_MAIL_HOUR`).
+- Clock check against NTP (`CLOCK_NTP_SERVER`) or the heartbeat endpoint, detection of clock jumps; database maintenance pauses while the clock is wrong.
+- Orderly shutdown on update/restart (SIGTERM, `tini` in the image): app log and databases are closed cleanly.
+
 ## [1.37.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.37.0) – 2026-12-06
 
 Lighting control standards: sACN, Art-Net, RDM/RDMnet, OSC, KiNET, MA-Net / Standards der Lichtsteuerung

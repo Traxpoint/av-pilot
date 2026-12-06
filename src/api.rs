@@ -1,3 +1,5 @@
+#[allow(unused_imports)]
+use crate::sync::{LockExt, RwLockExt};
 use std::sync::Arc;
 
 use anyhow::{anyhow, Result};
@@ -170,7 +172,7 @@ fn validate_jump(state: &AppState, au: &crate::auth::AuthUser, body: &Connection
     if !body.id.is_empty() && jid == &body.id {
         return Err(ApiError::bad_request("Die Verbindung kann nicht ihre eigene Bastion sein"));
     }
-    let store = state.store.read().unwrap();
+    let store = state.store.rd();
     let jc = store
         .connections
         .iter()
@@ -193,7 +195,7 @@ fn require_key_usable(
     key_id: Option<&str>,
 ) -> Result<(), ApiError> {
     let Some(kid) = key_id else { return Ok(()) };
-    let store = state.store.read().unwrap();
+    let store = state.store.rd();
     match store.keys.iter().find(|k| k.id == kid) {
         Some(k) if key_usable(au, k) => Ok(()),
         _ => Err(ApiError::not_found("Schlüssel nicht gefunden")),
@@ -260,7 +262,7 @@ pub fn visible_conn(
     id: &str,
 ) -> Result<Connection, ApiError> {
     let conn = {
-        let store = state.store.read().unwrap();
+        let store = state.store.rd();
         store
             .connections
             .iter()
@@ -297,7 +299,7 @@ pub fn visible_conn_for_use(
     // Bastion auflösen (Sichtbarkeit + eigene/Team-Zugangsdaten)
     if let Some(jid) = conn.jump_id.clone() {
         let jump = {
-            let store = state.store.read().unwrap();
+            let store = state.store.rd();
             store.connections.iter().find(|c| c.id == jid).cloned()
         };
         let Some(jc) = jump else {
@@ -331,7 +333,7 @@ pub fn migrate_legacy_connections(state: &AppState) -> usize {
     let data_dir = state.auth.data_dir().to_path_buf();
     let mut migrated = 0;
     {
-        let mut store = state.store.write().unwrap();
+        let mut store = state.store.wr();
         for c in store.connections.iter_mut().filter(|c| c.owner.is_none()) {
             let has_secrets = c.password.is_some() || c.key_passphrase.is_some();
             if has_secrets {
@@ -375,7 +377,7 @@ fn require_key_for_use(
         return Ok(());
     }
     let Some(kid) = conn.key_id.as_deref() else { return Ok(()) };
-    let store = state.store.read().unwrap();
+    let store = state.store.rd();
     match store.keys.iter().find(|k| k.id == kid) {
         Some(k) if key_usable(au, k) => Ok(()),
         Some(_) => Err(ApiError::forbidden(
@@ -1112,7 +1114,7 @@ pub async fn get_state(
     State(state): State<Arc<AppState>>,
     headers: axum::http::HeaderMap,
 ) -> Json<serde_json::Value> {
-    let store = state.store.read().unwrap();
+    let store = state.store.rd();
     let au = auth_user(&state, &headers);
     // Verbindungsliste pro Benutzer filtern (Rechteverwaltung) + Zugangsdaten-Regeln
     let connections: Vec<_> = store
@@ -1165,7 +1167,7 @@ pub async fn create_group(
         name,
         color: body.color,
     };
-    state.store.write().unwrap().groups.push(g.clone());
+    state.store.wr().groups.push(g.clone());
     state.save().map_err(|e| ApiError::internal(e.into()))?;
     Ok(Json(json!(g)))
 }
@@ -1175,7 +1177,7 @@ pub async fn update_group(
     AxPath(id): AxPath<String>,
     Json(body): Json<GroupBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let mut store = state.store.write().unwrap();
+    let mut store = state.store.wr();
     let g = store
         .groups
         .iter_mut()
@@ -1195,7 +1197,7 @@ pub async fn delete_group(
     State(state): State<Arc<AppState>>,
     AxPath(id): AxPath<String>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let mut store = state.store.write().unwrap();
+    let mut store = state.store.wr();
     let before = store.groups.len();
     store.groups.retain(|g| g.id != id);
     if store.groups.len() == before {
@@ -1369,7 +1371,7 @@ pub async fn create_connection(
     let token = bearer_token(&headers);
     store_secrets(&state, token.as_deref(), &mut body)?;
     audit(&state, &headers, "conn.create", &format!("{} ({}:{})", body.name, body.host, body.port));
-    state.store.write().unwrap().connections.push(body.clone());
+    state.store.wr().connections.push(body.clone());
     state.save().map_err(|e| ApiError::internal(e.into()))?;
     Ok(Json(json!(public_conn(body))))
 }
@@ -1413,7 +1415,7 @@ pub async fn update_connection(
         body.password = None;
         body.key_passphrase = None;
     }
-    let mut store = state.store.write().unwrap();
+    let mut store = state.store.wr();
     let pos = store
         .connections
         .iter()
@@ -1438,7 +1440,7 @@ pub async fn delete_connection(
         let _ = crate::vault::delete(state.auth.data_dir(), owner, &id);
     }
     let _ = crate::vault::team_delete(state.auth.data_dir(), &id);
-    let mut store = state.store.write().unwrap();
+    let mut store = state.store.wr();
     let before = store.connections.len();
     store.connections.retain(|c| c.id != id);
     if store.connections.len() == before {
@@ -1544,7 +1546,7 @@ pub async fn generate_key(
     .map_err(|e| ApiError::internal(anyhow!(e)))?
     .map_err(ApiError::internal)?;
     audit(&state, &headers, "key.generate", &format!("{} ({})", rec.name, rec.key_type));
-    state.store.write().unwrap().keys.push(rec.clone());
+    state.store.wr().keys.push(rec.clone());
     state.save().map_err(|e| ApiError::internal(e.into()))?;
     Ok(Json(json!(rec)))
 }
@@ -1592,7 +1594,7 @@ pub async fn import_key(
         owner,
     };
     audit(&state, &headers, "key.import", &rec.name);
-    state.store.write().unwrap().keys.push(rec.clone());
+    state.store.wr().keys.push(rec.clone());
     state.save().map_err(|e| ApiError::internal(e.into()))?;
     Ok(Json(json!(rec)))
 }
@@ -1604,7 +1606,7 @@ pub async fn delete_key(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     // Löschrecht: Besitzer oder Admin; Legacy-Schlüssel (ohne Besitzer) nur Admin.
     {
-        let store = state.store.read().unwrap();
+        let store = state.store.rd();
         let rec = store
             .keys
             .iter()
@@ -1616,7 +1618,7 @@ pub async fn delete_key(
         }
     }
     {
-        let store = state.store.read().unwrap();
+        let store = state.store.rd();
         let users: Vec<String> = store
             .connections
             .iter()
@@ -1630,7 +1632,7 @@ pub async fn delete_key(
             )));
         }
     }
-    let mut store = state.store.write().unwrap();
+    let mut store = state.store.wr();
     let before = store.keys.len();
     store.keys.retain(|k| k.id != id);
     if store.keys.len() == before {
@@ -1661,7 +1663,7 @@ pub async fn install_key(
     require_ssh(&conn)?;
     let au = auth_user(&state, &headers);
     let pubkey = {
-        let store = state.store.read().unwrap();
+        let store = state.store.rd();
         store
             .keys
             .iter()
@@ -1700,7 +1702,7 @@ pub async fn list_snippets(
     headers: axum::http::HeaderMap,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let au = auth_user(&state, &headers);
-    let store = state.store.read().unwrap();
+    let store = state.store.rd();
     let out: Vec<_> = store.snippets.iter().filter(|s| snippet_visible(&au, s)).cloned().collect();
     Ok(Json(json!(out)))
 }
@@ -1718,7 +1720,7 @@ pub async fn create_snippet(
     body.owner = au.username.clone();
     body.created_at = now_epoch();
     audit(&state, &headers, "snippet.create", &body.name);
-    state.store.write().unwrap().snippets.push(body.clone());
+    state.store.wr().snippets.push(body.clone());
     state.save().map_err(|e| ApiError::internal(e.into()))?;
     Ok(Json(json!(body)))
 }
@@ -1726,7 +1728,7 @@ pub async fn create_snippet(
 /// Existierendes Snippet laden und Bearbeitungsrecht prüfen (404 ohne Leak).
 fn editable_snippet(state: &AppState, headers: &axum::http::HeaderMap, id: &str) -> Result<Snippet, ApiError> {
     let au = auth_user(state, headers);
-    let store = state.store.read().unwrap();
+    let store = state.store.rd();
     let s = store
         .snippets
         .iter()
@@ -1752,7 +1754,7 @@ pub async fn update_snippet(
     if body.name.trim().is_empty() || body.commands.is_empty() {
         return Err(ApiError::bad_request("Name und mindestens ein Befehl sind erforderlich"));
     }
-    let mut store = state.store.write().unwrap();
+    let mut store = state.store.wr();
     let pos = store
         .snippets
         .iter()
@@ -1771,7 +1773,7 @@ pub async fn delete_snippet(
     AxPath(id): AxPath<String>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let old = editable_snippet(&state, &headers, &id)?;
-    state.store.write().unwrap().snippets.retain(|s| s.id != id);
+    state.store.wr().snippets.retain(|s| s.id != id);
     audit(&state, &headers, "snippet.delete", &old.name);
     state.save().map_err(|e| ApiError::internal(e.into()))?;
     Ok(Json(json!({"ok": true})))
@@ -1859,7 +1861,7 @@ fn build_export(
     include_secrets: bool,
     au: &crate::auth::AuthUser,
 ) -> ExportFile {
-    let store = state.store.read().unwrap();
+    let store = state.store.rd();
     // Schlüssel: nur nutzbare (eigene + Legacy; Admin: alle). Privates Material
     // nur für den Besitzer – Legacy-Schlüssel und fremde Bestände nur für Admins.
     let keys = store
@@ -1986,7 +1988,7 @@ fn do_import(state: &AppState, ef: ExportFile, mode: &str) -> Result<(usize, usi
     }
     validate_import_ids(&ef)?;
     let replace = mode == "replace";
-    let mut store = state.store.write().unwrap();
+    let mut store = state.store.wr();
     if replace {
         for k in store.keys.drain(..) {
             let _ = std::fs::remove_file(state.keys_dir().join(&k.id));
@@ -2349,7 +2351,7 @@ pub async fn list_firmware(
     headers: axum::http::HeaderMap,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let au = auth_user(&state, &headers);
-    let store = state.store.read().unwrap();
+    let store = state.store.rd();
     let mut out: Vec<_> = store.firmware.iter().filter(|f| firmware_visible(&au, f)).cloned().collect();
     out.sort_by(|a, b| a.device_type.cmp(&b.device_type).then(b.uploaded_at.cmp(&a.uploaded_at)));
     Ok(Json(json!(out)))
@@ -2402,7 +2404,7 @@ pub async fn upload_firmware(
         std::fs::create_dir_all(dir).map_err(|e| ApiError::internal(e.into()))?;
     }
     std::fs::write(&path, &body).map_err(|e| ApiError::internal(e.into()))?;
-    let mut store = state.store.write().unwrap();
+    let mut store = state.store.wr();
     // Bestehende Datei gleicher Adresse ersetzen (ID stabil halten)
     let existing = store
         .firmware
@@ -2425,7 +2427,7 @@ pub async fn upload_firmware(
 /// Sichtbare Firmware laden (404 ohne Existenz-Leak).
 fn visible_firmware(state: &AppState, headers: &axum::http::HeaderMap, id: &str) -> Result<FirmwareFile, ApiError> {
     let au = auth_user(state, headers);
-    let store = state.store.read().unwrap();
+    let store = state.store.rd();
     store
         .firmware
         .iter()
@@ -2464,7 +2466,7 @@ pub async fn delete_firmware(
     let rec = visible_firmware(&state, &headers, &id)?;
     let path = firmware_path(&state, &rec);
     let _ = std::fs::remove_file(&path);
-    state.store.write().unwrap().firmware.retain(|f| f.id != id);
+    state.store.wr().firmware.retain(|f| f.id != id);
     audit(&state, &headers, "firmware.delete", &format!("{}/{}: {}", rec.device_type, rec.version, rec.filename));
     state.save().map_err(|e| ApiError::internal(e.into()))?;
     Ok(Json(json!({"ok": true})))
@@ -2479,7 +2481,7 @@ pub async fn set_firmware_current(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     require_admin(&state, &headers)?;
     let rec = visible_firmware(&state, &headers, &id)?;
-    let mut store = state.store.write().unwrap();
+    let mut store = state.store.wr();
     for f in store.firmware.iter_mut() {
         if f.device_type == rec.device_type {
             f.is_current = f.id == rec.id;
@@ -2508,7 +2510,7 @@ pub async fn user_export(
     let log_entries = tokio::task::spawn_blocking(move || crate::applog::entries_for_user(&uname, 1000))
         .await
         .unwrap_or_default();
-    let store = state.store.read().unwrap();
+    let store = state.store.rd();
     let connections: Vec<Connection> = store
         .connections
         .iter()
@@ -3112,12 +3114,12 @@ mod ownership_tests {
     #[test]
     fn legacy_connections_are_migrated_to_team_vault() {
         let (st, dir) = state();
-        st.store.write().unwrap().connections.push(conn(serde_json::json!({
+        st.store.wr().connections.push(conn(serde_json::json!({
             "id": "legacy-1", "name": "Alt", "host": "10.0.0.1", "username": "root",
             "password": "geheim"
         })));
         assert_eq!(migrate_legacy_connections(&st), 1);
-        let c = st.store.read().unwrap().connections[0].clone();
+        let c = st.store.rd().connections[0].clone();
         assert_eq!(c.owner.as_deref(), Some("admin"));
         assert!(c.password.is_none() && c.share_credentials);
         let e = crate::vault::team_get(&dir, "legacy-1").unwrap();
@@ -3133,7 +3135,7 @@ mod ownership_tests {
     #[test]
     fn foreign_keys_are_not_usable() {
         let (st, dir) = state();
-        st.store.write().unwrap().keys.push(KeyRecord {
+        st.store.wr().keys.push(KeyRecord {
             id: "k1".into(),
             name: "anna".into(),
             key_type: "ed25519".into(),

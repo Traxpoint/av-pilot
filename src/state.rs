@@ -1,3 +1,5 @@
+#[allow(unused_imports)]
+use crate::sync::{LockExt, RwLockExt};
 use std::collections::HashMap;
 use std::fs;
 use std::io;
@@ -50,7 +52,7 @@ impl AppState {
     }
 
     pub fn save(&self) -> io::Result<()> {
-        let store = self.store.read().unwrap();
+        let store = self.store.rd();
         let json = serde_json::to_string_pretty(&*store)
             .map_err(|e| io::Error::new(io::ErrorKind::Other, e))?;
         drop(store);

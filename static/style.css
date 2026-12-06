@@ -812,6 +812,19 @@ svg.lucide-icon { display: block; flex-shrink: 0; }
 .dev-std-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
 .dev-std-opt { display: flex !important; align-items: center; gap: 6px; margin: 0 !important; }
 .dev-facts { margin-top: 12px; font-size: 12.5px; }
+.health-box { margin: 4px 0 14px; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg2); }
+.health-box.health-warn { border-color: color-mix(in srgb, var(--orange) 60%, transparent); }
+.health-box.health-fail { border-color: color-mix(in srgb, var(--red) 70%, transparent); }
+.health-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.health-ok .health-head { color: var(--green); }
+.health-warn .health-head { color: var(--orange); }
+.health-fail .health-head { color: var(--red); }
+.health-head .muted { margin-left: auto; color: var(--muted); }
+.health-checks { list-style: none; margin: 0; padding: 0; font-size: 12.5px; }
+.health-checks li { display: grid; grid-template-columns: 10px 150px 1fr; gap: 8px; align-items: baseline; padding: 2px 0; }
+.health-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); display: inline-block; }
+.health-checks .lvl-warn .health-dot { background: var(--orange); }
+.health-checks .lvl-fail .health-dot { background: var(--red); }
 .dev-actions { margin-top: 14px; }
 .secret-wrap { display: flex; gap: 6px; align-items: center; }
 .secret-wrap input { flex: 1; min-width: 0; }

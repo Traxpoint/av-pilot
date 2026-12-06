@@ -5,6 +5,8 @@
 //! nonce) und provisioniert den Benutzer. Discovery-Dokument und JWKS werden
 //! für 60 Minuten gecacht.
 
+#[allow(unused_imports)]
+use crate::sync::{LockExt, RwLockExt};
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::Duration;
@@ -61,7 +63,7 @@ fn client() -> reqwest::Client {
 /// Discovery-Dokument laden (60 Minuten Cache).
 async fn discovery(auth: &Auth, state: &OidcState) -> Result<OidcDiscovery> {
     let cfg = auth.get_oidc_config().context("oidc_disabled")?;
-    if let Some((ts, doc)) = state.discovery.lock().unwrap().as_ref() {
+    if let Some((ts, doc)) = state.discovery.lk().as_ref() {
         if crate::models::now_epoch() - ts < CACHE_SECS {
             return Ok(doc.clone());
         }
@@ -80,14 +82,14 @@ async fn discovery(auth: &Auth, state: &OidcState) -> Result<OidcDiscovery> {
 }
 
 async fn jwks(auth: &Auth, state: &OidcState) -> Result<jsonwebtoken::jwk::JwkSet> {
-    if let Some((ts, keys)) = state.jwks.lock().unwrap().as_ref() {
+    if let Some((ts, keys)) = state.jwks.lk().as_ref() {
         if crate::models::now_epoch() - ts < CACHE_SECS {
             return Ok(keys.clone());
         }
     }
     let doc = discovery(auth, state).await?;
     let keys: jsonwebtoken::jwk::JwkSet = client().get(&doc.jwks_uri).send().await?.error_for_status()?.json().await?;
-    state.jwks.lock().unwrap().replace((crate::models::now_epoch(), keys.clone()));
+    state.jwks.lk().replace((crate::models::now_epoch(), keys.clone()));
     Ok(keys)
 }
 
@@ -108,13 +110,13 @@ pub async fn begin(auth: &Auth, state: &OidcState, redirect_uri: &str) -> Result
         let digest = sha2::Sha256::digest(verifier.as_bytes());
         Base64UrlUnpadded::encode_string(&digest)
     };
-    state.pending.lock().unwrap().insert(
+    state.pending.lk().insert(
         state_id.clone(),
         (verifier, nonce.clone(), redirect_uri.to_string(), crate::models::now_epoch()),
     );
     // Abgelaufene States aufräumen (10 Minuten)
     let now = crate::models::now_epoch();
-    state.pending.lock().unwrap().retain(|_, (_, _, _, ts)| now - *ts < 600);
+    state.pending.lk().retain(|_, (_, _, _, ts)| now - *ts < 600);
     let url = format!(
         "{}?response_type=code&client_id={}&redirect_uri={}&scope={}&state={}&nonce={}&code_challenge={}&code_challenge_method=S256",
         doc.authorization_endpoint,

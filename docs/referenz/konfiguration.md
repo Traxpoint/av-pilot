@@ -71,6 +71,10 @@ Die in der Oberfläche gespeicherten Werte (`logs/settings.json`) haben Vorrang.
 | `MONITORING_RETENTION_DAYS` | `365` | Stundenwerte nach so vielen Tagen löschen (0 = nie) |
 | `TRAP_RETENTION_DAYS` | wie `AUDIT_RETENTION_DAYS` (`90`) | Traps nach so vielen Tagen löschen (0 = nie) |
 | `ALERT_RETENTION_DAYS` | `365` | Beendete Schwellwert-Alarme nach so vielen Tagen löschen (0 = nie) |
+| `HEARTBEAT_URL` | *(leer)* | URL, die AV Pilot regelmäßig aufruft, solange die Selbstüberwachung keine Störung meldet (z. B. Healthchecks.io, Uptime Kuma Push). Bleibt der Aufruf aus, meldet der externe Dienst den Ausfall |
+| `HEARTBEAT_INTERVAL` | `60` | Abstand der Heartbeat-Aufrufe in Sekunden (30–3600) |
+| `HEARTBEAT_MAIL_HOUR` | *(leer)* | Stunde (0–23, UTC) für eine tägliche Statusmail an die Alarm-Empfänger |
+| `CLOCK_NTP_SERVER` | *(leer)* | NTP-Server für die stündliche Uhrprüfung (z. B. IP des Align Controllers); ohne Angabe dient der `Date`-Header der `HEARTBEAT_URL` als Referenz |
 | `SIEM_MODE` | `off` | `syslog_udp` (z. B. Wazuh), `syslog_tcp` oder `webhook` (HTTP POST, JSON) |
 | `SIEM_TARGET` | `127.0.0.1:514` | `Host:Port` für Syslog oder URL für den Webhook |
 | `DATA_DIR` | `/data` (lokal `./data`) | Datenverzeichnis; als Volume einhängen |
@@ -88,7 +92,7 @@ Die in der Oberfläche gespeicherten Werte (`logs/settings.json`) haben Vorrang.
 | `known_hosts` | Bekannte Host-Keys (Trust-On-First-Use) |
 | `rdp_known_hosts.json` | Bekannte RDP-Server-Schlüssel (SHA-256, Trust-On-First-Use) |
 | `firmware/` | Firmware-Ablage |
-| `devices/` | Geräte-Inventar (`devices.json`), verschlüsselte Geräte-Zugangsdaten (`secrets.json`) |
+| `devices/` | Geräte-Inventar und Überwachungs-Einstellungen (`inventory.db`, SQLite; bis v1.37 `devices.json`, nach der Übernahme als `devices.json.migriert` aufbewahrt), verschlüsselte Geräte-Zugangsdaten (`secrets.json`) |
 | `monitoring.db` (+ `-wal`, `-shm`) | Monitoring-Datenbank (SQLite): Abfrageverlauf, Stundenwerte, Traps |
 | `archives/` | Serverseitige Archive |
 | `audit.jsonl` | Audit-Log (Rotation bei ca. 5 MB, 5 Sicherungen `audit.jsonl.1`–`.5`) |

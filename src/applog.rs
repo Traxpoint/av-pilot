@@ -19,6 +19,8 @@
 //!   Passwörter, Communities oder Schlüssel (siehe AGENTS.md).
 //! - Lesen nur für Admins (GET /api/logs …), siehe `api_*`-Funktionen unten.
 
+#[allow(unused_imports)]
+use crate::sync::{LockExt, RwLockExt};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::{Read, Write};
@@ -181,6 +183,8 @@ struct Inner {
     last_maint: Mutex<Option<MaintResult>>,
     last_archive: Mutex<Option<ArchiveResult>>,
     targets: Vec<PathBuf>,
+    /// Einträge in der Warteschlange, noch nicht geschrieben (für flush beim Beenden)
+    pending: std::sync::atomic::AtomicUsize,
 }
 
 static LOG: OnceLock<Arc<Inner>> = OnceLock::new();
@@ -239,12 +243,23 @@ fn init_with(data_dir: &Path, targets: Vec<PathBuf>) {
         last_maint: Mutex::new(None),
         last_archive: Mutex::new(None),
         targets,
+        pending: std::sync::atomic::AtomicUsize::new(0),
     });
     if LOG.set(inner.clone()).is_err() {
         return;
     }
     let w = inner.clone();
     let _ = std::thread::Builder::new().name("applog-writer".into()).spawn(move || writer_loop(w, rx));
+}
+
+/// Wartet (höchstens `max`), bis alle eingereihten Einträge geschrieben sind –
+/// beim Herunterfahren, damit die letzten Meldungen nicht verloren gehen.
+pub fn flush(max: Duration) {
+    let Some(i) = LOG.get() else { return };
+    let until = std::time::Instant::now() + max;
+    while i.pending.load(std::sync::atomic::Ordering::SeqCst) > 0 && std::time::Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(20));
+    }
 }
 
 /// Hintergrund-Wartung (stündlich, plus einmal nach dem Start).
@@ -281,13 +296,13 @@ fn now_ms() -> i64 {
 
 /// Aktuelles Mindest-Level (für den tracing-Layer).
 pub fn min_level() -> Level {
-    inner().map(|i| i.settings.read().unwrap().min_level).unwrap_or(Level::Info)
+    inner().map(|i| i.settings.rd().min_level).unwrap_or(Level::Info)
 }
 
 /// Eintrag protokollieren (nicht blockierend). Ohne `init` passiert nichts.
 pub fn record(lvl: Level, cat: &str, ev: &str, msg: &str, user: Option<&str>, ip: Option<&str>, src: Option<&str>) {
     let Some(i) = inner() else { return };
-    if lvl < i.settings.read().unwrap().min_level {
+    if lvl < i.settings.rd().min_level {
         return;
     }
     let e = Entry {
@@ -300,9 +315,14 @@ pub fn record(lvl: Level, cat: &str, ev: &str, msg: &str, user: Option<&str>, ip
         ip: ip.filter(|s| !s.is_empty()).map(|s| clip(s, 64)),
         src: src.map(|s| clip(s, 48)),
     };
-    match i.tx.try_send(e) {
+    i.pending.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    let res = i.tx.try_send(e);
+    if res.is_err() {
+        i.pending.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+    }
+    match res {
         Ok(()) => {}
-        Err(TrySendError::Full(_)) | Err(TrySendError::Disconnected(_)) => *i.dropped.lock().unwrap() += 1,
+        Err(TrySendError::Full(_)) | Err(TrySendError::Disconnected(_)) => *i.dropped.lk() += 1,
     }
 }
 
@@ -430,7 +450,7 @@ fn writer_loop(i: Arc<Inner>, rx: Receiver<Entry>) {
             }
         }
         {
-            let mut ev = i.events.lock().unwrap();
+            let mut ev = i.events.lk();
             for e in &batch {
                 if !ev.contains_key(&e.ev) && ev.len() < 2000 {
                     ev.insert(e.ev.clone(), e.cat.clone());
@@ -448,7 +468,7 @@ fn writer_loop(i: Arc<Inner>, rx: Receiver<Entry>) {
             }
         }
         {
-            let _g = i.files.lock().unwrap();
+            let _g = i.files.lk();
             for (day, text) in by_day {
                 let path = i.dir.join(current_part(&i.dir, &day));
                 let res = fs::OpenOptions::new()
@@ -467,6 +487,7 @@ fn writer_loop(i: Arc<Inner>, rx: Receiver<Entry>) {
                 }
             }
         }
+        i.pending.fetch_sub(batch.len(), std::sync::atomic::Ordering::SeqCst);
         // Größenlimit zeitnah prüfen (nicht erst bei der stündlichen Wartung)
         if since_check >= PART_BYTES {
             since_check = 0;
@@ -476,7 +497,7 @@ fn writer_loop(i: Arc<Inner>, rx: Receiver<Entry>) {
 }
 
 fn save_events(i: &Inner) {
-    let text = serde_json::to_string(&*i.events.lock().unwrap()).unwrap_or_default();
+    let text = serde_json::to_string(&*i.events.lk()).unwrap_or_default();
     let _ = fs::write(i.dir.join("events.json"), text);
 }
 
@@ -493,13 +514,13 @@ pub fn maintain(manual: bool) -> MaintResult {
 }
 
 fn maintain_inner(i: &Inner, manual: bool) -> MaintResult {
-    let s = i.settings.read().unwrap().clone();
+    let s = i.settings.rd().clone();
     let mut res = MaintResult { ts: now_ms(), ..Default::default() };
     let cutoff_day = day_of(now_ms() - (s.retention_days as i64) * 86_400_000);
     let max_bytes = s.max_mb * 1024 * 1024;
     let target = if s.archive_auto { valid_target(i, &s.archive_target) } else { None };
 
-    let _g = i.files.lock().unwrap();
+    let _g = i.files.lk();
     let parts = list_parts(&i.dir);
     let active = parts.last().map(|(n, _)| n.clone());
     let mut total: u64 = parts.iter().map(|(_, l)| l).sum();
@@ -572,9 +593,9 @@ fn maintain_inner(i: &Inner, manual: bool) -> MaintResult {
     }
     if target.is_some() && !victims.is_empty() {
         arch.deleted = deleted;
-        *i.last_archive.lock().unwrap() = Some(arch);
+        *i.last_archive.lk() = Some(arch);
     }
-    *i.last_maint.lock().unwrap() = Some(res.clone());
+    *i.last_maint.lk() = Some(res.clone());
     res
 }
 
@@ -870,7 +891,7 @@ pub fn anonymize_user(username: &str) {
         }
         Some(out)
     };
-    let _g = i.files.lock().unwrap();
+    let _g = i.files.lk();
     for (name, _) in list_parts(&i.dir) {
         let path = i.dir.join(&name);
         if let Ok(text) = fs::read_to_string(&path) {
@@ -1178,7 +1199,7 @@ pub async fn api_list(
         .map_err(ie)?;
     // Ereignistypen aus gelesenen Einträgen nachtragen (z. B. aus Archiven)
     {
-        let mut ev = i.events.lock().unwrap();
+        let mut ev = i.events.lk();
         for e in &res.entries {
             if !ev.contains_key(&e.ev) && ev.len() < 2000 {
                 ev.insert(e.ev.clone(), e.cat.clone());
@@ -1212,9 +1233,9 @@ pub async fn api_status(
         }
         let targets: Vec<TargetInfo> = i.targets.iter().map(|p| target_info(i, p)).collect();
         let events: Vec<serde_json::Value> =
-            i.events.lock().unwrap().iter().map(|(e, c)| json!({"ev": e, "cat": c})).collect();
+            i.events.lk().iter().map(|(e, c)| json!({"ev": e, "cat": c})).collect();
         json!({
-            "settings": *i.settings.read().unwrap(),
+            "settings": *i.settings.rd(),
             "limits": {"max_retention_days": MAX_RETENTION_DAYS, "max_mb": MAX_TOTAL_MB, "min_mb": MIN_TOTAL_MB},
             "total_bytes": total,
             "files": files,
@@ -1224,9 +1245,9 @@ pub async fn api_status(
             "categories": CATEGORIES,
             "events": events,
             "targets": targets,
-            "dropped": *i.dropped.lock().unwrap(),
-            "last_maintenance": *i.last_maint.lock().unwrap(),
-            "last_archive": *i.last_archive.lock().unwrap(),
+            "dropped": *i.dropped.lk(),
+            "last_maintenance": *i.last_maint.lk(),
+            "last_archive": *i.last_archive.lk(),
             "data_free_bytes": space_of(&i.dir).1,
         })
     })
@@ -1252,7 +1273,7 @@ pub async fn api_settings(
     }
     let text = serde_json::to_string_pretty(&s).map_err(ie)?;
     fs::write(i.dir.join("settings.json"), text).map_err(ie)?;
-    *i.settings.write().unwrap() = s.clone();
+    *i.settings.wr() = s.clone();
     crate::api::audit_pub(
         &state,
         &headers,
@@ -1315,7 +1336,7 @@ pub async fn api_archive(
         }
     }
     let res = tokio::task::spawn_blocking(move || {
-        let _g = i.files.lock().unwrap();
+        let _g = i.files.lk();
         let parts = list_parts(&i.dir);
         let active = parts.last().map(|(n, _)| n.clone());
         let chosen: Vec<(String, u64)> = parts
@@ -1340,7 +1361,7 @@ pub async fn api_archive(
                 Err(e) => r.errors.push(format!("{name}: {e}")),
             }
         }
-        *i.last_archive.lock().unwrap() = Some(r.clone());
+        *i.last_archive.lk() = Some(r.clone());
         r
     })
     .await
@@ -1663,7 +1684,7 @@ mod tests {
         assert_eq!(e.ip.as_deref(), Some("192.0.2.7"));
         // Auto-Archiv an, dann Wartung: 40-Tage-Teil wird archiviert und gelöscht
         {
-            let mut s = i.settings.write().unwrap();
+            let mut s = i.settings.wr();
             s.archive_auto = true;
             s.archive_target = target.to_string_lossy().to_string();
         }
@@ -1675,7 +1696,7 @@ mod tests {
         assert!(dir.join(part_name(&y_day, 0)).exists());
         // Größenlimit: kleinste Grenze erzwingen mit großem gestrigem Teil
         {
-            let mut s = i.settings.write().unwrap();
+            let mut s = i.settings.wr();
             s.max_mb = MIN_TOTAL_MB;
             s.archive_auto = false;
         }

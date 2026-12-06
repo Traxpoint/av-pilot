@@ -1,3 +1,5 @@
+#[allow(unused_imports)]
+use crate::sync::{LockExt, RwLockExt};
 use std::collections::VecDeque;
 use std::io::{Read, Write};
 use std::net::{IpAddr, TcpListener, TcpStream, ToSocketAddrs};
@@ -27,7 +29,7 @@ pub struct ForwardStatus {
 }
 
 fn set_status(status: &RwLock<ForwardStatus>, state: &str, detail: String) {
-    *status.write().unwrap() = ForwardStatus {
+    *status.wr() = ForwardStatus {
         state: state.to_string(),
         detail,
     };
@@ -177,10 +179,10 @@ fn check_rule_with(rule: &ForwardRule, owner_admin: bool, policy: PublicPolicy) 
 pub fn start_forward(state: &Arc<AppState>, conn: &Connection, rule_id: &str, actor_admin: bool) -> Result<()> {
     let key = rule_key(&conn.id, rule_id);
     {
-        let map = state.forwards.lock().unwrap();
+        let map = state.forwards.lk();
         if let Some(h) = map.get(&key) {
-            if h.status.read().unwrap().state == "running"
-                || h.status.read().unwrap().state == "starting"
+            if h.status.rd().state == "running"
+                || h.status.rd().state == "starting"
             {
                 bail!("Weiterleitung läuft bereits");
             }
@@ -226,7 +228,7 @@ pub fn start_forward(state: &Arc<AppState>, conn: &Connection, rule_id: &str, ac
 
 pub fn stop_forward(state: &Arc<AppState>, conn_id: &str, rule_id: &str) -> Result<()> {
     let key = rule_key(conn_id, rule_id);
-    let map = state.forwards.lock().unwrap();
+    let map = state.forwards.lk();
     match map.get(&key) {
         Some(h) => {
             h.stop.store(true, Ordering::SeqCst);
@@ -238,7 +240,7 @@ pub fn stop_forward(state: &Arc<AppState>, conn_id: &str, rule_id: &str) -> Resu
 
 pub fn stop_all_for_connection(state: &Arc<AppState>, conn_id: &str) {
     let prefix = format!("{conn_id}/");
-    let map = state.forwards.lock().unwrap();
+    let map = state.forwards.lk();
     for (k, h) in map.iter() {
         if k.starts_with(&prefix) {
             h.stop.store(true, Ordering::SeqCst);
@@ -247,12 +249,12 @@ pub fn stop_all_for_connection(state: &Arc<AppState>, conn_id: &str) {
 }
 
 pub fn statuses(state: &Arc<AppState>) -> serde_json::Value {
-    let map = state.forwards.lock().unwrap();
+    let map = state.forwards.lk();
     let mut out = serde_json::Map::new();
     for (k, h) in map.iter() {
         out.insert(
             k.clone(),
-            serde_json::to_value(&*h.status.read().unwrap()).unwrap_or_default(),
+            serde_json::to_value(&*h.status.rd()).unwrap_or_default(),
         );
     }
     serde_json::Value::Object(out)
@@ -265,7 +267,7 @@ pub fn autostart(state: &Arc<AppState>) {
     // migrierte Legacy-Verbindungen): deren Zugangsdaten liegen im Team-Tresor
     // und sind ohne Benutzer-Login verfügbar.
     let conns: Vec<Connection> = {
-        let store = state.store.read().unwrap();
+        let store = state.store.rd();
         store
             .connections
             .iter()
@@ -292,7 +294,7 @@ pub fn autostart(state: &Arc<AppState>) {
 /// (nach Login/Unlock, wenn die Vault entsperrt ist).
 pub fn autostart_for_user(state: &Arc<AppState>, username: &str, token: &str) {
     let conns: Vec<Connection> = {
-        let store = state.store.read().unwrap();
+        let store = state.store.rd();
         store
             .connections
             .iter()
@@ -317,7 +319,7 @@ pub fn autostart_for_user(state: &Arc<AppState>, username: &str, token: &str) {
 /// Stoppt alle Weiterleitungen der Verbindungen eines Benutzers (bei Logout).
 pub fn stop_all_for_user(state: &Arc<AppState>, username: &str) {
     let ids: Vec<String> = {
-        let store = state.store.read().unwrap();
+        let store = state.store.rd();
         store
             .connections
             .iter()
@@ -330,7 +332,7 @@ pub fn stop_all_for_user(state: &Arc<AppState>, username: &str) {
             .map(|c| c.id.clone())
             .collect()
     };
-    let map = state.forwards.lock().unwrap();
+    let map = state.forwards.lk();
     for (k, h) in map.iter() {
         if ids.iter().any(|id| k.starts_with(&format!("{id}/"))) {
             h.stop.store(true, Ordering::SeqCst);
@@ -473,11 +475,11 @@ fn socks_credentials_ok(
     h.update([0u8]);
     h.update(pass.as_bytes());
     let digest: [u8; 32] = h.finalize().into();
-    if cache.lock().unwrap().as_ref() == Some(&digest) {
+    if cache.lk().as_ref() == Some(&digest) {
         return true;
     }
     if crate::auth::verify_password(pass, hash) {
-        *cache.lock().unwrap() = Some(digest);
+        *cache.lk() = Some(digest);
         true
     } else {
         false

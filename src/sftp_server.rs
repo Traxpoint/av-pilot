@@ -7,6 +7,8 @@
 //! - Pfade: /<typ>/<version>/<datei> und /<typ>/current/<datei>
 //! - Host-Key: ed25519, persistent in data/ssh_host_ed25519 (0600)
 
+#[allow(unused_imports)]
+use crate::sync::{LockExt, RwLockExt};
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -119,7 +121,7 @@ impl Handler for SshSession {
         };
         let name = access.username.clone().unwrap_or_default();
         let key_ok = {
-            let store = self.state.store.read().unwrap();
+            let store = self.state.store.rd();
             store.keys.iter().any(|k| {
                 k.public_key.trim() == presented.trim()
                     && k.owner.as_deref().map(|o| o.eq_ignore_ascii_case(&name)).unwrap_or(false)
@@ -258,7 +260,7 @@ impl Vfs {
         let Some(au) = self.state.auth.user_access(&self.username) else {
             return Vec::new();
         };
-        let store = self.state.store.read().unwrap();
+        let store = self.state.store.rd();
         store
             .firmware
             .iter()
