@@ -6,6 +6,13 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.33.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.33.1) – 2026-12-06
+
+New software description / Neue Softwarebeschreibung
+
+- Neue Beschreibung „AV-Geräte Verbindungsmanager und Überwachung für den NETGEAR Align Controller“ in App-Kopfzeile, Über-Tab, App-Manifest (app.json), Docker-Image, Cargo.toml und README.
+- New description "AV device connection manager and monitoring for the NETGEAR Align Controller" in the app header, About tab, app manifest (app.json), Docker image, Cargo.toml and README.
+
 ## [1.33.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.33.0) – 2026-12-05
 
 E-mail on SNMP traps / E-Mail bei SNMP-Traps

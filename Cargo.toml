@@ -1,9 +1,9 @@
 [package]
 name = "av-pilot"
-version = "1.33.0"
+version = "1.33.1"
 edition = "2021"
 license = "GPL-3.0-or-later"
-description = "Web-basierter SSH- & SFTP-Client und Verbindungsmanager, als Docker-Image für den NETGEAR Align Controller"
+description = "AV-Geräte Verbindungsmanager und Überwachung für den NETGEAR Align Controller"
 authors = ["AV Pilot Contributors"]
 repository = "https://github.com/Traxpoint/av-pilot"
 homepage = "https://github.com/Traxpoint/av-pilot"

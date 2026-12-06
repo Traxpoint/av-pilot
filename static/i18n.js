@@ -6,7 +6,7 @@
 const I18N_STRINGS = {
   en: {
     "app.title": "AV Pilot",
-    "app.subtitle": "SSH, RDP & VNC connection manager for the NETGEAR Align Controller",
+    "app.subtitle": "AV device connection manager and monitoring for the NETGEAR Align Controller",
     "app.hint": "Select a connection on the left or create a new one.",
 
     "top.new_conn": "Connection",
@@ -741,7 +741,7 @@ const I18N_STRINGS = {
     "help.s14.title": "Keyboard shortcuts",
     "help.s14.html": "<ul><li><b>F1</b> manual · <b>/</b> sidebar filter · <b>Esc</b> close dialog</li><li><b>Alt+N</b> new connection · <b>Alt+G</b> new group</li><li>Sidebar: <b>↑/↓</b> select, <b>Enter</b> open, <b>Ctrl+E</b> edit, <b>Del</b> delete</li><li>Tabs: <b>Alt+1…9</b> jump to a tab, <b>Ctrl+PgUp/PgDn</b> previous/next tab</li><li>Remote desktop: all keys go to the remote machine. [i:maximize] full screen, [i:keyboard] Ctrl+Alt+Del, [i:clipboard-paste] send local clipboard.</li></ul>",
     "about.version": "Version",
-    "about.desc": "Web-based SSH, Telnet, RDP and VNC connection manager with firmware distribution, for headless and container use.",
+    "about.desc": "AV device connection manager and monitoring for the NETGEAR Align Controller.",
     "about.author": "Author",
     "about.source": "Source code",
     "about.license": "License",
@@ -757,7 +757,7 @@ const I18N_STRINGS = {
 
   de: {
     "app.title": "AV Pilot",
-    "app.subtitle": "SSH-, RDP- & VNC-Verbindungsmanager für den NETGEAR Align Controller",
+    "app.subtitle": "AV-Geräte Verbindungsmanager und Überwachung für den NETGEAR Align Controller",
     "app.hint": "Wählen Sie links eine Verbindung oder erstellen Sie eine neue.",
 
     "top.new_conn": "Verbindung",
@@ -1492,7 +1492,7 @@ const I18N_STRINGS = {
     "help.s14.title": "Tastenkürzel",
     "help.s14.html": "<ul><li><b>F1</b> Anleitung · <b>/</b> Filter der Seitenleiste · <b>Esc</b> Dialog schließen</li><li><b>Alt+N</b> neue Verbindung · <b>Alt+G</b> neue Gruppe</li><li>Seitenleiste: <b>↑/↓</b> wählen, <b>Enter</b> öffnen, <b>Strg+E</b> bearbeiten, <b>Entf</b> löschen</li><li>Tabs: <b>Alt+1…9</b> direkt anspringen, <b>Strg+Bild↑/Bild↓</b> vorheriger/nächster Tab</li><li>Remote-Desktop: Alle Tasten gehen an den entfernten Rechner. [i:maximize] Vollbild, [i:keyboard] Strg+Alt+Entf, [i:clipboard-paste] lokale Zwischenablage senden.</li></ul>",
     "about.version": "Version",
-    "about.desc": "Webbasierter SSH-, Telnet-, RDP- und VNC-Verbindungsmanager mit Firmware-Verteilung für den Headless- und Container-Einsatz.",
+    "about.desc": "AV-Geräte Verbindungsmanager und Überwachung für den NETGEAR Align Controller.",
     "about.author": "Autor",
     "about.source": "Quellcode",
     "about.license": "Lizenz",
@@ -1508,7 +1508,7 @@ const I18N_STRINGS = {
 
   fr: {
     "app.title": "AV Pilot",
-    "app.subtitle": "Gestionnaire de connexions SSH, RDP et VNC pour le contrôleur NETGEAR Align",
+    "app.subtitle": "Gestionnaire de connexions et surveillance des appareils AV pour le contrôleur NETGEAR Align",
     "app.hint": "Sélectionnez une connexion à gauche ou créez-en une nouvelle.",
 
     "top.new_conn": "Connexion",
@@ -2243,7 +2243,7 @@ const I18N_STRINGS = {
     "help.s14.title": "Raccourcis clavier",
     "help.s14.html": "<ul><li><b>F1</b> manuel · <b>/</b> filtre de la barre latérale · <b>Échap</b> fermer la fenêtre</li><li><b>Alt+N</b> nouvelle connexion · <b>Alt+G</b> nouveau groupe</li><li>Barre latérale : <b>↑/↓</b> sélectionner, <b>Entrée</b> ouvrir, <b>Ctrl+E</b> modifier, <b>Suppr</b> supprimer</li><li>Onglets : <b>Alt+1…9</b> accès direct, <b>Ctrl+PgPréc/PgSuiv</b> onglet précédent/suivant</li><li>Bureau à distance : toutes les touches vont à la machine distante. [i:maximize] plein écran, [i:keyboard] Ctrl+Alt+Suppr, [i:clipboard-paste] envoyer le presse-papiers local.</li></ul>",
     "about.version": "Version",
-    "about.desc": "Gestionnaire de connexions SSH, Telnet, RDP et VNC sur le web, avec distribution de firmware, pour un usage headless et en conteneur.",
+    "about.desc": "Gestionnaire de connexions et surveillance des appareils AV pour le contrôleur NETGEAR Align.",
     "about.author": "Auteur",
     "about.source": "Code source",
     "about.license": "Licence",

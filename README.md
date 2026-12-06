@@ -2,7 +2,9 @@
 
 **[Deutsch](README.md) | [English](README.en.md)**
 
-Webbasierter **SSH-, Telnet-, RDP- und VNC-Client mit Verbindungsmanager**, geschrieben in Rust.
+**AV-Geräte Verbindungsmanager und Überwachung für den NETGEAR Align Controller.**
+
+Webbasierter SSH-, Telnet-, RDP- und VNC-Client mit Verbindungsmanager, geschrieben in Rust.
 Eigenständige Entwicklung mit Web-Oberfläche. Läuft als **Docker-Container** und lässt sich als `.app`-Datei
 auf dem **NETGEAR Align Controller (GB406)** installieren. Zusätzlich verteilt die App
 **Firmware per TFTP/SFTP** an AV-Geräte im Netz.
