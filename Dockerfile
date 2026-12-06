@@ -17,7 +17,7 @@ RUN cargo build --release --locked
 FROM debian:bookworm-slim
 ARG VERSION=1.30.0
 LABEL org.opencontainers.image.title="AV Pilot" \
-      org.opencontainers.image.description="SSH-, Telnet-, RDP- & VNC-Client und Verbindungsmanager für AV-Geräte (NETGEAR Align Controller)" \
+      org.opencontainers.image.description="AV-Geräte Verbindungsmanager und Überwachung für den NETGEAR Align Controller" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.source="https://github.com/Traxpoint/av-pilot" \
       org.opencontainers.image.licenses="GPL-3.0-or-later"
