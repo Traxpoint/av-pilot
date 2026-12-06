@@ -19,6 +19,11 @@ node scripts/doku-screenshots/seed.js
 node scripts/doku-screenshots/b_main.js
 node scripts/doku-screenshots/b_main.js dev,disc
 
+# 4b. Logging (Logviewer, Speicher & Archiv): App dafür mit LOG_ARCHIVE_DIRS=/tmp/arch-usb starten,
+#     etwas Aktivität erzeugen (Fehl-Logins, Sitzungen) und zwei ältere Tage archivieren
+node scripts/doku-screenshots/d_logs.js de      # docs/bilder/25–27 + static/help/de/logs*.png
+node scripts/doku-screenshots/d_logs.js en      # bzw. fr: nur die Hilfe-Bilder
+
 # 5. Bilder verkleinern (1800 px, 256 Farben)
 python3 scripts/doku-screenshots/optimize.py docs/bilder
 ```

@@ -297,6 +297,7 @@ pub fn record_result(mail: &Mutex<MailState>, res: anyhow::Result<()>) {
         Ok(()) => {
             m.last_sent = Some(now);
             m.sent_total += 1;
+            crate::applog::app(crate::applog::Level::Info, "snmp", "trap.mail", "Trap-Benachrichtigung per E-Mail versendet", None);
         }
         Err(e) => {
             // Fehlertext ohne Zugangsdaten (lettre nennt keine Passwörter)

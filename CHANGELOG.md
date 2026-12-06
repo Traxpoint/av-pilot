@@ -6,6 +6,19 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.34.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.34.0) – 2026-12-06
+
+Logging of all app activities with log viewer and archive / Logging aller Aktivitäten mit Logviewer und Archiv
+
+- Neues Symbol „Logging“ in der oberen Leiste (nur Admins): Logviewer für alle Aktivitäten der App – Anmeldungen, Sitzungen (Start, Ende mit Dauer, Verbindungsfehler), Änderungen an Verbindungen, Geräten, Benutzern und Einstellungen, Gerätestatus (erreichbar/nicht erreichbar), SNMP-Traps, Firmware, Netzwerksuche, Wartung sowie Warnungen/Fehler des Systems. Alle Audit-Ereignisse erscheinen auch hier; das Audit-Log bleibt unverändert.
+- Filter nach Zeitraum, Mindest-Level, Kategorie, Ereignistyp, Benutzer und Text; Klick auf Level, Kategorie, Ereignis oder Benutzer zeigt nur gleichartige Einträge; Filter-Chips, Kategorie-Verteilung, Live-Ansicht (5 s), CSV-/JSONL-Export.
+- Aufbewahrung höchstens 30 Tage oder 1 GB (was zuerst erreicht ist), in der Oberfläche verringerbar. Alte Log-Dateien lassen sich gzip-komprimiert auf externe Speicher (USB-Laufwerk, zusätzliche SSD im Align Controller) archivieren – manuell oder automatisch vor dem Löschen; Archive im Viewer öffnen, herunterladen, löschen. Ziele = eingebundene Volumes aus `LOG_ARCHIVE_DIRS` (Standard `/archive`, optionales Volume in `app.json`).
+- Datenschutz: keine Passwörter/Communities/Schlüssel im Log; Pseudonymisierung beim Löschen eines Benutzers; Log-Einträge im Datenexport. Hilfe (F1) mit neuer bebilderter Anleitung und Abschnitt „Logging“, Anleitung 10 in `docs/`.
+- New "Logging" icon in the top bar (admins only): log viewer for all app activities – sign-ins, sessions (start, end with duration, connection errors), changes to connections, devices, users and settings, device status, SNMP traps, firmware, network scans, maintenance and system warnings/errors. All audit events appear here too; the audit log is unchanged.
+- Filter by time range, minimum level, category, event type, user and text; clicking a level, category, event or user shows only entries of the same kind; filter chips, category distribution, live view (5 s), CSV/JSONL export.
+- Retention at most 30 days or 1 GB (whichever comes first), can be lowered in the UI. Old log files can be archived gzip-compressed to external storage (USB drive, additional SSD in the Align Controller) – manually or automatically before deletion; open archives in the viewer, download or delete them. Targets = mounted volumes from `LOG_ARCHIVE_DIRS` (default `/archive`, optional volume in `app.json`).
+- Privacy: no passwords/communities/keys in the log; pseudonymisation when a user is deleted; log entries in the data export. Help (F1) with a new illustrated guide and a "Logging" section, guide 10 in `docs/`.
+
 ## [1.33.3](https://github.com/Traxpoint/av-pilot/releases/tag/v1.33.3) – 2026-12-06
 
 Illustrated in-app help, English guides / Bebilderte Hilfe in der App, englische Anleitungen

@@ -39,6 +39,7 @@ All features of AV Pilot in detail.
 - **Team credentials:** team members can use stored credentials without seeing them.
 - **HTTPS** by default (self-signed or your own certificate), automatic redirect from `http://`.
 - **Audit log** with user, time and client IP; export to a **SIEM** (syslog/Wazuh, webhook).
+- **Logging** (admins only): all app activities (sign-ins, sessions with duration, changes, device status, traps, firmware, scans, maintenance, system messages) in a log viewer with filters by time range, level, category, event type, user and text; live view, CSV/JSONL export; at most 30 days or 1 GB; gzip-compressed archiving to a USB drive or additional SSD ([guide 10](guides/10-logging.md)).
 - **GDPR features:** retention period, pseudonymisation, data export, encrypted backups.
 - **Export and archive** as JSON; archives optionally encrypted with a passphrase.
 

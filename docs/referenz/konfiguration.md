@@ -50,6 +50,18 @@ unverschlüsselt übertragen werden.
 | `SNMP_TRAP_PORT` | `1162` | UDP-Port des Trap-Empfängers (162 erfordert Root) |
 | `SNMP_TRAP_LISTEN_ADDR` | `0.0.0.0` | Nur auf diesen IP-Adressen lauschen |
 
+## Logging
+
+| Variable | Standard | Bedeutung |
+|---|---|---|
+| `LOG_RETENTION_DAYS` | `30` | Startwert der Aufbewahrung des App-Logs (1–30 Tage; danach in der Oberfläche einstellbar) |
+| `LOG_MAX_MB` | `1024` | Startwert der Maximalgröße aller Log-Dateien (10–1024 MB) |
+| `LOG_LEVEL` | `info` | Startwert „Speichern ab Level“: `debug`, `info`, `warn`, `error` |
+| `LOG_ARCHIVE_DIRS` | `/archive` | Kommagetrennte Archivziele (eingebundene Volumes, z. B. USB-Laufwerk oder SSD); nur diese sind in der Oberfläche wählbar. Schreibbar für UID 10001 |
+
+Die in der Oberfläche gespeicherten Werte (`logs/settings.json`) haben Vorrang. Siehe
+[Anleitung 10](../anleitungen/10-logging.md).
+
 ## Audit, SIEM und Sonstiges
 
 | Variable | Standard | Bedeutung |
@@ -79,6 +91,7 @@ unverschlüsselt übertragen werden.
 | `monitoring.db` (+ `-wal`, `-shm`) | Monitoring-Datenbank (SQLite): Abfrageverlauf, Stundenwerte, Traps |
 | `archives/` | Serverseitige Archive |
 | `audit.jsonl` | Audit-Log (Rotation bei ca. 5 MB, 5 Sicherungen `audit.jsonl.1`–`.5`) |
+| `logs/` | App-Log: `app-JJJJ-MM-TT-NNN.jsonl` (ein Teil je 16 MB), `settings.json`, `events.json`; max. 30 Tage / 1 GB |
 | `tls/` | Selbstsigniertes Zertifikat |
 | `ssh_host_ed25519` | Host-Key des SFTP-Servers |
 

@@ -103,6 +103,8 @@ pub fn log(data_dir: &Path, user: &str, action: &str, detail: &str, ip: Option<&
     if let Err(e) = res {
         tracing::warn!("Audit-Log schreiben fehlgeschlagen: {e}");
     }
+    // Auch ins App-Log (Viewer „Logging“), dort mit Kategorie/Level
+    crate::applog::from_audit(&ev.user, &ev.action, &ev.detail, ev.ip.as_deref());
     // SIEM-Export (Wazuh/Syslog/Webhook), best effort, niemals blockierend
     crate::siem::emit(data_dir, &ev);
     #[cfg(unix)]

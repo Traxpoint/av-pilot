@@ -33,8 +33,8 @@ pub async fn ws_telnet(
     headers: axum::http::HeaderMap,
 ) -> Result<Response, ApiError> {
     let conn = crate::api::visible_conn_for_use(&state, &headers, &q.connection_id)?;
-    crate::api::audit_session(&state, &headers, "session.telnet", &conn);
-    Ok(ws.on_upgrade(move |socket| telnet_session(socket, state, conn)))
+    let user = crate::api::audit_session(&state, &headers, "session.telnet", &conn);
+    Ok(ws.on_upgrade(move |socket| telnet_session(socket, state, conn, user)))
 }
 
 enum In {
@@ -43,7 +43,9 @@ enum In {
     Close,
 }
 
-async fn telnet_session(socket: WebSocket, state: Arc<AppState>, conn: Connection) {
+async fn telnet_session(socket: WebSocket, state: Arc<AppState>, conn: Connection, user: String) {
+    let started = std::time::Instant::now();
+    let label = format!("{} ({}@{}:{})", conn.name, conn.username, conn.host, conn.port);
     let (mut ws_tx, mut ws_rx) = socket.split();
     let (in_tx, in_rx) = stdmpsc::channel::<In>();
     let (out_tx, mut out_rx) = tokmpsc::unbounded_channel::<Vec<u8>>();
@@ -86,6 +88,7 @@ async fn telnet_session(socket: WebSocket, state: Arc<AppState>, conn: Connectio
         _ = send_task => {},
     }
     let _ = in_tx.send(In::Close);
+    crate::applog::session_end("Telnet", &user, &label, started);
 }
 
 fn run_telnet(state: Arc<AppState>, conn: Connection, in_rx: stdmpsc::Receiver<In>, out: tokmpsc::UnboundedSender<Vec<u8>>) {

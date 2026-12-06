@@ -878,3 +878,57 @@ svg.lucide-icon { display: block; flex-shrink: 0; }
 .dev-mail-devlist { display: flex; flex-wrap: wrap; gap: 4px 14px; max-height: 120px; overflow: auto; padding: 6px 8px; background: var(--bg3); border-radius: var(--radius); }
 .dev-mail-rcpt { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); margin: 4px 0 8px; }
 .dev-mail-rcpt b { color: var(--fg); font-weight: 500; }
+
+/* Logging (App-Log-Viewer) */
+.modal-logs { width: min(1280px, 97vw); height: min(820px, 94vh); display: flex; flex-direction: column; }
+.modal-logs .modal-title .muted { font-weight: 400; margin-left: 8px; }
+.modal-logs .log-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+#log-store.log-body, #log-settings.log-body { display: block; }
+#log-store.hidden, #log-settings.hidden, #log-view.hidden { display: none; }
+.log-filters { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 6px; }
+.log-filters select, .log-filters input { width: auto; min-width: 0; padding: 4px 6px; font-size: 12.5px; }
+.log-filters #log-q { width: 180px; }
+.log-filters #log-user { width: 110px; }
+.log-filters #log-ev { max-width: 260px; }
+.log-filters .spacer { flex: 1; }
+.log-chips, .log-facets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.log-chips:empty, .log-facets:empty { display: none; }
+.log-chip { font-size: 12px; }
+.log-facet { display: inline-flex; align-items: center; gap: 5px; background: var(--bg3); border: 1px solid var(--border); color: var(--fg); border-radius: 12px; padding: 2px 9px; font-size: 12px; cursor: pointer; }
+.log-facet:hover { border-color: var(--accent); }
+.log-facet b { color: var(--muted); font-weight: 600; }
+.log-list { flex: 1; min-height: 0; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius); }
+.log-empty { padding: 16px; }
+.log-table { font-size: 12.5px; width: 100%; }
+.log-table thead th { position: sticky; top: 0; background: var(--bg2); z-index: 1; }
+.log-table td, .log-table th { padding: 4px 8px; text-align: left; vertical-align: top; }
+.log-table .log-time { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--muted); }
+.log-table .log-msg { overflow-wrap: anywhere; min-width: 260px; }
+.log-row.log-warn { background: color-mix(in srgb, var(--orange) 7%, transparent); }
+.log-row.log-error { background: color-mix(in srgb, var(--red) 9%, transparent); }
+.log-row .log-act { width: 1%; }
+.log-row .log-same { opacity: 0.35; }
+.log-row:hover .log-same, .log-row .log-same:focus-visible { opacity: 1; }
+.log-link { background: none; border: 0; padding: 0; color: var(--fg); cursor: pointer; display: inline-flex; align-items: center; gap: 4px; text-align: left; font: inherit; white-space: nowrap; }
+.log-link:hover { color: var(--accent); text-decoration: underline; }
+.log-link code { font-size: 12px; }
+.log-lvl { border: 0; border-radius: 4px; padding: 1px 6px; font-size: 11px; font-weight: 600; cursor: pointer; text-transform: uppercase; letter-spacing: 0.02em; }
+.log-lvl.lvl-debug { background: var(--bg3); color: var(--muted); }
+.log-lvl.lvl-info { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
+.log-lvl.lvl-warn { background: color-mix(in srgb, var(--orange) 22%, transparent); color: var(--orange); }
+.log-lvl.lvl-error { background: color-mix(in srgb, var(--red) 22%, transparent); color: var(--red); }
+.log-more { display: flex; align-items: center; gap: 10px; padding-top: 6px; }
+.log-source { display: flex; align-items: center; gap: 8px; background: var(--bg3); border-radius: var(--radius); padding: 6px 10px; margin-bottom: 8px; font-size: 12.5px; }
+.log-h3 { font-size: 14px; margin: 18px 0 8px; }
+.log-target { border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 10px; margin-bottom: 8px; }
+.log-target-head { display: flex; align-items: center; gap: 8px; margin-bottom: 2px; }
+.log-badge { font-size: 11px; border-radius: 4px; padding: 1px 6px; font-weight: 600; }
+.log-badge.ok { background: color-mix(in srgb, var(--green) 20%, transparent); color: var(--green); }
+.log-badge.warn { background: color-mix(in srgb, var(--orange) 20%, transparent); color: var(--orange); }
+.log-badge.err { background: color-mix(in srgb, var(--red) 20%, transparent); color: var(--red); }
+.log-archives:empty { display: none; }
+.log-archives { margin-top: 6px; }
+.log-arch-btns { white-space: nowrap; }
+.log-arch-acts { flex-wrap: wrap; }
+.log-arch-acts select { width: auto; }
+.db-bar-fill.warn { background: var(--orange); }

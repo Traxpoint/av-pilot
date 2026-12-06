@@ -32,10 +32,10 @@ pub async fn ws_desktop(
     if conn.protocol == Protocol::Ssh {
         return Err(ApiError::bad_request("Keine Remote-Desktop-Verbindung"));
     }
-    crate::api::audit_session(&state, &headers, "session.desktop", &conn);
+    let user = crate::api::audit_session(&state, &headers, "session.desktop", &conn);
     let width = q.width.unwrap_or(1280).clamp(200, 7680);
     let height = q.height.unwrap_or(800).clamp(200, 4320);
-    Ok(ws.on_upgrade(move |socket| desktop_session(socket, state, conn, width, height)))
+    Ok(ws.on_upgrade(move |socket| desktop_session(socket, state, conn, width, height, user)))
 }
 
 async fn desktop_session(
@@ -44,7 +44,11 @@ async fn desktop_session(
     conn: crate::models::Connection,
     width: u16,
     height: u16,
+    user: String,
 ) {
+    let started = std::time::Instant::now();
+    let kind = if conn.protocol == Protocol::Vnc { "VNC" } else { "RDP" };
+    let label = format!("{} ({}@{}:{})", conn.name, conn.username, conn.host, conn.port);
     let (mut ws_tx, mut ws_rx) = socket.split();
     let (in_tx, in_rx) = tokmpsc::unbounded_channel::<DesktopIn>();
     let (out_tx, mut out_rx) = tokmpsc::unbounded_channel::<Vec<u8>>();
@@ -97,4 +101,5 @@ async fn desktop_session(
         _ = send_task => {},
     }
     let _ = in_tx.send(DesktopIn::Close);
+    crate::applog::session_end(kind, &user, &label, started);
 }

@@ -1,6 +1,6 @@
 [package]
 name = "av-pilot"
-version = "1.33.3"
+version = "1.34.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
 description = "AV-Geräte Verbindungsmanager und Überwachung für den NETGEAR Align Controller"
@@ -55,6 +55,7 @@ libc = "0.2"
 # Exakt gepinnt: ab 0.65.2 braucht russh pkcs1 ^0.8, IronRDP (picky) aber =0.8.0-rc.4
 russh = "=0.65.1"
 russh-sftp = "4.0.0"
+flate2 = "1"
 rusqlite = { version = "0.43.0", features = ["bundled"] }
 lettre = { version = "0.11.25", default-features = false, features = ["builder", "smtp-transport", "tokio1", "tokio1-rustls", "rustls-platform-verifier", "ring", "hostname"] }
 

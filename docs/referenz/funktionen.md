@@ -39,6 +39,7 @@ Alle Funktionen von AV Pilot im Detail. Schritt-für-Schritt-Anleitungen stehen 
 - **Team-Zugangsdaten:** Teammitglieder können gespeicherte Zugangsdaten nutzen, ohne sie zu sehen.
 - **HTTPS** standardmäßig (selbstsigniert oder eigenes Zertifikat), automatische Umleitung von `http://`.
 - **Audit-Log** mit Benutzer, Zeit und Client-IP; Export an **SIEM** (Syslog/Wazuh, Webhook).
+- **Logging** (nur Admins): alle Aktivitäten der App (Anmeldungen, Sitzungen mit Dauer, Änderungen, Gerätestatus, Traps, Firmware, Netzwerksuche, Wartung, Systemmeldungen) im Logviewer mit Filtern nach Zeitraum, Level, Kategorie, Ereignistyp, Benutzer und Text; Live-Ansicht, CSV-/JSONL-Export; höchstens 30 Tage oder 1 GB; Archivierung gzip-komprimiert auf USB-Laufwerk oder zusätzliche SSD ([Anleitung 10](../anleitungen/10-logging.md)).
 - **DSGVO-Funktionen:** Aufbewahrungsfrist, Pseudonymisierung, Datenauskunft, verschlüsselte Backups.
 - **Export und Archiv** als JSON; Archive optional mit Passphrase verschlüsselt.
 
