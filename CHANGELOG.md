@@ -6,7 +6,7 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
-## [1.34.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.34.0) – 2026-12-06
+## [1.35.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.35.0) – 2026-12-06
 
 Logging of all app activities with log viewer and archive / Logging aller Aktivitäten mit Logviewer und Archiv
 
@@ -18,6 +18,19 @@ Logging of all app activities with log viewer and archive / Logging aller Aktivi
 - Filter by time range, minimum level, category, event type, user and text; clicking a level, category, event or user shows only entries of the same kind; filter chips, category distribution, live view (5 s), CSV/JSONL export.
 - Retention at most 30 days or 1 GB (whichever comes first), can be lowered in the UI. Old log files can be archived gzip-compressed to external storage (USB drive, additional SSD in the Align Controller) – manually or automatically before deletion; open archives in the viewer, download or delete them. Targets = mounted volumes from `LOG_ARCHIVE_DIRS` (default `/archive`, optional volume in `app.json`).
 - Privacy: no passwords/communities/keys in the log; pseudonymisation when a user is deleted; log entries in the data export. Help (F1) with a new illustrated guide and a "Logging" section, guide 10 in `docs/`.
+
+## [1.34.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.34.0) – 2026-12-06
+
+Trap settings moved into the Traps view / Trap-Einstellungen in die Trap-Ansicht verlegt
+
+- Das Einstellungs-Symbol über dem Gerätebaum ist entfallen. Die Trap-Einstellungen öffnen Admins jetzt in der Trap-Ansicht über **Einstellungen**; **Zurück zu den Traps** führt zur Liste.
+- Die Trap-Einstellungen enthalten nur noch, was für SNMP-Traps nötig ist: Empfang (globale Trap-Community, nicht verifizierte Traps speichern, Anzeige von Port und Aufbewahrungsdauer, aufklappbare Geräte-Anleitung) und E-Mail-Benachrichtigung (aktiv, Empfänger, Filter, Drosselung, Geräteauswahl, Test-Mail).
+- Die Verbindung zum Mailserver (SMTP-Server, Port, Verschlüsselung, Absender, Benutzer, Passwort, Zertifikatsprüfung) ist eine allgemeine Einstellung und liegt jetzt unter **Sicherheit → E-Mail-Server (SMTP)**, mit eigener Test-Mail (optional an einen eigenen Test-Empfänger). Bestehende Einstellungen bleiben erhalten. Neue API `GET/PUT /api/mail/smtp`, `POST /api/mail/test`.
+- Hilfe (F1), Anleitungen (de/en) und Bildschirmfotos angepasst.
+- The settings icon above the device tree is gone. Admins now open the trap settings from the Traps view via **Settings**; **Back to traps** returns to the list.
+- The trap settings now only contain what SNMP traps need: reception (global trap community, store unverified traps, receiver port and retention shown, collapsible device how-to) and e-mail notification (enabled, recipients, filters, throttling, device selection, test mail).
+- The mail server connection (SMTP server, port, encryption, sender, user, password, certificate check) is a general setting and now lives under **Security → E-mail server (SMTP)**, with its own test mail (optionally to a separate test recipient). Existing settings are kept. New API `GET/PUT /api/mail/smtp`, `POST /api/mail/test`.
+- Help (F1), guides (de/en) and screenshots updated.
 
 ## [1.33.3](https://github.com/Traxpoint/av-pilot/releases/tag/v1.33.3) – 2026-12-06
 

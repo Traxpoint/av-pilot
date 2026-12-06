@@ -55,11 +55,11 @@ Fertige Images gibt es als `.app`-Datei in den [Releases](https://github.com/Tra
 (ZIP entpacken). Die `.app` ist ein gzip-komprimierter `docker save`-Tarball:
 
 ```bash
-docker load -i av-pilot-1.34.0.app
+docker load -i av-pilot-1.35.0.app
 docker run -d --name av-pilot \
   -p 8080:8080 \
   -v avpilot-data:/data \
-  av-pilot:1.34.0
+  av-pilot:1.35.0
 ```
 
 Alternativ selbst bauen: `docker build -t av-pilot .`
@@ -75,7 +75,7 @@ und SNMP-Traps):
 docker run -d --name av-pilot --network host \
   -e TFTP_SERVER=on -e SFTP_SERVER=on \
   -v avpilot-data:/data \
-  av-pilot:1.34.0
+  av-pilot:1.35.0
 ```
 
 Eigenes Zertifikat, z. B. von der internen CA:
@@ -85,7 +85,7 @@ docker run -d --name av-pilot -p 8080:8080 \
   -v avpilot-data:/data \
   -v /pfad/zu/certs:/certs:ro \
   -e TLS_CERT=/certs/server.crt -e TLS_KEY=/certs/server.key \
-  av-pilot:1.34.0
+  av-pilot:1.35.0
 ```
 
 Log-Archiv auf einem USB-Laufwerk oder einer zusätzlichen SSD (Schreibrecht für UID 10001,
@@ -95,7 +95,7 @@ siehe [Anleitung 10](docs/anleitungen/10-logging.md#externen-speicher-einbinden-
 docker run -d --name av-pilot -p 8080:8080 \
   -v avpilot-data:/data \
   -v /media/usb:/archive \
-  av-pilot:1.34.0
+  av-pilot:1.35.0
 ```
 
 Alle Einstellungen: [Konfiguration](docs/referenz/konfiguration.md).
@@ -155,7 +155,7 @@ Markierungen zeigen, wo Sie klicken oder etwas eintragen.
 | 3 | [Gerät anlegen und im Gerätebaum finden](docs/anleitungen/03-geraet-anlegen.md) | Inventar, Gruppen, AV-Standards, Zugang |
 | 4 | [Geräte im Netz finden](docs/anleitungen/04-discovery-snmp.md) | Discovery mit SNMP und AV-Erkennung |
 | 5 | [Überwachung einrichten](docs/anleitungen/05-monitoring-einrichten.md) | SNMP, TCP-Prüfung, Verlauf |
-| 6 | [Traps empfangen und per E-Mail melden](docs/anleitungen/06-traps-und-email.md) | Trap-Empfänger, SMTP, Filter, Test-Mail |
+| 6 | [Traps empfangen und per E-Mail melden](docs/anleitungen/06-traps-und-email.md) | Trap-Liste, Trap-Einstellungen, E-Mail-Server, Filter |
 | 7 | [Monitoring-Datenbank warten](docs/anleitungen/07-datenbank-wartung.md) | Größe, Aufbewahrung, Wartung, Backup |
 | 8 | [Benutzer, Gruppen und Rechte](docs/anleitungen/08-benutzer-und-rollen.md) | Admins, Nur-Lesen-Zugang, Sichtbarkeit |
 | 9 | [Eigenes Passwort ändern](docs/anleitungen/09-passwort-aendern.md) | Passwort, 2FA, Datenexport |

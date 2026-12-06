@@ -55,11 +55,11 @@ Ready-made images are available as an `.app` file in the [releases](https://gith
 (unzip first). The `.app` is a gzip-compressed `docker save` tarball:
 
 ```bash
-docker load -i av-pilot-1.34.0.app
+docker load -i av-pilot-1.35.0.app
 docker run -d --name av-pilot \
   -p 8080:8080 \
   -v avpilot-data:/data \
-  av-pilot:1.34.0
+  av-pilot:1.35.0
 ```
 
 Or build it yourself: `docker build -t av-pilot .`
@@ -75,7 +75,7 @@ SNMP traps):
 docker run -d --name av-pilot --network host \
   -e TFTP_SERVER=on -e SFTP_SERVER=on \
   -v avpilot-data:/data \
-  av-pilot:1.34.0
+  av-pilot:1.35.0
 ```
 
 Your own certificate, e.g. from an internal CA:
@@ -85,7 +85,7 @@ docker run -d --name av-pilot -p 8080:8080 \
   -v avpilot-data:/data \
   -v /path/to/certs:/certs:ro \
   -e TLS_CERT=/certs/server.crt -e TLS_KEY=/certs/server.key \
-  av-pilot:1.34.0
+  av-pilot:1.35.0
 ```
 
 Log archive on a USB drive or additional SSD (writable for UID 10001, see
@@ -95,7 +95,7 @@ Log archive on a USB drive or additional SSD (writable for UID 10001, see
 docker run -d --name av-pilot -p 8080:8080 \
   -v avpilot-data:/data \
   -v /media/usb:/archive \
-  av-pilot:1.34.0
+  av-pilot:1.35.0
 ```
 
 All settings: [configuration](docs/en/configuration.md).
@@ -156,7 +156,7 @@ click or what to enter. The same illustrated guides are built into the app: pres
 | 3 | [Add a device and use the device tree](docs/en/guides/03-add-device.md) | inventory, groups, AV standards, access |
 | 4 | [Find devices on the network](docs/en/guides/04-discovery-snmp.md) | discovery with SNMP and AV detection |
 | 5 | [Set up monitoring](docs/en/guides/05-monitoring.md) | SNMP, TCP check, history |
-| 6 | [Receive traps and alert by e-mail](docs/en/guides/06-traps-and-email.md) | trap receiver, SMTP, filters, test mail |
+| 6 | [Receive traps and alert by e-mail](docs/en/guides/06-traps-and-email.md) | trap list, trap settings, e-mail server, filters |
 | 7 | [Maintain the monitoring database](docs/en/guides/07-database-maintenance.md) | size, retention, maintenance, backup |
 | 8 | [Users, groups and permissions](docs/en/guides/08-users-and-roles.md) | admins, read-only access, visibility |
 | 9 | [Change your own password](docs/en/guides/09-change-password.md) | password, 2FA, data export |

@@ -139,7 +139,11 @@ Repo: https://github.com/Traxpoint/av-pilot Deployment als Docker-Image / .app-D
   Migration: altes devices/traps.jsonl wird beim Start übernommen und gelöscht.
   `trapmail.rs`: E-Mail bei Traps (lettre, Tokio, rustls/ring): GlobalSettings.mail, SMTP-Passwort
   NUR via vault::device_secret_* (ID `_smtp`), on_trap() aus handle_trap (Filter matches(),
-  Drosselung admit(), Versand per tokio::spawn), POST /api/snmp/mail/test; Nicht-Admins
+  Drosselung admit(), Versand per tokio::spawn), POST /api/snmp/mail/test (= /api/mail/test, optional {to}).
+  SMTP-Verbindung (host/port/security/from/username/tls_insecure + Passwort) NUR über
+  GET/PUT /api/mail/smtp (UI: Sicherheit → E-Mail-Server); PUT /api/snmp/settings übernimmt aus
+  `mail` nur die Trap-Felder (Empfänger, Filter, Drosselung). Trap-Einstellungen öffnen sich in der
+  Trap-Ansicht (#btn-trap-settings), nicht mehr über die Baum-Toolbar; Nicht-Admins
   bekommen nur `mail_recipients` (GET /api/devices, GET /api/snmp/traps).
 - Schlüssel-Nutzung: `api::require_key_for_use` (in visible_conn_for_use, auch für Jump-Host).
   `api::migrate_legacy_connections` (Start + Import): owner=None → erster Admin + Team-Tresor.

@@ -484,6 +484,8 @@ fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/snmp/traps", get(devices::list_traps).delete(devices::clear_traps))
         .route("/api/snmp/settings", put(devices::update_settings))
         .route("/api/snmp/mail/test", post(devices::test_mail))
+        .route("/api/mail/smtp", get(devices::get_smtp).put(devices::update_smtp))
+        .route("/api/mail/test", post(devices::test_mail))
         .route("/api/auth/oidc/login", get(api::oidc_login_start))
         .route("/api/auth/oidc/callback", get(api::oidc_callback))
         .route("/api/oidc", get(api::get_oidc_config).put(api::set_oidc_config))
