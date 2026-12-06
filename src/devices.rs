@@ -34,7 +34,7 @@ const MAX_DEVICES: usize = 4096;
 const MAX_TRAPS: usize = 1000; // max. Einträge pro API-Abfrage
 const TRAP_RATE_PER_SRC: u32 = 20; // pro Sekunde
 const TRAP_RATE_GLOBAL: u32 = 500;
-const POLL_TICK: Duration = Duration::from_secs(10);
+const POLL_TICK: Duration = Duration::from_secs(5);
 const POLL_CONCURRENCY: usize = 16;
 const GLOBAL_TRAP_SECRET_ID: &str = "_trap";
 
@@ -70,6 +70,8 @@ pub struct SnmpSettings {
     pub context: String,
     /// Abfrageintervall in Sekunden (0 = keine automatische Abfrage)
     pub poll_interval: u32,
+    /// Intervall der Gruppe bzw. globales Standard-Intervall verwenden (alerts.rs)
+    pub poll_inherit: bool,
 }
 
 impl Default for SnmpSettings {
@@ -83,6 +85,7 @@ impl Default for SnmpSettings {
             privp: PrivProto::Aes,
             context: String::new(),
             poll_interval: 0,
+            poll_inherit: false,
         }
     }
 }
@@ -106,6 +109,8 @@ pub struct MonitorSettings {
     pub tcp_port: Option<u16>,
     /// Traps dieses Geräts hervorheben/zählen
     pub traps: bool,
+    /// Wartungsmodus: bis zu diesem Zeitpunkt (Unix-Zeit) keine Alarme
+    pub mute_until: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -144,6 +149,8 @@ pub struct Device {
     pub snmp: SnmpSettings,
     pub access: AccessSettings,
     pub monitor: MonitorSettings,
+    /// Gerätetyp für Alarm-Vorlagen (leer = automatisch, siehe alerts::auto_kind)
+    pub kind: String,
     pub created: i64,
     pub updated: i64,
     pub last_seen: Option<i64>,
@@ -232,6 +239,8 @@ pub struct GlobalSettings {
     pub accept_unverified_traps: bool,
     /// E-Mail-Benachrichtigung bei Traps (SMTP-Passwort im Tresor)
     pub mail: crate::trapmail::MailSettings,
+    /// Schwellwerte, Alarme und Abfrageintervalle
+    pub alerts: crate::alerts::AlertSettings,
 }
 
 #[derive(Debug, Serialize, Deserialize, Default)]
@@ -319,21 +328,30 @@ pub struct Devices {
     pub retention: crate::monitoring::Retention,
     /// Trap-Mails: Drosselung und letzter Versand/Fehler
     pub mail: Mutex<crate::trapmail::MailState>,
+    /// Alarm-Auswertung (Entprellung, Mail-Drosselung)
+    pub alerts: Mutex<crate::alerts::Engine>,
+    /// Messwert-Collector je Gerät (Zählerstände, aktuelle Werte)
+    pub metrics: Mutex<HashMap<String, crate::metrics::DevState>>,
 }
 
 impl Devices {
     pub fn load(data_dir: &Path) -> Self {
         let dir = data_dir.join("devices");
-        let store: DeviceStore = fs::read_to_string(dir.join("devices.json"))
+        let mut store: DeviceStore = fs::read_to_string(dir.join("devices.json"))
             .ok()
             .and_then(|c| serde_json::from_str(&c).ok())
             .unwrap_or_default();
+        // Alarm-Vorlagen beim ersten Start anlegen
+        let seeded = crate::alerts::ensure_defaults(&mut store.settings.alerts);
         // übernimmt beim ersten Start auch ein altes traps.jsonl
         let db = crate::monitoring::MonitorDb::open(data_dir);
         // letzten bekannten Status wiederherstellen (nur für vorhandene Geräte)
         let status: HashMap<String, DeviceStatus> =
             db.last_status().into_iter().filter(|(id, _)| store.devices.iter().any(|d| &d.id == id)).collect();
-        Self {
+        let mut engine = crate::alerts::Engine::default();
+        engine.restore(&db.list_alerts(true, None, 10_000));
+        let has_devices = !store.devices.is_empty();
+        let me = Self {
             dir,
             store: RwLock::new(store),
             status: Mutex::new(status),
@@ -345,7 +363,44 @@ impl Devices {
             db,
             retention: crate::monitoring::Retention::from_env(),
             mail: Mutex::new(crate::trapmail::MailState::default()),
+            alerts: Mutex::new(engine),
+            metrics: Mutex::new(HashMap::new()),
+        };
+        if seeded && (has_devices || me.dir.join("devices.json").exists()) {
+            let _ = me.save();
         }
+        me
+    }
+
+    /// Gerät per ID (Kopie)
+    pub fn device(&self, id: &str) -> Option<Device> {
+        self.get(id)
+    }
+
+    /// alle Gruppenpfade inkl. übergeordneter Ebenen
+    pub fn list_groups(&self) -> Vec<String> {
+        let mut set = std::collections::BTreeSet::new();
+        for d in &self.store.read().unwrap().devices {
+            let mut acc = String::new();
+            for part in d.group.split('/').filter(|p| !p.is_empty()) {
+                if !acc.is_empty() {
+                    acc.push('/');
+                }
+                acc.push_str(part);
+                set.insert(acc.clone());
+            }
+        }
+        set.into_iter().collect()
+    }
+
+    /// aktuelle Messwerte eines Geräts (Werte, Zeitpunkt, unterstützte MIB-Gruppen)
+    pub fn current_metrics(&self, id: &str) -> (Vec<crate::metrics::MetricValue>, i64, Vec<&'static str>) {
+        self.metrics.lock().unwrap().get(id).map(|m| (m.current.clone(), m.current_at, m.groups.clone())).unwrap_or_default()
+    }
+
+    pub fn set_alert_settings(&self, a: crate::alerts::AlertSettings) -> std::io::Result<()> {
+        self.store.write().unwrap().settings.alerts = a;
+        self.save()
     }
 
     fn save(&self) -> std::io::Result<()> {
@@ -414,6 +469,7 @@ pub async fn poll_device(state: &Arc<AppState>, id: &str) -> Result<DeviceStatus
         st.tcp_ok = Some(tcp_check(ip, port, dev.interface.as_deref()).await);
     }
     let mut sys = None;
+    let mut values: Vec<crate::metrics::MetricValue> = Vec::new();
     if dev.snmp.enabled {
         match (dev.snmp_address(), device_creds(&dev, &secrets)) {
             (Some(addr), Some(creds)) => {
@@ -422,12 +478,33 @@ pub async fn poll_device(state: &Arc<AppState>, id: &str) -> Result<DeviceStatus
                     Ok(si) => {
                         st.snmp_ok = Some(true);
                         st.uptime = si.uptime.map(snmp::format_ticks);
-                        if let Ok(ifs) = snmp::walk(addr, &creds, snmp::OID_IF_OPER_STATUS, 256, &opts).await {
+                        if let Ok(ifs) = snmp::walk_bulk(addr, &creds, snmp::OID_IF_OPER_STATUS, 512, &opts).await {
                             let up = ifs.iter().filter(|(_, v)| *v == snmp::Value::Int(1)).count() as u32;
                             let down = ifs.iter().filter(|(_, v)| *v == snmp::Value::Int(2)).count() as u32;
                             st.ifs_up = Some(up);
                             st.ifs_down = Some(down);
                         }
+                        // Messwerte für Schwellwerte (CPU, RAM, Temperatur, Schnittstellen …)
+                        let mut ms = state.devices.metrics.lock().unwrap().remove(id).unwrap_or_default();
+                        values = crate::metrics::collect(addr, &creds, &opts, &mut ms, si.uptime).await;
+                        let custom_oids: std::collections::HashSet<String> = {
+                            let gs = state.devices.settings();
+                            let kind = crate::alerts::device_kind(&dev);
+                            crate::alerts::applicable(&gs.alerts.rules, &dev, &kind)
+                                .into_iter()
+                                .filter(|r| r.metric == "custom" && !r.oid.is_empty())
+                                .map(|r| r.oid.clone())
+                                .collect()
+                        };
+                        if !custom_oids.is_empty() {
+                            let raw = crate::metrics::collect_custom(addr, &creds, &opts, &custom_oids).await;
+                            let gs = state.devices.settings();
+                            let kind = crate::alerts::device_kind(&dev);
+                            let rules = crate::alerts::applicable(&gs.alerts.rules, &dev, &kind);
+                            let cv = state.devices.alerts.lock().unwrap().custom_values(id, &rules, &raw);
+                            values.extend(cv);
+                        }
+                        state.devices.metrics.lock().unwrap().insert(id.to_string(), ms);
                         sys = Some(si);
                     }
                     Err(e) => {
@@ -471,6 +548,23 @@ pub async fn poll_device(state: &Arc<AppState>, id: &str) -> Result<DeviceStatus
         let (stc, sample, did) = (state.clone(), st.clone(), id.to_string());
         let _ = tokio::task::spawn_blocking(move || stc.devices.db.insert_sample(&did, &sample, rtt)).await;
     }
+    // Erreichbarkeit und Antwortzeit, dann Schwellwerte auswerten
+    if st.state != "unknown" {
+        let down = st.state == "down";
+        values.push(crate::metrics::MetricValue::new("down", "", "", if down { 1.0 } else { 0.0 }));
+        if !down {
+            values.push(crate::metrics::MetricValue::new("rtt", "", "", started.elapsed().as_secs_f64() * 1000.0));
+        }
+        let reachable = !down && st.snmp_ok != Some(false);
+        {
+            let mut m = state.devices.metrics.lock().unwrap();
+            let ms = m.entry(id.to_string()).or_default();
+            ms.current = values.clone();
+            ms.current_at = st.checked_at;
+        }
+        let dev_now = state.devices.get(id).unwrap_or(dev);
+        crate::alerts::process(state, &dev_now, values, reachable).await;
+    }
     state.devices.status.lock().unwrap().insert(id.to_string(), st.clone());
     state.devices.last_poll.lock().unwrap().insert(id.to_string(), Instant::now());
     Ok(st)
@@ -485,12 +579,17 @@ pub fn spawn_poller(state: Arc<AppState>) {
             let due: Vec<String> = {
                 let store = state.devices.store.read().unwrap();
                 let last = state.devices.last_poll.lock().unwrap();
+                let alerts = &store.settings.alerts;
                 store
                     .devices
                     .iter()
-                    .filter(|d| (d.snmp.enabled || d.monitor.tcp_port.is_some()) && d.snmp.poll_interval > 0)
+                    .filter(|d| d.snmp.enabled || d.monitor.tcp_port.is_some())
                     .filter(|d| {
-                        let iv = Duration::from_secs(d.snmp.poll_interval.max(30) as u64);
+                        let iv = crate::alerts::effective_interval(d, alerts);
+                        if iv == 0 {
+                            return false;
+                        }
+                        let iv = Duration::from_secs(iv.max(crate::alerts::MIN_INTERVAL) as u64);
                         last.get(&d.id).map(|t| t.elapsed() >= iv).unwrap_or(true)
                     })
                     .map(|d| d.id.clone())
@@ -628,7 +727,7 @@ fn ct_eq(a: &[u8], b: &[u8]) -> bool {
 
 /// Lesezugriff auf die Geräteverwaltung: jeder angemeldete Benutzer (Admins
 /// zusätzlich schreibend). Liefert, ob der Aufrufer Admin ist.
-fn require_viewer(state: &AppState, headers: &axum::http::HeaderMap) -> Result<bool, ApiError> {
+pub(crate) fn require_viewer(state: &AppState, headers: &axum::http::HeaderMap) -> Result<bool, ApiError> {
     let u = crate::api::auth_user(state, headers);
     if u.username.is_none() && !state.auth.open_access() {
         return Err(ApiError::unauthorized("not_authorized"));
@@ -665,6 +764,10 @@ fn device_json(state: &AppState, d: &Device) -> serde_json::Value {
     v["has_priv_pass"] = json!(s.priv_pass.is_some());
     v["has_login_password"] = json!(s.login_password.is_some());
     v["status"] = json!(status);
+    let alerts = &state.devices.settings().alerts;
+    v["kind_auto"] = json!(crate::alerts::auto_kind(d));
+    v["kind_effective"] = json!(crate::alerts::device_kind(d));
+    v["poll_effective"] = json!(crate::alerts::effective_interval(d, alerts));
     v
 }
 
@@ -726,6 +829,7 @@ pub struct DeviceInput {
     pub snmp: Option<SnmpSettings>,
     pub access: Option<AccessSettings>,
     pub monitor: Option<MonitorSettings>,
+    pub kind: Option<String>,
     // Discovery-Übernahme
     pub evidence: Option<Vec<Evidence>>,
     pub services: Option<Vec<ServiceHit>>,
@@ -818,7 +922,7 @@ fn apply_input(d: &mut Device, inp: DeviceInput, secrets: &mut DeviceSecrets) ->
             s.port = 161;
         }
         if s.poll_interval != 0 {
-            s.poll_interval = s.poll_interval.clamp(30, 86400);
+            s.poll_interval = s.poll_interval.clamp(crate::alerts::MIN_INTERVAL, 86400);
         }
         if s.auth == AuthProto::None {
             s.privp = PrivProto::None;
@@ -834,8 +938,17 @@ fn apply_input(d: &mut Device, inp: DeviceInput, secrets: &mut DeviceSecrets) ->
         }
         d.access = a;
     }
-    if let Some(m) = inp.monitor {
+    if let Some(mut m) = inp.monitor {
+        // Wartungsmodus höchstens 30 Tage im Voraus, abgelaufen = aus
+        m.mute_until = m.mute_until.filter(|t| *t > now()).map(|t| t.min(now() + 30 * 86_400));
         d.monitor = m;
+    }
+    if let Some(k) = inp.kind {
+        let k = clip(&k, 16);
+        if !k.is_empty() && !crate::alerts::KINDS.contains(&k.as_str()) {
+            return Err(ApiError::bad_request("Unbekannter Gerätetyp"));
+        }
+        d.kind = k;
     }
     if let Some(ev) = inp.evidence {
         d.add_evidence(ev.into_iter().map(|e| Evidence { standard: e.standard, source: clip(&e.source, 120) }));
@@ -964,6 +1077,8 @@ pub async fn delete_device(
     };
     let _ = crate::vault::device_secret_set(&state.data_dir, &id, None);
     state.devices.status.lock().unwrap().remove(&id);
+    state.devices.metrics.lock().unwrap().remove(&id);
+    state.devices.alerts.lock().unwrap().forget_device(&id);
     {
         let (st, id) = (state.clone(), id.clone());
         let _ = tokio::task::spawn_blocking(move || st.devices.db.delete_device(&id)).await;

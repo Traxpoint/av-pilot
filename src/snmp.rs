@@ -33,6 +33,7 @@ const OID_USM_NOT_IN_TIME: &str = "1.3.6.1.6.3.15.1.1.2.0";
 const PDU_GET: u8 = 0xA0;
 const PDU_GETNEXT: u8 = 0xA1;
 const PDU_RESPONSE: u8 = 0xA2;
+const PDU_GETBULK: u8 = 0xA5;
 const PDU_TRAP_V1: u8 = 0xA4;
 const PDU_INFORM: u8 = 0xA6;
 const PDU_TRAP_V2: u8 = 0xA7;
@@ -81,7 +82,21 @@ impl Value {
             Value::EndOfMibView => "endOfMibView".into(),
         }
     }
-    fn is_exception(&self) -> bool {
+    /// Zahlenwert (Integer, Zähler, Gauge, TimeTicks, numerischer Text)
+    pub fn as_f64(&self) -> Option<f64> {
+        match self {
+            Value::Int(i) => Some(*i as f64),
+            Value::Counter32(v) | Value::Gauge32(v) | Value::TimeTicks(v) => Some(*v as f64),
+            Value::Counter64(v) => Some(*v as f64),
+            Value::Str(s) => {
+                // z. B. "45 C", "3200 RPM", "12.5" → erste Zahl
+                let t: String = s.trim().chars().skip_while(|c| !(c.is_ascii_digit() || *c == '-')).take_while(|c| c.is_ascii_digit() || *c == '.' || *c == '-').collect();
+                t.parse().ok()
+            }
+            _ => None,
+        }
+    }
+    pub fn is_exception(&self) -> bool {
         matches!(self, Value::NoSuchObject | Value::NoSuchInstance | Value::EndOfMibView)
     }
 }
@@ -455,11 +470,18 @@ pub struct Pdu {
 }
 
 fn enc_pdu(typ: u8, request_id: i32, oids: &[String]) -> Result<Vec<u8>> {
+    enc_pdu_ext(typ, request_id, oids, 0)
+}
+
+/// PDU mit Varbinds ohne Werte; bei GETBULK steht `max_rep` im Feld error-index
+/// (non-repeaters = 0), sonst sind beide Felder 0.
+fn enc_pdu_ext(typ: u8, request_id: i32, oids: &[String], max_rep: u32) -> Result<Vec<u8>> {
     let mut vbs = Vec::new();
     for o in oids {
         vbs.push(seq(0x30, &[enc_oid(o)?, tlv(0x05, &[])]));
     }
-    Ok(seq(typ, &[enc_int(request_id as i64), enc_int(0), enc_int(0), seq(0x30, &vbs)]))
+    let b = if typ == PDU_GETBULK { max_rep as i64 } else { 0 };
+    Ok(seq(typ, &[enc_int(request_id as i64), enc_int(0), enc_int(b), seq(0x30, &vbs)]))
 }
 
 fn enc_response_pdu(request_id: i32, varbinds: &[VarBind]) -> Result<Vec<u8>> {
@@ -980,12 +1002,31 @@ pub async fn request(
     opts: &ClientOpts,
 ) -> Result<Vec<VarBind>> {
     let typ = if getnext { PDU_GETNEXT } else { PDU_GET };
+    request_typ(target, creds, typ, oids, 0, opts).await
+}
+
+/// GETBULK (v2c/v3): bis zu `max_rep` Nachfolger je OID in einer Antwort.
+pub async fn request_bulk(target: SocketAddr, creds: &Credentials, oids: &[String], max_rep: u32, opts: &ClientOpts) -> Result<Vec<VarBind>> {
+    if matches!(creds, Credentials::V1(_)) {
+        bail!("GETBULK gibt es erst ab SNMPv2c");
+    }
+    request_typ(target, creds, PDU_GETBULK, oids, max_rep, opts).await
+}
+
+async fn request_typ(
+    target: SocketAddr,
+    creds: &Credentials,
+    typ: u8,
+    oids: &[String],
+    max_rep: u32,
+    opts: &ClientOpts,
+) -> Result<Vec<VarBind>> {
     let sock = udp_socket(&target, opts.iface.as_deref())?;
     match creds {
         Credentials::V1(c) | Credentials::V2c(c) => {
             let ver = if matches!(creds, Credentials::V1(_)) { 0 } else { 1 };
             let rid = next_req_id();
-            let pdu = enc_pdu(typ, rid, oids)?;
+            let pdu = enc_pdu_ext(typ, rid, oids, max_rep)?;
             let msg = seq(0x30, &[enc_int(ver), enc_str(c.as_bytes()), pdu]);
             let resp = exchange(&sock, target, &msg, opts, &|b| {
                 matches!(parse_community_msg(b), Ok((_, _, p)) if p.request_id == rid && p.typ == PDU_RESPONSE)
@@ -995,7 +1036,7 @@ pub async fn request(
             check_pdu_error(&p)?;
             Ok(p.varbinds)
         }
-        Credentials::V3(c) => v3_request(&sock, target, c, typ, oids, opts).await,
+        Credentials::V3(c) => v3_request(&sock, target, c, typ, oids, max_rep, opts).await,
     }
 }
 
@@ -1022,6 +1063,7 @@ async fn v3_request(
     c: &V3Creds,
     typ: u8,
     oids: &[String],
+    max_rep: u32,
     opts: &ClientOpts,
 ) -> Result<Vec<VarBind>> {
     // 1) Engine-Discovery (RFC 3414 4): leere Anfrage, Report liefert EngineID/Boots/Time
@@ -1043,7 +1085,7 @@ async fn v3_request(
     for attempt in 0..2 {
         let rid = next_req_id();
         let mid = next_req_id();
-        let pdu = enc_pdu(typ, rid, oids)?;
+        let pdu = enc_pdu_ext(typ, rid, oids, max_rep)?;
         let keys = if c.auth != AuthProto::None { Some((ak.as_slice(), pk.as_slice())) } else { None };
         let msg = build_v3(c, &engine, mid, &pdu, 0x04, keys)?;
         let resp = exchange(sock, target, &msg, opts, &|b| {
@@ -1100,6 +1142,39 @@ pub async fn walk(target: SocketAddr, creds: &Credentials, root: &str, max: usiz
         out.push((oid, val));
     }
     Ok(out)
+}
+
+/// Walk eines Teilbaums; ab v2c per GETBULK (deutlich weniger Anfragen bei Tabellen),
+/// bei v1 per GETNEXT. Liefert höchstens `max` Einträge.
+pub async fn walk_bulk(target: SocketAddr, creds: &Credentials, root: &str, max: usize, opts: &ClientOpts) -> Result<Vec<VarBind>> {
+    if matches!(creds, Credentials::V1(_)) {
+        return walk(target, creds, root, max, opts).await;
+    }
+    let mut out: Vec<VarBind> = Vec::new();
+    let mut cur = root.to_string();
+    let prefix = format!("{root}.");
+    'outer: while out.len() < max {
+        let rep = (max - out.len()).clamp(1, 24) as u32;
+        let vbs = request_bulk(target, creds, &[cur.clone()], rep, opts).await?;
+        if vbs.is_empty() {
+            break;
+        }
+        for (oid, val) in vbs {
+            if !oid.starts_with(&prefix) || val.is_exception() || oid == cur || out.len() >= max {
+                break 'outer;
+            }
+            cur = oid.clone();
+            out.push((oid, val));
+        }
+    }
+    Ok(out)
+}
+
+/// GET mehrerer OIDs; fehlende Objekte (noSuch*) werden ausgelassen.
+pub async fn get_many(target: SocketAddr, creds: &Credentials, oids: &[&str], opts: &ClientOpts) -> Result<Vec<VarBind>> {
+    let oids: Vec<String> = oids.iter().map(|s| s.to_string()).collect();
+    let vbs = request(target, creds, false, &oids, opts).await?;
+    Ok(vbs.into_iter().filter(|(_, v)| !v.is_exception() && *v != Value::Null).collect())
 }
 
 /// System-Gruppe eines Agenten.
