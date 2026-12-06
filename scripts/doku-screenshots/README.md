@@ -1,0 +1,43 @@
+# Bildschirmfotos für die Dokumentation
+
+Die Bilder in [`docs/bilder`](../../docs/bilder) entstehen automatisch mit Playwright aus einer
+Demo-Installation. So lassen sie sich nach Änderungen an der Oberfläche neu erzeugen.
+
+## Ablauf
+
+```bash
+# 1. App mit leerem Datenverzeichnis starten (deutsche Oberfläche, ohne TLS)
+DATA_DIR=/tmp/avdata TLS_MODE=off PORT=8080 cargo run --release &
+
+# 2. Anmeldung und erzwungenen Passwortwechsel fotografieren (setzt das Demo-Passwort)
+node scripts/doku-screenshots/a_login.js
+
+# 3. Demo-Daten anlegen: Benutzer, Gruppen, Verbindungen, Geräte, Trap-/Mail-Einstellungen
+node scripts/doku-screenshots/seed.js
+
+# 4. Alle übrigen Bilder (oder nur einzelne Bereiche: main,conn,dev,disc,sec,help,ro)
+node scripts/doku-screenshots/b_main.js
+node scripts/doku-screenshots/b_main.js dev,disc
+
+# 5. Bilder verkleinern (1800 px, 256 Farben)
+python3 scripts/doku-screenshots/optimize.py docs/bilder
+```
+
+`lib.js` stellt `mark()` bereit: roter Rahmen plus nummerierter Kreis um ein Element
+(`side`: `tl`, `tr`, `l`, `r`, `b`). Die Nummern im Bild entsprechen den Schritten in den
+Anleitungen.
+
+## Demo-Umgebung für realistische Werte
+
+Für die Bilder liefen zusätzlich (alles nur lokal, keine echten Geräte):
+
+- **snmpd** (net-snmp) auf `127.0.0.4`, `127.0.0.5` und `127.0.0.6`, je mit eigener `sysDescr`
+  (Q-SYS Core, Dante-Stagebox, NETGEAR-Switch) und Community `public`, dazu kleine TCP-Listener
+  auf typischen Ports (22, 80, 443, 1710), damit Discovery und Überwachung echte Antworten bekommen.
+- **Traps** per `snmptrap -v2c -c avtraps --clientaddr=127.0.0.5 127.0.0.1:1162 …`
+  (`linkDown`/`linkUp`).
+- Ein lokaler SMTP-Empfänger (aiosmtpd mit STARTTLS) für die Test-Mail.
+- Sieben Tage Verlauf (eine Abfrage alle 5 Minuten mit einem Ausfall) direkt in die Tabelle
+  `samples` von `monitoring.db` geschrieben.
+
+Alle Namen, Adressen und Passwörter in den Skripten sind Demo-Werte.

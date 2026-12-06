@@ -1,0 +1,94 @@
+# Konfiguration (Umgebungsvariablen)
+
+
+Alle Einstellungen erfolgen über Umgebungsvariablen.
+
+## Web-Oberfläche und TLS
+
+| Variable | Standard | Bedeutung |
+|---|---|---|
+| `PORT` | `8080` | Port der Oberfläche (HTTPS; HTTP bei `TLS_MODE=off` oder `both`) |
+| `TLS_MODE` | `https` | `https` = nur HTTPS · `both` = HTTP auf `PORT` und HTTPS auf `TLS_PORT` · `off` = nur HTTP |
+| `TLS_PORT` | `8443` | HTTPS-Port im Modus `both` |
+| `TLS_CERT` / `TLS_KEY` | *(leer)* | Eigenes Zertifikat und Schlüssel (PEM). Leer = selbstsigniert in `data/tls/` |
+| `HTTPS_REDIRECT` | `on` | `http://`-Aufrufe auf dem HTTPS-Port per 301 auf `https://` umleiten (`off` = aus) |
+| `WEB_ALLOW` | *(leer = alle)* | CIDR-Allowlist für die Oberfläche, z. B. `192.168.1.0/24,10.0.0.5` |
+| `TRUSTED_PROXIES` | *(leer = keiner)* | Reverse-Proxys, deren `X-Forwarded-For`/`X-Real-IP` für Client-IP, `WEB_ALLOW`, Login-Bremse und Audit-Log gilt, z. B. `127.0.0.1,172.17.0.1`. Ohne Eintrag zählt immer die direkte Peer-Adresse. |
+| `WEB_LISTEN_ADDRS` | `0.0.0.0` | Nur auf diesen IP-Adressen lauschen (kommagetrennt) |
+
+## Port-Weiterleitungen
+
+| Variable | Standard | Bedeutung |
+|---|---|---|
+| `FORWARD_PUBLIC` | `admin` | Wer darf Weiterleitungen an Netzwerk-Adressen (alles außer `127.0.0.1`/`::1`) binden? `admin` = nur Admins · `all` = alle Benutzer · `off` = niemand |
+| `FORWARD_ALLOW` | private Netze | Quell-IPs, die eine Weiterleitung auf einer Netzwerk-Adresse annimmt (CIDR-Liste). Standard: `127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,169.254.0.0/16,fc00::/7,fe80::/10` |
+
+Ein SOCKS5-Proxy (`-D`) auf einer Netzwerk-Adresse startet nur mit Benutzername und Passwort
+(RFC 1929). Im Browser oder mit `curl --socks5-hostname user:pass@controller:1080` angeben.
+
+`TLS_MODE=off` ist nur hinter einem Reverse-Proxy mit TLS sinnvoll, da Passwörter sonst
+unverschlüsselt übertragen werden.
+
+## Firmware-Server
+
+| Variable | Standard | Bedeutung |
+|---|---|---|
+| `TFTP_SERVER` | `off` | `on` = TFTP-Server aktivieren (nur lesen) |
+| `TFTP_SERVER_PORT` | `1069` | UDP-Port (69 erfordert Root) |
+| `TFTP_ALLOW` | `192.168.0.0/16,10.0.0.0/8,172.16.0.0/12` | CIDR-Allowlist für TFTP-Clients |
+| `TFTP_LISTEN_ADDR` | `0.0.0.0` | Nur auf diesen IP-Adressen lauschen |
+| `SFTP_SERVER` | `off` | `on` = SFTP-Server aktivieren (nur lesen; Host-Key in `data/ssh_host_ed25519`) |
+| `SFTP_SERVER_PORT` | `2222` | TCP-Port |
+| `SFTP_LISTEN_ADDR` | `0.0.0.0` | Nur auf diesen IP-Adressen lauschen |
+| `PUBLIC_HOSTS` | *(leer = automatisch)* | IP-Adressen, die der Firmware-Dialog als Download-Adressen anzeigt (z. B. im Bridge-Modus) |
+
+## SNMP
+
+| Variable | Standard | Bedeutung |
+|---|---|---|
+| `SNMP_TRAP` | `on` | `off` = Trap-Empfänger abschalten |
+| `SNMP_TRAP_PORT` | `1162` | UDP-Port des Trap-Empfängers (162 erfordert Root) |
+| `SNMP_TRAP_LISTEN_ADDR` | `0.0.0.0` | Nur auf diesen IP-Adressen lauschen |
+
+## Audit, SIEM und Sonstiges
+
+| Variable | Standard | Bedeutung |
+|---|---|---|
+| `AUDIT_RETENTION_DAYS` | `90` | Audit-Ereignisse nach so vielen Tagen löschen (0 = nie) |
+| `MONITORING_RAW_DAYS` | `7` | Rohwerte der Geräteabfragen so viele Tage behalten (min. 1), danach nur Stundenwerte |
+| `MONITORING_RETENTION_DAYS` | `365` | Stundenwerte nach so vielen Tagen löschen (0 = nie) |
+| `TRAP_RETENTION_DAYS` | wie `AUDIT_RETENTION_DAYS` (`90`) | Traps nach so vielen Tagen löschen (0 = nie) |
+| `SIEM_MODE` | `off` | `syslog_udp` (z. B. Wazuh), `syslog_tcp` oder `webhook` (HTTP POST, JSON) |
+| `SIEM_TARGET` | `127.0.0.1:514` | `Host:Port` für Syslog oder URL für den Webhook |
+| `DATA_DIR` | `/data` (lokal `./data`) | Datenverzeichnis; als Volume einhängen |
+| `AVPILOT_TOKEN` | *(leer)* | Nur beim allerersten Start: Startpasswort für `admin`. Kein API-Token |
+| `RUST_LOG` | `info` | Log-Level |
+
+## Datenverzeichnis
+
+| Pfad in `/data` | Inhalt |
+|---|---|
+| `store.json` | Verbindungen, Gruppen, Snippets, Schlüsselregister (ohne Tresor-Geheimnisse) |
+| `auth.json` | Benutzer, Gruppen, Sitzungen, LDAP- und OIDC-Konfiguration |
+| `vaults/` | Verschlüsselte Tresore pro Benutzer und Team-Tresor |
+| `keys/` | Private SSH-Schlüssel |
+| `known_hosts` | Bekannte Host-Keys (Trust-On-First-Use) |
+| `rdp_known_hosts.json` | Bekannte RDP-Server-Schlüssel (SHA-256, Trust-On-First-Use) |
+| `firmware/` | Firmware-Ablage |
+| `devices/` | Geräte-Inventar (`devices.json`), verschlüsselte Geräte-Zugangsdaten (`secrets.json`) |
+| `monitoring.db` (+ `-wal`, `-shm`) | Monitoring-Datenbank (SQLite): Abfrageverlauf, Stundenwerte, Traps |
+| `archives/` | Serverseitige Archive |
+| `audit.jsonl` | Audit-Log (Rotation bei ca. 5 MB, 5 Sicherungen `audit.jsonl.1`–`.5`) |
+| `tls/` | Selbstsigniertes Zertifikat |
+| `ssh_host_ed25519` | Host-Key des SFTP-Servers |
+
+Sensible Dateien werden mit Rechten `0600` angelegt. Private Schlüssel in `keys/` sind nur durch
+ihre eigene Passphrase geschützt, daher das Volume entsprechend absichern.
+
+> **Ältere Installationen:** Verbindungen ohne Besitzer (vor Einführung des Tresors angelegt)
+> werden ab v1.28.0 beim Start automatisch umgestellt: Besitzer wird der erste Admin, die
+> Zugangsdaten wandern in den Team-Tresor (Team-Verbindung). Benutzer mit Sichtrecht können sie
+> weiter nutzen, aber nicht mehr einsehen oder ändern. Dasselbe gilt für importierte Verbindungen.
+
+---
+[← Zurück zum Handbuch](../README.md)

@@ -1,0 +1,80 @@
+# Benutzer, Sicherheit und Datenschutz
+
+## Benutzer, Anmeldung und Rechte
+
+### Erste Anmeldung
+Beim ersten Start legt die App den Benutzer **`admin` / `password`** in der Gruppe
+„Administratoren“ an und erzwingt beim ersten Login einen Passwortwechsel. Das gilt auch für
+jeden lokalen Benutzer, der noch `password` verwendet. Ist beim ersten Start `AVPILOT_TOKEN`
+gesetzt, dient dessen Wert als Startpasswort (ohne erzwungenen Wechsel).
+
+### Lokale Benutzer und 2FA
+Unter **Sicherheit → Benutzer & Gruppen** (Admins):
+- **Gruppen** mit **Admin-Flag**. Nur Admins verwalten Benutzer, Gruppen, LDAP und SSO. Der letzte aktive Admin ist geschützt.
+- **Passwort** (PBKDF2-HMAC-SHA256, 100.000 Runden) und/oder **TOTP** (RFC 6238, Einrichtung per QR-Code). Mit beidem gilt klassische 2FA. Nach Aktivierung von TOTP kann das Passwort entfernt werden; dann meldet sich der Benutzer nur mit dem Einmalcode an.
+- Benutzer per **Drag & Drop** am Griff auf eine Gruppe ziehen.
+- Admins setzen Passwörter und 2FA zurück und deaktivieren Benutzer.
+- Sitzungen laufen nach 7 Tagen ab.
+- **Login-Bremse:** 10 Fehlversuche sperren den Benutzernamen für 60 Sekunden; zusätzlich gilt eine Grenze von 20 Fehlversuchen pro Client-IP.
+
+### LDAP / Active Directory
+Unter **Sicherheit → LDAP / Active Directory**: Server und Port (LDAPS möglich), Bind-DN-Vorlage
+(z. B. `DOMAIN\{username}` oder `cn={username},ou=users,dc=firma,dc=de`), Base-DN, Benutzerfilter,
+optionales Dienstkonto für die Gruppensuche, **automatisches Anlegen** von Benutzern und
+**Gruppen-Mapping** (LDAP-Gruppe → lokale Gruppe). Getestet mit Active Directory, Entra ID
+(Secure LDAP) und OpenLDAP. Der Test-Button prüft Bind und Gruppensuche.
+
+### Single Sign-On (OIDC)
+Unter **Sicherheit → Single Sign-On (OIDC)**: Issuer-URL, Client-ID, optional Client-Secret (leer =
+öffentlicher Client, nur PKCE), Scopes, Gruppen-Claim, automatisches Anlegen und Gruppen-Mapping.
+Beim Identity Provider als Redirect-URI eintragen:
+
+```
+https://<adresse-der-app>:8080/api/auth/oidc/callback
+```
+
+Ablauf: Authorization Code Flow mit **PKCE**, Prüfung der Signatur (JWKS), von Nonce, Issuer,
+Audience und Ablaufzeit. Lokaler Login und LDAP bleiben parallel möglich.
+
+Konten werden fest über **Issuer + `sub`** zugeordnet, nicht über den Namen. Der Benutzername
+eines neuen Kontos kommt aus `preferred_username`, sonst aus der E-Mail (nur mit
+`email_verified`), sonst aus `sub`. Ein bestehendes lokales oder LDAP-Konto mit gleichem Namen
+wird **nicht** übernommen (Fehler `oidc_username_taken`); gesperrte Konten bleiben gesperrt.
+OIDC-Konten aus Versionen vor 1.27.9 werden beim ersten Login einmalig gebunden.
+
+### Rechte pro Verbindung
+Admins wählen pro Verbindung die Benutzergruppen, die sie sehen dürfen (leer = alle). Die App
+setzt das serverseitig in allen Funktionen durch; nicht freigegebene Verbindungen sind für andere
+Benutzer unsichtbar.
+
+### Verschlüsselter Tresor
+- Jede Verbindung hat einen **Besitzer** (den Ersteller, Schloss-Icon in der Liste). Nur er sieht und ändert die Zugangsdaten; auch Admins können sie nicht lesen.
+- Passwörter und Passphrasen liegen in `data/vaults/<benutzer>.json`, verschlüsselt mit AES-256-GCM.
+- Der Schlüssel wird aus dem Benutzerpasswort abgeleitet (PBKDF2) und liegt **nur im Arbeitsspeicher**. Nach einem Neustart der App entsperrt jeder Benutzer seinen Tresor einmal mit seinem Passwort.
+- Eine Passwortänderung verschlüsselt den Tresor neu. Setzt ein Admin das Passwort zurück oder löscht er den Benutzer, wird der Tresor vernichtet. Das ist Absicht: Ohne Passwort ist nichts wiederherstellbar.
+- Bei TOTP-only- und SSO-Benutzern wird der Schlüssel aus einem in `auth.json` gespeicherten Geheimnis abgeleitet. Ihr Tresor ist dann so gut geschützt wie das Datenverzeichnis.
+
+### Team-Zugangsdaten
+Der Besitzer kann die Zugangsdaten einer Verbindung für das Team freigeben (Personen-Icon in der
+Liste). Benutzer mit Sichtrecht können Terminal, SFTP und Weiterleitungen damit **nutzen**, die
+Zugangsdaten aber **nicht einsehen**. Sie liegen in einem eigenen Team-Tresor (AES-256-GCM,
+Schlüssel nur auf dem Server).
+
+## Datenschutz, Sicherheit und Compliance
+
+**Verarbeitete Daten:** Benutzernamen, ggf. E-Mail-Adressen (OIDC), IP-Adressen (Audit-Log,
+Login-Bremse), Verbindungsdaten, Snippets, TOTP-Geheimnisse, SSH-Schlüssel und gespeicherte
+Zugangsdaten (diese nur verschlüsselt im Tresor).
+
+- **Speicherbegrenzung:** Audit-Ereignisse werden nach `AUDIT_RETENTION_DAYS` (Standard 90) automatisch gelöscht, Traps (enthalten Quelladressen und ggf. SNMPv3-Benutzernamen) nach `TRAP_RETENTION_DAYS` (Standard wie Audit), Monitoring-Werte nach `MONITORING_RETENTION_DAYS`.
+- **Löschung (Art. 17 DSGVO):** Beim Löschen eines Benutzers werden seine Audit-Einträge pseudonymisiert (Name durch Hash ersetzt, IP-Adressen entfernt) und sein Tresor vernichtet.
+- **Auskunft (Art. 15/20 DSGVO):** Jeder Benutzer exportiert unter **Sicherheit → Mein Konto** seine Daten als JSON (ohne Passwörter und private Schlüssel).
+- **Verschlüsselte Backups:** Archive optional mit Passphrase (AES-256-GCM); Wiederherstellung und Import verlangen dieselbe Passphrase.
+- **Härtung:** Security-Header (CSP, HSTS), Einmal-Tickets für WebSocket-Verbindungen und Downloads (keine Sitzungs-Tokens in URLs oder Logs), Login-Bremse, IP-Allowlist.
+- **SIEM:** Audit-Ereignisse per Syslog oder Webhook an Wazuh oder andere Systeme, mit erhöhter Priorität bei fehlgeschlagenen Logins.
+- **Lieferkette:** Dependabot, `cargo audit` und eine SBOM werden in GitHub Actions erzeugt.
+- **Schwachstellen melden:** siehe [SECURITY.md](../../SECURITY.md) und `/.well-known/security.txt` (RFC 9116).
+- Selbst gehostet, ohne Datenübermittlung an Dritte. Bei OIDC mit Cloud-Anbietern oder bei Fremd-Hosting die Auftragsverarbeitung (Art. 28 DSGVO) prüfen.
+
+---
+[← Zurück zum Handbuch](../README.md)

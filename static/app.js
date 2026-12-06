@@ -548,7 +548,6 @@ async function renderUsers() {
     };
     row.appendChild(bDel);
     wrap.appendChild(row);
-    if (socksRow) wrap.appendChild(socksRow);
   }
 }
 

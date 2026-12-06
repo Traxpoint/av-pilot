@@ -47,5 +47,5 @@ Zugangsdaten, Hostnamen oder privaten Schlüssel in Meldungen aufnehmen.
 - VNC: framebuffer and update rectangles are bounds-checked (max. 8192×8192); TFTP: max. 32 concurrent transfers, 4 per client IP
 - Supply chain: Dependabot, `cargo audit`, SBOM (GitHub Actions)
 
-Details: [README.md](README.md#datenschutz-sicherheit-und-compliance) (de) ·
-[README.en.md](README.en.md#privacy-security-and-compliance) (en)
+Details: [Benutzer, Sicherheit und Datenschutz](docs/referenz/benutzer-sicherheit.md#datenschutz-sicherheit-und-compliance) (de) ·
+[Users, security and privacy](docs/en/users-security.md#privacy-security-and-compliance) (en)

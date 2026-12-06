@@ -1,0 +1,53 @@
+# Funktionsübersicht
+
+Alle Funktionen von AV Pilot im Detail. Schritt-für-Schritt-Anleitungen stehen im [Handbuch](../README.md).
+
+
+## Verbindungen und Protokolle
+- **SSH-Terminal** im Browser (xterm.js) mit Passwort- oder Schlüssel-Login (Ed25519/RSA). Kompatibel mit OpenSSH und Dropbear (Embedded-Linux, AV-Geräte).
+- **Telnet** mit automatischem Login (`login:`/`password:`). Vor dem Verbinden warnt die App, und der Tab zeigt ein rotes Banner, denn Telnet überträgt alles im Klartext.
+- **RDP** (IronRDP, NLA/CredSSP + TLS) und **VNC** (eigene RFB-3.8-Implementierung) als Remote-Desktop im Browser-Tab, mit Maus, Tastatur, Zwischenablage, Strg+Alt+Entf und Vollbild.
+- **Bastion / ProxyJump:** SSH über einen Jump-Host (eine Ebene). Funktioniert für Terminal, SFTP, Weiterleitungen und Tests.
+- **Gruppen, Farben, Notizen** und Filter in der Seitenleiste; **Verbindung testen** vor dem Speichern.
+- **Host-Key-Prüfung** nach Trust-On-First-Use (`data/known_hosts`) mit Warnung bei Abweichung.
+- **RDP-Zertifikatsprüfung** nach Trust-On-First-Use (`data/rdp_known_hosts.json`): Ändert sich der Schlüssel des Servers, bricht die App vor der Anmeldung ab, damit kein Man-in-the-Middle das Passwort sieht. Admins setzen den gespeicherten Schlüssel im Verbindungsdialog zurück (**Server-Schlüssel vergessen**, gilt auch für SSH).
+
+## Arbeiten im Terminal
+- **Geteilte Ansicht** mit bis zu vier Terminals pro Tab, **Broadcast** der Eingabe an alle Terminals.
+- **Suche** im Terminalverlauf und **Export** des Verlaufs als Textdatei; Schriftgröße, Vollbild und Öffnen in eigenem Browser-Tab (Solo-Ansicht).
+- **Befehls-Snippets:** eigene Bibliothek mit Kategorien und Platzhaltern `{host}`, `{username}`, `{port}`.
+- **Post-Login-Befehle:** pro Verbindung hinterlegte Befehle, die nach dem Login automatisch laufen.
+- **Multi-Exec:** Befehle parallel auf bis zu 20 SSH-Geräten ausführen, mit Ergebnis pro Gerät.
+
+## Dateien, Schlüssel, Netzwerk
+- **SFTP-Dateimanager:** Browsen, Hoch- und Herunterladen, Umbenennen, Löschen, Ordner anlegen.
+- **Schlüsselverwaltung:** Ed25519/RSA erzeugen oder importieren, öffentlichen Schlüssel per Klick auf dem Server installieren (wie `ssh-copy-id`).
+- **Port-Weiterleitungen:** lokal (`-L`), remote (`-R`) und dynamisch (`-D`, SOCKS5), optional mit Autostart. Normalbenutzer binden nur an `127.0.0.1`; Netzwerk-Adressen (z. B. `0.0.0.0`) sind Admins vorbehalten (`FORWARD_PUBLIC`) und nehmen nur Clients aus `FORWARD_ALLOW` an. Ein SOCKS5-Proxy auf einer Netzwerk-Adresse verlangt Benutzername und Passwort.
+- **Netzwerk-Discovery** (Admins): Subnetz-Scan nach SSH, Telnet, RDP und VNC mit Banner-Erkennung, wahlweise über eine bestimmte Schnittstelle des Controllers; Treffer per Klick als Verbindung übernehmen. Optional SNMP v1/v2c/v3 und Erkennung von AV-Standards (NDI, Dante, AES67, RAVENNA, ST 2110, NMOS, IPMX, SDVoE, AVB/Milan, Q-SYS, AirPlay).
+- **Geräte & Überwachung** (Admins bearbeiten, alle anderen nur lesen): Geräte-Inventar im Baum mit verschlüsselt gespeicherten SNMP-/Login-Daten, SNMP-Polling und Trap-Empfang (v1/v2c/v3).
+- **Multi-LAN:** ausgehende Verbindungen an eine Schnittstelle binden; Web-UI und Firmware-Server auf bestimmte Netze beschränken.
+
+## Firmware für AV-Geräte
+- **Firmware-Ablage** mit Gerätetyp, Version, SHA-256-Prüfsumme und empfohlener Version (`current`) pro Gerätetyp.
+- **TFTP-Server** (nur lesen) und **SFTP-Server** (nur lesen, Login mit App-Benutzer oder eigenem SSH-Schlüssel; Benutzer mit 2FA nur per Schlüssel, gleiche Login-Bremse wie im Web, nur die für den Benutzer sichtbare Firmware) zur Verteilung an die Geräte.
+- Der Firmware-Dialog zeigt die **Download-Adressen** pro Schnittstelle und fertige TFTP-/SFTP-URLs zum Kopieren.
+
+## Sicherheit und Verwaltung
+- **Login ist Pflicht.** Lokale Benutzer mit Passwort und/oder **TOTP-2FA**, **LDAP/Active Directory** und **Single Sign-On per OIDC** (Keycloak, Authentik, Entra ID).
+- **Benutzergruppen** mit Admin-Recht; Verbindungen lassen sich pro Gruppe freigeben.
+- **Verschlüsselter Tresor:** Zugangsdaten pro Benutzer mit AES-256-GCM verschlüsselt; der Schlüssel liegt nur im Arbeitsspeicher.
+- **Team-Zugangsdaten:** Teammitglieder können gespeicherte Zugangsdaten nutzen, ohne sie zu sehen.
+- **HTTPS** standardmäßig (selbstsigniert oder eigenes Zertifikat), automatische Umleitung von `http://`.
+- **Audit-Log** mit Benutzer, Zeit und Client-IP; Export an **SIEM** (Syslog/Wazuh, Webhook).
+- **DSGVO-Funktionen:** Aufbewahrungsfrist, Pseudonymisierung, Datenauskunft, verschlüsselte Backups.
+- **Export und Archiv** als JSON; Archive optional mit Passphrase verschlüsselt.
+
+## Oberfläche
+- Sprachen **Deutsch, Englisch, Französisch** (automatisch nach Browser-Sprache).
+- **Hell/Dunkel** nach Systemeinstellung oder manuell; einheitliche [Lucide](https://lucide.dev)-Icons.
+- Seitenleiste in der Breite verstellbar, ausblendbar, links oder rechts andockbar.
+- Vollständig per **Tastatur** bedienbar; eingebaute Anleitung per **F1**.
+- Läuft komplett **offline**: alle Bibliotheken und Icons sind eingebettet.
+
+---
+[← Zurück zum Handbuch](../README.md)
