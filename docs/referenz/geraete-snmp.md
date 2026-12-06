@@ -177,5 +177,47 @@ Controller abgestürzte Container nicht zuverlässig neu startet, überwacht sic
 - **Restart-Policy:** Wo möglich `--restart unless-stopped` setzen (Docker/Compose). Darauf verlässt
   sich die App nicht; ein Totalausfall fällt über den Heartbeat auf.
 
+
+## Active-Active-Redundanz (zweiter Align Controller, seit v1.40)
+
+Zwei AV-Pilot-Instanzen auf zwei Align Controllern laufen gleichzeitig. Jede fragt alle Geräte
+selbst ab, empfängt Traps und führt ihre eigene Monitoring-Datenbank. Fällt ein Controller aus,
+überwacht der andere ohne Umschalten weiter.
+
+**Einrichten:** Auf beiden Knoten `PEER_URL` auf die Adresse des jeweils anderen setzen
+(z. B. `https://10.0.0.2:8080`) und `PEER_KEY` auf denselben zufälligen Schlüssel (mind. 32 Zeichen,
+z. B. `openssl rand -hex 32`). Den zweiten Knoten **leer** in Betrieb nehmen: Er übernimmt beim ersten
+Kontakt Geräteliste, Einstellungen und Zugangsdaten des ersten. Das Datenverzeichnis nicht kopieren
+(sonst gleiche Knoten-ID, siehe unten). Ist `WEB_ALLOW` gesetzt, die Adresse des Partners aufnehmen.
+
+- **Partner-Heartbeat:** alle 30 s gegenseitig (`POST /api/peer/heartbeat`). Bleibt er 90 s aus,
+  meldet die Prüfung *Redundanz-Partner* im Systemzustand eine Warnung, und die Selbstüberwachung
+  schickt eine Mail. Wird ein Knoten geordnet beendet (Update, `docker stop`), meldet er sich vorher
+  ab; 10 min lang gilt das als geplante Wartung ohne Alarm.
+- **Keine doppelten Mails:** Jedes Gerät ist über einen festen Hash seiner ID genau einem Knoten
+  zugeordnet; nur dieser verschickt Alarm-Benachrichtigungen (Mail, Webhook, Syslog). Ist der Partner
+  ausgefallen oder abgemeldet, übernimmt der verbleibende Knoten sofort alle Geräte. Im Zweifel
+  (Verbindung zwischen den Knoten gestört) benachrichtigen beide.
+- **Traps** (`PEER_TRAPS`): `local` (Standard) – Geräte senden Traps nur an einen Knoten, dieser
+  benachrichtigt. `both` – Geräte senden an beide Knoten, nur der zuständige benachrichtigt.
+  `relay` – jeder Knoten reicht empfangene Traps an den Partner weiter, nur der zuständige
+  benachrichtigt (für Geräte, die nur ein Trap-Ziel kennen).
+- **Quittierungen** eines Alarms werden an den Partner weitergegeben.
+- **Konfigurationsabgleich:** Geräte, Gruppen, Schwellwerte, Benachrichtigungs- und Trap-Einstellungen
+  sowie die Zugangsdaten (SNMP, Geräte-Login, SMTP-Passwort, Webhook-URL) werden automatisch
+  abgeglichen. Jede gespeicherte Änderung erhöht einen Zähler (unabhängig von der Uhr); der Knoten mit
+  dem älteren Stand holt den neueren innerhalb von 30 s. Ändern beide gleichzeitig, gewinnt ein
+  Knoten, und auf dem anderen erscheint das Ereignis `peer.conflict` im Logging. Am besten immer auf
+  demselben Knoten konfigurieren.
+- **Sicherheit:** Jede Anfrage zwischen den Knoten ist mit HMAC-SHA256 über Methode, Pfad, Zeit,
+  Knoten-ID und Inhalt signiert (±15 min, Wiederholungen werden abgewiesen). Die Konfiguration wird
+  zusätzlich mit AES-256-GCM verschlüsselt übertragen. Deshalb wird das (meist selbstsignierte)
+  Zertifikat des Partners nicht geprüft. Die Uhren beider Knoten dürfen höchstens 15 min abweichen
+  (NTP einschalten).
+- **Knoten-ID:** `data/peer-node.id`, beim ersten Start erzeugt. Melden beide Knoten dieselbe ID,
+  weil das Datenverzeichnis kopiert wurde, auf einem Knoten diese Datei löschen und neu starten.
+- **Nicht abgeglichen:** Benutzerkonten, Verbindungen, Tresore, Messwerte und Alarmverläufe (jeder
+  Knoten misst selbst). Ereignisse `peer.*` im Logging, Details unter `GET /api/health` (`peer`).
+
 ---
 [← Zurück zum Handbuch](../README.md)

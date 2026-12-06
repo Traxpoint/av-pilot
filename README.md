@@ -67,7 +67,9 @@ Alternativ selbst bauen: `docker build -t av-pilot .`
 
 Für den 24/7-Betrieb NTP am Align Controller einschalten und optional einen externen Heartbeat
 (`HEARTBEAT_URL`) setzen; AV Pilot überwacht sich selbst und meldet Störungen per Mail
-([24/7-Betrieb](docs/referenz/geraete-snmp.md#247-betrieb-und-selbstüberwachung)).
+([24/7-Betrieb](docs/referenz/geraete-snmp.md#247-betrieb-und-selbstüberwachung)). Mit einem
+zweiten Align Controller laufen zwei Instanzen als Active-Active-Paar (`PEER_URL`, `PEER_KEY`,
+[Redundanz](docs/referenz/geraete-snmp.md#active-active-redundanz-zweiter-align-controller-seit-v140)).
 
 Danach im Browser **`https://localhost:8080`** öffnen, die Zertifikatswarnung einmalig bestätigen,
 mit **`admin` / `password`** anmelden und ein eigenes Passwort vergeben

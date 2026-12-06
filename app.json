@@ -1,14 +1,14 @@
 {
   "name": "av-pilot",
   "displayName": "AV Pilot",
-  "version": "1.39.0",
+  "version": "1.40.0",
   "description": "AV-Geräte Verbindungsmanager und Überwachung für den NETGEAR Align Controller.",
   "license": "GPL-3.0-or-later",
   "homepage": "https://github.com/Traxpoint/av-pilot",
   "architectures": [
     "amd64"
   ],
-  "image": "av-pilot:1.39.0",
+  "image": "av-pilot:1.40.0",
   "ports": [
     {
       "container": 8080,
@@ -246,6 +246,21 @@
       "name": "CLOCK_NTP_SERVER",
       "default": "",
       "description": "Optional: NTP-Server (z. B. IP des Align Controllers oder pool.ntp.org), gegen den AV Pilot stündlich die Systemuhr prüft; ohne Angabe dient der Date-Header der HEARTBEAT_URL als Referenz"
+    },
+    {
+      "name": "PEER_URL",
+      "default": "",
+      "description": "Optional, Active-Active-Redundanz: Adresse des zweiten AV-Pilot-Knotens auf einem anderen Align Controller, z. B. https://10.0.0.2:8080 (leer = aus)"
+    },
+    {
+      "name": "PEER_KEY",
+      "default": "",
+      "description": "Active-Active: gemeinsamer geheimer Schlüssel beider Knoten (mind. 32 Zeichen, z. B. openssl rand -hex 32)"
+    },
+    {
+      "name": "PEER_TRAPS",
+      "default": "local",
+      "description": "Active-Active: local = Geräte senden Traps nur an einen Knoten; both = an beide, nur der zuständige benachrichtigt; relay = Traps an den Partner weiterreichen"
     },
     {
       "name": "RUST_LOG",

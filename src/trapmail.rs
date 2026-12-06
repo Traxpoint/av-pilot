@@ -288,6 +288,10 @@ pub fn on_trap(state: &Arc<AppState>, rec: &TrapRecord) {
     let Some(suppressed) = admit(&cfg, &mut state.devices.mail.lk(), &key, Instant::now()) else {
         return;
     };
+    // Active-Active: bei PEER_TRAPS=both/relay benachrichtigt nur der zuständige Knoten
+    if !crate::peer::trap_owner(&rec.source) {
+        return;
+    }
     let (subject, body) = compose(rec, suppressed);
     if cfg.enabled && crate::notify::mail(state, "trap", &cfg.recipients, &subject, &body) {
         let msg = format!("Trap-Benachrichtigung an {} Empfänger eingereiht: {}", cfg.recipients.len(), clean_header(&subject, 200));

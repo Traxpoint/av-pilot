@@ -378,6 +378,10 @@ pub fn evaluate(state: &AppState) -> Vec<Check> {
         let level = if used * 100 >= max_mb * 95 { "warn" } else { "ok" };
         out.push(check("db_size", level, format!("{used} von {max_mb} MB belegt")));
     }
+    // Partner (Active-Active, seit v1.40.0)
+    if let Some((level, detail)) = crate::peer::health_check() {
+        out.push(check("peer", level, detail));
+    }
     // Heartbeat
     let hb = h.heartbeat.lk().clone();
     if hb.enabled {
@@ -391,6 +395,10 @@ pub fn evaluate(state: &AppState) -> Vec<Check> {
         }
     }
     out
+}
+
+pub fn overall_pub(checks: &[Check]) -> &'static str {
+    overall(checks)
 }
 
 fn overall(checks: &[Check]) -> &'static str {
@@ -440,6 +448,7 @@ fn body(state: &AppState, checks: Vec<Check>, detail: bool) -> serde_json::Value
             "clock": *h.clock.lk(),
             "heartbeat": *h.heartbeat.lk(),
             "inventory": state.devices.inv.stats(),
+            "peer": crate::peer::status(),
         })
     } else {
         json!({

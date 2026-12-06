@@ -1,0 +1,925 @@
+//! Active-Active-Redundanz mit einem zweiten Align Controller (seit v1.40.0).
+//!
+//! Zwei AV-Pilot-Instanzen laufen gleichzeitig, jede fragt alle Geräte selbst ab, empfängt
+//! Traps und führt ihre eigene Monitoring-Datenbank. Fällt eine aus, arbeitet die andere
+//! ohne Umschalten weiter. Die Abstimmung läuft über HTTPS zwischen den beiden Knoten:
+//!
+//! - **Partner-Heartbeat** (alle 30 s, `POST /api/peer/heartbeat`): Version, Zustand,
+//!   Konfigurationsstand. Bleibt er 90 s aus, gilt der Partner als ausgefallen; die
+//!   Selbstüberwachung meldet das (Prüfung `peer`, Selbst-Alarm-Mail). Ein Knoten, der
+//!   geordnet beendet wird, meldet sich vorher ab (geplante Wartung, 10 min ohne Alarm).
+//! - **Mail-Zuständigkeit** ([`is_owner`]): Jedes Gerät gehört über einen festen Hash
+//!   genau einem Knoten; nur dieser verschickt Alarm- und Trap-Benachrichtigungen. Ist der
+//!   Partner nicht erreichbar oder abgemeldet, übernimmt der verbleibende Knoten alles.
+//! - **Quittierungen** werden an den Partner weitergegeben (`POST /api/peer/ack`).
+//! - **Konfigurationsabgleich**: Geräteliste, Einstellungen und Zugangsdaten. Jede
+//!   gespeicherte Änderung erhöht einen Lamport-Zähler (keine Uhr nötig); der Knoten mit
+//!   dem älteren Stand holt sich den neueren (`GET /api/peer/config`). Gleichzeitige
+//!   Änderungen auf beiden Seiten werden als Konflikt gemeldet, der neuere Stand gewinnt.
+//! - **Trap-Weiterleitung** (optional, PEER_TRAPS=relay): Traps, die nur an einem Knoten
+//!   ankommen, werden an den Partner weitergereicht.
+//!
+//! Sicherheit: Beide Knoten teilen einen Schlüssel (PEER_KEY, mind. 32 Zeichen). Jede
+//! Anfrage ist mit HMAC-SHA256 über Methode, Pfad, Zeit, Knoten und Inhalt signiert
+//! (±15 min, Wiederholungen werden abgewiesen). Die Konfiguration samt Zugangsdaten wird
+//! zusätzlich mit AES-256-GCM verschlüsselt übertragen. Deshalb wird das (meist
+//! selbstsignierte) TLS-Zertifikat des Partners nicht geprüft.
+//!
+//! Nicht abgeglichen: Benutzerkonten, Sitzungen, Verbindungs-Tresore, Messwerte und
+//! Alarmverläufe (jeder Knoten misst selbst).
+
+#[allow(unused_imports)]
+use crate::sync::{LockExt, RwLockExt};
+use std::collections::{BTreeMap, HashMap};
+use std::net::IpAddr;
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
+
+use aes_gcm::aead::{Aead, KeyInit, Payload};
+use aes_gcm::{Aes256Gcm, Nonce};
+use axum::body::Bytes;
+use axum::extract::State;
+use axum::http::{HeaderMap, StatusCode};
+use axum::response::{IntoResponse, Response};
+use axum::Json;
+use hmac::{Hmac, Mac};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use sha2::{Digest, Sha256};
+use ssh_key::rand_core::{OsRng, RngCore};
+
+use crate::state::AppState;
+
+/// Takt des Partner-Heartbeats
+const BEAT: Duration = Duration::from_secs(30);
+/// ohne Lebenszeichen so lange → Partner gilt als ausgefallen
+const DOWN_AFTER: i64 = 90;
+/// abgemeldeter Partner: so lange geplante Wartung ohne Warnung
+const LEAVE_GRACE: i64 = 600;
+/// Zeitfenster der Signatur (Sekunden)
+const SIG_WINDOW: i64 = 900;
+/// Mindestlänge des gemeinsamen Schlüssels
+const KEY_MIN: usize = 32;
+
+const H_NODE: &str = "x-avp-node";
+const H_TS: &str = "x-avp-ts";
+const H_SIG: &str = "x-avp-sig";
+
+fn now() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+}
+
+/// Wie Traps zwischen den Knoten behandelt werden (PEER_TRAPS).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TrapMode {
+    /// Geräte senden Traps nur an einen Knoten: jeder benachrichtigt über seine eigenen
+    Local,
+    /// Geräte senden Traps an beide Knoten: nur der zuständige Knoten benachrichtigt
+    Both,
+    /// Traps werden an den Partner weitergereicht, nur der zuständige benachrichtigt
+    Relay,
+}
+
+struct Cfg {
+    url: String,
+    key: Vec<u8>,
+    enc: [u8; 32],
+    traps: TrapMode,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct PeerStatus {
+    pub enabled: bool,
+    pub node: String,
+    pub peer_host: String,
+    pub trap_mode: Option<TrapMode>,
+    pub peer_node: Option<String>,
+    pub peer_version: Option<String>,
+    pub peer_health: Option<String>,
+    /// letztes Lebenszeichen des Partners (eigener Heartbeat beantwortet oder seiner empfangen)
+    pub last_seen: Option<i64>,
+    pub last_error: Option<(i64, String)>,
+    /// Partner hat sich abgemeldet (geordnetes Beenden)
+    pub leaving_since: Option<i64>,
+    /// Uhrabweichung Partner − eigene Uhr (Sekunden, grob)
+    pub clock_offset_s: Option<i64>,
+    pub cfg_rev: u64,
+    pub cfg_origin: String,
+    pub peer_rev: Option<u64>,
+    pub last_sync: Option<i64>,
+    pub last_sync_error: Option<(i64, String)>,
+    pub syncs: u64,
+    pub conflicts: u64,
+    pub acks_sent: u64,
+    pub traps_relayed: u64,
+    /// beide Knoten haben dieselbe Knoten-ID (Datenverzeichnis kopiert)
+    pub duplicate_node: bool,
+}
+
+pub struct Peer {
+    cfg: Option<Cfg>,
+    node: String,
+    started: i64,
+    status: Mutex<PeerStatus>,
+    /// gesehene Signaturen (Schutz vor Wiederholung)
+    seen: Mutex<HashMap<String, i64>>,
+    /// Konfigurationsstand (Lamport-Zähler) und Herkunft
+    rev: AtomicU64,
+    origin: Mutex<String>,
+    /// höchster vom Partner übernommener Stand, auf dem die eigene Konfiguration aufbaut
+    base: AtomicU64,
+    leaving: AtomicBool,
+    client: OnceLock<reqwest::Client>,
+}
+
+static P: OnceLock<Peer> = OnceLock::new();
+
+fn get() -> Option<&'static Peer> {
+    P.get()
+}
+
+/// Liest die Konfiguration (PEER_URL, PEER_KEY, PEER_TRAPS) und den Konfigurationsstand.
+/// Fehlerhafte Einstellungen schalten die Redundanz ab und werden laut gemeldet.
+pub fn init(state: &AppState) {
+    let node = node_id(&state.data_dir);
+    let url = std::env::var("PEER_URL").unwrap_or_default().trim().trim_end_matches('/').to_string();
+    let key = std::env::var("PEER_KEY").unwrap_or_default();
+    let traps = match std::env::var("PEER_TRAPS").unwrap_or_default().trim().to_ascii_lowercase().as_str() {
+        "both" | "beide" => TrapMode::Both,
+        "relay" | "weiterleiten" => TrapMode::Relay,
+        _ => TrapMode::Local,
+    };
+    let cfg = if url.is_empty() {
+        None
+    } else if !(url.starts_with("https://") || url.starts_with("http://")) {
+        warn_cfg(&format!("PEER_URL muss mit https:// beginnen ({url}) – Redundanz abgeschaltet"));
+        None
+    } else if key.trim().len() < KEY_MIN {
+        warn_cfg(&format!("PEER_KEY fehlt oder ist kürzer als {KEY_MIN} Zeichen – Redundanz abgeschaltet"));
+        None
+    } else {
+        let key = key.trim().as_bytes().to_vec();
+        let mut h = Sha256::new();
+        h.update(b"avp-peer-enc|");
+        h.update(&key);
+        let enc: [u8; 32] = h.finalize().into();
+        Some(Cfg { url, key, enc, traps })
+    };
+    let mut rev = state.devices.inv.meta("cfg_rev").and_then(|v| v.parse().ok()).unwrap_or(0);
+    let mut origin = state.devices.inv.meta("cfg_origin").unwrap_or_default();
+    // Erste Kopplung: ein Knoten mit Geräten beginnt bei Stand 1, ein leerer neuer Knoten
+    // bleibt bei 0 und übernimmt dadurch die Konfiguration des Partners.
+    if cfg.is_some() && rev == 0 && !state.devices.export_config().0.is_empty() {
+        rev = 1;
+        origin = node.clone();
+        let _ = state.devices.inv.set_meta("cfg_rev", "1");
+        let _ = state.devices.inv.set_meta("cfg_origin", &node);
+    }
+    let base = state.devices.inv.meta("cfg_base").and_then(|v| v.parse().ok()).unwrap_or(0);
+    let status = PeerStatus {
+        enabled: cfg.is_some(),
+        node: node.clone(),
+        peer_host: cfg.as_ref().map(|c| host_of(&c.url)).unwrap_or_default(),
+        trap_mode: cfg.as_ref().map(|c| c.traps),
+        cfg_rev: rev,
+        cfg_origin: origin.clone(),
+        ..Default::default()
+    };
+    if let Some(c) = &cfg {
+        let msg = format!("Active-Active-Redundanz aktiv: Knoten {node}, Partner {} (Traps: {:?})", host_of(&c.url), c.traps);
+        tracing::info!("{msg}");
+        crate::applog::app(crate::applog::Level::Info, "system", "peer.start", &msg, None);
+    }
+    let _ = P.set(Peer {
+        cfg,
+        node,
+        started: now(),
+        status: Mutex::new(status),
+        seen: Mutex::new(HashMap::new()),
+        rev: AtomicU64::new(rev),
+        origin: Mutex::new(origin),
+        base: AtomicU64::new(base),
+        leaving: AtomicBool::new(false),
+        client: OnceLock::new(),
+    });
+}
+
+fn warn_cfg(msg: &str) {
+    tracing::error!("{msg}");
+    crate::applog::app(crate::applog::Level::Error, "system", "peer.config", msg, None);
+}
+
+/// Dauerhafte Knoten-ID (data/peer-node.id), beim ersten Start zufällig erzeugt.
+fn node_id(data_dir: &Path) -> String {
+    let path = data_dir.join("peer-node.id");
+    if let Ok(s) = std::fs::read_to_string(&path) {
+        let s = s.trim().to_string();
+        if !s.is_empty() && s.len() <= 64 && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+            return s;
+        }
+    }
+    let id = uuid::Uuid::new_v4().to_string();
+    let _ = std::fs::write(&path, &id);
+    id
+}
+
+fn host_of(url: &str) -> String {
+    url.split("://").nth(1).unwrap_or(url).split('/').next().unwrap_or("").to_string()
+}
+
+pub fn enabled() -> bool {
+    get().map(|p| p.cfg.is_some()).unwrap_or(false)
+}
+
+pub fn status() -> Option<PeerStatus> {
+    get().filter(|p| p.cfg.is_some()).map(|p| p.status.lk().clone())
+}
+
+/// Partner aktiv (Lebenszeichen innerhalb DOWN_AFTER, nicht abgemeldet, andere Knoten-ID)?
+fn peer_active(st: &PeerStatus, t: i64) -> Option<String> {
+    if st.duplicate_node || st.leaving_since.is_some() {
+        return None;
+    }
+    match (st.last_seen, &st.peer_node) {
+        (Some(seen), Some(n)) if t - seen <= DOWN_AFTER => Some(n.clone()),
+        _ => None,
+    }
+}
+
+/// FNV-1a (64 Bit): auf beiden Knoten gleich, unabhängig von Rust-Version und Plattform.
+fn fnv1a(s: &str) -> u64 {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for b in s.as_bytes() {
+        h ^= *b as u64;
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    h
+}
+
+/// Zuständiger Knoten für einen Schlüssel (Geräte-ID bzw. Trap-Quelle) bei zwei Knoten.
+fn owner_of<'a>(key: &str, a: &'a str, b: &'a str) -> &'a str {
+    let (lo, hi) = if a <= b { (a, b) } else { (b, a) };
+    if fnv1a(key).is_multiple_of(2) {
+        lo
+    } else {
+        hi
+    }
+}
+
+/// Verschickt dieser Knoten Benachrichtigungen für `key`? Ohne Redundanz oder bei
+/// ausgefallenem/abgemeldetem Partner immer ja (im Zweifel lieber doppelt als gar nicht).
+pub fn is_owner(key: &str) -> bool {
+    let Some(p) = get().filter(|p| p.cfg.is_some()) else { return true };
+    let st = p.status.lk();
+    match peer_active(&st, now()) {
+        Some(other) => owner_of(key, &p.node, &other) == p.node,
+        None => true,
+    }
+}
+
+/// Trap-Benachrichtigung von dieser Quelle hier verschicken? Bei PEER_TRAPS=local
+/// (Geräte senden nur an einen Knoten) immer der empfangende Knoten.
+pub fn trap_owner(source: &str) -> bool {
+    match get().and_then(|p| p.cfg.as_ref()).map(|c| c.traps) {
+        None | Some(TrapMode::Local) => true,
+        Some(_) => is_owner(source),
+    }
+}
+
+/// Prüfung `peer` für die Selbstüberwachung (None ohne Redundanz).
+pub fn health_check() -> Option<(&'static str, String)> {
+    let p = get().filter(|p| p.cfg.is_some())?;
+    let st = p.status.lk().clone();
+    let t = now();
+    if st.duplicate_node {
+        return Some(("warn", "Partner hat dieselbe Knoten-ID – auf einem Knoten data/peer-node.id löschen und neu starten".into()));
+    }
+    if let Some(since) = st.leaving_since {
+        if t - since <= LEAVE_GRACE {
+            return Some(("ok", format!("Partner {} geordnet beendet (Wartung) – dieser Knoten übernimmt alle Benachrichtigungen", st.peer_host)));
+        }
+        return Some(("warn", format!("Partner {} seit {} min abgemeldet – dieser Knoten arbeitet allein", st.peer_host, (t - since) / 60)));
+    }
+    if let Some(n) = peer_active(&st, t) {
+        let mut d = format!("Partner {} aktiv (v{}, {})", st.peer_host, st.peer_version.clone().unwrap_or_default(), st.peer_health.clone().unwrap_or_default());
+        let _ = n;
+        if let Some((at, e)) = &st.last_sync_error {
+            if t - at < 900 {
+                return Some(("warn", format!("{d}; Konfigurationsabgleich gestört: {e}")));
+            }
+        }
+        if let Some(off) = st.clock_offset_s.filter(|o| o.abs() > 120) {
+            d.push_str(&format!("; Uhr des Partners weicht {off:+} s ab"));
+        }
+        return Some(("ok", d));
+    }
+    let err = st.last_error.as_ref().map(|(_, e)| format!(": {e}")).unwrap_or_default();
+    match st.last_seen {
+        None if t - p.started < 2 * DOWN_AFTER => Some(("ok", format!("warte auf Partner {}", st.peer_host))),
+        None => Some(("warn", format!("Partner {} nie erreicht{err} – dieser Knoten arbeitet allein", st.peer_host))),
+        Some(seen) => Some(("warn", format!("Partner {} ausgefallen, letztes Lebenszeichen vor {} s{err} – dieser Knoten übernimmt alle Benachrichtigungen", st.peer_host, t - seen))),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Signatur und Verschlüsselung
+// ---------------------------------------------------------------------------
+
+fn sign(key: &[u8], method: &str, path: &str, ts: i64, node: &str, body: &[u8]) -> Vec<u8> {
+    let digest = Sha256::digest(body);
+    let mut mac = <Hmac<Sha256> as hmac::digest::KeyInit>::new_from_slice(key).expect("HMAC");
+    mac.update(format!("{method}\n{path}\n{ts}\n{node}\n{}", hex(&digest)).as_bytes());
+    mac.finalize().into_bytes().to_vec()
+}
+
+fn hex(b: &[u8]) -> String {
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+fn unhex(s: &str) -> Option<Vec<u8>> {
+    if !s.len().is_multiple_of(2) {
+        return None;
+    }
+    (0..s.len()).step_by(2).map(|i| u8::from_str_radix(s.get(i..i + 2)?, 16).ok()).collect()
+}
+
+/// Prüft eine eingehende Anfrage; liefert die Knoten-ID des Absenders.
+fn verify(p: &Peer, method: &str, path: &str, headers: &HeaderMap, body: &[u8]) -> Result<String, Response> {
+    let deny = |why: &str| (StatusCode::UNAUTHORIZED, Json(json!({"error": why}))).into_response();
+    let Some(cfg) = &p.cfg else {
+        return Err((StatusCode::NOT_FOUND, Json(json!({"error": "Redundanz nicht eingerichtet"}))).into_response());
+    };
+    let h = |n: &str| headers.get(n).and_then(|v| v.to_str().ok()).map(|s| s.trim().to_string());
+    let (Some(node), Some(ts), Some(sig)) = (h(H_NODE), h(H_TS), h(H_SIG)) else {
+        return Err(deny("Signatur fehlt"));
+    };
+    let ts: i64 = ts.parse().map_err(|_| deny("Zeitstempel ungültig"))?;
+    let t = now();
+    if (t - ts).abs() > SIG_WINDOW {
+        return Err(deny("Zeitstempel außerhalb des Fensters – Uhren der Knoten prüfen (NTP)"));
+    }
+    let Some(sig_b) = unhex(&sig) else { return Err(deny("Signatur ungültig")) };
+    let digest = Sha256::digest(body);
+    let mut mac = <Hmac<Sha256> as hmac::digest::KeyInit>::new_from_slice(&cfg.key).expect("HMAC");
+    mac.update(format!("{method}\n{path}\n{ts}\n{node}\n{}", hex(&digest)).as_bytes());
+    if mac.verify_slice(&sig_b).is_err() {
+        crate::applog::app(crate::applog::Level::Warn, "security", "peer.reject", &format!("Partner-Anfrage {path} mit falscher Signatur abgewiesen"), None);
+        return Err(deny("Signatur falsch – PEER_KEY auf beiden Knoten gleich setzen"));
+    }
+    {
+        let mut seen = p.seen.lk();
+        seen.retain(|_, at| t - *at <= SIG_WINDOW);
+        if seen.insert(sig, t).is_some() {
+            return Err(deny("Anfrage wiederholt"));
+        }
+    }
+    Ok(node)
+}
+
+#[allow(deprecated)]
+fn seal(enc: &[u8; 32], aad: &str, plain: &[u8]) -> anyhow::Result<String> {
+    let mut nonce = [0u8; 12];
+    OsRng.fill_bytes(&mut nonce);
+    let ct = Aes256Gcm::new(enc.into())
+        .encrypt(Nonce::from_slice(&nonce), Payload { msg: plain, aad: aad.as_bytes() })
+        .map_err(|e| anyhow::anyhow!("Verschlüsselung: {e}"))?;
+    Ok(format!("{}{}", hex(&nonce), hex(&ct)))
+}
+
+#[allow(deprecated)]
+fn open(enc: &[u8; 32], aad: &str, sealed: &str) -> anyhow::Result<Vec<u8>> {
+    let raw = unhex(sealed.trim()).ok_or_else(|| anyhow::anyhow!("Inhalt nicht lesbar"))?;
+    if raw.len() < 28 {
+        anyhow::bail!("Inhalt zu kurz");
+    }
+    let (nonce, ct) = raw.split_at(12);
+    Aes256Gcm::new(enc.into())
+        .decrypt(Nonce::from_slice(nonce), Payload { msg: ct, aad: aad.as_bytes() })
+        .map_err(|_| anyhow::anyhow!("Entschlüsselung fehlgeschlagen – PEER_KEY auf beiden Knoten gleich?"))
+}
+
+fn client(p: &Peer) -> &reqwest::Client {
+    p.client.get_or_init(|| {
+        reqwest::Client::builder()
+            .timeout(Duration::from_secs(10))
+            .connect_timeout(Duration::from_secs(5))
+            // Authentisierung über HMAC, Inhalte zusätzlich verschlüsselt (siehe Modulkopf)
+            .danger_accept_invalid_certs(true)
+            .user_agent(concat!("AV-Pilot-Peer/", env!("CARGO_PKG_VERSION")))
+            .build()
+            .unwrap_or_default()
+    })
+}
+
+/// Signierte Anfrage an den Partner.
+async fn call(p: &Peer, method: reqwest::Method, path: &str, body: Vec<u8>) -> anyhow::Result<reqwest::Response> {
+    let cfg = p.cfg.as_ref().ok_or_else(|| anyhow::anyhow!("Redundanz nicht eingerichtet"))?;
+    let ts = now();
+    let sig = sign(&cfg.key, method.as_str(), path, ts, &p.node, &body);
+    let resp = client(p)
+        .request(method, format!("{}{path}", cfg.url))
+        .header(H_NODE, &p.node)
+        .header(H_TS, ts.to_string())
+        .header(H_SIG, hex(&sig))
+        .header("content-type", "application/json")
+        .body(body)
+        .send()
+        .await
+        .map_err(|e| anyhow::anyhow!("{}", e.without_url()))?;
+    if !resp.status().is_success() {
+        let code = resp.status();
+        let txt = resp.text().await.unwrap_or_default();
+        let msg = serde_json::from_str::<serde_json::Value>(&txt).ok().and_then(|v| v["error"].as_str().map(String::from)).unwrap_or(txt);
+        anyhow::bail!("HTTP {}: {}", code.as_u16(), msg.chars().take(200).collect::<String>());
+    }
+    Ok(resp)
+}
+
+// ---------------------------------------------------------------------------
+// Konfigurationsstand (Lamport-Zähler)
+// ---------------------------------------------------------------------------
+
+/// (Stand, Herkunft): größerer Stand gewinnt, bei Gleichstand die größere Knoten-ID.
+fn newer(a: (u64, &str), b: (u64, &str)) -> bool {
+    a.0 > b.0 || (a.0 == b.0 && a.1 > b.1)
+}
+
+/// Nach einer lokal gespeicherten Konfigurationsänderung aufrufen.
+pub fn bump(inv: &crate::inventory::InventoryDb) {
+    let Some(p) = get().filter(|p| p.cfg.is_some()) else { return };
+    let seen_peer = p.status.lk().peer_rev.unwrap_or(0);
+    let rev = p.rev.load(Ordering::SeqCst).max(seen_peer) + 1;
+    p.rev.store(rev, Ordering::SeqCst);
+    *p.origin.lk() = p.node.clone();
+    let _ = inv.set_meta("cfg_rev", &rev.to_string());
+    let _ = inv.set_meta("cfg_origin", &p.node);
+    let mut st = p.status.lk();
+    st.cfg_rev = rev;
+    st.cfg_origin = p.node.clone();
+}
+
+
+// ---------------------------------------------------------------------------
+// Nachrichten
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+struct Beat {
+    node: String,
+    version: String,
+    health: String,
+    rev: u64,
+    origin: String,
+    leaving: bool,
+    time: i64,
+}
+
+fn my_beat(state: &AppState, p: &Peer) -> Beat {
+    let checks = crate::health::evaluate(state);
+    Beat {
+        node: p.node.clone(),
+        version: env!("CARGO_PKG_VERSION").into(),
+        health: crate::health::overall_pub(&checks).into(),
+        rev: p.rev.load(Ordering::SeqCst),
+        origin: p.origin.lk().clone(),
+        leaving: p.leaving.load(Ordering::SeqCst) || crate::health::shutting_down(),
+        time: now(),
+    }
+}
+
+/// Verarbeitet die Angaben des Partners (aus seinem Heartbeat oder der Antwort darauf).
+fn note_peer(p: &Peer, b: &Beat) {
+    let t = now();
+    let mut st = p.status.lk();
+    let was_down = peer_active(&st, t).is_none() && st.last_seen.is_some();
+    st.duplicate_node = b.node == p.node;
+    st.peer_node = Some(b.node.clone());
+    st.peer_version = Some(b.version.clone());
+    st.peer_health = Some(b.health.clone());
+    st.peer_rev = Some(b.rev);
+    st.clock_offset_s = Some(b.time - t);
+    if b.leaving {
+        if st.leaving_since.is_none() {
+            st.leaving_since = Some(t);
+            drop(st);
+            crate::applog::app(crate::applog::Level::Info, "system", "peer.leave", "Partner meldet sich ab (geordnetes Beenden) – dieser Knoten übernimmt alle Benachrichtigungen", None);
+        }
+        return;
+    }
+    st.leaving_since = None;
+    st.last_seen = Some(t);
+    if was_down && !st.duplicate_node {
+        let msg = format!("Partner {} wieder erreichbar (v{})", st.peer_host, b.version);
+        drop(st);
+        crate::applog::app(crate::applog::Level::Info, "system", "peer.up", &msg, None);
+    }
+}
+
+/// Startet den Partner-Heartbeat (nur mit PEER_URL/PEER_KEY).
+pub fn spawn(state: Arc<AppState>) {
+    if !enabled() {
+        return;
+    }
+    crate::health::supervise("peer", Some(Duration::from_secs(180)), move || {
+        let st = state.clone();
+        async move {
+            beat_loop(st).await;
+            Ok(())
+        }
+    });
+}
+
+async fn beat_loop(state: Arc<AppState>) {
+    let Some(p) = get() else { return };
+    let mut was_ok: Option<bool> = None;
+    loop {
+        crate::health::beat("peer");
+        let ok = beat_once(&state, p).await;
+        if was_ok != Some(ok) && was_ok.is_some() {
+            if let (false, Some((_, e))) = (ok, p.status.lk().last_error.clone()) {
+                crate::applog::app(crate::applog::Level::Warn, "system", "peer.down", &format!("Partner nicht erreichbar: {e}"), None);
+            }
+        }
+        was_ok = Some(ok);
+        tokio::time::sleep(BEAT).await;
+    }
+}
+
+async fn beat_once(state: &Arc<AppState>, p: &'static Peer) -> bool {
+    let mine = my_beat(state, p);
+    let body = serde_json::to_vec(&mine).unwrap_or_default();
+    let reply = match call(p, reqwest::Method::POST, "/api/peer/heartbeat", body).await {
+        Ok(r) => r.json::<Beat>().await.map_err(|e| anyhow::anyhow!("Antwort nicht lesbar: {}", e.without_url())),
+        Err(e) => Err(e),
+    };
+    let theirs = match reply {
+        Ok(b) => b,
+        Err(e) => {
+            p.status.lk().last_error = Some((now(), e.to_string()));
+            return false;
+        }
+    };
+    note_peer(p, &theirs);
+    if theirs.node == p.node {
+        return true;
+    }
+    // Konfigurationsabgleich: älterer Stand holt sich den neueren
+    let local = (p.rev.load(Ordering::SeqCst), p.origin.lk().clone());
+    if newer((theirs.rev, &theirs.origin), (local.0, &local.1)) {
+        if let Err(e) = pull_config(state, p).await {
+            let msg = format!("Konfigurationsabgleich fehlgeschlagen: {e}");
+            tracing::warn!("{msg}");
+            crate::applog::app(crate::applog::Level::Warn, "system", "peer.sync_fail", &msg, None);
+            p.status.lk().last_sync_error = Some((now(), e.to_string()));
+        }
+    }
+    true
+}
+
+/// Geordnetes Beenden: Partner informieren, damit er sofort alles übernimmt.
+pub async fn leave(state: &Arc<AppState>) {
+    let Some(p) = get().filter(|p| p.cfg.is_some()) else { return };
+    p.leaving.store(true, Ordering::SeqCst);
+    let body = serde_json::to_vec(&my_beat(state, p)).unwrap_or_default();
+    let _ = tokio::time::timeout(Duration::from_secs(3), call(p, reqwest::Method::POST, "/api/peer/heartbeat", body)).await;
+}
+
+// ---------------------------------------------------------------------------
+// Konfiguration übertragen
+// ---------------------------------------------------------------------------
+
+#[derive(Serialize, Deserialize)]
+struct ConfigEnvelope {
+    rev: u64,
+    origin: String,
+    /// höchster Stand des Empfängers, den diese Konfiguration enthält (Konflikterkennung)
+    #[serde(default)]
+    base: u64,
+    /// AES-256-GCM (AAD "avp-config|<rev>|<origin>") über [`ConfigPayload`]
+    data: String,
+}
+
+#[derive(Serialize, Deserialize)]
+struct ConfigPayload {
+    devices: serde_json::Value,
+    settings: serde_json::Value,
+    /// Geräte- und globale Geheimnisse (Klartext innerhalb der Verschlüsselung)
+    secrets: BTreeMap<String, String>,
+}
+
+/// IDs globaler Geheimnisse, die mit abgeglichen werden.
+fn global_secret_ids() -> [&'static str; 3] {
+    [crate::trapmail::SMTP_SECRET_ID, crate::notify::WEBHOOK_SECRET_ID, crate::devices::GLOBAL_TRAP_SECRET_ID]
+}
+
+fn build_config(state: &AppState, p: &Peer, cfg: &Cfg) -> anyhow::Result<ConfigEnvelope> {
+    let (devices, settings) = state.devices.export_config();
+    let mut secrets = BTreeMap::new();
+    let ids: Vec<String> = devices.iter().map(|d| d.id.clone()).chain(global_secret_ids().iter().map(|s| s.to_string())).collect();
+    for id in ids {
+        if let Some(s) = crate::vault::device_secret_get(&state.data_dir, &id) {
+            secrets.insert(id, s);
+        }
+    }
+    let payload = ConfigPayload { devices: serde_json::to_value(&devices)?, settings: serde_json::to_value(&settings)?, secrets };
+    // Stand erst nach dem Export lesen: eine gleichzeitige Änderung erhöht ihn danach
+    // erneut, der Partner holt dann einfach noch einmal.
+    let rev = p.rev.load(Ordering::SeqCst);
+    let origin = p.origin.lk().clone();
+    let base = p.base.load(Ordering::SeqCst);
+    let data = seal(&cfg.enc, &format!("avp-config|{rev}|{origin}"), &serde_json::to_vec(&payload)?)?;
+    Ok(ConfigEnvelope { rev, origin, base, data })
+}
+
+async fn pull_config(state: &Arc<AppState>, p: &'static Peer) -> anyhow::Result<()> {
+    let cfg = p.cfg.as_ref().ok_or_else(|| anyhow::anyhow!("Redundanz nicht eingerichtet"))?;
+    let resp = call(p, reqwest::Method::GET, "/api/peer/config", Vec::new()).await?;
+    let env: ConfigEnvelope = resp.json().await.map_err(|e| anyhow::anyhow!("Antwort nicht lesbar: {}", e.without_url()))?;
+    let local = (p.rev.load(Ordering::SeqCst), p.origin.lk().clone());
+    if !newer((env.rev, &env.origin), (local.0, &local.1)) {
+        return Ok(());
+    }
+    let plain = open(&cfg.enc, &format!("avp-config|{}|{}", env.rev, env.origin), &env.data)?;
+    let payload: ConfigPayload = serde_json::from_slice(&plain)?;
+    let devices: Vec<crate::devices::Device> = serde_json::from_value(payload.devices)?;
+    let settings: crate::devices::GlobalSettings = serde_json::from_value(payload.settings)?;
+    // eigener Stand, den der Partner noch nicht kannte, geht verloren → Konflikt melden
+    let conflict = local.1 == p.node && env.base < local.0;
+    let n = devices.len();
+    let st2 = state.clone();
+    let secrets = payload.secrets;
+    tokio::task::spawn_blocking(move || st2.devices.apply_remote(devices, settings, &secrets, &global_secret_ids())).await??;
+    p.rev.store(env.rev, Ordering::SeqCst);
+    *p.origin.lk() = env.origin.clone();
+    let _ = state.devices.inv.set_meta("cfg_rev", &env.rev.to_string());
+    let _ = state.devices.inv.set_meta("cfg_origin", &env.origin);
+    p.base.store(env.rev, Ordering::SeqCst);
+    let _ = state.devices.inv.set_meta("cfg_base", &env.rev.to_string());
+    {
+        let mut st = p.status.lk();
+        st.cfg_rev = env.rev;
+        st.cfg_origin = env.origin.clone();
+        st.last_sync = Some(now());
+        st.last_sync_error = None;
+        st.syncs += 1;
+        if conflict {
+            st.conflicts += 1;
+        }
+    }
+    if conflict {
+        let msg = format!(
+            "Konfiguration auf beiden Knoten gleichzeitig geändert – Stand {} des Partners übernommen, eigene Änderungen nach Stand {} verworfen",
+            env.rev, env.base
+        );
+        tracing::warn!("{msg}");
+        crate::applog::app(crate::applog::Level::Warn, "system", "peer.conflict", &msg, None);
+    }
+    let msg = format!("Konfiguration vom Partner übernommen (Stand {}, {n} Geräte)", env.rev);
+    tracing::info!("{msg}");
+    crate::applog::app(crate::applog::Level::Info, "system", "peer.sync", &msg, None);
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Quittierungen und Traps an den Partner
+// ---------------------------------------------------------------------------
+
+#[derive(Serialize, Deserialize)]
+struct AckMsg {
+    akey: String,
+    user: String,
+    ts: i64,
+}
+
+/// Gibt eine lokale Quittierung an den Partner weiter (im Hintergrund).
+pub fn forward_ack(akey: String, user: String) {
+    let Some(p) = get().filter(|p| p.cfg.is_some()) else { return };
+    tokio::spawn(async move {
+        let body = serde_json::to_vec(&AckMsg { akey: akey.clone(), user, ts: now() }).unwrap_or_default();
+        // zwei Versuche; schlägt beides fehl, bleibt der Alarm beim Partner offen
+        for i in 0..2 {
+            match call(p, reqwest::Method::POST, "/api/peer/ack", body.clone()).await {
+                Ok(_) => {
+                    p.status.lk().acks_sent += 1;
+                    return;
+                }
+                Err(e) if i == 1 => {
+                    crate::applog::app(crate::applog::Level::Warn, "system", "peer.ack_fail", &format!("Quittierung {akey} nicht an den Partner übertragen: {e}"), None);
+                }
+                Err(_) => tokio::time::sleep(Duration::from_secs(10)).await,
+            }
+        }
+    });
+}
+
+#[derive(Serialize, Deserialize)]
+struct TrapMsg {
+    src: String,
+    pkt: String,
+}
+
+/// Reicht ein empfangenes Trap-Paket an den Partner weiter (PEER_TRAPS=relay).
+pub fn relay_trap(pkt: &[u8], src: IpAddr) {
+    let Some(p) = get().filter(|p| p.cfg.as_ref().map(|c| c.traps == TrapMode::Relay).unwrap_or(false)) else { return };
+    // nur an einen erreichbaren Partner (sonst stauen sich Aufgaben)
+    if peer_active(&p.status.lk(), now()).is_none() {
+        return;
+    }
+    let body = serde_json::to_vec(&TrapMsg { src: src.to_string(), pkt: hex(pkt) }).unwrap_or_default();
+    tokio::spawn(async move {
+        if call(p, reqwest::Method::POST, "/api/peer/trap", body).await.is_ok() {
+            p.status.lk().traps_relayed += 1;
+        }
+    });
+}
+
+// ---------------------------------------------------------------------------
+// Endpunkte (ohne Sitzung, nur mit gültiger Signatur; siehe auth_middleware)
+// ---------------------------------------------------------------------------
+
+fn need() -> Result<&'static Peer, Response> {
+    get().filter(|p| p.cfg.is_some()).ok_or_else(|| (StatusCode::NOT_FOUND, Json(json!({"error": "Redundanz nicht eingerichtet"}))).into_response())
+}
+
+/// `POST /api/peer/heartbeat`
+pub async fn api_heartbeat(State(state): State<Arc<AppState>>, headers: HeaderMap, body: Bytes) -> Response {
+    let p = match need() {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    if let Err(r) = verify(p, "POST", "/api/peer/heartbeat", &headers, &body) {
+        return r;
+    }
+    let Ok(b) = serde_json::from_slice::<Beat>(&body) else {
+        return (StatusCode::BAD_REQUEST, Json(json!({"error": "Inhalt ungültig"}))).into_response();
+    };
+    note_peer(p, &b);
+    Json(my_beat(&state, p)).into_response()
+}
+
+/// `GET /api/peer/config`
+pub async fn api_config(State(state): State<Arc<AppState>>, headers: HeaderMap, body: Bytes) -> Response {
+    let p = match need() {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    if let Err(r) = verify(p, "GET", "/api/peer/config", &headers, &body) {
+        return r;
+    }
+    let Some(cfg) = &p.cfg else { return StatusCode::NOT_FOUND.into_response() };
+    match build_config(&state, p, cfg) {
+        Ok(env) => Json(env).into_response(),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"error": e.to_string()}))).into_response(),
+    }
+}
+
+/// `POST /api/peer/ack`
+pub async fn api_ack(State(state): State<Arc<AppState>>, headers: HeaderMap, body: Bytes) -> Response {
+    let p = match need() {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    if let Err(r) = verify(p, "POST", "/api/peer/ack", &headers, &body) {
+        return r;
+    }
+    let Ok(m) = serde_json::from_slice::<AckMsg>(&body) else {
+        return (StatusCode::BAD_REQUEST, Json(json!({"error": "Inhalt ungültig"}))).into_response();
+    };
+    let user: String = m.user.chars().filter(|c| !c.is_control()).take(64).collect();
+    let akey: String = m.akey.chars().take(512).collect();
+    let st = state.clone();
+    let (k, u) = (akey.clone(), user.clone());
+    let ok = tokio::task::spawn_blocking(move || st.devices.db.alert_ack_key(&k, &u, now())).await.unwrap_or(false);
+    if ok {
+        crate::applog::app(crate::applog::Level::Info, "monitoring", "alert.ack", &format!("Alarm {akey} vom Partner quittiert ({user})"), Some(&user));
+    }
+    Json(json!({"ok": true, "acked": ok})).into_response()
+}
+
+/// `POST /api/peer/trap`
+pub async fn api_trap(State(state): State<Arc<AppState>>, headers: HeaderMap, body: Bytes) -> Response {
+    let p = match need() {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    if let Err(r) = verify(p, "POST", "/api/peer/trap", &headers, &body) {
+        return r;
+    }
+    let Some((src, pkt)) = serde_json::from_slice::<TrapMsg>(&body).ok().and_then(|m| Some((m.src.parse::<IpAddr>().ok()?, unhex(&m.pkt)?))) else {
+        return (StatusCode::BAD_REQUEST, Json(json!({"error": "Inhalt ungültig"}))).into_response();
+    };
+    if pkt.len() > 65_535 {
+        return (StatusCode::BAD_REQUEST, Json(json!({"error": "Paket zu groß"}))).into_response();
+    }
+    // weitergereichte Traps werden nicht erneut weitergereicht
+    let _ = crate::devices::handle_trap(&state, &pkt, src);
+    Json(json!({"ok": true})).into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn owner_is_stable_and_splits() {
+        let (a, b) = ("node-a", "node-b");
+        let mut on_a = 0;
+        for i in 0..200 {
+            let key = format!("dev-{i}");
+            // beide Knoten kommen zum selben Ergebnis, egal in welcher Reihenfolge
+            assert_eq!(owner_of(&key, a, b), owner_of(&key, b, a));
+            if owner_of(&key, a, b) == a {
+                on_a += 1;
+            }
+        }
+        assert!(on_a > 60 && on_a < 140, "ungleiche Verteilung: {on_a}");
+        // FNV-1a-Referenzwert: unabhängig von Plattform/Version
+        assert_eq!(fnv1a("a"), 0xaf63dc4c8601ec8c);
+    }
+
+    #[test]
+    fn newer_ordering() {
+        assert!(newer((5, "a"), (4, "z")));
+        assert!(newer((5, "b"), (5, "a")));
+        assert!(!newer((5, "a"), (5, "a")));
+        assert!(!newer((4, "z"), (5, "a")));
+    }
+
+    #[test]
+    fn seal_roundtrip_and_aad() {
+        let k = [7u8; 32];
+        let s = seal(&k, "avp-config|3|x", b"geheim").unwrap();
+        assert!(!s.contains("geheim"));
+        assert_eq!(open(&k, "avp-config|3|x", &s).unwrap(), b"geheim");
+        // anderer Stand/Herkunft → nicht lesbar (kein Vertauschen alter Stände)
+        assert!(open(&k, "avp-config|4|x", &s).is_err());
+        assert!(open(&[8u8; 32], "avp-config|3|x", &s).is_err());
+    }
+
+    fn test_peer(key: &str) -> Peer {
+        Peer {
+            cfg: Some(Cfg { url: "https://127.0.0.1:1".into(), key: key.as_bytes().to_vec(), enc: [0; 32], traps: TrapMode::Local }),
+            node: "me".into(),
+            started: now(),
+            status: Mutex::new(PeerStatus::default()),
+            seen: Mutex::new(HashMap::new()),
+            rev: AtomicU64::new(0),
+            origin: Mutex::new(String::new()),
+            base: AtomicU64::new(0),
+            leaving: AtomicBool::new(false),
+            client: OnceLock::new(),
+        }
+    }
+
+    fn headers(node: &str, ts: i64, sig: &[u8]) -> HeaderMap {
+        let mut h = HeaderMap::new();
+        h.insert(H_NODE, node.parse().unwrap());
+        h.insert(H_TS, ts.to_string().parse().unwrap());
+        h.insert(H_SIG, hex(sig).parse().unwrap());
+        h
+    }
+
+    #[test]
+    fn signature_checks() {
+        let key = "0123456789abcdef0123456789abcdef";
+        let p = test_peer(key);
+        let t = now();
+        let body = br#"{"x":1}"#;
+        let sig = sign(key.as_bytes(), "POST", "/api/peer/ack", t, "other", body);
+        assert_eq!(verify(&p, "POST", "/api/peer/ack", &headers("other", t, &sig), body).ok().as_deref(), Some("other"));
+        // Wiederholung abgewiesen
+        assert!(verify(&p, "POST", "/api/peer/ack", &headers("other", t, &sig), body).is_err());
+        // anderer Pfad, anderer Inhalt, falscher Schlüssel, alte Zeit
+        let sig2 = sign(key.as_bytes(), "POST", "/api/peer/ack", t, "other", body);
+        assert!(verify(&p, "POST", "/api/peer/trap", &headers("other", t, &sig2), body).is_err());
+        let sig3 = sign(key.as_bytes(), "POST", "/api/peer/ack", t + 1, "other", body);
+        assert!(verify(&p, "POST", "/api/peer/ack", &headers("other", t + 1, &sig3), b"{}").is_err());
+        let sig4 = sign(b"falscher-schluessel-falscher-schluessel", "POST", "/api/peer/ack", t, "other", body);
+        assert!(verify(&p, "POST", "/api/peer/ack", &headers("other", t, &sig4), body).is_err());
+        let old = t - SIG_WINDOW - 5;
+        let sig5 = sign(key.as_bytes(), "POST", "/api/peer/ack", old, "other", body);
+        assert!(verify(&p, "POST", "/api/peer/ack", &headers("other", old, &sig5), body).is_err());
+        // Knoten-ID ist Teil der Signatur
+        let sig6 = sign(key.as_bytes(), "POST", "/api/peer/ack", t + 2, "other", body);
+        assert!(verify(&p, "POST", "/api/peer/ack", &headers("evil", t + 2, &sig6), body).is_err());
+    }
+
+    #[test]
+    fn peer_activity_rules() {
+        let t = now();
+        let mut st = PeerStatus { last_seen: Some(t - 10), peer_node: Some("b".into()), ..Default::default() };
+        assert_eq!(peer_active(&st, t).as_deref(), Some("b"));
+        st.last_seen = Some(t - DOWN_AFTER - 1);
+        assert!(peer_active(&st, t).is_none());
+        st.last_seen = Some(t);
+        st.leaving_since = Some(t);
+        assert!(peer_active(&st, t).is_none());
+        st.leaving_since = None;
+        st.duplicate_node = true;
+        assert!(peer_active(&st, t).is_none());
+    }
+}

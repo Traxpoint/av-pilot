@@ -6,6 +6,17 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.40.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.40.0) – 2026-12-06
+
+Active-active redundancy with a second Align Controller / Active-Active-Redundanz mit einem zweiten Align Controller
+
+- Zwei AV-Pilot-Instanzen auf zwei Align Controllern überwachen gleichzeitig (`PEER_URL`, `PEER_KEY`): gegenseitiger Heartbeat alle 30 s, Ausfall des Partners nach 90 s im Systemzustand und per Mail, geordnetes Beenden wird als Wartung gemeldet.
+- Keine doppelten Benachrichtigungen: Jedes Gerät gehört über einen festen Hash genau einem Knoten; fällt der Partner aus, übernimmt der verbleibende sofort alle Geräte. Traps wahlweise lokal, an beide Knoten oder weitergereicht (`PEER_TRAPS`).
+- Quittierungen werden an den Partner weitergegeben; Geräteliste, Einstellungen und Zugangsdaten werden automatisch abgeglichen (Zähler statt Uhr, Konflikte werden gemeldet). Signiert mit HMAC-SHA256, Konfiguration AES-256-GCM-verschlüsselt.
+- Two AV Pilot instances on two Align Controllers monitor at the same time (`PEER_URL`, `PEER_KEY`): mutual heartbeat every 30 s, partner failure after 90 s shown in the system status and mailed, orderly shutdown reported as maintenance.
+- No duplicate notifications: each device belongs to exactly one node by a fixed hash; if the partner fails, the remaining node takes over all devices at once. Traps local, to both nodes or relayed (`PEER_TRAPS`).
+- Acknowledgements are passed on to the partner; device list, settings and credentials are synchronised automatically (counter instead of clock, conflicts are reported). Signed with HMAC-SHA256, configuration encrypted with AES-256-GCM.
+
 ## [1.39.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.39.0) – 2026-12-06
 
 Reliable alert delivery with a second channel, database size limit / Zuverlässige Alarmzustellung mit zweitem Kanal, Größengrenze der Datenbank
