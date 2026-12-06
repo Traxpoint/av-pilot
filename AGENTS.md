@@ -129,14 +129,25 @@ Repo: https://github.com/Traxpoint/av-pilot Deployment als Docker-Image / .app-D
   läuft parallel zum TCP-Scan; IPMX: probe_nmos_ipmx() fragt die IS-04-Node-API v1.3
   (Port aus mDNS-SRV _nmos-node._tcp) nach senders/receivers/self ab. `devices.rs`: Geräte-Inventar data/devices/devices.json,
   Geheimnisse NUR über vault::device_secret_* (data/devices/secrets.json, Team-Schlüssel,
-  AAD "device:<id>"), API liefert nur has_*-Flags; Poller (10-s-Takt, Intervall ≥ 30 s),
+  AAD "device:<id>"), API liefert nur has_*-Flags; Poller (5-s-Takt, Intervall 15 s..24 h; effektiv per alerts::effective_interval: Gerät, sonst bei
+  snmp.poll_inherit spezifischste Gruppe aus AlertSettings.group_intervals, sonst poll_default),
   Trap-Empfänger udp/1162 (SNMP_TRAP/_PORT/_LISTEN_ADDR), nur verifizierte Traps per Default,
   Ratenlimit, Informs nur für verifizierte Absender. Schreibende Endpunkte /api/devices*, /api/snmp/*, /api/monitoring* nur Admins; lesend (GET /api/devices, /api/devices/{id}/history, GET /api/snmp/traps) jeder Angemeldete via devices::require_viewer, für Nicht-Admins ohne has_*-Flags/SNMPv3-Benutzer/Login-Benutzer (redact_for_viewer); Frontend DEV.ro + makeReadOnly().
   `monitoring.rs`: MonitorDb (eine Connection hinter Mutex; Aufrufe aus async-Code per
-  spawn_blocking), Tabellen samples/samples_hourly/traps/meta, stündliche Wartung
+  spawn_blocking), Tabellen samples/samples_hourly/traps/meta + metric_samples/metric_hourly/alerts (ALERT_RETENTION_DAYS), stündliche Wartung
   (Verdichtung ab meta.agg_until, Retention MONITORING_RAW_DAYS/_RETENTION_DAYS, TRAP_RETENTION_DAYS),
   Wartungs-Tab (/api/monitoring, POST /api/monitoring/maintain: maintain|vacuum|integrity|purge_history).
   Migration: altes devices/traps.jsonl wird beim Start übernommen und gelöscht.
+  `metrics.rs`: SNMP-Messwerte je Gerät (collect(): HOST-RESOURCES, UCD-SNMP, ENTITY-SENSOR, LM-SENSORS,
+  IF-MIB-HC-Zähler → Raten, POWER-ETHERNET, IGMP-STD, PTPBASE RFC 8173, NETGEAR BOXSERVICES, CISCO-*),
+  CATALOG (Schlüssel, Einheit, Hysterese), DevState hält Zähler/Unterstützung je MIB-Gruppe (Retry 1 h).
+  Interop-Test: `SNMP_IT_ADDR=127.0.0.1:16161 cargo test interop_collect -- --ignored`.
+  `alerts.rs`: Schwellwert-Regeln (AlertRule, Scope Gerät > Gruppe > Standard > Typ > alle, je Metrik-Slot
+  nur spezifischste Regeln), Vorlagen je Gerätetyp (templates(), ensure_defaults), Engine (Hysterese,
+  Entprellung `polls`, bei Nichterreichbarkeit nur `down`), Mail-Sammelversand mit Drosselung über
+  trapmail::send, Alarme in monitoring.db (alerts), App-Log alert.*. Einstellungen in
+  GlobalSettings.alerts (PUT /api/alerts/config, nur Admins); GET /api/alerts, /api/alerts/summary,
+  /api/devices/{id}/metrics für alle Angemeldeten; POST /api/alerts/{id}/ack (Admin, Audit).
   `trapmail.rs`: E-Mail bei Traps (lettre, Tokio, rustls/ring): GlobalSettings.mail, SMTP-Passwort
   NUR via vault::device_secret_* (ID `_smtp`), on_trap() aus handle_trap (Filter matches(),
   Drosselung admit(), Versand per tokio::spawn), POST /api/snmp/mail/test (= /api/mail/test, optional {to}).

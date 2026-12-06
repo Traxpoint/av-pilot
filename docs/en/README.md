@@ -22,6 +22,7 @@ app: press **F1** and open the **Guides** tab.
 | 8 | [Users, groups and permissions](guides/08-users-and-roles.md) | admins |
 | 9 | [Change your own password](guides/09-change-password.md) | everyone |
 | 10 | [Logging: view, filter and archive activities](guides/10-logging.md) | admins |
+| 11 | [Thresholds and alerts: monitor and report measured values](guides/11-thresholds-and-alerts.md) | admins |
 
 Typical order for a new installation: **1 → 8** (create users) **→ 4** (find devices) **→ 5** (monitor)
 **→ 6** (get alerted) **→ 2** (connections for daily work).

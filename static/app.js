@@ -4483,14 +4483,15 @@ const HELP_GUIDES = [
   { id: "device", icon: "network-tree", admin: true, steps: ["dev-new", "tree", "access"] },
   { id: "disc", icon: "radar", admin: true, steps: ["disc", "disc2"] },
   { id: "monitor", icon: "activity", admin: true, steps: ["snmp", "monitor"] },
+  { id: "alerts", icon: "bell-ring", admin: true, steps: ["metrics", "alerts", "thresholds", "rules", "rule-edit"] },
   { id: "traps", icon: "bell", admin: true, steps: ["traps", "trapset", "mail", "mail2", "smtp"] },
   { id: "db", icon: "database", admin: true, steps: ["db"] },
   { id: "logs", icon: "scroll-text", admin: true, steps: ["logs", "logs-archive"] },
   { id: "users", icon: "users", admin: true, steps: ["users", "newuser", "readonly"] },
   { id: "pw", icon: "key-round", steps: ["pw"] },
 ];
-// Ablaufgrafik: Discovery → Inventar → Überwachung → Traps/E-Mail → Datenbank
-const HELP_FLOW = [["disc", "radar"], ["device", "network-tree"], ["monitor", "activity"], ["traps", "bell"], ["db", "database"]];
+// Ablaufgrafik: Discovery → Inventar → Überwachung → Schwellwerte → Traps/E-Mail → Datenbank
+const HELP_FLOW = [["disc", "radar"], ["device", "network-tree"], ["monitor", "activity"], ["alerts", "bell-ring"], ["traps", "bell"], ["db", "database"]];
 
 function helpImg(name) {
   const lang = ["de", "en", "fr"].includes(LANG) ? LANG : "en";

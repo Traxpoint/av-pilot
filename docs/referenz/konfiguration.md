@@ -70,6 +70,7 @@ Die in der Oberfläche gespeicherten Werte (`logs/settings.json`) haben Vorrang.
 | `MONITORING_RAW_DAYS` | `7` | Rohwerte der Geräteabfragen so viele Tage behalten (min. 1), danach nur Stundenwerte |
 | `MONITORING_RETENTION_DAYS` | `365` | Stundenwerte nach so vielen Tagen löschen (0 = nie) |
 | `TRAP_RETENTION_DAYS` | wie `AUDIT_RETENTION_DAYS` (`90`) | Traps nach so vielen Tagen löschen (0 = nie) |
+| `ALERT_RETENTION_DAYS` | `365` | Beendete Schwellwert-Alarme nach so vielen Tagen löschen (0 = nie) |
 | `SIEM_MODE` | `off` | `syslog_udp` (z. B. Wazuh), `syslog_tcp` oder `webhook` (HTTP POST, JSON) |
 | `SIEM_TARGET` | `127.0.0.1:514` | `Host:Port` für Syslog oder URL für den Webhook |
 | `DATA_DIR` | `/data` (lokal `./data`) | Datenverzeichnis; als Volume einhängen |

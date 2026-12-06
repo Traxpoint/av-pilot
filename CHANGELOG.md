@@ -6,6 +6,23 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.36.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.36.0) – 2026-12-06
+
+Thresholds and alerts for SNMP values, configurable polling intervals / Schwellwerte und Alarme für SNMP-Messwerte, einstellbare Abfrageintervalle
+
+- Neue Messwerte per SNMP: CPU-Last, Arbeitsspeicher, Datenträger/Flash, Temperaturen, Lüfter, Netzteile, Auslastung/Bandbreite je Schnittstelle, Fehler, verworfene Pakete, Multicast, Link verloren, PoE-Budget und PoE-Fehler, IGMP-Querier und -Gruppen, PTP-Abweichung und PTP-Portfehler, Antwortzeit, Neustart (HOST-RESOURCES, UCD-SNMP, ENTITY-SENSOR, LM-SENSORS, IF-MIB, POWER-ETHERNET, IGMP-STD, PTPBASE, NETGEAR BOXSERVICES, CISCO-ENVMON/-PROCESS). Abfrage per GETBULK.
+- Schwellen für Warnung und Kritisch mit Hysterese und Bestätigung über mehrere Abfragen; Geltungsbereich alle Geräte, Gerätetyp, AV-Standard, Gruppe oder Gerät (spezifischste Regel gewinnt), Instanzfilter, eigene OIDs mit Zahl- oder Textvergleich.
+- Vorlagen je Gerätetyp (AV-Switch, Audio, Video, DSP/Steuerung, Server, Basis) mit bewährten Schwellen; Gerätetyp automatisch erkannt oder manuell.
+- Abfrageintervall global, je Gruppe oder je Gerät (15 s bis 24 h); Wartungsmodus je Gerät.
+- Alarme in der App (Alarmliste mit Quittierung und Verlauf, Zähler am Geräte-Symbol, Hinweis bei neuen kritischen Alarmen), Messwerte mit 24-h-Verlauf im Reiter Überwachung, Alarm-E-Mails als Sammelmail je Gerät mit Drosselung und Entwarnung, Einträge im Logging. Konfiguration nur für Admins.
+- Neue Tabellen in der Monitoring-Datenbank, `ALERT_RETENTION_DAYS` (Standard 365). Hilfe (F1) mit neuer bebilderter Anleitung, Anleitung 11 in `docs/`.
+- New SNMP measurements: CPU load, memory, storage/flash, temperatures, fans, power supplies, utilisation/bandwidth per interface, errors, discards, multicast, link lost, PoE budget and PoE faults, IGMP querier and groups, PTP offset and PTP port faults, response time, reboot (HOST-RESOURCES, UCD-SNMP, ENTITY-SENSOR, LM-SENSORS, IF-MIB, POWER-ETHERNET, IGMP-STD, PTPBASE, NETGEAR BOXSERVICES, CISCO-ENVMON/-PROCESS). Polled with GETBULK.
+- Warning and critical thresholds with hysteresis and confirmation over several polls; scope all devices, device type, AV standard, group or device (most specific rule wins), instance filter, own OIDs with numeric or text comparison.
+- Templates per device type (AV switch, audio, video, DSP/control, server, base) with proven thresholds; device type detected automatically or set manually.
+- Polling interval globally, per group or per device (15 s to 24 h); maintenance mode per device.
+- Alerts in the app (alert list with acknowledgement and history, badge on the devices icon, notice on new critical alerts), measured values with 24 h trend in the Monitoring tab, alert e-mails as one digest per device with throttling and clear mails, entries in Logging. Configuration is admin-only.
+- New tables in the monitoring database, `ALERT_RETENTION_DAYS` (default 365). Help (F1) with a new illustrated guide, guide 11 in `docs/`.
+
 ## [1.35.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.35.0) – 2026-12-06
 
 Logging of all app activities with log viewer and archive / Logging aller Aktivitäten mit Logviewer und Archiv

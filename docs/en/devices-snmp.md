@@ -65,5 +65,45 @@ settings and database maintenance (enforced on the server).
   `data/devices/secrets.json` (team master key, AAD = device ID), never displayed and never
   logged. Credentials typed in the discovery dialog are used for that scan only.
 
+## Thresholds and alerts
+
+From v1.36.0 AV Pilot evaluates the values collected via SNMP against thresholds
+(how to: [guide 11](guides/11-thresholds-and-alerts.md)).
+
+| Measurement | Source (MIB) | Unit |
+|---|---|---|
+| CPU load | HOST-RESOURCES `hrProcessorLoad`, UCD-SNMP `ssCpuIdle`, CISCO-PROCESS | % |
+| Memory | HOST-RESOURCES `hrStorage` (RAM), UCD-SNMP `memTotal/memAvail/memBuffer/memCached` | % |
+| Storage/flash | HOST-RESOURCES `hrStorage` (fixed disk, flash) | % per drive |
+| Temperature | ENTITY-SENSOR (celsius, scale/precision), LM-SENSORS, NETGEAR BOXSERVICES, CISCO-ENVMON | °C per sensor |
+| Fan / power supply | ENTITY-SENSOR (rpm, operStatus), NETGEAR BOXSERVICES (state failed), CISCO-ENVMON | fault 0/1 |
+| Utilisation, errors, discards, multicast | IF-MIB `ifXTable` (64-bit counters, `ifHighSpeed`), else 32-bit with wrap handling | %, per minute |
+| Link lost | IF-MIB `ifOperStatus` while `ifAdminStatus` is up (remembered 24 h) | 0/1 per port |
+| PoE budget / PoE fault | POWER-ETHERNET `pethMainPse*`, port detection fault/otherFault | %, 0/1 |
+| IGMP querier / groups | IGMP-STD-MIB (querier, cache) | 0/1, count |
+| PTP offset / fault | PTPBASE-MIB (RFC 8173): offset from master, port state (faulty, disabled …) | µs, 0/1 |
+| Reachability, response time, reboot | poller (SNMP/TCP), `sysUpTime` | 0/1, ms |
+| Own OID | any OID, number or text, optionally rate per minute | any |
+
+- **Polling:** GETBULK walks (v2c/v3, v1 with GETNEXT). Unsupported MIB groups are retried after an
+  hour. Poller tick 5 s, interval at least 15 s, at most 24 h.
+- **Intervals:** fixed per device or "Default" (`snmp.poll_inherit`): then the most specific group's
+  interval from *Intervals per group*, otherwise the global default (300 s).
+- **Rules:** measurement, comparison (greater/less/equal/not equal; text: equal/not equal/contains),
+  warning and critical threshold, hysteresis, number of confirming polls, instance filter, scope
+  (device > group > AV standard > device type > all). Per measurement (own OIDs per OID) only the
+  most specific rules apply.
+- **Device type:** automatic from sysObjectID (e.g. NETGEAR 4526), sysDescr/model and AV standard,
+  or manual; templates for switch, audio, video, DSP/control, server and base.
+- **Alerts:** table `alerts` in `monitoring.db` (open/ended, peak value, acknowledgement), values in
+  `metric_samples` (raw) and `metric_hourly` (hourly max/avg); retention like the polls or
+  `ALERT_RETENTION_DAYS` (default 365, 0 = unlimited). Events `alert.raise/change/clear/mail.fail`
+  in Logging (category Monitoring), configuration changes and acknowledgements in the audit log.
+- **E-mail:** via the mail server under Security; one digest per device and poll, throttled per
+  alert (default 15 min) and at most n mails per hour (default 30).
+- **API:** `GET /api/alerts?active=1&device=<id>`, `GET /api/alerts/summary`,
+  `GET /api/devices/{id}/metrics` (everyone signed in); `GET/PUT /api/alerts/config`,
+  `POST /api/alerts/{id}/ack` (admins only).
+
 ---
 [← Back to the manual](README.md)

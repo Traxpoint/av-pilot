@@ -69,6 +69,7 @@ Values saved in the UI (`logs/settings.json`) take precedence. See [guide 10](gu
 | `MONITORING_RAW_DAYS` | `7` | Keep raw device poll values for this many days (min. 1), then hourly values only |
 | `MONITORING_RETENTION_DAYS` | `365` | Delete hourly values after this many days (0 = never) |
 | `TRAP_RETENTION_DAYS` | like `AUDIT_RETENTION_DAYS` (`90`) | Delete traps after this many days (0 = never) |
+| `ALERT_RETENTION_DAYS` | `365` | Delete ended threshold alerts after this many days (0 = never) |
 | `SIEM_MODE` | `off` | `syslog_udp` (e.g. Wazuh), `syslog_tcp` or `webhook` (HTTP POST, JSON) |
 | `SIEM_TARGET` | `127.0.0.1:514` | `host:port` for syslog or URL for the webhook |
 | `DATA_DIR` | `/data` (locally `./data`) | Data directory; mount it as a volume |
