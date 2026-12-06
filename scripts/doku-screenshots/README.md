@@ -23,6 +23,29 @@ node scripts/doku-screenshots/b_main.js dev,disc
 python3 scripts/doku-screenshots/optimize.py docs/bilder
 ```
 
+## Bilder für die eingebaute Hilfe (F1 → Anleitungen)
+
+Die Hilfe zeigt eigene, enger zugeschnittene Bilder in der jeweiligen Sprache unter
+[`static/help/<lang>`](../../static/help). Sie werden mit derselben Demo-Installation erzeugt:
+
+```bash
+# Hauptbilder je Sprache (Oberflächensprache und Browser-Locale werden umgestellt)
+node scripts/doku-screenshots/c_help.js de
+node scripts/doku-screenshots/c_help.js en
+node scripts/doku-screenshots/c_help.js fr
+
+# Anmeldung und Passwortwechsel brauchen eine frische Installation auf einem zweiten Port
+DATA_DIR=/tmp/avfresh TLS_MODE=off PORT=8081 cargo run --release &
+BASE=http://localhost:8081/ node scripts/doku-screenshots/login_help.js de   # bzw. en, fr
+
+# Verkleinern (1200 px, 256 Farben)
+python3 scripts/doku-screenshots/optimize.py static/help/de 1200
+```
+
+Die Selektoren in `c_help.js` nutzen die i18n-Schlüssel (`t()`), nicht deutsche Texte, damit
+dasselbe Skript für alle Sprachen funktioniert. Die Bildnamen müssen zu `HELP_GUIDES` in
+`static/app.js` passen.
+
 `lib.js` stellt `mark()` bereit: roter Rahmen plus nummerierter Kreis um ein Element
 (`side`: `tl`, `tr`, `l`, `r`, `b`). Die Nummern im Bild entsprechen den Schritten in den
 Anleitungen.

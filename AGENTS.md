@@ -83,8 +83,14 @@ Repo: https://github.com/Traxpoint/av-pilot Deployment als Docker-Image / .app-D
   app.js HELP_SECTIONS; Platzhalter [i:icon-name] im HTML → Lucide-Icon. Bei neuen
   Funktionen Hilfe (de/en/fr) und die Doku mitpflegen: README.md/README.en.md (Überblick,
   Schnellstart), Anleitungen mit Bildern in docs/anleitungen (de), Nachschlage-Teile in
-  docs/referenz (de) und docs/en (en); Bilder in docs/bilder per scripts/doku-screenshots;
-  F1 öffnet/schließt (in desktop.js NICHT abfangen!), Escape schließt.
+  docs/referenz (de) und docs/en (en, Anleitungen in docs/en/guides); Bilder in docs/bilder
+  per scripts/doku-screenshots; F1 öffnet/schließt (in desktop.js NICHT abfangen!), Escape
+  schließt (zuerst die Bild-Lightbox).
+- Hilfe-Reiter „Anleitungen“ (erster Reiter): app.js HELP_GUIDES (id, icon, admin, steps =
+  Bildnamen) + HELP_FLOW, Texte help.g.<id>.title/desc/s<n>.t/s<n> und help.flow.* in
+  i18n.js (de/en/fr). Bilder pro Sprache in static/help/<lang>/<name>.png (1200 px,
+  256 Farben), erzeugt mit scripts/doku-screenshots/c_help.js <lang> und login_help.js
+  <lang>. Neuer Schritt = Bild in allen drei Sprachen + Texte in allen drei Sprachen.
 - Tastatur (app.js setupGlobalKeys/setupSidebarKeys): Alt+N/G, Alt+1..9,
   Strg+Bild↑/↓, /, Esc, ↑/↓+Enter/Strg+E/Entf in der Sidebar.
   In Desktop-Tabs gehen Tasten an den Remote-Host (capture+stopPropagation).

@@ -6,20 +6,26 @@ Installation and first start are described in the [README](../../README.en.md#qu
 
 ## Step-by-step guides
 
-The illustrated guides are currently available in German only. Every step is marked with a
-numbered red frame on a screenshot, so they are easy to follow without reading every word.
+Each guide walks through a task with screenshots of the running app. Numbered red markers show where
+to click or what to enter; the numbers match the steps in the text. The same guides are built into the
+app: press **F1** and open the **Guides** tab.
 
-| | Guide (German) | Covers |
+| | Guide | Who |
 |---|---|---|
-| 1 | [First sign-in and overview](../anleitungen/01-erste-anmeldung.md) | sign in, replace the initial password, main window |
-| 2 | [Create a connection](../anleitungen/02-verbindung-anlegen.md) | SSH, Telnet, RDP, VNC |
-| 3 | [Add a device and use the device tree](../anleitungen/03-geraet-anlegen.md) | inventory, groups, AV standards, access |
-| 4 | [Find devices on the network](../anleitungen/04-discovery-snmp.md) | discovery with SNMP |
-| 5 | [Set up monitoring](../anleitungen/05-monitoring-einrichten.md) | SNMP, TCP check, history |
-| 6 | [Receive traps and alert by e-mail](../anleitungen/06-traps-und-email.md) | trap receiver, SMTP |
-| 7 | [Maintain the monitoring database](../anleitungen/07-datenbank-wartung.md) | admins only (yellow database icon) |
-| 8 | [Users, groups and permissions](../anleitungen/08-benutzer-und-rollen.md) | admins and read-only users |
-| 9 | [Change your own password](../anleitungen/09-passwort-aendern.md) | password, 2FA |
+| 1 | [First sign-in and overview](guides/01-first-sign-in.md) | everyone |
+| 2 | [Create a connection (SSH, Telnet, RDP, VNC)](guides/02-create-connection.md) | everyone |
+| 3 | [Add a device and use the device tree](guides/03-add-device.md) | admins |
+| 4 | [Find devices on the network (discovery with SNMP)](guides/04-discovery-snmp.md) | admins |
+| 5 | [Set up monitoring](guides/05-monitoring.md) | admins |
+| 6 | [Receive SNMP traps and alert by e-mail](guides/06-traps-and-email.md) | admins |
+| 7 | [Maintain the monitoring database](guides/07-database-maintenance.md) | admins (yellow database icon) |
+| 8 | [Users, groups and permissions](guides/08-users-and-roles.md) | admins |
+| 9 | [Change your own password](guides/09-change-password.md) | everyone |
+
+Typical order for a new installation: **1 → 8** (create users) **→ 4** (find devices) **→ 5** (monitor)
+**→ 6** (get alerted) **→ 2** (connections for daily work).
+
+A German version of the manual is in [docs](../README.md).
 
 ## Reference
 

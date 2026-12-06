@@ -7,7 +7,9 @@ Bildschirmfotos aus der laufenden App. Rote Rahmen mit Nummern zeigen, wo Sie kl
 eintragen; die Nummern entsprechen den Schritten im Text.
 
 > Installation und Start beschreibt die [README](../README.md#schnellstart-docker).
-> English version: [docs/en](en/README.md) (die Anleitungen mit Bildern gibt es zurzeit nur auf Deutsch).
+> English version: [docs/en](en/README.md) (mit englischen Anleitungen und Bildern).
+>
+> Dieselben Anleitungen stecken auch in der App: **F1** drücken und den Reiter **Anleitungen** öffnen.
 
 ## Anleitungen
 
@@ -39,7 +41,7 @@ Typischer Ablauf bei einer neuen Installation: **1 → 8** (Benutzer anlegen) **
 | [Fehlerbehebung](referenz/fehlerbehebung.md) | häufige Probleme, unterstützte Browser |
 | [Entwicklung](referenz/entwicklung.md) | bauen, testen, Architektur |
 
-In der App selbst öffnet **F1** (oder das Fragezeichen in der Symbolleiste) eine kurze Anleitung.
+In der App öffnet **F1** (oder das Fragezeichen in der Symbolleiste) die Hilfe mit den Reitern **Anleitungen** (bebilderte Abläufe in Deutsch, Englisch und Französisch, mit Ablaufgrafik und Bild-Zoom) und **Nachschlagen**.
 
 ## Rollen auf einen Blick
 
@@ -56,5 +58,6 @@ In der App selbst öffnet **F1** (oder das Fragezeichen in der Symbolleiste) ein
 
 ## Bilder aktualisieren
 
-Die Bildschirmfotos entstehen automatisch aus einer Demo-Installation, siehe
+Die Bildschirmfotos (`docs/bilder` für dieses Handbuch, `static/help/<de|en|fr>` für die Hilfe in der
+App und die englischen Anleitungen) entstehen automatisch aus einer Demo-Installation, siehe
 [scripts/doku-screenshots](../scripts/doku-screenshots/README.md).

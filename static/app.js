@@ -918,6 +918,7 @@ function setupGlobalKeys() {
       return;
     }
     if (e.key === "Escape") {
+      if (!$("#help-lightbox").classList.contains("hidden")) { closeHelpLightbox(); return; }
       closeTopModal();
       return;
     }
@@ -3685,16 +3686,147 @@ const Sidebar = {
 // ---------------------------------------------------------------------------
 const HELP_SECTIONS = 15;
 
+// Nachschlagen: Inhaltsverzeichnis + alle Abschnitte
 function buildHelp() {
   const wrap = $("#help-content");
   wrap.innerHTML = "";
+  const toc = el("nav", "help-toc");
+  toc.appendChild(el("div", "help-toc-title", t("help.toc")));
+  const list = el("div", "help-toc-list");
+  toc.appendChild(list);
+  wrap.appendChild(toc);
   for (let i = 1; i <= HELP_SECTIONS; i++) {
     const h = el("h2", "", t(`help.s${i}.title`));
+    h.id = `help-s${i}`;
     const div = el("div");
     // [i:name] im Hilfetext → Lucide-Icon wie in der Oberfläche
     div.innerHTML = t(`help.s${i}.html`).replace(/\[i:([a-z0-9-]+)\]/g, (_, n) => inlineIcon(n));
     wrap.append(h, div);
+    const a = el("button", "help-toc-link", t(`help.s${i}.title`));
+    a.type = "button";
+    a.onclick = () => h.scrollIntoView({ behavior: "smooth", block: "start" });
+    list.appendChild(a);
   }
+}
+
+// Anleitungen: bebilderte Abläufe. Bilder liegen je Sprache unter static/help/<de|en|fr>/;
+// die roten Nummern im Bild entsprechen den <ol class="hs">-Schritten in help.g.<id>.s<n>.
+const HELP_GUIDES = [
+  { id: "start", icon: "log-in", steps: ["login", "pwchange", "main"] },
+  { id: "conn", icon: "plus", steps: ["conn"] },
+  { id: "device", icon: "network-tree", admin: true, steps: ["dev-new", "tree", "access"] },
+  { id: "disc", icon: "radar", admin: true, steps: ["disc", "disc2"] },
+  { id: "monitor", icon: "activity", admin: true, steps: ["snmp", "monitor"] },
+  { id: "traps", icon: "bell", admin: true, steps: ["trapset", "mail", "mail2", "traps"] },
+  { id: "db", icon: "database", admin: true, steps: ["db"] },
+  { id: "users", icon: "users", admin: true, steps: ["users", "newuser", "readonly"] },
+  { id: "pw", icon: "key-round", steps: ["pw"] },
+];
+// Ablaufgrafik: Discovery → Inventar → Überwachung → Traps/E-Mail → Datenbank
+const HELP_FLOW = [["disc", "radar"], ["device", "network-tree"], ["monitor", "activity"], ["traps", "bell"], ["db", "database"]];
+
+function helpImg(name) {
+  const lang = ["de", "en", "fr"].includes(LANG) ? LANG : "en";
+  return `help/${lang}/${name}.png`;
+}
+
+function helpHtml(key) {
+  const d = el("div", "help-step-text");
+  d.innerHTML = t(key).replace(/\[i:([a-z0-9-]+)\]/g, (_, n) => inlineIcon(n));
+  // Nummerierung an die Markierungen im Bild anpassen (start="6" → Zähler ab 6)
+  d.querySelectorAll("ol.hs").forEach((ol) => {
+    const st = parseInt(ol.getAttribute("start") || "1", 10);
+    ol.style.counterReset = `hs ${st - 1}`;
+  });
+  return d;
+}
+
+function buildGuides(id) {
+  const wrap = $("#help-guides");
+  wrap.innerHTML = "";
+  wrap.scrollTop = 0;
+  const g = HELP_GUIDES.find((x) => x.id === id);
+  if (!g) {
+    wrap.appendChild(el("p", "help-intro", t("help.guides.intro")));
+    // Ablaufgrafik
+    const flow = el("div", "help-flow");
+    flow.appendChild(el("div", "help-flow-title", t("help.flow.title")));
+    const row = el("div", "help-flow-row");
+    HELP_FLOW.forEach(([gid, ic], i) => {
+      if (i) row.appendChild(iconEl("span", "help-flow-arrow", "move-right", 18));
+      const b = el("button", "help-flow-step");
+      b.type = "button";
+      b.innerHTML = `<span class="help-flow-num">${i + 1}</span>${icon(ic, 22)}<span class="help-flow-label">${esc(t(`help.flow.${i + 1}`))}</span>`;
+      b.title = t(`help.g.${gid}.title`);
+      b.onclick = () => buildGuides(gid);
+      row.appendChild(b);
+    });
+    flow.appendChild(row);
+    wrap.appendChild(flow);
+    // Karten
+    const grid = el("div", "help-cards");
+    HELP_GUIDES.forEach((x, i) => {
+      const c = el("button", "help-card");
+      c.type = "button";
+      c.innerHTML = `<span class="help-card-icon">${icon(x.icon, 20)}</span><span class="help-card-body"><span class="help-card-title">${i + 1}. ${esc(t(`help.g.${x.id}.title`))}</span><span class="help-card-desc">${esc(t(`help.g.${x.id}.desc`))}</span>${x.admin ? `<span class="help-badge">${esc(t("help.g.admin"))}</span>` : ""}</span>`;
+      c.onclick = () => buildGuides(x.id);
+      grid.appendChild(c);
+    });
+    wrap.appendChild(grid);
+    return;
+  }
+  const idx = HELP_GUIDES.indexOf(g);
+  const nav = el("div", "help-guide-nav");
+  const back = iconButton("btn small with-icon", "chevron-left", t("help.g.back"), t("help.g.all"));
+  back.onclick = () => buildGuides(null);
+  nav.appendChild(back);
+  wrap.appendChild(nav);
+  const head = el("div", "help-guide-head");
+  head.innerHTML = `<span class="help-card-icon">${icon(g.icon, 22)}</span><h2>${idx + 1}. ${esc(t(`help.g.${g.id}.title`))}</h2>${g.admin ? `<span class="help-badge">${esc(t("help.g.admin"))}</span>` : ""}`;
+  wrap.appendChild(head);
+  g.steps.forEach((img, i) => {
+    const sec = el("section", "help-step");
+    sec.appendChild(el("h3", "", `${t(`help.g.${g.id}.s${i + 1}.t`)}`));
+    const fig = el("figure", "help-fig");
+    const im = el("img");
+    im.src = helpImg(img);
+    im.alt = t(`help.g.${g.id}.s${i + 1}.t`);
+    im.loading = "lazy";
+    im.title = t("help.g.zoom");
+    im.onclick = () => openHelpLightbox(im.src, im.alt);
+    fig.appendChild(im);
+    sec.appendChild(fig);
+    sec.appendChild(helpHtml(`help.g.${g.id}.s${i + 1}`));
+    wrap.appendChild(sec);
+  });
+  const foot = el("div", "help-guide-foot");
+  if (idx > 0) {
+    const pl = `${t("help.g.prev")}: ${t(`help.g.${HELP_GUIDES[idx - 1].id}.title`)}`;
+    const p = iconButton("btn small with-icon", "chevron-left", pl, pl);
+    p.onclick = () => buildGuides(HELP_GUIDES[idx - 1].id);
+    foot.appendChild(p);
+  }
+  foot.appendChild(el("span", "spacer"));
+  if (idx < HELP_GUIDES.length - 1) {
+    const n = el("button", "btn small with-icon");
+    n.type = "button";
+    n.innerHTML = `<span>${esc(t("help.g.next"))}: ${esc(t(`help.g.${HELP_GUIDES[idx + 1].id}.title`))}</span>${icon("chevron-right", 16)}`;
+    n.onclick = () => buildGuides(HELP_GUIDES[idx + 1].id);
+    foot.appendChild(n);
+  }
+  wrap.appendChild(foot);
+}
+
+function openHelpLightbox(src, alt) {
+  const lb = $("#help-lightbox");
+  const im = lb.querySelector("img");
+  im.src = src; im.alt = alt || "";
+  lb.classList.remove("hidden");
+  lb.querySelector(".help-lightbox-close").focus();
+}
+
+function closeHelpLightbox() {
+  $("#help-lightbox").classList.add("hidden");
 }
 
 // Über-Tab: Autor, Repository und Lizenz.
@@ -3739,6 +3871,7 @@ function showHelpTab(name) {
     b.classList.toggle("active", on);
     b.setAttribute("aria-selected", on ? "true" : "false");
   });
+  $("#help-guides").classList.toggle("hidden", name !== "guides");
   $("#help-content").classList.toggle("hidden", name !== "manual");
   $("#help-about").classList.toggle("hidden", name !== "about");
   if (name === "about") buildAbout();
@@ -3747,8 +3880,8 @@ function showHelpTab(name) {
 function toggleHelp(force) {
   const m = $("#modal-help");
   const show = force !== undefined ? force : m.classList.contains("hidden");
-  if (show) { buildHelp(); showHelpTab("manual"); m.classList.remove("hidden"); }
-  else m.classList.add("hidden");
+  if (show) { buildHelp(); buildGuides(null); showHelpTab("guides"); m.classList.remove("hidden"); }
+  else { closeHelpLightbox(); m.classList.add("hidden"); }
 }
 
 // ---------------------------------------------------------------------------
@@ -3778,6 +3911,7 @@ function init() {
   document.querySelectorAll("#modal-help .help-tab").forEach((b) => {
     b.onclick = () => showHelpTab(b.dataset.helpTab);
   });
+  $("#help-lightbox").onclick = closeHelpLightbox;
   $("#btn-new-conn").onclick = () => openConnModal(null);
   $("#btn-keys").onclick = () => { renderKeys(); $("#modal-keys").classList.remove("hidden"); };
   $("#btn-archive").onclick = openArchiveModal;

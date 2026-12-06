@@ -54,11 +54,11 @@ Fertige Images gibt es als `.app`-Datei in den [Releases](https://github.com/Tra
 (ZIP entpacken). Die `.app` ist ein gzip-komprimierter `docker save`-Tarball:
 
 ```bash
-docker load -i av-pilot-1.33.2.app
+docker load -i av-pilot-1.33.3.app
 docker run -d --name av-pilot \
   -p 8080:8080 \
   -v avpilot-data:/data \
-  av-pilot:1.33.2
+  av-pilot:1.33.3
 ```
 
 Alternativ selbst bauen: `docker build -t av-pilot .`
@@ -74,7 +74,7 @@ und SNMP-Traps):
 docker run -d --name av-pilot --network host \
   -e TFTP_SERVER=on -e SFTP_SERVER=on \
   -v avpilot-data:/data \
-  av-pilot:1.33.2
+  av-pilot:1.33.3
 ```
 
 Eigenes Zertifikat, z. B. von der internen CA:
@@ -84,7 +84,7 @@ docker run -d --name av-pilot -p 8080:8080 \
   -v avpilot-data:/data \
   -v /pfad/zu/certs:/certs:ro \
   -e TLS_CERT=/certs/server.crt -e TLS_KEY=/certs/server.key \
-  av-pilot:1.33.2
+  av-pilot:1.33.3
 ```
 
 Alle Einstellungen: [Konfiguration](docs/referenz/konfiguration.md).
@@ -157,7 +157,8 @@ Markierungen zeigen, wo Sie klicken oder etwas eintragen.
 </tr>
 </table>
 
-In der App öffnet **F1** eine Kurzanleitung.
+Dieselben Anleitungen sind in die App eingebaut: **F1** drücken und den Reiter **Anleitungen** öffnen
+(Deutsch, Englisch oder Französisch, je nach Browser-Sprache).
 
 ## Nachschlagen
 
