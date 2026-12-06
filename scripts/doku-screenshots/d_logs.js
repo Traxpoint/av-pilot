@@ -42,7 +42,7 @@ async function shot(page, file, el = MODAL) {
     { sel: '.log-filters', n: 1, side: 'l' },
     { sel: '.log-table tbody tr:nth-child(1) .log-ev', n: 2, side: 'l' },
     { sel: '#log-chips', n: 3, side: 'l' },
-    { sel: '#btn-log-live', n: 4, side: 'b' },
+    { sel: '.log-actions', n: 4, side: 'r' },
   ]);
   await shot(page, HELP + 'logs.png'); await unmark(page);
   // Speicher & Archiv
