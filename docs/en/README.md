@@ -24,6 +24,17 @@ app: press **F1** and open the **Guides** tab.
 | 10 | [Logging: view, filter and archive activities](guides/10-logging.md) | admins |
 | 11 | [Thresholds and alerts: monitor and report measured values](guides/11-thresholds-and-alerts.md) | admins |
 
+**Setup with environment variables** (on the Align Controller in the app management):
+
+| No. | Guide | For |
+|---|---|---|
+| 12 | [Set options with environment variables](guides/12-environment-variables.md) | admins |
+| 13 | [Pair a second Align Controller (active-active)](guides/13-active-active.md) | admins |
+| 14 | [24/7 operation: heartbeat, clock check, status mail](guides/14-heartbeat-clock.md) | admins |
+| 15 | [Secure access: networks, HTTPS, certificate](guides/15-access-https.md) | admins |
+| 16 | [Firmware servers and trap reception](guides/16-firmware-traps.md) | admins |
+| 17 | [Storage: log archive, retention, SIEM](guides/17-storage-archive-siem.md) | admins |
+
 Typical order for a new installation: **1 → 8** (create users) **→ 4** (find devices) **→ 5** (monitor)
 **→ 6** (get alerted) **→ 2** (connections for daily work).
 

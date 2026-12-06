@@ -184,7 +184,7 @@ Zwei AV-Pilot-Instanzen auf zwei Align Controllern laufen gleichzeitig. Jede fra
 selbst ab, empfängt Traps und führt ihre eigene Monitoring-Datenbank. Fällt ein Controller aus,
 überwacht der andere ohne Umschalten weiter.
 
-**Einrichten:** Auf beiden Knoten `PEER_URL` auf die Adresse des jeweils anderen setzen
+**Einrichten** (Schritt für Schritt mit Bildern: [Anleitung 13](../anleitungen/13-active-active.md))**:** Auf beiden Knoten `PEER_URL` auf die Adresse des jeweils anderen setzen
 (z. B. `https://10.0.0.2:8080`) und `PEER_KEY` auf denselben zufälligen Schlüssel (mind. 32 Zeichen,
 z. B. `openssl rand -hex 32`). Den zweiten Knoten **leer** in Betrieb nehmen: Er übernimmt beim ersten
 Kontakt Geräteliste, Einstellungen und Zugangsdaten des ersten. Das Datenverzeichnis nicht kopieren

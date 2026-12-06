@@ -1,7 +1,10 @@
 # Konfiguration (Umgebungsvariablen)
 
 
-Alle Einstellungen erfolgen über Umgebungsvariablen.
+Diese Einstellungen erfolgen über Umgebungsvariablen der App (alles andere stellen Sie in der
+Oberfläche ein). Wo und wie Sie sie am Align Controller eintragen und wie gültige Werte aussehen,
+zeigen die Anleitungen [12 bis 17](../anleitungen/12-umgebungsvariablen.md), z. B.
+[Zweiten Align Controller koppeln](../anleitungen/13-active-active.md).
 
 ## Web-Oberfläche und TLS
 

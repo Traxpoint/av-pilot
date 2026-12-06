@@ -1,14 +1,14 @@
 {
   "name": "av-pilot",
   "displayName": "AV Pilot",
-  "version": "1.40.0",
+  "version": "1.40.1",
   "description": "AV-Geräte Verbindungsmanager und Überwachung für den NETGEAR Align Controller.",
   "license": "GPL-3.0-or-later",
   "homepage": "https://github.com/Traxpoint/av-pilot",
   "architectures": [
     "amd64"
   ],
-  "image": "av-pilot:1.40.0",
+  "image": "av-pilot:1.40.1",
   "ports": [
     {
       "container": 8080,
@@ -221,6 +221,11 @@
       "name": "TRAP_RETENTION_DAYS",
       "default": "90",
       "description": "Tage, nach denen empfangene SNMP-Traps gelöscht werden (Standard: wie AUDIT_RETENTION_DAYS; 0 = nie)"
+    },
+    {
+      "name": "ALERT_RETENTION_DAYS",
+      "default": "365",
+      "description": "Tage, nach denen beendete Schwellwert-Alarme gelöscht werden (0 = nie)"
     },
     {
       "name": "MONITORING_MAX_MB",

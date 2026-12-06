@@ -1,0 +1,29 @@
+# 16 · Firmware-Server und Trap-Empfang
+
+TFTP- und SFTP-Server, PUBLIC_HOSTS sowie der SNMP-Trap-Empfänger mit Port-Zuordnung.
+
+Diese Anleitung steht auch in der App: **F1** → Reiter **Anleitungen**.
+
+## Firmware per TFTP oder SFTP bereitstellen
+
+![Firmware per TFTP oder SFTP bereitstellen](../../static/help/de/srv-vars.png)
+
+1. `TFTP_SERVER=on` schaltet den TFTP-Server ein (nur lesen). Port `TFTP_SERVER_PORT`, Standard `1069`. Damit Geräte den Standardport 69 nutzen können, in der App-Verwaltung UDP `69` → `1069` zuordnen.
+2. `TFTP_ALLOW`: Netze, die Firmware laden dürfen, z. B. `192.168.20.0/24`. Standard: alle privaten Netze.
+3. `TFTP_LISTEN_ADDR` / `SFTP_LISTEN_ADDR`: nur auf diesen IP-Adressen lauschen, z. B. nur im AV-Netz.
+4. `SFTP_SERVER=on` schaltet den SFTP-Server ein, Port `SFTP_SERVER_PORT` (Standard `2222`). Anmeldung mit App-Benutzer oder SSH-Schlüssel, nur lesen.
+5. `PUBLIC_HOSTS`: Adressen, die der Firmware-Dialog als Download-Adresse anzeigt, z. B. `192.168.20.5`. Nur nötig, wenn die automatisch erkannten Adressen nicht stimmen (Docker-Bridge-Netz).
+
+## SNMP-Traps empfangen
+
+![SNMP-Traps empfangen](../../static/help/de/trap-vars.png)
+
+1. `SNMP_TRAP`: `on` (Standard) oder `off`.
+2. `SNMP_TRAP_PORT`: UDP-Port im Container, Standard `1162` (Port 162 würde Root-Rechte erfordern).
+3. In der App-Verwaltung **UDP 162** des Controllers auf **1162** zuordnen. Dann tragen Sie in den Geräten als Trap-Ziel einfach die IP des Controllers mit Port 162 ein.
+4. `SNMP_TRAP_LISTEN_ADDR`: Traps nur auf diesen IP-Adressen annehmen, kommagetrennt.
+
+Welche Traps angenommen und per Mail gemeldet werden, stellen Sie in der Oberfläche ein (Anleitung *Traps und E-Mail-Benachrichtigung*).
+
+---
+[← Zurück zum Handbuch](../README.md)

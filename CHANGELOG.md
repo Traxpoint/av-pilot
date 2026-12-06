@@ -6,6 +6,15 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.40.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.40.1) – 2026-12-06
+
+Admin guides for all environment variables / Admin-Anleitungen für alle Umgebungsvariablen
+
+- Sechs neue bebilderte Anleitungen in der F1-Hilfe (de/en/fr) und in `docs/` (de/en): Umgebungsvariablen am Align Controller setzen (wo, Schreibweise, Wirkung prüfen), zweiten Align Controller koppeln (Active-Active mit `PEER_URL`, `PEER_KEY`, `PEER_TRAPS`, Reihenfolge, Fehlermeldungen), 24/7-Betrieb (Heartbeat, Uhrprüfung, Statusmail), Zugriff absichern (`WEB_ALLOW`, HTTPS, Zertifikat, Weiterleitungen), Firmware-Server und Trap-Empfang (Port-Zuordnungen), Speicher (Archivlaufwerk, Aufbewahrung, Größengrenzen, SIEM).
+- `ALERT_RETENTION_DAYS` fehlte in der Variablenliste von `app.json` und ist jetzt enthalten.
+- Six new illustrated guides in the F1 help (de/en/fr) and in `docs/` (de/en): setting environment variables on the Align Controller (where, value format, checking the effect), pairing a second Align Controller (active-active with `PEER_URL`, `PEER_KEY`, `PEER_TRAPS`, order, error messages), 24/7 operation (heartbeat, clock check, status mail), securing access (`WEB_ALLOW`, HTTPS, certificate, forwarding), firmware servers and trap reception (port mappings), storage (archive drive, retention, size limits, SIEM).
+- `ALERT_RETENTION_DAYS` was missing from the variable list in `app.json` and is now included.
+
 ## [1.40.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.40.0) – 2026-12-06
 
 Active-active redundancy with a second Align Controller / Active-Active-Redundanz mit einem zweiten Align Controller

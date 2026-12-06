@@ -47,6 +47,17 @@ BASE=http://localhost:8081/ node scripts/doku-screenshots/login_help.js de   # b
 python3 scripts/doku-screenshots/optimize.py static/help/de 1200
 ```
 
+### Anleitungen zu Umgebungsvariablen (Schaubilder und Systemzustand)
+
+```bash
+# Variablen-Karten und Skizzen (keine laufende App nötig; zeigen bewusst nicht die Align-Oberfläche)
+node scripts/doku-screenshots/f_env.js de      # bzw. en, fr → env-*, peer-*, *-vars.png
+
+# Systemzustand mit zwei gekoppelten Knoten und Heartbeat (env-check, peer-ok, hb-ok):
+# Aufbau der Testumgebung steht im Kopf von g_env.js (10.0.0.1/10.0.0.2 als Alias auf lo, NO_PROXY='*')
+BASE=https://10.0.0.1:8080/ node scripts/doku-screenshots/g_env.js de
+```
+
 Die Selektoren in `c_help.js` nutzen die i18n-Schlüssel (`t()`), nicht deutsche Texte, damit
 dasselbe Skript für alle Sprachen funktioniert. Die Bildnamen müssen zu `HELP_GUIDES` in
 `static/app.js` passen.
