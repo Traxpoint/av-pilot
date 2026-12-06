@@ -6,6 +6,13 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.36.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.36.1) – 2026-12-06
+
+Log viewer buttons in their own row / Logviewer-Schaltflächen in eigener Reihe
+
+- Logging: Die Filter (Zeitraum, Level, Kategorie, Ereignistyp, Benutzer, Suchtext) stehen in einer Reihe; die Schaltflächen Live, Aktualisieren, Filter zurücksetzen, CSV und JSONL stehen gesammelt in einer Reihe direkt unter der Suchleiste. Hilfe-Bilder (de/en/fr) und Doku-Bilder aktualisiert.
+- Logging: the filters (time range, level, category, event type, user, search text) are in one row; the Live, refresh, reset filters, CSV and JSONL buttons are grouped in one row directly below the search bar. Help screenshots (de/en/fr) and documentation screenshots updated.
+
 ## [1.36.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.36.0) – 2026-12-06
 
 Thresholds and alerts for SNMP values, configurable polling intervals / Schwellwerte und Alarme für SNMP-Messwerte, einstellbare Abfrageintervalle

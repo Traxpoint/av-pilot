@@ -930,10 +930,10 @@ details.dev-how[open] > summary { margin-bottom: 4px; }
 #log-store.hidden, #log-settings.hidden, #log-view.hidden { display: none; }
 .log-filters { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 6px; }
 .log-filters select, .log-filters input { width: auto; min-width: 0; padding: 4px 6px; font-size: 12.5px; }
-.log-filters #log-q { width: 180px; }
 .log-filters #log-user { width: 110px; }
 .log-filters #log-ev { max-width: 260px; }
-.log-filters .spacer { flex: 1; }
+.log-filters #log-q { flex: 1; min-width: 180px; }
+.log-actions { display: flex; align-self: flex-start; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
 .log-chips, .log-facets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
 .log-chips:empty, .log-facets:empty { display: none; }
 .log-chip { font-size: 12px; }
