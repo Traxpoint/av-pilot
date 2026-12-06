@@ -91,6 +91,10 @@ Repo: https://github.com/Traxpoint/av-pilot Deployment als Docker-Image / .app-D
   i18n.js (de/en/fr). Bilder pro Sprache in static/help/<lang>/<name>.png (1200 px,
   256 Farben), erzeugt mit scripts/doku-screenshots/c_help.js <lang> und login_help.js
   <lang>. Neuer Schritt = Bild in allen drei Sprachen + Texte in allen drei Sprachen.
+  Anleitungen 12–17 (envbase, peer, h247, access, servers, storage) erklären die Umgebungsvariablen
+  für Admins; Bilder per f_env.js (Schaubilder) und g_env.js (Systemzustand). Neue Umgebungsvariable =
+  app.json + docs/referenz/konfiguration.md + docs/en/configuration.md + passende Anleitung (F1 de/en/fr,
+  docs/anleitungen, docs/en/guides) ergänzen.
 - Tastatur (app.js setupGlobalKeys/setupSidebarKeys): Alt+N/G, Alt+1..9,
   Strg+Bild↑/↓, /, Esc, ↑/↓+Enter/Strg+E/Entf in der Sidebar.
   In Desktop-Tabs gehen Tasten an den Remote-Host (capture+stopPropagation).

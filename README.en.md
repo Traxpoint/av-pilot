@@ -56,11 +56,11 @@ Ready-made images are available as an `.app` file in the [releases](https://gith
 (unzip first). The `.app` is a gzip-compressed `docker save` tarball:
 
 ```bash
-docker load -i av-pilot-1.39.0.app
+docker load -i av-pilot-1.40.1.app
 docker run -d --restart unless-stopped --name av-pilot \
   -p 8080:8080 \
   -v avpilot-data:/data \
-  av-pilot:1.39.0
+  av-pilot:1.40.1
 ```
 
 Or build it yourself: `docker build -t av-pilot .`
@@ -82,7 +82,7 @@ SNMP traps):
 docker run -d --restart unless-stopped --name av-pilot --network host \
   -e TFTP_SERVER=on -e SFTP_SERVER=on \
   -v avpilot-data:/data \
-  av-pilot:1.39.0
+  av-pilot:1.40.1
 ```
 
 Your own certificate, e.g. from an internal CA:
@@ -92,7 +92,7 @@ docker run -d --restart unless-stopped --name av-pilot -p 8080:8080 \
   -v avpilot-data:/data \
   -v /path/to/certs:/certs:ro \
   -e TLS_CERT=/certs/server.crt -e TLS_KEY=/certs/server.key \
-  av-pilot:1.39.0
+  av-pilot:1.40.1
 ```
 
 Log archive on a USB drive or additional SSD (writable for UID 10001, see
@@ -102,7 +102,7 @@ Log archive on a USB drive or additional SSD (writable for UID 10001, see
 docker run -d --restart unless-stopped --name av-pilot -p 8080:8080 \
   -v avpilot-data:/data \
   -v /media/usb:/archive \
-  av-pilot:1.39.0
+  av-pilot:1.40.1
 ```
 
 All settings: [configuration](docs/en/configuration.md).
@@ -116,6 +116,8 @@ The Align Controller (GB406) is a Docker appliance; apps are installed as Docker
 3. Open `https://<controller-ip>:8080` and sign in as described in the quick start.
 
 `app.json` describes ports, volume and environment variables for the app management.
+Which options are set via environment variables, and how, is shown in
+[guide 12](docs/en/guides/12-environment-variables.md).
 To update, simply upload the new `.app`; the data in the `/data` volume is kept.
 
 Build the `.app` file yourself:
@@ -169,6 +171,12 @@ click or what to enter. The same illustrated guides are built into the app: pres
 | 9 | [Change your own password](docs/en/guides/09-change-password.md) | password, 2FA, data export |
 | 10 | [Logging](docs/en/guides/10-logging.md) | log viewer with filters, 30 days / 1 GB, archive to USB/SSD |
 | 11 | [Thresholds and alerts](docs/en/guides/11-thresholds-and-alerts.md) | measured values, templates per device type, intervals, alert mails |
+| 12 | [Options via environment variables](docs/en/guides/12-environment-variables.md) | where and how to enter them on the Align Controller, value format, checking the effect |
+| 13 | [Pair a second Align Controller](docs/en/guides/13-active-active.md) | active-active with `PEER_URL`, `PEER_KEY`, `PEER_TRAPS` |
+| 14 | [24/7 operation](docs/en/guides/14-heartbeat-clock.md) | external heartbeat, clock check, daily status mail |
+| 15 | [Secure access](docs/en/guides/15-access-https.md) | `WEB_ALLOW`, HTTPS, own certificate, forwarding |
+| 16 | [Firmware servers and trap reception](docs/en/guides/16-firmware-traps.md) | TFTP/SFTP, trap port 162 → 1162 |
+| 17 | [Storage, archive, SIEM](docs/en/guides/17-storage-archive-siem.md) | archive drive `/archive`, retention, size limits, SIEM |
 
 <table>
 <tr>

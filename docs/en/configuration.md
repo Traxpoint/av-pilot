@@ -1,7 +1,10 @@
 # Configuration (environment variables)
 
 
-All settings are made via environment variables.
+These settings are made via environment variables of the app (everything else is set in the
+interface). Where and how to enter them on the Align Controller and what valid values look like is
+shown in guides [12 to 17](guides/12-environment-variables.md), e.g.
+[Pair a second Align Controller](guides/13-active-active.md).
 
 ## Web interface and TLS
 

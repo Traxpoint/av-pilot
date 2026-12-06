@@ -56,11 +56,11 @@ Fertige Images gibt es als `.app`-Datei in den [Releases](https://github.com/Tra
 (ZIP entpacken). Die `.app` ist ein gzip-komprimierter `docker save`-Tarball:
 
 ```bash
-docker load -i av-pilot-1.39.0.app
+docker load -i av-pilot-1.40.1.app
 docker run -d --restart unless-stopped --name av-pilot \
   -p 8080:8080 \
   -v avpilot-data:/data \
-  av-pilot:1.39.0
+  av-pilot:1.40.1
 ```
 
 Alternativ selbst bauen: `docker build -t av-pilot .`
@@ -82,7 +82,7 @@ und SNMP-Traps):
 docker run -d --restart unless-stopped --name av-pilot --network host \
   -e TFTP_SERVER=on -e SFTP_SERVER=on \
   -v avpilot-data:/data \
-  av-pilot:1.39.0
+  av-pilot:1.40.1
 ```
 
 Eigenes Zertifikat, z. B. von der internen CA:
@@ -92,7 +92,7 @@ docker run -d --restart unless-stopped --name av-pilot -p 8080:8080 \
   -v avpilot-data:/data \
   -v /pfad/zu/certs:/certs:ro \
   -e TLS_CERT=/certs/server.crt -e TLS_KEY=/certs/server.key \
-  av-pilot:1.39.0
+  av-pilot:1.40.1
 ```
 
 Log-Archiv auf einem USB-Laufwerk oder einer zusätzlichen SSD (Schreibrecht für UID 10001,
@@ -102,7 +102,7 @@ siehe [Anleitung 10](docs/anleitungen/10-logging.md#externen-speicher-einbinden-
 docker run -d --restart unless-stopped --name av-pilot -p 8080:8080 \
   -v avpilot-data:/data \
   -v /media/usb:/archive \
-  av-pilot:1.39.0
+  av-pilot:1.40.1
 ```
 
 Alle Einstellungen: [Konfiguration](docs/referenz/konfiguration.md).
@@ -116,6 +116,8 @@ Der Align Controller (GB406) ist eine Docker-Appliance; Apps werden als Docker-I
 3. Die Oberfläche unter `https://<controller-ip>:8080` öffnen und wie im Schnellstart anmelden.
 
 Die Datei `app.json` beschreibt Ports, Volume und Umgebungsvariablen für die App-Verwaltung.
+Welche Einstellungen per Umgebungsvariable gesetzt werden und wie, zeigt
+[Anleitung 12](docs/anleitungen/12-umgebungsvariablen.md).
 Für Updates einfach die neue `.app` hochladen; die Daten im Volume `/data` bleiben erhalten.
 
 Die `.app`-Datei selbst bauen:
@@ -168,6 +170,12 @@ Markierungen zeigen, wo Sie klicken oder etwas eintragen.
 | 9 | [Eigenes Passwort ändern](docs/anleitungen/09-passwort-aendern.md) | Passwort, 2FA, Datenexport |
 | 10 | [Logging](docs/anleitungen/10-logging.md) | Logviewer mit Filtern, 30 Tage / 1 GB, Archiv auf USB/SSD |
 | 11 | [Schwellwerte und Alarme](docs/anleitungen/11-schwellwerte-und-alarme.md) | Messwerte, Vorlagen je Gerätetyp, Intervalle, Alarm-Mails |
+| 12 | [Einstellungen per Umgebungsvariable](docs/anleitungen/12-umgebungsvariablen.md) | wo und wie am Align Controller eintragen, Schreibweise, Wirkung prüfen |
+| 13 | [Zweiten Align Controller koppeln](docs/anleitungen/13-active-active.md) | Active-Active mit `PEER_URL`, `PEER_KEY`, `PEER_TRAPS` |
+| 14 | [24/7-Betrieb](docs/anleitungen/14-heartbeat-uhr.md) | externer Heartbeat, Uhrprüfung, tägliche Statusmail |
+| 15 | [Zugriff absichern](docs/anleitungen/15-zugriff-https.md) | `WEB_ALLOW`, HTTPS, eigenes Zertifikat, Weiterleitungen |
+| 16 | [Firmware-Server und Trap-Empfang](docs/anleitungen/16-firmware-traps.md) | TFTP/SFTP, Trap-Port 162 → 1162 |
+| 17 | [Speicher, Archiv, SIEM](docs/anleitungen/17-speicher-archiv-siem.md) | Archivlaufwerk `/archive`, Aufbewahrung, Größengrenzen, SIEM |
 
 <table>
 <tr>

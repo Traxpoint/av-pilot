@@ -4661,6 +4661,14 @@ const HELP_GUIDES = [
   { id: "logs", icon: "scroll-text", admin: true, steps: ["logs", "logs-archive"] },
   { id: "users", icon: "users", admin: true, steps: ["users", "newuser", "readonly"] },
   { id: "pw", icon: "key-round", steps: ["pw"] },
+  // Einrichtung per Umgebungsvariablen (Schaubilder aus scripts/doku-screenshots/f_env.js,
+  // Systemzustand-Fotos aus g_env.js)
+  { id: "envbase", icon: "sliders-horizontal", admin: true, steps: ["env-where", "env-format", "env-check"] },
+  { id: "peer", icon: "arrow-left-right", admin: true, steps: ["peer-plan", "peer-vars", "peer-steps", "peer-ok", "peer-traps"] },
+  { id: "h247", icon: "radio-tower", admin: true, steps: ["hb-vars", "hb-ok"] },
+  { id: "access", icon: "shield-check", admin: true, steps: ["net-vars", "tls-vars", "fwd-vars"] },
+  { id: "servers", icon: "server", admin: true, steps: ["srv-vars", "trap-vars"] },
+  { id: "storage", icon: "hard-drive", admin: true, steps: ["arch-vars", "logs-archive", "ret-vars", "misc-vars"] },
 ];
 // Ablaufgrafik: Discovery → Inventar → Überwachung → Schwellwerte → Traps/E-Mail → Datenbank
 const HELP_FLOW = [["disc", "radar"], ["device", "network-tree"], ["monitor", "activity"], ["alerts", "bell-ring"], ["traps", "bell"], ["db", "database"]];

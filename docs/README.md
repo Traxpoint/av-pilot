@@ -27,6 +27,17 @@ eintragen; die Nummern entsprechen den Schritten im Text.
 | 10 | [Logging: Aktivitäten ansehen, filtern und archivieren](anleitungen/10-logging.md) | Admins |
 | 11 | [Schwellwerte und Alarme: Messwerte überwachen und melden](anleitungen/11-schwellwerte-und-alarme.md) | Admins |
 
+**Einrichtung per Umgebungsvariablen** (am Align Controller in der App-Verwaltung):
+
+| Nr. | Anleitung | Für wen |
+|---|---|---|
+| 12 | [Einstellungen per Umgebungsvariable setzen](anleitungen/12-umgebungsvariablen.md) | Admins |
+| 13 | [Zweiten Align Controller koppeln (Active-Active)](anleitungen/13-active-active.md) | Admins |
+| 14 | [24/7-Betrieb: Heartbeat, Uhrprüfung, Statusmail](anleitungen/14-heartbeat-uhr.md) | Admins |
+| 15 | [Zugriff absichern: Netze, HTTPS, Zertifikat](anleitungen/15-zugriff-https.md) | Admins |
+| 16 | [Firmware-Server und Trap-Empfang](anleitungen/16-firmware-traps.md) | Admins |
+| 17 | [Speicher: Log-Archiv, Aufbewahrung, SIEM](anleitungen/17-speicher-archiv-siem.md) | Admins |
+
 Typischer Ablauf bei einer neuen Installation: **1 → 8** (Benutzer anlegen) **→ 4** (Geräte finden)
 **→ 5** (überwachen) **→ 11** (Schwellwerte) **→ 6** (bei Störungen benachrichtigen) **→ 2** (Zugänge für die tägliche Arbeit).
 

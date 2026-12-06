@@ -173,7 +173,7 @@ Two AV Pilot instances on two Align Controllers run at the same time. Each polls
 receives traps and keeps its own monitoring database. If one controller fails, the other keeps
 monitoring without any switchover.
 
-**Setup:** on both nodes set `PEER_URL` to the address of the other one (e.g.
+**Setup** (step by step with pictures: [guide 13](guides/13-active-active.md))**:** on both nodes set `PEER_URL` to the address of the other one (e.g.
 `https://10.0.0.2:8080`) and `PEER_KEY` to the same random key (at least 32 characters, e.g.
 `openssl rand -hex 32`). Start the second node **empty**: on first contact it takes over the device
 list, settings and credentials of the first. Do not copy the data directory (that gives both the same
