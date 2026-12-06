@@ -749,6 +749,12 @@ svg.lucide-icon { display: block; flex-shrink: 0; }
 .av-avb { --av: #b07d00; }
 .av-qsys { --av: #c4307a; }
 .av-airplay { --av: #7a8394; }
+.av-sacn { --av: #65a30d; }
+.av-artnet { --av: #be123c; }
+.av-rdm { --av: #0f766e; }
+.av-osc { --av: #6d28d9; }
+.av-kinet { --av: #db2777; }
+.av-manet { --av: #475569; }
 .av-badges { display: inline-flex; flex-wrap: wrap; gap: 4px; vertical-align: middle; }
 .av-badge {
   display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px 1px 5px; border-radius: 999px;

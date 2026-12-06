@@ -40,6 +40,27 @@ The devices then appear in the [device tree](03-add-device.md#read-the-device-tr
 the matching community (or v3 credentials) and switches on SNMP polling every 5 minutes, so monitoring
 starts right away. Give the devices a group and adjust [monitoring](05-monitoring.md) if needed.
 
+## Lighting control (sACN, Art-Net)
+
+![Discovery: lighting control](../../../static/help/en/disc-light.png)
+
+1. **Detect lighting control** (on by default): during the scan AV Pilot listens to **sACN**
+   (universes 1–16 and Universe Discovery) and sends one **Art-Net ArtPoll**. The ArtPoll is a read-only
+   query, goes only into the scanned networks (broadcast, unicast for routed targets) and only via the
+   selected interface.
+2. The result shows, for **Art-Net** nodes, short and long name, the port addresses
+   (Net:Sub-Net:Universe) and “RDM” if the node supports RDM; for **sACN** sources (usually consoles or
+   media servers) the source name and the universes sent. RDMnet brokers and OSC servers are found by
+   the “AV protocols” option via DNS-SD; KiNET and MA-Net are recognised by MAC vendor or name.
+
+On import the Art-Net short name or the sACN source name becomes the device name, the Art-Net model goes
+into the model field and the lighting data appears in the general data. Lighting devices automatically
+get the device type **Lighting** (own alert template for response time and packet errors).
+
+> **Note:** sACN multicast and ArtPoll replies only reach the container with `--network host`. Many
+> lighting networks use 2.x.x.x/8 or 10.x.x.x/8 – add an interface in that network on the controller and
+> select it as **interface**.
+
 Which features lead to which standard is listed in [devices, SNMP and AV standards](../devices-snmp.md).
 
 ---

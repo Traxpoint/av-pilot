@@ -1783,10 +1783,17 @@ const AV_STANDARDS = [
   { key: "avb", icon: "av-avb", label: "AVB/Milan" },
   { key: "qsys", icon: "av-qsys", label: "Q-SYS" },
   { key: "airplay", icon: "av-airplay", label: "AirPlay" },
+  // Lichtsteuerung (Theater, Bühne, Event)
+  { key: "sacn", icon: "av-sacn", label: "sACN" },
+  { key: "artnet", icon: "av-artnet", label: "Art-Net" },
+  { key: "rdm", icon: "av-rdm", label: "RDM/RDMnet" },
+  { key: "osc", icon: "av-osc", label: "OSC" },
+  { key: "kinet", icon: "av-kinet", label: "KiNET" },
+  { key: "manet", icon: "av-manet", label: "MA-Net" },
 ];
 const AV_BY_KEY = Object.fromEntries(AV_STANDARDS.map((s) => [s.key, s]));
 // Haupt-Icon eines Geräts: der spezifischste Standard zuerst (IPMX vor ST 2110/NMOS)
-const AV_PRIORITY = ["ipmx", "sdvoe", "ndi", "dante", "qsys", "ravenna", "aes67", "st2110", "nmos", "avb", "airplay"];
+const AV_PRIORITY = ["ipmx", "sdvoe", "ndi", "dante", "qsys", "manet", "kinet", "artnet", "sacn", "ravenna", "aes67", "st2110", "nmos", "rdm", "osc", "avb", "airplay"];
 function primaryStd(list) {
   const l = list || [];
   return AV_PRIORITY.find((k) => l.includes(k)) || l[0];
@@ -1841,6 +1848,40 @@ function onDiscSnmpToggle() {
 
 const PORT_PROTO = { 22: "ssh", 23: "telnet", 3389: "rdp", 5900: "vnc" };
 
+// Lichtsteuerung (Discovery): sACN-Quelle/Universen und Art-Net-Knoten als Textzeilen
+function universeRanges(list) {
+  const u = [...(list || [])].sort((a, b) => a - b);
+  const out = [];
+  for (let i = 0; i < u.length; i++) {
+    let j = i;
+    while (j + 1 < u.length && u[j + 1] === u[j] + 1) j++;
+    out.push(j > i ? `${u[i]}–${u[j]}` : String(u[i]));
+    i = j;
+  }
+  return out.join(", ");
+}
+function portAddr(pa) { return `${(pa >> 8) & 0x7f}:${(pa >> 4) & 0x0f}:${pa & 0x0f}`; }
+function lightLines(l) {
+  const out = [];
+  if (!l) return out;
+  if (l.sacn_source || (l.sacn_universes || []).length) {
+    const u = (l.sacn_universes || []).length ? `${t("light.universes")} ${universeRanges(l.sacn_universes)}` : "";
+    out.push({ tag: "sACN", text: [l.sacn_source, u].filter(Boolean).join(" · ") });
+  }
+  const a = l.artnet;
+  if (a) {
+    const parts = [a.short_name, a.long_name && a.long_name !== a.short_name ? a.long_name : ""];
+    if ((a.port_addresses || []).length) parts.push(`${t("light.ports")} ${a.port_addresses.slice(0, 8).map(portAddr).join(", ")}`);
+    if (a.rdm) parts.push("RDM");
+    out.push({ tag: "Art-Net", text: parts.filter(Boolean).join(" · ") });
+  }
+  const extra = [];
+  if (l.artnet_controller) extra.push(t("light.controller"));
+  if ((l.artnet_dmx || []).length) extra.push(`${t("light.dmx")} (${l.artnet_dmx.slice(0, 8).map(portAddr).join(", ")})`);
+  if (extra.length) out.push({ tag: "Art-Net", text: extra.join(" · ") });
+  return out;
+}
+
 async function runDiscoveryScan() {
   const target = $("#disc-target").value.trim();
   const iface = $("#disc-iface").value || null;
@@ -1854,7 +1895,7 @@ async function runDiscoveryScan() {
   try {
     const r = await api("/api/discovery/scan", {
       method: "POST",
-      json: { target, ports, interface: iface, snmp, av: $("#disc-av").checked },
+      json: { target, ports, interface: iface, snmp, av: $("#disc-av").checked, light: $("#disc-light").checked },
     });
     discLast = { r, snmp };
     const hosts = r.hosts || [];
@@ -1905,6 +1946,7 @@ async function runDiscoveryScan() {
       if (h.mdns && (h.mdns.instances || []).length) lines.push(`<span class="tag">mDNS</span> ${esc(h.mdns.instances.slice(0, 3).join(", "))}`);
       if ((h.sap_sessions || []).length) lines.push(`<span class="tag">SAP</span> ${esc(h.sap_sessions.slice(0, 3).join(", "))}`);
       if (h.qdp && Object.keys(h.qdp).length) lines.push(`<span class="tag">QDP</span> ${esc(Object.values(h.qdp).join(" · "))}`);
+      for (const l of lightLines(h.light)) lines.push(`<span class="tag">${esc(l.tag)}</span> ${esc(l.text)}`);
       tdInfo.innerHTML = lines.join("<br>") || "–";
       [tdSel, tdHost, tdStd, tdSvc, tdInfo].forEach((td) => tr.appendChild(td));
       tb.appendChild(tr);
@@ -1938,7 +1980,12 @@ async function importDiscovered() {
       services: h.services,
       mdns_names: h.mdns ? h.mdns.instances : [],
       sap_sessions: h.sap_sessions || [],
+      lighting: lightLines(h.light).map((l) => `${l.tag}: ${l.text}`),
     };
+    const an = h.light && h.light.artnet;
+    if (an && !h.snmp) it.name = an.short_name || undefined;
+    else if (!h.snmp && h.light && h.light.sacn_source) it.name = h.light.sacn_source;
+    if (an && an.long_name) it.model = an.long_name;
     if (h.mdns && h.mdns.txt && h.mdns.txt.model) it.model = h.mdns.txt.model;
     if (h.snmp && h.snmp.sys) {
       const sy = h.snmp.sys;
@@ -2313,7 +2360,7 @@ function devForm(d) {
     const nl = field(t("dev.f.notes"), notes);
     nl.classList.add("full");
     f.appendChild(nl);
-    if (d.sys_descr || (d.services || []).length || (d.mdns_names || []).length) {
+    if (d.sys_descr || (d.services || []).length || (d.mdns_names || []).length || (d.lighting || []).length) {
       const dl = el("dl", "about-list dev-facts");
       const add = (k, v) => { if (v) { dl.appendChild(el("dt", "", k)); dl.appendChild(el("dd", "", v)); } };
       add("sysName", d.sys_name);
@@ -2322,6 +2369,7 @@ function devForm(d) {
       add(t("disc.col.services"), (d.services || []).map((s) => s.port + (s.banner ? ` (${s.banner.slice(0, 40)})` : "")).join(", "));
       add("mDNS", (d.mdns_names || []).join(", "));
       add("SAP", (d.sap_sessions || []).join(", "));
+      add(t("dev.f.lighting"), (d.lighting || []).join(" | "));
       add(t("dev.f.lastseen"), d.last_seen ? new Date(d.last_seen * 1000).toLocaleString() : "");
       f.appendChild(dl);
     }
@@ -2785,7 +2833,7 @@ async function renderDbView(pane) {
 // Schwellwerte & Alarme (Messwerte per SNMP, Regeln, Abfrageintervalle)
 // ---------------------------------------------------------------------------
 const IV_CHOICES = [15, 30, 60, 300, 900, 3600];
-const ALERT_KINDS = ["switch", "audio", "video", "dsp", "server", "other"];
+const ALERT_KINDS = ["switch", "audio", "video", "dsp", "lighting", "server", "other"];
 
 function ivLabel(s) {
   s = Number(s) || 0;
@@ -4481,7 +4529,7 @@ const HELP_GUIDES = [
   { id: "start", icon: "log-in", steps: ["login", "pwchange", "main"] },
   { id: "conn", icon: "plus", steps: ["conn"] },
   { id: "device", icon: "network-tree", admin: true, steps: ["dev-new", "tree", "access"] },
-  { id: "disc", icon: "radar", admin: true, steps: ["disc", "disc2"] },
+  { id: "disc", icon: "radar", admin: true, steps: ["disc", "disc2", "disc-light"] },
   { id: "monitor", icon: "activity", admin: true, steps: ["snmp", "monitor"] },
   { id: "alerts", icon: "bell-ring", admin: true, steps: ["metrics", "alerts", "thresholds", "rules", "rule-edit"] },
   { id: "traps", icon: "bell", admin: true, steps: ["traps", "trapset", "mail", "mail2", "smtp"] },

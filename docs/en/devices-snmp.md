@@ -27,6 +27,20 @@ settings and database maintenance (enforced on the server).
   | AVB/Milan | layer 2, invisible to IP scans: text “AVB/Milan/AVDECC” in SNMP/names, or manual |
   | Q-SYS | QDP multicast, TCP 1710, QSC MAC OUI, text “Q-SYS” |
   | AirPlay | mDNS `_airplay._tcp`, `_raop._tcp` |
+  | sACN (E1.31) | **passive**: listening to the sACN multicast groups 239.255.0.1–239.255.0.16 (universes 1–16) and Universe Discovery 239.255.250.214 on UDP 5568 – gives source name and universes; text “sACN”/“E1.31”/“Net3” |
+  | Art-Net | **active**: one ArtPoll (UDP 6454, read-only query) to the broadcast address of the scanned networks, or unicast to routed targets, only via the selected interface; the ArtPollReply gives short/long name, port addresses, MAC and RDM flag. Passive: ArtPoll (console/controller) and broadcast ArtDmx from other devices. Artistic Licence MAC OUI, text “Art-Net” |
+  | RDM/RDMnet (E1.20/E1.33) | RDM flag (Status1) in the ArtPollReply, ArtTodData, mDNS `_rdmnet._tcp` (RDMnet broker), text “RDM”/“RDMnet” |
+  | OSC | mDNS `_osc._udp`, `_osc._tcp`, `_qlab._tcp`; TCP 3032 (ETC Eos), TCP 53000 (QLab) – add these ports to the port list if needed |
+  | KiNET | Color Kinetics MAC OUI, text “KiNET”/“Color Kinetics” (no public discovery protocol) |
+  | MA-Net | MA Lighting MAC OUI, text “grandMA2/3”/“MA-Net” (proprietary, cannot be queried) |
+
+  **Lighting control:** the option **Detect lighting control** (on by default) enables sACN listening
+  and ArtPoll. Port 6454 is bound briefly for this; if it is in use, AV Pilot polls from a free port
+  (Art-Net 4 nodes may then not answer). Older or vendor-specific protocols without a public query
+  (Pathport, Strand ShowNet, ENTTEC ESP, ETCNet2) are not detected – such devices usually also speak
+  sACN or Art-Net today. Further lighting MAC vendors (ETC, Pathway, Strand, Avolites, Martin, Robe,
+  High End, Chauvet, GLP, Clay Paky) are shown as vendor. Lighting devices automatically get the
+  device type **Lighting** with its own alert template.
 
   The source of every assignment is shown; standards can be added or excluded manually per
   device. The icons are original, neutral drawings (no vendor logos).
