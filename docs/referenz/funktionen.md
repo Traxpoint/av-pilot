@@ -40,6 +40,7 @@ Alle Funktionen von AV Pilot im Detail. Schritt-für-Schritt-Anleitungen stehen 
 - **HTTPS** standardmäßig (selbstsigniert oder eigenes Zertifikat), automatische Umleitung von `http://`.
 - **Audit-Log** mit Benutzer, Zeit und Client-IP; Export an **SIEM** (Syslog/Wazuh, Webhook).
 - **Logging** (nur Admins): alle Aktivitäten der App (Anmeldungen, Sitzungen mit Dauer, Änderungen, Gerätestatus, Traps, Firmware, Netzwerksuche, Wartung, Systemmeldungen) im Logviewer mit Filtern nach Zeitraum, Level, Kategorie, Ereignistyp, Benutzer und Text; Live-Ansicht, CSV-/JSONL-Export; höchstens 30 Tage oder 1 GB; Archivierung gzip-komprimiert auf USB-Laufwerk oder zusätzliche SSD ([Anleitung 10](../anleitungen/10-logging.md)).
+- **Schwellwerte & Alarme:** SNMP-Messwerte (CPU, RAM, Datenträger/Flash, Temperatur, Lüfter, Netzteil, Auslastung, Fehler, Multicast, PoE, IGMP-Querier, PTP) mit Warn-/Kritisch-Schwellen, Hysterese und Entprellung; Vorlagen je Gerätetyp, eigene Regeln und OIDs; Abfrageintervall global, je Gruppe oder Gerät; Alarme mit Quittierung in der App und gesammelt per E-Mail; Wartungsmodus je Gerät ([Anleitung 11](../anleitungen/11-schwellwerte-und-alarme.md)).
 - **DSGVO-Funktionen:** Aufbewahrungsfrist, Pseudonymisierung, Datenauskunft, verschlüsselte Backups.
 - **Export und Archiv** als JSON; Archive optional mit Passphrase verschlüsselt.
 

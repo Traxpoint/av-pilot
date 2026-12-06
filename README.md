@@ -40,6 +40,7 @@ AV Pilot läuft als Docker-Container und lässt sich als `.app` auf dem **NETGEA
 | **Discovery** | Subnetz-Scan mit Banner-Erkennung, SNMP v1/v2c/v3, mDNS/DNS-SD, SAP/SDP und Q-SYS-Discovery; Treffer per Klick ins Inventar |
 | **Überwachung** | SNMP- und TCP-Abfragen im Intervall, Zustand im Baum, Verfügbarkeit, Ausfälle und Antwortzeit für 24 h bis 90 Tage in einer eingebetteten SQLite-Datenbank mit Wartungsansicht |
 | **Logging** | alle Aktivitäten der App im Logviewer (nur Admins): Filter nach Kategorie, Level, Ereignistyp, Benutzer und Text, „nur gleichartige Einträge“ per Klick, Live-Ansicht, CSV-/JSONL-Export; höchstens 30 Tage oder 1 GB, ältere Logs gzip-komprimiert auf USB-Laufwerk oder zusätzliche SSD |
+| **Schwellwerte & Alarme** | SNMP-Messwerte (CPU, RAM, Flash, Temperatur, Lüfter, Netzteil, Bandbreite, Fehler, Multicast, PoE, IGMP, PTP) mit Warn-/Kritisch-Schwellen, Vorlagen je Gerätetyp (Switch, Audio, Video, DSP, Server), Abfrageintervall global, je Gruppe oder Gerät; Alarme in der App und per E-Mail mit Hysterese und Drosselung, Wartungsmodus |
 | **Alarmierung** | SNMP-Trap-Empfänger (v1/v2c/v3), nur verifizierte Traps, E-Mail-Benachrichtigung mit Filtern und Drosselung |
 | **Firmware** | Firmware-Ablage mit Prüfsummen, TFTP- und SFTP-Server (nur lesen) zur Verteilung an AV-Geräte |
 | **Sicherheit** | Login-Pflicht, Benutzergruppen mit Admin-Recht, 2FA (TOTP), LDAP/Active Directory, Single Sign-On (OIDC), verschlüsselter Tresor pro Benutzer, Audit-Log mit SIEM-Export, HTTPS, DSGVO-Funktionen |
@@ -55,11 +56,11 @@ Fertige Images gibt es als `.app`-Datei in den [Releases](https://github.com/Tra
 (ZIP entpacken). Die `.app` ist ein gzip-komprimierter `docker save`-Tarball:
 
 ```bash
-docker load -i av-pilot-1.35.0.app
+docker load -i av-pilot-1.36.0.app
 docker run -d --name av-pilot \
   -p 8080:8080 \
   -v avpilot-data:/data \
-  av-pilot:1.35.0
+  av-pilot:1.36.0
 ```
 
 Alternativ selbst bauen: `docker build -t av-pilot .`
@@ -75,7 +76,7 @@ und SNMP-Traps):
 docker run -d --name av-pilot --network host \
   -e TFTP_SERVER=on -e SFTP_SERVER=on \
   -v avpilot-data:/data \
-  av-pilot:1.35.0
+  av-pilot:1.36.0
 ```
 
 Eigenes Zertifikat, z. B. von der internen CA:
@@ -85,7 +86,7 @@ docker run -d --name av-pilot -p 8080:8080 \
   -v avpilot-data:/data \
   -v /pfad/zu/certs:/certs:ro \
   -e TLS_CERT=/certs/server.crt -e TLS_KEY=/certs/server.key \
-  av-pilot:1.35.0
+  av-pilot:1.36.0
 ```
 
 Log-Archiv auf einem USB-Laufwerk oder einer zusätzlichen SSD (Schreibrecht für UID 10001,
@@ -95,7 +96,7 @@ siehe [Anleitung 10](docs/anleitungen/10-logging.md#externen-speicher-einbinden-
 docker run -d --name av-pilot -p 8080:8080 \
   -v avpilot-data:/data \
   -v /media/usb:/archive \
-  av-pilot:1.35.0
+  av-pilot:1.36.0
 ```
 
 Alle Einstellungen: [Konfiguration](docs/referenz/konfiguration.md).
@@ -160,6 +161,7 @@ Markierungen zeigen, wo Sie klicken oder etwas eintragen.
 | 8 | [Benutzer, Gruppen und Rechte](docs/anleitungen/08-benutzer-und-rollen.md) | Admins, Nur-Lesen-Zugang, Sichtbarkeit |
 | 9 | [Eigenes Passwort ändern](docs/anleitungen/09-passwort-aendern.md) | Passwort, 2FA, Datenexport |
 | 10 | [Logging](docs/anleitungen/10-logging.md) | Logviewer mit Filtern, 30 Tage / 1 GB, Archiv auf USB/SSD |
+| 11 | [Schwellwerte und Alarme](docs/anleitungen/11-schwellwerte-und-alarme.md) | Messwerte, Vorlagen je Gerätetyp, Intervalle, Alarm-Mails |
 
 <table>
 <tr>

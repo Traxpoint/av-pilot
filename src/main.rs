@@ -1,3 +1,4 @@
+mod alerts;
 mod api;
 mod applog;
 mod audit;
@@ -12,6 +13,7 @@ mod vault;
 mod forward;
 mod hostkeys;
 mod models;
+mod metrics;
 mod monitoring;
 mod netif;
 mod oidc;
@@ -484,6 +486,11 @@ fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/snmp/traps", get(devices::list_traps).delete(devices::clear_traps))
         .route("/api/snmp/settings", put(devices::update_settings))
         .route("/api/snmp/mail/test", post(devices::test_mail))
+        .route("/api/alerts", get(alerts::list_alerts))
+        .route("/api/alerts/summary", get(alerts::alert_summary))
+        .route("/api/alerts/config", get(alerts::get_config).put(alerts::put_config))
+        .route("/api/alerts/{id}/ack", post(alerts::ack_alert))
+        .route("/api/devices/{id}/metrics", get(alerts::device_metrics))
         .route("/api/mail/smtp", get(devices::get_smtp).put(devices::update_smtp))
         .route("/api/mail/test", post(devices::test_mail))
         .route("/api/auth/oidc/login", get(api::oidc_login_start))

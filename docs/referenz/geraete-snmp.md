@@ -72,5 +72,46 @@ SNMPv3-Benutzer, Einstellungen und Datenbank-Wartung (serverseitig durchgesetzt)
   `data/devices/secrets.json` (Team-Masterschlüssel, AAD = Geräte-ID) gespeichert, nie
   angezeigt und nie protokolliert. Zugangsdaten im Discovery-Dialog gelten nur für den Scan.
 
+## Schwellwerte und Alarme
+
+Ab v1.36.0 wertet AV Pilot die per SNMP gesammelten Messwerte gegen Schwellen aus
+(Bedienung: [Anleitung 11](../anleitungen/11-schwellwerte-und-alarme.md)).
+
+| Messgröße | Quelle (MIB) | Einheit |
+|---|---|---|
+| CPU-Last | HOST-RESOURCES `hrProcessorLoad`, UCD-SNMP `ssCpuIdle`, CISCO-PROCESS | % |
+| Arbeitsspeicher | HOST-RESOURCES `hrStorage` (RAM), UCD-SNMP `memTotal/memAvail/memBuffer/memCached` | % |
+| Datenträger/Flash | HOST-RESOURCES `hrStorage` (fixed disk, flash) | % je Laufwerk |
+| Temperatur | ENTITY-SENSOR (celsius, Skalierung/Genauigkeit), LM-SENSORS, NETGEAR BOXSERVICES, CISCO-ENVMON | °C je Sensor |
+| Lüfter / Netzteil | ENTITY-SENSOR (rpm, operStatus), NETGEAR BOXSERVICES (Zustand failed), CISCO-ENVMON | Fehler 0/1 |
+| Auslastung, Fehler, Verworfen, Multicast | IF-MIB `ifXTable` (64-Bit-Zähler, `ifHighSpeed`), sonst 32 Bit mit Überlaufkorrektur | %, pro Minute |
+| Link verloren | IF-MIB `ifOperStatus` bei `ifAdminStatus` up (Erinnerung 24 h) | 0/1 je Port |
+| PoE-Budget / PoE-Fehler | POWER-ETHERNET `pethMainPse*`, Port-Erkennung fault/otherFault | %, 0/1 |
+| IGMP-Querier / Gruppen | IGMP-STD-MIB (Querier, Cache) | 0/1, Anzahl |
+| PTP-Abweichung / -Fehler | PTPBASE-MIB (RFC 8173): Offset zum Master, Port-Zustand (faulty, disabled …) | µs, 0/1 |
+| Erreichbarkeit, Antwortzeit, Neustart | Poller (SNMP/TCP), `sysUpTime` | 0/1, ms |
+| Eigene OID | beliebige OID, Zahl oder Text, optional Rate pro Minute | frei |
+
+- **Abfrage:** GETBULK-Walks (v2c/v3, v1 mit GETNEXT). Nicht unterstützte MIB-Gruppen werden nach
+  einer Stunde erneut versucht. Poller-Takt 5 s, Intervall mindestens 15 s, höchstens 24 h.
+- **Intervalle:** Gerät fest oder „Standard“ (`snmp.poll_inherit`): dann Intervall der
+  spezifischsten Gruppe aus *Intervalle je Gruppe*, sonst globales Standard-Intervall (300 s).
+- **Regeln:** Messgröße, Vergleich (größer/kleiner/gleich/ungleich, Text: gleich/ungleich/enthält),
+  Warn- und Kritisch-Schwelle, Hysterese, Anzahl bestätigender Abfragen, Instanzfilter,
+  Geltungsbereich (Gerät > Gruppe > AV-Standard > Gerätetyp > alle). Je Messgröße (eigene OIDs je
+  OID) gelten nur die spezifischsten Regeln.
+- **Gerätetyp:** automatisch aus sysObjectID (z. B. NETGEAR 4526), sysDescr/Modell und AV-Standard
+  oder manuell; Vorlagen für Switch, Audio, Video, DSP/Steuerung, Server und Basis.
+- **Alarme:** Tabelle `alerts` in `monitoring.db` (offen/beendet, Höchstwert, Quittierung),
+  Messwerte in `metric_samples` (Rohwerte) und `metric_hourly` (Stundenmaxima/-mittel);
+  Aufbewahrung wie die Abfragen bzw. `ALERT_RETENTION_DAYS` (Standard 365, 0 = unbegrenzt).
+  Ereignisse `alert.raise/change/clear/mail.fail` im Logging (Kategorie Überwachung),
+  Konfigurationsänderungen und Quittierungen im Audit-Log.
+- **E-Mail:** über den E-Mail-Server unter Sicherheit; eine Sammelmail je Gerät und Abfrage,
+  Drosselung je Alarm (Standard 15 min) und höchstens n Mails pro Stunde (Standard 30).
+- **API:** `GET /api/alerts?active=1&device=<id>`, `GET /api/alerts/summary`,
+  `GET /api/devices/{id}/metrics` (alle Angemeldeten); `GET/PUT /api/alerts/config`,
+  `POST /api/alerts/{id}/ack` (nur Admins).
+
 ---
 [← Zurück zum Handbuch](../README.md)

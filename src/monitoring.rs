@@ -6,6 +6,10 @@
 //! - `samples`        Rohwerte jeder Abfrage (Status, SNMP/TCP ok, Schnittstellen, Antwortzeit)
 //! - `samples_hourly` Stundenwerte (Verdichtung der Rohwerte)
 //! - `traps`          empfangene SNMP-Traps/Informs (ohne Community)
+//! - `metric_samples` Messwerte für Schwellwerte (je Gerät und Messgröße das Maximum
+//!                    bzw. die Summe über alle Instanzen, siehe `metrics.rs`)
+//! - `metric_hourly`  Stundenwerte der Messwerte (Mittel, Maximum)
+//! - `alerts`         Alarme (Schwellwertverletzungen) mit Beginn, Ende, Quittierung
 //! - `meta`           Schema-Version und Verdichtungsstand
 //!
 //! Aufbewahrung (DSGVO-Speicherbegrenzung, stündlicher Wartungslauf):
@@ -13,6 +17,7 @@
 //! - Stundenwerte: `MONITORING_RETENTION_DAYS` (Default 365)
 //! - Traps: `TRAP_RETENTION_DAYS` (Default wie `AUDIT_RETENTION_DAYS`, sonst 90),
 //!   da Traps Quelladressen und SNMPv3-Benutzernamen enthalten können
+//! - beendete Alarme: `ALERT_RETENTION_DAYS` (Default 365); Messwerte wie Abfragen
 //! - 0 = unbegrenzt
 //!
 //! Alte Trap-Logs (`data/devices/traps.jsonl`) werden beim ersten Start einmalig
@@ -26,7 +31,7 @@ use serde::Serialize;
 
 use crate::devices::{DeviceStatus, TrapRecord};
 
-const SCHEMA_VERSION: i64 = 1;
+const SCHEMA_VERSION: i64 = 2;
 /// Obergrenze gespeicherter Traps (Schutz vor Trap-Fluten)
 pub const MAX_TRAP_ROWS: i64 = 100_000;
 const HOUR: i64 = 3600;
@@ -38,11 +43,12 @@ pub struct Retention {
     pub raw_days: i64,
     pub hourly_days: i64,
     pub trap_days: i64,
+    pub alert_days: i64,
 }
 
 impl Default for Retention {
     fn default() -> Self {
-        Self { raw_days: 7, hourly_days: 365, trap_days: 90 }
+        Self { raw_days: 7, hourly_days: 365, trap_days: 90, alert_days: 365 }
     }
 }
 
@@ -55,6 +61,7 @@ impl Retention {
             raw_days: num("MONITORING_RAW_DAYS").map(|v| v.max(1)).unwrap_or(d.raw_days),
             hourly_days: num("MONITORING_RETENTION_DAYS").unwrap_or(d.hourly_days),
             trap_days: num("TRAP_RETENTION_DAYS").or_else(|| num("AUDIT_RETENTION_DAYS")).unwrap_or(d.trap_days),
+            alert_days: num("ALERT_RETENTION_DAYS").unwrap_or(d.alert_days),
         }
     }
 }
@@ -113,6 +120,8 @@ pub struct DbStats {
     pub samples: i64,
     pub hourly: i64,
     pub traps: i64,
+    pub metrics: i64,
+    pub alerts: i64,
     pub tables: Vec<TableStats>,
     /// bis hierher (Unix-Zeit) sind Rohwerte zu Stundenwerten verdichtet
     pub aggregated_until: Option<i64>,
@@ -304,6 +313,9 @@ impl MonitorDb {
         let _ = self.with(|c| {
             c.execute("DELETE FROM samples WHERE device_id = ?1", [device_id])?;
             c.execute("DELETE FROM samples_hourly WHERE device_id = ?1", [device_id])?;
+            c.execute("DELETE FROM metric_samples WHERE device_id = ?1", [device_id])?;
+            c.execute("DELETE FROM metric_hourly WHERE device_id = ?1", [device_id])?;
+            c.execute("DELETE FROM alerts WHERE device_id = ?1", [device_id])?;
             Ok(())
         });
     }
@@ -427,6 +439,146 @@ impl MonitorDb {
         }
     }
 
+    // ---------------------------------------------------------------- Messwerte
+
+    /// Speichert die Messwerte einer Abfrage (je Messgröße ein Wert).
+    pub fn insert_metrics(&self, device_id: &str, ts: i64, values: &[(String, f64)]) {
+        if values.is_empty() {
+            return;
+        }
+        let r = self.with(|c| {
+            let mut stmt = c.prepare_cached("INSERT INTO metric_samples (device_id, ts, metric, value) VALUES (?1, ?2, ?3, ?4)")?;
+            for (m, v) in values {
+                if v.is_finite() {
+                    stmt.execute(params![device_id, ts, m, v])?;
+                }
+            }
+            Ok(())
+        });
+        if let Err(e) = r {
+            tracing::warn!("Messwerte speichern fehlgeschlagen: {e}");
+        }
+    }
+
+    /// Verlauf der Messwerte eines Geräts: (metric → [(ts, wert)]); Rohwerte bis 48 h
+    /// (innerhalb der Rohdaten-Frist), sonst Stundenmaxima.
+    pub fn metric_series(&self, device_id: &str, hours: i64, now: i64, raw_days: i64) -> rusqlite::Result<std::collections::BTreeMap<String, Vec<(i64, f64)>>> {
+        let hours = hours.clamp(1, 24 * 366);
+        let from = now - hours * HOUR;
+        let use_raw = hours <= 48 && hours <= raw_days.max(1) * 24;
+        self.with(|c| {
+            let mut out: std::collections::BTreeMap<String, Vec<(i64, f64)>> = Default::default();
+            let q = if use_raw {
+                "SELECT metric, ts, value FROM metric_samples WHERE device_id = ?1 AND ts >= ?2 ORDER BY ts"
+            } else {
+                "SELECT metric, hour, max FROM metric_hourly WHERE device_id = ?1 AND hour >= ?2
+                 UNION ALL
+                 SELECT metric, (ts / 3600) * 3600 AS h, MAX(value) FROM metric_samples
+                 WHERE device_id = ?1 AND ts >= MAX(?2, ?3) GROUP BY metric, h
+                 ORDER BY 2"
+            };
+            let agg_until = get_meta(c, "agg_until")?.unwrap_or(0);
+            let mut stmt = c.prepare(q)?;
+            let map = |r: &rusqlite::Row| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, Option<f64>>(2)?));
+            let rows: Vec<(String, i64, Option<f64>)> = if use_raw {
+                stmt.query_map(params![device_id, from], map)?.collect::<rusqlite::Result<_>>()?
+            } else {
+                stmt.query_map(params![device_id, from - from.rem_euclid(HOUR), agg_until], map)?.collect::<rusqlite::Result<_>>()?
+            };
+            for (m, ts, v) in rows {
+                if let Some(v) = v {
+                    out.entry(m).or_default().push((ts, v));
+                }
+            }
+            Ok(out)
+        })
+    }
+
+    // ---------------------------------------------------------------- Alarme
+
+    pub fn alert_open(&self, a: &crate::alerts::Alert) -> Option<i64> {
+        let r = self.with(|c| {
+            c.execute(
+                "INSERT INTO alerts (akey, device_id, device_name, rule_id, metric, instance, label, severity, peak, value, text, threshold, unit, started, updated)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8, ?9, ?10, ?11, ?12, ?13, ?13)",
+                params![a.akey, a.device_id, a.device_name, a.rule_id, a.metric, a.instance, a.label, a.severity, a.value, a.text, a.threshold, a.unit, a.started],
+            )?;
+            Ok(c.last_insert_rowid())
+        });
+        r.map_err(|e| tracing::warn!("Alarm speichern fehlgeschlagen: {e}")).ok()
+    }
+
+    /// Schweregrad/Wert eines offenen Alarms aktualisieren.
+    pub fn alert_update(&self, akey: &str, severity: u8, value: Option<f64>, text: Option<&str>, threshold: Option<f64>, ts: i64) {
+        let _ = self.with(|c| {
+            c.execute(
+                "UPDATE alerts SET severity = ?2, peak = MAX(peak, ?2), value = ?3, text = ?4, threshold = ?5, updated = ?6
+                 WHERE akey = ?1 AND ended IS NULL",
+                params![akey, severity, value, text, threshold, ts],
+            )
+        });
+    }
+
+    pub fn alert_close(&self, akey: &str, value: Option<f64>, ts: i64) {
+        let _ = self.with(|c| {
+            c.execute(
+                "UPDATE alerts SET ended = ?3, updated = ?3, value = COALESCE(?2, value) WHERE akey = ?1 AND ended IS NULL",
+                params![akey, value, ts],
+            )
+        });
+    }
+
+    /// Quittiert einen Alarm; false, wenn er nicht existiert.
+    pub fn alert_ack(&self, id: i64, user: &str, ts: i64) -> bool {
+        self.with(|c| c.execute("UPDATE alerts SET acked_by = ?2, acked_at = ?3 WHERE id = ?1 AND acked_at IS NULL", params![id, user, ts]))
+            .map(|n| n > 0)
+            .unwrap_or(false)
+    }
+
+    /// Alarme, neueste zuerst; `active` = nur offene.
+    pub fn list_alerts(&self, active: bool, device: Option<&str>, limit: usize) -> Vec<crate::alerts::Alert> {
+        self.with(|c| {
+            let mut stmt = c.prepare(
+                "SELECT id, akey, device_id, device_name, rule_id, metric, instance, label, severity, peak, value, text, threshold, unit,
+                        started, updated, ended, acked_by, acked_at
+                 FROM alerts WHERE (?1 = 0 OR ended IS NULL) AND (?2 IS NULL OR device_id = ?2)
+                 ORDER BY (ended IS NULL) DESC, severity DESC, id DESC LIMIT ?3",
+            )?;
+            let rows = stmt.query_map(params![active as i64, device, limit as i64], |r| {
+                Ok(crate::alerts::Alert {
+                    id: r.get(0)?,
+                    akey: r.get(1)?,
+                    device_id: r.get(2)?,
+                    device_name: r.get(3)?,
+                    rule_id: r.get(4)?,
+                    metric: r.get(5)?,
+                    instance: r.get(6)?,
+                    label: r.get(7)?,
+                    severity: r.get(8)?,
+                    peak: r.get(9)?,
+                    value: r.get(10)?,
+                    text: r.get(11)?,
+                    threshold: r.get(12)?,
+                    unit: r.get(13)?,
+                    started: r.get(14)?,
+                    updated: r.get(15)?,
+                    ended: r.get(16)?,
+                    acked_by: r.get(17)?,
+                    acked_at: r.get(18)?,
+                })
+            })?;
+            rows.collect()
+        })
+        .unwrap_or_default()
+    }
+
+    /// Schließt alle offenen Alarme (z. B. Gerät gelöscht, Alarme abgeschaltet).
+    pub fn alert_close_where(&self, device_id: Option<&str>, ts: i64) {
+        let _ = self.with(|c| {
+            c.execute("UPDATE alerts SET ended = ?2, updated = ?2 WHERE ended IS NULL AND (?1 IS NULL OR device_id = ?1)", params![device_id, ts])
+        });
+    }
+
     // ---------------------------------------------------------------- Wartung
 
     /// Verdichtet abgeschlossene Stunden zu Stundenwerten und löscht Daten
@@ -453,6 +605,13 @@ impl MonitorDb {
                          GROUP BY device_id, (ts / 3600) * 3600",
                         params![agg_from, cur_hour],
                     )?;
+                    c.execute(
+                        "INSERT OR REPLACE INTO metric_hourly (device_id, hour, metric, n, avg, max)
+                         SELECT device_id, (ts / 3600) * 3600, metric, COUNT(*), AVG(value), MAX(value)
+                         FROM metric_samples WHERE ts >= ?1 AND ts < ?2
+                         GROUP BY device_id, (ts / 3600) * 3600, metric",
+                        params![agg_from, cur_hour],
+                    )?;
                     set_meta(c, "agg_until", cur_hour)
                 })();
                 match res {
@@ -466,8 +625,13 @@ impl MonitorDb {
             // Rohwerte nur löschen, wenn sie bereits verdichtet sind
             let raw_cut = (now - ret.raw_days.max(1) * DAY).min(cur_hour);
             c.execute("DELETE FROM samples WHERE ts < ?1", [raw_cut])?;
+            c.execute("DELETE FROM metric_samples WHERE ts < ?1", [raw_cut])?;
             if ret.hourly_days > 0 {
                 c.execute("DELETE FROM samples_hourly WHERE hour < ?1", [now - ret.hourly_days * DAY])?;
+                c.execute("DELETE FROM metric_hourly WHERE hour < ?1", [now - ret.hourly_days * DAY])?;
+            }
+            if ret.alert_days > 0 {
+                c.execute("DELETE FROM alerts WHERE ended IS NOT NULL AND ended < ?1", [now - ret.alert_days * DAY])?;
             }
             if ret.trap_days > 0 {
                 c.execute("DELETE FROM traps WHERE ts < ?1", [now - ret.trap_days * DAY])?;
@@ -501,7 +665,10 @@ impl MonitorDb {
     /// Löscht den gesamten Abfrageverlauf (Roh- und Stundenwerte); Traps bleiben.
     pub fn purge_history(&self) -> rusqlite::Result<()> {
         self.with(|c| {
-            c.execute_batch("DELETE FROM samples; DELETE FROM samples_hourly; DELETE FROM meta WHERE key = 'agg_until';")
+            c.execute_batch(
+                "DELETE FROM samples; DELETE FROM samples_hourly; DELETE FROM metric_samples; DELETE FROM metric_hourly;
+                 DELETE FROM meta WHERE key = 'agg_until';",
+            )
         })
     }
 
@@ -526,6 +693,9 @@ impl MonitorDb {
                     ("samples", "SELECT COUNT(*), MIN(ts), MAX(ts), COUNT(DISTINCT device_id) FROM samples"),
                     ("samples_hourly", "SELECT COUNT(*), MIN(hour), MAX(hour), COUNT(DISTINCT device_id) FROM samples_hourly"),
                     ("traps", "SELECT COUNT(*), MIN(ts), MAX(ts), COUNT(DISTINCT device_id) FROM traps"),
+                    ("metric_samples", "SELECT COUNT(*), MIN(ts), MAX(ts), COUNT(DISTINCT device_id) FROM metric_samples"),
+                    ("metric_hourly", "SELECT COUNT(*), MIN(hour), MAX(hour), COUNT(DISTINCT device_id) FROM metric_hourly"),
+                    ("alerts", "SELECT COUNT(*), MIN(started), MAX(started), COUNT(DISTINCT device_id) FROM alerts"),
                 ] {
                     let (rows, oldest, newest, devices) = range(q)?;
                     tables.push(TableStats { name, rows, bytes: bytes(name), oldest, newest, devices });
@@ -540,6 +710,8 @@ impl MonitorDb {
                     samples: tables[0].rows,
                     hourly: tables[1].rows,
                     traps: tables[2].rows,
+                    metrics: tables[3].rows + tables[4].rows,
+                    alerts: tables[5].rows,
                     tables,
                     aggregated_until: get_meta(c, "agg_until")?,
                     last_maintenance: get_meta(c, "last_maintenance")?,
@@ -644,9 +816,50 @@ fn init(c: &Connection) -> rusqlite::Result<()> {
            varbinds    TEXT NOT NULL
          );
          CREATE INDEX IF NOT EXISTS traps_ts ON traps (ts);
-         CREATE INDEX IF NOT EXISTS traps_dev ON traps (device_id, id);",
+         CREATE INDEX IF NOT EXISTS traps_dev ON traps (device_id, id);
+         CREATE TABLE IF NOT EXISTS metric_samples (
+           device_id TEXT NOT NULL,
+           ts        INTEGER NOT NULL,
+           metric    TEXT NOT NULL,
+           value     REAL NOT NULL
+         );
+         CREATE INDEX IF NOT EXISTS metric_dev ON metric_samples (device_id, metric, ts);
+         CREATE INDEX IF NOT EXISTS metric_ts ON metric_samples (ts);
+         CREATE TABLE IF NOT EXISTS metric_hourly (
+           device_id TEXT NOT NULL,
+           hour      INTEGER NOT NULL,
+           metric    TEXT NOT NULL,
+           n         INTEGER NOT NULL,
+           avg       REAL,
+           max       REAL,
+           PRIMARY KEY (device_id, metric, hour)
+         ) WITHOUT ROWID;
+         CREATE INDEX IF NOT EXISTS metric_hourly_hour ON metric_hourly (hour);
+         CREATE TABLE IF NOT EXISTS alerts (
+           id          INTEGER PRIMARY KEY AUTOINCREMENT,
+           akey        TEXT NOT NULL,       -- Gerät|Regel|Instanz
+           device_id   TEXT NOT NULL,
+           device_name TEXT NOT NULL,
+           rule_id     TEXT NOT NULL,
+           metric      TEXT NOT NULL,
+           instance    TEXT NOT NULL,
+           label       TEXT NOT NULL,
+           severity    INTEGER NOT NULL,    -- 1 Warnung, 2 kritisch
+           peak        INTEGER NOT NULL,
+           value       REAL,
+           text        TEXT,
+           threshold   REAL,
+           unit        TEXT NOT NULL,
+           started     INTEGER NOT NULL,
+           updated     INTEGER NOT NULL,
+           ended       INTEGER,
+           acked_by    TEXT,
+           acked_at    INTEGER
+         );
+         CREATE INDEX IF NOT EXISTS alerts_open ON alerts (ended, akey);
+         CREATE INDEX IF NOT EXISTS alerts_dev ON alerts (device_id, id);",
     )?;
-    if get_meta(c, "schema")?.is_none() {
+    if get_meta(c, "schema")?.unwrap_or(0) < SCHEMA_VERSION {
         set_meta(c, "schema", SCHEMA_VERSION)?;
     }
     Ok(())
@@ -681,7 +894,7 @@ mod tests {
             }
         }
         let now = base + 3 * HOUR + 60;
-        let ret = Retention { raw_days: 1, hourly_days: 30, trap_days: 7 };
+        let ret = Retention { raw_days: 1, hourly_days: 30, trap_days: 7, alert_days: 30 };
         db.maintain(now, &ret).unwrap();
         let s = db.stats();
         assert_eq!(s.hourly, 3);
@@ -757,7 +970,7 @@ mod tests {
         assert_eq!(l[0].id, 4, "neueste zuerst");
         assert_eq!(l[0].varbinds.len(), 1);
         assert_eq!(db.list_traps(Some("b"), 100).len(), 1);
-        db.maintain(5 * DAY + 10, &Retention { raw_days: 1, hourly_days: 0, trap_days: 1 }).unwrap();
+        db.maintain(5 * DAY + 10, &Retention { raw_days: 1, hourly_days: 0, trap_days: 1, alert_days: 0 }).unwrap();
         assert_eq!(db.list_traps(None, 100).len(), 1, "alte Traps gelöscht");
         db.clear_traps();
         assert!(db.list_traps(None, 100).is_empty());
@@ -779,7 +992,7 @@ mod tests {
         }
         let s = db.stats();
         assert_eq!(s.journal_mode, "wal");
-        assert_eq!(s.tables.len(), 3);
+        assert_eq!(s.tables.len(), 6);
         assert_eq!(s.tables[0].rows, 2000);
         assert_eq!(s.tables[0].devices, Some(2));
         assert_eq!((s.tables[0].oldest, s.tables[0].newest), (Some(1000), Some(2999)));
@@ -801,6 +1014,6 @@ mod tests {
 
     #[test]
     fn retention_env_defaults() {
-        assert_eq!(Retention::default(), Retention { raw_days: 7, hourly_days: 365, trap_days: 90 });
+        assert_eq!(Retention::default(), Retention { raw_days: 7, hourly_days: 365, trap_days: 90, alert_days: 365 });
     }
 }

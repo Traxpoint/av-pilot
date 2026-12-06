@@ -40,6 +40,7 @@ Rust, it works completely offline.
 | **Discovery** | subnet scan with banner detection, SNMP v1/v2c/v3, mDNS/DNS-SD, SAP/SDP and Q-SYS discovery; add hits to the inventory with one click |
 | **Monitoring** | periodic SNMP and TCP checks, state in the tree, availability, outages and response time for 24 h to 90 days in an embedded SQLite database with a maintenance view |
 | **Logging** | all app activities in a log viewer (admins only): filter by category, level, event type, user and text, "only entries of the same kind" with one click, live view, CSV/JSONL export; at most 30 days or 1 GB, older logs gzip-compressed to a USB drive or additional SSD |
+| **Thresholds & alerts** | SNMP values (CPU, RAM, flash, temperature, fans, power supplies, bandwidth, errors, multicast, PoE, IGMP, PTP) with warning/critical thresholds, templates per device type (switch, audio, video, DSP, server), polling interval globally, per group or per device; alerts in the app and by e-mail with hysteresis and throttling, maintenance mode |
 | **Alerting** | SNMP trap receiver (v1/v2c/v3), verified traps only, e-mail notification with filters and throttling |
 | **Firmware** | firmware store with checksums, read-only TFTP and SFTP servers for distribution to AV devices |
 | **Security** | mandatory login, user groups with admin flag, 2FA (TOTP), LDAP/Active Directory, single sign-on (OIDC), encrypted per-user vault, audit log with SIEM export, HTTPS, GDPR features |
@@ -55,11 +56,11 @@ Ready-made images are available as an `.app` file in the [releases](https://gith
 (unzip first). The `.app` is a gzip-compressed `docker save` tarball:
 
 ```bash
-docker load -i av-pilot-1.35.0.app
+docker load -i av-pilot-1.36.0.app
 docker run -d --name av-pilot \
   -p 8080:8080 \
   -v avpilot-data:/data \
-  av-pilot:1.35.0
+  av-pilot:1.36.0
 ```
 
 Or build it yourself: `docker build -t av-pilot .`
@@ -75,7 +76,7 @@ SNMP traps):
 docker run -d --name av-pilot --network host \
   -e TFTP_SERVER=on -e SFTP_SERVER=on \
   -v avpilot-data:/data \
-  av-pilot:1.35.0
+  av-pilot:1.36.0
 ```
 
 Your own certificate, e.g. from an internal CA:
@@ -85,7 +86,7 @@ docker run -d --name av-pilot -p 8080:8080 \
   -v avpilot-data:/data \
   -v /path/to/certs:/certs:ro \
   -e TLS_CERT=/certs/server.crt -e TLS_KEY=/certs/server.key \
-  av-pilot:1.35.0
+  av-pilot:1.36.0
 ```
 
 Log archive on a USB drive or additional SSD (writable for UID 10001, see
@@ -95,7 +96,7 @@ Log archive on a USB drive or additional SSD (writable for UID 10001, see
 docker run -d --name av-pilot -p 8080:8080 \
   -v avpilot-data:/data \
   -v /media/usb:/archive \
-  av-pilot:1.35.0
+  av-pilot:1.36.0
 ```
 
 All settings: [configuration](docs/en/configuration.md).
@@ -161,6 +162,7 @@ click or what to enter. The same illustrated guides are built into the app: pres
 | 8 | [Users, groups and permissions](docs/en/guides/08-users-and-roles.md) | admins, read-only access, visibility |
 | 9 | [Change your own password](docs/en/guides/09-change-password.md) | password, 2FA, data export |
 | 10 | [Logging](docs/en/guides/10-logging.md) | log viewer with filters, 30 days / 1 GB, archive to USB/SSD |
+| 11 | [Thresholds and alerts](docs/en/guides/11-thresholds-and-alerts.md) | measured values, templates per device type, intervals, alert mails |
 
 <table>
 <tr>
