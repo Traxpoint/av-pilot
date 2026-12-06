@@ -145,6 +145,11 @@ Repo: https://github.com/Traxpoint/av-pilot Deployment als Docker-Image / .app-D
   `notify.rs` (seit v1.39): Warteschlange `outbox` in monitoring.db für Mail/Webhook/Syslog (notify::mail/event statt
   trapmail::send aus alerts/trapmail/health), Zusteller-Task mit Backoff 30 s…1 h bis retry_hours, GlobalSettings.notify,
   Webhook-URL im Tresor (`_webhook`), API /api/notify*. Größengrenze MONITORING_MAX_MB → MonitorDb::enforce_size.
+  `peer.rs` (seit v1.40): Active-Active mit zweitem Knoten (PEER_URL/PEER_KEY/PEER_TRAPS): Heartbeat alle 30 s, Partner
+  tot nach 90 s (Prüfung `peer`), `is_owner(key)` = FNV-1a % 2 über sortierte Knoten-IDs (data/peer-node.id) entscheidet,
+  wer Alarm-/Trap-Mails verschickt, Ack-Weitergabe, Konfig-Abgleich (Lamport-Zähler cfg_rev/cfg_origin/cfg_base in
+  inventory meta; Devices::save() → peer::bump, apply_remote() ohne bump), optional Trap-Relay. /api/peer/* ohne Sitzung
+  (auth_middleware-Ausnahme), Handler prüfen HMAC-SHA256 selbst; Konfig AES-GCM-verschlüsselt.
   `monitoring.rs`: MonitorDb (eine Connection hinter Mutex; Aufrufe aus async-Code per
   spawn_blocking), Tabellen samples/samples_hourly/traps/meta + metric_samples/metric_hourly/alerts (ALERT_RETENTION_DAYS), stündliche Wartung
   (Verdichtung ab meta.agg_until, Retention MONITORING_RAW_DAYS/_RETENTION_DAYS, TRAP_RETENTION_DAYS),

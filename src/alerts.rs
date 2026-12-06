@@ -968,6 +968,11 @@ pub async fn process(state: &Arc<AppState>, dev: &Device, values: Vec<MetricValu
     if picked.is_empty() {
         return;
     }
+    // Active-Active: nur der zuständige Knoten benachrichtigt (die Drosselung oben läuft
+    // trotzdem mit, damit der Partner bei einem Ausfall nahtlos übernimmt)
+    if !crate::peer::is_owner(&dev.id) {
+        return;
+    }
     let (subject, body) = compose(dev, &picked, suppressed);
     if mail_on {
         crate::notify::mail(state, "alert", &recipients, &subject, &body);
@@ -1145,6 +1150,12 @@ pub async fn ack_alert(
         return Err(ApiError::not_found("Alarm nicht gefunden oder bereits quittiert"));
     }
     crate::api::audit_pub(&state, &headers, "alert.ack", &format!("Alarm {id}"));
+    if crate::peer::enabled() {
+        let st = state.clone();
+        if let Ok(Some(akey)) = tokio::task::spawn_blocking(move || st.devices.db.alert_akey(id)).await {
+            crate::peer::forward_ack(akey, user.clone());
+        }
+    }
     Ok(Json(json!({"ok": true})))
 }
 

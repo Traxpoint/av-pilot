@@ -588,6 +588,18 @@ impl MonitorDb {
             .unwrap_or(false)
     }
 
+    /// Schlüssel (Gerät|Regel|Instanz) eines Alarms.
+    pub fn alert_akey(&self, id: i64) -> Option<String> {
+        self.with(|c| c.query_row("SELECT akey FROM alerts WHERE id = ?1", [id], |r| r.get::<_, String>(0))).ok()
+    }
+
+    /// Quittiert den offenen Alarm mit diesem Schlüssel (vom Partner weitergegeben).
+    pub fn alert_ack_key(&self, akey: &str, user: &str, ts: i64) -> bool {
+        self.with(|c| c.execute("UPDATE alerts SET acked_by = ?2, acked_at = ?3 WHERE akey = ?1 AND ended IS NULL AND acked_at IS NULL", params![akey, user, ts]))
+            .map(|n| n > 0)
+            .unwrap_or(false)
+    }
+
     /// Alarme, neueste zuerst; `active` = nur offene.
     pub fn list_alerts(&self, active: bool, device: Option<&str>, limit: usize) -> Vec<crate::alerts::Alert> {
         self.with(|c| {

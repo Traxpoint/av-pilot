@@ -81,6 +81,9 @@ Die in der Oberfläche gespeicherten Werte (`logs/settings.json`) haben Vorrang.
 | `DATA_DIR` | `/data` (lokal `./data`) | Datenverzeichnis; als Volume einhängen |
 | `AVPILOT_TOKEN` | *(leer)* | Nur beim allerersten Start: Startpasswort für `admin`. Kein API-Token |
 | `RUST_LOG` | `info` | Log-Level |
+| `PEER_URL` | *(leer)* | Active-Active: Adresse des zweiten AV-Pilot-Knotens, z. B. `https://10.0.0.2:8080` (leer = keine Redundanz) |
+| `PEER_KEY` | *(leer)* | Active-Active: gemeinsamer Schlüssel beider Knoten, mind. 32 Zeichen |
+| `PEER_TRAPS` | `local` | Active-Active: `local` (Traps nur an einen Knoten), `both` (an beide, nur der zuständige benachrichtigt), `relay` (an den Partner weiterreichen) |
 
 ## Datenverzeichnis
 

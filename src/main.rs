@@ -19,6 +19,7 @@ mod metrics;
 mod monitoring;
 mod netif;
 mod notify;
+mod peer;
 mod oidc;
 mod rdp;
 mod sftp_ops;
@@ -203,6 +204,8 @@ async fn main() -> anyhow::Result<()> {
     }
     health::spawn(state.clone());
     notify::spawn(state.clone());
+    peer::init(&state);
+    peer::spawn(state.clone());
 
     let app = build_router(state.clone());
     let port: u16 = std::env::var("PORT")
@@ -309,7 +312,11 @@ async fn main() -> anyhow::Result<()> {
     };
     tokio::select! {
         r = serve => r?,
-        _ = health::wait_for_signal() => health::shutdown(&state),
+        _ = health::wait_for_signal() => {
+            // Partner zuerst informieren, damit er sofort alle Benachrichtigungen übernimmt
+            peer::leave(&state).await;
+            health::shutdown(&state)
+        }
     }
     Ok(())
 }
@@ -516,6 +523,11 @@ fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/notify", get(notify::get_settings).put(notify::put_settings))
         .route("/api/notify/test", post(notify::test))
         .route("/api/notify/outbox", get(notify::outbox))
+        // Active-Active-Partner: ohne Sitzung, Handler prüfen die HMAC-Signatur selbst
+        .route("/api/peer/heartbeat", post(peer::api_heartbeat))
+        .route("/api/peer/config", get(peer::api_config))
+        .route("/api/peer/ack", post(peer::api_ack))
+        .route("/api/peer/trap", post(peer::api_trap))
         .route("/api/auth/oidc/login", get(api::oidc_login_start))
         .route("/api/auth/oidc/callback", get(api::oidc_callback))
         .route("/api/oidc", get(api::get_oidc_config).put(api::set_oidc_config))
@@ -606,7 +618,8 @@ async fn auth_middleware(
         && path != "/api/auth/status"
         && path != "/api/auth/login"
         && path != "/api/auth/oidc/login"
-        && path != "/api/auth/oidc/callback";
+        && path != "/api/auth/oidc/callback"
+        && !path.starts_with("/api/peer/");
     if protected && !state.auth.open_access() {
         let header_token = req
             .headers()

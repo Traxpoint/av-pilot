@@ -166,5 +166,45 @@ not reliably restart crashed containers, AV Pilot monitors itself:
 - **Restart policy:** set `--restart unless-stopped` where possible (Docker/Compose). The app does not
   rely on it; a complete outage is detected via the heartbeat.
 
+
+## Active-active redundancy (second Align Controller, since v1.40)
+
+Two AV Pilot instances on two Align Controllers run at the same time. Each polls all devices itself,
+receives traps and keeps its own monitoring database. If one controller fails, the other keeps
+monitoring without any switchover.
+
+**Setup:** on both nodes set `PEER_URL` to the address of the other one (e.g.
+`https://10.0.0.2:8080`) and `PEER_KEY` to the same random key (at least 32 characters, e.g.
+`openssl rand -hex 32`). Start the second node **empty**: on first contact it takes over the device
+list, settings and credentials of the first. Do not copy the data directory (that gives both the same
+node ID, see below). If `WEB_ALLOW` is set, include the partner's address.
+
+- **Partner heartbeat:** every 30 s in both directions (`POST /api/peer/heartbeat`). If it is missing
+  for 90 s, the *Redundancy partner* check in the system status warns and self-monitoring sends a
+  mail. A node that is shut down in an orderly way (update, `docker stop`) signs off first; for
+  10 min this counts as planned maintenance without an alert.
+- **No duplicate mails:** each device is assigned to exactly one node by a fixed hash of its ID; only
+  that node sends alert notifications (mail, webhook, syslog). If the partner is down or signed off,
+  the remaining node takes over all devices at once. When in doubt (link between the nodes broken),
+  both notify.
+- **Traps** (`PEER_TRAPS`): `local` (default) – devices send traps to one node only, which notifies.
+  `both` – devices send to both nodes, only the responsible node notifies. `relay` – each node
+  forwards received traps to the partner, only the responsible node notifies (for devices with a
+  single trap target).
+- **Acknowledgements** of alerts are passed on to the partner.
+- **Configuration sync:** devices, groups, thresholds, notification and trap settings and the
+  credentials (SNMP, device login, SMTP password, webhook URL) are synchronised automatically. Every
+  saved change increments a counter (independent of the clock); the node with the older state fetches
+  the newer one within 30 s. If both change at the same time, one node wins and the other logs the
+  event `peer.conflict`. Best always configure on the same node.
+- **Security:** every request between the nodes is signed with HMAC-SHA256 over method, path, time,
+  node ID and body (±15 min, replays are rejected). The configuration is additionally encrypted with
+  AES-256-GCM. That is why the partner's (usually self-signed) certificate is not verified. The
+  clocks of both nodes may differ by at most 15 min (enable NTP).
+- **Node ID:** `data/peer-node.id`, created on first start. If both nodes report the same ID because
+  the data directory was copied, delete this file on one node and restart it.
+- **Not synchronised:** user accounts, connections, vaults, measurements and alert history (each node
+  measures itself). Events `peer.*` in the log, details under `GET /api/health` (`peer`).
+
 ---
 [← Back to the manual](README.md)

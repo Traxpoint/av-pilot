@@ -41,7 +41,7 @@ const POLL_TICK: Duration = Duration::from_secs(5);
 const POLL_CONCURRENCY: usize = 16;
 /// Höchstdauer einer einzelnen Geräteabfrage (alle SNMP-Walks zusammen)
 const POLL_MAX: Duration = Duration::from_secs(120);
-const GLOBAL_TRAP_SECRET_ID: &str = "_trap";
+pub const GLOBAL_TRAP_SECRET_ID: &str = "_trap";
 
 fn now() -> i64 {
     std::time::SystemTime::now()
@@ -475,25 +475,85 @@ impl Devices {
     }
 
     /// Speichert alle Änderungen am Inventar (transaktional, nur geänderte Geräte).
+    /// Eine echte Änderung erhöht den Konfigurationsstand für den Partner-Abgleich.
     fn save(&self) -> std::io::Result<()> {
-        let ids = self.inv
+        if self.save_inner()? {
+            crate::peer::bump(&self.inv);
+        }
+        Ok(())
+    }
+
+    fn save_inner(&self) -> std::io::Result<bool> {
+        let r = self.inv
             .save_with(|| {
                 let st = self.store.rd();
                 (st.devices.clone(), Some(st.settings.clone()))
             })
-            .map(|_| ())
-            .and_then(|_| {
+            .and_then(|n| {
                 let ids: Vec<String> = self.store.rd().devices.iter().map(|d| d.id.clone()).collect();
-                self.inv.delete_missing(&ids).map(|_| ())
+                self.inv.delete_missing(&ids).map(|m| n + m > 0)
             });
-        if let Err(e) = ids {
-            tracing::error!("Inventar speichern fehlgeschlagen: {e}");
-            return Err(std::io::Error::other(e));
-        }
+        let changed = match r {
+            Ok(c) => c,
+            Err(e) => {
+                tracing::error!("Inventar speichern fehlgeschlagen: {e}");
+                return Err(std::io::Error::other(e));
+            }
+        };
         if self.inv.in_memory() {
             // Notbetrieb: zusätzlich als JSON sichern, damit Änderungen einen Neustart überstehen
             self.save_json_fallback()?;
         }
+        Ok(changed)
+    }
+
+    /// Konfiguration für den Partner-Abgleich (Geräte ohne Laufzeitwerte, Einstellungen).
+    pub fn export_config(&self) -> (Vec<Device>, GlobalSettings) {
+        let st = self.store.rd();
+        (st.devices.clone(), st.settings.clone())
+    }
+
+    /// Übernimmt die Konfiguration des Partners (Active-Active): Geräte, Einstellungen und
+    /// Geheimnisse werden ersetzt; `last_seen` bleibt lokal (jeder Knoten misst selbst).
+    /// Erhöht den Konfigurationsstand nicht (das übernimmt peer.rs).
+    pub fn apply_remote(
+        &self,
+        mut devices: Vec<Device>,
+        settings: GlobalSettings,
+        secrets: &std::collections::BTreeMap<String, String>,
+        globals: &[&str],
+    ) -> anyhow::Result<()> {
+        let removed: Vec<String> = {
+            let mut st = self.store.wr();
+            let local_seen: HashMap<String, Option<i64>> = st.devices.iter().map(|d| (d.id.clone(), d.last_seen)).collect();
+            for d in devices.iter_mut() {
+                if let Some(seen) = local_seen.get(&d.id) {
+                    d.last_seen = *seen;
+                }
+            }
+            let keep: std::collections::HashSet<&str> = devices.iter().map(|d| d.id.as_str()).collect();
+            let removed = st.devices.iter().filter(|d| !keep.contains(d.id.as_str())).map(|d| d.id.clone()).collect();
+            st.devices = devices;
+            st.settings = settings;
+            removed
+        };
+        // Geheimnisse spiegeln (fehlt eins beim Partner, wird es auch hier gelöscht)
+        let ids: Vec<String> = self.store.rd().devices.iter().map(|d| d.id.clone()).chain(globals.iter().map(|g| g.to_string())).collect();
+        let data_dir = self.dir.parent().map(|p| p.to_path_buf()).unwrap_or_default();
+        for id in &ids {
+            let want = secrets.get(id).map(|s| s.as_str());
+            if crate::vault::device_secret_get(&data_dir, id).as_deref() != want {
+                crate::vault::device_secret_set(&data_dir, id, want)?;
+            }
+        }
+        for id in &removed {
+            let _ = crate::vault::device_secret_set(&data_dir, id, None);
+            self.status.lk().remove(id);
+            self.metrics.lk().remove(id);
+            self.alerts.lk().forget_device(id);
+            self.db.delete_device(id);
+        }
+        self.save_inner()?;
         Ok(())
     }
 
@@ -812,11 +872,13 @@ pub async fn serve_traps(state: Arc<AppState>, addr: SocketAddr) -> anyhow::Resu
         if let Some(resp) = handle_trap(&state, &buf[..n], from.ip()) {
             let _ = sock.send_to(&resp, from).await;
         }
+        // Active-Active: Trap an den Partner weiterreichen (PEER_TRAPS=relay)
+        crate::peer::relay_trap(&buf[..n], from.ip());
     }
 }
 
 /// Verarbeitet ein Trap-Paket; liefert ggf. die Inform-Bestätigung.
-fn handle_trap(state: &Arc<AppState>, pkt: &[u8], src: IpAddr) -> Option<Vec<u8>> {
+pub(crate) fn handle_trap(state: &Arc<AppState>, pkt: &[u8], src: IpAddr) -> Option<Vec<u8>> {
     let devs = &state.devices;
     if !snmp::plausible_source(src) {
         return None;
