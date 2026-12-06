@@ -42,6 +42,29 @@ geantwortet, übernimmt AV Pilot die passende Community (bzw. die v3-Zugangsdate
 die SNMP-Abfrage alle 5 Minuten ein; die Überwachung läuft also sofort. Vergeben Sie noch eine
 Gruppe und passen Sie die [Überwachung](05-monitoring-einrichten.md) bei Bedarf an.
 
+## Lichtsteuerung (sACN, Art-Net)
+
+![Discovery: Lichtsteuerung](../bilder/33-discovery-licht.png)
+
+1. **Lichtsteuerung erkennen** (standardmäßig an): AV Pilot hört während des Scans **sACN** mit
+   (Universen 1–16 und Universe Discovery) und sendet einen **Art-Net-ArtPoll**. Der ArtPoll ist eine
+   reine Abfrage, geht nur in die gescannten Netze (Broadcast, bei gerouteten Zielen Unicast) und nur
+   über die gewählte Schnittstelle.
+2. Im Ergebnis stehen bei **Art-Net**-Nodes Kurz- und Langname, die Port-Adressen
+   (Net:Sub-Net:Universe) und „RDM“, wenn der Node RDM kann; bei **sACN**-Quellen (meist Pulte oder
+   Medienserver) der Quellname und die gesendeten Universen. RDMnet-Broker und OSC-Server erkennt die
+   Option „AV-Protokolle“ per DNS-SD, KiNET und MA-Net werden am MAC-Hersteller bzw. Namen erkannt.
+
+Beim Übernehmen wird der Art-Net-Kurzname bzw. der sACN-Quellname zum Gerätenamen, das Art-Net-Modell
+landet im Feld Modell und die Lichtdaten erscheinen in den Stammdaten. Lichtgeräte bekommen
+automatisch den Gerätetyp **Licht** (eigene Alarmvorlage für Antwortzeit und Paketfehler).
+
+![Gerät mit Art-Net und RDM](../bilder/34-geraet-licht.png)
+
+> **Hinweis:** sACN-Multicast und ArtPoll-Antworten erreichen den Container nur mit
+> `--network host`. Viele Lichtnetze nutzen 2.x.x.x/8 oder 10.x.x.x/8 – legen Sie dafür am Controller
+> eine Schnittstelle in diesem Netz an und wählen Sie sie als **Schnittstelle**.
+
 Welche Merkmale zu welchem Standard führen, steht in der Tabelle unter
 [Geräte, SNMP und AV-Standards](../referenz/geraete-snmp.md).
 

@@ -143,6 +143,8 @@ pub struct Device {
     pub services: Vec<ServiceHit>,
     pub mdns_names: Vec<String>,
     pub sap_sessions: Vec<String>,
+    /// Lichtsteuerung aus der Discovery (sACN-Quelle/Universen, Art-Net-Knoten/Ports)
+    pub lighting: Vec<String>,
     pub sys_descr: Option<String>,
     pub sys_object_id: Option<String>,
     pub sys_name: Option<String>,
@@ -867,6 +869,7 @@ pub struct DeviceInput {
     pub services: Option<Vec<ServiceHit>>,
     pub mdns_names: Option<Vec<String>>,
     pub sap_sessions: Option<Vec<String>>,
+    pub lighting: Option<Vec<String>>,
     pub sys_descr: Option<String>,
     pub sys_object_id: Option<String>,
     pub sys_name: Option<String>,
@@ -994,6 +997,10 @@ fn apply_input(d: &mut Device, inp: DeviceInput, secrets: &mut DeviceSecrets) ->
             }
         }
         d.services.sort_by_key(|s| s.port);
+    }
+    // Licht-Zeilen beschreiben den aktuellen Zustand: neue ersetzen alte
+    if let Some(list) = inp.lighting {
+        d.lighting = list.iter().map(|n| clip(n, 200)).filter(|n| !n.is_empty()).take(8).collect();
     }
     for (src, dst) in [(inp.mdns_names, &mut d.mdns_names), (inp.sap_sessions, &mut d.sap_sessions)] {
         if let Some(list) = src {

@@ -9,7 +9,7 @@
 
 AV Pilot bündelt alles, was Sie im Alltag mit AV- und Netzwerkgeräten brauchen, in einer
 Web-Oberfläche: **Zugang** zu jedem Gerät per SSH, Telnet, RDP oder VNC direkt im Browser,
-ein **Geräte-Inventar**, das AV-Standards wie Dante, NDI, AES67, ST 2110, IPMX oder SDVoE erkennt,
+ein **Geräte-Inventar**, das AV-Standards wie Dante, NDI, AES67, ST 2110, IPMX oder SDVoE und Lichtsteuerung wie sACN und Art-Net erkennt,
 **Überwachung** per SNMP mit Verlauf und **Benachrichtigung** per E-Mail bei SNMP-Traps.
 AV Pilot läuft als Docker-Container und lässt sich als `.app` auf dem **NETGEAR Align Controller
 (GB406)** installieren. Geschrieben in Rust, läuft komplett offline.
@@ -36,7 +36,7 @@ AV Pilot läuft als Docker-Container und lässt sich als `.app` auf dem **NETGEA
 |---|---|
 | **Verbindungen** | SSH-Terminal (auch Dropbear), Telnet mit Auto-Login, RDP und VNC als Remote-Desktop im Browser-Tab; Gruppen, Filter, Verbindungstest, Bastion/ProxyJump, Host-Key-Prüfung |
 | **Arbeiten am Gerät** | geteilte Terminals mit Broadcast, Befehls-Snippets, Post-Login-Befehle, Multi-Exec auf bis zu 20 Geräten, SFTP-Dateimanager, SSH-Schlüssel, Port-Weiterleitungen |
-| **Geräte-Inventar** | Gerätebaum mit Gruppen und Unterordnern; Erkennung von NDI, Dante, AES67, RAVENNA, ST 2110, NMOS, IPMX, SDVoE, AVB/Milan, Q-SYS und AirPlay mit eigenem Symbol und Erklärung |
+| **Geräte-Inventar** | Gerätebaum mit Gruppen und Unterordnern; Erkennung von NDI, Dante, AES67, RAVENNA, ST 2110, NMOS, IPMX, SDVoE, AVB/Milan, Q-SYS und AirPlay sowie der Lichtsteuerung (sACN, Art-Net, RDM/RDMnet, OSC, KiNET, MA-Net) mit eigenem Symbol und Erklärung |
 | **Discovery** | Subnetz-Scan mit Banner-Erkennung, SNMP v1/v2c/v3, mDNS/DNS-SD, SAP/SDP und Q-SYS-Discovery; Treffer per Klick ins Inventar |
 | **Überwachung** | SNMP- und TCP-Abfragen im Intervall, Zustand im Baum, Verfügbarkeit, Ausfälle und Antwortzeit für 24 h bis 90 Tage in einer eingebetteten SQLite-Datenbank mit Wartungsansicht |
 | **Logging** | alle Aktivitäten der App im Logviewer (nur Admins): Filter nach Kategorie, Level, Ereignistyp, Benutzer und Text, „nur gleichartige Einträge“ per Klick, Live-Ansicht, CSV-/JSONL-Export; höchstens 30 Tage oder 1 GB, ältere Logs gzip-komprimiert auf USB-Laufwerk oder zusätzliche SSD |
@@ -56,11 +56,11 @@ Fertige Images gibt es als `.app`-Datei in den [Releases](https://github.com/Tra
 (ZIP entpacken). Die `.app` ist ein gzip-komprimierter `docker save`-Tarball:
 
 ```bash
-docker load -i av-pilot-1.36.0.app
+docker load -i av-pilot-1.37.0.app
 docker run -d --name av-pilot \
   -p 8080:8080 \
   -v avpilot-data:/data \
-  av-pilot:1.36.0
+  av-pilot:1.37.0
 ```
 
 Alternativ selbst bauen: `docker build -t av-pilot .`
@@ -76,7 +76,7 @@ und SNMP-Traps):
 docker run -d --name av-pilot --network host \
   -e TFTP_SERVER=on -e SFTP_SERVER=on \
   -v avpilot-data:/data \
-  av-pilot:1.36.0
+  av-pilot:1.37.0
 ```
 
 Eigenes Zertifikat, z. B. von der internen CA:
@@ -86,7 +86,7 @@ docker run -d --name av-pilot -p 8080:8080 \
   -v avpilot-data:/data \
   -v /pfad/zu/certs:/certs:ro \
   -e TLS_CERT=/certs/server.crt -e TLS_KEY=/certs/server.key \
-  av-pilot:1.36.0
+  av-pilot:1.37.0
 ```
 
 Log-Archiv auf einem USB-Laufwerk oder einer zusätzlichen SSD (Schreibrecht für UID 10001,
@@ -96,7 +96,7 @@ siehe [Anleitung 10](docs/anleitungen/10-logging.md#externen-speicher-einbinden-
 docker run -d --name av-pilot -p 8080:8080 \
   -v avpilot-data:/data \
   -v /media/usb:/archive \
-  av-pilot:1.36.0
+  av-pilot:1.37.0
 ```
 
 Alle Einstellungen: [Konfiguration](docs/referenz/konfiguration.md).

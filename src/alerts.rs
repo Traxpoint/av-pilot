@@ -250,7 +250,7 @@ pub struct Alert {
 // Gerätetyp und Vorlagen
 // ---------------------------------------------------------------------------
 
-pub const KINDS: &[&str] = &["switch", "audio", "video", "dsp", "server", "other"];
+pub const KINDS: &[&str] = &["switch", "audio", "video", "dsp", "lighting", "server", "other"];
 
 /// Gerätetyp: manuell gesetzt oder aus sysObjectID/sysDescr/AV-Standards erkannt.
 pub fn device_kind(d: &Device) -> String {
@@ -279,6 +279,9 @@ pub fn auto_kind(d: &Device) -> &'static str {
     }
     if st.iter().any(|s| matches!(s, AvStandard::Dante | AvStandard::Aes67 | AvStandard::Ravenna | AvStandard::Avb)) {
         return "audio";
+    }
+    if st.iter().any(|s| s.is_lighting()) {
+        return "lighting";
     }
     if ["linux", "windows", "freebsd", "darwin"].iter().any(|k| descr.contains(k)) {
         return "server";
@@ -373,6 +376,18 @@ pub fn templates() -> Vec<Template> {
                 r("dsp", "temp", Gt, Some(55.0), Some(65.0), 2),
                 r("dsp", "fan", Gt, None, Some(0.0), 1),
                 r("dsp", "if_errors", Gt, Some(1.0), Some(10.0), 2),
+            ],
+        },
+        Template {
+            key: "lighting",
+            scope: Scope { kind: ScopeKind::Kind, value: "lighting".into() },
+            rules: vec![
+                // Licht-Nodes/Gateways (sACN, Art-Net): Erreichbarkeit, Paketverlust
+                // (Flackern/Ausfälle), Multicast-Last durch viele sACN-Universen
+                r("lighting", "rtt", Gt, Some(20.0), Some(100.0), 3),
+                r("lighting", "if_errors", Gt, Some(1.0), Some(10.0), 2),
+                r("lighting", "if_discards", Gt, Some(5.0), Some(50.0), 2),
+                r("lighting", "temp", Gt, Some(60.0), Some(70.0), 2),
             ],
         },
         Template {

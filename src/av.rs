@@ -1,9 +1,10 @@
 //! AV-Erkennung: ordnet gefundene Geräte AV-Standards zu (NDI, Dante, AES67, RAVENNA,
-//! SMPTE ST 2110, NMOS, IPMX, SDVoE, AVB/Milan, Q-SYS, AirPlay) – anhand von mDNS/DNS-SD-Diensten,
-//! SAP/SDP-Ankündigungen, Q-SYS-Discovery (QDP), offenen Ports, MAC-OUI und SNMP
-//! (sysDescr/sysObjectID).
+//! SMPTE ST 2110, NMOS, IPMX, SDVoE, AVB/Milan, Q-SYS, AirPlay) sowie Lichtsteuerungs-Standards
+//! (sACN/E1.31, Art-Net, RDM/RDMnet, OSC, KiNET, MA-Net) – anhand von mDNS/DNS-SD-Diensten,
+//! SAP/SDP-Ankündigungen, Q-SYS-Discovery (QDP), sACN-Multicast, Art-Net-ArtPoll, offenen
+//! Ports, MAC-OUI und SNMP (sysDescr/sysObjectID).
 //!
-//! Alle Proben sind passiv bzw. reine Abfragen (mDNS-Query, Multicast-Mithören),
+//! Alle Proben sind passiv bzw. reine Abfragen (mDNS-Query, ArtPoll, Multicast-Mithören),
 //! es werden keine Konfigurationen an Geräten verändert.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -27,10 +28,17 @@ pub enum AvStandard {
     Avb,
     Qsys,
     Airplay,
+    // Lichtsteuerung (Theater, Bühne, Event)
+    Sacn,
+    Artnet,
+    Rdm,
+    Osc,
+    Kinet,
+    Manet,
 }
 
 impl AvStandard {
-    pub const ALL: [AvStandard; 11] = [
+    pub const ALL: [AvStandard; 17] = [
         AvStandard::Ndi,
         AvStandard::Dante,
         AvStandard::Aes67,
@@ -42,7 +50,18 @@ impl AvStandard {
         AvStandard::Avb,
         AvStandard::Qsys,
         AvStandard::Airplay,
+        AvStandard::Sacn,
+        AvStandard::Artnet,
+        AvStandard::Rdm,
+        AvStandard::Osc,
+        AvStandard::Kinet,
+        AvStandard::Manet,
     ];
+
+    /// Standards der Lichtsteuerung (für Gerätetyp „lighting“).
+    pub fn is_lighting(self) -> bool {
+        matches!(self, AvStandard::Sacn | AvStandard::Artnet | AvStandard::Rdm | AvStandard::Kinet | AvStandard::Manet)
+    }
 }
 
 /// Ein Hinweis auf einen Standard mit Quelle (für die Anzeige „warum?“).
@@ -72,6 +91,12 @@ pub const MDNS_SERVICES: &[(&str, AvStandard)] = &[
     ("_nmos-query._tcp.local", AvStandard::Nmos),
     ("_airplay._tcp.local", AvStandard::Airplay),
     ("_raop._tcp.local", AvStandard::Airplay),
+    // RDMnet-Broker (ANSI E1.33) melden sich per DNS-SD an
+    ("_rdmnet._tcp.local", AvStandard::Rdm),
+    // OSC-Server (Open Sound Control) und QLab (Show-Steuerung per OSC)
+    ("_osc._udp.local", AvStandard::Osc),
+    ("_osc._tcp.local", AvStandard::Osc),
+    ("_qlab._tcp.local", AvStandard::Osc),
 ];
 
 /// TCP-Ports, die einen Standard nahelegen (schwacher Hinweis).
@@ -80,6 +105,9 @@ pub const PORT_HINTS: &[(u16, AvStandard, &str)] = &[
     (1710, AvStandard::Qsys, "TCP 1710 (Q-SYS QRC)"),
     // BlueRiver Control Server (SDVoE-API, TCI-Protokoll)
     (6970, AvStandard::Sdvoe, "TCP 6970 (SDVoE-API-Server)"),
+    // OSC über TCP: ETC Eos (3032) und QLab (53000)
+    (3032, AvStandard::Osc, "TCP 3032 (OSC, ETC Eos)"),
+    (53000, AvStandard::Osc, "TCP 53000 (OSC, QLab)"),
 ];
 
 /// MAC-Präfixe (OUI) bekannter AV-Hersteller: (Präfix, Hersteller, Standard-Hinweis).
@@ -90,6 +118,21 @@ pub const OUI_TABLE: &[(&str, &str, Option<AvStandard>)] = &[
     ("00:a0:de", "Yamaha", None),
     ("00:10:7f", "Crestron", None),
     ("7c:2e:0d", "Blackmagic Design", None),
+    // Lichttechnik
+    ("00:06:a6", "Artistic Licence", Some(AvStandard::Artnet)),
+    ("00:0a:c5", "Color Kinetics", Some(AvStandard::Kinet)),
+    ("e4:4f:29", "MA Lighting", Some(AvStandard::Manet)),
+    ("00:c0:16", "ETC", None),
+    ("00:04:a1", "Pathway Connectivity", None),
+    ("00:d0:c7", "Pathway", None),
+    ("00:e0:01", "Strand Lighting", None),
+    ("00:12:b2", "Avolites", None),
+    ("00:03:43", "Martin Professional", None),
+    ("00:0d:19", "Robe", None),
+    ("00:90:a1", "High End Systems", None),
+    ("c0:22:42", "Chauvet", None),
+    ("f8:91:2a", "GLP", None),
+    ("fc:e2:3f", "Clay Paky", None),
 ];
 
 pub fn oui_vendor(mac: &str) -> Option<(&'static str, Option<AvStandard>)> {
@@ -114,6 +157,24 @@ const TEXT_HINTS: &[(&str, AvStandard)] = &[
     ("avdecc", AvStandard::Avb),
     ("q-sys", AvStandard::Qsys),
     ("qsys", AvStandard::Qsys),
+    ("sacn", AvStandard::Sacn),
+    ("e1.31", AvStandard::Sacn),
+    ("streaming acn", AvStandard::Sacn),
+    ("net3", AvStandard::Sacn),
+    ("art-net", AvStandard::Artnet),
+    ("artnet", AvStandard::Artnet),
+    ("rdm", AvStandard::Rdm),
+    ("rdmnet", AvStandard::Rdm),
+    ("e1.20", AvStandard::Rdm),
+    ("e1.33", AvStandard::Rdm),
+    ("osc", AvStandard::Osc),
+    ("open sound control", AvStandard::Osc),
+    ("kinet", AvStandard::Kinet),
+    ("color kinetics", AvStandard::Kinet),
+    ("ma-net", AvStandard::Manet),
+    ("manet", AvStandard::Manet),
+    ("grandma2", AvStandard::Manet),
+    ("grandma3", AvStandard::Manet),
 ];
 
 /// Erkennt Standards in einem Freitext (ganze Wörter bzw. Wortbestandteile mit Grenzen).
@@ -376,6 +437,7 @@ pub struct PassiveFinding {
     pub mdns: Option<MdnsInfo>,
     pub sap_sessions: Vec<String>,
     pub qdp: Option<BTreeMap<String, String>>,
+    pub light: Option<LightInfo>,
     pub evidence: Vec<Evidence>,
 }
 
@@ -422,22 +484,49 @@ fn mdns_socket(iface: Option<&str>) -> Result<tokio::net::UdpSocket> {
     Ok(tokio::net::UdpSocket::from_std(s.into())?)
 }
 
-/// Lauscht `dur` lang auf mDNS-Antworten (Legacy-Unicast-Query), SAP und QDP.
+/// Optionen der Lichtproben: sACN mithören und ArtPoll an diese Adressen senden
+/// (Broadcast der gescannten lokalen Netze bzw. Unicast an geroutete Ziele).
+#[derive(Debug, Clone, Default)]
+pub struct LightProbe {
+    pub artpoll_to: Vec<Ipv4Addr>,
+}
+
+async fn send_artpolls(s: &tokio::net::UdpSocket, to: &[Ipv4Addr]) {
+    let poll = build_artpoll();
+    for (i, a) in to.iter().enumerate() {
+        let _ = s.send_to(&poll, SocketAddr::from((*a, ARTNET_PORT))).await;
+        // Unicast-Serien leicht drosseln (max. ~1000 Pakete/s)
+        if i % 64 == 63 {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    }
+}
+
+/// Lauscht `dur` lang (mit `av`) auf mDNS-Antworten (Legacy-Unicast-Query), SAP und QDP,
+/// mit `light` zusätzlich auf sACN und Art-Net (inkl. ArtPoll-Abfrage).
 /// Fehler einzelner Proben (z. B. Port belegt) werden still übergangen.
-pub async fn passive_probe(iface: Option<String>, dur: Duration) -> HashMap<IpAddr, PassiveFinding> {
+pub async fn passive_probe(iface: Option<String>, dur: Duration, av: bool, light: Option<LightProbe>) -> HashMap<IpAddr, PassiveFinding> {
     let iface_ref = iface.as_deref();
-    let mdns = mdns_socket(iface_ref).ok();
-    let sap = mcast_listener(9875, Ipv4Addr::new(239, 255, 255, 255), iface_ref).ok();
-    let qdp = mcast_listener(2467, Ipv4Addr::new(224, 0, 23, 175), iface_ref).ok();
+    let mdns = if av { mdns_socket(iface_ref).ok() } else { None };
+    let sap = if av { mcast_listener(9875, Ipv4Addr::new(239, 255, 255, 255), iface_ref).ok() } else { None };
+    let qdp = if av { mcast_listener(2467, Ipv4Addr::new(224, 0, 23, 175), iface_ref).ok() } else { None };
+    let sacn = light.as_ref().and_then(|_| sacn_listener(iface_ref).ok());
+    let artnet = light.as_ref().and_then(|_| artnet_socket(iface_ref).ok());
+    let artpoll_to = light.map(|l| l.artpoll_to).unwrap_or_default();
+    let own = local_v4_addrs();
     let mut found: HashMap<IpAddr, PassiveFinding> = HashMap::new();
     let mdns_dst: SocketAddr = (Ipv4Addr::new(224, 0, 0, 251), 5353).into();
     let query = build_mdns_query();
     if let Some(s) = &mdns {
         let _ = s.send_to(&query, mdns_dst).await;
     }
+    if let Some(s) = &artnet {
+        send_artpolls(s, &artpoll_to).await;
+    }
     let deadline = tokio::time::Instant::now() + dur;
     let mut resent = false;
     let (mut b1, mut b2, mut b3) = (vec![0u8; 9000], vec![0u8; 9000], vec![0u8; 9000]);
+    let (mut b4, mut b5) = (vec![0u8; 2048], vec![0u8; 2048]);
     loop {
         let left = deadline.saturating_duration_since(tokio::time::Instant::now());
         if left.is_zero() || found.len() > 2048 {
@@ -448,6 +537,9 @@ pub async fn passive_probe(iface: Option<String>, dur: Duration) -> HashMap<IpAd
             resent = true;
             if let Some(s) = &mdns {
                 let _ = s.send_to(&query, mdns_dst).await;
+            }
+            if let Some(s) = &artnet {
+                send_artpolls(s, &artpoll_to).await;
             }
         }
         let tick = left.min(Duration::from_millis(250));
@@ -491,6 +583,24 @@ pub async fn passive_probe(iface: Option<String>, dur: Duration) -> HashMap<IpAd
                     f.evidence.push(Evidence { standard: AvStandard::Qsys, source: "Q-SYS Discovery (QDP)".into() });
                 }
             }
+            r = async { match &sacn { Some(s) => s.recv_from(&mut b4).await, None => std::future::pending().await } } => {
+                if let Ok((n, from)) = r {
+                    if let Some(p) = parse_sacn(&b4[..n]) {
+                        record_sacn(found.entry(from.ip()).or_default(), p);
+                    }
+                }
+            }
+            r = async { match &artnet { Some(s) => s.recv_from(&mut b5).await, None => std::future::pending().await } } => {
+                if let Ok((n, from)) = r {
+                    if !own.contains(&from.ip()) {
+                        if let Some(p) = parse_artnet(&b5[..n]) {
+                            // ArtPollReply nennt die Knoten-IP (z. B. bei Bind-Index-Antworten)
+                            let ip = match &p { ArtPacket::PollReply(ArtNode { ip: Some(a), .. }) => IpAddr::V4(*a), _ => from.ip() };
+                            record_artnet(found.entry(ip).or_default(), p);
+                        }
+                    }
+                }
+            }
             _ = tokio::time::sleep(tick) => {}
         }
     }
@@ -499,6 +609,335 @@ pub async fn passive_probe(iface: Option<String>, dur: Duration) -> HashMap<IpAd
         f.evidence.dedup();
     }
     found
+}
+
+// ---------------------------------------------------------------------------
+// Lichtsteuerung: sACN (ANSI E1.31) und Art-Net
+// ---------------------------------------------------------------------------
+
+/// sACN-Port und Universe-Discovery-Universum (E1.31-2018, Abschnitt 8/9).
+pub const SACN_PORT: u16 = 5568;
+pub const SACN_DISCOVERY_UNIVERSE: u16 = 64214;
+/// Mitgehörte sACN-Universen (1..=N). Linux erlaubt standardmäßig 20
+/// Multicast-Mitgliedschaften pro Socket (igmp_max_memberships).
+pub const SACN_LISTEN_UNIVERSES: u16 = 16;
+pub const ARTNET_PORT: u16 = 6454;
+
+const ACN_ID: &[u8; 12] = b"ASC-E1.17\0\0\0";
+
+/// Multicast-Gruppe eines sACN-Universums: 239.255.<hi>.<lo>.
+pub fn sacn_group(universe: u16) -> Ipv4Addr {
+    Ipv4Addr::new(239, 255, (universe >> 8) as u8, (universe & 0xff) as u8)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SacnKind {
+    Data { universe: u16, priority: u8 },
+    Discovery { universes: Vec<u16> },
+    Sync,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SacnPacket {
+    pub source: String,
+    pub kind: SacnKind,
+}
+
+fn cstr(b: &[u8]) -> String {
+    let end = b.iter().position(|c| *c == 0).unwrap_or(b.len());
+    String::from_utf8_lossy(&b[..end]).chars().filter(|c| !c.is_control()).take(64).collect::<String>().trim().to_string()
+}
+
+fn be32(b: &[u8], at: usize) -> Option<u32> {
+    Some(u32::from_be_bytes(b.get(at..at + 4)?.try_into().ok()?))
+}
+
+/// sACN-Paket (E1.31 Data, Universe Discovery oder Sync) auswerten.
+pub fn parse_sacn(buf: &[u8]) -> Option<SacnPacket> {
+    if buf.len() < 49 || buf[0..2] != [0x00, 0x10] || &buf[4..16] != ACN_ID {
+        return None;
+    }
+    let root = be32(buf, 18)?;
+    let framing = be32(buf, 40)?;
+    match (root, framing) {
+        // VECTOR_ROOT_E131_DATA / VECTOR_E131_DATA_PACKET
+        (0x0000_0004, 0x0000_0002) if buf.len() >= 115 => Some(SacnPacket {
+            source: cstr(&buf[44..108]),
+            kind: SacnKind::Data { universe: u16::from_be_bytes([buf[113], buf[114]]), priority: buf[108] },
+        }),
+        // VECTOR_ROOT_E131_EXTENDED / VECTOR_E131_EXTENDED_DISCOVERY
+        (0x0000_0008, 0x0000_0002) if buf.len() >= 120 => {
+            let universes = buf[120..]
+                .chunks_exact(2)
+                .map(|c| u16::from_be_bytes([c[0], c[1]]))
+                .filter(|u| (1..=63999).contains(u))
+                .take(512)
+                .collect();
+            Some(SacnPacket { source: cstr(&buf[44..108]), kind: SacnKind::Discovery { universes } })
+        }
+        // VECTOR_E131_EXTENDED_SYNCHRONIZATION (ohne Quellnamen)
+        (0x0000_0008, 0x0000_0001) => Some(SacnPacket { source: String::new(), kind: SacnKind::Sync }),
+        _ => None,
+    }
+}
+
+/// Art-Net-Knoten aus einer ArtPollReply (Art-Net 4).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct ArtNode {
+    pub ip: Option<Ipv4Addr>,
+    pub short_name: String,
+    pub long_name: String,
+    pub report: String,
+    pub firmware: u16,
+    pub oem: u16,
+    pub esta: u16,
+    pub ports: u8,
+    /// 15-Bit-Port-Adressen (Net:Sub-Net:Universe) der Ein-/Ausgänge
+    pub port_addresses: Vec<u16>,
+    pub rdm: bool,
+    pub mac: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ArtPacket {
+    Poll,
+    PollReply(ArtNode),
+    Dmx { port_address: u16 },
+    TodData,
+    Other(u16),
+}
+
+const ARTNET_ID: &[u8; 8] = b"Art-Net\0";
+
+/// ArtPoll (Art-Net 4, Protokollversion 14). Flags = 0: keine Abo-Antworten
+/// bei Änderungen, keine Diagnosemeldungen – reine einmalige Abfrage.
+pub fn build_artpoll() -> Vec<u8> {
+    let mut p = ARTNET_ID.to_vec();
+    p.extend_from_slice(&[0x00, 0x20, 0, 14, 0x00, 0x00]);
+    p
+}
+
+/// Art-Net-Paket auswerten (ArtPoll, ArtPollReply, ArtDmx, ArtTodData).
+pub fn parse_artnet(buf: &[u8]) -> Option<ArtPacket> {
+    if buf.len() < 10 || &buf[0..8] != ARTNET_ID {
+        return None;
+    }
+    let op = u16::from_le_bytes([buf[8], buf[9]]);
+    Some(match op {
+        0x2000 => ArtPacket::Poll,
+        0x2100 if buf.len() >= 207 => {
+            let ip = Ipv4Addr::new(buf[10], buf[11], buf[12], buf[13]);
+            let (net, sub) = (buf[18] as u16 & 0x7f, buf[19] as u16 & 0x0f);
+            let ports = buf[173].min(4);
+            let mut port_addresses = Vec::new();
+            for i in 0..ports as usize {
+                let ptype = buf[174 + i];
+                // Bit 7 = Ausgang, Bit 6 = Eingang; SwOut bzw. SwIn liefern das Universum
+                let sw = if ptype & 0x80 != 0 { buf[190 + i] } else { buf[186 + i] } as u16 & 0x0f;
+                let pa = (net << 8) | (sub << 4) | sw;
+                if ptype & 0xc0 != 0 && !port_addresses.contains(&pa) {
+                    port_addresses.push(pa);
+                }
+            }
+            let mac = &buf[201..207];
+            ArtPacket::PollReply(ArtNode {
+                ip: if ip.is_unspecified() { None } else { Some(ip) },
+                short_name: cstr(&buf[26..44]),
+                long_name: cstr(&buf[44..108]),
+                report: cstr(&buf[108..172]),
+                firmware: u16::from_be_bytes([buf[16], buf[17]]),
+                oem: u16::from_be_bytes([buf[20], buf[21]]),
+                esta: u16::from_le_bytes([buf[24], buf[25]]),
+                ports,
+                port_addresses,
+                // Status1 Bit 1: RDM-fähig
+                rdm: buf[23] & 0x02 != 0,
+                mac: if mac.iter().all(|b| *b == 0) {
+                    None
+                } else {
+                    Some(mac.iter().map(|b| format!("{b:02x}")).collect::<Vec<_>>().join(":"))
+                },
+            })
+        }
+        0x5000 if buf.len() >= 18 => ArtPacket::Dmx { port_address: u16::from_le_bytes([buf[14], buf[15]]) & 0x7fff },
+        0x8100 => ArtPacket::TodData,
+        o => ArtPacket::Other(o),
+    })
+}
+
+/// Was die Lichtproben über einen Host herausgefunden haben.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct LightInfo {
+    /// sACN-Quellname (E1.31 Source Name)
+    pub sacn_source: Option<String>,
+    /// gesendete sACN-Universen (aus Datenpaketen und Universe Discovery)
+    pub sacn_universes: BTreeSet<u16>,
+    /// Art-Net-Knoten (Antwort auf ArtPoll)
+    pub artnet: Option<ArtNode>,
+    /// Host sendet selbst ArtPoll (Lichtpult/Controller)
+    pub artnet_controller: bool,
+    /// per ArtDmx gesendete Port-Adressen (Broadcast-DMX)
+    pub artnet_dmx: BTreeSet<u16>,
+}
+
+/// Ziele für ArtPoll: Broadcast-Adressen der lokalen Netze, in denen gescannt
+/// wird (bei gewählter Schnittstelle nur deren Netze). Liegt kein Ziel in einem
+/// lokalen Netz (geroutet), werden die Ziele einzeln per Unicast befragt.
+pub fn artpoll_targets(iface: Option<&str>, targets: &[IpAddr]) -> Vec<Ipv4Addr> {
+    let nets: Vec<(u32, u32)> = crate::netif::list()
+        .into_iter()
+        .filter(|n| iface.is_none_or(|i| i == n.name))
+        .filter_map(|n| {
+            let addr = n.addr.parse::<Ipv4Addr>().ok()?;
+            let prefix = n.prefix?;
+            if addr.is_loopback() || !(1..=30).contains(&prefix) {
+                return None;
+            }
+            let mask = u32::MAX << (32 - prefix as u32);
+            Some((u32::from(addr) & mask, mask))
+        })
+        .collect();
+    artpoll_targets_for(&nets, targets)
+}
+
+/// Kern von [`artpoll_targets`] (testbar): `nets` = (Netzadresse, Maske).
+pub fn artpoll_targets_for(nets: &[(u32, u32)], targets: &[IpAddr]) -> Vec<Ipv4Addr> {
+    let mut out: BTreeSet<Ipv4Addr> = BTreeSet::new();
+    let mut unicast = 0;
+    for t in targets {
+        let IpAddr::V4(a) = t else { continue };
+        let a = u32::from(*a);
+        match nets.iter().find(|(net, mask)| a & mask == *net) {
+            Some((net, mask)) => {
+                out.insert(Ipv4Addr::from(net | !mask));
+            }
+            None if unicast < 1024 => {
+                unicast += 1;
+                out.insert(Ipv4Addr::from(a));
+            }
+            None => {}
+        }
+    }
+    out.into_iter().collect()
+}
+
+fn sacn_listener(iface: Option<&str>) -> Result<tokio::net::UdpSocket> {
+    use socket2::{Domain, Protocol, Socket, Type};
+    let s = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP))?;
+    s.set_reuse_address(true)?;
+    let _ = s.set_reuse_port(true);
+    if let Some(dev) = iface {
+        s.bind_device(Some(dev.as_bytes()))?;
+    }
+    let bind: SocketAddr = (Ipv4Addr::UNSPECIFIED, SACN_PORT).into();
+    s.bind(&bind.into())?;
+    let local = iface_v4(iface).unwrap_or(Ipv4Addr::UNSPECIFIED);
+    s.join_multicast_v4(&sacn_group(SACN_DISCOVERY_UNIVERSE), &local)?;
+    for u in 1..=SACN_LISTEN_UNIVERSES {
+        let _ = s.join_multicast_v4(&sacn_group(u), &local);
+    }
+    s.set_nonblocking(true)?;
+    Ok(tokio::net::UdpSocket::from_std(s.into())?)
+}
+
+fn artnet_socket(iface: Option<&str>) -> Result<tokio::net::UdpSocket> {
+    use socket2::{Domain, Protocol, Socket, Type};
+    let make = |port: u16| -> Result<Socket> {
+        let s = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP))?;
+        s.set_reuse_address(true)?;
+        let _ = s.set_reuse_port(true);
+        s.set_broadcast(true)?;
+        if let Some(dev) = iface {
+            s.bind_device(Some(dev.as_bytes()))?;
+        }
+        let bind: SocketAddr = (Ipv4Addr::UNSPECIFIED, port).into();
+        s.bind(&bind.into())?;
+        Ok(s)
+    };
+    // Art-Net-4-Knoten antworten an Port 6454 des Pollers; ist er belegt,
+    // wenigstens von einem freien Port aus fragen (ältere Knoten antworten dorthin)
+    let s = make(ARTNET_PORT).or_else(|_| make(0))?;
+    s.set_nonblocking(true)?;
+    Ok(tokio::net::UdpSocket::from_std(s.into())?)
+}
+
+fn local_v4_addrs() -> BTreeSet<IpAddr> {
+    crate::netif::list().into_iter().filter_map(|n| n.addr.parse::<IpAddr>().ok()).collect()
+}
+
+fn record_sacn(f: &mut PassiveFinding, p: SacnPacket) {
+    let l = f.light.get_or_insert_with(LightInfo::default);
+    if !p.source.is_empty() && l.sacn_source.is_none() {
+        l.sacn_source = Some(p.source.clone());
+    }
+    match p.kind {
+        SacnKind::Data { universe, .. } => {
+            if l.sacn_universes.len() < 512 {
+                l.sacn_universes.insert(universe);
+            }
+            f.evidence.push(Evidence { standard: AvStandard::Sacn, source: "sACN-Datenstrom (E1.31)".into() });
+        }
+        SacnKind::Discovery { universes } => {
+            for u in universes {
+                if l.sacn_universes.len() < 512 {
+                    l.sacn_universes.insert(u);
+                }
+            }
+            f.evidence.push(Evidence { standard: AvStandard::Sacn, source: "sACN Universe Discovery (E1.31)".into() });
+        }
+        SacnKind::Sync => {
+            f.evidence.push(Evidence { standard: AvStandard::Sacn, source: "sACN-Synchronisation (E1.31)".into() });
+        }
+    }
+}
+
+fn record_artnet(f: &mut PassiveFinding, p: ArtPacket) {
+    let l = f.light.get_or_insert_with(LightInfo::default);
+    match p {
+        ArtPacket::Poll => {
+            l.artnet_controller = true;
+            f.evidence.push(Evidence { standard: AvStandard::Artnet, source: "Art-Net ArtPoll (Controller/Pult)".into() });
+        }
+        ArtPacket::PollReply(node) => {
+            if node.rdm {
+                f.evidence.push(Evidence { standard: AvStandard::Rdm, source: "ArtPollReply: RDM-fähig".into() });
+            }
+            f.evidence.extend(text_hints(&format!("{} {}", node.short_name, node.long_name), "Art-Net-Name").into_iter().filter(|e| e.standard != AvStandard::Artnet));
+            f.evidence.push(Evidence { standard: AvStandard::Artnet, source: "Art-Net ArtPollReply".into() });
+            // mehrere Antworten (Bind-Index) eines Geräts: Ports zusammenführen
+            match &mut l.artnet {
+                Some(n) => {
+                    for pa in node.port_addresses {
+                        if !n.port_addresses.contains(&pa) && n.port_addresses.len() < 64 {
+                            n.port_addresses.push(pa);
+                        }
+                    }
+                    // wiederholte Antworten (zweiter ArtPoll) nicht doppelt zählen
+                    n.ports = n.ports.max(node.ports).max(n.port_addresses.len().min(255) as u8);
+                    n.rdm |= node.rdm;
+                }
+                None => l.artnet = Some(node),
+            }
+        }
+        ArtPacket::Dmx { port_address } => {
+            if l.artnet_dmx.len() < 64 {
+                l.artnet_dmx.insert(port_address);
+            }
+            f.evidence.push(Evidence { standard: AvStandard::Artnet, source: "Art-Net ArtDmx".into() });
+        }
+        ArtPacket::TodData => {
+            f.evidence.push(Evidence { standard: AvStandard::Rdm, source: "Art-Net ArtTodData (RDM)".into() });
+        }
+        ArtPacket::Other(_) => {
+            f.evidence.push(Evidence { standard: AvStandard::Artnet, source: "Art-Net-Paket".into() });
+        }
+    }
+}
+
+/// Port-Adresse als Net:Sub-Net:Universe (Art-Net-Schreibweise; im Frontend: portAddr()).
+#[cfg(test)]
+pub fn port_address_str(pa: u16) -> String {
+    format!("{}:{}:{}", (pa >> 8) & 0x7f, (pa >> 4) & 0x0f, pa & 0x0f)
 }
 
 // ---------------------------------------------------------------------------
@@ -727,6 +1166,102 @@ mod tests {
         });
         let ev = probe_nmos_ipmx("127.0.0.1".parse().unwrap(), port, None).await;
         assert_eq!(standards_of(&ev), vec![AvStandard::Ipmx]);
+    }
+
+    fn sacn_packet(root: u32, framing: u32, name: &str, tail: &[u8]) -> Vec<u8> {
+        let mut p = vec![0x00, 0x10, 0x00, 0x00];
+        p.extend_from_slice(b"ASC-E1.17\0\0\0");
+        p.extend_from_slice(&[0x72, 0x6e]);
+        p.extend_from_slice(&root.to_be_bytes());
+        p.extend_from_slice(&[0xab; 16]); // CID
+        p.extend_from_slice(&[0x72, 0x58]);
+        p.extend_from_slice(&framing.to_be_bytes());
+        let mut n = [0u8; 64];
+        n[..name.len()].copy_from_slice(name.as_bytes());
+        p.extend_from_slice(&n);
+        p.extend_from_slice(tail);
+        p
+    }
+
+    #[test]
+    fn sacn_data_and_discovery() {
+        // Data: Priorität 100, Sync 0, Seq 1, Optionen 0, Universum 3, dann DMP
+        let mut tail = vec![100, 0, 0, 1, 0, 0, 3];
+        tail.extend_from_slice(&[0x72, 0x0b, 0x02, 0xa1, 0, 0, 0, 1, 0, 2, 0, 0, 0]);
+        let p = parse_sacn(&sacn_packet(4, 2, "Eos Ti", &tail)).unwrap();
+        assert_eq!(p.source, "Eos Ti");
+        assert_eq!(p.kind, SacnKind::Data { universe: 3, priority: 100 });
+        // Universe Discovery: reserviert (4), Layer (flags+len 2, Vektor 4), Seite 0/0, Universen 1, 2, 100
+        let mut tail = vec![0, 0, 0, 0, 0x70, 0x0e, 0, 0, 0, 1, 0, 0];
+        tail.extend_from_slice(&[0, 1, 0, 2, 0, 100]);
+        let p = parse_sacn(&sacn_packet(8, 2, "grandMA3 onPC", &tail)).unwrap();
+        assert_eq!(p.kind, SacnKind::Discovery { universes: vec![1, 2, 100] });
+        assert!(parse_sacn(b"Art-Net\0\x00\x20\x00\x0e\x00\x00").is_none());
+        assert_eq!(sacn_group(1), Ipv4Addr::new(239, 255, 0, 1));
+        assert_eq!(sacn_group(SACN_DISCOVERY_UNIVERSE), Ipv4Addr::new(239, 255, 250, 214));
+    }
+
+    #[test]
+    fn artnet_poll_and_reply() {
+        let poll = build_artpoll();
+        assert_eq!(poll.len(), 14);
+        assert_eq!(parse_artnet(&poll), Some(ArtPacket::Poll));
+        let mut r = vec![0u8; 239];
+        r[..8].copy_from_slice(b"Art-Net\0");
+        r[8..10].copy_from_slice(&[0x00, 0x21]);
+        r[10..14].copy_from_slice(&[2, 0, 0, 10]);
+        r[14..16].copy_from_slice(&[0x36, 0x19]);
+        r[18] = 0; // Net
+        r[19] = 1; // Sub-Net
+        r[23] = 0b1100_0010; // Status1: normal, RDM-fähig
+        r[24..26].copy_from_slice(&[0x50, 0x4c]);
+        r[26..32].copy_from_slice(b"Node 1");
+        r[44..58].copy_from_slice(b"DMX Node 4 Out");
+        r[173] = 2;
+        r[174] = 0x80; // Ausgang DMX
+        r[175] = 0x80;
+        r[190] = 0;
+        r[191] = 1;
+        r[201..207].copy_from_slice(&[0x00, 0x06, 0xa6, 1, 2, 3]);
+        let Some(ArtPacket::PollReply(n)) = parse_artnet(&r) else { panic!("keine Reply") };
+        assert_eq!(n.ip, Some(Ipv4Addr::new(2, 0, 0, 10)));
+        assert_eq!(n.short_name, "Node 1");
+        assert_eq!(n.long_name, "DMX Node 4 Out");
+        assert!(n.rdm);
+        assert_eq!(n.port_addresses, vec![0x10, 0x11]);
+        assert_eq!(port_address_str(0x11), "0:1:1");
+        assert_eq!(n.mac.as_deref(), Some("00:06:a6:01:02:03"));
+        let mut f = PassiveFinding::default();
+        record_artnet(&mut f, ArtPacket::PollReply(n));
+        let st = standards_of(&f.evidence);
+        assert!(st.contains(&AvStandard::Artnet) && st.contains(&AvStandard::Rdm));
+        // ArtDmx: SubUni 0x12, Net 0 → Port-Adresse 0:1:2
+        let mut d = b"Art-Net\0\x00\x50\x00\x0e\x01\x00".to_vec();
+        d.extend_from_slice(&[0x12, 0x00, 0x00, 0x02, 255, 0]);
+        assert_eq!(parse_artnet(&d), Some(ArtPacket::Dmx { port_address: 0x12 }));
+    }
+
+    #[test]
+    fn artpoll_targets_broadcast_or_unicast() {
+        let net = (u32::from(Ipv4Addr::new(2, 0, 0, 0)), u32::MAX << 24);
+        let lan = (u32::from(Ipv4Addr::new(192, 168, 1, 0)), u32::MAX << 8);
+        let t: Vec<IpAddr> = vec!["2.0.0.10".parse().unwrap(), "2.0.0.11".parse().unwrap(), "10.9.0.5".parse().unwrap()];
+        assert_eq!(artpoll_targets_for(&[net, lan], &t), vec![Ipv4Addr::new(2, 255, 255, 255), Ipv4Addr::new(10, 9, 0, 5)]);
+        assert!(artpoll_targets_for(&[lan], &[]).is_empty());
+    }
+
+    #[test]
+    fn lighting_text_and_mdns_hints() {
+        assert_eq!(standards_of(&text_hints("ETC Response Gateway sACN E1.31", "x")), vec![AvStandard::Sacn]);
+        assert_eq!(standards_of(&text_hints("Art-Net DMX node with RDM", "x")), vec![AvStandard::Artnet, AvStandard::Rdm]);
+        assert_eq!(standards_of(&text_hints("grandMA3 processing unit MA-Net", "x")), vec![AvStandard::Manet]);
+        assert_eq!(standards_of(&text_hints("Color Kinetics sPDS-480ca KiNET", "x")), vec![AvStandard::Kinet]);
+        // keine Fehltreffer in Wortteilen
+        assert!(text_hints("Oscilloscope rdmx artnetwork", "x").is_empty());
+        assert!(MDNS_SERVICES.iter().any(|(s, st)| *s == "_rdmnet._tcp.local" && *st == AvStandard::Rdm));
+        assert!(MDNS_SERVICES.iter().any(|(s, st)| *s == "_osc._udp.local" && *st == AvStandard::Osc));
+        assert_eq!(oui_vendor("e4:4f:29:00:00:01"), Some(("MA Lighting", Some(AvStandard::Manet))));
+        assert!(AvStandard::Sacn.is_lighting() && !AvStandard::Osc.is_lighting());
     }
 
     #[test]

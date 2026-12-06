@@ -69,3 +69,17 @@ Für die Bilder liefen zusätzlich (alles nur lokal, keine echten Geräte):
   `samples` von `monitoring.db` geschrieben.
 
 Alle Namen, Adressen und Passwörter in den Skripten sind Demo-Werte.
+
+## Lichtsteuerung (sACN/Art-Net) ohne Hardware
+
+`light_sim.py` simuliert einen Art-Net-Node (10.77.0.2, antwortet auf ArtPoll mit RDM-Flag) und ein
+sACN-Pult (10.77.0.3, Universen 1–3 und 7 plus Universe Discovery) in einem Netz-Namespace:
+
+```bash
+ip netns add lnode && ip link add vh0 type veth peer name vn0 && ip link set vn0 netns lnode
+ip addr add 10.77.0.1/24 dev vh0 && ip link set vh0 up
+ip netns exec lnode sh -c 'ip addr add 10.77.0.2/24 dev vn0; ip addr add 10.77.0.3/24 dev vn0; ip link set vn0 up; ip route add 224.0.0.0/4 dev vn0'
+ip netns exec lnode python3 scripts/doku-screenshots/light_sim.py &
+node scripts/doku-screenshots/e_light.js de                                   # docs/bilder/33, 34
+for l in de en fr; do OUT=static/help/$l/ node scripts/doku-screenshots/e_light.js $l help; done   # disc-light.png
+```
