@@ -1,6 +1,6 @@
 //! Geräte-Inventar in SQLite (`data/devices/inventory.db`).
 //!
-//! Ersetzt seit v1.37.0 die Datei `devices.json`. Gründe (24/7-Betrieb):
+//! Ersetzt seit v1.38.0 die Datei `devices.json`. Gründe (24/7-Betrieb):
 //! - Schreiben in Transaktionen: ein Absturz, Stromausfall oder hartes Beenden des
 //!   Containers hinterlässt nie eine halb geschriebene Geräteliste.
 //! - Nur geänderte Geräte werden geschrieben (statt der ganzen Liste nach jeder

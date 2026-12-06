@@ -40,7 +40,7 @@ LAN of the controller the device is polled (multi-LAN). After saving, the tabs *
 
 Above the list you can filter by name or address and group by **group**, **AV standard**, **status** or
 **vendor**. The legend at the bottom left explains the standard colours (NDI, Dante, AES67, RAVENNA,
-ST 2110, NMOS, IPMX, SDVoE, AVB/Milan, Q-SYS, AirPlay).
+ST 2110, NMOS, IPMX, SDVoE, AVB/Milan, Q-SYS, AirPlay, sACN, Art-Net, RDM/RDMnet, OSC, KiNET, MA-Net).
 
 ## Store access data
 

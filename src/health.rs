@@ -1,4 +1,4 @@
-//! Selbstüberwachung für den 24/7-Betrieb (seit v1.37.0).
+//! Selbstüberwachung für den 24/7-Betrieb (seit v1.38.0).
 //!
 //! Der NETGEAR Align Controller startet abgestürzte Container nicht zuverlässig neu,
 //! deshalb muss sich die App selbst helfen:

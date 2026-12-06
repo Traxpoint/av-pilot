@@ -20,7 +20,7 @@ Open **Devices & monitoring**, select the device and the **Monitoring** tab.
 
 1. **Polling interval:** "Default" uses the group's interval or the global default. Otherwise a
    fixed interval from 15 seconds to 24 hours.
-2. **Device type:** decides which template applies (AV switch, audio, video, DSP/control, server,
+2. **Device type:** decides which template applies (AV switch, audio, video, DSP/control, lighting, server,
    other). "Automatic" detects it from sysObjectID, sysDescr and AV standard.
 3. **Maintenance mode:** mutes the device's alerts for 1 hour to 7 days, e.g. during installation
    or a firmware update. Values are still recorded.

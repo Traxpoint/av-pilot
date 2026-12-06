@@ -6,7 +6,7 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
-## [1.37.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.37.0) – 2026-12-06
+## [1.38.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.38.0) – 2026-12-06
 
 24/7 monitoring: device inventory in SQLite, self-monitoring, heartbeat / 24/7-Überwachung: Geräteliste in SQLite, Selbstüberwachung, Heartbeat
 
@@ -22,6 +22,21 @@ are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 - External heartbeat (`HEARTBEAT_URL`, e.g. Healthchecks.io/Uptime Kuma) also reports a complete outage of the app or the controller; optional daily status mail (`HEARTBEAT_MAIL_HOUR`).
 - Clock check against NTP (`CLOCK_NTP_SERVER`) or the heartbeat endpoint, detection of clock jumps; database maintenance pauses while the clock is wrong.
 - Orderly shutdown on update/restart (SIGTERM, `tini` in the image): app log and databases are closed cleanly.
+
+## [1.37.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.37.0) – 2026-12-06
+
+Lighting control standards: sACN, Art-Net, RDM/RDMnet, OSC, KiNET, MA-Net / Standards der Lichtsteuerung
+
+- Neue AV-Standards für Theater, Bühne und Event, jeweils mit eigenem neutralen Icon, Farbe und Beschreibung: sACN (E1.31), Art-Net, RDM/RDMnet (E1.20/E1.33), OSC, KiNET und MA-Net.
+- Discovery-Option „Lichtsteuerung erkennen“ (standardmäßig an): hört sACN mit (Universen 1–16 und Universe Discovery, Quellname und Universen) und sendet einen Art-Net-ArtPoll – nur in die gescannten Netze und nur über die gewählte Schnittstelle (geroutete Ziele per Unicast). Die ArtPollReply liefert Name, Port-Adressen, MAC und RDM-Fähigkeit; ArtPoll/ArtDmx von Pulten werden ebenfalls erkannt.
+- RDMnet-Broker und OSC-Server (auch QLab) per DNS-SD, OSC über TCP 3032 (ETC Eos) und 53000 (QLab), MAC-Hersteller der Lichttechnik (u. a. MA Lighting, Color Kinetics, Artistic Licence, ETC, Robe, Martin), Stichwörter in SNMP/Namen.
+- Neuer Gerätetyp „Licht“ mit Alarmvorlage (Antwortzeit, Paketfehler/-verwürfe, Temperatur); Lichtdaten in den Gerätestammdaten.
+- Hilfe (F1) mit neuem bebilderten Schritt, Anleitung 4 und Referenz in `docs/` ergänzt.
+- New AV standards for theatre, stage and events, each with its own neutral icon, colour and description: sACN (E1.31), Art-Net, RDM/RDMnet (E1.20/E1.33), OSC, KiNET and MA-Net.
+- Discovery option “Detect lighting control” (on by default): listens to sACN (universes 1–16 and Universe Discovery, source name and universes) and sends one Art-Net ArtPoll – only into the scanned networks and only via the selected interface (routed targets by unicast). The ArtPollReply gives name, port addresses, MAC and RDM capability; ArtPoll/ArtDmx from consoles are recognised too.
+- RDMnet brokers and OSC servers (including QLab) via DNS-SD, OSC over TCP 3032 (ETC Eos) and 53000 (QLab), lighting MAC vendors (e.g. MA Lighting, Color Kinetics, Artistic Licence, ETC, Robe, Martin), keywords in SNMP/names.
+- New device type “Lighting” with an alert template (response time, packet errors/discards, temperature); lighting data in the device's general data.
+- Help (F1) with a new illustrated step, guide 4 and reference in `docs/` updated.
 
 ## [1.36.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.36.0) – 2026-12-06
 

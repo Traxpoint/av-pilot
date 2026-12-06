@@ -2655,6 +2655,8 @@ pub struct DiscoveryScanBody {
     pub snmp: Option<DiscoverySnmp>,
     /// AV-Proben (mDNS/DNS-SD, SAP, Q-SYS QDP), Standard: an
     pub av: Option<bool>,
+    /// Lichtsteuerung (sACN mithören, Art-Net-ArtPoll senden), Standard: an
+    pub light: Option<bool>,
 }
 
 /// SNMP-Zugangsdaten nur für diesen Scan (werden weder gespeichert noch geloggt).
@@ -2774,6 +2776,12 @@ pub async fn discovery_scan(
     };
     let snmp_port = snmp_cfg.as_ref().and_then(|s| s.port).filter(|p| *p > 0).unwrap_or(161);
     let av = body.av.unwrap_or(true);
+    // ArtPoll nur in die gescannten Netze (bzw. Unicast an geroutete Ziele),
+    // bei gewählter Schnittstelle ausschließlich über diese
+    let light = body.light.unwrap_or(true).then(|| crate::av::LightProbe {
+        artpoll_to: crate::av::artpoll_targets(iface.as_deref(), &targets),
+    });
+    let light_on = light.is_some();
 
     // TCP-Scan, SNMP und passive AV-Proben laufen parallel
     let tcp = crate::discovery::scan(targets.clone(), ports.clone(), iface.clone());
@@ -2784,8 +2792,8 @@ pub async fn discovery_scan(
         }
     };
     let passive_fut = async {
-        if av {
-            crate::av::passive_probe(iface.clone(), std::time::Duration::from_millis(3500)).await
+        if av || light_on {
+            crate::av::passive_probe(iface.clone(), std::time::Duration::from_millis(3500), av, light).await
         } else {
             Default::default()
         }
@@ -2840,7 +2848,9 @@ pub async fn discovery_scan(
                 evidence.extend(crate::av::text_hints(b, &format!("Banner Port {}", h.port)));
             }
         }
-        let mac = arp.get(ip).cloned();
+        let pf = passive.get(ip);
+        // MAC aus der ARP-Tabelle, sonst aus der ArtPollReply (auch über Router hinweg)
+        let mac = arp.get(ip).cloned().or_else(|| pf.and_then(|p| p.light.as_ref()?.artnet.as_ref()?.mac.clone()));
         let vendor = mac.as_deref().and_then(crate::av::oui_vendor);
         if let Some((v, Some(std))) = vendor {
             evidence.push(crate::av::Evidence { standard: std, source: format!("MAC-OUI ({v})") });
@@ -2852,7 +2862,6 @@ pub async fn discovery_scan(
         if let Some(ev) = nmos_res.get(ip) {
             evidence.extend(ev.iter().cloned());
         }
-        let pf = passive.get(ip);
         if let Some(pf) = pf {
             evidence.extend(pf.evidence.iter().cloned());
             if let Some(m) = &pf.mdns {
@@ -2872,6 +2881,7 @@ pub async fn discovery_scan(
             "mdns": pf.and_then(|p| p.mdns.clone()),
             "sap_sessions": pf.map(|p| p.sap_sessions.clone()).unwrap_or_default(),
             "qdp": pf.and_then(|p| p.qdp.clone()),
+            "light": pf.and_then(|p| p.light.clone()),
             "standards": crate::av::standards_of(&evidence),
             "evidence": evidence,
             "device_id": known.get(&ip_s),

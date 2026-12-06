@@ -92,7 +92,7 @@ Die in der Oberfläche gespeicherten Werte (`logs/settings.json`) haben Vorrang.
 | `known_hosts` | Bekannte Host-Keys (Trust-On-First-Use) |
 | `rdp_known_hosts.json` | Bekannte RDP-Server-Schlüssel (SHA-256, Trust-On-First-Use) |
 | `firmware/` | Firmware-Ablage |
-| `devices/` | Geräte-Inventar und Überwachungs-Einstellungen (`inventory.db`, SQLite; bis v1.36 `devices.json`, nach der Übernahme als `devices.json.migriert` aufbewahrt), verschlüsselte Geräte-Zugangsdaten (`secrets.json`) |
+| `devices/` | Geräte-Inventar und Überwachungs-Einstellungen (`inventory.db`, SQLite; bis v1.37 `devices.json`, nach der Übernahme als `devices.json.migriert` aufbewahrt), verschlüsselte Geräte-Zugangsdaten (`secrets.json`) |
 | `monitoring.db` (+ `-wal`, `-shm`) | Monitoring-Datenbank (SQLite): Abfrageverlauf, Stundenwerte, Traps |
 | `archives/` | Serverseitige Archive |
 | `audit.jsonl` | Audit-Log (Rotation bei ca. 5 MB, 5 Sicherungen `audit.jsonl.1`–`.5`) |

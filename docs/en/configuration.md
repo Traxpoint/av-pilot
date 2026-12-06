@@ -91,7 +91,7 @@ Values saved in the UI (`logs/settings.json`) take precedence. See [guide 10](gu
 | `known_hosts` | Known host keys (trust on first use) |
 | `rdp_known_hosts.json` | Known RDP server keys (SHA-256, trust on first use) |
 | `firmware/` | Firmware repository |
-| `devices/` | Device inventory and monitoring settings (`inventory.db`, SQLite; up to v1.36 `devices.json`, kept as `devices.json.migriert` after the import), encrypted device credentials (`secrets.json`) |
+| `devices/` | Device inventory and monitoring settings (`inventory.db`, SQLite; up to v1.37 `devices.json`, kept as `devices.json.migriert` after the import), encrypted device credentials (`secrets.json`) |
 | `monitoring.db` (+ `-wal`, `-shm`) | Monitoring database (SQLite): poll history, hourly values, traps |
 | `archives/` | Server-side archives |
 | `audit.jsonl` | Audit log (rotated at about 5 MB, 5 backups `audit.jsonl.1`–`.5`) |

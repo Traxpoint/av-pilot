@@ -29,6 +29,20 @@ SNMPv3-Benutzer, Einstellungen und Datenbank-Wartung (serverseitig durchgesetzt)
   | AVB/Milan | Layer 2, für IP-Scans unsichtbar: Text „AVB/Milan/AVDECC“ in SNMP/Namen oder manuell |
   | Q-SYS | QDP-Multicast, TCP 1710, MAC-OUI QSC, Text „Q-SYS“ |
   | AirPlay | mDNS `_airplay._tcp`, `_raop._tcp` |
+  | sACN (E1.31) | **passiv**: Mithören der sACN-Multicast-Gruppen 239.255.0.1–239.255.0.16 (Universen 1–16) und der Universe Discovery 239.255.250.214 auf UDP 5568 – liefert Quellname und Universen; Text „sACN“/„E1.31“/„Net3“ |
+  | Art-Net | **aktiv**: ein ArtPoll (UDP 6454, reine Abfrage) an die Broadcast-Adresse der gescannten Netze bzw. per Unicast an geroutete Ziele, nur über die gewählte Schnittstelle; die ArtPollReply liefert Kurz-/Langname, Port-Adressen, MAC und RDM-Flag. Passiv: ArtPoll (Pult/Controller) und Broadcast-ArtDmx anderer Geräte. MAC-OUI Artistic Licence, Text „Art-Net“ |
+  | RDM/RDMnet (E1.20/E1.33) | RDM-Flag (Status1) in der ArtPollReply, ArtTodData, mDNS `_rdmnet._tcp` (RDMnet-Broker), Text „RDM“/„RDMnet“ |
+  | OSC | mDNS `_osc._udp`, `_osc._tcp`, `_qlab._tcp`; TCP 3032 (ETC Eos), TCP 53000 (QLab) – diese Ports bei Bedarf in die Portliste eintragen |
+  | KiNET | MAC-OUI Color Kinetics, Text „KiNET“/„Color Kinetics“ (kein öffentliches Discovery-Protokoll) |
+  | MA-Net | MAC-OUI MA Lighting, Text „grandMA2/3“/„MA-Net“ (proprietär, nicht abfragbar) |
+
+  **Lichtsteuerung:** die Option **Lichtsteuerung erkennen** (standardmäßig an) schaltet sACN-Mithören
+  und ArtPoll ein. Port 6454 wird dafür kurz gebunden; ist er belegt, fragt AV Pilot von einem freien
+  Port (Art-Net-4-Knoten antworten dann nicht immer). Nicht erkannt werden ältere bzw. herstellereigene
+  Protokolle ohne öffentliche Abfrage (Pathport, Strand ShowNet, ENTTEC ESP, ETCNet2) – solche Geräte
+  sprechen heute meist zusätzlich sACN oder Art-Net. Weitere MAC-Hersteller der Lichttechnik (ETC,
+  Pathway, Strand, Avolites, Martin, Robe, High End, Chauvet, GLP, Clay Paky) erscheinen als Hersteller.
+  Lichtgeräte erhalten automatisch den Gerätetyp **Licht** mit eigener Alarmvorlage.
 
   Die Quelle jeder Zuordnung wird angezeigt; Standards lassen sich pro Gerät manuell ergänzen
   oder ausschließen. Die Icons sind eigene, neutrale Zeichnungen (keine Hersteller-Logos).
