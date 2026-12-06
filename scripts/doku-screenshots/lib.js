@@ -3,7 +3,7 @@ const OUT = process.env.OUT || require('path').resolve(__dirname, '../../docs/bi
 const BASE = process.env.BASE || 'http://localhost:8080/';
 async function launch(opts = {}) {
   const browser = await chromium.launch();
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, locale: 'de-DE', colorScheme: 'light', ...opts });
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, locale: process.env.SHOT_LOCALE || 'de-DE', colorScheme: 'light', ...opts });
   const page = await ctx.newPage();
   page.on('pageerror', e => console.log('PAGEERR', e.message));
   return { browser, ctx, page };

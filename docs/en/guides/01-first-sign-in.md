@@ -1,0 +1,51 @@
+# 1 · First sign-in and overview
+
+After installation (see the [README](../../../README.en.md#quick-start-docker)) open
+`https://<controller-address>:8080` in your browser. On the first visit the browser warns about the
+self-signed certificate; that is expected. Accept the warning once or install your own certificate
+(`TLS_CERT`/`TLS_KEY`, see [configuration](../configuration.md)).
+
+## Sign in
+
+![Sign-in dialog](../../../static/help/en/login.png)
+
+1. Enter the **username**. On a new installation: `admin`.
+2. Enter the **password**. On a new installation: `password`.
+3. Click **Sign in**.
+
+If your account uses 2FA, also enter the six-digit one-time code. If single sign-on is configured,
+**Sign in with SSO** appears below.
+
+## Replace the initial password
+
+On the first sign-in with `admin` / `password` the app immediately asks for your own password.
+Nothing else can be used until you have set it.
+
+![Set a new password](../../../static/help/en/pwchange.png)
+
+1. **Current password**: `password`.
+2. **New password**: at least 8 characters.
+3. **Repeat** the new password.
+4. The **eye** shows and hides the input so you can spot typos.
+5. **Save password and continue**.
+
+> **Tip:** create a second admin right away ([guide 8](08-users-and-roles.md)). A forgotten admin
+> password can only be reset by another admin.
+
+## The main window
+
+![Main window with toolbar and sidebar](../../../static/help/en/main.png)
+
+1. **+ Connection**: new SSH, Telnet, RDP or VNC connection ([guide 2](02-create-connection.md)).
+2. **Radar**: network discovery ([guide 4](04-discovery-snmp.md)).
+3. **Network tree**: devices & monitoring with device tree, state, history and traps ([guide 3](03-add-device.md), [5](05-monitoring.md)).
+4. **Shield**: security with your account, password, 2FA and user management ([guide 8](08-users-and-roles.md), [9](09-change-password.md)).
+5. **Question mark**: built-in help with illustrated guides (key **F1**).
+6. Sidebar **filter** (key **/**): find connections by name or address.
+
+The other icons are key (SSH keys), code brackets (command snippets), lightning (multi-exec on several
+devices), drive (firmware store) and archive (export and backup). All icons and shortcuts are listed in
+[usage](../usage.md). Top right you choose light, dark or the system setting.
+
+---
+[← Manual](../README.md) · Next: [2 · Create a connection →](02-create-connection.md)

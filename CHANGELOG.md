@@ -6,6 +6,15 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.33.3](https://github.com/Traxpoint/av-pilot/releases/tag/v1.33.3) – 2026-12-06
+
+Illustrated in-app help, English guides / Bebilderte Hilfe in der App, englische Anleitungen
+
+- Hilfe (F1) überarbeitet: neuer erster Reiter „Anleitungen“ mit einer Ablaufgrafik (Discovery → Gerät → Überwachung → Traps → Wartung) und neun bebilderten Schritt-für-Schritt-Anleitungen zu Konfiguration und Wartung. Bildschirmfotos mit nummerierten Markierungen in der jeweiligen Oberflächensprache (de/en/fr), Vergrößern per Klick, Vor/Zurück zwischen den Anleitungen. Der bisherige Handbuch-Reiter heißt jetzt „Nachschlagen“ und hat ein Inhaltsverzeichnis.
+- Englische Anleitungen mit englischen Bildern unter `docs/en/guides`; englisches README überarbeitet (englische Bilder, Verweis auf die Anleitungen und die eingebaute Hilfe).
+- In-app help (F1) reworked: new first tab "Guides" with a workflow graphic (discovery → device → monitoring → traps → maintenance) and nine illustrated step-by-step guides for configuration and maintenance. Screenshots with numbered markers in the current UI language (de/en/fr), click to enlarge, previous/next between guides. The former manual tab is now called "Reference" and has a table of contents.
+- English guides with English screenshots in `docs/en/guides`; English README reworked (English images, links to the guides and the in-app help).
+
 ## [1.33.2](https://github.com/Traxpoint/av-pilot/releases/tag/v1.33.2) – 2026-12-06
 
 New documentation with illustrated guides / Neue Dokumentation mit Bildanleitungen

@@ -14,9 +14,7 @@ web interface: **access** to every device via SSH, Telnet, RDP or VNC right in t
 Docker container and installs as an `.app` on the **NETGEAR Align Controller (GB406)**. Written in
 Rust, it works completely offline.
 
-![Devices & monitoring: device tree with detected AV standards](docs/bilder/08-geraetebaum.png)
-
-<sub>Screenshots show the German interface; the app switches to English automatically for English browsers.</sub>
+![Devices & monitoring: device tree with detected AV standards](static/help/en/tree.png)
 
 **Downloads:** [Releases](https://github.com/Traxpoint/av-pilot/releases) ·
 **Manual:** [docs/en](docs/en/README.md) · **Changes:** [CHANGELOG](CHANGELOG.md) ·
@@ -46,8 +44,9 @@ Rust, it works completely offline.
 | **Security** | mandatory login, user groups with admin flag, 2FA (TOTP), LDAP/Active Directory, single sign-on (OIDC), encrypted per-user vault, audit log with SIEM export, HTTPS, GDPR features |
 | **Interface** | German, English, French; light/dark; fully keyboard operable; multi-LAN for the controller's several network interfaces |
 
-Users without admin rights see devices, state, history and traps read-only. All features in
-detail: [feature overview](docs/en/features.md).
+Users without admin rights see devices, state, history and traps read-only; see
+[roles at a glance](docs/en/README.md#roles-at-a-glance). All features in detail:
+[feature overview](docs/en/features.md).
 
 ## Quick start (Docker)
 
@@ -55,17 +54,18 @@ Ready-made images are available as an `.app` file in the [releases](https://gith
 (unzip first). The `.app` is a gzip-compressed `docker save` tarball:
 
 ```bash
-docker load -i av-pilot-1.33.2.app
+docker load -i av-pilot-1.33.3.app
 docker run -d --name av-pilot \
   -p 8080:8080 \
   -v avpilot-data:/data \
-  av-pilot:1.33.2
+  av-pilot:1.33.3
 ```
 
 Or build it yourself: `docker build -t av-pilot .`
 
 Then open **`https://localhost:8080`**, accept the self-signed certificate warning once, sign in
-with **`admin` / `password`** and choose your own password (the app enforces this on first login).
+with **`admin` / `password`** and choose your own password
+([guide 1](docs/en/guides/01-first-sign-in.md)).
 
 Recommended for production (all network interfaces, discovery with multicast, firmware servers and
 SNMP traps):
@@ -74,7 +74,7 @@ SNMP traps):
 docker run -d --name av-pilot --network host \
   -e TFTP_SERVER=on -e SFTP_SERVER=on \
   -v avpilot-data:/data \
-  av-pilot:1.33.2
+  av-pilot:1.33.3
 ```
 
 Your own certificate, e.g. from an internal CA:
@@ -84,7 +84,7 @@ docker run -d --name av-pilot -p 8080:8080 \
   -v avpilot-data:/data \
   -v /path/to/certs:/certs:ro \
   -e TLS_CERT=/certs/server.crt -e TLS_KEY=/certs/server.key \
-  av-pilot:1.33.2
+  av-pilot:1.33.3
 ```
 
 All settings: [configuration](docs/en/configuration.md).
@@ -134,22 +134,29 @@ The data format in `/data` is unchanged, AV Pilot reads it directly.
 
 ## Step-by-step guides
 
-Illustrated guides with numbered markers on screenshots of the running app. They are written in
-German for now; the screenshots and step numbers make them easy to follow either way.
+Each guide shows the workflow with screenshots of the running app; numbered red markers show where to
+click or what to enter. The same illustrated guides are built into the app: press **F1** and open the
+**Guides** tab (English, German or French, following the browser language).
 
-| | Guide (German) | Covers |
+| | Guide | Covers |
 |---|---|---|
-| 1 | [First sign-in and overview](docs/anleitungen/01-erste-anmeldung.md) | sign in, replace the initial password, main window |
-| 2 | [Create a connection](docs/anleitungen/02-verbindung-anlegen.md) | set up and open SSH, Telnet, RDP or VNC |
-| 3 | [Add a device and use the device tree](docs/anleitungen/03-geraet-anlegen.md) | inventory, groups, AV standards, access |
-| 4 | [Find devices on the network](docs/anleitungen/04-discovery-snmp.md) | discovery with SNMP and AV detection |
-| 5 | [Set up monitoring](docs/anleitungen/05-monitoring-einrichten.md) | SNMP, TCP check, history |
-| 6 | [Receive traps and alert by e-mail](docs/anleitungen/06-traps-und-email.md) | trap receiver, SMTP, filters, test mail |
-| 7 | [Maintain the monitoring database](docs/anleitungen/07-datenbank-wartung.md) | size, retention, maintenance, backup |
-| 8 | [Users, groups and permissions](docs/anleitungen/08-benutzer-und-rollen.md) | admins, read-only access, visibility |
-| 9 | [Change your own password](docs/anleitungen/09-passwort-aendern.md) | password, 2FA, data export |
+| 1 | [First sign-in and overview](docs/en/guides/01-first-sign-in.md) | sign in, replace the initial password, main window |
+| 2 | [Create a connection](docs/en/guides/02-create-connection.md) | set up and open SSH, Telnet, RDP or VNC |
+| 3 | [Add a device and use the device tree](docs/en/guides/03-add-device.md) | inventory, groups, AV standards, access |
+| 4 | [Find devices on the network](docs/en/guides/04-discovery-snmp.md) | discovery with SNMP and AV detection |
+| 5 | [Set up monitoring](docs/en/guides/05-monitoring.md) | SNMP, TCP check, history |
+| 6 | [Receive traps and alert by e-mail](docs/en/guides/06-traps-and-email.md) | trap receiver, SMTP, filters, test mail |
+| 7 | [Maintain the monitoring database](docs/en/guides/07-database-maintenance.md) | size, retention, maintenance, backup |
+| 8 | [Users, groups and permissions](docs/en/guides/08-users-and-roles.md) | admins, read-only access, visibility |
+| 9 | [Change your own password](docs/en/guides/09-change-password.md) | password, 2FA, data export |
 
-Inside the app, **F1** opens a short manual in English.
+<table>
+<tr>
+<td width="33%"><a href="docs/en/guides/03-add-device.md"><img src="static/help/en/dev-new.png" alt="Add a device"></a><br><sub>Add a device</sub></td>
+<td width="33%"><a href="docs/en/guides/05-monitoring.md"><img src="static/help/en/monitor.png" alt="Monitoring with history"></a><br><sub>Monitoring with history</sub></td>
+<td width="33%"><a href="docs/en/guides/04-discovery-snmp.md"><img src="static/help/en/disc2.png" alt="Discovery"></a><br><sub>Discovery with SNMP</sub></td>
+</tr>
+</table>
 
 ## Reference
 

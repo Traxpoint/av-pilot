@@ -610,16 +610,23 @@
   <div class="modal modal-wide modal-help">
     <div class="modal-title" data-i18n="help.title">User manual</div>
     <div class="help-tabs" role="tablist">
-      <button class="help-tab active" role="tab" aria-selected="true" data-help-tab="manual" data-i18n="help.tab.manual">Manual</button>
+      <button class="help-tab active" role="tab" aria-selected="true" data-help-tab="guides" data-i18n="help.tab.guides">Guides</button>
+      <button class="help-tab" role="tab" aria-selected="false" data-help-tab="manual" data-i18n="help.tab.manual">Reference</button>
       <button class="help-tab" role="tab" aria-selected="false" data-help-tab="about" data-i18n="help.tab.about">About</button>
     </div>
-    <div class="modal-body" id="help-content" role="tabpanel"></div>
+    <div class="modal-body" id="help-guides" role="tabpanel"></div>
+    <div class="modal-body hidden" id="help-content" role="tabpanel"></div>
     <div class="modal-body hidden" id="help-about" role="tabpanel"></div>
     <div class="modal-footer">
       <button class="btn" data-close data-i18n="common.close">Close</button>
         <span class="spacer"></span>
           </div>
   </div>
+</div>
+
+<div id="help-lightbox" class="help-lightbox hidden" role="dialog" aria-modal="true">
+  <button type="button" class="btn icon help-lightbox-close" data-icon="x" data-icon-size="20" data-i18n-title="help.g.close" title="Close"></button>
+  <img alt="">
 </div>
 
 <div id="toast" class="hidden"></div>
