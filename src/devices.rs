@@ -790,15 +790,17 @@ pub async fn list_devices(
             })
             .collect()
     };
-    if !admin {
-        return Ok(Json(json!({ "devices": devices, "read_only": true, "mail_recipients": mail_recipients(&state) })));
-    }
     let settings = state.devices.settings();
+    let intervals = json!({ "default": settings.alerts.poll_default, "groups": settings.alerts.group_intervals });
+    if !admin {
+        return Ok(Json(json!({ "devices": devices, "read_only": true, "mail_recipients": mail_recipients(&state), "intervals": intervals })));
+    }
     let has_trap_community = DeviceSecrets::load(&state.data_dir, GLOBAL_TRAP_SECRET_ID).community.is_some();
     let has_smtp_password = crate::vault::device_secret_get(&state.data_dir, crate::trapmail::SMTP_SECRET_ID).is_some();
     let mail_status = state.devices.mail.lock().unwrap().status();
     Ok(Json(json!({
         "read_only": false,
+        "intervals": intervals,
         "has_smtp_password": has_smtp_password,
         "mail_status": mail_status,
         "mail_recipients": mail_recipients(&state),

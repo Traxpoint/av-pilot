@@ -139,6 +139,7 @@ async function refreshAuthStatus() {
     $("#btn-oidc-login").classList.toggle("hidden", !st.oidc_enabled);
     // Geräte & Überwachung: alle Angemeldeten (Nicht-Admins nur lesend; Backend prüft ebenfalls)
     $("#btn-devices").classList.toggle("hidden", !(st.authenticated || st.open_access));
+    if ((st.authenticated || st.open_access) && !st.must_change_password) startAlertPolling();
     const showUser = !st.open_access && st.authenticated && S.username;
     $("#btn-logout").classList.toggle("hidden", !showUser);
     $("#user-chip").classList.toggle("hidden", !showUser);
@@ -1921,9 +1922,9 @@ async function openDevicesModal() {
   // Nicht-Admins: nur lesen (Anlegen, Einstellungen und Datenbank-Wartung ausgeblendet;
   // das Backend sperrt Schreibzugriffe und entfernt Zugangsdaten zusätzlich)
   DEV.ro = !S.isAdmin;
-  for (const id of ["#btn-dev-new", "#btn-dev-settings", "#btn-dev-db"]) $(id).classList.toggle("hidden", DEV.ro);
+  for (const id of ["#btn-dev-new", "#btn-dev-settings", "#btn-dev-db", "#btn-dev-thresholds"]) $(id).classList.toggle("hidden", DEV.ro);
   $("#dev-ro-note").classList.toggle("hidden", !DEV.ro);
-  if (DEV.ro && ["db", "settings", "new"].includes(DEV.view)) DEV.view = "device";
+  if (DEV.ro && ["db", "settings", "new", "thresholds"].includes(DEV.view)) DEV.view = "device";
   if (DEV.ro && DEV.tab === "snmp") DEV.tab = "general";
   $("#modal-devices").classList.remove("hidden");
   renderLegend();
@@ -2069,7 +2070,9 @@ function renderDevDetail() {
   if (DEV.view === "traps") return renderTrapView(pane);
   if (DEV.view === "settings") return renderTrapSettings(pane);
   if (DEV.view === "db") return renderDbView(pane);
-  const d = DEV.view === "new" ? { id: null, name: "", host: "", group: "", standards: [], evidence: [], snmp: { enabled: false, version: "v2c", port: 161, auth: "sha256", privp: "aes", poll_interval: 300, v3_user: "", context: "" }, access: {}, monitor: {}, standards_manual: [], standards_excluded: [] } : DEV.list.find((x) => x.id === DEV.sel);
+  if (DEV.view === "alerts") return renderAlertView(pane);
+  if (DEV.view === "thresholds") return renderThresholdView(pane);
+  const d = DEV.view === "new" ? { id: null, name: "", host: "", group: "", standards: [], evidence: [], snmp: { enabled: false, version: "v2c", port: 161, auth: "sha256", privp: "aes", poll_interval: 300, poll_inherit: true, v3_user: "", context: "" }, access: {}, monitor: {}, standards_manual: [], standards_excluded: [] } : DEV.list.find((x) => x.id === DEV.sel);
   if (!d) {
     pane.appendChild(el("div", "muted dev-placeholder", t("dev.select")));
     return;
@@ -2271,7 +2274,7 @@ function devForm(d) {
     grid.appendChild(field(t("snmp.priv"), sel("dv-snmp-priv", [["none", "noPriv"], ["des", "DES"], ["aes", "AES-128"]], sn.privp || "aes"), t("dev.snmp.priv.hint")));
     grid.appendChild(secretField("dv-privpass", t("snmp.privpass"), d.has_priv_pass));
     grid.appendChild(field(t("dev.snmp.context"), inp("dv-snmp-ctx", sn.context)));
-    grid.appendChild(field(t("dev.snmp.interval"), sel("dv-snmp-iv", [["0", t("dev.iv.off")], ["60", "1 min"], ["300", "5 min"], ["900", "15 min"], ["3600", "1 h"]], String(sn.poll_interval ?? 300))));
+    grid.appendChild(field(t("dev.snmp.interval"), intervalSelect("dv-snmp-iv", sn, d.group), t("dev.iv.hint")));
     const upd = () => {
       const v3 = $("#dv-snmp-ver").value === "v3";
       ["dv-snmp-user", "dv-snmp-auth", "dv-authpass", "dv-snmp-priv", "dv-privpass", "dv-snmp-ctx"].forEach((id) => $("#" + id).closest("label").classList.toggle("hidden", !v3));
@@ -2309,7 +2312,13 @@ function devForm(d) {
     }
   } else if (tab === "monitor") {
     grid.appendChild(field(t("dev.mon.tcp"), inp("dv-mon-tcp", mo.tcp_port || "", "number", { min: 1, max: 65535, placeholder: "80" }), t("dev.mon.tcp.hint")));
-    grid.appendChild(field(t("dev.snmp.interval"), sel("dv-mon-iv", [["0", t("dev.iv.off")], ["60", "1 min"], ["300", "5 min"], ["900", "15 min"], ["3600", "1 h"]], String(sn.poll_interval ?? 0))));
+    grid.appendChild(field(t("dev.snmp.interval"), intervalSelect("dv-mon-iv", sn, d.group), t("dev.iv.hint")));
+    const kindOpts = [["", t("dev.kind.auto", { k: t("kind." + (d.kind_auto || "other")) })], ...ALERT_KINDS.map((k) => [k, t("kind." + k)])];
+    grid.appendChild(field(t("dev.kind"), sel("dv-kind", kindOpts, d.kind || ""), t("dev.kind.hint")));
+    const muted = mo.mute_until && mo.mute_until * 1000 > Date.now();
+    const muteOpts = [["keep", muted ? t("dev.mute.until", { t: fmtTime(mo.mute_until) }) : t("dev.mute.off")], ["0", t("dev.mute.off")], ["3600", "1 h"], ["14400", "4 h"], ["86400", "24 h"], ["604800", t("dev.mute.week")]];
+    if (!muted) muteOpts.splice(1, 1);
+    grid.appendChild(field(t("dev.mute"), sel("dv-mute", muteOpts, "keep"), t("dev.mute.hint")));
     const st = d.status;
     const dl = el("dl", "about-list dev-facts");
     const add = (k, v) => { dl.appendChild(el("dt", "", k)); dl.appendChild(el("dd", "", v == null || v === "" ? "–" : String(v))); };
@@ -2321,6 +2330,7 @@ function devForm(d) {
     add("TCP", st && st.tcp_ok != null ? (st.tcp_ok ? "OK" : t("dev.mon.fail")) : "");
     if (st && st.error) add(t("dev.mon.error"), st.error);
     f.appendChild(dl);
+    if (d.id) f.appendChild(devMetricsBlock(d));
     if (d.id) f.appendChild(devHistoryBlock(d.id));
   }
   // Aktionen
@@ -2408,7 +2418,8 @@ async function saveDevice(d) {
       auth: $("#dv-snmp-auth").value,
       privp: $("#dv-snmp-priv").value,
       context: $("#dv-snmp-ctx").value,
-      poll_interval: parseInt($("#dv-snmp-iv").value, 10) || 0,
+      poll_interval: (d.snmp || {}).poll_interval ?? 300,
+      ...readInterval("dv-snmp-iv"),
     };
     secret("dv-community", "community");
     secret("dv-authpass", "auth_pass");
@@ -2422,8 +2433,14 @@ async function saveDevice(d) {
     };
     secret("dv-loginpass", "login_password");
   } else if (tab === "monitor") {
-    body.monitor = Object.assign({}, d.monitor || {}, { tcp_port: numOrNull($("#dv-mon-tcp").value) });
-    body.snmp = Object.assign({}, d.snmp || {}, { poll_interval: parseInt($("#dv-mon-iv").value, 10) || 0 });
+    const mute = $("#dv-mute").value;
+    const mo = d.monitor || {};
+    body.monitor = Object.assign({}, mo, {
+      tcp_port: numOrNull($("#dv-mon-tcp").value),
+      mute_until: mute === "keep" ? mo.mute_until ?? null : mute === "0" ? null : Math.floor(Date.now() / 1000) + parseInt(mute, 10),
+    });
+    body.snmp = Object.assign({}, d.snmp || {}, readInterval("dv-mon-iv"));
+    body.kind = $("#dv-kind").value;
   }
   try {
     let nd;
@@ -2641,6 +2658,7 @@ async function renderDbView(pane) {
   const r = s.retention || {};
   const days = (v) => (v ? t("db.days", { n: v }) : t("db.unlimited"));
   add(t("db.retention"), t("db.retention.val", { r: days(r.raw_days), h: days(r.hourly_days), t: days(r.trap_days) }));
+  add(t("db.retention.alerts"), days(r.alert_days));
   add(t("db.aggregated"), fmtTime(s.aggregated_until));
   add(t("db.last.maint"), fmtTime(s.last_maintenance));
   add(t("db.last.vacuum"), fmtTime(s.last_vacuum) || t("db.never"));
@@ -2692,6 +2710,682 @@ async function renderDbView(pane) {
   const how = el("div", "dev-how");
   how.innerHTML = t("db.howto.html");
   body.appendChild(how);
+}
+
+// ---------------------------------------------------------------------------
+// Schwellwerte & Alarme (Messwerte per SNMP, Regeln, Abfrageintervalle)
+// ---------------------------------------------------------------------------
+const IV_CHOICES = [15, 30, 60, 300, 900, 3600];
+const ALERT_KINDS = ["switch", "audio", "video", "dsp", "server", "other"];
+
+function ivLabel(s) {
+  s = Number(s) || 0;
+  if (!s) return t("dev.iv.off");
+  if (s < 60) return `${s} s`;
+  if (s < 3600) return `${+(s / 60).toFixed(1)} min`;
+  return `${+(s / 3600).toFixed(1)} h`;
+}
+
+// Intervall aus Gruppe bzw. globalem Standard (wie alerts::effective_interval)
+function inheritedInterval(group) {
+  const iv = DEV.info.intervals || {};
+  let best = null;
+  for (const g of iv.groups || []) {
+    if (g.group && (group === g.group || (group || "").startsWith(g.group + "/")) && (!best || g.group.length > best.group.length)) best = g;
+  }
+  return best ? best.interval : iv.default ?? 300;
+}
+
+// Auswahl: Standard (geerbt) / aus / feste Werte / bisheriger eigener Wert
+function intervalSelect(id, sn, group, allowInherit = true) {
+  const cur = allowInherit && sn.poll_inherit ? "inherit" : String(sn.poll_interval ?? 0);
+  const opts = [];
+  if (allowInherit) opts.push(["inherit", t("dev.iv.inherit", { v: ivLabel(inheritedInterval(group)) })]);
+  opts.push(["0", t("dev.iv.off")]);
+  for (const s of IV_CHOICES) opts.push([String(s), ivLabel(s)]);
+  if (!opts.some((o) => o[0] === cur)) opts.push([cur, ivLabel(cur)]);
+  return sel(id, opts, cur);
+}
+
+function readInterval(id) {
+  const v = $("#" + id).value;
+  return v === "inherit" ? { poll_inherit: true } : { poll_inherit: false, poll_interval: parseInt(v, 10) || 0 };
+}
+
+function metricName(key) {
+  if (key && key.startsWith("custom:")) return key.slice(7);
+  return t("metric." + key);
+}
+
+function metricUnit(key) {
+  const c = (ALERTS.catalog || []).find((m) => m.key === key);
+  return c ? c.unit : ({ rtt: "ms", cpu: "%", mem: "%", disk: "%", temp: "°C", if_util: "%", if_errors: "/min", if_discards: "/min", if_mcast: "pps", poe_budget: "%", ptp_offset: "µs" }[key] || "");
+}
+
+function fmtMetric(v, unit) {
+  if (v == null) return "–";
+  const n = Math.abs(v) >= 100 || Number.isInteger(v) ? Math.round(v) : v.toFixed(Math.abs(v) < 1 ? 3 : 1);
+  return `${n}${unit ? (unit.startsWith("/") || unit === "%" ? "" : " ") + unit : ""}`;
+}
+
+function sevPill(sev) {
+  const s = typeof sev === "number" ? ["ok", "warning", "critical"][sev] || "ok" : sev || "ok";
+  return `<span class="sev-pill sev-${s}">${esc(t("alert.sev." + s))}</span>`;
+}
+
+function opText(op) {
+  return { gt: ">", lt: "<", eq: "=", ne: "≠" }[op] || ">";
+}
+
+// --- Alarm-Symbol in der Kopfzeile -----------------------------------------
+const ALERT_POLL = { timer: null, newest: 0, crit: 0 };
+
+async function pollAlertSummary() {
+  try {
+    const s = await api("/api/alerts/summary");
+    const n = (s.critical || 0) + (s.warning || 0);
+    for (const id of ["#btn-devices", "#btn-dev-alerts"]) {
+      const b = $(id);
+      if (!b) continue;
+      let badge = b.querySelector(".alert-badge");
+      if (!n) {
+        if (badge) badge.remove();
+        continue;
+      }
+      if (!badge) {
+        badge = el("span", "alert-badge");
+        b.appendChild(badge);
+      }
+      badge.textContent = n > 99 ? "99+" : String(n);
+      badge.classList.toggle("crit", (s.critical || 0) > 0);
+    }
+    $("#btn-devices").title = n ? t("alert.top.title", { c: s.critical || 0, w: s.warning || 0 }) : t("top.devices");
+    if ((s.critical || 0) > ALERT_POLL.crit && (s.newest || 0) > ALERT_POLL.newest && ALERT_POLL.newest) toast(t("alert.toast.new", { n: s.critical }), "error");
+    ALERT_POLL.crit = s.critical || 0;
+    ALERT_POLL.newest = Math.max(ALERT_POLL.newest, s.newest || 0) || 1;
+  } catch (_) {
+    /* nicht angemeldet oder offline */
+  }
+}
+
+function startAlertPolling() {
+  if (ALERT_POLL.timer) return;
+  pollAlertSummary();
+  ALERT_POLL.timer = setInterval(pollAlertSummary, 60000);
+}
+
+// --- Messwerte eines Geräts (Überwachung-Tab) -------------------------------
+function sparkline(points, warn, crit, op) {
+  if (!points || points.length < 2) return "";
+  const W = 120, H = 26;
+  const xs = points.map((p) => p[0]);
+  const ys = points.map((p) => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs);
+  let y0 = Math.min(...ys), y1 = Math.max(...ys);
+  for (const thr of [warn, crit]) if (thr != null && op !== "lt") y1 = Math.max(y1, thr);
+  if (y1 - y0 < 1e-9) { y1 += 1; y0 -= 1; }
+  const X = (x) => ((x - x0) / Math.max(1, x1 - x0)) * W;
+  const Y = (y) => H - 2 - ((y - y0) / (y1 - y0)) * (H - 4);
+  const d = points.map((p, i) => `${i ? "L" : "M"}${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join("");
+  const line = (thr, cls) => (thr != null && thr >= y0 && thr <= y1 ? `<line x1="0" x2="${W}" y1="${Y(thr).toFixed(1)}" y2="${Y(thr).toFixed(1)}" class="${cls}"/>` : "");
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true">${line(warn, "thr-warn")}${line(crit, "thr-crit")}<path d="${d}"/></svg>`;
+}
+
+function devMetricsBlock(d) {
+  const box = el("div", "dev-metrics");
+  const head = el("div", "dev-hist-head");
+  head.appendChild(el("div", "dev-hist-title", t("met.title")));
+  box.appendChild(head);
+  const body = el("div", "");
+  body.appendChild(el("div", "muted small", t("common.loading")));
+  box.appendChild(body);
+  (async () => {
+    let m;
+    try {
+      m = await api(`/api/devices/${encodeURIComponent(d.id)}/metrics?hours=24`);
+    } catch (e) {
+      body.innerHTML = "";
+      body.appendChild(el("div", "err", e.message));
+      return;
+    }
+    body.innerHTML = "";
+    const info = el("div", "muted small met-info");
+    info.textContent = [
+      t("met.kind", { k: t("kind." + m.kind) }),
+      t("met.interval", { v: ivLabel(m.interval) }),
+      m.at ? t("met.at", { t: fmtTime(m.at) }) : t("met.never"),
+      (m.groups || []).length ? "MIB: " + m.groups.join(", ") : "",
+    ].filter(Boolean).join(" · ");
+    body.appendChild(info);
+    if (!m.alerts_enabled) body.appendChild(el("div", "form-hint", t("met.alerts.off")));
+    if (m.muted_until && m.muted_until * 1000 > Date.now()) body.appendChild(el("div", "dev-mute-note", t("met.muted", { t: fmtTime(m.muted_until) })));
+    const vals = (m.values || []).filter((v) => v.metric !== "down" || v.value);
+    if (!vals.length) {
+      body.appendChild(el("div", "muted dev-placeholder", d.snmp && d.snmp.enabled ? t("met.empty") : t("met.nosnmp")));
+    } else {
+      // nach Messgröße gruppieren; je Gruppe die auffälligsten zuerst, Rest einklappbar
+      const order = ["down", "reboot", "rtt", "cpu", "mem", "disk", "temp", "fan", "psu", "poe_budget", "poe_fault", "ptp_offset", "ptp_fault", "igmp_querier", "igmp_groups", "link_lost", "if_util", "if_errors", "if_discards", "if_mcast", "custom"];
+      const groups = new Map();
+      for (const v of vals) {
+        if (!groups.has(v.metric)) groups.set(v.metric, []);
+        groups.get(v.metric).push(v);
+      }
+      const table = el("table", "sftp-table audit-table met-table");
+      table.innerHTML = `<thead><tr><th>${esc(t("met.col.metric"))}</th><th>${esc(t("met.col.instance"))}</th><th class="num">${esc(t("met.col.value"))}</th><th>${esc(t("met.col.threshold"))}</th><th>${esc(t("met.col.trend"))}</th><th>${esc(t("met.col.state"))}</th></tr></thead>`;
+      const tb = el("tbody");
+      const keys = [...groups.keys()].sort((a, b) => (order.indexOf(a) + 100) % 200 - (order.indexOf(b) + 100) % 200);
+      for (const k of keys) {
+        const list = groups.get(k).sort((a, b) => (b.severity === "critical") - (a.severity === "critical") || (b.severity === "warning") - (a.severity === "warning") || (b.value ?? 0) - (a.value ?? 0));
+        const unit = metricUnit(k);
+        const fault = (ALERTS.catalog || []).find((c) => c.key === k)?.fault ?? ["down", "reboot", "fan", "psu", "poe_fault", "ptp_fault", "igmp_querier", "link_lost"].includes(k);
+        const LIMIT = 6;
+        list.forEach((v, i) => {
+          const row = el("tr", i >= LIMIT ? "met-more hidden" : "");
+          row.dataset.metric = k;
+          const sev = v.severity || "ok";
+          const val = fault ? (v.value ? t("met.fault") : "OK") + (v.text ? ` · ${v.text}` : "") : v.text && k !== "custom" ? `${fmtMetric(v.value, unit)} (${v.text})` : v.text ?? fmtMetric(v.value, unit);
+          const thr = v.rule ? (fault ? "" : [v.warn != null ? `${opText(v.op)} ${fmtMetric(v.warn, unit)}` : "", v.crit != null ? `${opText(v.op)} ${fmtMetric(v.crit, unit)}` : ""].map((x, j) => (x ? `<span class="thr-${j ? "crit" : "warn"}">${esc(x)}</span>` : "")).filter(Boolean).join(" / ")) : `<span class="muted">${esc(t("met.norule"))}</span>`;
+          row.innerHTML = `<td>${i === 0 ? `<b>${esc(metricName(k))}</b>` : ""}</td><td>${esc(v.label || (k === "custom" ? v.instance : ""))}</td><td class="num">${esc(val)}</td><td>${thr}</td>` +
+            `<td>${i === 0 && !fault ? sparkline((m.series || {})[k], v.warn, v.crit, v.op) : ""}</td><td>${v.rule ? sevPill(sev) : ""}</td>`;
+          tb.appendChild(row);
+        });
+        if (list.length > LIMIT) {
+          const more = el("tr", "met-toggle");
+          const td = el("td");
+          td.colSpan = 6;
+          const b = el("button", "btn small link", t("met.more", { n: list.length - LIMIT }));
+          b.dataset.roOk = "1";
+          b.onclick = () => {
+            tb.querySelectorAll(`tr.met-more[data-metric="${k}"]`).forEach((r) => r.classList.toggle("hidden"));
+            b.textContent = b.textContent.startsWith("+") || b.dataset.open !== "1" ? t("met.less") : t("met.more", { n: list.length - LIMIT });
+            b.dataset.open = b.dataset.open === "1" ? "0" : "1";
+          };
+          td.appendChild(b);
+          more.appendChild(td);
+          tb.appendChild(more);
+        }
+      }
+      table.appendChild(tb);
+      body.appendChild(table);
+    }
+    // Alarme dieses Geräts
+    try {
+      const r = await api(`/api/alerts?active=0&limit=20&device=${encodeURIComponent(d.id)}`);
+      if ((r.alerts || []).length) {
+        body.appendChild(el("div", "dev-hist-title met-sub", t("alert.device.title")));
+        body.appendChild(alertTable(r.alerts, r.read_only, () => { const nb = devMetricsBlock(d); box.replaceWith(nb); }, false));
+      }
+    } catch (_) { /* ignorieren */ }
+  })();
+  return box;
+}
+
+// --- Alarmliste ---------------------------------------------------------------
+function alertTable(alerts, ro, reload, showDevice = true) {
+  const table = el("table", "sftp-table audit-table alert-table");
+  table.innerHTML = `<thead><tr><th>${esc(t("alert.col.sev"))}</th>${showDevice ? `<th>${esc(t("alert.col.device"))}</th>` : ""}<th>${esc(t("alert.col.what"))}</th><th class="num">${esc(t("alert.col.value"))}</th><th>${esc(t("alert.col.since"))}</th><th>${esc(t("alert.col.ack"))}</th></tr></thead>`;
+  const tb = el("tbody");
+  for (const a of alerts) {
+    const row = el("tr", a.ended ? "alert-ended" : "");
+    const base = (a.metric || "").split(":")[0];
+    const val = a.text || fmtMetric(a.value, a.unit);
+    const thr = a.threshold != null && !["down", "reboot", "fan", "psu", "poe_fault", "ptp_fault", "igmp_querier", "link_lost"].includes(base) ? ` <span class="muted small">(${esc(t("alert.thr"))} ${esc(fmtMetric(a.threshold, a.unit))})</span>` : "";
+    const dur = (a.ended || Date.now() / 1000) - a.started;
+    const durTxt = dur < 3600 ? `${Math.max(1, Math.round(dur / 60))} min` : dur < 86400 ? `${(dur / 3600).toFixed(1)} h` : `${(dur / 86400).toFixed(1)} d`;
+    row.innerHTML = `<td>${a.ended ? `<span class="sev-pill sev-ok">${esc(t("alert.ended"))}</span>` : sevPill(a.severity)}${a.peak > a.severity && !a.ended ? "" : ""}</td>` +
+      (showDevice ? `<td><a href="#" class="alert-dev">${esc(a.device_name)}</a></td>` : "") +
+      `<td><b>${esc(metricName(a.metric))}</b>${a.label ? `<div class="muted small">${esc(a.label)}</div>` : ""}</td>` +
+      `<td class="num">${esc(val)}${thr}</td>` +
+      `<td>${esc(fmtTime(a.started))}<div class="muted small">${esc(a.ended ? t("alert.duration", { d: durTxt }) : t("alert.open_for", { d: durTxt }))}</div></td><td class="alert-ack"></td>`;
+    const ackTd = row.querySelector(".alert-ack");
+    if (a.acked_at) {
+      ackTd.innerHTML = `${inlineIcon("check-check", 14)} ${esc(a.acked_by || "")}<div class="muted small">${esc(fmtTime(a.acked_at))}</div>`;
+    } else if (!ro && !a.ended) {
+      const b = iconButton("btn small with-icon", "check", t("alert.ack.title"), t("alert.ack"));
+      b.onclick = async () => {
+        b.disabled = true;
+        try {
+          await api(`/api/alerts/${a.id}/ack`, { method: "POST" });
+          reload();
+          pollAlertSummary();
+        } catch (e) {
+          toast(e.message, "error");
+          b.disabled = false;
+        }
+      };
+      ackTd.appendChild(b);
+    } else {
+      ackTd.textContent = "–";
+    }
+    const link = row.querySelector(".alert-dev");
+    if (link) link.onclick = (e) => {
+      e.preventDefault();
+      if (!DEV.list.some((x) => x.id === a.device_id)) return;
+      DEV.sel = a.device_id;
+      DEV.view = "device";
+      DEV.tab = "monitor";
+      renderDevTree();
+      renderDevDetail();
+    };
+    tb.appendChild(row);
+  }
+  table.appendChild(tb);
+  return table;
+}
+
+function renderAlertView(pane) {
+  const head = el("div", "dev-head");
+  const big = el("div", "dev-head-icon");
+  big.innerHTML = icon("bell-ring", 28);
+  head.appendChild(big);
+  const ht = el("div", "dev-head-text");
+  ht.appendChild(el("div", "dev-head-name", t("alert.title")));
+  const sub = el("div", "muted", t("alert.subtitle"));
+  ht.appendChild(sub);
+  head.appendChild(ht);
+  pane.appendChild(head);
+  const bar = el("div", "archive-actions");
+  const seg = el("div", "seg");
+  DEV.alertMode = DEV.alertMode || "active";
+  const list = el("div", "dev-tab-body");
+  const load = async () => {
+    seg.querySelectorAll("button").forEach((b) => b.classList.toggle("active", b.dataset.m === DEV.alertMode));
+    list.innerHTML = "";
+    list.appendChild(el("div", "muted", t("common.loading")));
+    try {
+      const r = await api(`/api/alerts?active=${DEV.alertMode === "active" ? 1 : 0}&limit=500`);
+      list.innerHTML = "";
+      sub.textContent = t("alert.counts", { c: r.critical, w: r.warning, u: r.unacked });
+      if (!(r.alerts || []).length) {
+        list.appendChild(el("div", "muted dev-placeholder", t(DEV.alertMode === "active" ? "alert.none" : "alert.none.all")));
+        return;
+      }
+      list.appendChild(alertTable(r.alerts, r.read_only, load));
+    } catch (e) {
+      list.innerHTML = "";
+      list.appendChild(el("div", "err", e.message));
+    }
+  };
+  for (const [m, key] of [["active", "alert.mode.active"], ["all", "alert.mode.all"]]) {
+    const b = el("button", "btn small", t(key));
+    b.dataset.m = m;
+    b.onclick = () => { DEV.alertMode = m; load(); };
+    seg.appendChild(b);
+  }
+  bar.appendChild(seg);
+  const bRef = iconButton("btn small with-icon", "refresh-cw", t("dev.refresh"), t("dev.refresh"));
+  bRef.onclick = load;
+  bar.appendChild(bRef);
+  if (!DEV.ro) {
+    const bCfg = iconButton("btn small with-icon", "sliders-horizontal", t("thr.btn.title"), t("thr.btn"));
+    bCfg.onclick = () => { DEV.view = "thresholds"; renderDevTree(); renderDevDetail(); };
+    bar.appendChild(bCfg);
+  }
+  pane.appendChild(bar);
+  pane.appendChild(list);
+  load();
+}
+
+// --- Schwellwerte konfigurieren (nur Admins) ------------------------------------
+const ALERTS = { cfg: null, catalog: [], dirty: false, edit: null };
+
+async function renderThresholdView(pane) {
+  const head = el("div", "dev-head");
+  const big = el("div", "dev-head-icon");
+  big.innerHTML = icon("sliders-horizontal", 28);
+  head.appendChild(big);
+  const ht = el("div", "dev-head-text");
+  ht.appendChild(el("div", "dev-head-name", t("thr.title")));
+  ht.appendChild(el("div", "muted", t("thr.subtitle")));
+  head.appendChild(ht);
+  pane.appendChild(head);
+  const body = el("div", "dev-form thr-view");
+  pane.appendChild(body);
+  if (!ALERTS.cfg || !ALERTS.dirty) {
+    body.appendChild(el("div", "muted small", t("common.loading")));
+    try {
+      const r = await api("/api/alerts/config");
+      ALERTS.cfg = r;
+      ALERTS.catalog = r.catalog || [];
+      ALERTS.dirty = false;
+    } catch (e) {
+      body.innerHTML = "";
+      body.appendChild(el("div", "err", e.message));
+      return;
+    }
+    if (DEV.view !== "thresholds") return;
+    body.innerHTML = "";
+  }
+  drawThresholds(body);
+}
+
+function thrSection(parent, titleKey, hintKey) {
+  const sec = el("div", "thr-section");
+  sec.appendChild(el("div", "dev-hist-title", t(titleKey)));
+  if (hintKey) sec.appendChild(el("p", "form-hint", t(hintKey)));
+  parent.appendChild(sec);
+  return sec;
+}
+
+function markDirty() {
+  ALERTS.dirty = true;
+  const n = $("#thr-dirty");
+  if (n) n.classList.remove("hidden");
+}
+
+function scopeText(sc) {
+  const v = sc.value;
+  switch (sc.kind) {
+    case "kind": return t("thr.scope.kind_v", { v: t("kind." + v) });
+    case "standard": return t("thr.scope.standard_v", { v: (AV_BY_KEY[v] || {}).label || v });
+    case "group": return t("thr.scope.group_v", { v });
+    case "device": return t("thr.scope.device_v", { v: (DEV.list.find((d) => d.id === v) || {}).name || v });
+    default: return t("thr.scope.all");
+  }
+}
+
+function drawThresholds(body) {
+  body.innerHTML = "";
+  const cfg = ALERTS.cfg;
+  const s = cfg.settings;
+  // 1) Allgemein + Intervalle
+  const g = thrSection(body, "thr.sec.general", "thr.sec.general.hint");
+  const en = el("label", "radio full");
+  const cEn = el("input");
+  cEn.type = "checkbox";
+  cEn.checked = !!s.enabled;
+  cEn.onchange = () => { s.enabled = cEn.checked; markDirty(); };
+  en.appendChild(cEn);
+  en.appendChild(el("span", "", " " + t("thr.enabled")));
+  g.appendChild(en);
+  const grid = el("div", "form-grid");
+  const ivSel = intervalSelect("thr-iv-default", { poll_interval: s.poll_default }, "", false);
+  ivSel.onchange = () => { s.poll_default = parseInt(ivSel.value, 10) || 0; markDirty(); };
+  grid.appendChild(field(t("thr.iv.default"), ivSel, t("thr.iv.default.hint")));
+  g.appendChild(grid);
+  // Gruppen-Intervalle
+  const gi = el("div", "thr-groups");
+  gi.appendChild(el("span", "", t("thr.iv.groups")));
+  const gt = el("table", "sftp-table thr-table");
+  const gtb = el("tbody");
+  const groups = cfg.groups || [];
+  (s.group_intervals || []).forEach((row, i) => {
+    const tr = el("tr");
+    const gs = sel(`thr-gi-g-${i}`, [...new Set([row.group, ...groups])].filter(Boolean).map((x) => [x, x]), row.group);
+    gs.onchange = () => { row.group = gs.value; markDirty(); };
+    const is = intervalSelect(`thr-gi-v-${i}`, { poll_interval: row.interval }, "", false);
+    is.onchange = () => { row.interval = parseInt(is.value, 10) || 0; markDirty(); };
+    const del = iconButton("btn small icon", "trash-2", t("common.delete"));
+    del.onclick = () => { s.group_intervals.splice(i, 1); markDirty(); drawThresholds(body); };
+    for (const x of [gs, is, del]) { const td = el("td"); td.appendChild(x); tr.appendChild(td); }
+    gtb.appendChild(tr);
+  });
+  gt.appendChild(gtb);
+  gi.appendChild(gt);
+  const addG = iconButton("btn small with-icon", "plus", t("thr.iv.add.title"), t("thr.iv.add"));
+  addG.disabled = !groups.length;
+  addG.onclick = () => {
+    const used = new Set((s.group_intervals || []).map((x) => x.group));
+    const free = groups.find((x) => !used.has(x)) || groups[0];
+    s.group_intervals = s.group_intervals || [];
+    s.group_intervals.push({ group: free, interval: 60 });
+    markDirty();
+    drawThresholds(body);
+  };
+  gi.appendChild(addG);
+  if (!groups.length) gi.appendChild(el("span", "form-hint", t("thr.iv.nogroups")));
+  g.appendChild(gi);
+
+  // 2) Benachrichtigung
+  const n = thrSection(body, "thr.sec.notify", null);
+  const ml = el("label", "radio full");
+  const cMail = el("input");
+  cMail.type = "checkbox";
+  cMail.checked = !!s.mail;
+  cMail.onchange = () => { s.mail = cMail.checked; markDirty(); };
+  ml.appendChild(cMail);
+  ml.appendChild(el("span", "", " " + t("thr.mail")));
+  n.appendChild(ml);
+  if (!cfg.smtp_configured) n.appendChild(el("div", "form-hint warn-text", t("thr.mail.nosmtp")));
+  const ng = el("div", "form-grid");
+  const rc = inp("thr-rcpt", (s.recipients || []).join(", "), "text", { placeholder: (cfg.trap_recipients || []).join(", ") || "technik@example.org" });
+  rc.oninput = () => { s.recipients = rc.value.split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean); markDirty(); };
+  const rl = field(t("thr.mail.rcpt"), rc, t("thr.mail.rcpt.hint"));
+  rl.classList.add("full");
+  ng.appendChild(rl);
+  const mm = sel("thr-mail-min", [["warning", t("alert.sev.warning")], ["critical", t("alert.sev.critical")]], s.mail_min || "warning");
+  mm.onchange = () => { s.mail_min = mm.value; markDirty(); };
+  ng.appendChild(field(t("thr.mail.min"), mm));
+  const th = inp("thr-throttle", s.throttle_minutes ?? 15, "number", { min: 0, max: 1440 });
+  th.oninput = () => { s.throttle_minutes = parseInt(th.value, 10) || 0; markDirty(); };
+  ng.appendChild(field(t("thr.mail.throttle"), th, t("thr.mail.throttle.hint")));
+  const mh = inp("thr-maxh", s.max_per_hour ?? 30, "number", { min: 0, max: 1000 });
+  mh.oninput = () => { s.max_per_hour = parseInt(mh.value, 10) || 0; markDirty(); };
+  ng.appendChild(field(t("thr.mail.maxh"), mh, t("thr.mail.maxh.hint")));
+  n.appendChild(ng);
+  const cl = el("label", "radio full");
+  const cClr = el("input");
+  cClr.type = "checkbox";
+  cClr.checked = !!s.mail_clear;
+  cClr.onchange = () => { s.mail_clear = cClr.checked; markDirty(); };
+  cl.appendChild(cClr);
+  cl.appendChild(el("span", "", " " + t("thr.mail.clear")));
+  n.appendChild(cl);
+  const ms = cfg.mail_status || {};
+  if (ms.sent || ms.last_error) n.appendChild(el("div", "muted small", t("thr.mail.status", { s: ms.sent || 0, u: ms.suppressed || 0 }) + (ms.last_error ? " · " + t("thr.mail.lasterr", { e: ms.last_error }) : "")));
+
+  // 3) Vorlagen
+  const tp = thrSection(body, "thr.sec.templates", "thr.sec.templates.hint");
+  const tl = el("div", "thr-templates");
+  for (const tpl of cfg.templates || []) {
+    const card = el("div", "thr-tpl");
+    const active = s.rules.filter((r) => r.template === tpl.key).length;
+    card.innerHTML = `<div><b>${esc(t("tpl." + tpl.key))}</b> <span class="muted small">${esc(scopeText(tpl.scope))} · ${esc(t("thr.tpl.rules", { n: tpl.rules.length }))}${active ? "" : " · " + esc(t("thr.tpl.notused"))}</span></div><div class="muted small">${esc(t("tpl." + tpl.key + ".desc"))}</div>`;
+    const b = iconButton("btn small with-icon", "refresh-cw", t("thr.tpl.apply.title"), active ? t("thr.tpl.reset") : t("thr.tpl.apply"));
+    b.onclick = () => {
+      if (active && !confirm(t("thr.tpl.reset.confirm", { n: t("tpl." + tpl.key) }))) return;
+      s.rules = s.rules.filter((r) => r.template !== tpl.key).concat(JSON.parse(JSON.stringify(tpl.rules)));
+      markDirty();
+      drawThresholds(body);
+    };
+    card.appendChild(b);
+    tl.appendChild(card);
+  }
+  tp.appendChild(tl);
+
+  // 4) Regeln
+  const rs = thrSection(body, "thr.sec.rules", "thr.sec.rules.hint");
+  const filter = inp("thr-filter", ALERTS.filter || "", "text", { placeholder: t("thr.filter") });
+  filter.oninput = () => { ALERTS.filter = filter.value; drawRules(); };
+  rs.appendChild(filter);
+  const rt = el("table", "sftp-table audit-table thr-table thr-rules");
+  rs.appendChild(rt);
+  const drawRules = () => {
+    const q = (ALERTS.filter || "").toLowerCase();
+    rt.innerHTML = `<thead><tr><th></th><th>${esc(t("thr.col.metric"))}</th><th>${esc(t("thr.col.scope"))}</th><th>${esc(t("thr.col.cond"))}</th><th class="num">${esc(t("thr.col.polls"))}</th><th>${esc(t("thr.col.mail"))}</th><th></th></tr></thead>`;
+    const tb = el("tbody");
+    const order = { device: 0, group: 1, standard: 2, kind: 3, all: 4 };
+    const list = s.rules.map((r, i) => ({ r, i })).sort((a, b) => order[a.r.scope.kind] - order[b.r.scope.kind] || scopeText(a.r.scope).localeCompare(scopeText(b.r.scope)) || metricName(a.r.metric).localeCompare(metricName(b.r.metric)));
+    for (const { r, i } of list) {
+      const name = r.name || metricName(r.metric) + (r.metric === "custom" ? ` (${r.oid})` : "");
+      if (q && !`${name} ${scopeText(r.scope)} ${r.instance}`.toLowerCase().includes(q)) continue;
+      const tr = el("tr", r.enabled ? "" : "thr-off");
+      const unit = r.metric === "custom" ? r.unit : metricUnit(r.metric);
+      const fault = (ALERTS.catalog.find((c) => c.key === r.metric) || {}).fault;
+      const cond = r.metric === "custom" && r.oid_mode === "text"
+        ? `${opText(r.op)} "${esc(r.text)}" → ${esc(t("alert.sev." + r.severity))}`
+        : fault ? esc(r.crit != null ? t("alert.sev.critical") : t("alert.sev.warning"))
+        : [r.warn != null ? `<span class="thr-warn">${esc(opText(r.op) + " " + fmtMetric(r.warn, unit))}</span>` : "", r.crit != null ? `<span class="thr-crit">${esc(opText(r.op) + " " + fmtMetric(r.crit, unit))}</span>` : ""].filter(Boolean).join(" / ");
+      tr.innerHTML = `<td></td><td><b>${esc(name)}</b>${r.instance ? `<div class="muted small">${esc(t("thr.instance"))}: ${esc(r.instance)}</div>` : ""}</td><td>${esc(scopeText(r.scope))}</td><td>${cond}</td><td class="num">${r.polls}</td><td>${r.mail ? inlineIcon("mail", 14) : "–"}</td><td class="thr-acts"></td>`;
+      const cb = el("input");
+      cb.type = "checkbox";
+      cb.checked = !!r.enabled;
+      cb.title = t("thr.rule.enabled");
+      cb.onchange = () => { r.enabled = cb.checked; tr.classList.toggle("thr-off", !cb.checked); markDirty(); };
+      tr.firstChild.appendChild(cb);
+      const acts = tr.querySelector(".thr-acts");
+      const be = iconButton("btn small icon", "pencil", t("thr.rule.edit"));
+      be.onclick = () => openRuleEditor(body, i);
+      const bc = iconButton("btn small icon", "copy", t("thr.rule.copy"));
+      bc.onclick = () => {
+        const c = JSON.parse(JSON.stringify(r));
+        c.id = "";
+        c.template = "";
+        s.rules.push(c);
+        markDirty();
+        openRuleEditor(body, s.rules.length - 1);
+      };
+      const bd = iconButton("btn small icon", "trash-2", t("common.delete"));
+      bd.onclick = () => { s.rules.splice(i, 1); markDirty(); drawRules(); };
+      acts.append(be, bc, bd);
+      tb.appendChild(tr);
+    }
+    rt.appendChild(tb);
+  };
+  drawRules();
+  const addR = iconButton("btn small with-icon", "plus", t("thr.rule.new.title"), t("thr.rule.new"));
+  addR.onclick = () => {
+    s.rules.push({ id: "", name: "", enabled: true, metric: "temp", op: "gt", warn: 60, crit: 70, hysteresis: null, polls: 2, instance: "", scope: { kind: "all", value: "" }, mail: true, oid: "", oid_mode: "gauge", text: "", unit: "", severity: "warning", template: "" });
+    markDirty();
+    openRuleEditor(body, s.rules.length - 1);
+  };
+  rs.appendChild(addR);
+  const editorHost = el("div", "");
+  editorHost.id = "thr-editor-host";
+  rs.appendChild(editorHost);
+
+  // Speichern
+  const acts = el("div", "archive-actions dev-actions thr-save");
+  const bSave = iconButton("btn primary with-icon", "check", t("thr.save.title"), t("common.save"));
+  bSave.onclick = async () => {
+    bSave.disabled = true;
+    try {
+      const r = await api("/api/alerts/config", { method: "PUT", json: s });
+      cfg.settings = r.settings;
+      ALERTS.dirty = false;
+      toast(t("thr.saved"));
+      await loadDevices();
+    } catch (e) {
+      toast(e.message, "error");
+    } finally {
+      bSave.disabled = false;
+    }
+  };
+  const bUndo = iconButton("btn with-icon", "x", t("thr.undo.title"), t("thr.undo"));
+  bUndo.onclick = () => { ALERTS.dirty = false; ALERTS.cfg = null; renderDevDetail(); };
+  acts.append(bSave, bUndo);
+  const dirty = el("span", "form-hint" + (ALERTS.dirty ? "" : " hidden"), t("thr.dirty"));
+  dirty.id = "thr-dirty";
+  acts.appendChild(dirty);
+  body.appendChild(acts);
+  const how = el("div", "dev-how");
+  how.innerHTML = t("thr.howto.html");
+  body.appendChild(how);
+}
+
+function openRuleEditor(body, idx) {
+  const s = ALERTS.cfg.settings;
+  const r = s.rules[idx];
+  const host = $("#thr-editor-host");
+  host.innerHTML = "";
+  const box = el("div", "thr-editor");
+  box.appendChild(el("div", "dev-hist-title", t("thr.editor.title")));
+  const grid = el("div", "form-grid");
+  const metricOpts = ALERTS.catalog.map((c) => [c.key, t("metric." + c.key)]);
+  const mSel = sel("re-metric", metricOpts, r.metric);
+  grid.appendChild(field(t("thr.col.metric"), mSel));
+  grid.appendChild(field(t("thr.rule.name"), inp("re-name", r.name, "text", { placeholder: t("thr.rule.name.ph") })));
+  const scSel = sel("re-scope", [["all", t("thr.scope.all")], ["kind", t("thr.scope.kind")], ["standard", t("thr.scope.standard")], ["group", t("thr.scope.group")], ["device", t("thr.scope.device")]], r.scope.kind);
+  grid.appendChild(field(t("thr.col.scope"), scSel, t("thr.scope.hint")));
+  const scVal = el("span", "");
+  const scValLabel = field(t("thr.scope.value"), scVal);
+  grid.appendChild(scValLabel);
+  const drawScopeVal = () => {
+    scVal.innerHTML = "";
+    const k = scSel.value;
+    let opts = [];
+    if (k === "kind") opts = ALERT_KINDS.map((x) => [x, t("kind." + x)]);
+    else if (k === "standard") opts = AV_STANDARDS.map((x) => [x.key, x.label]);
+    else if (k === "group") opts = (ALERTS.cfg.groups || []).map((x) => [x, x]);
+    else if (k === "device") opts = DEV.list.slice().sort((a, b) => a.name.localeCompare(b.name)).map((d) => [d.id, `${d.name} (${d.host})`]);
+    scValLabel.classList.toggle("hidden", k === "all");
+    if (k !== "all") scVal.appendChild(sel("re-scope-v", opts, r.scope.kind === k ? r.scope.value : (opts[0] || [""])[0]));
+  };
+  scSel.onchange = drawScopeVal;
+  drawScopeVal();
+  grid.appendChild(field(t("thr.rule.op"), sel("re-op", [["gt", t("thr.op.gt")], ["lt", t("thr.op.lt")], ["eq", t("thr.op.eq")], ["ne", t("thr.op.ne")]], r.op)));
+  grid.appendChild(field(t("thr.rule.warn"), inp("re-warn", r.warn ?? "", "number", { step: "any" })));
+  grid.appendChild(field(t("thr.rule.crit"), inp("re-crit", r.crit ?? "", "number", { step: "any" })));
+  grid.appendChild(field(t("thr.rule.hyst"), inp("re-hyst", r.hysteresis ?? "", "number", { step: "any", min: 0 }), t("thr.rule.hyst.hint")));
+  grid.appendChild(field(t("thr.col.polls"), inp("re-polls", r.polls ?? 2, "number", { min: 1, max: 20 }), t("thr.rule.polls.hint")));
+  grid.appendChild(field(t("thr.instance"), inp("re-inst", r.instance, "text", { placeholder: t("thr.instance.ph") }), t("thr.instance.hint")));
+  // eigene OID
+  grid.appendChild(field("OID", inp("re-oid", r.oid, "text", { placeholder: "1.3.6.1.4.1.…" }), t("thr.oid.hint")));
+  grid.appendChild(field(t("thr.oid.mode"), sel("re-oidmode", [["gauge", t("thr.oid.gauge")], ["rate", t("thr.oid.rate")], ["text", t("thr.oid.text")]], r.oid_mode || "gauge")));
+  grid.appendChild(field(t("thr.oid.unit"), inp("re-unit", r.unit, "text", { placeholder: "°C, W, %" })));
+  grid.appendChild(field(t("thr.oid.textval"), inp("re-text", r.text, "text", { placeholder: "locked" })));
+  grid.appendChild(field(t("thr.oid.sev"), sel("re-sev", [["warning", t("alert.sev.warning")], ["critical", t("alert.sev.critical")]], r.severity || "warning")));
+  box.appendChild(grid);
+  const flags = el("div", "thr-flags");
+  for (const [id, key, val] of [["re-enabled", "thr.rule.enabled", r.enabled], ["re-mail", "thr.rule.mail", r.mail]]) {
+    const l = el("label", "radio");
+    const c = el("input");
+    c.type = "checkbox";
+    c.id = id;
+    c.checked = !!val;
+    l.appendChild(c);
+    l.appendChild(el("span", "", " " + t(key)));
+    flags.appendChild(l);
+  }
+  box.appendChild(flags);
+  const desc = el("p", "form-hint");
+  box.appendChild(desc);
+  const upd = () => {
+    const m = mSel.value;
+    const info = ALERTS.catalog.find((c) => c.key === m) || {};
+    const custom = m === "custom";
+    const text = custom && $("#re-oidmode").value === "text";
+    for (const id of ["re-oid", "re-oidmode", "re-unit"]) $("#" + id).closest("label").classList.toggle("hidden", !custom);
+    for (const id of ["re-text", "re-sev"]) $("#" + id).closest("label").classList.toggle("hidden", !text);
+    for (const id of ["re-warn", "re-crit", "re-hyst"]) $("#" + id).closest("label").classList.toggle("hidden", text);
+    $("#re-hyst").placeholder = info.hysteresis != null ? String(info.hysteresis) : "";
+    desc.textContent = t("metric." + m + ".desc") + (info.source ? ` (${info.source}${info.unit ? ", " + info.unit : ""})` : "");
+  };
+  mSel.onchange = upd;
+  setTimeout(() => { $("#re-oidmode").onchange = upd; upd(); }, 0);
+  const acts = el("div", "archive-actions");
+  const ok = iconButton("btn primary with-icon", "check", t("thr.editor.apply.title"), t("thr.editor.apply"));
+  ok.onclick = () => {
+    const num = (id) => { const v = $("#" + id).value.trim(); return v === "" ? null : Number(v); };
+    const k = scSel.value;
+    Object.assign(r, {
+      metric: mSel.value,
+      name: $("#re-name").value.trim(),
+      op: $("#re-op").value,
+      warn: num("re-warn"),
+      crit: num("re-crit"),
+      hysteresis: num("re-hyst"),
+      polls: Math.max(1, Math.min(20, parseInt($("#re-polls").value, 10) || 1)),
+      instance: $("#re-inst").value.trim(),
+      scope: { kind: k, value: k === "all" ? "" : ($("#re-scope-v") || {}).value || "" },
+      oid: $("#re-oid").value.trim(),
+      oid_mode: $("#re-oidmode").value,
+      unit: $("#re-unit").value.trim(),
+      text: $("#re-text").value,
+      severity: $("#re-sev").value,
+      enabled: $("#re-enabled").checked,
+      mail: $("#re-mail").checked,
+    });
+    if (r.metric !== "custom") r.oid = "";
+    markDirty();
+    drawThresholds(body);
+  };
+  const cancel = el("button", "btn", t("common.cancel"));
+  cancel.onclick = () => { host.innerHTML = ""; };
+  acts.append(ok, cancel);
+  box.appendChild(acts);
+  host.appendChild(box);
+  box.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
 function renderTrapView(pane) {
@@ -3951,6 +4645,8 @@ function init() {
   $("#btn-dev-new").onclick = () => { DEV.view = "new"; DEV.sel = null; DEV.tab = "general"; DEV.clear = new Set(); renderDevTree(); renderDevDetail(); };
   $("#btn-dev-traps").onclick = () => { DEV.view = "traps"; renderDevTree(); renderDevDetail(); };
   $("#btn-dev-db").onclick = () => { DEV.view = "db"; renderDevTree(); renderDevDetail(); };
+  $("#btn-dev-alerts").onclick = () => { DEV.view = "alerts"; renderDevTree(); renderDevDetail(); };
+  $("#btn-dev-thresholds").onclick = () => { DEV.view = "thresholds"; renderDevTree(); renderDevDetail(); };
   $("#btn-dev-settings").onclick = () => { DEV.view = "settings"; DEV.clear = new Set(); renderDevTree(); renderDevDetail(); };
   $("#btn-snippet-save").onclick = saveSnippet;
   $("#btn-snippet-new").onclick = () => {
