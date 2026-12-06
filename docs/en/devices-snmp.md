@@ -148,6 +148,19 @@ not reliably restart crashed containers, AV Pilot monitors itself:
   offset above 2 min against `CLOCK_NTP_SERVER` (SNTP) or the `Date` header of the heartbeat URL.
   With an implausible clock or a jump above 1 h, database maintenance skips once so no data is
   deleted based on a wrong time. **Enable NTP on the Align Controller.**
+- **Delivery with retries (since v1.39):** alert, trap and system messages go through a queue (table
+  `outbox` in `monitoring.db`). If delivery fails it is retried after 30 s, 1, 2, 5, 10, 15, 30 min and
+  then hourly until the configured limit (default 24 h); the queue survives restarts. Late messages
+  carry a note with the original time. Events `notify.retry/delivered/failed` in Logging.
+- **Additional alert channels:** under *Thresholds → Notification → Additional alert channels*:
+  **webhook** (JSON with `text` for Slack, Mattermost, Teams workflows, Rocket.Chat; plain text for
+  ntfy/Gotify; URL stored encrypted in the vault) and/or **syslog** (UDP/TCP, RFC 5424, facility
+  local0), selectable for alerts, traps and system status, with a test button. API:
+  `GET/PUT /api/notify`, `POST /api/notify/test`, `GET /api/notify/outbox` (admins only).
+- **Size limit:** `MONITORING_MAX_MB` (default 5120 MB). Above it, hourly maintenance deletes the oldest
+  raw values day by day (the latest day stays), then the oldest hourly values (7 days stay) down to
+  90 % of the limit; event `monitoring.size_trim`. Shown in the database view, warning in the system
+  status from 95 %. The values of one poll are written in one transaction.
 - **Shutdown:** `tini` as PID 1; on SIGTERM (update, `docker stop`) AV Pilot flushes the app log and
   checkpoints the WAL of both databases before exiting.
 - **Restart policy:** set `--restart unless-stopped` where possible (Docker/Compose). The app does not

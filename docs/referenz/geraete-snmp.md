@@ -157,6 +157,21 @@ Controller abgestürzte Container nicht zuverlässig neu startet, überwacht sic
   2 min gegen `CLOCK_NTP_SERVER` (SNTP) bzw. den `Date`-Header der Heartbeat-URL. Bei einer
   unplausiblen Uhr oder einem Sprung über 1 h setzt die DB-Wartung einmal aus, damit keine Daten
   anhand einer falschen Zeit gelöscht werden. **NTP am Align Controller einschalten.**
+- **Zustellung mit Wiederholung (seit v1.39):** Alarm-, Trap- und Systemmeldungen laufen über eine
+  Warteschlange (Tabelle `outbox` in `monitoring.db`). Scheitert die Zustellung, wird sie nach 30 s,
+  1, 2, 5, 10, 15, 30 min und danach stündlich wiederholt, bis die eingestellte Frist (Standard 24 h)
+  abgelaufen ist; die Warteschlange übersteht Neustarts. Verspätete Meldungen tragen einen Hinweis
+  mit dem ursprünglichen Zeitpunkt. Ereignisse `notify.retry/delivered/failed` im Logging.
+- **Zusätzliche Alarmkanäle:** unter *Schwellwerte → Benachrichtigung → Zusätzliche Alarmkanäle*:
+  **Webhook** (JSON mit `text` für Slack, Mattermost, Teams-Workflows, Rocket.Chat; reiner Text für
+  ntfy/Gotify; URL verschlüsselt im Tresor) und/oder **Syslog** (UDP/TCP, RFC 5424, Facility local0),
+  wahlweise für Alarme, Traps und Systemzustand, mit Testknopf. API: `GET/PUT /api/notify`,
+  `POST /api/notify/test`, `GET /api/notify/outbox` (nur Admins).
+- **Größengrenze:** `MONITORING_MAX_MB` (Standard 5120 MB). Wird sie überschritten, löscht die
+  stündliche Wartung tageweise die ältesten Rohwerte (der jüngste Tag bleibt), dann die ältesten
+  Stundenwerte (7 Tage bleiben) bis auf 90 % der Grenze; Ereignis `monitoring.size_trim`. Anzeige in
+  der Datenbank-Ansicht, Warnung im Systemzustand ab 95 %. Messwerte einer Abfrage werden in einer
+  Transaktion geschrieben.
 - **Herunterfahren:** `tini` als PID 1; bei SIGTERM (Update, `docker stop`) schreibt AV Pilot das
   App-Log zu Ende und übernimmt das WAL beider Datenbanken, bevor der Prozess endet.
 - **Restart-Policy:** Wo möglich `--restart unless-stopped` setzen (Docker/Compose). Darauf verlässt

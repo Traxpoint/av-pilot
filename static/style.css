@@ -812,6 +812,9 @@ svg.lucide-icon { display: block; flex-shrink: 0; }
 .dev-std-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
 .dev-std-opt { display: flex !important; align-items: center; gap: 6px; margin: 0 !important; }
 .dev-facts { margin-top: 12px; font-size: 12.5px; }
+.notify-box { margin-top: 14px; padding-top: 10px; border-top: 1px dashed var(--border); }
+.notify-queue { margin: 4px 0 8px; }
+.notify-src { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; }
 .health-box { margin: 4px 0 14px; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg2); }
 .health-box.health-warn { border-color: color-mix(in srgb, var(--orange) 60%, transparent); }
 .health-box.health-fail { border-color: color-mix(in srgb, var(--red) 70%, transparent); }

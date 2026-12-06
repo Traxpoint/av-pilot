@@ -31,7 +31,7 @@ use serde::Serialize;
 
 use crate::devices::{DeviceStatus, TrapRecord};
 
-const SCHEMA_VERSION: i64 = 2;
+const SCHEMA_VERSION: i64 = 3;
 /// Obergrenze gespeicherter Traps (Schutz vor Trap-Fluten)
 pub const MAX_TRAP_ROWS: i64 = 100_000;
 const HOUR: i64 = 3600;
@@ -44,11 +44,14 @@ pub struct Retention {
     pub hourly_days: i64,
     pub trap_days: i64,
     pub alert_days: i64,
+    /// Größengrenze der belegten Datenbankseiten in MB (0 = keine); bei Überschreitung
+    /// werden die ältesten Rohwerte, danach die ältesten Stundenwerte gelöscht
+    pub max_mb: i64,
 }
 
 impl Default for Retention {
     fn default() -> Self {
-        Self { raw_days: 7, hourly_days: 365, trap_days: 90, alert_days: 365 }
+        Self { raw_days: 7, hourly_days: 365, trap_days: 90, alert_days: 365, max_mb: 5120 }
     }
 }
 
@@ -62,8 +65,37 @@ impl Retention {
             hourly_days: num("MONITORING_RETENTION_DAYS").unwrap_or(d.hourly_days),
             trap_days: num("TRAP_RETENTION_DAYS").or_else(|| num("AUDIT_RETENTION_DAYS")).unwrap_or(d.trap_days),
             alert_days: num("ALERT_RETENTION_DAYS").unwrap_or(d.alert_days),
+            // 0 = keine Grenze, sonst mindestens 100 MB
+            max_mb: num("MONITORING_MAX_MB").map(|v| if v == 0 { 0 } else { v.max(100) }).unwrap_or(d.max_mb),
         }
     }
+}
+
+/// Eintrag der Benachrichtigungs-Warteschlange
+#[derive(Debug, Clone, Default)]
+pub struct OutboxItem {
+    pub id: i64,
+    pub created: i64,
+    pub channel: String,
+    pub source: String,
+    pub subject: String,
+    pub body: String,
+    pub target: String,
+    pub attempts: i64,
+    pub last_error: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct OutboxStats {
+    pub pending: i64,
+    pub oldest_pending: Option<i64>,
+    pub sent_24h: i64,
+    pub failed_24h: i64,
+    pub last_error: Option<String>,
+}
+
+fn now_ts() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
 }
 
 /// Ein Punkt der Verlaufskurve (roh oder Stundenwert)
@@ -456,14 +488,25 @@ impl MonitorDb {
         if values.is_empty() {
             return;
         }
+        // eine Transaktion je Abfrage statt eines Commits je Messwert (schont die SSD)
         let r = self.with(|c| {
-            let mut stmt = c.prepare_cached("INSERT INTO metric_samples (device_id, ts, metric, value) VALUES (?1, ?2, ?3, ?4)")?;
-            for (m, v) in values {
-                if v.is_finite() {
-                    stmt.execute(params![device_id, ts, m, v])?;
+            c.execute_batch("BEGIN")?;
+            let res = (|| {
+                let mut stmt = c.prepare_cached("INSERT INTO metric_samples (device_id, ts, metric, value) VALUES (?1, ?2, ?3, ?4)")?;
+                for (m, v) in values {
+                    if v.is_finite() {
+                        stmt.execute(params![device_id, ts, m, v])?;
+                    }
+                }
+                Ok(())
+            })();
+            match res {
+                Ok(()) => c.execute_batch("COMMIT"),
+                Err(e) => {
+                    let _ = c.execute_batch("ROLLBACK");
+                    Err(e)
                 }
             }
-            Ok(())
         });
         if let Err(e) = r {
             tracing::warn!("Messwerte speichern fehlgeschlagen: {e}");
@@ -646,9 +689,161 @@ impl MonitorDb {
             if ret.trap_days > 0 {
                 c.execute("DELETE FROM traps WHERE ts < ?1", [now - ret.trap_days * DAY])?;
             }
+            // Benachrichtigungs-Warteschlange: zugestellte nach 7, endgültig gescheiterte nach 30 Tagen
+            c.execute("DELETE FROM outbox WHERE (sent_at IS NOT NULL AND sent_at < ?1) OR (failed_at IS NOT NULL AND failed_at < ?2)", params![now - 7 * DAY, now - 30 * DAY])?;
             set_meta(c, "last_maintenance", now)?;
             c.execute_batch("PRAGMA optimize; PRAGMA wal_checkpoint(TRUNCATE);")?;
             Ok(())
+        })?;
+        if ret.max_mb > 0 {
+            self.enforce_size(ret.max_mb, now)?;
+        }
+        Ok(())
+    }
+
+    /// Belegte Bytes (Seiten ohne freie Seiten)
+    pub fn used_bytes(&self) -> i64 {
+        self.with(|c| {
+            let ps: i64 = c.query_row("PRAGMA page_size", [], |r| r.get(0))?;
+            let pc: i64 = c.query_row("PRAGMA page_count", [], |r| r.get(0))?;
+            let fl: i64 = c.query_row("PRAGMA freelist_count", [], |r| r.get(0))?;
+            Ok((pc - fl) * ps)
+        })
+        .unwrap_or(0)
+    }
+
+    /// Größengrenze durchsetzen: solange die belegten Seiten über `max_mb` liegen, wird
+    /// tageweise gelöscht – zuerst die ältesten Rohwerte (der jüngste Tag bleibt), dann
+    /// die ältesten Stundenwerte, zuletzt alte Traps. Ziel sind 90 % der Grenze, damit
+    /// nicht jede Stunde erneut gelöscht wird. Freie Seiten werden wiederverwendet;
+    /// „Komprimieren“ gibt sie an den Datenträger zurück.
+    pub fn enforce_size(&self, max_mb: i64, now: i64) -> rusqlite::Result<i64> {
+        let limit = max_mb * 1_048_576;
+        if self.used_bytes() <= limit {
+            return Ok(0);
+        }
+        let target = limit * 9 / 10;
+        let mut deleted: i64 = 0;
+        // (Tabelle, Zeitspalte, jüngste Grenze, die nie unterschritten wird)
+        let steps: [(&str, &str, i64); 5] = [
+            ("metric_samples", "ts", now - DAY),
+            ("samples", "ts", now - DAY),
+            ("metric_hourly", "hour", now - 7 * DAY),
+            ("samples_hourly", "hour", now - 7 * DAY),
+            ("traps", "ts", now - 7 * DAY),
+        ];
+        for (table, col, floor) in steps {
+            loop {
+                if self.used_bytes() <= target {
+                    break;
+                }
+                let oldest: Option<i64> = self.with(|c| c.query_row(&format!("SELECT MIN({col}) FROM {table}"), [], |r| r.get(0)))?;
+                let Some(oldest) = oldest else { break };
+                let cut = (oldest - oldest.rem_euclid(DAY) + DAY).min(floor);
+                if cut <= oldest {
+                    break;
+                }
+                let n = self.with(|c| c.execute(&format!("DELETE FROM {table} WHERE {col} < ?1"), [cut]))? as i64;
+                deleted += n;
+                if n == 0 {
+                    break;
+                }
+            }
+        }
+        if deleted > 0 {
+            self.with(|c| {
+                set_meta(c, "last_size_trim", now)?;
+                set_meta(c, "last_size_trim_rows", deleted)
+            })?;
+            let msg = format!("Größengrenze der Monitoring-Datenbank ({max_mb} MB) erreicht: {deleted} alte Einträge gelöscht");
+            tracing::warn!("{msg}");
+            crate::applog::app(crate::applog::Level::Warn, "monitoring", "monitoring.size_trim", &msg, None);
+        }
+        Ok(deleted)
+    }
+
+    // -----------------------------------------------------------------------
+    // Benachrichtigungs-Warteschlange (Mail, Webhook, Syslog) – siehe notify.rs
+    // -----------------------------------------------------------------------
+
+    pub fn outbox_add(&self, item: &OutboxItem, now: i64) -> rusqlite::Result<i64> {
+        self.with(|c| {
+            c.execute(
+                "INSERT INTO outbox (created, channel, source, subject, body, target, attempts, next_try) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0, ?1)",
+                params![now, item.channel, item.source, item.subject, item.body, item.target],
+            )?;
+            Ok(c.last_insert_rowid())
+        })
+    }
+
+    /// Fällige, noch offene Einträge (älteste zuerst)
+    pub fn outbox_due(&self, now: i64, limit: usize) -> rusqlite::Result<Vec<OutboxItem>> {
+        self.with(|c| {
+            let mut st = c.prepare(
+                "SELECT id, created, channel, source, subject, body, target, attempts, last_error FROM outbox
+                 WHERE sent_at IS NULL AND failed_at IS NULL AND next_try <= ?1 ORDER BY id LIMIT ?2",
+            )?;
+            let rows = st.query_map(params![now, limit as i64], |r| {
+                Ok(OutboxItem {
+                    id: r.get(0)?,
+                    created: r.get(1)?,
+                    channel: r.get(2)?,
+                    source: r.get(3)?,
+                    subject: r.get(4)?,
+                    body: r.get(5)?,
+                    target: r.get(6)?,
+                    attempts: r.get(7)?,
+                    last_error: r.get(8)?,
+                })
+            })?;
+            rows.collect()
+        })
+    }
+
+    /// Ergebnis eines Zustellversuchs: zugestellt, neuer Versuch ab `next_try` oder endgültig gescheitert.
+    pub fn outbox_result(&self, id: i64, now: i64, result: Result<(), (&str, Option<i64>)>) -> rusqlite::Result<()> {
+        self.with(|c| {
+            match result {
+                Ok(()) => c.execute("UPDATE outbox SET attempts = attempts + 1, sent_at = ?2, last_error = NULL WHERE id = ?1", params![id, now])?,
+                Err((err, Some(next))) => c.execute("UPDATE outbox SET attempts = attempts + 1, next_try = ?2, last_error = ?3 WHERE id = ?1", params![id, next, err])?,
+                Err((err, None)) => c.execute("UPDATE outbox SET attempts = attempts + 1, failed_at = ?2, last_error = ?3 WHERE id = ?1", params![id, now, err])?,
+            };
+            Ok(())
+        })
+    }
+
+    pub fn outbox_stats(&self) -> OutboxStats {
+        self.with(|c| {
+            let one = |q: &str| c.query_row(q, [], |r| r.get::<_, Option<i64>>(0)).map(|v| v.unwrap_or(0));
+            Ok(OutboxStats {
+                pending: one("SELECT COUNT(*) FROM outbox WHERE sent_at IS NULL AND failed_at IS NULL")?,
+                oldest_pending: c.query_row("SELECT MIN(created) FROM outbox WHERE sent_at IS NULL AND failed_at IS NULL", [], |r| r.get(0))?,
+                sent_24h: one(&format!("SELECT COUNT(*) FROM outbox WHERE sent_at > {}", now_ts() - DAY))?,
+                failed_24h: one(&format!("SELECT COUNT(*) FROM outbox WHERE failed_at > {}", now_ts() - DAY))?,
+                last_error: c
+                    .query_row("SELECT last_error FROM outbox WHERE last_error IS NOT NULL ORDER BY id DESC LIMIT 1", [], |r| r.get(0))
+                    .optional()?
+                    .flatten(),
+            })
+        })
+        .unwrap_or_default()
+    }
+
+    /// Letzte Einträge der Warteschlange (für die Anzeige)
+    pub fn outbox_list(&self, limit: usize) -> rusqlite::Result<Vec<serde_json::Value>> {
+        self.with(|c| {
+            let mut st = c.prepare(
+                "SELECT id, created, channel, source, subject, attempts, next_try, sent_at, failed_at, last_error FROM outbox ORDER BY id DESC LIMIT ?1",
+            )?;
+            let rows = st.query_map([limit as i64], |r| {
+                Ok(serde_json::json!({
+                    "id": r.get::<_, i64>(0)?, "created": r.get::<_, i64>(1)?, "channel": r.get::<_, String>(2)?,
+                    "source": r.get::<_, String>(3)?, "subject": r.get::<_, String>(4)?, "attempts": r.get::<_, i64>(5)?,
+                    "next_try": r.get::<_, i64>(6)?, "sent_at": r.get::<_, Option<i64>>(7)?, "failed_at": r.get::<_, Option<i64>>(8)?,
+                    "last_error": r.get::<_, Option<String>>(9)?,
+                }))
+            })?;
+            rows.collect()
         })
     }
 
@@ -867,7 +1062,22 @@ fn init(c: &Connection) -> rusqlite::Result<()> {
            acked_at    INTEGER
          );
          CREATE INDEX IF NOT EXISTS alerts_open ON alerts (ended, akey);
-         CREATE INDEX IF NOT EXISTS alerts_dev ON alerts (device_id, id);",
+         CREATE INDEX IF NOT EXISTS alerts_dev ON alerts (device_id, id);
+         CREATE TABLE IF NOT EXISTS outbox (
+           id         INTEGER PRIMARY KEY AUTOINCREMENT,
+           created    INTEGER NOT NULL,
+           channel    TEXT NOT NULL,       -- mail | webhook | syslog
+           source     TEXT NOT NULL,       -- alert | trap | health | test
+           subject    TEXT NOT NULL,
+           body       TEXT NOT NULL,
+           target     TEXT NOT NULL,       -- Mail: Empfänger (JSON), sonst leer (Ziel aus den Einstellungen)
+           attempts   INTEGER NOT NULL,
+           next_try   INTEGER NOT NULL,
+           sent_at    INTEGER,
+           failed_at  INTEGER,
+           last_error TEXT
+         );
+         CREATE INDEX IF NOT EXISTS outbox_open ON outbox (sent_at, failed_at, next_try);",
     )?;
     if get_meta(c, "schema")?.unwrap_or(0) < SCHEMA_VERSION {
         set_meta(c, "schema", SCHEMA_VERSION)?;
@@ -883,6 +1093,53 @@ mod tests {
         let d = std::env::temp_dir().join(format!("mondb-test-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[test]
+    fn outbox_retry_and_delivery() {
+        let d = tmp();
+        let db = MonitorDb::open(&d);
+        let item = OutboxItem { channel: "mail".into(), source: "alert".into(), subject: "S".into(), body: "B".into(), target: "[\"a@b.c\"]".into(), ..Default::default() };
+        let id = db.outbox_add(&item, 1000).unwrap();
+        assert_eq!(db.outbox_due(1000, 10).unwrap().len(), 1);
+        db.outbox_result(id, 1000, Err(("SMTP weg", Some(1030)))).unwrap();
+        assert!(db.outbox_due(1010, 10).unwrap().is_empty());
+        let due = db.outbox_due(1030, 10).unwrap();
+        assert_eq!(due[0].attempts, 1);
+        assert_eq!(due[0].last_error.as_deref(), Some("SMTP weg"));
+        db.outbox_result(id, 1030, Ok(())).unwrap();
+        assert!(db.outbox_due(9999, 10).unwrap().is_empty());
+        let id2 = db.outbox_add(&item, 2000).unwrap();
+        db.outbox_result(id2, 2000, Err(("endgültig", None))).unwrap();
+        assert!(db.outbox_due(99999, 10).unwrap().is_empty());
+        assert_eq!(db.outbox_list(10).unwrap().len(), 2);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn size_limit_deletes_oldest_raw_values_first() {
+        let d = tmp();
+        let db = MonitorDb::open(&d);
+        let now = 100 * DAY;
+        // 20 Tage Messwerte, je Tag viele Zeilen (~ einige MB insgesamt)
+        let vals: Vec<(String, f64)> = (0..50).map(|i| (format!("metric_{i:02}_mit_langem_namen"), i as f64)).collect();
+        for day in 0..20 {
+            for k in 0..60 {
+                db.insert_metrics(&format!("geraet-{k}"), now - (20 - day) * DAY + k, &vals);
+            }
+        }
+        let before = db.used_bytes();
+        assert!(before > 1_048_576, "{before}");
+        let limit_mb = (before / 1_048_576 / 2).max(1);
+        let n = db.enforce_size(limit_mb, now).unwrap();
+        assert!(n > 0);
+        assert!(db.used_bytes() <= limit_mb * 1_048_576);
+        // die jüngsten Werte bleiben
+        let newest: i64 = db.with(|c| c.query_row("SELECT MAX(ts) FROM metric_samples", [], |r| r.get(0))).unwrap();
+        assert!(newest >= now - DAY);
+        let oldest: i64 = db.with(|c| c.query_row("SELECT MIN(ts) FROM metric_samples", [], |r| r.get(0))).unwrap();
+        assert!(oldest > now - 20 * DAY);
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     fn st(state: &str, ts: i64) -> DeviceStatus {
@@ -904,7 +1161,7 @@ mod tests {
             }
         }
         let now = base + 3 * HOUR + 60;
-        let ret = Retention { raw_days: 1, hourly_days: 30, trap_days: 7, alert_days: 30 };
+        let ret = Retention { raw_days: 1, hourly_days: 30, trap_days: 7, alert_days: 30, max_mb: 0 };
         db.maintain(now, &ret).unwrap();
         let s = db.stats();
         assert_eq!(s.hourly, 3);
@@ -980,7 +1237,7 @@ mod tests {
         assert_eq!(l[0].id, 4, "neueste zuerst");
         assert_eq!(l[0].varbinds.len(), 1);
         assert_eq!(db.list_traps(Some("b"), 100).len(), 1);
-        db.maintain(5 * DAY + 10, &Retention { raw_days: 1, hourly_days: 0, trap_days: 1, alert_days: 0 }).unwrap();
+        db.maintain(5 * DAY + 10, &Retention { raw_days: 1, hourly_days: 0, trap_days: 1, alert_days: 0, max_mb: 0 }).unwrap();
         assert_eq!(db.list_traps(None, 100).len(), 1, "alte Traps gelöscht");
         db.clear_traps();
         assert!(db.list_traps(None, 100).is_empty());
@@ -1024,6 +1281,6 @@ mod tests {
 
     #[test]
     fn retention_env_defaults() {
-        assert_eq!(Retention::default(), Retention { raw_days: 7, hourly_days: 365, trap_days: 90, alert_days: 365 });
+        assert_eq!(Retention::default(), Retention { raw_days: 7, hourly_days: 365, trap_days: 90, alert_days: 365, max_mb: 5120 });
     }
 }
