@@ -182,6 +182,16 @@ impl MonitorDb {
         db
     }
 
+    /// Datenbank läuft nur im Arbeitsspeicher (Datei nicht nutzbar)
+    pub fn is_in_memory(&self) -> bool {
+        self.in_memory
+    }
+
+    /// WAL in die Datenbankdatei übernehmen (beim Herunterfahren)
+    pub fn checkpoint(&self) {
+        let _ = self.with(|c| c.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);"));
+    }
+
     fn with<T>(&self, f: impl FnOnce(&Connection) -> rusqlite::Result<T>) -> rusqlite::Result<T> {
         let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
         f(&c)
@@ -739,7 +749,7 @@ impl MonitorDb {
 
 /// Freier und gesamter Speicher des Dateisystems (statvfs).
 #[cfg(unix)]
-fn disk_space(dir: &Path) -> Option<(u64, u64)> {
+pub(crate) fn disk_space(dir: &Path) -> Option<(u64, u64)> {
     use std::os::unix::ffi::OsStrExt;
     let c = std::ffi::CString::new(dir.as_os_str().as_bytes()).ok()?;
     let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
@@ -752,7 +762,7 @@ fn disk_space(dir: &Path) -> Option<(u64, u64)> {
 }
 
 #[cfg(not(unix))]
-fn disk_space(_dir: &Path) -> Option<(u64, u64)> {
+pub(crate) fn disk_space(_dir: &Path) -> Option<(u64, u64)> {
     None
 }
 

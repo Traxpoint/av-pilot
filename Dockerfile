@@ -22,7 +22,7 @@ LABEL org.opencontainers.image.title="AV Pilot" \
       org.opencontainers.image.source="https://github.com/Traxpoint/av-pilot" \
       org.opencontainers.image.licenses="GPL-3.0-or-later"
 RUN apt-get update \
- && apt-get install -y --no-install-recommends libssh2-1 ca-certificates curl \
+ && apt-get install -y --no-install-recommends libssh2-1 ca-certificates curl tini \
  && rm -rf /var/lib/apt/lists/* \
  && groupadd -r avpilot && useradd -r -g avpilot -u 10001 avpilot \
  && mkdir -p /data /archive && chown avpilot:avpilot /data /archive
@@ -41,11 +41,15 @@ USER avpilot
 
 # Healthcheck folgt TLS_MODE (wie main.rs): off/both → HTTP auf PORT,
 # sonst (https, Standard) → HTTPS auf PORT; -k wegen selbstsigniertem Zertifikat.
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s \
+# /healthz prüft nicht nur die Weboberfläche, sondern auch Geräteabfrage,
+# Trap-Empfänger, Datenbanken, Speicherplatz und Uhr (503 bei Störung).
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s \
   CMD case "$(echo "${TLS_MODE:-https}" | tr 'A-Z' 'a-z')" in \
-        off|both) url="http://127.0.0.1:${PORT:-8080}/" ;; \
-        *)        url="https://127.0.0.1:${PORT:-8080}/" ;; \
+        off|both) url="http://127.0.0.1:${PORT:-8080}/healthz" ;; \
+        *)        url="https://127.0.0.1:${PORT:-8080}/healthz" ;; \
       esac; \
       curl -fsSk -o /dev/null "$url" || exit 1
 
-ENTRYPOINT ["/app/av-pilot"]
+# tini als PID 1: reicht SIGTERM an die App weiter (geordnetes Beenden bei
+# docker stop/Update) und räumt Zombie-Prozesse ab
+ENTRYPOINT ["/usr/bin/tini", "--", "/app/av-pilot"]

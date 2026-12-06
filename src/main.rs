@@ -11,7 +11,9 @@ mod devices;
 mod https_redirect;
 mod vault;
 mod forward;
+mod health;
 mod hostkeys;
+mod inventory;
 mod models;
 mod metrics;
 mod monitoring;
@@ -23,6 +25,7 @@ mod sftp_server;
 mod siem;
 mod ssh_client;
 mod state;
+mod sync;
 mod telnet;
 mod terminal;
 mod tftp;
@@ -30,6 +33,8 @@ mod trapmail;
 mod vnc;
 mod ws_desktop;
 
+#[allow(unused_imports)]
+use crate::sync::{LockExt, RwLockExt};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -88,6 +93,7 @@ async fn main() -> anyhow::Result<()> {
             .init();
     }
 
+    health::install_panic_hook();
     let data_dir = std::env::var("DATA_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|_| PathBuf::from("./data"));
@@ -121,10 +127,14 @@ async fn main() -> anyhow::Result<()> {
     if retention_days > 0 {
         let st = state.clone();
         audit::purge_older_than(&st.data_dir, retention_days);
-        tokio::spawn(async move {
-            loop {
-                tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
-                audit::purge_older_than(&st.data_dir, retention_days);
+        health::supervise("audit-retention", None, move || {
+            let st = st.clone();
+            async move {
+                loop {
+                    tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
+                    let dir = st.data_dir.clone();
+                    let _ = tokio::task::spawn_blocking(move || audit::purge_older_than(&dir, retention_days)).await;
+                }
             }
         });
     }
@@ -181,16 +191,16 @@ async fn main() -> anyhow::Result<()> {
             .ok()
             .and_then(|p| p.parse().ok())
             .unwrap_or(1162);
-        for ip in listen_addrs("SNMP_TRAP_LISTEN_ADDR") {
+        let addrs = listen_addrs("SNMP_TRAP_LISTEN_ADDR");
+        health::set_traps_expected(addrs.len());
+        for ip in addrs {
             let st = state.clone();
-            tokio::spawn(async move {
-                if let Err(e) = devices::serve_traps(st.clone(), (ip, trap_port).into()).await {
-                    tracing::error!("SNMP-Trap-Empfänger {ip}:{trap_port}: {e}");
-                    *st.devices.trap_error.lock().unwrap() = Some(format!("udp/{ip}:{trap_port}: {e}"));
-                }
-            });
+            // Supervisor: Neustart nach Panic; serve_traps versucht ein gescheitertes
+            // Binden selbst alle 30 s erneut (z. B. Schnittstelle nach dem Booten noch nicht da)
+            health::supervise("trap-receiver", None, move || devices::serve_traps(st.clone(), (ip, trap_port).into()));
         }
     }
+    health::spawn(state.clone());
 
     let app = build_router(state.clone());
     let port: u16 = std::env::var("PORT")
@@ -203,93 +213,101 @@ async fn main() -> anyhow::Result<()> {
 
     // Multi-LAN: optionale Adressliste (WEB_LISTEN_ADDRS, leer = 0.0.0.0)
     let addrs = listen_addrs("WEB_LISTEN_ADDRS");
-    match mode.as_str() {
-        "off" => {
-            let mut handles = Vec::new();
-            for ip in addrs {
-                match tokio::net::TcpListener::bind((ip, port)).await {
-                    Ok(listener) => {
-                        tracing::info!("AV Pilot läuft auf http://{ip}:{port} (TLS deaktiviert)");
-                        let app_http = app.clone();
-                        handles.push(tokio::spawn(async move {
-                            let _ = axum::serve(
-                                listener,
-                                app_http.into_make_service_with_connect_info::<std::net::SocketAddr>(),
-                            )
-                            .await;
-                        }));
+    // Server bis zum Signal (SIGTERM bei docker stop/Update, SIGINT); dann geordnet beenden
+    let serve = async {
+        match mode.as_str() {
+            "off" => {
+                let mut handles = Vec::new();
+                for ip in addrs {
+                    match tokio::net::TcpListener::bind((ip, port)).await {
+                        Ok(listener) => {
+                            tracing::info!("AV Pilot läuft auf http://{ip}:{port} (TLS deaktiviert)");
+                            let app_http = app.clone();
+                            handles.push(tokio::spawn(async move {
+                                let _ = axum::serve(
+                                    listener,
+                                    app_http.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+                                )
+                                .await;
+                            }));
+                        }
+                        Err(e) => tracing::warn!("WEB_LISTEN_ADDRS {ip}: bind fehlgeschlagen: {e}"),
                     }
-                    Err(e) => tracing::warn!("WEB_LISTEN_ADDRS {ip}: bind fehlgeschlagen: {e}"),
+                }
+                if handles.is_empty() {
+                    let listener = tokio::net::TcpListener::bind(("0.0.0.0", port)).await?;
+                    tracing::warn!("Keine konfigurierte Adresse nutzbar – Fallback auf 0.0.0.0:{port}");
+                    axum::serve(listener, app.into_make_service_with_connect_info::<std::net::SocketAddr>()).await?;
+                } else {
+                    let _ = futures_util::future::join_all(handles).await;
                 }
             }
-            if handles.is_empty() {
-                let listener = tokio::net::TcpListener::bind(("0.0.0.0", port)).await?;
-                tracing::warn!("Keine konfigurierte Adresse nutzbar – Fallback auf 0.0.0.0:{port}");
-                axum::serve(listener, app.into_make_service_with_connect_info::<std::net::SocketAddr>()).await?;
-            } else {
+            "both" => {
+                for ip in addrs.clone() {
+                    match tokio::net::TcpListener::bind((ip, port)).await {
+                        Ok(listener) => {
+                            tracing::info!("AV Pilot läuft auf http://{ip}:{port} (HTTP)");
+                            let app_http = app.clone();
+                            tokio::spawn(async move {
+                                let _ = axum::serve(
+                                    listener,
+                                    app_http.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+                                )
+                                .await;
+                            });
+                        }
+                        Err(e) => tracing::warn!("WEB_LISTEN_ADDRS {ip}: bind fehlgeschlagen: {e}"),
+                    }
+                }
+                let config = tls_config(&state).await?;
+                let tls_port: u16 = std::env::var("TLS_PORT")
+                    .ok()
+                    .and_then(|p| p.parse().ok())
+                    .unwrap_or(8443);
+                let mut handles = Vec::new();
+                for ip in addrs {
+                    let addr = std::net::SocketAddr::new(ip, tls_port);
+                    tracing::info!("AV Pilot läuft auf https://{addr} (HTTPS)");
+                    let app_https = app.clone();
+                    let cfg = config.clone();
+                    handles.push(tokio::spawn(async move {
+                        let _ = tls_server(addr, cfg)
+                            .serve(app_https.into_make_service_with_connect_info::<std::net::SocketAddr>())
+                            .await;
+                    }));
+                }
                 let _ = futures_util::future::join_all(handles).await;
             }
-        }
-        "both" => {
-            for ip in addrs.clone() {
-                match tokio::net::TcpListener::bind((ip, port)).await {
-                    Ok(listener) => {
-                        tracing::info!("AV Pilot läuft auf http://{ip}:{port} (HTTP)");
-                        let app_http = app.clone();
-                        tokio::spawn(async move {
-                            let _ = axum::serve(
-                                listener,
-                                app_http.into_make_service_with_connect_info::<std::net::SocketAddr>(),
-                            )
+            _ => {
+                // Standard: HTTPS auf PORT
+                let config = tls_config(&state).await?;
+                let mut handles = Vec::new();
+                for ip in addrs {
+                    let addr = std::net::SocketAddr::new(ip, port);
+                    let app_https = app.clone();
+                    let cfg = config.clone();
+                    handles.push(tokio::spawn(async move {
+                        let _ = tls_server(addr, cfg)
+                            .serve(app_https.into_make_service_with_connect_info::<std::net::SocketAddr>())
                             .await;
-                        });
-                    }
-                    Err(e) => tracing::warn!("WEB_LISTEN_ADDRS {ip}: bind fehlgeschlagen: {e}"),
+                    }));
+                }
+                if handles.is_empty() {
+                    let addr = std::net::SocketAddr::from(([0, 0, 0, 0], port));
+                    tracing::warn!("Keine konfigurierte Adresse nutzbar – Fallback auf {addr}");
+                    tls_server(addr, config)
+                        .serve(app.into_make_service_with_connect_info::<std::net::SocketAddr>())
+                        .await?;
+                } else {
+                    let _ = futures_util::future::join_all(handles).await;
                 }
             }
-            let config = tls_config(&state).await?;
-            let tls_port: u16 = std::env::var("TLS_PORT")
-                .ok()
-                .and_then(|p| p.parse().ok())
-                .unwrap_or(8443);
-            let mut handles = Vec::new();
-            for ip in addrs {
-                let addr = std::net::SocketAddr::new(ip, tls_port);
-                tracing::info!("AV Pilot läuft auf https://{addr} (HTTPS)");
-                let app_https = app.clone();
-                let cfg = config.clone();
-                handles.push(tokio::spawn(async move {
-                    let _ = tls_server(addr, cfg)
-                        .serve(app_https.into_make_service_with_connect_info::<std::net::SocketAddr>())
-                        .await;
-                }));
-            }
-            let _ = futures_util::future::join_all(handles).await;
         }
-        _ => {
-            // Standard: HTTPS auf PORT
-            let config = tls_config(&state).await?;
-            let mut handles = Vec::new();
-            for ip in addrs {
-                let addr = std::net::SocketAddr::new(ip, port);
-                let app_https = app.clone();
-                let cfg = config.clone();
-                handles.push(tokio::spawn(async move {
-                    let _ = tls_server(addr, cfg)
-                        .serve(app_https.into_make_service_with_connect_info::<std::net::SocketAddr>())
-                        .await;
-                }));
-            }
-            if handles.is_empty() {
-                let addr = std::net::SocketAddr::from(([0, 0, 0, 0], port));
-                tracing::warn!("Keine konfigurierte Adresse nutzbar – Fallback auf {addr}");
-                tls_server(addr, config)
-                    .serve(app.into_make_service_with_connect_info::<std::net::SocketAddr>())
-                    .await?;
-            } else {
-                let _ = futures_util::future::join_all(handles).await;
-            }
-        }
+        anyhow::Ok(())
+    };
+    tokio::select! {
+        r = serve => r?,
+        _ = health::wait_for_signal() => health::shutdown(&state),
     }
     Ok(())
 }
@@ -509,6 +527,8 @@ fn build_router(state: Arc<AppState>) -> Router {
         .route("/ws/terminal", get(terminal::ws_terminal))
         .route("/ws/telnet", get(telnet::ws_telnet))
         .route("/ws/desktop", get(ws_desktop::ws_desktop))
+        .route("/healthz", get(health::healthz))
+        .route("/api/health", get(health::api_health))
         .route("/", get(index))
         .route("/{*path}", get(serve_static))
         .layer(DefaultBodyLimit::max(DEFAULT_BODY_LIMIT))
@@ -562,7 +582,9 @@ async fn auth_middleware(
     // Optionale IP-Allowlist für die gesamte Web-UI (WEB_ALLOW, CIDR-Liste).
     if let Some(peer) = req.extensions().get::<axum::extract::ConnectInfo<std::net::SocketAddr>>() {
         let list = web_allowlist();
-        if !list.is_empty() {
+        // Docker-HEALTHCHECK aus dem Container selbst nie an WEB_ALLOW scheitern lassen
+        let local_health = path == "/healthz" && peer.0.ip().is_loopback();
+        if !list.is_empty() && !local_health {
             let ip = api::client_ip(req.headers(), &peer.0);
             if let Ok(ip_addr) = ip.parse::<std::net::IpAddr>() {
                 if !forward::source_allowed(ip_addr, &list) {

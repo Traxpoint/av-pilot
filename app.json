@@ -1,14 +1,14 @@
 {
   "name": "av-pilot",
   "displayName": "AV Pilot",
-  "version": "1.36.0",
+  "version": "1.37.0",
   "description": "AV-Geräte Verbindungsmanager und Überwachung für den NETGEAR Align Controller.",
   "license": "GPL-3.0-or-later",
   "homepage": "https://github.com/Traxpoint/av-pilot",
   "architectures": [
     "amd64"
   ],
-  "image": "av-pilot:1.36.0",
+  "image": "av-pilot:1.37.0",
   "ports": [
     {
       "container": 8080,
@@ -43,7 +43,7 @@
   "volumes": [
     {
       "container": "/data",
-      "description": "Verbindungen (store.json), Benutzer (auth.json), verschlüsselte Tresore (vaults/), Schlüssel (keys/), known_hosts, Firmware (firmware/), Archive, Audit-Log, App-Log (logs/, max. 30 Tage / 1 GB), TLS-Zertifikat (tls/), SFTP-Host-Key"
+      "description": "Verbindungen (store.json), Geräte-Inventar (devices/inventory.db), Monitoring-Datenbank (monitoring.db), Benutzer (auth.json), verschlüsselte Tresore (vaults/), Schlüssel (keys/), known_hosts, Firmware (firmware/), Archive, Audit-Log, App-Log (logs/, max. 30 Tage / 1 GB), TLS-Zertifikat (tls/), SFTP-Host-Key"
     },
     {
       "container": "/archive",
@@ -221,6 +221,26 @@
       "name": "TRAP_RETENTION_DAYS",
       "default": "90",
       "description": "Tage, nach denen empfangene SNMP-Traps gelöscht werden (Standard: wie AUDIT_RETENTION_DAYS; 0 = nie)"
+    },
+    {
+      "name": "HEARTBEAT_URL",
+      "default": "",
+      "description": "Optional: URL, die AV Pilot regelmäßig aufruft, solange die Selbstüberwachung keine Störung meldet (z. B. Healthchecks.io oder Uptime Kuma Push). Bleibt der Aufruf aus, meldet der externe Dienst den Ausfall – auch wenn App oder Controller ganz stehen."
+    },
+    {
+      "name": "HEARTBEAT_INTERVAL",
+      "default": "60",
+      "description": "Abstand der Heartbeat-Aufrufe in Sekunden (30–3600)"
+    },
+    {
+      "name": "HEARTBEAT_MAIL_HOUR",
+      "default": "",
+      "description": "Optional: Stunde (0–23, UTC) für eine tägliche Statusmail an die Alarm-Empfänger (leer = aus)"
+    },
+    {
+      "name": "CLOCK_NTP_SERVER",
+      "default": "",
+      "description": "Optional: NTP-Server (z. B. IP des Align Controllers oder pool.ntp.org), gegen den AV Pilot stündlich die Systemuhr prüft; ohne Angabe dient der Date-Header der HEARTBEAT_URL als Referenz"
     },
     {
       "name": "RUST_LOG",

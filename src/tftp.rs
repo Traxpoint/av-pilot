@@ -6,6 +6,8 @@
 //! - Subnet-Allowlist (CIDR), Audit-Eintrag pro Download
 //! - Pfade: <typ>/<version>/<datei> oder <typ>/current/<datei> (current-Pointer)
 
+#[allow(unused_imports)]
+use crate::sync::{LockExt, RwLockExt};
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
@@ -32,7 +34,7 @@ struct SessionSlot(IpAddr);
 
 impl SessionSlot {
     fn acquire(ip: IpAddr) -> Option<Self> {
-        let mut m = SESSIONS.lock().unwrap();
+        let mut m = SESSIONS.lk();
         let total: usize = m.values().sum();
         let mine = m.get(&ip).copied().unwrap_or(0);
         if total >= MAX_SESSIONS || mine >= MAX_SESSIONS_PER_IP {
@@ -45,7 +47,7 @@ impl SessionSlot {
 
 impl Drop for SessionSlot {
     fn drop(&mut self) {
-        let mut m = SESSIONS.lock().unwrap();
+        let mut m = SESSIONS.lk();
         if let Some(n) = m.get_mut(&self.0) {
             *n -= 1;
             if *n == 0 {
@@ -114,7 +116,7 @@ pub fn resolve_firmware(state: &AppState, path: &str) -> Option<(FirmwareFile, s
     if !valid_part(typ) || !valid_part(version) || !valid_part(filename) {
         return None;
     }
-    let store = state.store.read().unwrap();
+    let store = state.store.rd();
     let rec = if version == "current" {
         store.firmware.iter().find(|f| f.device_type == typ && f.is_current && f.filename == filename)
     } else {

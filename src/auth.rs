@@ -6,6 +6,8 @@
 //! - Benutzergruppen mit Admin-Flag: nur Admins verwalten Benutzer/Gruppen
 //! - Persistenz: data/auth.json (0600); Migration aus dem alten Einzel-Passwort-Format
 
+#[allow(unused_imports)]
+use crate::sync::{LockExt, RwLockExt};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, RwLock};
@@ -304,7 +306,7 @@ impl Auth {
 
     /// Leitet den Vault-Schlüssel eines Benutzers ab (Passwort; TOTP-only: Secret).
     fn derive_vault_key(&self, username: &str, password: Option<&str>) -> Option<[u8; 32]> {
-        let file = self.file.read().unwrap();
+        let file = self.file.rd();
         let user = file
             .users
             .iter()
@@ -324,7 +326,7 @@ impl Auth {
     }
 
     pub fn vault_key_for(&self, token: &str) -> Option<[u8; 32]> {
-        self.vault_keys.lock().unwrap().get(token).copied()
+        self.vault_keys.lk().get(token).copied()
     }
 
     /// Vault nach Login entsperren (Passwort neu eingeben).
@@ -333,7 +335,7 @@ impl Auth {
             .session_username(token)
             .ok_or("not_authorized")?;
         let user_has_pw = {
-            let file = self.file.read().unwrap();
+            let file = self.file.rd();
             file.users
                 .iter()
                 .find(|u| u.username.eq_ignore_ascii_case(&username))
@@ -352,7 +354,7 @@ impl Auth {
             self.derive_vault_key(&username, None)
         };
         let key = key.ok_or("invalid_credentials")?;
-        self.vault_keys.lock().unwrap().insert(token.to_string(), key);
+        self.vault_keys.lk().insert(token.to_string(), key);
         Ok(())
     }
 
@@ -365,7 +367,7 @@ impl Auth {
         };
         // Gesperrt, wenn der Benutzer eine nicht-leere Vault hat und kein Schlüssel im RAM liegt
         !crate::vault::is_empty(self.data_dir(), &username)
-            && !self.vault_keys.lock().unwrap().contains_key(token)
+            && !self.vault_keys.lk().contains_key(token)
     }
 
     /// Liest das aktuelle Format; migriert das alte Einzel-Passwort-Format.
@@ -428,7 +430,7 @@ impl Auth {
     }
 
     fn persist(&self) {
-        let file = self.file.read().unwrap();
+        let file = self.file.rd();
         if let Ok(json) = serde_json::to_string_pretty(&*file) {
             let tmp = self.path.with_extension("tmp");
             if std::fs::write(&tmp, json).is_ok() {
@@ -449,7 +451,7 @@ impl Auth {
 
     /// Offener Zugriff, solange kein Benutzer existiert.
     pub fn open_access(&self) -> bool {
-        self.file.read().unwrap().users.is_empty()
+        self.file.rd().users.is_empty()
     }
 
     pub fn is_authenticated(&self, token: Option<&str>) -> Option<AuthUser> {
@@ -462,7 +464,7 @@ impl Auth {
             });
         }
         let token = token?;
-        let file = self.file.read().unwrap();
+        let file = self.file.rd();
         let session = file.sessions.get(token)?;
         if session.exp <= now_epoch() {
             return None;
@@ -504,7 +506,7 @@ impl Auth {
     }
 
     pub fn session_username(&self, token: &str) -> Option<String> {
-        let file = self.file.read().unwrap();
+        let file = self.file.rd();
         let s = file.sessions.get(token)?;
         if s.exp <= now_epoch() {
             return None;
@@ -536,7 +538,7 @@ impl Auth {
         let username = username.trim();
         // Login-Bremse prüfen
         {
-            let fails = self.login_fails.lock().unwrap();
+            let fails = self.login_fails.lk();
             if let Some((_, locked_until)) = fails.get(&username.to_lowercase()) {
                 if *locked_until > now_epoch() {
                     return Err("too_many_attempts");
@@ -545,7 +547,7 @@ impl Auth {
         }
         let result = self.login_inner(username, password, totp_code).await;
         // Fehlversuche zählen / zurücksetzen
-        let mut fails = self.login_fails.lock().unwrap();
+        let mut fails = self.login_fails.lk();
         match result {
             Ok(_) => {
                 fails.remove(&username.to_lowercase());
@@ -567,7 +569,7 @@ impl Auth {
     /// IP-basierte Login-Bremse prüfen (zusätzlich zur Benutzernamen-Bremse,
     /// verhindert Umgehung durch wechselnde Benutzernamen).
     pub fn ip_rate_check(&self, ip: &str) -> Result<(), &'static str> {
-        let fails = self.login_fails_ip.lock().unwrap();
+        let fails = self.login_fails_ip.lk();
         if let Some((_, locked_until)) = fails.get(ip) {
             if *locked_until > now_epoch() {
                 return Err("too_many_attempts");
@@ -578,7 +580,7 @@ impl Auth {
 
     /// Login-Ergebnis für die IP-Bremse registrieren.
     pub fn ip_rate_note(&self, ip: &str, success: bool) {
-        let mut fails = self.login_fails_ip.lock().unwrap();
+        let mut fails = self.login_fails_ip.lk();
         if success {
             fails.remove(ip);
             return;
@@ -596,7 +598,7 @@ impl Auth {
     pub fn issue_ws_ticket(&self, session_token: &str) -> String {
         let ticket = format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple());
         let now = now_epoch();
-        let mut m = self.ws_tickets.lock().unwrap();
+        let mut m = self.ws_tickets.lk();
         m.retain(|_, (_, exp)| *exp > now);
         m.insert(ticket.clone(), (session_token.to_string(), now + WS_TICKET_SECS));
         ticket
@@ -605,7 +607,7 @@ impl Auth {
     /// Ticket konsumieren: einmalig gültig, danach verbraucht; liefert bei
     /// Erfolg das zugehörige Session-Token.
     pub fn consume_ws_ticket(&self, ticket: &str) -> Option<String> {
-        let mut m = self.ws_tickets.lock().unwrap();
+        let mut m = self.ws_tickets.lk();
         let (token, exp) = m.remove(ticket)?;
         if exp <= now_epoch() {
             return None;
@@ -627,7 +629,7 @@ impl Auth {
         }
         // Erster Schritt: nur lesen; der Guard endet hier GARANTIERT vor jedem await.
         let first_step = {
-            let file = self.file.read().unwrap();
+            let file = self.file.rd();
             if file.users.is_empty() {
                 FirstStep::Local
             } else {
@@ -710,7 +712,7 @@ impl Auth {
         }
         // TOTP (immer lokal)
         {
-            let file = self.file.read().unwrap();
+            let file = self.file.rd();
             if !file.users.is_empty() {
                 let user = file
                     .users
@@ -729,7 +731,7 @@ impl Auth {
         }
         let token = format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple());
         let exp = now_epoch() + SESSION_TTL_SECS;
-        let mut file = self.file.write().unwrap();
+        let mut file = self.file.wr();
         let uname = file
             .users
             .iter()
@@ -747,7 +749,7 @@ impl Auth {
         drop(file);
         // Vault-Schlüssel für diese Session ableiten und im RAM halten
         if let Some(key) = self.derive_vault_key(&uname, password) {
-            self.vault_keys.lock().unwrap().insert(token.clone(), key);
+            self.vault_keys.lk().insert(token.clone(), key);
         }
         self.persist();
         Ok((token, exp, is_admin))
@@ -755,7 +757,7 @@ impl Auth {
 
     /// LDAP-Benutzer anlegen (Auto-Provisionierung) bzw. Gruppen synchronisieren.
     fn provision_ldap_user(&self, username: &str, member_of: &[String]) -> Result<(), &'static str> {
-        let mut file = self.file.write().unwrap();
+        let mut file = self.file.wr();
         let cfg = file.ldap.clone().unwrap_or_default();
         if !cfg.auto_provision
             && !file
@@ -816,11 +818,11 @@ impl Auth {
     // -----------------------------------------------------------------------
 
     pub fn get_ldap_config(&self) -> Option<LdapConfig> {
-        self.file.read().unwrap().ldap.clone()
+        self.file.rd().ldap.clone()
     }
 
     pub fn set_ldap_config(&self, cfg: LdapConfig) {
-        self.file.write().unwrap().ldap = Some(cfg);
+        self.file.wr().ldap = Some(cfg);
         self.persist();
     }
 
@@ -835,12 +837,12 @@ impl Auth {
         let username = username.trim();
         let ukey = username.to_lowercase();
         let now = now_epoch();
-        if self.login_fails.lock().unwrap().get(&ukey).map(|(_, until)| *until > now).unwrap_or(false) {
+        if self.login_fails.lk().get(&ukey).map(|(_, until)| *until > now).unwrap_or(false) {
             return Err("too_many_attempts");
         }
         self.ip_rate_check(ip)?;
         let result = {
-            let file = self.file.read().unwrap();
+            let file = self.file.rd();
             match file.users.iter().find(|u| u.username.eq_ignore_ascii_case(username)) {
                 Some(u) if u.enabled && !u.ldap => match &u.password_hash {
                     Some(h) if verify_password(password, h) => {
@@ -860,7 +862,7 @@ impl Auth {
         // Nur falsche Passwörter zählen als Fehlversuch
         let failed = matches!(result, Err("invalid_credentials"));
         {
-            let mut fails = self.login_fails.lock().unwrap();
+            let mut fails = self.login_fails.lk();
             if failed {
                 let e = fails.entry(ukey.clone()).or_insert((0, 0));
                 e.0 += 1;
@@ -881,7 +883,7 @@ impl Auth {
     /// Gruppen und Admin-Status eines aktivierten Benutzers (für Rechteprüfungen
     /// ohne Session, z. B. im SFTP-Server). None = unbekannt oder gesperrt.
     pub fn user_access(&self, username: &str) -> Option<AuthUser> {
-        let file = self.file.read().unwrap();
+        let file = self.file.rd();
         let u = file
             .users
             .iter()
@@ -897,7 +899,7 @@ impl Auth {
     /// Ist der Benutzer Mitglied einer Admin-Gruppe? (z. B. für Weiterleitungs-Regeln
     /// beim Autostart, wenn keine Session vorliegt)
     pub fn is_admin_user(&self, username: &str) -> bool {
-        let file = self.file.read().unwrap();
+        let file = self.file.rd();
         file.users
             .iter()
             .find(|u| u.username.eq_ignore_ascii_case(username))
@@ -907,7 +909,7 @@ impl Auth {
 
     /// Erster aktivierter Admin (z. B. als Besitzer migrierter Altdaten).
     pub fn first_admin_username(&self) -> Option<String> {
-        let file = self.file.read().unwrap();
+        let file = self.file.rd();
         file.users
             .iter()
             .find(|u| u.enabled && Self::user_is_admin(&file, &u.username))
@@ -916,7 +918,7 @@ impl Auth {
 
     /// Ist der Benutzer aktiviert? (für SFTP-Publickey-Auth)
     pub fn user_enabled(&self, username: &str) -> bool {
-        let file = self.file.read().unwrap();
+        let file = self.file.rd();
         file.users
             .iter()
             .any(|u| u.username.eq_ignore_ascii_case(username) && u.enabled)
@@ -927,11 +929,11 @@ impl Auth {
     // -----------------------------------------------------------------------
 
     pub fn get_oidc_config(&self) -> Option<OidcConfig> {
-        self.file.read().unwrap().oidc.clone()
+        self.file.rd().oidc.clone()
     }
 
     pub fn set_oidc_config(&self, cfg: OidcConfig) {
-        self.file.write().unwrap().oidc = Some(cfg);
+        self.file.wr().oidc = Some(cfg);
         self.persist();
     }
 
@@ -947,7 +949,7 @@ impl Auth {
     pub fn login_external(&self, username: &str) -> Result<(String, i64, bool), &'static str> {
         let token = format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple());
         let exp = now_epoch() + SESSION_TTL_SECS;
-        let mut file = self.file.write().unwrap();
+        let mut file = self.file.wr();
         let user = file
             .users
             .iter()
@@ -964,7 +966,7 @@ impl Auth {
         );
         drop(file);
         if let Some(key) = self.derive_vault_key(&uname, None) {
-            self.vault_keys.lock().unwrap().insert(token.clone(), key);
+            self.vault_keys.lk().insert(token.clone(), key);
         }
         self.persist();
         Ok((token, exp, is_admin))
@@ -992,7 +994,7 @@ impl Auth {
         if username.is_empty() || username.chars().count() > 128 || username.chars().any(|c| c.is_control()) {
             return Err("invalid_credentials");
         }
-        let mut work = self.file.read().unwrap().clone();
+        let mut work = self.file.rd().clone();
         let mut groups: Vec<String> = cfg
             .default_groups
             .iter()
@@ -1062,14 +1064,14 @@ impl Auth {
         if !Self::has_admin(&work) {
             return Err("last_admin");
         }
-        *self.file.write().unwrap() = work;
+        *self.file.wr() = work;
         self.persist();
         Ok(uname)
     }
 
     pub fn logout(&self, token: &str) {
-        self.file.write().unwrap().sessions.remove(token);
-        self.vault_keys.lock().unwrap().remove(token);
+        self.file.wr().sessions.remove(token);
+        self.vault_keys.lk().remove(token);
         self.persist();
     }
 
@@ -1093,7 +1095,7 @@ impl Auth {
         // nimmt selbst einen Lese-Lock (std-RwLock ist nicht reentrant → Deadlock).
         let old_key = self.derive_vault_key(username, current);
         {
-            let mut file = self.file.write().unwrap();
+            let mut file = self.file.wr();
             let user = file
                 .users
                 .iter_mut()
@@ -1119,14 +1121,14 @@ impl Auth {
             let _ = crate::vault::reencrypt(self.data_dir(), username, &old_key, &new_key);
             // RAM-Schlüssel aller Sessions dieses Benutzers austauschen
             let sessions: Vec<String> = {
-                let file = self.file.read().unwrap();
+                let file = self.file.rd();
                 file.sessions
                     .iter()
                     .filter(|(_, s)| s.username.eq_ignore_ascii_case(username))
                     .map(|(t, _)| t.clone())
                     .collect()
             };
-            let mut keys = self.vault_keys.lock().unwrap();
+            let mut keys = self.vault_keys.lk();
             for t in sessions {
                 if keys.contains_key(&t) {
                     keys.insert(t, new_key);
@@ -1155,7 +1157,7 @@ impl Auth {
     }
 
     pub fn totp_enable_own(&self, username: &str, code: &str) -> Result<(), &'static str> {
-        let pending = self.pending_totp.lock().unwrap().get(username).cloned();
+        let pending = self.pending_totp.lk().get(username).cloned();
         let (secret, until) = pending.ok_or("no_pending_totp")?;
         if now_epoch() > until {
             return Err("totp_pending_expired");
@@ -1164,7 +1166,7 @@ impl Auth {
             return Err("invalid_totp");
         }
         {
-            let mut file = self.file.write().unwrap();
+            let mut file = self.file.wr();
             let user = file
                 .users
                 .iter_mut()
@@ -1172,14 +1174,14 @@ impl Auth {
                 .ok_or("user_not_found")?;
             user.totp_secret = Some(secret);
         }
-        self.pending_totp.lock().unwrap().remove(username);
+        self.pending_totp.lk().remove(username);
         self.persist();
         Ok(())
     }
 
     pub fn totp_disable_own(&self, username: &str, code: &str) -> Result<(), &'static str> {
         {
-            let mut file = self.file.write().unwrap();
+            let mut file = self.file.wr();
             let user = file
                 .users
                 .iter_mut()
@@ -1204,11 +1206,11 @@ impl Auth {
     // -----------------------------------------------------------------------
 
     pub fn list_users(&self) -> Vec<User> {
-        self.file.read().unwrap().users.clone()
+        self.file.rd().users.clone()
     }
 
     pub fn list_groups(&self) -> Vec<UserGroup> {
-        self.file.read().unwrap().groups.clone()
+        self.file.rd().groups.clone()
     }
 
     pub fn create_user(
@@ -1229,7 +1231,7 @@ impl Auth {
             return Err("password_too_short");
         }
         let user = {
-            let mut file = self.file.write().unwrap();
+            let mut file = self.file.wr();
             if file
                 .users
                 .iter()
@@ -1269,7 +1271,7 @@ impl Auth {
         actor: &str,
     ) -> Result<User, &'static str> {
         // Auf Klon anwenden, validieren, dann committen (kein halber Zustand bei Fehlern)
-        let mut work = self.file.read().unwrap().clone();
+        let mut work = self.file.rd().clone();
         let idx = work.users.iter().position(|u| u.id == id).ok_or("user_not_found")?;
         let is_self = work.users[idx].username.eq_ignore_ascii_case(actor);
         if is_self && enabled == Some(false) {
@@ -1324,13 +1326,13 @@ impl Auth {
             return Err("self_lockout");
         }
         let user = work.users[idx].clone();
-        *self.file.write().unwrap() = work;
+        *self.file.wr() = work;
         self.persist();
         Ok(user)
     }
 
     pub fn delete_user(&self, id: &str, actor: &str) -> Result<(), &'static str> {
-        let mut work = self.file.read().unwrap().clone();
+        let mut work = self.file.rd().clone();
         let idx = work.users.iter().position(|u| u.id == id).ok_or("user_not_found")?;
         if work.users[idx].username.eq_ignore_ascii_case(actor) {
             return Err("self_lockout");
@@ -1343,7 +1345,7 @@ impl Auth {
         if !work.users.is_empty() && !Self::has_admin(&work) {
             return Err("last_admin");
         }
-        *self.file.write().unwrap() = work;
+        *self.file.wr() = work;
         self.persist();
         Ok(())
     }
@@ -1353,7 +1355,7 @@ impl Auth {
             return Err("password_too_short");
         }
         {
-            let mut file = self.file.write().unwrap();
+            let mut file = self.file.wr();
             let user = file
                 .users
                 .iter_mut()
@@ -1373,7 +1375,7 @@ impl Auth {
     /// Danach ist der Login NUR mit dem Einmalcode möglich (2FA-Alternative).
     pub fn admin_delete_password(&self, id: &str) -> Result<(), &'static str> {
         {
-            let mut file = self.file.write().unwrap();
+            let mut file = self.file.wr();
             let user = file
                 .users
                 .iter_mut()
@@ -1392,7 +1394,7 @@ impl Auth {
 
     pub fn admin_disable_totp(&self, id: &str) -> Result<(), &'static str> {
         {
-            let mut file = self.file.write().unwrap();
+            let mut file = self.file.wr();
             let user = file
                 .users
                 .iter_mut()
@@ -1418,7 +1420,7 @@ impl Auth {
             return Err("group_name_required");
         }
         let group = {
-            let mut file = self.file.write().unwrap();
+            let mut file = self.file.wr();
             if file.groups.iter().any(|g| g.name.eq_ignore_ascii_case(name)) {
                 return Err("group_name_taken");
             }
@@ -1440,7 +1442,7 @@ impl Auth {
         name: Option<&str>,
         admin: Option<bool>,
     ) -> Result<UserGroup, &'static str> {
-        let mut work = self.file.read().unwrap().clone();
+        let mut work = self.file.rd().clone();
         let idx = work.groups.iter().position(|g| g.id == id).ok_or("group_not_found")?;
         if let Some(n) = name {
             let n = n.trim();
@@ -1463,13 +1465,13 @@ impl Auth {
             return Err("last_admin");
         }
         let group = work.groups[idx].clone();
-        *self.file.write().unwrap() = work;
+        *self.file.wr() = work;
         self.persist();
         Ok(group)
     }
 
     pub fn delete_group(&self, id: &str) -> Result<(), &'static str> {
-        let mut work = self.file.read().unwrap().clone();
+        let mut work = self.file.rd().clone();
         let before = work.groups.len();
         work.groups.retain(|g| g.id != id);
         if work.groups.len() == before {
@@ -1481,7 +1483,7 @@ impl Auth {
         if !work.users.is_empty() && !Self::has_admin(&work) {
             return Err("last_admin");
         }
-        *self.file.write().unwrap() = work;
+        *self.file.wr() = work;
         self.persist();
         Ok(())
     }
@@ -1967,7 +1969,7 @@ mod tests {
         let auth = Auth::load(&dir.0);
         let ticket = auth.issue_ws_ticket("tok");
         // Ablauf direkt in der Map simulieren (kein Sleep nötig)
-        auth.ws_tickets.lock().unwrap().get_mut(&ticket).unwrap().1 = now_epoch() - 1;
+        auth.ws_tickets.lk().get_mut(&ticket).unwrap().1 = now_epoch() - 1;
         assert!(auth.consume_ws_ticket(&ticket).is_none());
     }
 
@@ -1985,7 +1987,7 @@ mod tests {
         auth.ip_rate_note("203.0.113.10", true);
         assert!(auth.ip_rate_check("203.0.113.10").is_ok());
         // Sperre läuft ab
-        auth.login_fails_ip.lock().unwrap().get_mut("203.0.113.9").unwrap().1 = now_epoch() - 1;
+        auth.login_fails_ip.lk().get_mut("203.0.113.9").unwrap().1 = now_epoch() - 1;
         assert!(auth.ip_rate_check("203.0.113.9").is_ok());
     }
 
@@ -2047,7 +2049,7 @@ mod tests {
         let dir = TempDir::new();
         let auth = auth_with_oidc(&dir);
         {
-            let mut f = auth.file.write().unwrap();
+            let mut f = auth.file.wr();
             let mut u = local_user("bert", "x");
             u.password_hash = None;
             u.ldap = true;
@@ -2065,7 +2067,7 @@ mod tests {
         let auth = Auth::load(&dir.0);
         auth.set_ldap_config(LdapConfig { enabled: true, auto_provision: true, ..Default::default() });
         {
-            let mut f = auth.file.write().unwrap();
+            let mut f = auth.file.wr();
             f.users.push(local_user("carl", "geheimnis1"));
             let mut d = local_user("dora", "x");
             d.password_hash = None;
@@ -2095,12 +2097,12 @@ mod tests {
         auth.change_own_password("admin", Some(DEFAULT_ADMIN_PASSWORD), "neues-geheimnis").unwrap();
         assert_eq!(auth.verify_sftp_password("ADMIN", "neues-geheimnis", "192.0.2.1").unwrap(), "admin");
         // Mit TOTP: Passwort allein reicht nicht
-        auth.file.write().unwrap().users[0].totp_secret = Some(base32_encode(b"12345678901234567890"));
+        auth.file.wr().users[0].totp_secret = Some(base32_encode(b"12345678901234567890"));
         assert_eq!(
             auth.verify_sftp_password("admin", "neues-geheimnis", "192.0.2.1"),
             Err("totp_required")
         );
-        auth.file.write().unwrap().users[0].totp_secret = None;
+        auth.file.wr().users[0].totp_secret = None;
         // Login-Bremse greift
         for _ in 0..LOGIN_MAX_FAILS {
             let _ = auth.verify_sftp_password("admin", "falsch", "192.0.2.2");

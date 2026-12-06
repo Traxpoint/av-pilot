@@ -56,14 +56,18 @@ Ready-made images are available as an `.app` file in the [releases](https://gith
 (unzip first). The `.app` is a gzip-compressed `docker save` tarball:
 
 ```bash
-docker load -i av-pilot-1.36.0.app
-docker run -d --name av-pilot \
+docker load -i av-pilot-1.37.0.app
+docker run -d --restart unless-stopped --name av-pilot \
   -p 8080:8080 \
   -v avpilot-data:/data \
-  av-pilot:1.36.0
+  av-pilot:1.37.0
 ```
 
 Or build it yourself: `docker build -t av-pilot .`
+
+For 24/7 operation enable NTP on the Align Controller and optionally set an external heartbeat
+(`HEARTBEAT_URL`); AV Pilot monitors itself and reports faults by e-mail
+([24/7 operation](docs/en/devices-snmp.md#247-operation-and-self-monitoring)).
 
 Then open **`https://localhost:8080`**, accept the self-signed certificate warning once, sign in
 with **`admin` / `password`** and choose your own password
@@ -73,30 +77,30 @@ Recommended for production (all network interfaces, discovery with multicast, fi
 SNMP traps):
 
 ```bash
-docker run -d --name av-pilot --network host \
+docker run -d --restart unless-stopped --name av-pilot --network host \
   -e TFTP_SERVER=on -e SFTP_SERVER=on \
   -v avpilot-data:/data \
-  av-pilot:1.36.0
+  av-pilot:1.37.0
 ```
 
 Your own certificate, e.g. from an internal CA:
 
 ```bash
-docker run -d --name av-pilot -p 8080:8080 \
+docker run -d --restart unless-stopped --name av-pilot -p 8080:8080 \
   -v avpilot-data:/data \
   -v /path/to/certs:/certs:ro \
   -e TLS_CERT=/certs/server.crt -e TLS_KEY=/certs/server.key \
-  av-pilot:1.36.0
+  av-pilot:1.37.0
 ```
 
 Log archive on a USB drive or additional SSD (writable for UID 10001, see
 [guide 10](docs/en/guides/10-logging.md#mount-external-storage-usb-drive-additional-ssd)):
 
 ```bash
-docker run -d --name av-pilot -p 8080:8080 \
+docker run -d --restart unless-stopped --name av-pilot -p 8080:8080 \
   -v avpilot-data:/data \
   -v /media/usb:/archive \
-  av-pilot:1.36.0
+  av-pilot:1.37.0
 ```
 
 All settings: [configuration](docs/en/configuration.md).

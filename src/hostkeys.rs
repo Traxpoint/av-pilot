@@ -7,6 +7,8 @@
 //! der Anmeldung (CredSSP/NLA) abgebrochen, damit kein Man-in-the-Middle das
 //! Passwort abgreifen kann.
 
+#[allow(unused_imports)]
+use crate::sync::{LockExt, RwLockExt};
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Mutex;
@@ -56,7 +58,7 @@ pub enum RdpCheck {
 pub fn check_rdp(data_dir: &Path, host: &str, port: u16, public_key: &[u8]) -> Result<RdpCheck> {
     let fp = fingerprint(public_key);
     let key = host_key(host, port);
-    let _g = LOCK.lock().unwrap();
+    let _g = LOCK.lk();
     let mut map = load(data_dir);
     match map.get(&key) {
         Some(known) if *known == fp => Ok(RdpCheck::Match),
@@ -77,7 +79,7 @@ pub fn check_rdp(data_dir: &Path, host: &str, port: u16, public_key: &[u8]) -> R
 
 /// Gespeicherten RDP-Schlüssel für host:port entfernen. true = es gab einen.
 pub fn forget_rdp(data_dir: &Path, host: &str, port: u16) -> Result<bool> {
-    let _g = LOCK.lock().unwrap();
+    let _g = LOCK.lk();
     let mut map = load(data_dir);
     let removed = map.remove(&host_key(host, port)).is_some();
     if removed {
@@ -92,7 +94,7 @@ pub fn forget_ssh(data_dir: &Path, host: &str, port: u16) -> Result<usize> {
     if !path.exists() {
         return Ok(0);
     }
-    let _g = LOCK.lock().unwrap();
+    let _g = LOCK.lk();
     let content = std::fs::read_to_string(&path)?;
     let wanted = if port == 22 {
         host.trim().to_string()
@@ -124,7 +126,7 @@ pub fn forget_ssh(data_dir: &Path, host: &str, port: u16) -> Result<usize> {
 
 /// Gespeicherten Fingerprint (RDP) anzeigen, falls vorhanden.
 pub fn rdp_fingerprint(data_dir: &Path, host: &str, port: u16) -> Option<String> {
-    let _g = LOCK.lock().unwrap();
+    let _g = LOCK.lk();
     load(data_dir).get(&host_key(host, port)).cloned()
 }
 

@@ -13,6 +13,8 @@
 //! - Versand asynchron (lettre, SMTP mit STARTTLS/TLS), blockiert den
 //!   Trap-Empfang nicht; Fehler werden protokolliert und im UI angezeigt.
 
+#[allow(unused_imports)]
+use crate::sync::{LockExt, RwLockExt};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -280,7 +282,7 @@ pub fn on_trap(state: &Arc<AppState>, rec: &TrapRecord) {
         return;
     }
     let key = format!("{}|{}", rec.source, rec.trap_oid);
-    let Some(suppressed) = admit(&cfg, &mut state.devices.mail.lock().unwrap(), &key, Instant::now()) else {
+    let Some(suppressed) = admit(&cfg, &mut state.devices.mail.lk(), &key, Instant::now()) else {
         return;
     };
     let (subject, body) = compose(rec, suppressed);
@@ -298,7 +300,7 @@ pub fn on_trap(state: &Arc<AppState>, rec: &TrapRecord) {
 
 pub fn record_result(mail: &Mutex<MailState>, res: anyhow::Result<()>) {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
-    let mut m = mail.lock().unwrap();
+    let mut m = mail.lk();
     match res {
         Ok(()) => {
             m.last_sent = Some(now);

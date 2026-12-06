@@ -105,5 +105,39 @@ From v1.36.0 AV Pilot evaluates the values collected via SNMP against thresholds
   `GET /api/devices/{id}/metrics` (everyone signed in); `GET/PUT /api/alerts/config`,
   `POST /api/alerts/{id}/ack` (admins only).
 
+
+## 24/7 operation and self-monitoring
+
+Monitoring runs without a signed-in user from container start. Because the Align Controller does
+not reliably restart crashed containers, AV Pilot monitors itself:
+
+- **Device inventory in SQLite** (`devices/inventory.db`): devices, groups, thresholds and settings
+  are stored in transactions, only on real changes (`last_seen` alone at most every 10 min per
+  device). A crash or power cut never leaves a half-written file. On first start `devices.json` is
+  imported once and kept as `devices.json.migriert`; an unreadable file is never overwritten but
+  moved aside as `devices.json.unlesbar-<time>`.
+- **Self-healing:** device polling, trap receiver, database maintenance and self-monitoring run under
+  a supervisor. If a task ends (panic, error) or polling shows no sign of life for 60 s, it is logged
+  and restarted. Locks stay usable after a panic. A single device poll takes at most 120 s. If
+  binding the trap port fails, it is retried every 30 s.
+- **Health check:** `GET /healthz` (Docker HEALTHCHECK, 503 on fault) checks polling, trap receiver,
+  both databases, disk space, clock, task restarts and heartbeat. Admins see the system status at the
+  top of the database view (`GET /api/health`).
+- **Self-alert:** if a check stays bad for more than 60 s, a mail goes to the alert recipients
+  (otherwise the trap recipients), reminders at most every 6 h, clear mail on recovery. Events
+  `health.*`, `task.restart`, `app.panic`, `clock.*` in Logging.
+- **External heartbeat:** with `HEARTBEAT_URL` AV Pilot calls a URL every `HEARTBEAT_INTERVAL`
+  seconds (e.g. Healthchecks.io or Uptime Kuma push) as long as no check fails. If the calls stop,
+  the external service reports the outage, even if the app or the controller is down completely.
+  Optional daily status mail with `HEARTBEAT_MAIL_HOUR`.
+- **Clock check:** warning when the clock is before the minimum date, on jumps above 60 s and on an
+  offset above 2 min against `CLOCK_NTP_SERVER` (SNTP) or the `Date` header of the heartbeat URL.
+  With an implausible clock or a jump above 1 h, database maintenance skips once so no data is
+  deleted based on a wrong time. **Enable NTP on the Align Controller.**
+- **Shutdown:** `tini` as PID 1; on SIGTERM (update, `docker stop`) AV Pilot flushes the app log and
+  checkpoints the WAL of both databases before exiting.
+- **Restart policy:** set `--restart unless-stopped` where possible (Docker/Compose). The app does not
+  rely on it; a complete outage is detected via the heartbeat.
+
 ---
 [← Back to the manual](README.md)

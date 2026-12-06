@@ -70,6 +70,10 @@ Values saved in the UI (`logs/settings.json`) take precedence. See [guide 10](gu
 | `MONITORING_RETENTION_DAYS` | `365` | Delete hourly values after this many days (0 = never) |
 | `TRAP_RETENTION_DAYS` | like `AUDIT_RETENTION_DAYS` (`90`) | Delete traps after this many days (0 = never) |
 | `ALERT_RETENTION_DAYS` | `365` | Delete ended threshold alerts after this many days (0 = never) |
+| `HEARTBEAT_URL` | *(empty)* | URL that AV Pilot calls regularly as long as self-monitoring reports no fault (e.g. Healthchecks.io, Uptime Kuma push). If the calls stop, the external service reports the outage |
+| `HEARTBEAT_INTERVAL` | `60` | Interval of the heartbeat calls in seconds (30–3600) |
+| `HEARTBEAT_MAIL_HOUR` | *(empty)* | Hour (0–23, UTC) for a daily status mail to the alert recipients |
+| `CLOCK_NTP_SERVER` | *(empty)* | NTP server for the hourly clock check (e.g. the Align Controller's IP); without it the `Date` header of `HEARTBEAT_URL` is used as reference |
 | `SIEM_MODE` | `off` | `syslog_udp` (e.g. Wazuh), `syslog_tcp` or `webhook` (HTTP POST, JSON) |
 | `SIEM_TARGET` | `127.0.0.1:514` | `host:port` for syslog or URL for the webhook |
 | `DATA_DIR` | `/data` (locally `./data`) | Data directory; mount it as a volume |
@@ -87,7 +91,7 @@ Values saved in the UI (`logs/settings.json`) take precedence. See [guide 10](gu
 | `known_hosts` | Known host keys (trust on first use) |
 | `rdp_known_hosts.json` | Known RDP server keys (SHA-256, trust on first use) |
 | `firmware/` | Firmware repository |
-| `devices/` | Device inventory (`devices.json`), encrypted device credentials (`secrets.json`) |
+| `devices/` | Device inventory and monitoring settings (`inventory.db`, SQLite; up to v1.36 `devices.json`, kept as `devices.json.migriert` after the import), encrypted device credentials (`secrets.json`) |
 | `monitoring.db` (+ `-wal`, `-shm`) | Monitoring database (SQLite): poll history, hourly values, traps |
 | `archives/` | Server-side archives |
 | `audit.jsonl` | Audit log (rotated at about 5 MB, 5 backups `audit.jsonl.1`–`.5`) |

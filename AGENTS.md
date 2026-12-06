@@ -127,12 +127,17 @@ Repo: https://github.com/Traxpoint/av-pilot Deployment als Docker-Image / .app-D
   `av.rs`: AV-Klassifizierung (AvStandard: NDI, Dante, AES67, RAVENNA, ST 2110, NMOS, IPMX, SDVoE, AVB,
   Q-SYS, AirPlay) aus mDNS/DNS-SD, SAP/SDP, QDP, Ports, MAC-OUI, sysDescr; passive_probe()
   läuft parallel zum TCP-Scan; IPMX: probe_nmos_ipmx() fragt die IS-04-Node-API v1.3
-  (Port aus mDNS-SRV _nmos-node._tcp) nach senders/receivers/self ab. `devices.rs`: Geräte-Inventar data/devices/devices.json,
+  (Port aus mDNS-SRV _nmos-node._tcp) nach senders/receivers/self ab. `devices.rs`: Geräte-Inventar data/devices/inventory.db (`inventory.rs`: SQLite, Diff-Speichern nur geänderter Geräte, last_seen gedrosselt 10 min, einmalige Migration devices.json → devices.json.migriert, unlesbare JSON nie überschreiben, unlesbare Zeilen nie löschen),
   Geheimnisse NUR über vault::device_secret_* (data/devices/secrets.json, Team-Schlüssel,
   AAD "device:<id>"), API liefert nur has_*-Flags; Poller (5-s-Takt, Intervall 15 s..24 h; effektiv per alerts::effective_interval: Gerät, sonst bei
   snmp.poll_inherit spezifischste Gruppe aus AlertSettings.group_intervals, sonst poll_default),
   Trap-Empfänger udp/1162 (SNMP_TRAP/_PORT/_LISTEN_ADDR), nur verifizierte Traps per Default,
   Ratenlimit, Informs nur für verifizierte Absender. Schreibende Endpunkte /api/devices*, /api/snmp/*, /api/monitoring* nur Admins; lesend (GET /api/devices, /api/devices/{id}/history, GET /api/snmp/traps) jeder Angemeldete via devices::require_viewer, für Nicht-Admins ohne has_*-Flags/SNMPv3-Benutzer/Login-Benutzer (redact_for_viewer); Frontend DEV.ro + makeReadOnly().
+  `health.rs`: Selbstüberwachung (seit v1.37): `supervise(name, stale_after, make)` für Hintergrund-Tasks (Neustart nach
+  Panic/Ende, `beat()`-Herzschlag), Panic-Hook → App-Log, `/healthz` (öffentlich, 503 bei fail; Details nur Loopback/Admin),
+  `/api/health` (Admin), Selbst-Alarm-Mails, HEARTBEAT_URL/_INTERVAL/_MAIL_HOUR, Uhrprüfung (CLOCK_NTP_SERVER/SNTP,
+  Zeitsprünge → `maintenance_should_skip`), `shutdown()` bei SIGTERM (tini im Image). `sync.rs`: `lk()/rd()/wr()` statt
+  `lock()/read()/write().unwrap()` – Sperren ohne Vergiftung, im neuen Code immer diese verwenden.
   `monitoring.rs`: MonitorDb (eine Connection hinter Mutex; Aufrufe aus async-Code per
   spawn_blocking), Tabellen samples/samples_hourly/traps/meta + metric_samples/metric_hourly/alerts (ALERT_RETENTION_DAYS), stündliche Wartung
   (Verdichtung ab meta.agg_until, Retention MONITORING_RAW_DAYS/_RETENTION_DAYS, TRAP_RETENTION_DAYS),

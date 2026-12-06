@@ -56,14 +56,18 @@ Fertige Images gibt es als `.app`-Datei in den [Releases](https://github.com/Tra
 (ZIP entpacken). Die `.app` ist ein gzip-komprimierter `docker save`-Tarball:
 
 ```bash
-docker load -i av-pilot-1.36.0.app
-docker run -d --name av-pilot \
+docker load -i av-pilot-1.37.0.app
+docker run -d --restart unless-stopped --name av-pilot \
   -p 8080:8080 \
   -v avpilot-data:/data \
-  av-pilot:1.36.0
+  av-pilot:1.37.0
 ```
 
 Alternativ selbst bauen: `docker build -t av-pilot .`
+
+Für den 24/7-Betrieb NTP am Align Controller einschalten und optional einen externen Heartbeat
+(`HEARTBEAT_URL`) setzen; AV Pilot überwacht sich selbst und meldet Störungen per Mail
+([24/7-Betrieb](docs/referenz/geraete-snmp.md#247-betrieb-und-selbstüberwachung)).
 
 Danach im Browser **`https://localhost:8080`** öffnen, die Zertifikatswarnung einmalig bestätigen,
 mit **`admin` / `password`** anmelden und ein eigenes Passwort vergeben
@@ -73,30 +77,30 @@ Empfohlen für den Betrieb (alle Netzwerkschnittstellen, Discovery mit Multicast
 und SNMP-Traps):
 
 ```bash
-docker run -d --name av-pilot --network host \
+docker run -d --restart unless-stopped --name av-pilot --network host \
   -e TFTP_SERVER=on -e SFTP_SERVER=on \
   -v avpilot-data:/data \
-  av-pilot:1.36.0
+  av-pilot:1.37.0
 ```
 
 Eigenes Zertifikat, z. B. von der internen CA:
 
 ```bash
-docker run -d --name av-pilot -p 8080:8080 \
+docker run -d --restart unless-stopped --name av-pilot -p 8080:8080 \
   -v avpilot-data:/data \
   -v /pfad/zu/certs:/certs:ro \
   -e TLS_CERT=/certs/server.crt -e TLS_KEY=/certs/server.key \
-  av-pilot:1.36.0
+  av-pilot:1.37.0
 ```
 
 Log-Archiv auf einem USB-Laufwerk oder einer zusätzlichen SSD (Schreibrecht für UID 10001,
 siehe [Anleitung 10](docs/anleitungen/10-logging.md#externen-speicher-einbinden-usb-laufwerk-zusätzliche-ssd)):
 
 ```bash
-docker run -d --name av-pilot -p 8080:8080 \
+docker run -d --restart unless-stopped --name av-pilot -p 8080:8080 \
   -v avpilot-data:/data \
   -v /media/usb:/archive \
-  av-pilot:1.36.0
+  av-pilot:1.37.0
 ```
 
 Alle Einstellungen: [Konfiguration](docs/referenz/konfiguration.md).

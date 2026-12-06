@@ -2672,6 +2672,29 @@ function devHistoryBlock(id) {
 // ---------------------------------------------------------------------------
 // Monitoring-Datenbank: Wartung
 // ---------------------------------------------------------------------------
+// Systemzustand der Selbstüberwachung (Prüfungen mit Stufe ok/warn/fail)
+function renderHealthBox(h) {
+  const box = el("div", "health-box health-" + h.status);
+  const head = el("div", "health-head");
+  head.innerHTML = icon(h.status === "ok" ? "shield-check" : h.status === "warn" ? "triangle-alert" : "circle-x", 18);
+  head.appendChild(el("b", "", t("db.health." + h.status)));
+  if (h.uptime_s != null) head.appendChild(el("span", "muted small", t("db.health.uptime", { h: Math.floor(h.uptime_s / 3600), v: h.version })));
+  box.appendChild(head);
+  const ul = el("ul", "health-checks");
+  for (const c of h.checks || []) {
+    const li = el("li", "lvl-" + c.level);
+    li.appendChild(el("span", "health-dot"));
+    li.appendChild(el("b", "", t("db.health.c." + c.name)));
+    li.appendChild(el("span", "muted", c.detail || ""));
+    ul.appendChild(li);
+  }
+  box.appendChild(ul);
+  const hint = el("div", "form-hint", "");
+  hint.innerHTML = t("db.health.hint.html");
+  box.appendChild(hint);
+  return box;
+}
+
 async function renderDbView(pane) {
   if (!S.isAdmin) return;
   const head = el("div", "dev-head");
@@ -2699,6 +2722,12 @@ async function renderDbView(pane) {
   body.innerHTML = "";
   sub.textContent = `SQLite ${s.sqlite_version} · ${String(s.journal_mode).toUpperCase()} · ${s.path}`;
   if (s.in_memory) body.appendChild(el("div", "err", t("db.inmemory")));
+  // Systemzustand (Selbstüberwachung, GET /api/health)
+  try {
+    const h = await api("/api/health");
+    if (DEV.view !== "db") return;
+    body.appendChild(renderHealthBox(h));
+  } catch (_) { /* Systemzustand optional */ }
   // Belegung der Datei: belegte vs. freie Seiten
   const used = Math.max(0, s.page_count - s.free_pages);
   const pct = s.page_count ? (s.free_pages * 100) / s.page_count : 0;
@@ -2733,6 +2762,10 @@ async function renderDbView(pane) {
   add(t("db.last.vacuum"), fmtTime(s.last_vacuum) || t("db.never"));
   add(t("db.last.integrity"), s.last_integrity_check ? `${fmtTime(s.last_integrity_check)} · ${s.last_integrity_ok ? "OK" : t("db.integrity.bad")}` : t("db.never"));
   add(t("db.schema"), s.schema_version);
+  if (s.inventory) {
+    const inv = s.inventory;
+    add(t("db.inventory"), inv.in_memory ? t("db.inventory.mem") : t("db.inventory.val", { n: inv.devices, s: fmtSize(inv.size_bytes), w: inv.writes, l: fmtTime(inv.last_write) || "–" }));
+  }
   body.appendChild(dl);
   // Tabellen
   const table = el("table", "sftp-table audit-table db-table");
