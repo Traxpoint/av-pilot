@@ -2805,6 +2805,7 @@ async function renderDbView(pane) {
   const days = (v) => (v ? t("db.days", { n: v }) : t("db.unlimited"));
   add(t("db.retention"), t("db.retention.val", { r: days(r.raw_days), h: days(r.hourly_days), t: days(r.trap_days) }));
   add(t("db.retention.alerts"), days(r.alert_days));
+  add(t("db.maxsize"), r.max_mb ? t("db.maxsize.val", { u: fmtSize(Math.max(0, s.page_count - s.free_pages) * s.page_size), m: fmtSize(r.max_mb * 1048576) }) : t("db.maxsize.off"));
   add(t("db.aggregated"), fmtTime(s.aggregated_until));
   add(t("db.last.maint"), fmtTime(s.last_maintenance));
   add(t("db.last.vacuum"), fmtTime(s.last_vacuum) || t("db.never"));
@@ -3234,6 +3235,92 @@ function scopeText(sc) {
   }
 }
 
+// Zusätzliche Alarmkanäle + Zustell-Warteschlange (notify.rs)
+async function drawNotifyChannels(box) {
+  box.innerHTML = "";
+  box.appendChild(el("div", "dev-hist-title", t("notify.title")));
+  box.appendChild(el("p", "form-hint", t("notify.hint")));
+  let c;
+  try { c = await api("/api/notify"); } catch (e) { box.appendChild(el("div", "err", e.message)); return; }
+  const ob = c.outbox || {};
+  const q = el("div", "muted small notify-queue");
+  q.textContent = t("notify.queue", { s: ob.sent_24h || 0, p: ob.pending || 0, f: ob.failed_24h || 0 }) + (ob.pending && ob.oldest_pending ? " · " + t("notify.queue.oldest", { t: fmtTime(ob.oldest_pending) }) : "") + (ob.last_error ? " · " + t("thr.mail.lasterr", { e: ob.last_error }) : "");
+  box.appendChild(q);
+  const check = (key, val) => {
+    const l = el("label", "radio");
+    const i = el("input");
+    i.type = "checkbox";
+    i.checked = !!val;
+    l.appendChild(i);
+    l.appendChild(el("span", "", " " + t(key)));
+    return [l, i];
+  };
+  const g = el("div", "form-grid");
+  const [lW, cW] = check("notify.webhook", c.webhook_enabled);
+  lW.classList.add("full");
+  g.appendChild(lW);
+  const url = inp("ntf-url", "", "password", { placeholder: c.has_webhook_url ? t("notify.webhook.keep") : "https://hooks.example.org/…" });
+  const fu = field(t("notify.webhook.url"), url, t("notify.webhook.url.hint"));
+  fu.classList.add("full");
+  g.appendChild(fu);
+  const fmt = sel("ntf-fmt", [["json", t("notify.fmt.json")], ["text", t("notify.fmt.text")]], c.webhook_format || "json");
+  g.appendChild(field(t("notify.webhook.fmt"), fmt));
+  const [lS, cS] = check("notify.syslog", c.syslog_enabled);
+  lS.classList.add("full");
+  g.appendChild(lS);
+  const tgt = inp("ntf-sys", c.syslog_target || "", "text", { placeholder: "192.168.1.10:514" });
+  g.appendChild(field(t("notify.syslog.target"), tgt));
+  const proto = sel("ntf-proto", [["udp", "UDP"], ["tcp", "TCP"]], c.syslog_proto || "udp");
+  g.appendChild(field(t("notify.syslog.proto"), proto));
+  const src = el("div", "full notify-src");
+  src.appendChild(el("span", "muted small", t("notify.sources") + " "));
+  const [lA, cA] = check("notify.src.alerts", c.alerts);
+  const [lT, cT] = check("notify.src.traps", c.traps);
+  const [lH, cH] = check("notify.src.health", c.health);
+  src.append(lA, lT, lH);
+  g.appendChild(src);
+  const rh = inp("ntf-retry", c.retry_hours ?? 24, "number", { min: 1, max: 168 });
+  g.appendChild(field(t("notify.retry"), rh, t("notify.retry.hint")));
+  box.appendChild(g);
+  const acts = el("div", "archive-actions");
+  const bSave = iconButton("btn with-icon", "check", t("notify.save"), t("notify.save"));
+  bSave.onclick = async () => {
+    bSave.disabled = true;
+    const body = {
+      webhook_enabled: cW.checked, webhook_format: fmt.value, syslog_enabled: cS.checked, syslog_target: tgt.value.trim(),
+      syslog_proto: proto.value, alerts: cA.checked, traps: cT.checked, health: cH.checked,
+      retry_hours: Math.min(168, Math.max(1, parseInt(rh.value, 10) || 24)),
+    };
+    if (url.value.trim() !== "") body.webhook_url = url.value.trim();
+    try {
+      await api("/api/notify", { method: "PUT", json: body });
+      toast(t("notify.saved"));
+      drawNotifyChannels(box);
+    } catch (e) {
+      toast(e.message, "error");
+      bSave.disabled = false;
+    }
+  };
+  acts.appendChild(bSave);
+  if (c.has_webhook_url) {
+    const bDel = iconButton("btn with-icon", "trash-2", t("notify.webhook.del"), t("notify.webhook.del"));
+    bDel.onclick = async () => {
+      try { await api("/api/notify", { method: "PUT", json: Object.assign({}, c, { webhook_enabled: false, webhook_url: "" }) }); drawNotifyChannels(box); } catch (e) { toast(e.message, "error"); }
+    };
+    acts.appendChild(bDel);
+  }
+  for (const ch of ["webhook", "syslog"]) {
+    const b = iconButton("btn with-icon", "send", t("notify.test." + ch), t("notify.test." + ch));
+    b.onclick = async () => {
+      b.disabled = true;
+      try { await api("/api/notify/test", { method: "POST", json: { channel: ch } }); toast(t("notify.test.ok")); } catch (e) { toast(e.message, "error"); }
+      b.disabled = false;
+    };
+    acts.appendChild(b);
+  }
+  box.appendChild(acts);
+}
+
 function drawThresholds(body) {
   body.innerHTML = "";
   const cfg = ALERTS.cfg;
@@ -3323,6 +3410,10 @@ function drawThresholds(body) {
   n.appendChild(cl);
   const ms = cfg.mail_status || {};
   if (ms.sent || ms.last_error) n.appendChild(el("div", "muted small", t("thr.mail.status", { s: ms.sent || 0, u: ms.suppressed || 0 }) + (ms.last_error ? " · " + t("thr.mail.lasterr", { e: ms.last_error }) : "")));
+  // Zusätzliche Alarmkanäle (Webhook, Syslog) und Warteschlange – eigene Einstellungen (/api/notify)
+  const nc = el("div", "notify-box");
+  n.appendChild(nc);
+  drawNotifyChannels(nc);
 
   // 3) Vorlagen
   const tp = thrSection(body, "thr.sec.templates", "thr.sec.templates.hint");

@@ -18,6 +18,7 @@ mod models;
 mod metrics;
 mod monitoring;
 mod netif;
+mod notify;
 mod oidc;
 mod rdp;
 mod sftp_ops;
@@ -201,6 +202,7 @@ async fn main() -> anyhow::Result<()> {
         }
     }
     health::spawn(state.clone());
+    notify::spawn(state.clone());
 
     let app = build_router(state.clone());
     let port: u16 = std::env::var("PORT")
@@ -511,6 +513,9 @@ fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/devices/{id}/metrics", get(alerts::device_metrics))
         .route("/api/mail/smtp", get(devices::get_smtp).put(devices::update_smtp))
         .route("/api/mail/test", post(devices::test_mail))
+        .route("/api/notify", get(notify::get_settings).put(notify::put_settings))
+        .route("/api/notify/test", post(notify::test))
+        .route("/api/notify/outbox", get(notify::outbox))
         .route("/api/auth/oidc/login", get(api::oidc_login_start))
         .route("/api/auth/oidc/callback", get(api::oidc_callback))
         .route("/api/oidc", get(api::get_oidc_config).put(api::set_oidc_config))

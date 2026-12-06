@@ -69,6 +69,7 @@ Values saved in the UI (`logs/settings.json`) take precedence. See [guide 10](gu
 | `MONITORING_RAW_DAYS` | `7` | Keep raw device poll values for this many days (min. 1), then hourly values only |
 | `MONITORING_RETENTION_DAYS` | `365` | Delete hourly values after this many days (0 = never) |
 | `TRAP_RETENTION_DAYS` | like `AUDIT_RETENTION_DAYS` (`90`) | Delete traps after this many days (0 = never) |
+| `MONITORING_MAX_MB` | `5120` | Size limit of the monitoring database in MB (0 = none, min. 100); above it maintenance deletes the oldest raw values, then the oldest hourly values (the last day of raw values and 7 days of hourly values are kept) |
 | `ALERT_RETENTION_DAYS` | `365` | Delete ended threshold alerts after this many days (0 = never) |
 | `HEARTBEAT_URL` | *(empty)* | URL that AV Pilot calls regularly as long as self-monitoring reports no fault (e.g. Healthchecks.io, Uptime Kuma push). If the calls stop, the external service reports the outage |
 | `HEARTBEAT_INTERVAL` | `60` | Interval of the heartbeat calls in seconds (30–3600) |

@@ -248,6 +248,8 @@ pub struct GlobalSettings {
     pub mail: crate::trapmail::MailSettings,
     /// Schwellwerte, Alarme und Abfrageintervalle
     pub alerts: crate::alerts::AlertSettings,
+    /// zusätzliche Alarmkanäle (Webhook, Syslog) und Wiederholung
+    pub notify: crate::notify::NotifySettings,
 }
 
 #[derive(Debug, Serialize, Deserialize, Default)]
@@ -460,6 +462,11 @@ impl Devices {
     /// aktuelle Messwerte eines Geräts (Werte, Zeitpunkt, unterstützte MIB-Gruppen)
     pub fn current_metrics(&self, id: &str) -> (Vec<crate::metrics::MetricValue>, i64, Vec<&'static str>) {
         self.metrics.lk().get(id).map(|m| (m.current.clone(), m.current_at, m.groups.clone())).unwrap_or_default()
+    }
+
+    pub fn set_notify_settings(&self, n: crate::notify::NotifySettings) -> std::io::Result<()> {
+        self.store.wr().settings.notify = n;
+        self.save()
     }
 
     pub fn set_alert_settings(&self, a: crate::alerts::AlertSettings) -> std::io::Result<()> {

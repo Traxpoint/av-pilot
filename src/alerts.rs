@@ -955,12 +955,13 @@ pub async fn process(state: &Arc<AppState>, dev: &Device, values: Vec<MetricValu
         })
         .await;
     }
+    // Zustellung über die Warteschlange (notify.rs): Mail und ggf. zusätzlicher Kanal,
+    // mit Wiederholung bei Störungen; Drosselung wie bisher über mail_select
     let mail_cfg = settings.mail.clone();
-    if !s.mail || mail_cfg.host.is_empty() || mail_cfg.from.is_empty() {
-        return;
-    }
     let recipients = if s.recipients.is_empty() { mail_cfg.recipients.clone() } else { s.recipients.clone() };
-    if recipients.is_empty() {
+    let mail_on = s.mail && !mail_cfg.host.is_empty() && !mail_cfg.from.is_empty() && !recipients.is_empty();
+    let channels = crate::notify::channels_wanted(state, "alert");
+    if !mail_on && !channels {
         return;
     }
     let (picked, suppressed) = state.devices.alerts.lk().mail_select(&s, &events, Instant::now());
@@ -968,25 +969,12 @@ pub async fn process(state: &Arc<AppState>, dev: &Device, values: Vec<MetricValu
         return;
     }
     let (subject, body) = compose(dev, &picked, suppressed);
-    let mut cfg = mail_cfg;
-    cfg.recipients = recipients;
-    let st = state.clone();
-    tokio::spawn(async move {
-        let pw = crate::vault::device_secret_get(&st.data_dir, crate::trapmail::SMTP_SECRET_ID);
-        let res = crate::trapmail::send(&cfg, pw, &subject, body).await;
-        let mut eng = st.devices.alerts.lk();
-        match res {
-            Ok(()) => {
-                eng.last_mail = Some(now());
-                eng.mail_sent += 1;
-            }
-            Err(e) => {
-                let msg = clean(&format!("{e:#}"), 300);
-                crate::applog::app(crate::applog::Level::Warn, "monitoring", "alert.mail.fail", &format!("Alarm-Mail fehlgeschlagen: {msg}"), None);
-                eng.last_error = Some((now(), msg));
-            }
-        }
-    });
+    if mail_on {
+        crate::notify::mail(state, "alert", &recipients, &subject, &body);
+    }
+    if channels {
+        crate::notify::event(state, "alert", &subject, &body);
+    }
 }
 
 // ---------------------------------------------------------------------------

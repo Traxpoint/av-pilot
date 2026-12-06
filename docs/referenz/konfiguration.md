@@ -70,6 +70,7 @@ Die in der Oberfläche gespeicherten Werte (`logs/settings.json`) haben Vorrang.
 | `MONITORING_RAW_DAYS` | `7` | Rohwerte der Geräteabfragen so viele Tage behalten (min. 1), danach nur Stundenwerte |
 | `MONITORING_RETENTION_DAYS` | `365` | Stundenwerte nach so vielen Tagen löschen (0 = nie) |
 | `TRAP_RETENTION_DAYS` | wie `AUDIT_RETENTION_DAYS` (`90`) | Traps nach so vielen Tagen löschen (0 = nie) |
+| `MONITORING_MAX_MB` | `5120` | Größengrenze der Monitoring-Datenbank in MB (0 = keine, min. 100); darüber löscht die Wartung die ältesten Rohwerte, dann die ältesten Stundenwerte (der letzte Tag Rohwerte und 7 Tage Stundenwerte bleiben) |
 | `ALERT_RETENTION_DAYS` | `365` | Beendete Schwellwert-Alarme nach so vielen Tagen löschen (0 = nie) |
 | `HEARTBEAT_URL` | *(leer)* | URL, die AV Pilot regelmäßig aufruft, solange die Selbstüberwachung keine Störung meldet (z. B. Healthchecks.io, Uptime Kuma Push). Bleibt der Aufruf aus, meldet der externe Dienst den Ausfall |
 | `HEARTBEAT_INTERVAL` | `60` | Abstand der Heartbeat-Aufrufe in Sekunden (30–3600) |
