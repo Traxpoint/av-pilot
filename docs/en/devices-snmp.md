@@ -33,6 +33,10 @@ settings and database maintenance (enforced on the server).
   | OSC | mDNS `_osc._udp`, `_osc._tcp`, `_qlab._tcp`; TCP 3032 (ETC Eos), TCP 53000 (QLab) – add these ports to the port list if needed |
   | KiNET | Color Kinetics MAC OUI, text “KiNET”/“Color Kinetics” (no public discovery protocol) |
   | MA-Net | MA Lighting MAC OUI, text “grandMA2/3”/“MA-Net” (proprietary, cannot be queried) |
+  | Crestron (DM NVX, control processors) | **active**: autodiscovery UDP 41794 (host name, model, firmware, MAC; broadcast into the scanned networks or unicast), TCP 41794/41796 (CIP); MAC OUI 00:10:7F, sysObjectID 1.3.6.1.4.1.3212, text “Crestron”/“DM-NVX”/“NVX” |
+  | AMX SVSI / NetLinx | **active**: `getStatus` to TCP 50002 (N-Series API, reply `SVSI_TXGEN2:…`/`SVSI_RXGEN2:…`), TCP 1319 (ICSP); **passive**: AMX beacons UDP 9131 (239.255.250.250); MAC OUIs 00:19:0B (SVSI) and 00:60:9F (AMX), text “SVSI”/“NetLinx”/“AMX” |
+  | Matrox (ConvertIP, Maevex, Monarch) | MAC OUI 00:20:FC, mDNS host name `mtxcip-…`, text “Matrox”/“Maevex”/“ConvertIP”; ConvertIP also via NMOS/IPMX |
+  | Lightware (UBEX, VINX, TPN/TPX, Taurus/MMX) | **active**: LW3 on TCP 6107 (`GET /.ProductName`, `/.FirmwareVersion`, `/.SerialNumber`, `/MANAGEMENT/STATUS.CpuTemperature`); text “Lightware”/“UBEX”/“VINX” |
 
   **Lighting control:** the option **Detect lighting control** (on by default) enables sACN listening
   and ArtPoll. Port 6454 is bound briefly for this; if it is in use, AV Pilot polls from a free port
@@ -41,6 +45,19 @@ settings and database maintenance (enforced on the server).
   sACN or Art-Net today. Further lighting MAC vendors (ETC, Pathway, Strand, Avolites, Martin, Robe,
   High End, Chauvet, GLP, Clay Paky) are shown as vendor. Lighting devices automatically get the
   device type **Lighting** with its own alert template.
+
+  **Codecs and control systems:** the option **Detect codecs and controllers** (on by default) enables
+  the Crestron, AMX/SVSI and Lightware queries and listening for AMX beacons. All queries are
+  read-only. The model or reply gives the **role**: encoder, decoder, encoder/decoder (e.g. DM-NVX-35x,
+  UBEX-F110), switcher (Taurus, MMX, DMPS, SVSI window processor), recorder or **control system**
+  (Crestron CP/MC/PRO/RMC/VC-4, AMX NX/NI/NetLinx). Control systems get the device type **Control
+  system** (template “Control system”: manufacturer API, response time, CPU, memory, temperature), codecs
+  the type **Video**. The template “Codec API” warns for all platform devices when the manufacturer API
+  stops answering; both templates are added once on update. During monitoring (switch **Query
+  manufacturer API**) AV Pilot queries Crestron by autodiscovery unicast or CIP port, SVSI by
+  `getStatus`, NetLinx via the ICSP port and Lightware via LW3; metric `api_down`, for Lightware also
+  `temp` (“CPU (LW3)”). Firmware changes are written to the app log (`device.firmware`). So far this has
+  only been tested with simulated devices that follow the manufacturer documentation.
 
   The source of every assignment is shown; standards can be added or excluded manually per
   device. The icons are original, neutral drawings (no vendor logos).

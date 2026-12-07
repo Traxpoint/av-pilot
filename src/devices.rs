@@ -116,6 +116,9 @@ pub struct MonitorSettings {
     pub traps: bool,
     /// Wartungsmodus: bis zu diesem Zeitpunkt (Unix-Zeit) keine Alarme
     pub mute_until: Option<i64>,
+    /// Hersteller-API abfragen (Crestron CIP, SVSI-API, AMX ICSP, Lightware LW3);
+    /// None = automatisch (an, sobald eine Plattform erkannt ist)
+    pub vendor_api: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -150,6 +153,8 @@ pub struct Device {
     pub sap_sessions: Vec<String>,
     /// Lichtsteuerung aus der Discovery (sACN-Quelle/Universen, Art-Net-Knoten/Ports)
     pub lighting: Vec<String>,
+    /// Hersteller-Daten (Crestron/AMX/Matrox/Lightware): Modell, Firmware, Rolle …
+    pub platform: Option<crate::platforms::PlatformInfo>,
     pub sys_descr: Option<String>,
     pub sys_object_id: Option<String>,
     pub sys_name: Option<String>,
@@ -270,6 +275,8 @@ pub struct DeviceStatus {
     pub ifs_down: Option<u32>,
     pub tcp_ok: Option<bool>,
     pub snmp_ok: Option<bool>,
+    /// Hersteller-API (CIP/SVSI/ICSP/LW3) antwortet
+    pub api_ok: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -408,7 +415,7 @@ impl Devices {
         let inv = crate::inventory::InventoryDb::open(&dir);
         let mut store = load_inventory(&dir, &inv);
         // Alarm-Vorlagen beim ersten Start anlegen
-        let seeded = crate::alerts::ensure_defaults(&mut store.settings.alerts);
+        let seeded = crate::alerts::ensure_defaults(&mut store.settings.alerts) | crate::alerts::add_new_templates(&mut store.settings.alerts);
         // übernimmt beim ersten Start auch ein altes traps.jsonl
         let db = crate::monitoring::MonitorDb::open(data_dir);
         // letzten bekannten Status wiederherstellen (nur für vorhandene Geräte)
@@ -695,8 +702,19 @@ pub async fn poll_device(state: &Arc<AppState>, id: &str) -> Result<DeviceStatus
             (_, None) => st.error = Some("SNMP-Zugangsdaten fehlen".into()),
         }
     }
-    let ok = st.snmp_ok.unwrap_or(false) || st.tcp_ok.unwrap_or(false);
-    let failed = st.snmp_ok == Some(false) || st.tcp_ok == Some(false);
+    // Hersteller-API (Crestron, AMX/SVSI, Lightware): Erreichbarkeit, Firmware, Temperatur
+    let mut plat_poll = None;
+    if let (Some(ip), Some(pl), true) = (ip, crate::platforms::platform_of(&dev.standards()), dev.monitor.vendor_api.unwrap_or(true)) {
+        if let Some(r) = crate::platforms::poll(ip, pl, dev.platform.as_ref(), dev.interface.as_deref()).await {
+            st.api_ok = Some(r.ok);
+            if !r.ok && st.error.is_none() {
+                st.error = Some(format!("{} antwortet nicht", r.api));
+            }
+            plat_poll = Some(r);
+        }
+    }
+    let ok = st.snmp_ok.unwrap_or(false) || st.tcp_ok.unwrap_or(false) || st.api_ok.unwrap_or(false);
+    let failed = st.snmp_ok == Some(false) || st.tcp_ok == Some(false) || st.api_ok == Some(false);
     st.state = if ok { "up" } else if failed { "down" } else { "unknown" }.into();
     // Systemdaten übernehmen (persistiert, verbessert die Klassifizierung)
     if let Some(si) = sys {
@@ -718,6 +736,37 @@ pub async fn poll_device(state: &Arc<AppState>, id: &str) -> Result<DeviceStatus
         let mut store = state.devices.store.wr();
         if let Some(d) = store.devices.iter_mut().find(|d| d.id == id) {
             d.last_seen = Some(now());
+        }
+    }
+    // Herstellerdaten übernehmen; Firmware-Wechsel ins App-Log
+    if let Some(info) = plat_poll.as_ref().and_then(|r| r.info.clone()) {
+        let mut changed = None;
+        let mut save = false;
+        {
+            let mut store = state.devices.store.wr();
+            if let Some(d) = store.devices.iter_mut().find(|d| d.id == id) {
+                let old = d.platform.clone();
+                let mut p = info.clipped();
+                if let Some(o) = old.clone() {
+                    if !o.firmware.is_empty() && !p.firmware.is_empty() && o.firmware != p.firmware {
+                        changed = Some((o.firmware.clone(), p.firmware.clone()));
+                    }
+                    p.merge(o);
+                }
+                if old.as_ref() != Some(&p) {
+                    if let Some(std) = p.platform {
+                        d.add_evidence([Evidence { standard: std, source: p.source.clone() }]);
+                    }
+                    d.platform = Some(p);
+                    save = true;
+                }
+            }
+        }
+        if save {
+            state.devices.save_device(id);
+        }
+        if let Some((a, b)) = changed {
+            crate::applog::app(crate::applog::Level::Info, "device", "device.firmware", &format!("{} ({}): Firmware {a} → {b}", dev.name, dev.host), None);
         }
     }
     // Verlauf in der Monitoring-Datenbank (blockierend → eigener Thread)
@@ -743,6 +792,12 @@ pub async fn poll_device(state: &Arc<AppState>, id: &str) -> Result<DeviceStatus
         values.push(crate::metrics::MetricValue::new("down", "", "", if down { 1.0 } else { 0.0 }));
         if !down {
             values.push(crate::metrics::MetricValue::new("rtt", "", "", started.elapsed().as_secs_f64() * 1000.0));
+        }
+        if let Some(r) = &plat_poll {
+            values.push(crate::metrics::MetricValue::new("api_down", "", r.api, if r.ok { 0.0 } else { 1.0 }));
+            if let Some(t) = r.temp {
+                values.push(crate::metrics::MetricValue::new("temp", "lw3", "CPU (LW3)", t));
+            }
         }
         let reachable = !down && st.snmp_ok != Some(false);
         {
@@ -1101,6 +1156,7 @@ pub struct DeviceInput {
     pub mdns_names: Option<Vec<String>>,
     pub sap_sessions: Option<Vec<String>>,
     pub lighting: Option<Vec<String>>,
+    pub platform: Option<crate::platforms::PlatformInfo>,
     pub sys_descr: Option<String>,
     pub sys_object_id: Option<String>,
     pub sys_name: Option<String>,
@@ -1232,6 +1288,14 @@ fn apply_input(d: &mut Device, inp: DeviceInput, secrets: &mut DeviceSecrets) ->
     // Licht-Zeilen beschreiben den aktuellen Zustand: neue ersetzen alte
     if let Some(list) = inp.lighting {
         d.lighting = list.iter().map(|n| clip(n, 200)).filter(|n| !n.is_empty()).take(8).collect();
+    }
+    // Hersteller-Daten: neue Werte ergänzen/ersetzen die alten
+    if let Some(p) = inp.platform {
+        let mut p = p.clipped();
+        if let Some(old) = d.platform.take() {
+            p.merge(old);
+        }
+        d.platform = Some(p);
     }
     for (src, dst) in [(inp.mdns_names, &mut d.mdns_names), (inp.sap_sessions, &mut d.sap_sessions)] {
         if let Some(list) = src {

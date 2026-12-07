@@ -142,7 +142,7 @@ pub const CATALOG: &[MetricInfo] = &[
     MetricInfo { key: "cpu", unit: "%", hysteresis: 5.0, fault: false, source: "HOST-RESOURCES, UCD-SNMP, CISCO-PROCESS", agg_max: true },
     MetricInfo { key: "mem", unit: "%", hysteresis: 3.0, fault: false, source: "HOST-RESOURCES, UCD-SNMP", agg_max: true },
     MetricInfo { key: "disk", unit: "%", hysteresis: 2.0, fault: false, source: "HOST-RESOURCES", agg_max: true },
-    MetricInfo { key: "temp", unit: "°C", hysteresis: 3.0, fault: false, source: "ENTITY-SENSOR, LM-SENSORS, NETGEAR, CISCO-ENVMON", agg_max: true },
+    MetricInfo { key: "temp", unit: "°C", hysteresis: 3.0, fault: false, source: "ENTITY-SENSOR, LM-SENSORS, NETGEAR, CISCO-ENVMON, Lightware LW3", agg_max: true },
     MetricInfo { key: "fan", unit: "", hysteresis: 0.0, fault: true, source: "ENTITY-SENSOR, NETGEAR, CISCO-ENVMON", agg_max: false },
     MetricInfo { key: "psu", unit: "", hysteresis: 0.0, fault: true, source: "NETGEAR, CISCO-ENVMON", agg_max: false },
     MetricInfo { key: "if_util", unit: "%", hysteresis: 5.0, fault: false, source: "IF-MIB", agg_max: true },
@@ -156,6 +156,7 @@ pub const CATALOG: &[MetricInfo] = &[
     MetricInfo { key: "igmp_groups", unit: "", hysteresis: 2.0, fault: false, source: "IGMP-STD", agg_max: true },
     MetricInfo { key: "ptp_offset", unit: "µs", hysteresis: 0.5, fault: false, source: "PTPBASE (RFC 8173)", agg_max: true },
     MetricInfo { key: "ptp_fault", unit: "", hysteresis: 0.0, fault: true, source: "PTPBASE (RFC 8173)", agg_max: false },
+    MetricInfo { key: "api_down", unit: "", hysteresis: 0.0, fault: true, source: "Crestron CIP, SVSI-API, AMX ICSP, Lightware LW3", agg_max: true },
     MetricInfo { key: "custom", unit: "", hysteresis: 0.0, fault: false, source: "OID", agg_max: true },
 ];
 
