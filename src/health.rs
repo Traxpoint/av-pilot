@@ -47,6 +47,12 @@ const CLOCK_JUMP: i64 = 60;
 const CLOCK_JUMP_MAINT: i64 = 3600;
 /// Takt der Selbstüberwachung
 const WATCH_TICK: Duration = Duration::from_secs(30);
+/// Prüftakt des Supervisors für Tasks mit Herzschlag
+const SUPERVISOR_TICK: Duration = Duration::from_secs(5);
+/// Kommt der Prüftakt des Supervisors so viel zu spät, war der ganze Prozess angehalten
+/// (Ruhezustand des Rechners, pausierte VM/Container, Runtime blockiert). Dann hatte auch
+/// der Task keine Gelegenheit für einen Herzschlag – das ist kein Hänger des Tasks.
+const STALL_GAP: Duration = Duration::from_secs(30);
 /// Selbst-Alarm erst, wenn eine Prüfung so lange schlecht ist
 const ALERT_AFTER: i64 = 60;
 /// höchstens eine Erinnerung je Prüfung in diesem Abstand
@@ -109,6 +115,8 @@ pub struct Health {
     pending_jump: AtomicI64,
     /// Anzahl erwarteter Trap-Empfänger (0 = abgeschaltet)
     traps_expected: AtomicUsize,
+    /// letzte Unterbrechung des ganzen Prozesses (Zeitpunkt, Dauer in Sekunden)
+    last_stall: Mutex<Option<(i64, u64)>>,
 }
 
 static H: OnceLock<Health> = OnceLock::new();
@@ -126,6 +134,7 @@ pub fn get() -> &'static Health {
         alerted: Mutex::new(HashMap::new()),
         pending_jump: AtomicI64::new(0),
         traps_expected: AtomicUsize::new(0),
+        last_stall: Mutex::new(None),
     })
 }
 
@@ -136,6 +145,47 @@ pub fn beat(name: &'static str) {
 
 fn beat_age(name: &'static str) -> Option<Duration> {
     get().beats.lk().get(name).map(|t| t.elapsed())
+}
+
+/// Ergebnis einer Prüfung des Supervisors
+#[derive(Debug, PartialEq, Eq)]
+enum Verdict {
+    /// Task lebt
+    Alive,
+    /// Prozess war angehalten (Prüftakt kam `gap` zu spät): Frist neu beginnen, kein Neustart
+    Paused,
+    /// Task meldet sich nicht, obwohl er laufen konnte: neu starten
+    Stale,
+}
+
+/// `gap` = Abstand seit der letzten Prüfung, `age` = Alter des letzten Herzschlags.
+fn judge(gap: Duration, age: Option<Duration>, max: Duration) -> Verdict {
+    if gap >= STALL_GAP {
+        Verdict::Paused
+    } else if age.is_some_and(|a| a > max) {
+        Verdict::Stale
+    } else {
+        Verdict::Alive
+    }
+}
+
+/// Unterbrechung des ganzen Prozesses vermerken (einmal je Ereignis, auch wenn
+/// mehrere überwachte Tasks sie gleichzeitig bemerken).
+fn note_stall(gap: Duration) {
+    let t = now();
+    {
+        let mut ls = get().last_stall.lk();
+        if matches!(*ls, Some((at, _)) if t - at < 60) {
+            return;
+        }
+        *ls = Some((t, gap.as_secs()));
+    }
+    let msg = format!(
+        "Prozess war {} s angehalten (Ruhezustand, pausierte VM oder blockierte Laufzeit) – Überwachung der Hintergrund-Tasks neu angesetzt, kein Neustart",
+        gap.as_secs()
+    );
+    tracing::warn!("{msg}");
+    crate::applog::app(crate::applog::Level::Warn, "system", "process.stalled", &msg, None);
 }
 
 pub fn set_traps_expected(n: usize) {
@@ -183,6 +233,7 @@ where
                 beat(name);
             }
             let mut handle = tokio::spawn(make());
+            let mut last_tick = Instant::now();
             let reason: String = loop {
                 tokio::select! {
                     res = &mut handle => {
@@ -193,11 +244,22 @@ where
                             Err(e) => format!("abgebrochen: {e}"),
                         };
                     }
-                    _ = tokio::time::sleep(Duration::from_secs(5)), if stale_after.is_some() => {
-                        if let (Some(max), Some(age)) = (stale_after, beat_age(name)) {
-                            if age > max {
+                    _ = tokio::time::sleep(SUPERVISOR_TICK), if stale_after.is_some() => {
+                        let gap = last_tick.elapsed();
+                        last_tick = Instant::now();
+                        let Some(max) = stale_after else { continue };
+                        let age = beat_age(name);
+                        match judge(gap, age, max) {
+                            Verdict::Alive => {}
+                            Verdict::Paused => {
+                                // Der Task konnte während der Pause genauso wenig laufen wie
+                                // der Supervisor: Frist ab jetzt neu
+                                note_stall(gap);
+                                beat(name);
+                            }
+                            Verdict::Stale => {
                                 handle.abort();
-                                break format!("kein Lebenszeichen seit {} s – neu gestartet", age.as_secs());
+                                break format!("kein Lebenszeichen seit {} s – neu gestartet", age.unwrap_or_default().as_secs());
                             }
                         }
                     }
@@ -445,6 +507,7 @@ fn body(state: &AppState, checks: Vec<Check>, detail: bool) -> serde_json::Value
             "tasks": *h.tasks.lk(),
             "panics": h.panics.load(Ordering::SeqCst),
             "last_panic": *h.last_panic.lk(),
+            "last_stall": *h.last_stall.lk(),
             "clock": *h.clock.lk(),
             "heartbeat": *h.heartbeat.lk(),
             "inventory": state.devices.inv.stats(),
@@ -856,6 +919,53 @@ mod tests {
         let ti = get().tasks.lk().get("test-panic").cloned().unwrap();
         assert!(ti.restarts >= 1);
         assert!(ti.last_reason.unwrap().contains("Test-Panic"));
+    }
+
+    #[test]
+    fn pause_of_whole_process_is_no_hang() {
+        let max = Duration::from_secs(300);
+        let tick = SUPERVISOR_TICK;
+        // Fall aus dem Betrieb: Rechner/VM 8226 s angehalten, danach kommt der Prüftakt
+        // mit derselben Verspätung wie der Herzschlag – kein Neustart
+        assert_eq!(judge(Duration::from_secs(8226), Some(Duration::from_secs(8226)), max), Verdict::Paused);
+        assert_eq!(judge(Duration::from_secs(31), Some(Duration::from_secs(400)), max), Verdict::Paused);
+        // echter Hänger: Supervisor läuft im Takt, Task meldet sich nicht
+        assert_eq!(judge(tick, Some(Duration::from_secs(301)), max), Verdict::Stale);
+        // normal
+        assert_eq!(judge(tick, Some(Duration::from_secs(4)), max), Verdict::Alive);
+        assert_eq!(judge(tick, None, max), Verdict::Alive);
+    }
+
+    #[test]
+    fn stall_is_noted_once() {
+        *get().last_stall.lk() = None;
+        note_stall(Duration::from_secs(8226));
+        let first = get().last_stall.lk().unwrap();
+        assert_eq!(first.1, 8226);
+        // zweiter Task bemerkt dieselbe Pause: kein zweiter Eintrag
+        note_stall(Duration::from_secs(8227));
+        assert_eq!(get().last_stall.lk().unwrap(), first);
+    }
+
+    #[tokio::test]
+    async fn supervisor_does_not_restart_after_process_pause() {
+        static RUNS: AtomicUsize = AtomicUsize::new(0);
+        // Der Task steckt gerade in einem längeren await (z. B. Zustellung), als die
+        // Pause beginnt; nach der Pause prüft der Supervisor, bevor der Task wieder dran ist.
+        supervise("test-pause", Some(Duration::from_secs(33)), || async {
+            RUNS.fetch_add(1, Ordering::SeqCst);
+            loop {
+                beat("test-pause");
+                tokio::time::sleep(Duration::from_secs(120)).await;
+            }
+        });
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        // ganze Laufzeit anhalten (wie Ruhezustand): der einzige Thread der Test-Runtime blockiert,
+        // weder Task noch Supervisor kommen dran
+        std::thread::sleep(Duration::from_secs(36));
+        tokio::time::sleep(Duration::from_secs(6)).await;
+        assert_eq!(RUNS.load(Ordering::SeqCst), 1, "Task nach Pause neu gestartet");
+        assert_eq!(get().tasks.lk().get("test-pause").map(|t| t.restarts), Some(0));
     }
 
     #[tokio::test]

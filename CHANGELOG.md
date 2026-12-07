@@ -6,6 +6,13 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.40.2](https://github.com/Traxpoint/av-pilot/releases/tag/v1.40.2) – 2026-12-07
+
+No false task restarts after sleep or a paused VM / Keine falschen Task-Neustarts nach Ruhezustand oder pausierter VM
+
+- War der ganze Prozess angehalten (Ruhezustand des Rechners, pausierte VM oder pausierter Container), hat die Selbstüberwachung danach Hintergrund-Tasks wie „notify“ oder „poller“ als hängend gemeldet und neu gestartet („kein Lebenszeichen seit 8226 s“). Sie erkennt eine solche Pause jetzt an ihrem eigenen verspäteten Prüftakt, setzt die Frist neu an und protokolliert einmal eine Warnung „Prozess war … s angehalten“ statt eines Fehlers. Echte Hänger werden weiterhin nach 5 min (notify) bzw. 60 s (poller) neu gestartet. Die letzte Pause steht in `/api/health` (`last_stall`).
+- If the whole process was halted (computer asleep, paused VM or container), the self-monitoring then reported background tasks such as "notify" or "poller" as hung and restarted them ("no sign of life for 8226 s"). It now recognises such a pause by its own late check, restarts the deadline and logs a single warning "process was halted for … s" instead of an error. Real hangs are still restarted after 5 min (notify) or 60 s (poller). The last pause is shown in `/api/health` (`last_stall`).
+
 ## [1.40.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.40.1) – 2026-12-06
 
 Admin guides for all environment variables / Admin-Anleitungen für alle Umgebungsvariablen
