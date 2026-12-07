@@ -950,12 +950,18 @@ details.dev-how[open] > summary { margin-bottom: 4px; }
 .modal-logs .log-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 #log-store.log-body, #log-settings.log-body { display: block; }
 #log-store.hidden, #log-settings.hidden, #log-view.hidden { display: none; }
-.log-filters { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 6px; }
+.log-filters { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin-bottom: 6px; }
+/* Filterfelder schrumpfen zuerst, damit alle Schaltflächen in derselben Reihe bleiben */
+.log-filter-fields { display: flex; flex: 1 1 0; min-width: 0; gap: 6px; align-items: center; }
 .log-filters select, .log-filters input { width: auto; min-width: 0; padding: 4px 6px; font-size: 12.5px; }
-.log-filters #log-q { width: 180px; }
+.log-filter-fields > * { flex: 0 1 auto; min-width: 72px; text-overflow: ellipsis; }
+.log-filters #log-q { flex: 1 1 180px; width: 180px; min-width: 110px; }
+.log-filters #log-from, .log-filters #log-to { flex: 0 0 auto; }
 .log-filters #log-user { width: 110px; }
 .log-filters #log-ev { max-width: 260px; }
-.log-filters .spacer { flex: 1; }
+.log-actions { display: flex; flex: 0 0 auto; gap: 2px; align-items: center; margin-left: auto; white-space: nowrap; }
+.log-actions .btn.icon.with-icon { gap: 4px; padding: 2px 7px; font-weight: 500; }
+@media (max-width: 900px) { .log-filter-fields { flex-wrap: wrap; flex-basis: 100%; } }
 .log-chips, .log-facets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
 .log-chips:empty, .log-facets:empty { display: none; }
 .log-chip { font-size: 12px; }

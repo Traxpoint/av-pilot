@@ -589,6 +589,7 @@
     <div class="modal-body log-body" id="log-view" role="tabpanel">
       <div id="log-source" class="log-source hidden"></div>
       <div class="log-filters">
+        <div class="log-filter-fields">
         <select id="log-range" data-i18n-title="log.f.range" title="Time range">
           <option value="900" data-i18n="log.range.15m">Last 15 minutes</option>
           <option value="3600" data-i18n="log.range.1h">Last hour</option>
@@ -609,12 +610,14 @@
         <select id="log-ev" data-i18n-title="log.f.ev" title="Event type"></select>
         <input id="log-user" type="text" data-i18n-ph="log.f.user" placeholder="User" autocomplete="off" data-i18n-title="log.f.user" title="User">
         <input id="log-q" type="search" data-i18n-ph="log.f.q" placeholder="Search text …" autocomplete="off" data-i18n-title="log.f.q" title="Search text">
-        <span class="spacer"></span>
+        </div>
+        <div class="log-actions" role="toolbar">
         <button class="btn small icon" id="btn-log-live" data-icon="play" data-i18n-title="log.live.on" title="Live: refresh every 5 s"></button>
         <button class="btn small icon" id="btn-log-refresh" data-icon="refresh-cw" data-i18n-title="dev.refresh" title="Refresh"></button>
         <button class="btn small icon" id="btn-log-reset" data-icon="x" data-i18n-title="log.reset" title="Reset filters"></button>
-        <button class="btn small with-icon" id="btn-log-csv" data-icon="file-down" data-i18n-title="log.export.csv.title" title="Export filtered entries as CSV"><span>CSV</span></button>
-        <button class="btn small with-icon" id="btn-log-jsonl" data-icon="file-down" data-i18n-title="log.export.jsonl.title" title="Export filtered entries as JSON Lines"><span>JSONL</span></button>
+        <button class="btn small icon with-icon" id="btn-log-csv" data-icon="file-down" data-i18n-title="log.export.csv.title" title="Export filtered entries as CSV"><span>CSV</span></button>
+        <button class="btn small icon with-icon" id="btn-log-jsonl" data-icon="file-down" data-i18n-title="log.export.jsonl.title" title="Export filtered entries as JSON Lines"><span>JSONL</span></button>
+        </div>
       </div>
       <div id="log-chips" class="log-chips"></div>
       <div id="log-facets" class="log-facets"></div>
