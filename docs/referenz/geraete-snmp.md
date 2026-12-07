@@ -35,6 +35,10 @@ SNMPv3-Benutzer, Einstellungen und Datenbank-Wartung (serverseitig durchgesetzt)
   | OSC | mDNS `_osc._udp`, `_osc._tcp`, `_qlab._tcp`; TCP 3032 (ETC Eos), TCP 53000 (QLab) – diese Ports bei Bedarf in die Portliste eintragen |
   | KiNET | MAC-OUI Color Kinetics, Text „KiNET“/„Color Kinetics“ (kein öffentliches Discovery-Protokoll) |
   | MA-Net | MAC-OUI MA Lighting, Text „grandMA2/3“/„MA-Net“ (proprietär, nicht abfragbar) |
+  | Crestron (DM NVX, Steuerprozessoren) | **aktiv**: Autodiscovery UDP 41794 (Hostname, Modell, Firmware, MAC; Broadcast der gescannten Netze bzw. Unicast), TCP 41794/41796 (CIP); MAC-OUI 00:10:7F, sysObjectID 1.3.6.1.4.1.3212, Text „Crestron“/„DM-NVX“/„NVX“ |
+  | AMX SVSI / NetLinx | **aktiv**: `getStatus` an TCP 50002 (N-Series-API, Antwort `SVSI_TXGEN2:…`/`SVSI_RXGEN2:…`), TCP 1319 (ICSP); **passiv**: AMX-Beacons UDP 9131 (239.255.250.250); MAC-OUIs 00:19:0B (SVSI) und 00:60:9F (AMX), Text „SVSI“/„NetLinx“/„AMX“ |
+  | Matrox (ConvertIP, Maevex, Monarch) | MAC-OUI 00:20:FC, mDNS-Hostname `mtxcip-…`, Text „Matrox“/„Maevex“/„ConvertIP“; ConvertIP zusätzlich über NMOS/IPMX |
+  | Lightware (UBEX, VINX, TPN/TPX, Taurus/MMX) | **aktiv**: LW3 auf TCP 6107 (`GET /.ProductName`, `/.FirmwareVersion`, `/.SerialNumber`, `/MANAGEMENT/STATUS.CpuTemperature`); Text „Lightware“/„UBEX“/„VINX“ |
 
   **Lichtsteuerung:** die Option **Lichtsteuerung erkennen** (standardmäßig an) schaltet sACN-Mithören
   und ArtPoll ein. Port 6454 wird dafür kurz gebunden; ist er belegt, fragt AV Pilot von einem freien
@@ -43,6 +47,20 @@ SNMPv3-Benutzer, Einstellungen und Datenbank-Wartung (serverseitig durchgesetzt)
   sprechen heute meist zusätzlich sACN oder Art-Net. Weitere MAC-Hersteller der Lichttechnik (ETC,
   Pathway, Strand, Avolites, Martin, Robe, High End, Chauvet, GLP, Clay Paky) erscheinen als Hersteller.
   Lichtgeräte erhalten automatisch den Gerätetyp **Licht** mit eigener Alarmvorlage.
+
+  **Codecs und Steuerungen:** die Option **Codecs und Steuerungen erkennen** (standardmäßig an)
+  schaltet die Abfragen von Crestron, AMX/SVSI und Lightware sowie das Mithören der AMX-Beacons ein.
+  Alle Abfragen sind nur lesend. Aus Modell bzw. Antwort ergibt sich die **Rolle**: Encoder, Decoder,
+  Encoder/Decoder (z. B. DM-NVX-35x, UBEX-F110), Switcher (Taurus, MMX, DMPS, SVSI-Fensterprozessor),
+  Recorder oder **Mediensteuerung** (Crestron CP/MC/PRO/RMC/VC-4, AMX NX/NI/NetLinx). Steuerungen
+  erhalten den Gerätetyp **Mediensteuerung** (Vorlage „Mediensteuerung“: Hersteller-API, Antwortzeit,
+  CPU, Speicher, Temperatur), Codecs den Typ **Video**. Die Vorlage „Codec-API“ warnt bei allen
+  Plattform-Geräten, wenn die Hersteller-API nicht mehr antwortet; beide Vorlagen werden bei einem
+  Update einmalig ergänzt. In der Überwachung (Schalter **Hersteller-API abfragen**) fragt AV Pilot
+  Crestron per Autodiscovery-Unicast bzw. CIP-Port, SVSI per `getStatus`, NetLinx über den ICSP-Port
+  und Lightware per LW3 ab; Messgröße `api_down`, bei Lightware zusätzlich `temp` („CPU (LW3)“).
+  Firmware-Wechsel schreibt AV Pilot ins App-Log (`device.firmware`). Getestet ist das bisher nur mit
+  simulierten Geräten nach den Hersteller-Dokumentationen.
 
   Die Quelle jeder Zuordnung wird angezeigt; Standards lassen sich pro Gerät manuell ergänzen
   oder ausschließen. Die Icons sind eigene, neutrale Zeichnungen (keine Hersteller-Logos).

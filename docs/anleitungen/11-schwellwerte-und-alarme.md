@@ -20,8 +20,8 @@ Voraussetzung: Das Gerät ist mit SNMP eingetragen ([Anleitung 3](03-geraet-anle
 
 1. **Abfrageintervall:** „Standard“ übernimmt das Intervall der Gruppe bzw. das globale
    Standard-Intervall. Alternativ ein festes Intervall von 15 Sekunden bis 24 Stunden.
-2. **Gerätetyp:** bestimmt, welche Vorlage gilt (AV-Switch, Audio, Video, DSP/Steuerung, Licht,
-   Server, Sonstiges). „Automatisch“ erkennt den Typ aus sysObjectID, sysDescr und AV-Standard.
+2. **Gerätetyp:** bestimmt, welche Vorlage gilt (AV-Switch, Audio, Video, DSP, Mediensteuerung,
+   Licht, Server, Sonstiges). „Automatisch“ erkennt den Typ aus sysObjectID, sysDescr und AV-Standard.
 3. **Wartungsmodus:** schaltet die Alarme des Geräts für 1 Stunde bis 7 Tage stumm, z. B. bei Aufbau
    oder Firmware-Update. Messwerte werden weiter aufgezeichnet.
 4. **Messwerte & Schwellen:** aktueller Wert je Messgröße und Instanz (Schnittstelle, Sensor,

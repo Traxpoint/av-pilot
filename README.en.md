@@ -9,7 +9,7 @@
 
 AV Pilot brings everything you need for day-to-day work with AV and network devices into one
 web interface: **access** to every device via SSH, Telnet, RDP or VNC right in the browser, a
-**device inventory** that detects AV standards such as Dante, NDI, AES67, ST 2110, IPMX or SDVoE and lighting control such as sACN and Art-Net,
+**device inventory** that detects AV standards such as Dante, NDI, AES67, ST 2110, IPMX or SDVoE and lighting control such as sACN and Art-Net, classifies codecs and control systems from Crestron (DM NVX), AMX SVSI, Matrox and Lightware,
 **monitoring** via SNMP with history, and **e-mail alerts** on SNMP traps. AV Pilot runs as a
 Docker container and installs as an `.app` on the **NETGEAR Align Controller (GB406)**. Written in
 Rust, it works completely offline.
@@ -36,7 +36,7 @@ Rust, it works completely offline.
 |---|---|
 | **Connections** | SSH terminal (Dropbear too), Telnet with auto-login, RDP and VNC as remote desktop in a browser tab; groups, filter, connection test, bastion/ProxyJump, host key checks |
 | **Working on devices** | split terminals with broadcast, command snippets, post-login commands, multi-exec on up to 20 devices, SFTP file manager, SSH keys, port forwarding |
-| **Device inventory** | device tree with groups and subfolders; detection of NDI, Dante, AES67, RAVENNA, ST 2110, NMOS, IPMX, SDVoE, AVB/Milan, Q-SYS and AirPlay plus lighting control (sACN, Art-Net, RDM/RDMnet, OSC, KiNET, MA-Net) with own icon and description |
+| **Device inventory** | device tree with groups and subfolders; detection of NDI, Dante, AES67, RAVENNA, ST 2110, NMOS, IPMX, SDVoE, AVB/Milan, Q-SYS and AirPlay plus lighting control (sACN, Art-Net, RDM/RDMnet, OSC, KiNET, MA-Net) and the codecs/control systems of Crestron NVX, AMX SVSI, Matrox and Lightware with own icon and description |
 | **Discovery** | subnet scan with banner detection, SNMP v1/v2c/v3, mDNS/DNS-SD, SAP/SDP and Q-SYS discovery; add hits to the inventory with one click |
 | **Monitoring** | periodic SNMP and TCP checks, state in the tree, availability, outages and response time for 24 h to 90 days in an embedded SQLite database with a maintenance view |
 | **Logging** | all app activities in a log viewer (admins only): filter by category, level, event type, user and text, "only entries of the same kind" with one click, live view, CSV/JSONL export; at most 30 days or 1 GB, older logs gzip-compressed to a USB drive or additional SSD |

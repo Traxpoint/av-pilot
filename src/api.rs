@@ -2658,6 +2658,8 @@ pub struct DiscoveryScanBody {
     pub av: Option<bool>,
     /// Lichtsteuerung (sACN mithören, Art-Net-ArtPoll senden), Standard: an
     pub light: Option<bool>,
+    /// Codecs und Steuerungen (Crestron, AMX/SVSI, Matrox, Lightware), Standard: an
+    pub platforms: Option<bool>,
 }
 
 /// SNMP-Zugangsdaten nur für diesen Scan (werden weder gespeichert noch geloggt).
@@ -2783,9 +2785,24 @@ pub async fn discovery_scan(
         artpoll_to: crate::av::artpoll_targets(iface.as_deref(), &targets),
     });
     let light_on = light.is_some();
+    // Crestron-Autodiscovery ebenfalls nur in die gescannten Netze
+    let plat_on = body.platforms.unwrap_or(true);
+    let plat = plat_on.then(|| crate::av::PlatformProbe {
+        crestron_to: crate::av::artpoll_targets(iface.as_deref(), &targets),
+    });
+    // Hersteller-APIs (LW3, SVSI, CIP, ICSP): bei kleinen Scans gleich alle Ziele parallel,
+    // bei großen nur die Hosts, die sich im Scan gemeldet haben (siehe unten)
+    let plat_all = plat_on && targets.len() <= 256;
 
     // TCP-Scan, SNMP und passive AV-Proben laufen parallel
     let tcp = crate::discovery::scan(targets.clone(), ports.clone(), iface.clone());
+    let plat_fut = async {
+        if plat_all {
+            crate::platforms::active_probe(targets.clone(), iface.clone()).await
+        } else {
+            Default::default()
+        }
+    };
     let snmp_fut = async {
         match snmp_creds {
             Some(c) => discovery_snmp(&targets, c, snmp_port, iface.clone()).await,
@@ -2793,13 +2810,22 @@ pub async fn discovery_scan(
         }
     };
     let passive_fut = async {
-        if av || light_on {
-            crate::av::passive_probe(iface.clone(), std::time::Duration::from_millis(3500), av, light).await
+        if av || light_on || plat_on {
+            crate::av::passive_probe(iface.clone(), std::time::Duration::from_millis(3500), av, light, plat).await
         } else {
             Default::default()
         }
     };
-    let (hits, snmp_res, passive) = tokio::join!(tcp, snmp_fut, passive_fut);
+    let (hits, snmp_res, passive, mut plat_res) = tokio::join!(tcp, snmp_fut, passive_fut, plat_fut);
+    let arp = crate::av::arp_table();
+    let target_set: std::collections::HashSet<std::net::IpAddr> = targets.iter().copied().collect();
+    if plat_on && !plat_all {
+        let mut alive: std::collections::BTreeSet<std::net::IpAddr> = hits.iter().filter_map(|h| h.host.parse().ok()).collect();
+        alive.extend(snmp_res.keys().copied());
+        alive.extend(passive.keys().copied().filter(|ip| target_set.contains(ip)));
+        alive.extend(arp.keys().copied().filter(|ip| target_set.contains(ip)));
+        plat_res = crate::platforms::active_probe(alive.into_iter().collect(), iface.clone()).await;
+    }
 
     // NMOS-Nodes (aus mDNS) per IS-04 auf IPMX-Merkmale prüfen (parallel, max. 64)
     let nmos_targets: Vec<(std::net::IpAddr, u16)> = passive
@@ -2828,11 +2854,10 @@ pub async fn discovery_scan(
     };
 
     // Pro Host zusammenführen und klassifizieren
-    let arp = crate::av::arp_table();
-    let target_set: std::collections::HashSet<std::net::IpAddr> = targets.iter().copied().collect();
     let mut ips: std::collections::BTreeSet<std::net::IpAddr> = hits.iter().filter_map(|h| h.host.parse().ok()).collect();
     ips.extend(snmp_res.keys().copied());
     ips.extend(passive.keys().copied().filter(|ip| target_set.contains(ip)));
+    ips.extend(plat_res.keys().copied());
     let known = crate::devices::list_hosts(&state);
     let mut hosts = Vec::new();
     for ip in &ips {
@@ -2850,8 +2875,30 @@ pub async fn discovery_scan(
             }
         }
         let pf = passive.get(ip);
-        // MAC aus der ARP-Tabelle, sonst aus der ArtPollReply (auch über Router hinweg)
-        let mac = arp.get(ip).cloned().or_else(|| pf.and_then(|p| p.light.as_ref()?.artnet.as_ref()?.mac.clone()));
+        // Hersteller-Daten: Antworten der APIs (LW3/SVSI) + Autodiscovery/Beacon
+        let hp = plat_res.get(ip);
+        let platform: Option<crate::platforms::PlatformInfo> = {
+            let mut p = hp.and_then(|h| h.info.clone());
+            if let Some(x) = pf.and_then(|f| f.platform.clone()) {
+                match &mut p {
+                    Some(p) => p.merge(x),
+                    None => p = Some(x),
+                }
+            }
+            p
+        };
+        if let Some(h) = hp {
+            evidence.extend(h.evidence.iter().cloned());
+        }
+        if let Some(p) = &platform {
+            evidence.extend(crate::av::text_hints(&format!("{} {}", p.model, p.name), "Gerätename/Modell").into_iter().filter(|e| e.standard.is_platform()));
+        }
+        // MAC aus der ARP-Tabelle, sonst aus der ArtPollReply bzw. den Herstellerdaten
+        let mac = arp
+            .get(ip)
+            .cloned()
+            .or_else(|| pf.and_then(|p| p.light.as_ref()?.artnet.as_ref()?.mac.clone()))
+            .or_else(|| platform.as_ref().map(|p| p.mac.clone()).filter(|m| !m.is_empty()));
         let vendor = mac.as_deref().and_then(crate::av::oui_vendor);
         if let Some((v, Some(std))) = vendor {
             evidence.push(crate::av::Evidence { standard: std, source: format!("MAC-OUI ({v})") });
@@ -2876,13 +2923,14 @@ pub async fn discovery_scan(
         hosts.push(json!({
             "host": ip_s,
             "mac": mac,
-            "vendor": vendor.map(|v| v.0),
+            "vendor": vendor.map(|v| v.0.to_string()).or_else(|| platform.as_ref().map(|p| p.make.clone()).filter(|m| !m.is_empty())),
             "services": services.iter().map(|h| json!({"port": h.port, "banner": h.banner})).collect::<Vec<_>>(),
             "snmp": snmp_hit.map(|(i, si)| json!({"cred_index": i, "sys": si})),
             "mdns": pf.and_then(|p| p.mdns.clone()),
             "sap_sessions": pf.map(|p| p.sap_sessions.clone()).unwrap_or_default(),
             "qdp": pf.and_then(|p| p.qdp.clone()),
             "light": pf.and_then(|p| p.light.clone()),
+            "platform": platform,
             "standards": crate::av::standards_of(&evidence),
             "evidence": evidence,
             "device_id": known.get(&ip_s),

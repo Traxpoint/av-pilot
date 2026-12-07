@@ -134,7 +134,13 @@ Repo: https://github.com/Traxpoint/av-pilot Deployment als Docker-Image / .app-D
   läuft parallel zum TCP-Scan; Licht: sACN-Mithören (UDP 5568, Universen 1–16 + Discovery 64214, max. 20
   Gruppen/Socket) und ArtPoll (UDP 6454, Ziele aus artpoll_targets(): Broadcast der gescannten lokalen
   Netze der gewählten Schnittstelle, sonst Unicast; eigene IPs werden ignoriert). Test ohne Hardware:
-  scripts/doku-screenshots/light_sim.py in einem Netz-Namespace (siehe README dort); IPMX: probe_nmos_ipmx() fragt die IS-04-Node-API v1.3
+  scripts/doku-screenshots/light_sim.py in einem Netz-Namespace (siehe README dort); Hersteller-Plattformen (`platforms.rs`, seit v1.41): AvStandard crestron/amx/matrox/lightware (is_platform()),
+  PlatformInfo (Modell, Firmware, Rolle encoder|decoder|codec|switcher|recorder|control) in Device.platform; Discovery-Option
+  `platforms`: Crestron-Autodiscovery UDP 41794 + AMX-Beacons UDP 9131 in passive_probe(…, plat), active_probe() fragt LW3
+  (TCP 6107), SVSI getStatus (TCP 50002) und prüft 41794/41796/1319 (≤256 Ziele alle, sonst nur gemeldete Hosts); Überwachung
+  platforms::poll() bei MonitorSettings.vendor_api (None = an) → DeviceStatus.api_ok, Metrik api_down, LW3-Temperatur;
+  Rolle control → Gerätetyp „control“. Neue Alarm-Vorlagen ergänzt alerts::add_new_templates() einmalig (known_templates).
+  Test ohne Hardware: scripts/doku-screenshots/platform_sim.py (README dort). IPMX: probe_nmos_ipmx() fragt die IS-04-Node-API v1.3
   (Port aus mDNS-SRV _nmos-node._tcp) nach senders/receivers/self ab. `devices.rs`: Geräte-Inventar data/devices/inventory.db (`inventory.rs`: SQLite, Diff-Speichern nur geänderter Geräte, last_seen gedrosselt 10 min, einmalige Migration devices.json → devices.json.migriert, unlesbare JSON nie überschreiben, unlesbare Zeilen nie löschen),
   Geheimnisse NUR über vault::device_secret_* (data/devices/secrets.json, Team-Schlüssel,
   AAD "device:<id>"), API liefert nur has_*-Flags; Poller (5-s-Takt, Intervall 15 s..24 h; effektiv per alerts::effective_interval: Gerät, sonst bei

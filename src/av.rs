@@ -35,10 +35,15 @@ pub enum AvStandard {
     Osc,
     Kinet,
     Manet,
+    // Hersteller-Plattformen für AV-over-IP-Codecs und Mediensteuerungen (siehe platforms.rs)
+    Crestron,
+    Amx,
+    Matrox,
+    Lightware,
 }
 
 impl AvStandard {
-    pub const ALL: [AvStandard; 17] = [
+    pub const ALL: [AvStandard; 21] = [
         AvStandard::Ndi,
         AvStandard::Dante,
         AvStandard::Aes67,
@@ -56,11 +61,20 @@ impl AvStandard {
         AvStandard::Osc,
         AvStandard::Kinet,
         AvStandard::Manet,
+        AvStandard::Crestron,
+        AvStandard::Amx,
+        AvStandard::Matrox,
+        AvStandard::Lightware,
     ];
 
     /// Standards der Lichtsteuerung (für Gerätetyp „lighting“).
     pub fn is_lighting(self) -> bool {
         matches!(self, AvStandard::Sacn | AvStandard::Artnet | AvStandard::Rdm | AvStandard::Kinet | AvStandard::Manet)
+    }
+
+    /// Hersteller-Plattformen (Crestron, AMX/SVSI, Matrox, Lightware): Codecs und Steuerungen.
+    pub fn is_platform(self) -> bool {
+        matches!(self, AvStandard::Crestron | AvStandard::Amx | AvStandard::Matrox | AvStandard::Lightware)
     }
 }
 
@@ -108,6 +122,12 @@ pub const PORT_HINTS: &[(u16, AvStandard, &str)] = &[
     // OSC über TCP: ETC Eos (3032) und QLab (53000)
     (3032, AvStandard::Osc, "TCP 3032 (OSC, ETC Eos)"),
     (53000, AvStandard::Osc, "TCP 53000 (OSC, QLab)"),
+    // Hersteller-Steuerprotokolle
+    (41794, AvStandard::Crestron, "TCP 41794 (Crestron CIP)"),
+    (41796, AvStandard::Crestron, "TCP 41796 (Crestron Secure CIP)"),
+    (1319, AvStandard::Amx, "TCP 1319 (AMX ICSP/NetLinx)"),
+    (50002, AvStandard::Amx, "TCP 50002 (SVSI N-Series API)"),
+    (6107, AvStandard::Lightware, "TCP 6107 (Lightware LW3)"),
 ];
 
 /// MAC-Präfixe (OUI) bekannter AV-Hersteller: (Präfix, Hersteller, Standard-Hinweis).
@@ -116,7 +136,10 @@ pub const OUI_TABLE: &[(&str, &str, Option<AvStandard>)] = &[
     ("00:60:74", "QSC", Some(AvStandard::Qsys)),
     ("00:0e:dd", "Shure", None),
     ("00:a0:de", "Yamaha", None),
-    ("00:10:7f", "Crestron", None),
+    ("00:10:7f", "Crestron", Some(AvStandard::Crestron)),
+    ("00:60:9f", "AMX", Some(AvStandard::Amx)),
+    ("00:19:0b", "SVSI (AMX N-Series)", Some(AvStandard::Amx)),
+    ("00:20:fc", "Matrox", Some(AvStandard::Matrox)),
     ("7c:2e:0d", "Blackmagic Design", None),
     // Lichttechnik
     ("00:06:a6", "Artistic Licence", Some(AvStandard::Artnet)),
@@ -175,6 +198,20 @@ const TEXT_HINTS: &[(&str, AvStandard)] = &[
     ("manet", AvStandard::Manet),
     ("grandma2", AvStandard::Manet),
     ("grandma3", AvStandard::Manet),
+    ("crestron", AvStandard::Crestron),
+    ("dm-nvx", AvStandard::Crestron),
+    ("nvx", AvStandard::Crestron),
+    ("amx", AvStandard::Amx),
+    ("svsi", AvStandard::Amx),
+    ("netlinx", AvStandard::Amx),
+    ("matrox", AvStandard::Matrox),
+    ("maevex", AvStandard::Matrox),
+    ("convertip", AvStandard::Matrox),
+    ("mtxcip", AvStandard::Matrox),
+    ("lightware", AvStandard::Lightware),
+    ("ubex", AvStandard::Lightware),
+    ("vinx", AvStandard::Lightware),
+    ("lw3", AvStandard::Lightware),
 ];
 
 /// Erkennt Standards in einem Freitext (ganze Wörter bzw. Wortbestandteile mit Grenzen).
@@ -438,6 +475,8 @@ pub struct PassiveFinding {
     pub sap_sessions: Vec<String>,
     pub qdp: Option<BTreeMap<String, String>>,
     pub light: Option<LightInfo>,
+    /// Crestron-Autodiscovery bzw. AMX-Beacon (siehe platforms.rs)
+    pub platform: Option<crate::platforms::PlatformInfo>,
     pub evidence: Vec<Evidence>,
 }
 
@@ -491,6 +530,33 @@ pub struct LightProbe {
     pub artpoll_to: Vec<Ipv4Addr>,
 }
 
+/// Optionen der Plattform-Proben: Crestron-Autodiscovery an diese Adressen senden
+/// (wie ArtPoll: Broadcast der gescannten lokalen Netze bzw. Unicast), AMX-Beacons mithören.
+#[derive(Debug, Clone, Default)]
+pub struct PlatformProbe {
+    pub crestron_to: Vec<Ipv4Addr>,
+}
+
+async fn send_crestron(s: &tokio::net::UdpSocket, to: &[Ipv4Addr]) {
+    let q = crate::platforms::crestron_query("avpilot");
+    for (i, a) in to.iter().enumerate() {
+        let _ = s.send_to(&q, SocketAddr::from((*a, crate::platforms::CRESTRON_PORT))).await;
+        if i % 64 == 63 {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    }
+}
+
+fn record_platform(f: &mut PassiveFinding, p: crate::platforms::PlatformInfo) {
+    if let Some(std) = p.platform {
+        f.evidence.push(Evidence { standard: std, source: p.source.clone() });
+    }
+    match &mut f.platform {
+        Some(x) => x.merge(p),
+        None => f.platform = Some(p),
+    }
+}
+
 async fn send_artpolls(s: &tokio::net::UdpSocket, to: &[Ipv4Addr]) {
     let poll = build_artpoll();
     for (i, a) in to.iter().enumerate() {
@@ -505,7 +571,7 @@ async fn send_artpolls(s: &tokio::net::UdpSocket, to: &[Ipv4Addr]) {
 /// Lauscht `dur` lang (mit `av`) auf mDNS-Antworten (Legacy-Unicast-Query), SAP und QDP,
 /// mit `light` zusätzlich auf sACN und Art-Net (inkl. ArtPoll-Abfrage).
 /// Fehler einzelner Proben (z. B. Port belegt) werden still übergangen.
-pub async fn passive_probe(iface: Option<String>, dur: Duration, av: bool, light: Option<LightProbe>) -> HashMap<IpAddr, PassiveFinding> {
+pub async fn passive_probe(iface: Option<String>, dur: Duration, av: bool, light: Option<LightProbe>, plat: Option<PlatformProbe>) -> HashMap<IpAddr, PassiveFinding> {
     let iface_ref = iface.as_deref();
     let mdns = if av { mdns_socket(iface_ref).ok() } else { None };
     let sap = if av { mcast_listener(9875, Ipv4Addr::new(239, 255, 255, 255), iface_ref).ok() } else { None };
@@ -513,6 +579,9 @@ pub async fn passive_probe(iface: Option<String>, dur: Duration, av: bool, light
     let sacn = light.as_ref().and_then(|_| sacn_listener(iface_ref).ok());
     let artnet = light.as_ref().and_then(|_| artnet_socket(iface_ref).ok());
     let artpoll_to = light.map(|l| l.artpoll_to).unwrap_or_default();
+    let crestron = plat.as_ref().and_then(|_| crate::platforms::crestron_socket(iface_ref, true).ok());
+    let amx = plat.as_ref().and_then(|_| mcast_listener(crate::platforms::AMX_BEACON_PORT, crate::platforms::AMX_BEACON_GROUP, iface_ref).ok());
+    let crestron_to = plat.map(|p| p.crestron_to).unwrap_or_default();
     let own = local_v4_addrs();
     let mut found: HashMap<IpAddr, PassiveFinding> = HashMap::new();
     let mdns_dst: SocketAddr = (Ipv4Addr::new(224, 0, 0, 251), 5353).into();
@@ -523,10 +592,14 @@ pub async fn passive_probe(iface: Option<String>, dur: Duration, av: bool, light
     if let Some(s) = &artnet {
         send_artpolls(s, &artpoll_to).await;
     }
+    if let Some(s) = &crestron {
+        send_crestron(s, &crestron_to).await;
+    }
     let deadline = tokio::time::Instant::now() + dur;
     let mut resent = false;
     let (mut b1, mut b2, mut b3) = (vec![0u8; 9000], vec![0u8; 9000], vec![0u8; 9000]);
     let (mut b4, mut b5) = (vec![0u8; 2048], vec![0u8; 2048]);
+    let (mut b6, mut b7) = (vec![0u8; 4096], vec![0u8; 2048]);
     loop {
         let left = deadline.saturating_duration_since(tokio::time::Instant::now());
         if left.is_zero() || found.len() > 2048 {
@@ -540,6 +613,9 @@ pub async fn passive_probe(iface: Option<String>, dur: Duration, av: bool, light
             }
             if let Some(s) = &artnet {
                 send_artpolls(s, &artpoll_to).await;
+            }
+            if let Some(s) = &crestron {
+                send_crestron(s, &crestron_to).await;
             }
         }
         let tick = left.min(Duration::from_millis(250));
@@ -598,6 +674,22 @@ pub async fn passive_probe(iface: Option<String>, dur: Duration, av: bool, light
                             let ip = match &p { ArtPacket::PollReply(ArtNode { ip: Some(a), .. }) => IpAddr::V4(*a), _ => from.ip() };
                             record_artnet(found.entry(ip).or_default(), p);
                         }
+                    }
+                }
+            }
+            r = async { match &crestron { Some(s) => s.recv_from(&mut b6).await, None => std::future::pending().await } } => {
+                if let Ok((n, from)) = r {
+                    if !own.contains(&from.ip()) {
+                        if let Some(p) = crate::platforms::parse_crestron_reply(&b6[..n]) {
+                            record_platform(found.entry(from.ip()).or_default(), p);
+                        }
+                    }
+                }
+            }
+            r = async { match &amx { Some(s) => s.recv_from(&mut b7).await, None => std::future::pending().await } } => {
+                if let Ok((n, from)) = r {
+                    if let Some(p) = crate::platforms::parse_amx_beacon(&b7[..n]) {
+                        record_platform(found.entry(from.ip()).or_default(), p);
                     }
                 }
             }
@@ -1057,6 +1149,11 @@ pub fn snmp_hints(descr: Option<&str>, object_id: Option<&str>) -> Vec<Evidence>
     }
     if let Some(o) = object_id {
         out.extend(text_hints(o, "sysObjectID"));
+        // Enterprise-Nummern (IANA) der Hersteller-Plattformen
+        let o = o.trim_start_matches('.');
+        if o == "1.3.6.1.4.1.3212" || o.starts_with("1.3.6.1.4.1.3212.") {
+            out.push(Evidence { standard: AvStandard::Crestron, source: "sysObjectID (Crestron 3212)".into() });
+        }
     }
     out
 }
@@ -1130,7 +1227,7 @@ mod tests {
 
     #[test]
     fn sdvoe_detection() {
-        assert_eq!(standards_of(&text_hints("Lightware HDMI-TPN-TX SDVoE 10G encoder", "x")), vec![AvStandard::Sdvoe]);
+        assert_eq!(standards_of(&text_hints("Lightware HDMI-TPN-TX SDVoE 10G encoder", "x")), vec![AvStandard::Sdvoe, AvStandard::Lightware]);
         assert_eq!(standards_of(&text_hints("BlueRiver NT2000 transmitter", "x")), vec![AvStandard::Sdvoe]);
         assert!(text_hints("riverside office", "x").is_empty());
         assert!(PORT_HINTS.iter().any(|(p, s, _)| *p == 6970 && *s == AvStandard::Sdvoe));

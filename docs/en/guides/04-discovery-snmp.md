@@ -61,6 +61,41 @@ get the device type **Lighting** (own alert template for response time and packe
 > lighting networks use 2.x.x.x/8 or 10.x.x.x/8 – add an interface in that network on the controller and
 > select it as **interface**.
 
+## Codecs and control systems (Crestron NVX, AMX SVSI, Matrox, Lightware)
+
+![Discovery: codecs and control systems](../../../static/help/en/disc-plat.png)
+
+1. **Detect codecs and controllers** (on by default): during the scan AV Pilot asks the devices
+   directly – read-only, nothing is changed on the devices:
+   - **Crestron:** autodiscovery request on UDP 41794 (like Crestron Toolbox, only into the scanned
+     networks); the reply gives host name, model, firmware and MAC. The CIP ports TCP 41794/41796 are
+     checked too.
+   - **AMX SVSI (N-Series):** `getStatus` to the N-Series API on TCP 50002 – gives encoder/decoder,
+     name, firmware, stream and mode.
+   - **AMX NetLinx:** AMX beacons on UDP 9131 (they only arrive about every 40 s, so a scan does not
+     always see them) and the ICSP port TCP 1319.
+   - **Lightware:** LW3 query on TCP 6107 (product name, firmware, serial number).
+   - **Matrox:** via the MAC vendor (00:20:FC), mDNS names `mtxcip-…` and – for ConvertIP – NMOS/IPMX.
+     Matrox has no public control interface AV Pilot could query.
+2. The result shows manufacturer, model, **role** (encoder, decoder, switcher, recorder, control
+   system), name and firmware.
+
+For scans of up to 256 addresses AV Pilot queries every address, for larger ones only the hosts that
+showed up in the scan (open port, SNMP, ARP). Routed networks are reached by unicast.
+
+On import, name, model and manufacturer data are stored. Control processors (Crestron CP4, MC4, VC-4 …,
+AMX NX/NetLinx) get the device type **Control system**, codecs and switchers the type **Video**. In the
+**Monitoring** tab **Query manufacturer API** is switched on: on every poll AV Pilot checks the
+manufacturer interface (Crestron CIP, SVSI API, AMX ICSP, Lightware LW3), takes over the firmware
+(changes go to the log) and reads the CPU temperature of Lightware devices. If the interface stops
+answering, the alert **Manufacturer API** fires – critical for control systems, a warning for codecs.
+
+> **Note:** so far the detection has only been tested with simulated devices that follow the
+> manufacturer documentation (`scripts/doku-screenshots/platform_sim.py`). With different firmware AV
+> Pilot still recognises the device by port, MAC vendor or name; set the role via the device type. For
+> Matrox devices enable a **TCP check** (e.g. port 443) or SNMP in the Monitoring tab. UDP replies and
+> beacons only reach the container with `--network host`.
+
 Which features lead to which standard is listed in [devices, SNMP and AV standards](../devices-snmp.md).
 
 ---
