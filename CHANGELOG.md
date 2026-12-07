@@ -6,6 +6,14 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.40.3](https://github.com/Traxpoint/av-pilot/releases/tag/v1.40.3) – 2026-12-07
+
+Log viewer: all buttons in one row / Logviewer: alle Schaltflächen in einer Reihe
+
+- Im Logviewer stehen die Download-Schaltflächen **CSV** und **JSONL** jetzt in derselben Reihe wie Live, Aktualisieren und Filter zurücksetzen und sind genauso gestaltet. Die Filterfelder werden bei Platzmangel schmaler, statt die Schaltflächen in eine zweite Zeile zu schieben; erst auf sehr schmalen Fenstern (< 900 px) brechen die Filter um, die Schaltflächen bleiben zusammen. Tooltips in de/en/fr.
+- In the log viewer the **CSV** and **JSONL** download buttons now sit in the same row as Live, Refresh and Reset filters and share their style. The filter fields get narrower when space is short instead of pushing buttons onto a second line; only on very narrow windows (< 900 px) do the filters wrap, with the buttons kept together. Tooltips in de/en/fr.
+- serde_json 1.0.154 → 1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650; cargo audit).
+
 ## [1.40.2](https://github.com/Traxpoint/av-pilot/releases/tag/v1.40.2) – 2026-12-07
 
 No false task restarts after sleep or a paused VM / Keine falschen Task-Neustarts nach Ruhezustand oder pausierter VM
