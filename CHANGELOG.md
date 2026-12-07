@@ -19,6 +19,13 @@ Own AV standards / Eigene AV-Standards
 - Security: no regular expressions (no ReDoS), only ASCII substrings with length limits; paths without spaces/control characters; HTTP is a read-only GET without redirects or proxy, responses capped at 256 KiB; limits for the number of standards (32), extra ports (16), mDNS types (16) and HTTP targets per scan (256). Admin-only management, changes in the audit log.
 - F1 guide “Create own AV standards” (de/en/fr) and manual guide 18. Tested with a simulated device (`scripts/doku-screenshots/custom_sim.py`), not with real hardware.
 
+## [1.41.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.41.1) – 2026-12-07
+
+Version and build date in the About tab / Version und Erstellungsdatum im Über-Tab
+
+- Der Reiter **Über** in der Hilfe (F1) zeigt jetzt **Version** und **Erstellt am** (Datum und Uhrzeit des Builds, in Ortszeit und Sprache formatiert) als eigene Zeilen. Das Datum wird beim Kompilieren gesetzt (`build.rs`); ist `SOURCE_DATE_EPOCH` gesetzt, wird es für reproduzierbare Builds verwendet. Das bisher fest eingetragene Datum neben dem Autor entfällt. `/api/state` liefert zusätzlich `build_time` (UTC, ISO 8601). Texte in de/en/fr.
+- The **About** tab in the help (F1) now shows **Version** and **Build date** (date and time of the build, formatted in local time and language) as separate rows. The date is set at compile time (`build.rs`); if `SOURCE_DATE_EPOCH` is set it is used for reproducible builds. The previously hard-coded date next to the author is gone. `/api/state` also returns `build_time` (UTC, ISO 8601). Texts in de/en/fr.
+
 ## [1.41.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.41.0) – 2026-12-07
 
 Codecs and control systems: Crestron NVX, AMX SVSI, Matrox, Lightware / Codecs und Steuerungen

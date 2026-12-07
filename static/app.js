@@ -885,6 +885,7 @@ async function loadState() {
   S.snippets = st.snippets || [];
   S.forwards = st.forwards || {};
   S.version = st.version || "";
+  S.buildTime = st.build_time || "";
   renderTree();
   renderForwardsStatus();
 }
@@ -5071,7 +5072,6 @@ function closeHelpLightbox() {
 // Über-Tab: Autor, Repository und Lizenz.
 const ABOUT = {
   author: "@Traxpoint",
-  date: new Date(2026, 11, 1), // 01.12.2026, wird je Sprache formatiert
   authorUrl: "https://github.com/Traxpoint",
   repoUrl: "https://github.com/Traxpoint/av-pilot",
 };
@@ -5087,8 +5087,10 @@ function buildAbout() {
   const head = el("div", "about-head");
   const icon = el("img", "about-icon"); icon.src = "icon.svg"; icon.alt = "";
   const name = el("div", "about-name", "AV Pilot");
-  const ver = el("div", "about-version", S.version ? `${t("about.version")} ${S.version}` : "");
-  const titles = el("div"); titles.append(name, ver);
+  // Build-Zeitpunkt (UTC vom Server), in Ortszeit und Sprache formatiert
+  const bt = S.buildTime ? new Date(S.buildTime) : null;
+  const built = bt && !isNaN(bt) ? bt.toLocaleString(LANG, { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
+  const titles = el("div"); titles.append(name);
   head.append(icon, titles);
 
   const desc = el("p", "about-desc", t("about.desc"));
@@ -5097,8 +5099,9 @@ function buildAbout() {
     const dd = el("dd"); dd.append(...val);
     dl.append(el("dt", "", t(label)), dd);
   };
-  const date = el("div", "about-date", ABOUT.date.toLocaleDateString(LANG, { year: "numeric", month: "2-digit", day: "2-digit" }));
-  row("about.author", link(ABOUT.authorUrl, ABOUT.author), date);
+  if (S.version) row("about.version", S.version);
+  if (built) row("about.built", built);
+  row("about.author", link(ABOUT.authorUrl, ABOUT.author));
   row("about.source", link(ABOUT.repoUrl, "github.com/Traxpoint/av-pilot"));
   row("about.license", "GNU GPL-3.0");
   wrap.append(head, desc, dl);

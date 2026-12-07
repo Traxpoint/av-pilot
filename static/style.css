@@ -649,13 +649,11 @@ input.invalid { border-color: var(--red) !important; }
 .about-head { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; }
 .about-icon { width: 56px; height: 56px; }
 .about-name { font-size: 18px; font-weight: 600; }
-.about-version { color: var(--muted); font-size: 12px; }
 .about-desc { margin: 0 0 14px; }
 .about-list { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
 .about-list dt { color: var(--muted); }
 .about-list dd { margin: 0; overflow-wrap: anywhere; }
 .about-list a { color: var(--accent); }
-.about-date { color: var(--muted); font-size: 12px; }
 #help-content h2 {
   font-size: 15px; margin: 18px 0 8px; color: var(--accent);
   padding-bottom: 4px; border-bottom: 1px solid var(--border);

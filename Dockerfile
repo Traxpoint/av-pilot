@@ -8,7 +8,9 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends pkg-config libssh2-1-dev libssl-dev \
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
-COPY Cargo.toml Cargo.lock ./
+# Optional für reproduzierbare Builds: --build-arg SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+ARG SOURCE_DATE_EPOCH
+COPY Cargo.toml Cargo.lock build.rs ./
 COPY src ./src
 COPY static ./static
 RUN cargo build --release --locked
