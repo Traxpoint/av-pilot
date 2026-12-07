@@ -300,6 +300,10 @@ pub fn auto_kind(d: &Device) -> &'static str {
             _ => {}
         }
     }
+    // eigene Standards mit festgelegtem Gerätetyp
+    if let Some(k) = crate::customstd::kind_of(&st) {
+        return k;
+    }
     if st.contains(&AvStandard::Qsys) {
         return "dsp";
     }

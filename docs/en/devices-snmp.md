@@ -59,6 +59,17 @@ settings and database maintenance (enforced on the server).
   `temp` (“CPU (LW3)”). Firmware changes are written to the app log (`device.firmware`). So far this has
   only been tested with simulated devices that follow the manufacturer documentation.
 
+  **Own AV standards** (since v1.42, star icon above the tree, admins only): name, description,
+  icon/colour, optional device type and detection features – TCP ports, mDNS service types, MAC
+  prefixes, keywords (banner, sysDescr, mDNS name, model), sysObjectID prefixes and up to two HTTP(S)
+  queries with a marker in the response header/body; mode “one feature is enough” or “all feature
+  types”. No regular expressions (plain ASCII substrings with length limits); max. 32 standards, 16
+  extra ports and 16 mDNS types across all active standards, HTTP to at most 256 hosts per scan,
+  responses capped at 256 KiB, no redirects, no proxy. API key `c_<id>`; stored in the settings
+  (inventory.db, active-active sync). API: `GET /api/av/custom` (all signed-in users, non-admins
+  without features), `POST`/`PUT /api/av/custom[/{id}]`, `DELETE /api/av/custom/{id}`,
+  `POST /api/av/custom/test` (admins). See [guide 18](guides/18-own-av-standards.md).
+
   The source of every assignment is shown; standards can be added or excluded manually per
   device. The icons are original, neutral drawings (no vendor logos).
 - **Device tree** (network tree icon): grouped by your own groups with sub-folders

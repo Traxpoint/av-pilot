@@ -506,6 +506,7 @@
         <label class="radio"><input type="checkbox" id="disc-av" checked> <span data-i18n="disc.av">Detect AV protocols (mDNS/DNS-SD, SAP, Q-SYS discovery)</span></label>
         <label class="radio" data-i18n-title="disc.light.hint" title="ArtPoll is a read-only query (UDP 6454), sent only to the scanned networks via the selected interface; routed targets are queried by unicast."><input type="checkbox" id="disc-light" checked> <span data-i18n="disc.light">Detect lighting control (listen to sACN, send Art-Net ArtPoll)</span></label>
         <label class="radio" data-i18n-title="disc.platforms.hint" title="Read-only queries: Crestron autodiscovery (UDP 41794), SVSI getStatus (TCP 50002), Lightware LW3 (TCP 6107), ports 41794/41796/1319; listens for AMX beacons (UDP 9131)."><input type="checkbox" id="disc-platforms" checked> <span data-i18n="disc.platforms">Detect codecs and controllers (Crestron NVX, AMX SVSI, Matrox, Lightware)</span></label>
+        <label class="radio hidden" id="disc-custom-row" data-i18n-title="disc.custom.hint" title="Additionally checks the TCP ports and HTTP queries of your own standards."><input type="checkbox" id="disc-custom" checked> <span data-i18n="disc.custom">Detect own standards (extra ports and HTTP queries)</span></label>
         <label class="radio"><input type="checkbox" id="disc-snmp"> <span data-i18n="disc.snmp">Query SNMP (sysDescr, sysObjectID, sysName)</span></label>
       </div>
       <div id="disc-snmp-box" class="form-grid hidden">
@@ -565,6 +566,7 @@
           <button class="btn small with-icon" id="btn-dev-traps" data-icon="bell" data-i18n-title="dev.traps.title" title="Received SNMP traps"><span data-i18n="dev.traps">Traps</span></button>
           <button class="btn small with-icon" id="btn-dev-alerts" data-icon="bell-ring" data-i18n-title="alert.btn.title" title="Threshold alerts"><span data-i18n="alert.btn">Alerts</span></button>
           <button class="btn small icon admin-only hidden" id="btn-dev-thresholds" data-icon="sliders-horizontal" data-i18n-title="thr.btn.title" title="Thresholds, alerts and polling intervals"></button>
+          <button class="btn small icon admin-only hidden" id="btn-dev-stds" data-icon="star" data-i18n-title="cstd.btn.title" title="Own AV standards: name and detection features"></button>
           <button class="btn small icon admin-only hidden" id="btn-dev-db" data-icon="database" data-i18n-title="db.btn.title" title="Monitoring database: size, usage, maintenance"></button>
           <button class="btn small icon" id="btn-dev-refresh" data-icon="refresh-cw" data-i18n-title="dev.refresh" title="Refresh"></button>
         </div>

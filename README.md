@@ -36,7 +36,7 @@ AV Pilot läuft als Docker-Container und lässt sich als `.app` auf dem **NETGEA
 |---|---|
 | **Verbindungen** | SSH-Terminal (auch Dropbear), Telnet mit Auto-Login, RDP und VNC als Remote-Desktop im Browser-Tab; Gruppen, Filter, Verbindungstest, Bastion/ProxyJump, Host-Key-Prüfung |
 | **Arbeiten am Gerät** | geteilte Terminals mit Broadcast, Befehls-Snippets, Post-Login-Befehle, Multi-Exec auf bis zu 20 Geräten, SFTP-Dateimanager, SSH-Schlüssel, Port-Weiterleitungen |
-| **Geräte-Inventar** | Gerätebaum mit Gruppen und Unterordnern; Erkennung von NDI, Dante, AES67, RAVENNA, ST 2110, NMOS, IPMX, SDVoE, AVB/Milan, Q-SYS und AirPlay sowie der Lichtsteuerung (sACN, Art-Net, RDM/RDMnet, OSC, KiNET, MA-Net) und der Codecs/Steuerungen von Crestron NVX, AMX SVSI, Matrox und Lightware mit eigenem Symbol und Erklärung |
+| **Geräte-Inventar** | Gerätebaum mit Gruppen und Unterordnern; Erkennung von NDI, Dante, AES67, RAVENNA, ST 2110, NMOS, IPMX, SDVoE, AVB/Milan, Q-SYS und AirPlay sowie der Lichtsteuerung (sACN, Art-Net, RDM/RDMnet, OSC, KiNET, MA-Net) und der Codecs/Steuerungen von Crestron NVX, AMX SVSI, Matrox und Lightware mit eigenem Symbol und Erklärung; **eigene Standards** mit Name und Erkennungsmerkmalen (Ports, mDNS, MAC-Präfix, Stichwörter, sysObjectID, HTTP) |
 | **Discovery** | Subnetz-Scan mit Banner-Erkennung, SNMP v1/v2c/v3, mDNS/DNS-SD, SAP/SDP und Q-SYS-Discovery; Treffer per Klick ins Inventar |
 | **Überwachung** | SNMP- und TCP-Abfragen im Intervall, Zustand im Baum, Verfügbarkeit, Ausfälle und Antwortzeit für 24 h bis 90 Tage in einer eingebetteten SQLite-Datenbank mit Wartungsansicht |
 | **Logging** | alle Aktivitäten der App im Logviewer (nur Admins): Filter nach Kategorie, Level, Ereignistyp, Benutzer und Text, „nur gleichartige Einträge“ per Klick, Live-Ansicht, CSV-/JSONL-Export; höchstens 30 Tage oder 1 GB, ältere Logs gzip-komprimiert auf USB-Laufwerk oder zusätzliche SSD |
@@ -176,6 +176,7 @@ Markierungen zeigen, wo Sie klicken oder etwas eintragen.
 | 15 | [Zugriff absichern](docs/anleitungen/15-zugriff-https.md) | `WEB_ALLOW`, HTTPS, eigenes Zertifikat, Weiterleitungen |
 | 16 | [Firmware-Server und Trap-Empfang](docs/anleitungen/16-firmware-traps.md) | TFTP/SFTP, Trap-Port 162 → 1162 |
 | 17 | [Speicher, Archiv, SIEM](docs/anleitungen/17-speicher-archiv-siem.md) | Archivlaufwerk `/archive`, Aufbewahrung, Größengrenzen, SIEM |
+| 18 | [Eigene AV-Standards](docs/anleitungen/18-eigene-av-standards.md) | Name, Erkennungsmerkmale (Ports, mDNS, MAC, Stichwörter, sysObjectID, HTTP), Test |
 
 <table>
 <tr>

@@ -2659,6 +2659,8 @@ pub struct DiscoveryScanBody {
     pub light: Option<bool>,
     /// Codecs und Steuerungen (Crestron, AMX/SVSI, Matrox, Lightware), Standard: an
     pub platforms: Option<bool>,
+    /// eigene AV-Standards (zusätzliche Ports, mDNS-Typen, HTTP-Abfragen), Standard: an
+    pub custom: Option<bool>,
 }
 
 /// SNMP-Zugangsdaten nur für diesen Scan (werden weder gespeichert noch geloggt).
@@ -2754,10 +2756,19 @@ pub async fn discovery_scan(
     require_admin(&state, &headers)?;
     let targets = crate::discovery::parse_targets(&body.target)
         .map_err(|e| ApiError::bad_request(e.to_string()))?;
-    let ports = body
+    let mut ports = body
         .ports
         .filter(|p| !p.is_empty() && p.len() <= 10 && p.iter().all(|x| *x > 0))
         .unwrap_or_else(|| vec![22, 23, 3389, 5900]);
+    // eigene Standards: deren TCP-Ports zusätzlich prüfen (insgesamt begrenzt, siehe customstd)
+    let custom_on = body.custom.unwrap_or(true) && !crate::customstd::all().is_empty();
+    if custom_on {
+        for p in crate::customstd::scan_ports() {
+            if !ports.contains(&p) {
+                ports.push(p);
+            }
+        }
+    }
     let iface = body
         .interface
         .map(|s| s.trim().to_string())
@@ -2857,6 +2868,15 @@ pub async fn discovery_scan(
     ips.extend(snmp_res.keys().copied());
     ips.extend(passive.keys().copied().filter(|ip| target_set.contains(ip)));
     ips.extend(plat_res.keys().copied());
+    // HTTP-Abfragen eigener Standards an alle gefundenen Hosts (+ ARP-Nachbarn im Ziel)
+    let custom_http = if custom_on {
+        let mut h = ips.clone();
+        h.extend(arp.keys().copied().filter(|ip| target_set.contains(ip)));
+        crate::customstd::http_probe(h.into_iter().collect(), iface.clone(), None).await
+    } else {
+        Default::default()
+    };
+    ips.extend(custom_http.keys().copied());
     let known = crate::devices::list_hosts(&state);
     let mut hosts = Vec::new();
     for ip in &ips {
@@ -2867,6 +2887,11 @@ pub async fn discovery_scan(
             if services.iter().any(|h| h.port == *port) {
                 evidence.push(crate::av::Evidence { standard: *std, source: label.to_string() });
             }
+        }
+        let open: Vec<u16> = services.iter().map(|h| h.port).collect();
+        evidence.extend(crate::customstd::port_matches(&open));
+        if let Some(ev) = custom_http.get(ip) {
+            evidence.extend(ev.iter().cloned());
         }
         for h in &services {
             if let Some(b) = &h.banner {
@@ -2901,6 +2926,9 @@ pub async fn discovery_scan(
         let vendor = mac.as_deref().and_then(crate::av::oui_vendor);
         if let Some((v, Some(std))) = vendor {
             evidence.push(crate::av::Evidence { standard: std, source: format!("MAC-OUI ({v})") });
+        }
+        if let Some(m) = &mac {
+            evidence.extend(crate::customstd::oui_matches(m));
         }
         let snmp_hit = snmp_res.get(ip);
         if let Some((_, si)) = snmp_hit {

@@ -7,6 +7,7 @@ mod desktop;
 mod discovery;
 mod snmp;
 mod av;
+mod customstd;
 mod platforms;
 mod devices;
 mod https_redirect;
@@ -505,6 +506,9 @@ fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/netifs", get(api::list_netifs))
         .route("/api/discovery/scan", post(api::discovery_scan))
         .route("/api/devices", get(devices::list_devices).post(devices::create_device))
+        .route("/api/av/custom", get(devices::list_custom_standards).post(devices::create_custom_standard))
+        .route("/api/av/custom/test", post(devices::test_custom_standard))
+        .route("/api/av/custom/{id}", put(devices::update_custom_standard).delete(devices::delete_custom_standard))
         .route("/api/devices/import", post(devices::import_devices))
         .route("/api/devices/{id}", put(devices::update_device).delete(devices::delete_device))
         .route("/api/devices/{id}/poll", post(devices::poll_device_now))

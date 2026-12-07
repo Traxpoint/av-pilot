@@ -62,6 +62,17 @@ SNMPv3-Benutzer, Einstellungen und Datenbank-Wartung (serverseitig durchgesetzt)
   Firmware-Wechsel schreibt AV Pilot ins App-Log (`device.firmware`). Getestet ist das bisher nur mit
   simulierten Geräten nach den Hersteller-Dokumentationen.
 
+  **Eigene AV-Standards** (seit v1.42, Stern-Symbol über dem Baum, nur Admins): Name, Beschreibung,
+  Icon/Farbe, optional Gerätetyp und Erkennungsmerkmale – TCP-Ports, mDNS-Diensttypen, MAC-Präfixe,
+  Stichwörter (Banner, sysDescr, mDNS-Name, Modell), sysObjectID-Präfixe und bis zu zwei HTTP(S)-Abfragen
+  mit Kennung im Antwortkopf/-inhalt; Modus „ein Merkmal genügt“ oder „alle Merkmalsarten“. Keine
+  regulären Ausdrücke (nur ASCII-Teiltexte mit Längengrenzen); max. 32 Standards, 16 zusätzliche Ports
+  und 16 mDNS-Typen über alle aktiven Standards, HTTP an höchstens 256 Hosts pro Scan, Antworten auf
+  256 KiB begrenzt, keine Weiterleitungen, kein Proxy. API-Schlüssel `c_<id>`; gespeichert in den
+  Einstellungen (inventory.db, Active-Active-Abgleich). API: `GET /api/av/custom` (alle Angemeldeten,
+  Nicht-Admins ohne Merkmale), `POST`/`PUT /api/av/custom[/{id}]`, `DELETE /api/av/custom/{id}`,
+  `POST /api/av/custom/test` (Admins). Siehe [Anleitung 18](../anleitungen/18-eigene-av-standards.md).
+
   Die Quelle jeder Zuordnung wird angezeigt; Standards lassen sich pro Gerät manuell ergänzen
   oder ausschließen. Die Icons sind eigene, neutrale Zeichnungen (keine Hersteller-Logos).
 - **Geräte-Baum** (Symbol Netzwerkbaum): gruppiert nach eigenen Gruppen mit Unterordnern

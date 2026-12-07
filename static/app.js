@@ -1765,6 +1765,7 @@ function openDiscoveryModal() {
   $("#disc-status").textContent = "";
   $("#modal-discovery").classList.remove("hidden");
   fillDiscoveryInterfaces();
+  loadCustomStds();
   $("#disc-target").focus();
 }
 
@@ -1798,20 +1799,54 @@ const AV_STANDARDS = [
 ];
 const PLATFORM_KEYS = ["crestron", "amx", "matrox", "lightware"];
 const AV_BY_KEY = Object.fromEntries(AV_STANDARDS.map((s) => [s.key, s]));
+// Eigene Standards (vom Admin angelegt, Schlüssel „c_<id>“): werden an AV_STANDARDS angehängt
+let CUSTOM_STDS = [];
+function applyCustomStds(list) {
+  CUSTOM_STDS = list || [];
+  for (let i = AV_STANDARDS.length - 1; i >= 0; i--) if (AV_STANDARDS[i].custom) { delete AV_BY_KEY[AV_STANDARDS[i].key]; AV_STANDARDS.splice(i, 1); }
+  for (const c of CUSTOM_STDS) {
+    if (!c.enabled) continue;
+    const s = { key: c.key, icon: c.icon || "radio-tower", label: c.name, desc: c.description || "", color: c.color || "slate", custom: true };
+    AV_STANDARDS.push(s);
+    AV_BY_KEY[s.key] = s;
+  }
+  const row = $("#disc-custom-row");
+  if (row) row.classList.toggle("hidden", !CUSTOM_STDS.some((c) => c.enabled));
+}
+async function loadCustomStds() {
+  try {
+    const r = await api("/api/av/custom");
+    applyCustomStds(r.standards);
+    return r;
+  } catch (e) {
+    return null;
+  }
+}
+// CSS-Klasse (Farbe) und Beschreibung eines Standards – eingebaut oder eigen
+function avCls(key) {
+  const s = AV_BY_KEY[key];
+  return s && s.custom ? `av-col-${s.color}` : `av-${key}`;
+}
+function avDesc(key) {
+  const s = AV_BY_KEY[key];
+  if (!s) return "";
+  return s.custom ? s.desc || t("cstd.nodesc") : t(`av.${key}.desc`);
+}
 // Haupt-Icon eines Geräts: der spezifischste Standard zuerst (IPMX vor ST 2110/NMOS)
 const AV_PRIORITY = ["ipmx", "sdvoe", "crestron", "amx", "lightware", "matrox", "ndi", "dante", "qsys", "manet", "kinet", "artnet", "sacn", "ravenna", "aes67", "st2110", "nmos", "rdm", "osc", "avb", "airplay"];
 function primaryStd(list) {
-  const l = list || [];
-  return AV_PRIORITY.find((k) => l.includes(k)) || l[0];
+  const l = (list || []).filter((k) => AV_BY_KEY[k]);
+  // eigene Standards sind am spezifischsten (vom Admin gezielt angelegt)
+  return l.find((k) => AV_BY_KEY[k].custom) || AV_PRIORITY.find((k) => l.includes(k)) || l[0];
 }
 
 // Badge: Icon + Kurzname, Tooltip mit Beschreibung (und optional Quelle)
 function avBadge(key, opts = {}) {
   const s = AV_BY_KEY[key];
   if (!s) return el("span");
-  const b = el("span", `av-badge av-${key}${opts.compact ? " compact" : ""}`);
+  const b = el("span", `av-badge ${avCls(key)}${opts.compact ? " compact" : ""}`);
   b.innerHTML = icon(s.icon, opts.compact ? 13 : 14) + (opts.compact ? "" : `<span>${esc(s.label)}</span>`);
-  b.title = `${s.label} – ${t(`av.${key}.desc`)}${opts.why ? `\n${t("av.why")}: ${opts.why}` : ""}`;
+  b.title = `${s.label}${s.custom ? ` (${t("cstd.own")})` : ""} – ${avDesc(key)}${opts.why ? `\n${t("av.why")}: ${opts.why}` : ""}`;
   return b;
 }
 
@@ -1913,7 +1948,7 @@ async function runDiscoveryScan() {
   try {
     const r = await api("/api/discovery/scan", {
       method: "POST",
-      json: { target, ports, interface: iface, snmp, av: $("#disc-av").checked, light: $("#disc-light").checked, platforms: $("#disc-platforms").checked },
+      json: { target, ports, interface: iface, snmp, av: $("#disc-av").checked, light: $("#disc-light").checked, platforms: $("#disc-platforms").checked, custom: $("#disc-custom").checked },
     });
     discLast = { r, snmp };
     const hosts = r.hosts || [];
@@ -2065,9 +2100,9 @@ async function openDevicesModal() {
   // Nicht-Admins: nur lesen (Anlegen, Einstellungen und Datenbank-Wartung ausgeblendet;
   // das Backend sperrt Schreibzugriffe und entfernt Zugangsdaten zusätzlich)
   DEV.ro = !S.isAdmin;
-  for (const id of ["#btn-dev-new", "#btn-dev-db", "#btn-dev-thresholds"]) $(id).classList.toggle("hidden", DEV.ro);
+  for (const id of ["#btn-dev-new", "#btn-dev-db", "#btn-dev-thresholds", "#btn-dev-stds"]) $(id).classList.toggle("hidden", DEV.ro);
   $("#dev-ro-note").classList.toggle("hidden", !DEV.ro);
-  if (DEV.ro && ["db", "settings", "new", "thresholds"].includes(DEV.view)) DEV.view = "device";
+  if (DEV.ro && ["db", "settings", "new", "thresholds", "customstd"].includes(DEV.view)) DEV.view = "device";
   if (DEV.ro && DEV.tab === "snmp") DEV.tab = "general";
   $("#modal-devices").classList.remove("hidden");
   renderLegend();
@@ -2080,6 +2115,8 @@ async function loadDevices(keepSel = true) {
     DEV.list = r.devices || [];
     DEV.settings = r.settings || {};
     DEV.info = r;
+    applyCustomStds(r.custom_standards);
+    renderLegend();
     if (!keepSel || (DEV.sel && !DEV.list.some((d) => d.id === DEV.sel))) DEV.sel = null;
     renderDevTree();
     renderDevDetail();
@@ -2159,7 +2196,7 @@ function renderDevTree() {
       const open = !DEV.collapsed.has(c.path) || !!q;
       head.setAttribute("aria-expanded", open ? "true" : "false");
       const std = groupBy === "standard" ? AV_STANDARDS.find((s) => s.label === c.name) : null;
-      head.innerHTML = icon(open ? "chevron-down" : "chevron-right", 14) + (std ? `<span class="av-dot av-${std.key}">${icon(std.icon, 14)}</span>` : icon(open ? "folder-open" : "folder", 15)) + `<span class="dev-node-name">${esc(c.name)}</span><span class="dev-count">${countDevices(c)}</span>`;
+      head.innerHTML = icon(open ? "chevron-down" : "chevron-right", 14) + (std ? `<span class="av-dot ${avCls(std.key)}">${icon(std.icon, 14)}</span>` : icon(open ? "folder-open" : "folder", 15)) + `<span class="dev-node-name">${esc(c.name)}</span><span class="dev-count">${countDevices(c)}</span>`;
       const toggle = () => {
         if (DEV.collapsed.has(c.path)) DEV.collapsed.delete(c.path);
         else DEV.collapsed.add(c.path);
@@ -2191,7 +2228,7 @@ function devRow(d, depth) {
   row.appendChild(dot);
   const glyph = el("span", "dev-row-icon");
   const first = primaryStd(d.standards);
-  glyph.innerHTML = first ? `<span class="av-dot av-${first}">${icon(AV_BY_KEY[first].icon, 14)}</span>` : icon("server", 15);
+  glyph.innerHTML = first ? `<span class="av-dot ${avCls(first)}">${icon(AV_BY_KEY[first].icon, 14)}</span>` : icon("server", 15);
   row.appendChild(glyph);
   row.appendChild(main);
   row.appendChild(avBadges((d.standards || []).filter((k) => k !== first), d.evidence, true));
@@ -2215,6 +2252,7 @@ function renderDevDetail() {
   if (DEV.view === "db") return renderDbView(pane);
   if (DEV.view === "alerts") return renderAlertView(pane);
   if (DEV.view === "thresholds") return renderThresholdView(pane);
+  if (DEV.view === "customstd") return renderCustomStdView(pane);
   const d = DEV.view === "new" ? { id: null, name: "", host: "", group: "", standards: [], evidence: [], snmp: { enabled: false, version: "v2c", port: 161, auth: "sha256", privp: "aes", poll_interval: 300, poll_inherit: true, v3_user: "", context: "" }, access: {}, monitor: {}, standards_manual: [], standards_excluded: [] } : DEV.list.find((x) => x.id === DEV.sel);
   if (!d) {
     pane.appendChild(el("div", "muted dev-placeholder", t("dev.select")));
@@ -2223,7 +2261,7 @@ function renderDevDetail() {
   // Kopf
   const head = el("div", "dev-head");
   const first = primaryStd(d.standards);
-  const big = el("div", "dev-head-icon" + (first ? ` av-${first}` : ""));
+  const big = el("div", "dev-head-icon" + (first ? ` ${avCls(first)}` : ""));
   big.innerHTML = icon(first ? AV_BY_KEY[first].icon : "server", 28);
   head.appendChild(big);
   const ht = el("div", "dev-head-text");
@@ -2246,7 +2284,7 @@ function renderDevDetail() {
       const why = (d.evidence || []).filter((e) => e.standard === k).map((e) => e.source);
       const manual = (d.standards_manual || []).includes(k) && !why.length;
       const p = el("div", "dev-std-line");
-      p.innerHTML = `<span class="av-dot av-${k}">${icon(s.icon, 14)}</span><span><b>${esc(s.label)}</b> – ${esc(t(`av.${k}.desc`))} <span class="muted">(${esc(manual ? t("dev.std.manual") : why.join(", "))})</span></span>`;
+      p.innerHTML = `<span class="av-dot ${avCls(k)}">${icon(s.icon, 14)}</span><span><b>${esc(s.label)}</b>${s.custom ? ` <span class="muted small">(${esc(t("cstd.own"))})</span>` : ""} – ${esc(avDesc(k))} <span class="muted">(${esc(manual ? t("dev.std.manual") : why.join(", "))})</span></span>`;
       info.appendChild(p);
     }
     pane.appendChild(info);
@@ -2783,6 +2821,216 @@ function renderHealthBox(h) {
   hint.innerHTML = t("db.health.hint.html");
   box.appendChild(hint);
   return box;
+}
+
+// ---------------------------------------------------------------------------
+// Eigene AV-Standards (Admins): Name, Beschreibung, Icon/Farbe und Erkennungsmerkmale
+// ---------------------------------------------------------------------------
+const splitList = (v) => String(v || "").split(/[,;\n]+/).map((x) => x.trim()).filter(Boolean);
+
+async function renderCustomStdView(pane) {
+  if (!S.isAdmin) return;
+  const head = el("div", "dev-head");
+  const big = el("div", "dev-head-icon");
+  big.innerHTML = icon("star", 28);
+  head.appendChild(big);
+  const ht = el("div", "dev-head-text");
+  ht.appendChild(el("div", "dev-head-name", t("cstd.title")));
+  ht.appendChild(el("div", "muted", t("cstd.subtitle")));
+  head.appendChild(ht);
+  pane.appendChild(head);
+  const body = el("div", "dev-form cstd-view");
+  pane.appendChild(body);
+  body.appendChild(el("div", "muted small", t("common.loading")));
+  const r = await loadCustomStds();
+  if (DEV.view !== "customstd") return;
+  body.innerHTML = "";
+  if (!r) {
+    body.appendChild(el("div", "err", t("cstd.loadfail")));
+    return;
+  }
+  const list = r.standards || [];
+  const tbl = el("div", "cstd-list");
+  if (!list.length) tbl.appendChild(el("div", "muted", t("cstd.empty")));
+  for (const c of list) {
+    const row = el("div", "cstd-row" + (DEV.cstdSel === c.id ? " active" : "") + (c.enabled ? "" : " disabled"));
+    const b = el("span", `av-badge av-col-${c.color}`);
+    b.innerHTML = icon(c.icon, 14) + `<span>${esc(c.name)}</span>`;
+    row.appendChild(b);
+    row.appendChild(el("span", "muted small cstd-desc", c.description || ""));
+    row.appendChild(el("span", "muted small", c.enabled ? t("cstd.devices", { n: c.devices }) : t("cstd.disabled")));
+    const bEdit = iconButton("btn small icon", "pencil", t("cstd.edit"));
+    bEdit.onclick = () => { DEV.cstdSel = c.id; renderDevDetail(); };
+    row.appendChild(bEdit);
+    const bDel = iconButton("btn small icon danger", "trash-2", t("cstd.delete"));
+    bDel.onclick = async () => {
+      if (!confirm(t("cstd.delete.confirm", { name: c.name, n: c.devices }))) return;
+      try {
+        await api(`/api/av/custom/${encodeURIComponent(c.id)}`, { method: "DELETE" });
+        toast(t("cstd.deleted", { name: c.name }));
+        if (DEV.cstdSel === c.id) DEV.cstdSel = null;
+        await loadDevices();
+      } catch (e) {
+        toast(e.message, "error");
+      }
+    };
+    row.appendChild(bDel);
+    tbl.appendChild(row);
+  }
+  body.appendChild(tbl);
+  const bar = el("div", "archive-actions");
+  const bNew = iconButton("btn with-icon", "plus", t("cstd.new.title"), t("cstd.new"));
+  bNew.disabled = list.length >= ((r.limits || {}).standards || 32);
+  bNew.onclick = () => { DEV.cstdSel = "new"; renderDevDetail(); };
+  bar.appendChild(bNew);
+  body.appendChild(bar);
+  if (DEV.cstdSel) {
+    const cur = DEV.cstdSel === "new"
+      ? { id: "", name: "", description: "", icon: "radio-tower", color: "blue", kind: "", enabled: true, match_all: false, tcp_ports: [], mdns_services: [], mac_ouis: [], keywords: [], sys_object_ids: [], http: [] }
+      : list.find((x) => x.id === DEV.cstdSel);
+    if (cur) body.appendChild(customStdEditor(cur, r));
+  }
+}
+
+function customStdEditor(c, r) {
+  const f = el("div", "cstd-edit");
+  f.appendChild(el("h4", "", c.id ? t("cstd.edit.head", { name: c.name }) : t("cstd.new.head")));
+  const g = el("div", "form-grid");
+  g.appendChild(field(t("cstd.f.name"), inp("cs-name", c.name, "text", { maxLength: 32, placeholder: t("cstd.f.name.ph") }), t("cstd.f.name.hint")));
+  g.appendChild(field(t("cstd.f.desc"), inp("cs-desc", c.description, "text", { maxLength: 200 })));
+  const preview = el("span", "cstd-preview");
+  const icoSel = sel("cs-icon", (r.icons || []).map((i) => [i, i]), c.icon);
+  const colSel = sel("cs-color", (r.colors || []).map((x) => [x, t(`cstd.color.${x}`)]), c.color);
+  const upd = () => {
+    preview.innerHTML = "";
+    const b = el("span", `av-badge av-col-${colSel.value}`);
+    b.innerHTML = icon(icoSel.value, 14) + `<span>${esc($("#cs-name") ? $("#cs-name").value || "…" : c.name)}</span>`;
+    preview.appendChild(b);
+  };
+  icoSel.onchange = upd;
+  colSel.onchange = upd;
+  g.appendChild(field(t("cstd.f.icon"), icoSel));
+  g.appendChild(field(t("cstd.f.color"), colSel));
+  g.appendChild(field(t("cstd.f.kind"), sel("cs-kind", [["", t("cstd.f.kind.none")], ...(r.kinds || []).map((k) => [k, t(`kind.${k}`)])], c.kind), t("cstd.f.kind.hint")));
+  g.appendChild(field(t("cstd.f.mode"), sel("cs-mode", [["any", t("cstd.mode.any")], ["all", t("cstd.mode.all")]], c.match_all ? "all" : "any"), t("cstd.f.mode.hint")));
+  const en = el("label", "radio");
+  const enc = el("input");
+  enc.type = "checkbox";
+  enc.id = "cs-enabled";
+  enc.checked = c.enabled;
+  en.appendChild(enc);
+  en.appendChild(el("span", "", t("cstd.f.enabled")));
+  g.appendChild(en);
+  g.appendChild(field(t("cstd.f.preview"), preview));
+  f.appendChild(g);
+  // Erkennungsmerkmale
+  f.appendChild(el("h4", "", t("cstd.features")));
+  f.appendChild(el("div", "form-hint", t("cstd.features.hint")));
+  const L = r.limits || {};
+  const g2 = el("div", "form-grid");
+  g2.appendChild(field(t("cstd.f.ports"), inp("cs-ports", (c.tcp_ports || []).join(", "), "text", { placeholder: "7000, 7001" }), t("cstd.f.ports.hint", { n: L.ports, t: L.ports_total })));
+  g2.appendChild(field(t("cstd.f.mdns"), inp("cs-mdns", (c.mdns_services || []).map((x) => x.replace(/\.local$/, "")).join(", "), "text", { placeholder: "_meingeraet._tcp" }), t("cstd.f.mdns.hint", { n: L.mdns, t: L.mdns_total })));
+  g2.appendChild(field(t("cstd.f.oui"), inp("cs-oui", (c.mac_ouis || []).join(", "), "text", { placeholder: "00:1d:c1" }), t("cstd.f.oui.hint", { n: L.ouis })));
+  g2.appendChild(field(t("cstd.f.kw"), inp("cs-kw", (c.keywords || []).join(", "), "text", { placeholder: "videowall-x" }), t("cstd.f.kw.hint", { n: L.keywords })));
+  g2.appendChild(field(t("cstd.f.oid"), inp("cs-oid", (c.sys_object_ids || []).join(", "), "text", { placeholder: "1.3.6.1.4.1.12345" }), t("cstd.f.oid.hint", { n: L.oids })));
+  f.appendChild(g2);
+  // HTTP-Abfragen (max. 2)
+  f.appendChild(el("div", "cstd-sub", t("cstd.f.http")));
+  f.appendChild(el("div", "form-hint", t("cstd.f.http.hint")));
+  for (let i = 0; i < (L.http || 2); i++) {
+    const h = (c.http || [])[i] || { port: "", tls: false, path: "", marker: "" };
+    const row = el("div", "cstd-http");
+    row.appendChild(field(t("cstd.f.http.port"), inp(`cs-h${i}-port`, h.port, "number", { min: 1, max: 65535, placeholder: i ? "" : "80" })));
+    const tl = el("label", "radio");
+    const tc = el("input");
+    tc.type = "checkbox";
+    tc.id = `cs-h${i}-tls`;
+    tc.checked = !!h.tls;
+    tl.appendChild(tc);
+    tl.appendChild(el("span", "", "HTTPS"));
+    row.appendChild(tl);
+    row.appendChild(field(t("cstd.f.http.path"), inp(`cs-h${i}-path`, h.path, "text", { maxLength: 128, placeholder: i ? "" : "/api/info" })));
+    row.appendChild(field(t("cstd.f.http.marker"), inp(`cs-h${i}-marker`, h.marker, "text", { maxLength: 64, placeholder: i ? "" : "VideoWall X" })));
+    f.appendChild(row);
+  }
+  const read = () => {
+    const http = [];
+    for (let i = 0; i < (L.http || 2); i++) {
+      const port = parseInt($(`#cs-h${i}-port`).value, 10);
+      const marker = $(`#cs-h${i}-marker`).value.trim();
+      if (!port && !marker) continue;
+      http.push({ port: port || 0, tls: $(`#cs-h${i}-tls`).checked, path: $(`#cs-h${i}-path`).value.trim(), marker });
+    }
+    return {
+      name: $("#cs-name").value.trim(),
+      description: $("#cs-desc").value.trim(),
+      icon: $("#cs-icon").value,
+      color: $("#cs-color").value,
+      kind: $("#cs-kind").value,
+      enabled: $("#cs-enabled").checked,
+      match_all: $("#cs-mode").value === "all",
+      tcp_ports: splitList($("#cs-ports").value).map((x) => parseInt(x, 10)).map((n) => (n > 0 && n < 65536 ? n : 0)),
+      mdns_services: splitList($("#cs-mdns").value),
+      mac_ouis: splitList($("#cs-oui").value),
+      keywords: splitList($("#cs-kw").value),
+      sys_object_ids: splitList($("#cs-oid").value),
+      http,
+    };
+  };
+  // Test gegen eine Adresse
+  f.appendChild(el("h4", "", t("cstd.test")));
+  f.appendChild(el("div", "form-hint", t("cstd.test.hint")));
+  const tg = el("div", "cstd-test");
+  tg.appendChild(field(t("cstd.test.ip"), inp("cs-test-ip", "", "text", { placeholder: "192.168.1.50" })));
+  const bTest = iconButton("btn with-icon", "radar", t("cstd.test.title"), t("cstd.test.run"));
+  const out = el("div", "cstd-test-out muted small");
+  bTest.onclick = async () => {
+    const host = $("#cs-test-ip").value.trim();
+    if (!host) return;
+    bTest.disabled = true;
+    out.textContent = t("cstd.test.running");
+    try {
+      const res = await api("/api/av/custom/test", { method: "POST", json: { standard: read(), host } });
+      out.className = "cstd-test-out small " + (res.match ? "ok" : "err");
+      out.textContent = (res.match ? t("cstd.test.yes") : t("cstd.test.no")) + (res.evidence.length ? ` – ${res.evidence.join(", ")}` : "");
+    } catch (e) {
+      out.className = "cstd-test-out small err";
+      out.textContent = e.message;
+    } finally {
+      bTest.disabled = false;
+    }
+  };
+  tg.appendChild(bTest);
+  f.appendChild(tg);
+  f.appendChild(out);
+  const acts = el("div", "archive-actions dev-actions");
+  const bSave = iconButton("btn primary with-icon", "check", t("cstd.save.title"), t("common.save"));
+  const err = el("span", "err small");
+  bSave.onclick = async () => {
+    err.textContent = "";
+    bSave.disabled = true;
+    try {
+      const body = read();
+      const res = c.id
+        ? await api(`/api/av/custom/${encodeURIComponent(c.id)}`, { method: "PUT", json: body })
+        : await api("/api/av/custom", { method: "POST", json: body });
+      toast(t("cstd.saved", { name: body.name }));
+      DEV.cstdSel = c.id || res.id || null;
+      await loadDevices();
+    } catch (e) {
+      err.textContent = e.message;
+    } finally {
+      bSave.disabled = false;
+    }
+  };
+  acts.appendChild(bSave);
+  const bCancel = iconButton("btn with-icon", "x", t("common.cancel"), t("common.cancel"));
+  bCancel.onclick = () => { DEV.cstdSel = null; renderDevDetail(); };
+  acts.appendChild(bCancel);
+  acts.appendChild(err);
+  f.appendChild(acts);
+  setTimeout(() => { upd(); const n = $("#cs-name"); if (n) n.oninput = upd; }, 0);
+  return f;
 }
 
 async function renderDbView(pane) {
@@ -4696,6 +4944,7 @@ const HELP_GUIDES = [
   { id: "conn", icon: "plus", steps: ["conn"] },
   { id: "device", icon: "network-tree", admin: true, steps: ["dev-new", "tree", "access"] },
   { id: "disc", icon: "radar", admin: true, steps: ["disc", "disc2", "disc-light", "disc-plat"] },
+  { id: "cstd", icon: "star", admin: true, steps: ["cstd", "cstd-test", "cstd-disc"] },
   { id: "monitor", icon: "activity", admin: true, steps: ["snmp", "monitor"] },
   { id: "alerts", icon: "bell-ring", admin: true, steps: ["metrics", "alerts", "thresholds", "rules", "rule-edit"] },
   { id: "traps", icon: "bell", admin: true, steps: ["traps", "trapset", "mail", "mail2", "smtp"] },
@@ -5457,6 +5706,7 @@ function init() {
   $("#btn-dev-db").onclick = () => { DEV.view = "db"; renderDevTree(); renderDevDetail(); };
   $("#btn-dev-alerts").onclick = () => { DEV.view = "alerts"; renderDevTree(); renderDevDetail(); };
   $("#btn-dev-thresholds").onclick = () => { DEV.view = "thresholds"; renderDevTree(); renderDevDetail(); };
+  $("#btn-dev-stds").onclick = () => { DEV.view = "customstd"; DEV.cstdSel = null; renderDevTree(); renderDevDetail(); };
   $("#btn-snippet-save").onclick = saveSnippet;
   $("#btn-snippet-new").onclick = () => {
     S.editingSnippet = null;

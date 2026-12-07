@@ -26,6 +26,7 @@ eintragen; die Nummern entsprechen den Schritten im Text.
 | 9 | [Eigenes Passwort ändern](anleitungen/09-passwort-aendern.md) | alle |
 | 10 | [Logging: Aktivitäten ansehen, filtern und archivieren](anleitungen/10-logging.md) | Admins |
 | 11 | [Schwellwerte und Alarme: Messwerte überwachen und melden](anleitungen/11-schwellwerte-und-alarme.md) | Admins |
+| 18 | [Eigene AV-Standards anlegen](anleitungen/18-eigene-av-standards.md) | Admins |
 
 **Einrichtung per Umgebungsvariablen** (am Align Controller in der App-Verwaltung):
 

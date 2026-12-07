@@ -255,6 +255,8 @@ pub struct GlobalSettings {
     pub alerts: crate::alerts::AlertSettings,
     /// zusätzliche Alarmkanäle (Webhook, Syslog) und Wiederholung
     pub notify: crate::notify::NotifySettings,
+    /// eigene AV-Standards (Name, Merkmale; siehe customstd.rs)
+    pub custom_standards: Vec<crate::customstd::CustomStandard>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Default)]
@@ -416,6 +418,7 @@ impl Devices {
         let mut store = load_inventory(&dir, &inv);
         // Alarm-Vorlagen beim ersten Start anlegen
         let seeded = crate::alerts::ensure_defaults(&mut store.settings.alerts) | crate::alerts::add_new_templates(&mut store.settings.alerts);
+        crate::customstd::install(&store.settings.custom_standards);
         // übernimmt beim ersten Start auch ein altes traps.jsonl
         let db = crate::monitoring::MonitorDb::open(data_dir);
         // letzten bekannten Status wiederherstellen (nur für vorhandene Geräte)
@@ -473,6 +476,28 @@ impl Devices {
 
     pub fn set_notify_settings(&self, n: crate::notify::NotifySettings) -> std::io::Result<()> {
         self.store.wr().settings.notify = n;
+        self.save()
+    }
+
+    /// Eigene Standards ersetzen. Geräte werden neu bewertet: Hinweise geänderter bzw.
+    /// gelöschter Standards fallen weg, Treffer aus gespeicherten Daten kommen dazu.
+    pub fn set_custom_standards(&self, list: Vec<crate::customstd::CustomStandard>) -> std::io::Result<()> {
+        {
+            let mut st = self.store.wr();
+            let old = std::mem::take(&mut st.settings.custom_standards);
+            let changed: Vec<crate::customstd::CustomStandard> =
+                list.iter().filter(|c| !old.iter().any(|o| o == *c)).cloned().collect();
+            let stale: Vec<String> = old.iter().filter(|o| !list.iter().any(|c| c == *o)).map(|o| o.id.clone()).collect();
+            for d in st.devices.iter_mut() {
+                d.evidence.retain(|e| !e.standard.custom_id().is_some_and(|id| stale.iter().any(|s| s == id.as_str())));
+                d.standards_manual.retain(|s| !s.custom_id().is_some_and(|id| !list.iter().any(|c| c.id == id.as_str())));
+                d.standards_excluded.retain(|s| !s.custom_id().is_some_and(|id| !list.iter().any(|c| c.id == id.as_str())));
+                let ev = crate::customstd::offline_evidence(d, &changed);
+                d.add_evidence(ev);
+            }
+            crate::customstd::install(&list);
+            st.settings.custom_standards = list;
+        }
         self.save()
     }
 
@@ -541,6 +566,7 @@ impl Devices {
             let keep: std::collections::HashSet<&str> = devices.iter().map(|d| d.id.as_str()).collect();
             let removed = st.devices.iter().filter(|d| !keep.contains(d.id.as_str())).map(|d| d.id.clone()).collect();
             st.devices = devices;
+            crate::customstd::install(&settings.custom_standards);
             st.settings = settings;
             removed
         };
@@ -1108,8 +1134,9 @@ pub async fn list_devices(
     };
     let settings = state.devices.settings();
     let intervals = json!({ "default": settings.alerts.poll_default, "groups": settings.alerts.group_intervals });
+    let custom = custom_json(&state, admin)["standards"].take();
     if !admin {
-        return Ok(Json(json!({ "devices": devices, "read_only": true, "mail_recipients": mail_recipients(&state), "intervals": intervals })));
+        return Ok(Json(json!({ "devices": devices, "read_only": true, "mail_recipients": mail_recipients(&state), "intervals": intervals, "custom_standards": custom })));
     }
     let has_trap_community = DeviceSecrets::load(&state.data_dir, GLOBAL_TRAP_SECRET_ID).community.is_some();
     let has_smtp_password = crate::vault::device_secret_get(&state.data_dir, crate::trapmail::SMTP_SECRET_ID).is_some();
@@ -1117,6 +1144,7 @@ pub async fn list_devices(
     Ok(Json(json!({
         "read_only": false,
         "intervals": intervals,
+        "custom_standards": custom,
         "has_smtp_password": has_smtp_password,
         "mail_status": mail_status,
         "mail_recipients": mail_recipients(&state),
@@ -1210,6 +1238,9 @@ fn apply_input(d: &mut Device, inp: DeviceInput, secrets: &mut DeviceSecrets) ->
             if let Some(s) = std {
                 d.add_evidence([Evidence { standard: s, source: format!("MAC-OUI ({vendor})") }]);
             }
+        }
+        if let Some(m) = d.mac.clone() {
+            d.add_evidence(crate::customstd::oui_matches(&m));
         }
     }
     if inp.vendor.is_some() {
@@ -1420,6 +1451,139 @@ pub async fn delete_device(
     state.devices.save().map_err(|e| ApiError::internal(e.into()))?;
     crate::api::audit_pub(&state, &headers, "device.delete", &format!("{} ({})", removed.name, removed.host));
     Ok(Json(json!({"ok": true})))
+}
+
+// ---------------------------------------------------------------------------
+// Eigene AV-Standards (Verwaltung nur Admins, Anzeige für alle Angemeldeten)
+// ---------------------------------------------------------------------------
+
+fn custom_json(state: &AppState, admin: bool) -> serde_json::Value {
+    let list = state.devices.settings().custom_standards;
+    let store = state.devices.store.rd();
+    let items: Vec<serde_json::Value> = list
+        .iter()
+        .map(|c| {
+            let n = c.std().map(|s| store.devices.iter().filter(|d| d.standards().contains(&s)).count()).unwrap_or(0);
+            let mut v = if admin {
+                serde_json::to_value(c).unwrap_or_default()
+            } else {
+                json!({"id": c.id, "name": c.name, "description": c.description, "icon": c.icon, "color": c.color, "enabled": c.enabled})
+            };
+            v["key"] = json!(format!("{}{}", crate::av::CUSTOM_PREFIX, c.id));
+            v["devices"] = json!(n);
+            v
+        })
+        .collect();
+    json!({
+        "standards": items,
+        "icons": crate::customstd::ICONS,
+        "colors": crate::customstd::COLORS,
+        "kinds": crate::alerts::KINDS,
+        "limits": {
+            "standards": crate::customstd::MAX_STANDARDS, "ports": crate::customstd::MAX_PORTS,
+            "ports_total": crate::customstd::MAX_PORTS_TOTAL, "mdns": crate::customstd::MAX_MDNS,
+            "mdns_total": crate::customstd::MAX_MDNS_TOTAL, "ouis": crate::customstd::MAX_OUIS,
+            "keywords": crate::customstd::MAX_KEYWORDS, "oids": crate::customstd::MAX_OIDS, "http": crate::customstd::MAX_HTTP,
+        },
+    })
+}
+
+pub async fn list_custom_standards(
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let admin = require_viewer(&state, &headers)?;
+    Ok(Json(custom_json(&state, admin)))
+}
+
+fn save_custom(state: &AppState, list: Vec<crate::customstd::CustomStandard>) -> Result<(), ApiError> {
+    crate::customstd::validate_list(&list).map_err(|e| ApiError::bad_request(e.to_string()))?;
+    state.devices.set_custom_standards(list).map_err(|e| ApiError::internal(e.into()))
+}
+
+pub async fn create_custom_standard(
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+    Json(inp): Json<crate::customstd::CustomStandard>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    crate::api::require_admin_pub(&state, &headers)?;
+    let mut c = crate::customstd::validate(&inp).map_err(|e| ApiError::bad_request(e.to_string()))?;
+    let mut list = state.devices.settings().custom_standards;
+    let taken: Vec<String> = list.iter().map(|x| x.id.clone()).collect();
+    c.id = crate::customstd::slug_for(&c.name, &taken);
+    c.created = now();
+    c.updated = c.created;
+    let (id, name) = (c.id.clone(), c.name.clone());
+    list.push(c);
+    save_custom(&state, list)?;
+    crate::api::audit_pub(&state, &headers, "avstd.create", &format!("Eigener AV-Standard „{name}“ ({id}) angelegt"));
+    let mut v = custom_json(&state, true);
+    v["id"] = json!(id);
+    Ok(Json(v))
+}
+
+pub async fn update_custom_standard(
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+    AxPath(id): AxPath<String>,
+    Json(inp): Json<crate::customstd::CustomStandard>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    crate::api::require_admin_pub(&state, &headers)?;
+    let mut list = state.devices.settings().custom_standards;
+    let pos = list.iter().position(|x| x.id == id).ok_or_else(|| ApiError::not_found("Standard nicht gefunden"))?;
+    let mut c = crate::customstd::validate(&inp).map_err(|e| ApiError::bad_request(e.to_string()))?;
+    c.id = id.clone();
+    c.created = list[pos].created;
+    c.updated = now();
+    let name = c.name.clone();
+    list[pos] = c;
+    save_custom(&state, list)?;
+    crate::api::audit_pub(&state, &headers, "avstd.update", &format!("Eigener AV-Standard „{name}“ ({id}) geändert"));
+    Ok(Json(custom_json(&state, true)))
+}
+
+pub async fn delete_custom_standard(
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+    AxPath(id): AxPath<String>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    crate::api::require_admin_pub(&state, &headers)?;
+    let mut list = state.devices.settings().custom_standards;
+    let pos = list.iter().position(|x| x.id == id).ok_or_else(|| ApiError::not_found("Standard nicht gefunden"))?;
+    let removed = list.remove(pos);
+    save_custom(&state, list)?;
+    crate::api::audit_pub(&state, &headers, "avstd.delete", &format!("Eigener AV-Standard „{}“ ({id}) gelöscht", removed.name));
+    Ok(Json(custom_json(&state, true)))
+}
+
+#[derive(Deserialize)]
+pub struct CustomTestBody {
+    pub standard: crate::customstd::CustomStandard,
+    pub host: String,
+    pub interface: Option<String>,
+}
+
+/// Einen (auch ungespeicherten) Standard gegen eine Adresse prüfen (TCP-Ports, Banner,
+/// HTTP, MAC aus der ARP-Tabelle). Nur Admins, wie die Discovery.
+pub async fn test_custom_standard(
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+    Json(body): Json<CustomTestBody>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    crate::api::require_admin_pub(&state, &headers)?;
+    let c = crate::customstd::validate(&body.standard).map_err(|e| ApiError::bad_request(e.to_string()))?;
+    let ip: IpAddr = body.host.trim().parse().map_err(|_| ApiError::bad_request("Bitte eine IP-Adresse angeben"))?;
+    let iface = body.interface.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    if let Some(name) = &iface {
+        if !crate::netif::exists(name) {
+            return Err(ApiError::bad_request(format!("Unbekannte Schnittstelle: {name}")));
+        }
+        crate::discovery::check_interface(name, ip).map_err(|e| ApiError::bad_request(e.to_string()))?;
+    }
+    let (ev, ok) = crate::customstd::test_host(&c, ip, iface).await;
+    crate::api::audit_pub(&state, &headers, "avstd.test", &format!("Eigener AV-Standard „{}“ gegen {ip} geprüft: {}", c.name, if ok { "erkannt" } else { "nicht erkannt" }));
+    let sources: Vec<String> = ev.into_iter().map(|e| e.source).collect();
+    Ok(Json(json!({"ok": true, "match": ok, "evidence": sources})))
 }
 
 /// Übernahme aus der Discovery: pro Host zusammenführen (bestehende Geräte gleicher

@@ -141,7 +141,13 @@ Repo: https://github.com/Traxpoint/av-pilot Deployment als Docker-Image / .app-D
   platforms::poll() bei MonitorSettings.vendor_api (None = an) → DeviceStatus.api_ok, Metrik api_down, LW3-Temperatur;
   Rolle control → Gerätetyp „control“. Neue Alarm-Vorlagen ergänzt alerts::add_new_templates() einmalig (known_templates).
   Test ohne Hardware: scripts/doku-screenshots/platform_sim.py (README dort). IPMX: probe_nmos_ipmx() fragt die IS-04-Node-API v1.3
-  (Port aus mDNS-SRV _nmos-node._tcp) nach senders/receivers/self ab. `devices.rs`: Geräte-Inventar data/devices/inventory.db (`inventory.rs`: SQLite, Diff-Speichern nur geänderter Geräte, last_seen gedrosselt 10 min, einmalige Migration devices.json → devices.json.migriert, unlesbare JSON nie überschreiben, unlesbare Zeilen nie löschen),
+  (Port aus mDNS-SRV _nmos-node._tcp) nach senders/receivers/self ab. Eigene AV-Standards (`customstd.rs`, seit v1.42): AvStandard::Custom(CustomId)
+  (Copy, max. 20 Zeichen, API-Schlüssel „c_<id>“, eigene Serialize/Deserialize in av.rs), Liste in GlobalSettings.custom_standards,
+  Registry per customstd::install() (Devices::load, set_custom_standards, apply_remote). Merkmale werden zentral eingespeist:
+  text_hints → Stichwörter, snmp_hints → sysObjectID, mdns_service_types()/mdns_standards() → mDNS, customstd::port_matches/
+  oui_matches/http_probe in discovery_scan; standards_of() filtert über customstd::accepted() (existiert, aktiv, Modus „alle“).
+  KEINE Regex (ReDoS), Grenzen in customstd (MAX_*); Quelltexte der Hinweise bestimmen die Merkmalsart (cat_of: „TCP “, „mDNS “,
+  „MAC-OUI “, „sysObjectID “, „HTTP“, sonst Stichwort). API /api/av/custom* (GET Viewer, Rest Admin). Test: custom_sim.py + e_custom.js. `devices.rs`: Geräte-Inventar data/devices/inventory.db (`inventory.rs`: SQLite, Diff-Speichern nur geänderter Geräte, last_seen gedrosselt 10 min, einmalige Migration devices.json → devices.json.migriert, unlesbare JSON nie überschreiben, unlesbare Zeilen nie löschen),
   Geheimnisse NUR über vault::device_secret_* (data/devices/secrets.json, Team-Schlüssel,
   AAD "device:<id>"), API liefert nur has_*-Flags; Poller (5-s-Takt, Intervall 15 s..24 h; effektiv per alerts::effective_interval: Gerät, sonst bei
   snmp.poll_inherit spezifischste Gruppe aus AlertSettings.group_intervals, sonst poll_default),
