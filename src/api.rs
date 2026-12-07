@@ -1141,6 +1141,7 @@ pub async fn get_state(
         "forwards": forward::statuses(&state),
         "auth_required": !state.auth.open_access(),
         "version": env!("CARGO_PKG_VERSION"),
+        "build_time": env!("AVPILOT_BUILD_TIME"),
     }))
 }
 
