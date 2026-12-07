@@ -6,6 +6,13 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.41.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.41.1) – 2026-12-07
+
+Version and build date in the About tab / Version und Erstellungsdatum im Über-Tab
+
+- Der Reiter **Über** in der Hilfe (F1) zeigt jetzt **Version** und **Erstellt am** (Datum und Uhrzeit des Builds, in Ortszeit und Sprache formatiert) als eigene Zeilen. Das Datum wird beim Kompilieren gesetzt (`build.rs`); ist `SOURCE_DATE_EPOCH` gesetzt, wird es für reproduzierbare Builds verwendet. Das bisher fest eingetragene Datum neben dem Autor entfällt. `/api/state` liefert zusätzlich `build_time` (UTC, ISO 8601). Texte in de/en/fr.
+- The **About** tab in the help (F1) now shows **Version** and **Build date** (date and time of the build, formatted in local time and language) as separate rows. The date is set at compile time (`build.rs`); if `SOURCE_DATE_EPOCH` is set it is used for reproducible builds. The previously hard-coded date next to the author is gone. `/api/state` also returns `build_time` (UTC, ISO 8601). Texts in de/en/fr.
+
 ## [1.41.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.41.0) – 2026-12-07
 
 Codecs and control systems: Crestron NVX, AMX SVSI, Matrox, Lightware / Codecs und Steuerungen
