@@ -94,3 +94,27 @@ ip netns exec lnode python3 scripts/doku-screenshots/light_sim.py &
 node scripts/doku-screenshots/e_light.js de                                   # docs/bilder/33, 34
 for l in de en fr; do OUT=static/help/$l/ node scripts/doku-screenshots/e_light.js $l help; done   # disc-light.png
 ```
+
+## Codecs und Steuerungen (Crestron, AMX SVSI, Matrox, Lightware) ohne Hardware
+
+`platform_sim.py` simuliert in einem Netz-Namespace einen Crestron DM-NVX-E30 (10.78.0.2) und CP4
+(10.78.0.3) mit Autodiscovery (UDP 41794) und CIP-Port, einen SVSI-Encoder und -Decoder (10.78.0.4/5,
+`getStatus` auf TCP 50002), einen Lightware UBEX (10.78.0.6, LW3 auf TCP 6107) und einen AMX NX-2200
+(10.78.0.7, Beacon UDP 9131 + ICSP 1319). Ein zweiter Namespace mit Matrox-MAC (00:20:fc:…) steht für
+ein Matrox-Gerät (10.78.0.8). Beide hängen an einer Bridge, damit ein Scan alle sieht:
+
+```bash
+ip link add br-sim type bridge && ip link set br-sim up && ip addr add 10.78.0.1/24 dev br-sim
+ip netns add pnode && ip link add ph0 type veth peer name pn0 && ip link set pn0 netns pnode
+ip link set ph0 master br-sim && ip link set ph0 up
+ip netns exec pnode sh -c 'for i in 2 3 4 5 6 7; do ip addr add 10.78.0.$i/24 brd 10.78.0.255 dev pn0; done; ip link set pn0 up; ip route add 224.0.0.0/4 dev pn0'
+ip netns add mnode && ip link add mh0 type veth peer name mn0 && ip link set mn0 netns mnode
+ip link set mh0 master br-sim && ip link set mh0 up
+ip netns exec mnode sh -c 'ip link set mn0 address 00:20:fc:12:34:56; ip addr add 10.78.0.8/24 dev mn0; ip link set mn0 up'
+ip netns exec pnode python3 scripts/doku-screenshots/platform_sim.py &
+ip netns exec mnode python3 -m http.server --bind 10.78.0.8 80 &
+node scripts/doku-screenshots/e_platforms.js de                                   # docs/bilder/35, 36
+for l in de en fr; do OUT=static/help/$l/ node scripts/doku-screenshots/e_platforms.js $l help; done   # disc-plat.png
+```
+
+Die Antworten folgen den Hersteller-Dokumentationen; echte Geräte können abweichen.

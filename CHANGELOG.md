@@ -6,6 +6,19 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.41.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.41.0) – 2026-12-07
+
+Codecs and control systems: Crestron NVX, AMX SVSI, Matrox, Lightware / Codecs und Steuerungen
+
+- Neue Hersteller-Plattformen mit eigenem neutralen Icon, Farbe und Beschreibung: Crestron (DM NVX, Steuerprozessoren), AMX SVSI (N-Series, NetLinx), Matrox (ConvertIP, Maevex, Monarch) und Lightware (UBEX, VINX, TPN/TPX, Taurus/MMX).
+- Discovery-Option „Codecs und Steuerungen erkennen“ (standardmäßig an, nur lesend): Crestron-Autodiscovery (UDP 41794) und CIP-Ports, SVSI-`getStatus` (TCP 50002), AMX-Beacons (UDP 9131) und ICSP-Port 1319, Lightware LW3 (TCP 6107), Matrox über MAC-Hersteller/mDNS/NMOS. Ergebnis mit Modell, Rolle, Name und Firmware.
+- Überwachung: Schalter „Hersteller-API abfragen“, Messgröße „Hersteller-API“, Lightware-CPU-Temperatur, Firmware-Wechsel im App-Log. Neuer Gerätetyp „Mediensteuerung“ mit Vorlage, Vorlage „Codec-API“; neue Vorlagen werden bei Updates einmalig ergänzt.
+- Getestet nur mit simulierten Geräten (`scripts/doku-screenshots/platform_sim.py`), nicht mit echter Hardware.
+- New manufacturer platforms with their own neutral icon, colour and description: Crestron (DM NVX, control processors), AMX SVSI (N-Series, NetLinx), Matrox (ConvertIP, Maevex, Monarch) and Lightware (UBEX, VINX, TPN/TPX, Taurus/MMX).
+- Discovery option “Detect codecs and controllers” (on by default, read-only): Crestron autodiscovery (UDP 41794) and CIP ports, SVSI `getStatus` (TCP 50002), AMX beacons (UDP 9131) and ICSP port 1319, Lightware LW3 (TCP 6107), Matrox via MAC vendor/mDNS/NMOS. Results show model, role, name and firmware.
+- Monitoring: switch “Query manufacturer API”, metric “Manufacturer API”, Lightware CPU temperature, firmware changes in the app log. New device type “Control system” with a template, template “Codec API”; new templates are added once on update.
+- Tested only with simulated devices (`scripts/doku-screenshots/platform_sim.py`), not with real hardware.
+
 ## [1.40.2](https://github.com/Traxpoint/av-pilot/releases/tag/v1.40.2) – 2026-12-07
 
 No false task restarts after sleep or a paused VM / Keine falschen Task-Neustarts nach Ruhezustand oder pausierter VM

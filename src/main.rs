@@ -7,6 +7,7 @@ mod desktop;
 mod discovery;
 mod snmp;
 mod av;
+mod platforms;
 mod devices;
 mod https_redirect;
 mod vault;

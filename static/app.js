@@ -1790,10 +1790,16 @@ const AV_STANDARDS = [
   { key: "osc", icon: "av-osc", label: "OSC" },
   { key: "kinet", icon: "av-kinet", label: "KiNET" },
   { key: "manet", icon: "av-manet", label: "MA-Net" },
+  // Hersteller-Plattformen: AV-over-IP-Codecs und Mediensteuerungen
+  { key: "crestron", icon: "av-crestron", label: "Crestron" },
+  { key: "amx", icon: "av-amx", label: "AMX SVSI" },
+  { key: "matrox", icon: "av-matrox", label: "Matrox" },
+  { key: "lightware", icon: "av-lightware", label: "Lightware" },
 ];
+const PLATFORM_KEYS = ["crestron", "amx", "matrox", "lightware"];
 const AV_BY_KEY = Object.fromEntries(AV_STANDARDS.map((s) => [s.key, s]));
 // Haupt-Icon eines Geräts: der spezifischste Standard zuerst (IPMX vor ST 2110/NMOS)
-const AV_PRIORITY = ["ipmx", "sdvoe", "ndi", "dante", "qsys", "manet", "kinet", "artnet", "sacn", "ravenna", "aes67", "st2110", "nmos", "rdm", "osc", "avb", "airplay"];
+const AV_PRIORITY = ["ipmx", "sdvoe", "crestron", "amx", "lightware", "matrox", "ndi", "dante", "qsys", "manet", "kinet", "artnet", "sacn", "ravenna", "aes67", "st2110", "nmos", "rdm", "osc", "avb", "airplay"];
 function primaryStd(list) {
   const l = list || [];
   return AV_PRIORITY.find((k) => l.includes(k)) || l[0];
@@ -1882,6 +1888,18 @@ function lightLines(l) {
   return out;
 }
 
+// Herstellerdaten (Crestron/AMX/Matrox/Lightware) als eine Textzeile
+function platformText(p) {
+  if (!p) return "";
+  const parts = [[p.make, p.model].filter(Boolean).join(" ")];
+  if (p.role && p.role !== "other") parts.push(t("role." + p.role));
+  if (p.name && p.name !== p.model) parts.push(p.name);
+  if (p.firmware) parts.push(`${t("plat.fw")} ${p.firmware}`);
+  if (p.serial) parts.push(`${t("plat.sn")} ${p.serial}`);
+  for (const d of p.detail || []) parts.push(d);
+  return parts.filter(Boolean).join(" · ");
+}
+
 async function runDiscoveryScan() {
   const target = $("#disc-target").value.trim();
   const iface = $("#disc-iface").value || null;
@@ -1895,7 +1913,7 @@ async function runDiscoveryScan() {
   try {
     const r = await api("/api/discovery/scan", {
       method: "POST",
-      json: { target, ports, interface: iface, snmp, av: $("#disc-av").checked, light: $("#disc-light").checked },
+      json: { target, ports, interface: iface, snmp, av: $("#disc-av").checked, light: $("#disc-light").checked, platforms: $("#disc-platforms").checked },
     });
     discLast = { r, snmp };
     const hosts = r.hosts || [];
@@ -1947,6 +1965,7 @@ async function runDiscoveryScan() {
       if ((h.sap_sessions || []).length) lines.push(`<span class="tag">SAP</span> ${esc(h.sap_sessions.slice(0, 3).join(", "))}`);
       if (h.qdp && Object.keys(h.qdp).length) lines.push(`<span class="tag">QDP</span> ${esc(Object.values(h.qdp).join(" · "))}`);
       for (const l of lightLines(h.light)) lines.push(`<span class="tag">${esc(l.tag)}</span> ${esc(l.text)}`);
+      if (h.platform) lines.push(`<span class="tag">${esc(h.platform.make || "API")}</span> ${esc(platformText(h.platform))}`);
       tdInfo.innerHTML = lines.join("<br>") || "–";
       [tdSel, tdHost, tdStd, tdSvc, tdInfo].forEach((td) => tr.appendChild(td));
       tb.appendChild(tr);
@@ -1981,7 +2000,15 @@ async function importDiscovered() {
       mdns_names: h.mdns ? h.mdns.instances : [],
       sap_sessions: h.sap_sessions || [],
       lighting: lightLines(h.light).map((l) => `${l.tag}: ${l.text}`),
+      platform: h.platform || undefined,
     };
+    const pl = h.platform;
+    if (pl) {
+      if (pl.model) it.model = pl.model;
+      if (!h.snmp) it.name = pl.name || pl.model || undefined;
+      if (!it.vendor && pl.make) it.vendor = pl.make;
+      if (!it.mac && pl.mac) it.mac = pl.mac;
+    }
     const an = h.light && h.light.artnet;
     if (an && !h.snmp) it.name = an.short_name || undefined;
     else if (!h.snmp && h.light && h.light.sacn_source) it.name = h.light.sacn_source;
@@ -2360,7 +2387,7 @@ function devForm(d) {
     const nl = field(t("dev.f.notes"), notes);
     nl.classList.add("full");
     f.appendChild(nl);
-    if (d.sys_descr || (d.services || []).length || (d.mdns_names || []).length || (d.lighting || []).length) {
+    if (d.sys_descr || (d.services || []).length || (d.mdns_names || []).length || (d.lighting || []).length || d.platform) {
       const dl = el("dl", "about-list dev-facts");
       const add = (k, v) => { if (v) { dl.appendChild(el("dt", "", k)); dl.appendChild(el("dd", "", v)); } };
       add("sysName", d.sys_name);
@@ -2370,6 +2397,7 @@ function devForm(d) {
       add("mDNS", (d.mdns_names || []).join(", "));
       add("SAP", (d.sap_sessions || []).join(", "));
       add(t("dev.f.lighting"), (d.lighting || []).join(" | "));
+      add(t("dev.f.platform"), platformText(d.platform));
       add(t("dev.f.lastseen"), d.last_seen ? new Date(d.last_seen * 1000).toLocaleString() : "");
       f.appendChild(dl);
     }
@@ -2436,6 +2464,18 @@ function devForm(d) {
     const muteOpts = [["keep", muted ? t("dev.mute.until", { t: fmtTime(mo.mute_until) }) : t("dev.mute.off")], ["0", t("dev.mute.off")], ["3600", "1 h"], ["14400", "4 h"], ["86400", "24 h"], ["604800", t("dev.mute.week")]];
     if (!muted) muteOpts.splice(1, 1);
     grid.appendChild(field(t("dev.mute"), sel("dv-mute", muteOpts, "keep"), t("dev.mute.hint")));
+    // Hersteller-API (nur bei erkannter Plattform mit abfragbarer Schnittstelle)
+    if ((d.standards || []).some((k) => PLATFORM_KEYS.includes(k) && k !== "matrox")) {
+      const vl = el("label", "radio full");
+      vl.title = t("dev.mon.vendor.hint");
+      const vc = el("input");
+      vc.type = "checkbox";
+      vc.id = "dv-mon-vendor";
+      vc.checked = mo.vendor_api !== false;
+      vl.appendChild(vc);
+      vl.appendChild(el("span", "", " " + t("dev.mon.vendor")));
+      grid.appendChild(vl);
+    }
     const st = d.status;
     const dl = el("dl", "about-list dev-facts");
     const add = (k, v) => { dl.appendChild(el("dt", "", k)); dl.appendChild(el("dd", "", v == null || v === "" ? "–" : String(v))); };
@@ -2445,6 +2485,7 @@ function devForm(d) {
     add(t("dev.mon.ifs"), st && st.ifs_up != null ? t("dev.mon.ifs.val", { u: st.ifs_up, d: st.ifs_down }) : "");
     add("SNMP", st && st.snmp_ok != null ? (st.snmp_ok ? "OK" : t("dev.mon.fail")) : "");
     add("TCP", st && st.tcp_ok != null ? (st.tcp_ok ? "OK" : t("dev.mon.fail")) : "");
+    if (st && st.api_ok != null) add(t("dev.mon.api"), st.api_ok ? "OK" : t("dev.mon.fail"));
     if (st && st.error) add(t("dev.mon.error"), st.error);
     f.appendChild(dl);
     if (d.id) f.appendChild(devMetricsBlock(d));
@@ -2556,6 +2597,7 @@ async function saveDevice(d) {
       tcp_port: numOrNull($("#dv-mon-tcp").value),
       mute_until: mute === "keep" ? mo.mute_until ?? null : mute === "0" ? null : Math.floor(Date.now() / 1000) + parseInt(mute, 10),
     });
+    if ($("#dv-mon-vendor")) body.monitor.vendor_api = $("#dv-mon-vendor").checked;
     body.snmp = Object.assign({}, d.snmp || {}, readInterval("dv-mon-iv"));
     body.kind = $("#dv-kind").value;
   }
@@ -2867,7 +2909,7 @@ async function renderDbView(pane) {
 // Schwellwerte & Alarme (Messwerte per SNMP, Regeln, Abfrageintervalle)
 // ---------------------------------------------------------------------------
 const IV_CHOICES = [15, 30, 60, 300, 900, 3600];
-const ALERT_KINDS = ["switch", "audio", "video", "dsp", "lighting", "server", "other"];
+const ALERT_KINDS = ["switch", "audio", "video", "dsp", "control", "lighting", "server", "other"];
 
 function ivLabel(s) {
   s = Number(s) || 0;
@@ -4653,7 +4695,7 @@ const HELP_GUIDES = [
   { id: "start", icon: "log-in", steps: ["login", "pwchange", "main"] },
   { id: "conn", icon: "plus", steps: ["conn"] },
   { id: "device", icon: "network-tree", admin: true, steps: ["dev-new", "tree", "access"] },
-  { id: "disc", icon: "radar", admin: true, steps: ["disc", "disc2", "disc-light"] },
+  { id: "disc", icon: "radar", admin: true, steps: ["disc", "disc2", "disc-light", "disc-plat"] },
   { id: "monitor", icon: "activity", admin: true, steps: ["snmp", "monitor"] },
   { id: "alerts", icon: "bell-ring", admin: true, steps: ["metrics", "alerts", "thresholds", "rules", "rule-edit"] },
   { id: "traps", icon: "bell", admin: true, steps: ["traps", "trapset", "mail", "mail2", "smtp"] },

@@ -65,6 +65,46 @@ automatisch den Gerätetyp **Licht** (eigene Alarmvorlage für Antwortzeit und P
 > `--network host`. Viele Lichtnetze nutzen 2.x.x.x/8 oder 10.x.x.x/8 – legen Sie dafür am Controller
 > eine Schnittstelle in diesem Netz an und wählen Sie sie als **Schnittstelle**.
 
+## Codecs und Steuerungen (Crestron NVX, AMX SVSI, Matrox, Lightware)
+
+![Discovery: Codecs und Steuerungen](../bilder/35-discovery-codecs.png)
+
+1. **Codecs und Steuerungen erkennen** (standardmäßig an): AV Pilot fragt die Geräte während des
+   Scans direkt – nur lesend, an den Geräten wird nichts verändert:
+   - **Crestron:** Autodiscovery-Anfrage auf UDP 41794 (wie die Crestron Toolbox, nur in die
+     gescannten Netze); die Antwort nennt Hostname, Modell, Firmware und MAC. Zusätzlich wird geprüft,
+     ob die CIP-Ports TCP 41794/41796 offen sind.
+   - **AMX SVSI (N-Series):** `getStatus` an die N-Series-API auf TCP 50002 – liefert Encoder/Decoder,
+     Name, Firmware, Stream und Modus.
+   - **AMX NetLinx:** AMX-Beacons auf UDP 9131 (sie kommen nur etwa alle 40 s, ein Scan sieht sie daher
+     nicht immer) und der ICSP-Port TCP 1319.
+   - **Lightware:** LW3-Abfrage auf TCP 6107 (Produktname, Firmware, Seriennummer).
+   - **Matrox:** über den MAC-Hersteller (00:20:FC), mDNS-Namen `mtxcip-…` und – bei ConvertIP – NMOS/IPMX.
+     Matrox hat keine öffentliche Steuerschnittstelle, die AV Pilot abfragen könnte.
+2. Im Ergebnis stehen Hersteller, Modell, **Rolle** (Encoder, Decoder, Switcher, Recorder,
+   Mediensteuerung), Name und Firmware.
+
+Bei Scans mit bis zu 256 Adressen fragt AV Pilot alle Adressen ab, bei größeren nur die Hosts, die sich
+im Scan gemeldet haben (offener Port, SNMP, ARP). Geroutete Netze erreicht die Crestron-Autodiscovery
+per Unicast.
+
+Beim Übernehmen werden Name, Modell und Herstellerdaten gespeichert. Steuerprozessoren (Crestron CP4,
+MC4, VC-4 …, AMX NX/NetLinx) erhalten den Gerätetyp **Mediensteuerung**, Codecs und Switcher den Typ
+**Video**. Im Reiter **Überwachung** ist **Hersteller-API abfragen** eingeschaltet: Bei jeder Abfrage
+prüft AV Pilot die Hersteller-Schnittstelle (Crestron CIP, SVSI-API, AMX ICSP, Lightware LW3), übernimmt
+die Firmware (Wechsel landen im Log) und liest bei Lightware die CPU-Temperatur. Antwortet die
+Schnittstelle nicht mehr, meldet der Alarm **Hersteller-API** das – bei Steuerungen kritisch, bei
+Codecs als Warnung.
+
+![Steuerprozessor im Reiter Überwachung](../bilder/36-geraet-steuerung.png)
+
+> **Hinweis:** Getestet ist die Erkennung bisher nur mit simulierten Geräten nach den
+> Hersteller-Dokumentationen (`scripts/doku-screenshots/platform_sim.py`). Bei abweichenden Firmwares
+> erkennt AV Pilot das Gerät trotzdem über Port, MAC-Hersteller oder Namen, die Rolle lässt sich dann
+> über den Gerätetyp festlegen. Für Matrox-Geräte im Reiter Überwachung eine **TCP-Prüfung** (z. B.
+> Port 443) oder SNMP einschalten. UDP-Antworten und Beacons erreichen den Container nur mit
+> `--network host`.
+
 Welche Merkmale zu welchem Standard führen, steht in der Tabelle unter
 [Geräte, SNMP und AV-Standards](../referenz/geraete-snmp.md).
 

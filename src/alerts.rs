@@ -203,6 +203,9 @@ pub struct AlertSettings {
     pub max_per_hour: u32,
     /// Vorlagen wurden angelegt (erster Start)
     pub initialized: bool,
+    /// Vorlagen, die diese Installation schon kennt; neue Vorlagen späterer Versionen
+    /// werden einmalig ergänzt (gelöschte bekannte Vorlagen bleiben gelöscht)
+    pub known_templates: Vec<String>,
 }
 
 impl Default for AlertSettings {
@@ -219,6 +222,7 @@ impl Default for AlertSettings {
             throttle_minutes: 15,
             max_per_hour: 30,
             initialized: false,
+            known_templates: Vec::new(),
         }
     }
 }
@@ -252,7 +256,10 @@ pub struct Alert {
 // Gerätetyp und Vorlagen
 // ---------------------------------------------------------------------------
 
-pub const KINDS: &[&str] = &["switch", "audio", "video", "dsp", "lighting", "server", "other"];
+pub const KINDS: &[&str] = &["switch", "audio", "video", "dsp", "control", "lighting", "server", "other"];
+
+/// Vorlagen bis v1.40 (für die einmalige Ergänzung neuer Vorlagen bei Updates).
+const TEMPLATES_V140: &[&str] = &["base", "switch", "audio", "video", "dsp", "lighting", "server"];
 
 /// Gerätetyp: manuell gesetzt oder aus sysObjectID/sysDescr/AV-Standards erkannt.
 pub fn device_kind(d: &Device) -> String {
@@ -273,10 +280,30 @@ pub fn auto_kind(d: &Device) -> &'static str {
         return "switch";
     }
     let st = d.standards();
+    // Hersteller-Plattformen: Steuerungen → „control“, Codecs/Switcher → „video“
+    if let Some(pl) = crate::platforms::platform_of(&st) {
+        let role = d
+            .platform
+            .as_ref()
+            .map(|p| p.role.clone())
+            .filter(|r| !r.is_empty() && r != "other")
+            .or_else(|| {
+                [d.model.as_deref(), d.platform.as_ref().map(|p| p.model.as_str()), d.sys_descr.as_deref(), Some(d.name.as_str())]
+                    .into_iter()
+                    .flatten()
+                    .find_map(|t| crate::platforms::role_from_model(Some(pl), t))
+                    .map(|r| r.to_string())
+            });
+        match role.as_deref().map(crate::platforms::kind_of_role) {
+            Some("control") => return "control",
+            Some("video") => return "video",
+            _ => {}
+        }
+    }
     if st.contains(&AvStandard::Qsys) {
         return "dsp";
     }
-    if st.iter().any(|s| matches!(s, AvStandard::Ipmx | AvStandard::Sdvoe | AvStandard::St2110 | AvStandard::Ndi | AvStandard::Nmos)) {
+    if st.iter().any(|s| matches!(s, AvStandard::Ipmx | AvStandard::Sdvoe | AvStandard::St2110 | AvStandard::Ndi | AvStandard::Nmos) || s.is_platform()) {
         return "video";
     }
     if st.iter().any(|s| matches!(s, AvStandard::Dante | AvStandard::Aes67 | AvStandard::Ravenna | AvStandard::Avb)) {
@@ -381,6 +408,28 @@ pub fn templates() -> Vec<Template> {
             ],
         },
         Template {
+            key: "control",
+            scope: Scope { kind: ScopeKind::Kind, value: "control".into() },
+            rules: vec![
+                // Mediensteuerungen (Crestron CP4/MC4/VC-4, AMX NetLinx): fallen sie aus,
+                // reagieren Touchpanels und Raumautomatik nicht mehr
+                r("control", "api_down", Gt, None, Some(0.0), 2),
+                r("control", "rtt", Gt, Some(50.0), Some(200.0), 3),
+                r("control", "cpu", Gt, Some(80.0), Some(95.0), 3),
+                r("control", "mem", Gt, Some(85.0), Some(95.0), 3),
+                r("control", "temp", Gt, Some(55.0), Some(65.0), 2),
+            ],
+        },
+        Template {
+            key: "platform",
+            scope: Scope::default(),
+            rules: vec![
+                // Codecs/Switcher von Crestron, AMX SVSI, Lightware: Hersteller-API antwortet
+                // nicht (Gerät hängt, obwohl es noch pingbar ist)
+                r("platform", "api_down", Gt, Some(0.0), None, 2),
+            ],
+        },
+        Template {
             key: "lighting",
             scope: Scope { kind: ScopeKind::Kind, value: "lighting".into() },
             rules: vec![
@@ -420,7 +469,31 @@ pub fn ensure_defaults(s: &mut AlertSettings) -> bool {
         s.rules = templates().into_iter().flat_map(|t| t.rules).collect();
     }
     s.initialized = true;
+    s.known_templates = templates().iter().map(|t| t.key.to_string()).collect();
     true
+}
+
+/// Ergänzt nach einem Update einmalig die Vorlagen, die diese Installation noch nicht
+/// kannte (z. B. „control“ und „platform“ ab v1.41). Liefert true bei Änderungen.
+pub fn add_new_templates(s: &mut AlertSettings) -> bool {
+    if !s.initialized {
+        return false;
+    }
+    if s.known_templates.is_empty() {
+        s.known_templates = TEMPLATES_V140.iter().map(|k| k.to_string()).collect();
+    }
+    let mut changed = false;
+    for t in templates() {
+        if s.known_templates.iter().any(|k| k == t.key) {
+            continue;
+        }
+        s.known_templates.push(t.key.to_string());
+        if !s.rules.iter().any(|r| r.template == t.key) {
+            s.rules.extend(t.rules);
+        }
+        changed = true;
+    }
+    changed
 }
 
 /// Effektives Abfrageintervall eines Geräts (Sekunden, 0 = aus).
@@ -1413,6 +1486,37 @@ mod tests {
         assert_eq!(auto_kind(&d), "audio");
         d.kind = "dsp".into();
         assert_eq!(device_kind(&d), "dsp");
+        // Hersteller-Plattformen: Steuerung bzw. Codec
+        let mut c = dev();
+        c.standards_manual = vec![AvStandard::Crestron];
+        c.model = Some("CP4-R".into());
+        assert_eq!(auto_kind(&c), "control");
+        c.model = Some("DM-NVX-D30".into());
+        assert_eq!(auto_kind(&c), "video");
+        c.model = None;
+        c.platform = Some(crate::platforms::PlatformInfo { role: "control".into(), ..Default::default() });
+        assert_eq!(auto_kind(&c), "control");
+        let mut m = dev();
+        m.standards_manual = vec![AvStandard::Matrox];
+        assert_eq!(auto_kind(&m), "video");
+    }
+
+    #[test]
+    fn new_templates_added_once() {
+        // Installation von v1.40: Vorlagen ohne „control“/„platform“, „server“ gelöscht
+        let mut s = AlertSettings { initialized: true, ..Default::default() };
+        s.rules = templates().into_iter().filter(|t| !["control", "platform", "server"].contains(&t.key)).flat_map(|t| t.rules).collect();
+        assert!(add_new_templates(&mut s));
+        assert!(s.rules.iter().any(|r| r.template == "control"));
+        assert!(s.rules.iter().any(|r| r.template == "platform"));
+        assert!(!s.rules.iter().any(|r| r.template == "server"), "gelöschte Vorlage bleibt gelöscht");
+        let n = s.rules.len();
+        assert!(!add_new_templates(&mut s));
+        assert_eq!(s.rules.len(), n);
+        // frische Installation kennt alle Vorlagen schon
+        let mut f = AlertSettings::default();
+        ensure_defaults(&mut f);
+        assert!(!add_new_templates(&mut f));
     }
 
     #[test]
