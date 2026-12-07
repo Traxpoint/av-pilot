@@ -118,3 +118,17 @@ for l in de en fr; do OUT=static/help/$l/ node scripts/doku-screenshots/e_platfo
 ```
 
 Die Antworten folgen den Hersteller-Dokumentationen; echte Geräte können abweichen.
+
+## Eigene AV-Standards ohne Hardware
+
+`custom_sim.py` simuliert ein Gerät mit eigenem Protokoll auf `127.0.0.10` (Loopback, kein Root nötig):
+TCP 7000 mit Banner `VWX-OS 2.1 videowall-x control ready` und HTTP 8081 mit `/api/info`
+(`{"product":"VideoWall X"}`, Header `Server: vwx-httpd`). `e_custom.js` legt damit den Standard
+„VideoWall X“ an (Port 7000 + Stichwort + HTTP-Kennung, „alle Merkmalsarten“), testet ihn, findet das
+Gerät in der Discovery und zeigt es im Baum:
+
+```bash
+python3 scripts/doku-screenshots/custom_sim.py &
+node scripts/doku-screenshots/e_custom.js de                                   # docs/bilder/37–40
+for l in de en fr; do OUT=static/help/$l/ node scripts/doku-screenshots/e_custom.js $l help; done   # cstd*.png
+```

@@ -23,6 +23,7 @@ app: press **F1** and open the **Guides** tab.
 | 9 | [Change your own password](guides/09-change-password.md) | everyone |
 | 10 | [Logging: view, filter and archive activities](guides/10-logging.md) | admins |
 | 11 | [Thresholds and alerts: monitor and report measured values](guides/11-thresholds-and-alerts.md) | admins |
+| 18 | [Create own AV standards](guides/18-own-av-standards.md) | admins |
 
 **Setup with environment variables** (on the Align Controller in the app management):
 

@@ -6,6 +6,19 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.42.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.42.0) – 2026-12-07
+
+Own AV standards / Eigene AV-Standards
+
+- Admins legen eigene AV-Standards an (Stern-Symbol über dem Gerätebaum): Name, Beschreibung, Icon, Farbe, optional Gerätetyp für Alarm-Vorlagen und die Merkmale, an denen die Geräte im LAN zu erkennen sind – offene TCP-Ports, mDNS-/DNS-SD-Diensttypen, MAC-Präfixe, Stichwörter (Banner, sysDescr, mDNS-Name, Modell), SNMP-sysObjectID-Präfixe und HTTP(S)-Abfragen mit Kennung in der Antwort. Modus „ein Merkmal genügt“ oder „alle Merkmalsarten müssen zutreffen“.
+- Erkennung in Discovery (neue Option „Eigene Standards erkennen“: zusätzliche Ports und HTTP-Abfragen), SNMP-Poller und Inventar; Anzeige mit Abzeichen, Beschreibung und Quelle in Geräten, Baum (eigener Ordner bei Gruppierung nach AV-Standard) und Discovery; manuell zuordnen/ausschließen wie eingebaute Standards. Schaltfläche „Testen“ prüft einen Entwurf gegen eine IP-Adresse. Speichern bewertet das Inventar neu; Löschen entfernt den Standard bei allen Geräten. Abgleich mit dem Partner-Controller (Active-Active).
+- Sicherheit: keine regulären Ausdrücke (kein ReDoS), nur ASCII-Teiltexte mit Längengrenzen; Pfade ohne Leer-/Steuerzeichen; HTTP nur lesendes GET ohne Weiterleitungen und Proxy, Antwort max. 256 KiB; Grenzen für Anzahl Standards (32), zusätzliche Ports (16) und mDNS-Typen (16) sowie HTTP-Ziele pro Scan (256). Verwaltung nur Admins, Änderungen im Audit-Log.
+- F1-Anleitung „Eigene AV-Standards anlegen“ (de/en/fr) und Handbuch-Anleitung 18. Getestet mit einem simulierten Gerät (`scripts/doku-screenshots/custom_sim.py`), nicht mit echter Hardware.
+- Admins can create own AV standards (star icon above the device tree): name, description, icon, colour, optional device type for alert templates and the features by which the devices are recognised in the LAN – open TCP ports, mDNS/DNS-SD service types, MAC prefixes, keywords (banner, sysDescr, mDNS name, model), SNMP sysObjectID prefixes and HTTP(S) queries with a marker in the response. Mode “one feature is enough” or “all feature types must match”.
+- Detection in the discovery (new option “Detect own standards”: extra ports and HTTP queries), the SNMP poller and the inventory; shown with badge, description and source in devices, tree (own folder when grouped by AV standard) and discovery; manual assign/exclude like built-in standards. A “Test” button checks a draft against one IP address. Saving re-evaluates the inventory; deleting removes the standard from all devices. Synced with the partner controller (active-active).
+- Security: no regular expressions (no ReDoS), only ASCII substrings with length limits; paths without spaces/control characters; HTTP is a read-only GET without redirects or proxy, responses capped at 256 KiB; limits for the number of standards (32), extra ports (16), mDNS types (16) and HTTP targets per scan (256). Admin-only management, changes in the audit log.
+- F1 guide “Create own AV standards” (de/en/fr) and manual guide 18. Tested with a simulated device (`scripts/doku-screenshots/custom_sim.py`), not with real hardware.
+
 ## [1.41.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.41.1) – 2026-12-07
 
 Version and build date in the About tab / Version und Erstellungsdatum im Über-Tab

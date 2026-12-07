@@ -14,8 +14,46 @@ use std::time::Duration;
 use anyhow::{anyhow, Result};
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+/// Kennung eines eigenen (vom Admin angelegten) Standards: Kleinbuchstaben, Ziffern, „_“,
+/// max. 20 Zeichen. Fest eingebettet, damit `AvStandard` `Copy` bleibt.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct CustomId {
+    len: u8,
+    b: [u8; CustomId::MAX],
+}
+
+impl CustomId {
+    pub const MAX: usize = 20;
+
+    pub fn new(s: &str) -> Option<Self> {
+        let by = s.as_bytes();
+        if by.is_empty() || by.len() > Self::MAX || !by[0].is_ascii_alphanumeric() {
+            return None;
+        }
+        if !by.iter().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'_') {
+            return None;
+        }
+        let mut b = [0u8; Self::MAX];
+        b[..by.len()].copy_from_slice(by);
+        Some(Self { len: by.len() as u8, b })
+    }
+
+    pub fn as_str(&self) -> &str {
+        // nur ASCII (geprüft in new)
+        std::str::from_utf8(&self.b[..self.len as usize]).unwrap_or("")
+    }
+}
+
+impl std::fmt::Debug for CustomId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.as_str())
+    }
+}
+
+/// Präfix eigener Standards in der API („c_<id>“).
+pub const CUSTOM_PREFIX: &str = "c_";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum AvStandard {
     Ndi,
     Dante,
@@ -40,6 +78,8 @@ pub enum AvStandard {
     Amx,
     Matrox,
     Lightware,
+    /// vom Admin angelegter Standard (siehe customstd.rs)
+    Custom(CustomId),
 }
 
 impl AvStandard {
@@ -67,6 +107,50 @@ impl AvStandard {
         AvStandard::Lightware,
     ];
 
+    /// Schlüssel in der API/JSON (snake_case bzw. „c_<id>“ für eigene Standards).
+    pub fn key(&self) -> std::borrow::Cow<'static, str> {
+        use std::borrow::Cow::Borrowed;
+        match self {
+            AvStandard::Ndi => Borrowed("ndi"),
+            AvStandard::Dante => Borrowed("dante"),
+            AvStandard::Aes67 => Borrowed("aes67"),
+            AvStandard::Ravenna => Borrowed("ravenna"),
+            AvStandard::St2110 => Borrowed("st2110"),
+            AvStandard::Nmos => Borrowed("nmos"),
+            AvStandard::Ipmx => Borrowed("ipmx"),
+            AvStandard::Sdvoe => Borrowed("sdvoe"),
+            AvStandard::Avb => Borrowed("avb"),
+            AvStandard::Qsys => Borrowed("qsys"),
+            AvStandard::Airplay => Borrowed("airplay"),
+            AvStandard::Sacn => Borrowed("sacn"),
+            AvStandard::Artnet => Borrowed("artnet"),
+            AvStandard::Rdm => Borrowed("rdm"),
+            AvStandard::Osc => Borrowed("osc"),
+            AvStandard::Kinet => Borrowed("kinet"),
+            AvStandard::Manet => Borrowed("manet"),
+            AvStandard::Crestron => Borrowed("crestron"),
+            AvStandard::Amx => Borrowed("amx"),
+            AvStandard::Matrox => Borrowed("matrox"),
+            AvStandard::Lightware => Borrowed("lightware"),
+            AvStandard::Custom(id) => std::borrow::Cow::Owned(format!("{CUSTOM_PREFIX}{}", id.as_str())),
+        }
+    }
+
+    pub fn from_key(k: &str) -> Option<Self> {
+        if let Some(id) = k.strip_prefix(CUSTOM_PREFIX) {
+            return CustomId::new(id).map(AvStandard::Custom);
+        }
+        Self::ALL.iter().copied().find(|s| s.key() == k)
+    }
+
+    /// eigene ID, falls es ein vom Admin angelegter Standard ist
+    pub fn custom_id(&self) -> Option<CustomId> {
+        match self {
+            AvStandard::Custom(id) => Some(*id),
+            _ => None,
+        }
+    }
+
     /// Standards der Lichtsteuerung (für Gerätetyp „lighting“).
     pub fn is_lighting(self) -> bool {
         matches!(self, AvStandard::Sacn | AvStandard::Artnet | AvStandard::Rdm | AvStandard::Kinet | AvStandard::Manet)
@@ -75,6 +159,19 @@ impl AvStandard {
     /// Hersteller-Plattformen (Crestron, AMX/SVSI, Matrox, Lightware): Codecs und Steuerungen.
     pub fn is_platform(self) -> bool {
         matches!(self, AvStandard::Crestron | AvStandard::Amx | AvStandard::Matrox | AvStandard::Lightware)
+    }
+}
+
+impl Serialize for AvStandard {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
+        s.serialize_str(&self.key())
+    }
+}
+
+impl<'de> Deserialize<'de> for AvStandard {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
+        let k = std::borrow::Cow::<'de, str>::deserialize(d)?;
+        AvStandard::from_key(&k).ok_or_else(|| serde::de::Error::custom(format!("unbekannter AV-Standard: {k}")))
     }
 }
 
@@ -223,10 +320,13 @@ pub fn text_hints(text: &str, source: &str) -> Vec<Evidence> {
             out.push(Evidence { standard: *std, source: format!("{source}: „{kw}“") });
         }
     }
+    // Stichwörter eigener Standards
+    out.extend(crate::customstd::text_matches(&low, source));
     out
 }
 
-fn contains_word(hay: &str, kw: &str) -> bool {
+/// `kw` muss ASCII sein (eigene Stichwörter werden beim Speichern darauf geprüft).
+pub(crate) fn contains_word(hay: &str, kw: &str) -> bool {
     let b = hay.as_bytes();
     let mut start = 0;
     while let Some(i) = hay[start..].find(kw) {
@@ -293,10 +393,30 @@ fn dns_name(out: &mut Vec<u8>, name: &str) {
     out.push(0);
 }
 
+/// Alle abgefragten DNS-SD-Diensttypen: eingebaute + die eigener Standards.
+pub fn mdns_service_types() -> Vec<String> {
+    let mut v: Vec<String> = MDNS_SERVICES.iter().map(|(s, _)| s.to_string()).collect();
+    for s in crate::customstd::mdns_services() {
+        if !v.contains(&s) {
+            v.push(s);
+        }
+    }
+    v.truncate(200);
+    v
+}
+
+/// Standards zu einem DNS-SD-Diensttyp (eingebaut + eigene).
+pub fn mdns_standards(svc: &str) -> Vec<AvStandard> {
+    let mut v: Vec<AvStandard> = MDNS_SERVICES.iter().filter(|(s, _)| *s == svc).map(|(_, st)| *st).collect();
+    v.extend(crate::customstd::mdns_lookup(svc));
+    v
+}
+
 /// mDNS-Anfrage (PTR) für alle bekannten Diensttypen.
 pub fn build_mdns_query() -> Vec<u8> {
-    let mut q = vec![0, 0, 0, 0, 0, MDNS_SERVICES.len() as u8, 0, 0, 0, 0, 0, 0];
-    for (svc, _) in MDNS_SERVICES {
+    let types = mdns_service_types();
+    let mut q = vec![0, 0, 0, 0, 0, types.len() as u8, 0, 0, 0, 0, 0, 0];
+    for svc in &types {
         dns_name(&mut q, svc);
         q.extend_from_slice(&[0, 12, 0, 1]); // PTR, IN
     }
@@ -344,6 +464,7 @@ pub fn parse_mdns(buf: &[u8], info: &mut MdnsInfo, addrs: &mut HashMap<String, I
     let rr = (u16::from_be_bytes([buf[6], buf[7]]) as usize)
         + (u16::from_be_bytes([buf[8], buf[9]]) as usize)
         + (u16::from_be_bytes([buf[10], buf[11]]) as usize);
+    let types = mdns_service_types();
     let mut pos = 12;
     for _ in 0..qd {
         let (_, p) = read_name(buf, pos)?;
@@ -361,7 +482,7 @@ pub fn parse_mdns(buf: &[u8], info: &mut MdnsInfo, addrs: &mut HashMap<String, I
             12 => {
                 // PTR: Diensttyp → Instanz
                 let (target, _) = read_name(buf, rd_start)?;
-                if MDNS_SERVICES.iter().any(|(s, _)| *s == lname) {
+                if types.contains(&lname) {
                     info.services.insert(lname.clone());
                     let inst = target.strip_suffix(&format!(".{name}")).unwrap_or(&target).to_string();
                     if info.instances.len() < 32 {
@@ -373,11 +494,11 @@ pub fn parse_mdns(buf: &[u8], info: &mut MdnsInfo, addrs: &mut HashMap<String, I
                 // SRV: Instanz → Host
                 let (target, _) = read_name(buf, rd_start + 6)?;
                 info.hostname.get_or_insert(target.trim_end_matches('.').to_string());
-                if let Some(svc) = MDNS_SERVICES.iter().find(|(s, _)| lname.ends_with(s)) {
-                    info.services.insert(svc.0.to_string());
+                if let Some(svc) = types.iter().find(|s| lname.ends_with(s.as_str())) {
+                    info.services.insert(svc.clone());
                     let port = u16::from_be_bytes([rdata[4], rdata[5]]);
                     if port > 0 {
-                        info.ports.entry(svc.0.to_string()).or_insert(port);
+                        info.ports.entry(svc.clone()).or_insert(port);
                     }
                 }
             }
@@ -633,8 +754,8 @@ pub async fn passive_probe(iface: Option<String>, dur: Duration, av: bool, light
                         m.ports.extend(info.ports);
                         if m.hostname.is_none() { m.hostname = info.hostname; }
                         for svc in &info.services {
-                            if let Some((_, std)) = MDNS_SERVICES.iter().find(|(s, _)| s == svc) {
-                                f.evidence.push(Evidence { standard: *std, source: format!("mDNS {}", svc.trim_end_matches(".local")) });
+                            for std in mdns_standards(svc) {
+                                f.evidence.push(Evidence { standard: std, source: format!("mDNS {}", svc.trim_end_matches(".local")) });
                             }
                         }
                     }
@@ -1154,14 +1275,22 @@ pub fn snmp_hints(descr: Option<&str>, object_id: Option<&str>) -> Vec<Evidence>
         if o == "1.3.6.1.4.1.3212" || o.starts_with("1.3.6.1.4.1.3212.") {
             out.push(Evidence { standard: AvStandard::Crestron, source: "sysObjectID (Crestron 3212)".into() });
         }
+        out.extend(crate::customstd::oid_matches(o));
     }
     out
 }
 
 /// Evidenzen zu einer sortierten, eindeutigen Standardliste zusammenfassen.
+/// Eigene Standards zählen nur, solange sie existieren, aktiv sind und (bei „alle Merkmale“)
+/// jede angegebene Merkmalsart einen Treffer hat (siehe customstd::accepted).
 pub fn standards_of(ev: &[Evidence]) -> Vec<AvStandard> {
     let set: BTreeSet<AvStandard> = ev.iter().map(|e| e.standard).collect();
-    set.into_iter().collect()
+    set.into_iter()
+        .filter(|s| match s.custom_id() {
+            Some(id) => crate::customstd::accepted(id, ev),
+            None => true,
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -1171,7 +1300,8 @@ mod tests {
     #[test]
     fn mdns_query_and_response_roundtrip() {
         let q = build_mdns_query();
-        assert_eq!(q[5] as usize, MDNS_SERVICES.len());
+        // eigene Standards (customstd) können parallel laufende Tests ergänzt haben
+        assert!(q[5] as usize >= MDNS_SERVICES.len());
         // Antwort bauen: PTR _ndi._tcp.local → "STUDIO (CAM 1)._ndi._tcp.local", A-Record
         let mut r = vec![0, 0, 0x84, 0, 0, 0, 0, 2, 0, 0, 0, 0];
         dns_name(&mut r, "_ndi._tcp.local");
@@ -1188,6 +1318,35 @@ mod tests {
         assert!(info.services.contains("_ndi._tcp.local"));
         assert!(info.instances.contains("STUDIO (CAM 1)"));
         assert_eq!(addrs.get("studio.local").unwrap().to_string(), "10.0.0.9");
+    }
+
+    #[test]
+    fn mdns_custom_service_type() {
+        // eigener Standard mit mDNS-Typ: in der Anfrage enthalten, Antwort wird zugeordnet
+        crate::customstd::install(&[crate::customstd::CustomStandard {
+            id: "mdnstest".into(),
+            name: "mDNS-Test".into(),
+            enabled: true,
+            mdns_services: vec!["_avpilot-test._tcp.local".into()],
+            ..Default::default()
+        }]);
+        assert!(mdns_service_types().iter().any(|s| s == "_avpilot-test._tcp.local"));
+        let mut r = vec![0, 0, 0x84, 0, 0, 0, 0, 1, 0, 0, 0, 0];
+        dns_name(&mut r, "_avpilot-test._tcp.local");
+        r.extend_from_slice(&[0, 12, 0, 1, 0, 0, 0, 120]);
+        let mut rd = Vec::new();
+        dns_name(&mut rd, "Wand 1._avpilot-test._tcp.local");
+        r.extend_from_slice(&(rd.len() as u16).to_be_bytes());
+        r.extend_from_slice(&rd);
+        let mut info = MdnsInfo::default();
+        parse_mdns(&r, &mut info, &mut HashMap::new()).unwrap();
+        assert!(info.services.contains("_avpilot-test._tcp.local"));
+        let st = mdns_standards("_avpilot-test._tcp.local");
+        assert_eq!(st, vec![AvStandard::Custom(CustomId::new("mdnstest").unwrap())]);
+        let ev = vec![Evidence { standard: st[0], source: "mDNS _avpilot-test._tcp".into() }];
+        assert_eq!(standards_of(&ev), st);
+        crate::customstd::install(&[]);
+        assert!(standards_of(&ev).is_empty()); // gelöschte Standards zählen nicht mehr
     }
 
     #[test]
