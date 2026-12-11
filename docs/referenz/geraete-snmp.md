@@ -250,3 +250,20 @@ Kontakt Geräteliste, Einstellungen und Zugangsdaten des ersten. Das Datenverzei
 
 ---
 [← Zurück zum Handbuch](../README.md)
+
+## Demo-Szenarien (seit v1.45)
+
+**Geräte & Überwachung → Demo-Szenarien** (Admins) lädt fertige Beispiel-Installationen: Leitstelle,
+TV-Sender, Konferenzbereich, Event-Arena, Hochschule, Museum, Kirche, Hotel und Kreuzfahrtschiff. Jedes
+Szenario legt Geräte (eigene Wurzel „Demo …“ im Baum), Verbindungsgruppen, Verbindungen, ggf. eigene
+Standards und ein Gruppen-Abfrageintervall an und erzeugt 1–31 Tage Verlauf mit Messwerten, Alarmen und
+Traps. Demo-Geräte (ID beginnt mit `demo-`) werden nie über das Netz abgefragt, sondern simuliert; ihre
+Werte laufen durch die normale Alarm-Auswertung, lösen aber keine E-Mails, Webhooks oder Syslog aus.
+Entfernen löscht alles, was das Szenario angelegt hat. Anleitung:
+[19 · Demo-Szenarien laden](../anleitungen/19-demo-szenarien.md), Dateiformat: [demo/README.md](../../demo/README.md).
+
+| API | Methode | Zweck |
+|---|---|---|
+| `/api/demo` | GET | Szenarien mit Umfang und Ladezustand |
+| `/api/demo/{id}/load` | POST `{"days": 7}` | Szenario laden bzw. neu laden (1–31 Tage Verlauf) |
+| `/api/demo/{id}/remove` | POST | Szenario entfernen, `all` = alle |

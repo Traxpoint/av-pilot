@@ -7,7 +7,7 @@ Die Unit-Tests stehen direkt im Quelltext (`#[cfg(test)] mod tests` am Ende jede
 Sie laufen ohne Netz und ohne externe Dienste mit `cargo test --locked` (Stufe `unit`).
 Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Test im jeweiligen Modul.
 
-**Anzahl:** 158 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
+**Anzahl:** 163 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
 
 | Modul | Bereich | Tests |
 |---|---|---|
@@ -19,6 +19,7 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`av`](#av) | AV-/Licht-Erkennung aus mDNS, SAP/SDP, QDP, Ports, OUI, sysDescr, sACN/Art-Net | 13 |
 | [`crypto_tests`](#cryptotests) | TLS-Krypto-Provider (main.rs) | 1 |
 | [`customstd`](#customstd) | Eigene AV-Standards: Prüfung, Grenzen, Merkmalsabgleich | 6 |
+| [`demo`](#demo) |  | 5 |
 | [`devices`](#devices) | Geräte-Inventar, Eingaben, Rechte für Betrachter, Trap-Verarbeitung | 6 |
 | [`discovery`](#discovery) | Discovery: Ziel-Parser, Grenzen, Schnittstellenprüfung | 6 |
 | [`forward`](#forward) | Port-Weiterleitungen: CIDR-Listen, Bind-Regeln, SOCKS5 | 5 |
@@ -165,6 +166,18 @@ Datei: [`src/customstd.rs`](../../src/customstd.rs) – Eigene AV-Standards: Pr�
 | `matching_and_match_all` | Ein Merkmal genügt bzw. alle Merkmalsarten müssen zutreffen |
 | `slugs_unique` | Kennungen aus Namen sind eindeutig |
 | `validate_normalizes_and_rejects` | Eingaben werden bereinigt, ungültige abgelehnt (kein Regex, Längen, eingebaute Namen) |
+
+## demo
+
+Datei: [`src/demo.rs`](../../src/demo.rs) – 
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `all_scenarios_parse_and_are_consistent` | Alle Demo-Szenarien lassen sich lesen: eindeutige Hosts und IDs, bekannte AV-Standards, Verbindungsgruppen vorhanden, gültige eigene Standards |
+| `events_follow_schedule` | Geplante Demo-Störungen beginnen und enden zur eingestellten Ortszeit; dauerhafte Störungen sind immer aktiv |
+| `load_patterns_stay_in_range` | Tagesverläufe der Demo-Szenarien bleiben zwischen 0 und 1 (Büro werktags lebhaft, sonntags ruhig) |
+| `placeholders_and_hosts` | Platzhalter {n}/{nn} und fortlaufende IP-Adressen mehrfacher Demo-Geräte |
+| `simulation_is_deterministic_and_plausible` | Simulation der Demo-Geräte ist wiederholbar und liefert plausible Werte; echte Geräte werden nie simuliert |
 
 ## devices
 

@@ -178,6 +178,7 @@ click or what to enter. The same illustrated guides are built into the app: pres
 | 16 | [Firmware servers and trap reception](docs/en/guides/16-firmware-traps.md) | TFTP/SFTP, trap port 162 → 1162 |
 | 17 | [Storage, archive, SIEM](docs/en/guides/17-storage-archive-siem.md) | archive drive `/archive`, retention, size limits, SIEM |
 | 18 | [Own AV standards](docs/en/guides/18-own-av-standards.md) | name, detection features (ports, mDNS, MAC, keywords, sysObjectID, HTTP), test |
+| 19 | [Demo scenarios](docs/en/guides/19-demo-scenarios.md) | control room, TV broadcaster, conference, arena and more with simulated devices, history and alerts |
 
 <table>
 <tr>

@@ -236,3 +236,20 @@ node ID, see below). If `WEB_ALLOW` is set, include the partner's address.
 
 ---
 [← Back to the manual](README.md)
+
+## Demo scenarios (since v1.45)
+
+**Devices & monitoring → Demo scenarios** (admins) loads ready-made sample installations: control room,
+TV broadcaster, conference centre, event arena, university, museum, house of worship, hotel and cruise
+ship. Each scenario creates devices (own root “Demo …” in the tree), connection groups, connections,
+custom standards where needed and a group polling interval, and generates 1–31 days of history with
+metrics, alerts and traps. Demo devices (ID starts with `demo-`) are never contacted over the network but
+simulated; their values run through the normal alert evaluation but never trigger e-mails, webhooks or
+syslog. Remove deletes everything the scenario created. Guide:
+[19 · Load demo scenarios](guides/19-demo-scenarios.md), file format: [demo/README.md](../../demo/README.md).
+
+| API | Method | Purpose |
+|---|---|---|
+| `/api/demo` | GET | scenarios with size and load state |
+| `/api/demo/{id}/load` | POST `{"days": 7}` | load or reload a scenario (1–31 days of history) |
+| `/api/demo/{id}/remove` | POST | remove a scenario, `all` = every scenario |

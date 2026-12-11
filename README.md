@@ -177,6 +177,7 @@ Markierungen zeigen, wo Sie klicken oder etwas eintragen.
 | 16 | [Firmware-Server und Trap-Empfang](docs/anleitungen/16-firmware-traps.md) | TFTP/SFTP, Trap-Port 162 → 1162 |
 | 17 | [Speicher, Archiv, SIEM](docs/anleitungen/17-speicher-archiv-siem.md) | Archivlaufwerk `/archive`, Aufbewahrung, Größengrenzen, SIEM |
 | 18 | [Eigene AV-Standards](docs/anleitungen/18-eigene-av-standards.md) | Name, Erkennungsmerkmale (Ports, mDNS, MAC, Stichwörter, sysObjectID, HTTP), Test |
+| 19 | [Demo-Szenarien](docs/anleitungen/19-demo-szenarien.md) | Leitstelle, TV-Sender, Konferenz, Arena u. a. mit simulierten Geräten, Verlauf und Alarmen |
 
 <table>
 <tr>

@@ -1,0 +1,104 @@
+{
+  "id": "schiff",
+  "icon": "radio-tower",
+  "title": {
+    "de": "Kreuzfahrtschiff",
+    "en": "Cruise ship",
+    "fr": "Navire de croisière"
+  },
+  "summary": {
+    "de": "Kreuzfahrtschiff „MS Nordlicht“ (fiktiv): Showtheater mit Lichtpult, Art-Net/sACN-Nodes und Dante-Ton, LED-Wand im Atrium über SDVoE, Bordfernsehen mit NDI-Kameras und Encodern, Q-SYS für Lounges und Durchsagen, Crestron im Konferenzdeck, getrennte Netze je Deck. Hauptlast bei den Abendshows.",
+    "en": "Cruise ship “MS Nordlicht” (fictitious): show theatre with lighting console, Art-Net/sACN nodes and Dante audio, atrium LED wall via SDVoE, onboard TV with NDI cameras and encoders, Q-SYS for lounges and announcements, Crestron on the conference deck, separate networks per deck. Peak load during the evening shows.",
+    "fr": "Navire de croisière « MS Nordlicht » (fictif) : théâtre avec console lumière, nœuds Art-Net/sACN et son Dante, mur LED de l'atrium via SDVoE, TV de bord avec caméras NDI et encodeurs, Q-SYS pour salons et annonces, Crestron au pont conférence, réseaux séparés par pont. Charge maximale pendant les spectacles du soir."
+  },
+  "group": "Demo MS Nordlicht",
+  "pattern": "ship",
+  "interval": 120,
+  "conn_groups": [
+    { "key": "ent", "name": "MS Nordlicht · Entertainment", "color": "#1d4ed8" }
+  ],
+  "connections": [
+    { "name": "Theater-Switch (Deck 5)", "group": "ent", "protocol": "ssh", "host": "10.209.0.11", "username": "admin" },
+    { "name": "Bordfernsehen Playout", "group": "ent", "protocol": "rdp", "host": "10.209.30.10", "username": "tv" },
+    { "name": "Q-SYS Core Schiff", "group": "ent", "protocol": "telnet", "host": "10.209.20.10", "port": 1702, "username": "" }
+  ],
+  "devices": [
+    {
+      "key": "core", "count": 2, "name": "Core-Switch Entertainment {n}", "host": "10.209.0.2", "group": "Netz/Core",
+      "vendor": "NETGEAR", "model": "M4350-24X4V", "location": "Technikraum Deck {n}",
+      "sys_descr": "NETGEAR M4350-24X4V Managed Switch", "sys_object_id": "1.3.6.1.4.1.4526.100.20.1",
+      "tcp_port": 22, "sim": { "cpu": 11, "mem": 40, "temp": 43, "if_util": 30, "mcast": 140000, "igmp": 90, "ptp": 0.1, "rtt": 0.8, "ifs": [26, 2] }
+    },
+    {
+      "key": "deck", "count": 4, "name": "Deck-Switch {n}", "host": "10.209.0.11", "group": "Netz/Decks",
+      "vendor": "NETGEAR", "model": "M4250-26G4XF-PoE+", "location": "Deck {n}",
+      "sys_descr": "NETGEAR M4250-26G4XF-PoE+ AV Line Managed Switch", "sys_object_id": "1.3.6.1.4.1.4526.100.11.41",
+      "tcp_port": 22, "sim": { "cpu": 12, "mem": 42, "temp": 46, "if_util": 28, "poe": 55, "igmp": 30, "rtt": 1.0, "ifs": [24, 6] },
+      "events": [ { "n": 1, "m": "temp", "v": 58.5, "every": 24, "at": 14.0, "dur": 90 } ]
+    },
+    {
+      "key": "lp", "name": "Lichtpult Theater", "host": "10.209.10.10", "group": "Theater/Licht",
+      "vendor": "Lumenhaus", "model": "LX-Console 4", "location": "Theater FOH", "kind": "lighting",
+      "evidence": [ ["sacn", "sACN-Quelle (UDP 5568)"], ["artnet", "ArtPollReply"], ["osc", "mDNS _osc._udp"] ],
+      "lighting": [ "sACN-Quelle „Theater“ · Universen 1–16" ], "sim": { "cpu": 28, "mem": 46, "temp": 44, "rtt": 1.1 }
+    },
+    {
+      "key": "node", "count": 6, "name": "DMX-Node Theater {n}", "host": "10.209.10.21", "group": "Theater/Licht",
+      "vendor": "Lumenhaus", "model": "Node 8 RDM", "location": "Theater Zug {n}",
+      "evidence": [ ["artnet", "ArtPollReply"], ["sacn", "sACN-Empfänger"], ["rdm", "ArtPollReply Status1: RDM"] ],
+      "sim": { "temp": 40, "rtt": 1.4 },
+      "events": [ { "n": 4, "m": "if_errors", "v": 6, "every": 48, "at": 21.5, "dur": 15 } ]
+    },
+    {
+      "key": "desk", "name": "Mischpult Theater", "host": "10.209.11.10", "group": "Theater/Ton",
+      "vendor": "Nordwind Audio", "model": "Live 48", "location": "Theater FOH",
+      "evidence": [ ["dante", "mDNS _netaudio-arc._udp"], ["aes67", "SAP/SDP AES67"] ],
+      "sim": { "cpu": 26, "temp": 43, "ptp": 0.3, "rtt": 1.0 }
+    },
+    {
+      "key": "sb", "count": 2, "name": "Stagebox Theater {n}", "host": "10.209.11.21", "group": "Theater/Ton",
+      "vendor": "Nordwind Audio", "model": "SB-32 Dante", "location": "Bühne {n}",
+      "evidence": [ ["dante", "mDNS _netaudio-arc._udp"] ], "sim": { "temp": 42, "ptp": 0.35, "rtt": 1.1 }
+    },
+    {
+      "key": "tx", "count": 4, "name": "SDVoE-Sender Atrium {n}", "host": "10.209.12.11", "group": "Atrium/LED-Wand",
+      "vendor": "Polaris Vision", "model": "BR-TX 10G", "location": "Atrium-Regie {n}",
+      "evidence": [ ["sdvoe", "TCP 6970 (BlueRiver-API)"] ], "sim": { "temp": 52, "if_util": 66, "rtt": 0.9 }
+    },
+    {
+      "key": "rx", "count": 6, "name": "SDVoE-Empfänger Atrium {n}", "host": "10.209.12.21", "group": "Atrium/LED-Wand",
+      "vendor": "Polaris Vision", "model": "BR-RX 10G", "location": "LED-Segment {n}",
+      "evidence": [ ["sdvoe", "TCP 6970 (BlueRiver-API)"] ], "sim": { "temp": 54, "if_util": 64, "rtt": 0.9 },
+      "events": [ { "n": 2, "m": "temp", "v": 76, "every": 72, "at": 22.0, "dur": 30 } ]
+    },
+    {
+      "key": "cam", "count": 3, "name": "Bord-TV Kamera {n}", "host": "10.209.30.21", "group": "Bordfernsehen",
+      "vendor": "Aurion", "model": "PTZ-HD NDI", "location": "{n} = Theater / Atrium / Pooldeck",
+      "evidence": [ ["ndi", "mDNS _ndi._tcp"] ], "tcp_port": 80, "sim": { "cpu": 27, "temp": 47, "if_util": 10, "rtt": 2.0 }
+    },
+    {
+      "key": "play", "name": "Bordfernsehen Playout", "host": "10.209.30.10", "group": "Bordfernsehen",
+      "vendor": "Generic", "model": "Playout-Server", "location": "Technikraum Deck 2", "kind": "server",
+      "sys_descr": "Windows Server 2022 Standard", "tcp_port": 3389,
+      "evidence": [ ["ndi", "mDNS _ndi._tcp"] ], "sim": { "cpu": 33, "mem": 58, "disk": 74, "temp": 47, "rtt": 0.9 }
+    },
+    {
+      "key": "qsys", "name": "Q-SYS Core Schiff", "host": "10.209.20.10", "group": "Lounges & Durchsagen",
+      "vendor": "QSC", "model": "Q-SYS Core 110f", "location": "Technikraum Deck 2",
+      "evidence": [ ["qsys", "QDP-Ankündigung (UDP 2467)"], ["dante", "Q-SYS Dante-Karte"] ],
+      "tcp_port": 1710, "sim": { "cpu": 42, "temp": 48, "ptp": 0.3, "rtt": 1.0 }
+    },
+    {
+      "key": "lounge", "count": 4, "name": "Lounge-Verstärker {n}", "host": "10.209.20.21", "group": "Lounges & Durchsagen",
+      "vendor": "Nordwind Audio", "model": "PA-4D Dante", "location": "Lounge {n}",
+      "evidence": [ ["dante", "mDNS _netaudio-chan._udp"] ], "sim": { "temp": 44, "ptp": 0.3, "rtt": 1.1 }
+    },
+    {
+      "key": "conf", "count": 2, "name": "Konferenzraum {n} Steuerung", "host": "10.209.40.11", "group": "Konferenzdeck",
+      "vendor": "Crestron", "model": "Control Processor", "location": "Konferenzraum {n}",
+      "evidence": [ ["crestron", "Crestron-Autodiscovery (UDP 41794)"] ],
+      "platform": { "platform": "crestron", "make": "Crestron", "model": "Control Processor", "name": "NL-CONF-{n}", "firmware": "2.8001.00042", "serial": "DEMO70{n}", "role": "control", "source": "Crestron-Autodiscovery (UDP 41794)" },
+      "sim": { "cpu": 12, "mem": 39, "temp": 38, "rtt": 3.0, "api": true }
+    }
+  ]
+}

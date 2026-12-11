@@ -6,6 +6,18 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.45.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.45.0) – 2026-12-11
+
+Demo scenarios / Demo-Szenarien
+
+- **Demo-Szenarien** (Geräte & Überwachung → Symbol „Demo-Szenarien“, Admins): neun fertige Beispiel-Installationen für Vorführungen und Schulungen – Leitstelle/Kontrollraum, TV-Sender, Konferenzbereich, Event-Arena, Hochschul-Campus, Museum, Kirche/Gemeindezentrum, Hotel & Kongresszentrum und Kreuzfahrtschiff (20–55 Geräte je Szenario, zusammen 350). Ein Klick legt Geräte, Verbindungsgruppen, Verbindungen, ggf. eigene Standards und ein Gruppen-Abfrageintervall an und erzeugt 1–31 Tage Verlauf mit Messwerten, Alarmen und Traps; „Entfernen“ bzw. „Alle Demo-Daten entfernen“ räumt alles wieder ab.
+- Demo-Geräte werden nie über das Netz abgefragt, sondern simuliert: Tagesverlauf je Szenario (24/7, Rundfunk, Büro, Veranstaltungen …) und geplante Störungen (Temperatur, PTP-Abweichung, Hersteller-API, Ausfälle, Link-Verlust, PoE-Budget, Datenträger). Die Werte laufen durch die normale Alarm-Auswertung mit den eingestellten Schwellwerten, lösen aber nie E-Mails, Webhooks oder Syslog aus. Kennzeichen „Demo“ im Gerätekopf.
+- Alle Namen und Adressen sind erfunden (Netze 10.201–10.209.0.0/16), keine Logos; Szenarien als JSON in `demo/scenarios` (Format in `demo/README.md`). Neue Anleitung 19 (de/en), Hilfe (F1, de/en/fr) ergänzt.
+- Behoben: Verbindungsgruppen mit „&“ im Namen wurden in der Seitenleiste und in der Gruppenauswahl als „&amp;“ angezeigt.
+- **Demo scenarios** (Devices & monitoring → “Demo scenarios” icon, admins): nine ready-made sample installations for demos and training – control room, TV broadcaster, conference centre, event arena, university campus, museum, house of worship, hotel & convention centre and cruise ship (20–55 devices each, 350 in total). One click creates devices, connection groups, connections, custom standards where needed and a group polling interval and generates 1–31 days of history with metrics, alerts and traps; “Remove” or “Remove all demo data” cleans everything up again.
+- Demo devices are never contacted over the network but simulated: a daily pattern per scenario (24/7, broadcast, office, events …) and scheduled faults (temperature, PTP offset, vendor API, outages, lost links, PoE budget, disks). The values run through the normal alert evaluation with your thresholds but never trigger e-mails, webhooks or syslog. “Demo” badge in the device header.
+- All names and addresses are fictitious (networks 10.201–10.209.0.0/16), no logos; scenarios are JSON files in `demo/scenarios` (format in `demo/README.md`). New guide 19 (de/en), help (F1, de/en/fr) updated.
+- Fixed: connection groups with “&” in their name were shown as “&amp;” in the sidebar and the group selection.
 ## [1.44.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.44.0) – 2026-12-11
 
 Automated test environment / Automatisierte Testumgebung

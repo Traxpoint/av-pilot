@@ -501,6 +501,40 @@ impl Devices {
         self.save()
     }
 
+    /// Demo-Szenarien (demo.rs): alle Geräte mit diesem ID-Präfix durch `new` ersetzen.
+    /// Liefert die IDs entfernter Geräte (Status/Messwerte/Alarmzustände sind dann vergessen).
+    pub fn demo_replace(&self, prefix: &str, new: Vec<Device>) -> std::io::Result<Vec<String>> {
+        let removed: Vec<String> = {
+            let mut st = self.store.wr();
+            let removed = st.devices.iter().filter(|d| d.id.starts_with(prefix)).map(|d| d.id.clone()).collect();
+            st.devices.retain(|d| !d.id.starts_with(prefix));
+            let room = MAX_DEVICES.saturating_sub(st.devices.len());
+            st.devices.extend(new.into_iter().take(room));
+            removed
+        };
+        for id in &removed {
+            self.status.lk().remove(id);
+            self.metrics.lk().remove(id);
+            self.last_poll.lk().remove(id);
+            self.alerts.lk().forget_device(id);
+        }
+        self.save()?;
+        Ok(removed)
+    }
+
+    /// IDs aller Geräte mit diesem Präfix
+    pub fn ids_with_prefix(&self, prefix: &str) -> Vec<String> {
+        self.store.rd().devices.iter().filter(|d| d.id.starts_with(prefix)).map(|d| d.id.clone()).collect()
+    }
+
+    /// Status simulierter Geräte setzen (Anzeige sofort nach dem Laden)
+    pub fn demo_status(&self, list: Vec<(String, DeviceStatus)>) {
+        let mut st = self.status.lk();
+        for (id, s) in list {
+            st.insert(id, s);
+        }
+    }
+
     pub fn set_alert_settings(&self, a: crate::alerts::AlertSettings) -> std::io::Result<()> {
         self.store.wr().settings.alerts = a;
         self.save()
@@ -676,11 +710,31 @@ pub async fn poll_device(state: &Arc<AppState>, id: &str) -> Result<DeviceStatus
     let mut st = DeviceStatus { state: "unknown".into(), checked_at: now(), ..Default::default() };
     let started = Instant::now();
     let ip: Option<IpAddr> = dev.host.parse().ok();
+    let mut sys = None;
+    let mut values: Vec<crate::metrics::MetricValue> = Vec::new();
+    let mut plat_poll = None;
+    // Demo-Geräte (demo.rs) werden nie über das Netz abgefragt, sondern simuliert
+    let sim = crate::demo::simulate(&dev, now());
+    let demo_rtt = sim.as_ref().and_then(|s| s.rtt_ms);
+    if let Some(sim) = sim {
+        let prev = state.devices.status.lk().get(id).map(|s| s.checked_at).unwrap_or(0);
+        let from = if prev > 0 { prev } else { now() - 60 };
+        let traps = crate::demo::traps_between(&dev, from, now());
+        if !traps.is_empty() {
+            let stc = state.clone();
+            let _ = tokio::task::spawn_blocking(move || {
+                for t in &traps {
+                    stc.devices.db.insert_trap(t);
+                }
+            })
+            .await;
+        }
+        st = sim.status;
+        values = sim.values;
+    } else {
     if let (Some(ip), Some(port)) = (ip, dev.monitor.tcp_port) {
         st.tcp_ok = Some(tcp_check(ip, port, dev.interface.as_deref()).await);
     }
-    let mut sys = None;
-    let mut values: Vec<crate::metrics::MetricValue> = Vec::new();
     if dev.snmp.enabled {
         match (dev.snmp_address(), device_creds(&dev, &secrets)) {
             (Some(addr), Some(creds)) => {
@@ -729,7 +783,6 @@ pub async fn poll_device(state: &Arc<AppState>, id: &str) -> Result<DeviceStatus
         }
     }
     // Hersteller-API (Crestron, AMX/SVSI, Lightware): Erreichbarkeit, Firmware, Temperatur
-    let mut plat_poll = None;
     if let (Some(ip), Some(pl), true) = (ip, crate::platforms::platform_of(&dev.standards()), dev.monitor.vendor_api.unwrap_or(true)) {
         if let Some(r) = crate::platforms::poll(ip, pl, dev.platform.as_ref(), dev.interface.as_deref()).await {
             st.api_ok = Some(r.ok);
@@ -738,6 +791,7 @@ pub async fn poll_device(state: &Arc<AppState>, id: &str) -> Result<DeviceStatus
             }
             plat_poll = Some(r);
         }
+    }
     }
     let ok = st.snmp_ok.unwrap_or(false) || st.tcp_ok.unwrap_or(false) || st.api_ok.unwrap_or(false);
     let failed = st.snmp_ok == Some(false) || st.tcp_ok == Some(false) || st.api_ok == Some(false);
@@ -797,7 +851,10 @@ pub async fn poll_device(state: &Arc<AppState>, id: &str) -> Result<DeviceStatus
     }
     // Verlauf in der Monitoring-Datenbank (blockierend → eigener Thread)
     if st.state != "unknown" {
-        let rtt = u32::try_from(started.elapsed().as_millis()).ok();
+        let rtt = match demo_rtt {
+            Some(r) => Some(r.round() as u32),
+            None => u32::try_from(started.elapsed().as_millis()).ok(),
+        };
         let (stc, sample, did) = (state.clone(), st.clone(), id.to_string());
         let _ = tokio::task::spawn_blocking(move || stc.devices.db.insert_sample(&did, &sample, rtt)).await;
     }
@@ -817,7 +874,7 @@ pub async fn poll_device(state: &Arc<AppState>, id: &str) -> Result<DeviceStatus
         let down = st.state == "down";
         values.push(crate::metrics::MetricValue::new("down", "", "", if down { 1.0 } else { 0.0 }));
         if !down {
-            values.push(crate::metrics::MetricValue::new("rtt", "", "", started.elapsed().as_secs_f64() * 1000.0));
+            values.push(crate::metrics::MetricValue::new("rtt", "", "", demo_rtt.unwrap_or_else(|| started.elapsed().as_secs_f64() * 1000.0)));
         }
         if let Some(r) = &plat_poll {
             values.push(crate::metrics::MetricValue::new("api_down", "", r.api, if r.ok { 0.0 } else { 1.0 }));
@@ -866,7 +923,7 @@ async fn poller_loop(state: Arc<AppState>) {
                 store
                     .devices
                     .iter()
-                    .filter(|d| d.snmp.enabled || d.monitor.tcp_port.is_some())
+                    .filter(|d| d.snmp.enabled || d.monitor.tcp_port.is_some() || crate::demo::is_demo(&d.id))
                     .filter(|d| {
                         let iv = crate::alerts::effective_interval(d, alerts);
                         if iv == 0 {
@@ -1110,6 +1167,7 @@ fn device_json(state: &AppState, d: &Device) -> serde_json::Value {
     v["kind_auto"] = json!(crate::alerts::auto_kind(d));
     v["kind_effective"] = json!(crate::alerts::device_kind(d));
     v["poll_effective"] = json!(crate::alerts::effective_interval(d, alerts));
+    v["demo"] = json!(crate::demo::is_demo(&d.id));
     v
 }
 
@@ -1603,7 +1661,7 @@ pub async fn import_devices(
         if !valid_host(&host) {
             continue;
         }
-        let existing = state.devices.store.rd().devices.iter().find(|d| d.host == host).cloned();
+        let existing = state.devices.store.rd().devices.iter().find(|d| d.host == host && !crate::demo::is_demo(&d.id)).cloned();
         let is_new = existing.is_none();
         let mut d = existing.unwrap_or_else(|| Device { id: uuid::Uuid::new_v4().to_string(), created: now(), ..Default::default() });
         let mut secrets = DeviceSecrets::load(&state.data_dir, &d.id);

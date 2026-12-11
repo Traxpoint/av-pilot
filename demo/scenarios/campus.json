@@ -1,0 +1,108 @@
+{
+  "id": "campus",
+  "icon": "network-tree",
+  "title": {
+    "de": "Hochschul-Campus",
+    "en": "University campus",
+    "fr": "Campus universitaire"
+  },
+  "summary": {
+    "de": "Hochschule „Am Weinberg“: Audimax mit Q-SYS und Dante, acht Hörsäle mit Crestron-Steuerung, AirPlay, Deckenmikrofonen und NDI-Aufzeichnungskameras, Matrox-Recorder für Vorlesungsaufzeichnung, Digital Signage als eigener Standard und Etagen-Switches. Betrieb werktags 8–20 Uhr.",
+    "en": "University “Am Weinberg”: main auditorium with Q-SYS and Dante, eight lecture halls with Crestron control, AirPlay, ceiling microphones and NDI capture cameras, Matrox recorders for lecture capture, digital signage as a custom standard and floor switches. Used weekdays 8 am–8 pm.",
+    "fr": "Université « Am Weinberg » : grand amphi avec Q-SYS et Dante, huit amphis avec contrôle Crestron, AirPlay, micros plafonniers et caméras NDI, enregistreurs Matrox pour la captation des cours, affichage dynamique comme standard personnalisé et switchs d'étage. Utilisé en semaine de 8 h à 20 h."
+  },
+  "group": "Demo Hochschule Am Weinberg",
+  "pattern": "campus",
+  "interval": 300,
+  "conn_groups": [
+    { "key": "medien", "name": "Hochschule Am Weinberg · Medienzentrum", "color": "#0891b2" }
+  ],
+  "connections": [
+    { "name": "Q-SYS Core Audimax", "group": "medien", "protocol": "telnet", "host": "10.205.10.10", "port": 1702, "username": "" },
+    { "name": "Aufzeichnungsserver", "group": "medien", "protocol": "rdp", "host": "10.205.40.10", "username": "medienzentrum", "domain": "HS-WEINBERG" },
+    { "name": "Signage-Server", "group": "medien", "protocol": "ssh", "host": "10.205.40.20", "username": "signage" },
+    { "name": "Backbone-Switch Campus", "group": "medien", "protocol": "ssh", "host": "10.205.0.2", "username": "admin" }
+  ],
+  "custom_standards": [
+    {
+      "id": "signage", "name": "Digital Signage", "description": "Signage-Player der Hochschule (Demo): erkannt am Stichwort „signage“ oder an TCP 8090.",
+      "icon": "screen-share", "color": "teal", "kind": "other", "enabled": true, "match_all": false,
+      "tcp_ports": [8090], "keywords": ["signage"]
+    }
+  ],
+  "devices": [
+    {
+      "key": "bb", "name": "Backbone-Switch Campus", "host": "10.205.0.2", "group": "Netz",
+      "vendor": "NETGEAR", "model": "M4350-36X4V", "location": "Rechenzentrum Gebäude A",
+      "sys_descr": "NETGEAR M4350-36X4V Managed Switch", "sys_object_id": "1.3.6.1.4.1.4526.100.20.2",
+      "tcp_port": 22, "sim": { "cpu": 10, "mem": 39, "temp": 40, "if_util": 26, "igmp": 48, "rtt": 0.7, "ifs": [38, 2] }
+    },
+    {
+      "key": "acc", "count": 4, "name": "Etagen-Switch Gebäude {n}", "host": "10.205.0.11", "group": "Netz",
+      "vendor": "NETGEAR", "model": "M4250-26G4XF-PoE+", "location": "Gebäude {n}, Verteiler EG",
+      "sys_descr": "NETGEAR M4250-26G4XF-PoE+ AV Line Managed Switch", "sys_object_id": "1.3.6.1.4.1.4526.100.11.41",
+      "tcp_port": 22, "sim": { "cpu": 11, "mem": 42, "temp": 42, "if_util": 21, "poe": 49, "igmp": 20, "rtt": 1.0, "ifs": [24, 6] },
+      "events": [ { "n": 4, "m": "link_lost", "v": 1, "every": 72, "at": 7.5, "dur": 15 } ]
+    },
+    {
+      "key": "qsys", "name": "Q-SYS Core Audimax", "host": "10.205.10.10", "group": "Audimax",
+      "vendor": "QSC", "model": "Q-SYS Core 110f", "location": "Audimax Regie",
+      "evidence": [ ["qsys", "QDP-Ankündigung (UDP 2467)"], ["dante", "Q-SYS Dante-Karte"] ],
+      "tcp_port": 1710, "sim": { "cpu": 41, "temp": 46, "ptp": 0.3, "rtt": 1.0 }
+    },
+    {
+      "key": "ax-mic", "count": 4, "name": "Audimax Deckenmikrofon {n}", "host": "10.205.10.21", "group": "Audimax",
+      "vendor": "Nordwind Audio", "model": "CM-8 Array Dante", "location": "Audimax Reihe {n}",
+      "evidence": [ ["dante", "mDNS _netaudio-arc._udp"] ], "sim": { "temp": 34, "ptp": 0.35, "rtt": 1.2 }
+    },
+    {
+      "key": "ctrl", "count": 8, "name": "Hörsaal {n} Steuerung", "host": "10.205.20.11", "group": "Hörsäle/Hörsaal {n}",
+      "vendor": "Crestron", "model": "Control Processor", "location": "Hörsaal {n}",
+      "evidence": [ ["crestron", "Crestron-Autodiscovery (UDP 41794)"] ],
+      "platform": { "platform": "crestron", "make": "Crestron", "model": "Control Processor", "name": "HS-{nn}-CP", "firmware": "2.8001.00042", "serial": "DEMO30{n}", "role": "control", "source": "Crestron-Autodiscovery (UDP 41794)" },
+      "sim": { "cpu": 13, "mem": 40, "temp": 37, "rtt": 3.0, "api": true },
+      "events": [ { "n": 6, "m": "api_down", "v": 1, "every": 168, "at": 32.0, "dur": 30 } ]
+    },
+    {
+      "key": "air", "count": 8, "name": "Hörsaal {n} Präsentation", "host": "10.205.21.11", "group": "Hörsäle/Hörsaal {n}",
+      "vendor": "Presento", "model": "Share One", "location": "Hörsaal {n}",
+      "evidence": [ ["airplay", "mDNS _airplay._tcp"] ], "tcp_port": 7000,
+      "sim": { "cpu": 17, "temp": 44, "rtt": 2.3 }
+    },
+    {
+      "key": "cam", "count": 8, "name": "Hörsaal {n} Kamera", "host": "10.205.22.11", "group": "Hörsäle/Hörsaal {n}",
+      "vendor": "Aurion", "model": "PTZ-HD NDI", "location": "Hörsaal {n}, Rückwand",
+      "evidence": [ ["ndi", "mDNS _ndi._tcp"] ], "tcp_port": 80,
+      "sim": { "cpu": 27, "temp": 42, "if_util": 8, "rtt": 2.0 },
+      "events": [ { "n": 2, "m": "down", "every": 96, "at": 14.0, "dur": 20 } ]
+    },
+    {
+      "key": "rec", "count": 4, "name": "Vorlesungsrecorder {n}", "host": "10.205.23.11", "group": "Aufzeichnung",
+      "vendor": "Matrox", "model": "Recorder/Encoder", "location": "Hörsaal {n}", "kind": "video",
+      "evidence": [ ["matrox", "mDNS mtxcip-…"] ],
+      "platform": { "platform": "matrox", "make": "Matrox", "model": "Recorder/Encoder", "name": "REC-{n}", "firmware": "4.2.1", "serial": "DEMO40{n}", "role": "recorder", "source": "mDNS" },
+      "sim": { "cpu": 39, "temp": 52, "if_util": 12, "rtt": 1.3 }
+    },
+    {
+      "key": "srv", "name": "Aufzeichnungsserver", "host": "10.205.40.10", "group": "Server",
+      "vendor": "Generic", "model": "Storage-Server 4HE", "location": "Rechenzentrum", "kind": "server",
+      "sys_descr": "Windows Server 2022 Standard", "tcp_port": 3389,
+      "sim": { "cpu": 29, "mem": 55, "disk": 83, "temp": 48, "if_util": 18, "rtt": 0.9 },
+      "events": [ { "m": "disk", "v": 86.2, "every": 24, "at": 18.0, "dur": 300 } ]
+    },
+    {
+      "key": "sigsrv", "name": "Signage-Server", "host": "10.205.40.20", "group": "Server",
+      "vendor": "Generic", "model": "VM", "location": "Rechenzentrum", "kind": "server",
+      "sys_descr": "Linux signage-srv 6.8.0 x86_64", "tcp_port": 22,
+      "sim": { "cpu": 9, "mem": 38, "disk": 29, "rtt": 1.0, "flat": true }
+    },
+    {
+      "key": "sig", "count": 10, "name": "Infobildschirm {n}", "host": "10.205.41.11", "group": "Digital Signage",
+      "vendor": "Aurion Displays", "model": "Signage Player S2", "location": "Foyer/Flur {n}",
+      "sys_descr": "Signage Player S2 (signage firmware 5.1)",
+      "evidence": [ ["c_signage", "Stichwort „signage“"] ], "services": [ [8090, "signage-agent"] ],
+      "tcp_port": 8090, "sim": { "temp": 46, "rtt": 3.2 },
+      "events": [ { "n": 9, "m": "down", "every": 0 } ]
+    }
+  ]
+}

@@ -1,0 +1,96 @@
+{
+  "id": "museum",
+  "icon": "star",
+  "title": {
+    "de": "Museum / Ausstellung",
+    "en": "Museum / exhibition",
+    "fr": "Musée / exposition"
+  },
+  "summary": {
+    "de": "„Museum für Stadtgeschichte“ (fiktiv): Medienstationen als eigener Standard, Projektoren, Show-Steuerung per OSC, Ausstellungslicht über sACN-Nodes, Dante-Lautsprecher in den Räumen, Lightware-Umschalter im Kinosaal und PoE-Switches. Geöffnet Di–So 10–18 Uhr, donnerstags bis 21 Uhr.",
+    "en": "“Museum of City History” (fictitious): media stations as a custom standard, projectors, OSC show control, exhibition lighting via sACN nodes, Dante speakers in the galleries, Lightware switcher in the cinema and PoE switches. Open Tue–Sun 10 am–6 pm, Thursdays until 9 pm.",
+    "fr": "« Musée d'histoire de la ville » (fictif) : bornes multimédia comme standard personnalisé, projecteurs, conduite de show OSC, éclairage d'exposition via nœuds sACN, haut-parleurs Dante dans les salles, sélecteur Lightware au cinéma et switchs PoE. Ouvert du mar. au dim. de 10 h à 18 h, jeudi jusqu'à 21 h."
+  },
+  "group": "Demo Museum Stadtgeschichte",
+  "pattern": "museum",
+  "interval": 300,
+  "conn_groups": [
+    { "key": "aus", "name": "Museum Stadtgeschichte · Ausstellungstechnik", "color": "#a16207" }
+  ],
+  "connections": [
+    { "name": "Show-Steuerung", "group": "aus", "protocol": "vnc", "host": "10.206.10.10", "username": "" },
+    { "name": "Content-Server Museum", "group": "aus", "protocol": "ssh", "host": "10.206.40.10", "username": "content" },
+    { "name": "Switch Ausstellung (Museum)", "group": "aus", "protocol": "ssh", "host": "10.206.0.2", "username": "admin" }
+  ],
+  "custom_standards": [
+    {
+      "id": "station", "name": "Medienstation", "description": "Interaktive Medienstationen der Ausstellung (Demo): Stichwort „medienstation“ oder mDNS _exhibit._tcp.",
+      "icon": "monitor", "color": "amber", "kind": "video", "enabled": true, "match_all": false,
+      "mdns_services": ["_exhibit._tcp"], "keywords": ["medienstation"]
+    }
+  ],
+  "devices": [
+    {
+      "key": "sw", "count": 3, "name": "Switch Ausstellung {n}", "host": "10.206.0.2", "group": "Netz",
+      "vendor": "NETGEAR", "model": "M4250-26G4F-PoE+", "location": "Etage {n}",
+      "sys_descr": "NETGEAR M4250-26G4F-PoE+ AV Line Managed Switch", "sys_object_id": "1.3.6.1.4.1.4526.100.11.40",
+      "tcp_port": 22, "sim": { "cpu": 9, "mem": 40, "temp": 41, "if_util": 14, "poe": 61, "igmp": 12, "rtt": 1.0, "ifs": [22, 4] },
+      "events": [ { "n": 2, "m": "temp", "v": 57.5, "every": 168, "at": 87.0, "dur": 60 } ]
+    },
+    {
+      "key": "show", "name": "Show-Steuerung", "host": "10.206.10.10", "group": "Steuerung",
+      "vendor": "Meridian Control", "model": "ShowServer", "location": "Technikraum", "kind": "control",
+      "evidence": [ ["osc", "mDNS _osc._udp"] ], "tcp_port": 5900,
+      "notes": "Startet morgens alle Medienstationen, Projektoren und das Ausstellungslicht (Zeitplan).",
+      "sim": { "cpu": 12, "mem": 36, "temp": 39, "rtt": 1.2, "flat": true }
+    },
+    {
+      "key": "st", "count": 10, "name": "Medienstation {nn}", "host": "10.206.20.11", "group": "Ausstellung/Medienstationen",
+      "vendor": "Exhibit Systems", "model": "Kiosk 22\"", "location": "Raum {n}",
+      "sys_descr": "Medienstation Kiosk 22 (Linux)",
+      "evidence": [ ["c_station", "Stichwort „medienstation“"], ["c_station", "mDNS _exhibit._tcp"] ],
+      "mdns": [ "station-{nn}._exhibit._tcp.local" ], "tcp_port": 80,
+      "sim": { "cpu": 22, "mem": 51, "temp": 48, "rtt": 2.4 },
+      "events": [
+        { "n": 4, "m": "temp", "v": 67.5, "every": 24, "at": 15.0, "dur": 60 },
+        { "n": 8, "m": "down", "every": 72, "at": 35.0, "dur": 25 }
+      ]
+    },
+    {
+      "key": "proj", "count": 6, "name": "Projektor {n}", "host": "10.206.21.11", "group": "Ausstellung/Projektion",
+      "vendor": "Aurion Displays", "model": "Laser WUXGA 7k", "location": "Raum {n}", "kind": "other",
+      "evidence": [ ["amx", "AMX-Beacon (UDP 9131)"] ],
+      "tcp_port": 4352, "sim": { "temp": 44, "rtt": 3.5 },
+      "events": [ { "n": 3, "m": "fan", "v": 1, "every": 168, "at": 133.0, "dur": 45 } ]
+    },
+    {
+      "key": "lnode", "count": 4, "name": "Licht-Node Raum {n}", "host": "10.206.22.11", "group": "Ausstellung/Licht",
+      "vendor": "Lumenhaus", "model": "Node 4 sACN", "location": "Raum {n}",
+      "evidence": [ ["sacn", "sACN-Empfänger"], ["rdm", "mDNS _rdmnet._tcp"] ],
+      "lighting": [ "sACN · Universen {n}01–{n}02 · RDMnet" ], "sim": { "temp": 38, "rtt": 1.6 }
+    },
+    {
+      "key": "spk", "count": 8, "name": "Raumlautsprecher {n}", "host": "10.206.23.11", "group": "Ausstellung/Audio",
+      "vendor": "Nordwind Audio", "model": "AS-6 Dante PoE", "location": "Raum {n}",
+      "evidence": [ ["dante", "mDNS _netaudio-arc._udp"] ], "sim": { "temp": 36, "ptp": 0.4, "rtt": 1.4 }
+    },
+    {
+      "key": "kino", "name": "Umschalter Kinosaal", "host": "10.206.30.10", "group": "Kinosaal",
+      "vendor": "Lightware", "model": "Presentation Switcher", "location": "Kinosaal",
+      "evidence": [ ["lightware", "LW3 (TCP 6107)"] ],
+      "platform": { "platform": "lightware", "make": "Lightware", "model": "Presentation Switcher", "name": "KINO-SW", "firmware": "1.4.1", "serial": "DEMO5001", "role": "switcher", "source": "LW3 (TCP 6107)" },
+      "sim": { "temp": 45, "rtt": 1.4, "api": true }
+    },
+    {
+      "key": "kino-proj", "name": "Kinoprojektor", "host": "10.206.30.11", "group": "Kinosaal",
+      "vendor": "Aurion Displays", "model": "Laser 4K 12k", "location": "Kinosaal", "kind": "other",
+      "tcp_port": 4352, "sim": { "temp": 47, "rtt": 3.0 }
+    },
+    {
+      "key": "content", "name": "Content-Server Museum", "host": "10.206.40.10", "group": "Server",
+      "vendor": "Generic", "model": "Mini-Server", "location": "Technikraum", "kind": "server",
+      "sys_descr": "Linux content 6.8.0 x86_64", "tcp_port": 22,
+      "sim": { "cpu": 8, "mem": 33, "disk": 64, "temp": 42, "rtt": 0.9, "flat": true }
+    }
+  ]
+}

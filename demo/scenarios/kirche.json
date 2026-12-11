@@ -1,0 +1,102 @@
+{
+  "id": "kirche",
+  "icon": "radio-tower",
+  "title": {
+    "de": "Kirche / Gemeindezentrum",
+    "en": "House of worship",
+    "fr": "Lieu de culte"
+  },
+  "summary": {
+    "de": "Kirche und Gemeindezentrum „St. Lukas Neustadt“ (fiktiv): Dante-Mischpult mit Stageboxen, Funkmikrofon-Empfänger, NDI-Kameras und Streaming-Encoder für den Livestream, Projektion, Lichtpult mit sACN-Nodes, Induktionsschleife und AirPlay im Gemeindesaal. Spitzen Sonntagvormittag und Mittwochabend.",
+    "en": "Church and parish centre “St. Lukas Neustadt” (fictitious): Dante console with stage boxes, wireless microphone receivers, NDI cameras and streaming encoder for the livestream, projection, lighting console with sACN nodes, hearing loop and AirPlay in the hall. Peaks on Sunday morning and Wednesday evening.",
+    "fr": "Église et centre paroissial « St. Lukas Neustadt » (fictif) : console Dante avec stageboxes, récepteurs de micros HF, caméras NDI et encodeur de streaming, projection, console lumière avec nœuds sACN, boucle magnétique et AirPlay dans la salle. Pics le dimanche matin et le mercredi soir."
+  },
+  "group": "Demo Kirche St. Lukas",
+  "pattern": "worship",
+  "interval": 120,
+  "conn_groups": [
+    { "key": "tech", "name": "St. Lukas · Technik", "color": "#9333ea" }
+  ],
+  "connections": [
+    { "name": "Streaming-PC St. Lukas", "group": "tech", "protocol": "rdp", "host": "10.207.30.10", "username": "stream" },
+    { "name": "Switch Empore", "group": "tech", "protocol": "ssh", "host": "10.207.0.2", "username": "admin" },
+    { "name": "Präsentations-PC", "group": "tech", "protocol": "vnc", "host": "10.207.30.20", "username": "" }
+  ],
+  "devices": [
+    {
+      "key": "sw", "count": 2, "name": "Switch {n}", "host": "10.207.0.2", "group": "Netz",
+      "vendor": "NETGEAR", "model": "M4250-10G2XF-PoE+", "location": "{n} = Empore / Sakristei",
+      "sys_descr": "NETGEAR M4250-10G2XF-PoE+ AV Line Managed Switch", "sys_object_id": "1.3.6.1.4.1.4526.100.11.33",
+      "tcp_port": 22, "sim": { "cpu": 8, "mem": 37, "temp": 39, "if_util": 12, "poe": 44, "igmp": 8, "rtt": 1.0, "ifs": [10, 2] }
+    },
+    {
+      "key": "desk", "name": "Mischpult Empore", "host": "10.207.10.10", "group": "Audio",
+      "vendor": "Nordwind Audio", "model": "Live 32", "location": "Empore",
+      "evidence": [ ["dante", "mDNS _netaudio-arc._udp"], ["aes67", "SAP/SDP AES67"] ],
+      "sim": { "cpu": 24, "temp": 41, "ptp": 0.3, "rtt": 1.0 }
+    },
+    {
+      "key": "sb", "count": 2, "name": "Stagebox {n}", "host": "10.207.10.21", "group": "Audio",
+      "vendor": "Nordwind Audio", "model": "SB-16 Dante", "location": "{n} = Altarraum / Chorraum",
+      "evidence": [ ["dante", "mDNS _netaudio-arc._udp"] ], "sim": { "temp": 39, "ptp": 0.35, "rtt": 1.1 }
+    },
+    {
+      "key": "rf", "count": 2, "name": "Funkempfänger {n}", "host": "10.207.10.31", "group": "Audio",
+      "vendor": "Nordwind Audio", "model": "RX-4 Dante", "location": "Sakristei",
+      "evidence": [ ["dante", "mDNS _netaudio-chan._udp"] ], "sim": { "temp": 37, "ptp": 0.3, "rtt": 1.2 },
+      "events": [ { "n": 2, "m": "ptp_offset", "v": 1.8, "every": 168, "at": 153.5, "dur": 15 } ]
+    },
+    {
+      "key": "loop", "name": "Induktionsschleife", "host": "10.207.10.40", "group": "Audio",
+      "vendor": "Nordwind Audio", "model": "Loop Driver D", "location": "Kirchenschiff",
+      "evidence": [ ["dante", "mDNS _netaudio-chan._udp"] ], "sim": { "temp": 43, "ptp": 0.3, "rtt": 1.1 },
+      "events": [ { "m": "temp", "v": 66.5, "every": 168, "at": 155.0, "dur": 40 } ]
+    },
+    {
+      "key": "cam", "count": 3, "name": "Kamera {n}", "host": "10.207.20.11", "group": "Livestream",
+      "vendor": "Aurion", "model": "PTZ-HD NDI", "location": "{n} = Empore / Seitenschiff / Altar",
+      "evidence": [ ["ndi", "mDNS _ndi._tcp"] ], "tcp_port": 80,
+      "sim": { "cpu": 26, "temp": 41, "if_util": 10, "rtt": 2.0 }
+    },
+    {
+      "key": "enc", "name": "Streaming-Encoder", "host": "10.207.20.30", "group": "Livestream",
+      "vendor": "Kestrel Broadcast", "model": "Stream Box HD", "location": "Empore", "kind": "video",
+      "evidence": [ ["ndi", "mDNS _ndi._tcp"] ],
+      "sim": { "cpu": 52, "temp": 54, "if_util": 14, "rtt": 1.5 },
+      "events": [ { "m": "cpu", "v": 91, "every": 168, "at": 154.0, "dur": 20 } ]
+    },
+    {
+      "key": "pc", "name": "Streaming-PC St. Lukas", "host": "10.207.30.10", "group": "Livestream",
+      "vendor": "Generic", "model": "Workstation", "location": "Empore", "kind": "server",
+      "sys_descr": "Windows 11 Pro", "tcp_port": 3389,
+      "evidence": [ ["ndi", "mDNS _ndi._tcp"] ],
+      "sim": { "cpu": 30, "mem": 52, "disk": 58, "rtt": 1.4 }
+    },
+    {
+      "key": "pres", "name": "Präsentations-PC", "host": "10.207.30.20", "group": "Projektion",
+      "vendor": "Generic", "model": "Mini-PC", "location": "Empore", "kind": "server",
+      "sys_descr": "Windows 11 Pro", "tcp_port": 5900, "sim": { "cpu": 15, "mem": 44, "disk": 40, "rtt": 1.3 }
+    },
+    {
+      "key": "proj", "count": 2, "name": "Projektor {n}", "host": "10.207.30.31", "group": "Projektion",
+      "vendor": "Aurion Displays", "model": "Laser WUXGA 7k", "location": "Kirchenschiff {n}", "kind": "other",
+      "tcp_port": 4352, "sim": { "temp": 43, "rtt": 3.0 }
+    },
+    {
+      "key": "lp", "name": "Lichtpult", "host": "10.207.40.10", "group": "Licht",
+      "vendor": "Lumenhaus", "model": "LX-Compact", "location": "Empore", "kind": "lighting",
+      "evidence": [ ["sacn", "sACN-Quelle (UDP 5568)"] ], "lighting": [ "sACN-Quelle „LX-Compact“ · Universen 1–4" ],
+      "sim": { "cpu": 18, "temp": 40, "rtt": 1.1 }
+    },
+    {
+      "key": "ln", "count": 2, "name": "Licht-Node {n}", "host": "10.207.40.21", "group": "Licht",
+      "vendor": "Lumenhaus", "model": "Node 4 sACN", "location": "{n} = Altarraum / Kirchenschiff",
+      "evidence": [ ["sacn", "sACN-Empfänger"], ["artnet", "ArtPollReply"] ], "sim": { "temp": 37, "rtt": 1.5 }
+    },
+    {
+      "key": "air", "name": "AirPlay Gemeindesaal", "host": "10.207.50.10", "group": "Gemeindesaal",
+      "vendor": "Presento", "model": "Share One", "location": "Gemeindesaal",
+      "evidence": [ ["airplay", "mDNS _airplay._tcp"] ], "tcp_port": 7000, "sim": { "cpu": 14, "temp": 42, "rtt": 2.2 }
+    }
+  ]
+}
