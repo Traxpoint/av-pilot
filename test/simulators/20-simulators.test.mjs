@@ -1,0 +1,137 @@
+// SIM-*: Discovery und Überwachung gegen simulierte AV-Geräte (ohne Hardware).
+// Voraussetzung: `sudo test/simulators/sim-net.sh up` (Netz-Namespaces, braucht root).
+// Fehlen die Netze, werden die Tests übersprungen (AVTEST_REQUIRE_SIM=1 macht daraus Fehler).
+import { describe, test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { networkInterfaces } from "node:os";
+import { startApp, setupAdmin } from "../lib/harness.mjs";
+import { tcpOpen } from "../lib/sinks.mjs";
+
+const ifs = networkInterfaces();
+const haveNs = !!ifs.vh0 && !!ifs["br-sim"];
+const haveCustom = await tcpOpen("127.0.0.10", 7000);
+function skipUnless(cond, what) {
+  if (cond) return {};
+  if (process.env.AVTEST_REQUIRE_SIM === "1") throw new Error(`${what} fehlt – sudo test/simulators/sim-net.sh up`);
+  return { skip: `${what} läuft nicht (sudo test/simulators/sim-net.sh up)` };
+}
+
+let app, admin;
+before(async () => {
+  app = await startApp();
+  admin = await setupAdmin(app);
+});
+after(async () => app && (await app.stop()));
+
+const byHost = (r) => Object.fromEntries(r.json.hosts.map((h) => [h.host, h]));
+
+describe("Lichtsteuerung (light_sim.py, Netz 10.77.0.0/24 an vh0)", skipUnless(haveNs, "Simulator-Netz"), () => {
+  test("SIM-LIGHT-01 Art-Net-Node antwortet auf ArtPoll: Art-Net + RDM, Name, Ports", async () => {
+    const r = await admin.post("/api/discovery/scan", { target: "10.77.0.0/29", interface: "vh0", av: false, platforms: false, light: true });
+    assert.equal(r.status, 200, r.text);
+    const n = byHost(r)["10.77.0.2"];
+    assert.ok(n, "Art-Net-Node nicht gefunden");
+    assert.deepEqual(n.standards, ["artnet", "rdm"]);
+    assert.equal(n.light.artnet.short_name, "Truss-Node A");
+    assert.equal(n.light.artnet.ports, 4);
+    assert.equal(n.light.artnet.rdm, true);
+  });
+
+  test("SIM-LIGHT-02 sACN-Pult wird durch Mithören erkannt (Quelle, Universen)", async () => {
+    const r = await admin.post("/api/discovery/scan", { target: "10.77.0.0/29", interface: "vh0", av: false, platforms: false, light: true });
+    const p = byHost(r)["10.77.0.3"];
+    assert.ok(p, "sACN-Quelle nicht gefunden");
+    assert.deepEqual(p.standards, ["sacn"]);
+    assert.equal(p.light.sacn_source, "Eos Ti Hauptpult");
+    for (const u of [1, 2, 3, 7]) assert.ok(p.light.sacn_universes.includes(u), `Universe ${u} fehlt`);
+  });
+
+  test("SIM-LIGHT-03 Mit light=false bleibt die Lichtsteuerung unerkannt", async () => {
+    const r = await admin.post("/api/discovery/scan", { target: "10.77.0.0/29", interface: "vh0", av: false, platforms: false, light: false });
+    const h = byHost(r);
+    assert.ok(!h["10.77.0.2"] || !h["10.77.0.2"].standards.includes("artnet"));
+  });
+
+  test("SIM-LIGHT-04 Übernommenes Licht-Gerät bekommt den Gerätetyp lighting", async () => {
+    const r = await admin.post("/api/discovery/scan", { target: "10.77.0.0/29", interface: "vh0", av: false, platforms: false, light: true });
+    const n = byHost(r)["10.77.0.2"];
+    const d = await admin.post("/api/devices", { name: "Truss-Node A", host: n.host, evidence: n.evidence, lighting: n.standards });
+    assert.equal(d.status, 200, d.text);
+    assert.equal(d.json.kind_effective, "lighting");
+  });
+});
+
+describe("Codecs und Steuerungen (platform_sim.py, Netz 10.78.0.0/24 an br-sim)", skipUnless(haveNs, "Simulator-Netz"), () => {
+  let scan;
+  before(async () => {
+    scan = await admin.post("/api/discovery/scan", { target: "10.78.0.0/28", interface: "br-sim", ports: [22, 80], av: false, light: false, platforms: true });
+    assert.equal(scan.status, 200, scan.text);
+  });
+
+  const expect = [
+    ["10.78.0.2", "crestron", "DM-NVX-E30", "encoder", "SIM-PLAT-01 Crestron DM-NVX (Autodiscovery UDP 41794) als Encoder"],
+    ["10.78.0.3", "crestron", "CP4 Cntrl Eng", "control", "SIM-PLAT-02 Crestron CP4 als Steuerung"],
+    ["10.78.0.4", "amx", "N-Series (TXGEN2)", "encoder", "SIM-PLAT-03 AMX SVSI-Encoder (getStatus TCP 50002)"],
+    ["10.78.0.5", "amx", "N-Series (RXGEN2)", "decoder", "SIM-PLAT-04 AMX SVSI-Decoder"],
+    ["10.78.0.6", "lightware", "UBEX-PRO20-HDMI-F110", "codec", "SIM-PLAT-05 Lightware UBEX (LW3 TCP 6107)"],
+    ["10.78.0.7", "amx", "NX-2200", "control", "SIM-PLAT-06 AMX NX-2200 (Beacon UDP 9131)"],
+  ];
+  for (const [host, std, model, role, title] of expect) {
+    test(title, () => {
+      const h = byHost(scan)[host];
+      assert.ok(h, `${host} nicht gefunden`);
+      assert.ok(h.standards.includes(std), `${host}: ${h.standards}`);
+      assert.equal(h.platform.model, model);
+      assert.equal(h.platform.role, role);
+    });
+  }
+
+  test("SIM-PLAT-07 Matrox anhand der MAC-Herstellerkennung (00:20:fc)", () => {
+    const h = byHost(scan)["10.78.0.8"];
+    assert.ok(h, "Matrox-Gerät nicht gefunden");
+    assert.deepEqual(h.standards, ["matrox"]);
+    assert.equal(h.mac, "00:20:fc:12:34:56");
+  });
+
+  test("SIM-PLAT-08 Überwachung über die Hersteller-API (api_ok) für Lightware und SVSI", async () => {
+    for (const host of ["10.78.0.6", "10.78.0.4"]) {
+      const h = byHost(scan)[host];
+      const d = await admin.post("/api/devices", { name: "API " + host, host, interface: "br-sim", evidence: h.evidence, platform: h.platform });
+      assert.equal(d.status, 200, d.text);
+      const p = await admin.post(`/api/devices/${d.json.id}/poll`, {});
+      assert.equal(p.json.status.api_ok, true, `${host}: ${JSON.stringify(p.json.status)}`);
+      assert.equal(p.json.status.state, "up");
+    }
+  });
+
+  test("SIM-PLAT-09 Steuerung bekommt den Gerätetyp control", async () => {
+    const h = byHost(scan)["10.78.0.3"];
+    const d = await admin.post("/api/devices", { name: "CP4", host: h.host, evidence: h.evidence, platform: h.platform });
+    assert.equal(d.json.kind_effective, "control");
+  });
+});
+
+describe("Eigener AV-Standard (custom_sim.py auf 127.0.0.10)", skipUnless(haveCustom, "custom_sim.py"), () => {
+  const std = { name: "VideoWall X", description: "Testgerät", icon: "", color: "", kind: "", enabled: true, match_all: true, tcp_ports: [7000], mdns_services: [], mac_ouis: [], keywords: ["videowall-x"], sys_object_ids: [], http: [{ port: 8081, tls: false, path: "/api/info", marker: "VideoWall X" }] };
+
+  test("SIM-CUSTOM-01 Standard testen: Port, Banner-Stichwort und HTTP-Kennung treffen zu", async () => {
+    const r = await admin.post("/api/av/custom/test", { standard: std, host: "127.0.0.10" });
+    assert.equal(r.status, 200, r.text);
+    assert.equal(r.json.match, true, JSON.stringify(r.json));
+    assert.ok(r.json.evidence.length >= 3, JSON.stringify(r.json.evidence));
+  });
+
+  test("SIM-CUSTOM-02 Alle Merkmalsarten nötig: ein falsches Merkmal verhindert die Erkennung", async () => {
+    const r = await admin.post("/api/av/custom/test", { standard: { ...std, http: [{ port: 8081, tls: false, path: "/api/info", marker: "Anderes Produkt" }] }, host: "127.0.0.10" });
+    assert.equal(r.json.match, false, JSON.stringify(r.json));
+  });
+
+  test("SIM-CUSTOM-03 Gespeicherter Standard wird bei der Discovery erkannt (c_<id>)", async () => {
+    const c = await admin.post("/api/av/custom", std);
+    assert.equal(c.status, 200, c.text);
+    const r = await admin.post("/api/discovery/scan", { target: "127.0.0.10", av: false, light: false, platforms: false, custom: true });
+    const h = byHost(r)["127.0.0.10"];
+    assert.ok(h, r.text.slice(0, 300));
+    assert.ok(h.standards.includes("c_" + c.json.id), `${h.standards}`);
+  });
+});

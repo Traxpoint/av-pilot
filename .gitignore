@@ -11,3 +11,6 @@ node_modules/
 /package.json
 /package-lock.json
 scripts/doku-screenshots/ids.json
+
+# Ergebnisse der automatisierten Tests (test/run.sh)
+test-results/

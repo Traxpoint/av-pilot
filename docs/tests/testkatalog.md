@@ -1,0 +1,301 @@
+# Testkatalog
+
+Jeder automatisierte Test hat eine feste **Test-ID**. Sie steht im Testnamen im Code und in der Ausgabe
+des Testlaufs. Dieser Katalog beschreibt zu jeder ID, **was** geprüft wird, **wie** (Ablauf) und **welches
+Ergebnis** erwartet wird. `test/run.sh docs` prüft bei jedem Lauf, dass Katalog und Code zusammenpassen.
+
+Aufbau der IDs: `<Stufe>-<Bereich>-<Nummer>`, z. B. `API-AUTH-05`. Stufen: `API` (Integration),
+`PROTO` (Protokolle), `SIM` (Simulatoren), `UI` (Browser). Die Rust-Unit-Tests stehen in
+[unit-tests.md](unit-tests.md).
+
+Gemeinsam für alle Tests dieser Seite: Jede Testdatei startet **ihre eigene** AV-Pilot-Instanz mit leerem
+Datenverzeichnis unter `/tmp`, freiem Port und `TLS_MODE=off` (außer bei den HTTPS-Tests) und meldet
+sich, wo nötig, als Standard-Admin an (Passwort wird beim ersten Login auf ein Testpasswort geändert).
+Nach der Datei wird die Instanz beendet und das Datenverzeichnis gelöscht. Tests verändern also nie
+eine produktive Installation.
+
+**Inhalt**
+
+1. [Integration (API)](#1-integration-stufe-api) – ohne Zusatzdienste
+2. [Protokolle](#2-protokolle-stufe-proto) – gegen echte Server in Containern und lokale Empfänger
+3. [Simulatoren](#3-simulatoren-stufe-sim) – simulierte AV-, Licht- und Steuerungsgeräte
+4. [Browser](#4-browser-stufe-ui) – die Weboberfläche in Chromium
+
+---
+
+## 1. Integration (Stufe `api`)
+
+Ausführen: `test/run.sh api` · einzelne Datei: `node --test test/integration/<datei>`
+Voraussetzung: gebaute App (`cargo build --locked`), Node.js 22. Keine Container, kein root.
+
+### 1.1 Start und Grundschutz – [`01-start.test.mjs`](../../test/integration/01-start.test.mjs)
+
+| ID | Was wird geprüft | Ablauf | Erwartetes Ergebnis |
+|---|---|---|---|
+| API-START-01 | Start mit leerem Datenverzeichnis | App starten, `GET /healthz` | 200, `status: ok`, Version = `Cargo.toml`, Prüfungen poller, inventory_db, monitoring_db, disk, tasks vorhanden |
+| API-START-02 | Anlage des Datenverzeichnisses | Dateien nach dem Start ansehen | `auth.json` mit Rechten 0600, `monitoring.db`, `devices/inventory.db` existieren |
+| API-START-03 | Auslieferung der Oberfläche | `GET /`, `app.js`, `i18n.js`, `style.css`, `icons.js`, `desktop.js`, `vendor/xterm.min.js`, `icon.svg` | 200, HTML mit Titel „AV Pilot“ |
+| API-START-04 | Sicherheits-Header | `/`, `/api/auth/status`, `/healthz` abrufen | `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: no-referrer`, CSP mit `default-src 'self'` und `frame-ancestors 'none'` |
+| API-START-05 | Anmeldepflicht | geschützte Endpunkte ohne bzw. mit falschem Token | 401 für `/api/state`, `/api/devices`, `/api/users`, `/api/logs`, `/api/audit`, `/api/health`, `/api/netifs` |
+| API-START-06 | Öffentlicher Status | `GET /api/auth/status` ohne Anmeldung | `authenticated: false`, kein Benutzername, `open_access: false` |
+| API-START-07 | Pfad-Tricks | `/../../etc/passwd`, `/%2e%2e/Cargo.toml`, Verzeichnis `/vendor/` | kein Dateiinhalt außerhalb von `static/`, App läuft weiter |
+| API-START-08 | Größenbegrenzung | Login-Anfrage mit 1,2 MB | 413 (Body-Limit 1 MB) |
+| API-START-09 | Sauberes Beenden | `SIGTERM` an eine zweite Instanz | Prozess endet mit Exit-Code 0 |
+
+### 1.2 Anmeldung und Sitzungen – [`02-auth.test.mjs`](../../test/integration/02-auth.test.mjs)
+
+| ID | Was wird geprüft | Ablauf | Erwartetes Ergebnis |
+|---|---|---|---|
+| API-AUTH-01 | Erzwungener Passwortwechsel | Login `admin`/`password`, dann `/api/state` | Login 200 mit `must_change_password: true`; `/api/state` 403 `password_change_required`; Status bleibt erreichbar |
+| API-AUTH-02 | Passwortregeln | zu kurzes, gleiches Passwort, falsches aktuelles Passwort, dann gültiger Wechsel | die drei ersten abgelehnt; danach altes Passwort 401, neues 200, volles Arbeiten |
+| API-AUTH-03 | Keine Benutzer-Aufzählung | falsches Passwort für `admin` und für unbekannten Namen | beide 401 mit derselben Fehlermeldung |
+| API-AUTH-04 | Abmelden | Login, Logout, erneuter Zugriff | Token danach ungültig (401) |
+| API-AUTH-05 | Login-Bremse je Benutzer | 10 Fehlversuche, dann richtiges Passwort | kein Token, Fehler `too_many_attempts` (60 s Sperre) |
+| API-AUTH-06 | Zwei-Faktor (TOTP) | TOTP starten, falschen Code, richtigen Code (RFC 6238 im Test berechnet) | `otpauth://`-URL; falscher Code abgelehnt; danach Login nur mit Code |
+| API-AUTH-07 | WebSocket-Tickets | Ticket ohne Anmeldung; WebSocket ohne Ticket; Ticket mit Anmeldung | 401; WebSocket abgewiesen; Ticket 64 Hex-Zeichen, 60 s gültig |
+| API-AUTH-08 | Benutzer sperren | Benutzer anlegen und anmelden, dann sperren | neuer Login 401, laufende Sitzung sofort ungültig |
+| API-AUTH-09 | Login-Bremse je IP-Adresse | eigene Instanz: 20 Fehlversuche mit wechselnden Namen, dann Admin-Login | Admin-Login gesperrt (`too_many_attempts`), bestehende Sitzungen gelten weiter |
+
+### 1.3 Benutzer und Rechte – [`03-users.test.mjs`](../../test/integration/03-users.test.mjs)
+
+| ID | Was wird geprüft | Ablauf | Erwartetes Ergebnis |
+|---|---|---|---|
+| API-USER-01 | Benutzer und Gruppen anlegen | Gruppe „Technik“, Benutzer mit dieser Gruppe | beide in den Listen; weder Klartext-Passwort noch Hash in der Antwort |
+| API-USER-02 | Eindeutige Namen | gleichen Benutzernamen erneut anlegen | abgelehnt (4xx) |
+| API-USER-03 | Admin-Endpunkte für Nicht-Admins | 12 Admin-Aufrufe (Benutzer, Gruppen, LDAP, Audit, Logs, Health, Discovery, Gerät anlegen, Alarme, SMTP, Archiv) | alle abgewiesen (401 `not_authorized` bzw. 403); eigene Sitzung bleibt gültig |
+| API-USER-04 | Lesende Rechte für Nicht-Admins | Geräte, Traps, Alarme, Zusammenfassung, Zustand lesen | jeweils 200 |
+| API-USER-05 | Schutz des letzten Admins | einzigen Admin löschen bzw. sperren | beides abgelehnt, Admin arbeitet weiter |
+| API-USER-06 | Admin über Gruppe | Benutzer in Gruppe mit Admin-Flag | darf Admin-Endpunkte nutzen |
+| API-USER-07 | Passwort zurücksetzen | Admin setzt neues Passwort | altes Passwort 401, neues 200 |
+| API-USER-08 | Benutzer löschen | löschen, danach anmelden | Login 401, alte Sitzung 401 |
+| API-USER-09 | Eigenes Passwort ändern | Benutzer ändert sein Passwort | Login mit neuem Passwort 200 |
+
+### 1.4 Verbindungen, Tresor, Schlüssel, Archive – [`04-connections.test.mjs`](../../test/integration/04-connections.test.mjs)
+
+Testbenutzer: Admin, `bob` (Gruppe „Team-Bob“), `carol` (ohne Gruppe).
+
+| ID | Was wird geprüft | Ablauf | Erwartetes Ergebnis |
+|---|---|---|---|
+| API-CONN-01 | Ordner | anlegen und umbenennen | neuer Name in `/api/state` |
+| API-CONN-02 | Verschlüsselte Zugangsdaten | SSH-Verbindung mit Passwort anlegen, Dateien prüfen | Passwort weder in `store.json` noch in `vaults/*` im Klartext |
+| API-CONN-03 | Protokolle | Telnet-, RDP- und VNC-Verbindung anlegen | jeweils 200, Protokoll übernommen |
+| API-CONN-04 | Eingabeprüfung | ohne Name, ohne Host, Port 0, ohne Benutzer, Schlüssel-Login ohne Schlüssel | alle abgelehnt (4xx) |
+| API-CONN-05 | Bearbeiten nur durch Besitzer/Admin | Admin ändert; `bob` versucht Ändern und Löschen | Admin 200; `bob` 401/403/404, Name bleibt unverändert |
+| API-CONN-06 | Fremde Zugangsdaten | `bob` legt Verbindung mit Passwort an; `carol` und Admin lesen Zustand und Export mit Zugangsdaten | Bobs Passwort taucht bei niemand anderem auf |
+| API-CONN-07 | Sichtbarkeit über Benutzergruppen | Verbindung nur für „Team-Bob“ | `bob` sieht sie, `carol` nicht (auch direkt 404); Nicht-Admins können `allowed_groups` nicht setzen |
+| API-CONN-08 | SSH-Schlüssel | ed25519 erzeugen, prüfen, löschen; Fremdzugriff | öffentlicher Schlüssel `ssh-ed25519 …`, kein privater Schlüssel in Antworten; `bob` sieht/löscht Admin-Schlüssel nicht |
+| API-CONN-09 | Snippets | anlegen, ändern, löschen, ungültig anlegen | Änderungen sichtbar; leeres Snippet abgelehnt |
+| API-CONN-10 | Export ohne Zugangsdaten | `GET /api/export` | enthält Verbindungen, aber keine Passwörter und keine privaten Schlüssel |
+| API-CONN-11 | Verschlüsseltes Archiv | Archiv mit Passphrase anlegen, Verbindung löschen, mit falscher und richtiger Passphrase wiederherstellen | Archivdatei ohne Klartext; falsche Passphrase abgelehnt; Verbindung wieder da |
+| API-CONN-12 | Archiv-Pfade | Wiederherstellen mit `../auth.json` u. Ä. | abgelehnt, `auth.json` unverändert |
+| API-CONN-13 | Ordner löschen | anlegen und löschen | Ordner weg |
+
+### 1.5 Geräte, eigene Standards, Monitoring – [`05-devices.test.mjs`](../../test/integration/05-devices.test.mjs)
+
+Ohne echte Geräte (Adressen aus 192.0.2.0/24, Dokumentationsnetz). Die Gegenstücke mit echten
+SNMP-Agenten stehen in [2.3](#23-snmp-und-traps--12-snmp-trapstestmjs).
+
+| ID | Was wird geprüft | Ablauf | Erwartetes Ergebnis |
+|---|---|---|---|
+| API-DEV-01 | Geheimnisse von Geräten | Gerät mit Community anlegen | Community nie in `/api/devices`, nur `has_community: true`; nicht im Klartext unter `devices/` |
+| API-DEV-02 | Gerät ändern | Name und Gruppe ändern | Änderung sichtbar, Community bleibt erhalten |
+| API-DEV-03 | Betrachter-Rechte | Nicht-Admin liest Geräte und versucht Änderungen | `read_only: true`, keine `has_*`-Flags; Ändern, Löschen, Abfragen, Einstellungen, Wartung abgewiesen |
+| API-DEV-04 | Pflichtfeld Host | Gerät ohne Host | abgelehnt |
+| API-DEV-05 | Sofort-Abfrage | Gerät auf geschlossenem Port 127.0.0.1:1 abfragen | Status `down`, Verlauf abrufbar |
+| API-DEV-06 | Massenimport | 5 Geräte per `/api/devices/import` | alle 5 in der Liste |
+| API-DEV-07 | Gerät löschen | anlegen und löschen | nicht mehr in der Liste |
+| API-DEV-08 | Eigene AV-Standards | anlegen, Betrachter liest/legt an, ändern, ungültige Varianten, 200-Zeichen-Name, löschen | Betrachter darf lesen, nicht anlegen; abgelehnt: leerer Name, Name eines eingebauten Standards, doppelter Name, ohne Merkmal, > 8 Ports, > 16 Stichwörter, unbekannter Gerätetyp; langer Name auf 32 Zeichen gekürzt |
+| API-DEV-09 | Alarm-Konfiguration | lesen und unverändert zurückschreiben, Alarme lesen | jeweils 200 |
+| API-DEV-10 | Monitoring-Datenbank | Statistik, `maintain`, `integrity`, `vacuum` | jeweils 200 |
+| API-DEV-11 | SMTP-Passwort | SMTP-Einstellungen mit Passwort speichern und lesen | Passwort wird nie zurückgegeben |
+| API-DEV-12 | Trap-Einstellungen | speichern, Liste lesen, Liste leeren | jeweils 200 |
+| API-DEV-13 | Benachrichtigungen | Einstellungen lesen/schreiben, Warteschlange lesen | jeweils 200 |
+| API-DEV-14 | Netzwerkschnittstellen | `/api/netifs` | enthält die Loopback-Schnittstelle |
+| API-DEV-15 | Discovery-Grenzen | `10.0.0.0/8`, Unsinn, unbekannte Schnittstelle | jeweils 400 |
+| API-DEV-16 | Discovery auf 127.0.0.1 | Scan mit dem Web-Port der Test-Instanz | Port wird gefunden |
+
+### 1.6 Logs und Datenschutz – [`06-logs-privacy.test.mjs`](../../test/integration/06-logs-privacy.test.mjs)
+
+| ID | Was wird geprüft | Ablauf | Erwartetes Ergebnis |
+|---|---|---|---|
+| API-LOG-01 | Audit-Log | Fehl-Login, Audit lesen | Login und Fehlversuch protokolliert, Passwort nicht |
+| API-LOG-02 | App-Log (Logviewer) | Verbindung mit Passwort anlegen, Log lesen, nach Kategorie filtern | Einträge vorhanden; weder Verbindungs- noch Admin-Passwort im Log; Filter wirkt |
+| API-LOG-03 | Log-Status und Export | `/api/logs/status`, `/api/logs/export` | jeweils 200, Export nicht leer |
+| API-LOG-04 | Archivziele | Archiv ins erlaubte Ziel; `/tmp`, `/etc`, `…/../..`; Dateiname mit `../` | erlaubt 200; alles andere 400 |
+| API-LOG-05 | Log-Grenzen | 14 Tage / 50 MB setzen; dann 365 Tage / 999 999 MB | Werte übernommen; Werte außerhalb 1–30 Tage bzw. 10–1024 MB werden nicht gespeichert |
+| API-LOG-06 | Benutzer-Export (DSGVO Art. 15) | Benutzer legt Verbindung an und exportiert | Format `avpilot-user-export`, eigenes Konto und eigene Verbindung, keine fremden Passwörter, keine Hashes |
+| API-LOG-07 | Pseudonymisierung (DSGVO Art. 17) | Benutzer anlegen, abmelden, löschen | keine Audit-Einträge mehr mit `user` = Name; stattdessen `anon-<16 hex>` ohne IP |
+| API-LOG-08 | Selbstüberwachung für Admins | `/api/health` | mindestens 5 Prüfungen mit Details |
+
+### 1.7 HTTPS und Zugriffsschutz – [`07-tls-access.test.mjs`](../../test/integration/07-tls-access.test.mjs)
+
+Jeder Test startet eine eigene Instanz mit den genannten Umgebungsvariablen.
+
+| ID | Was wird geprüft | Ablauf | Erwartetes Ergebnis |
+|---|---|---|---|
+| API-NET-01 | HTTPS-Standardbetrieb | `TLS_MODE=https`; HTTPS und Klartext-HTTP auf demselben Port | HTTPS 200 mit HSTS, Zertifikat in `data/tls`; HTTP → 301 auf `https://` |
+| API-NET-02 | Umleitung abschaltbar | zusätzlich `HTTPS_REDIRECT=off` | keine 301-Umleitung |
+| API-NET-03 | Beide Protokolle | `TLS_MODE=both`, `TLS_PORT` | HTTP auf `PORT` und HTTPS auf `TLS_PORT` antworten |
+| API-NET-04 | IP-Freigabeliste | `WEB_ALLOW=10.99.0.0/16`, Zugriff von 127.0.0.1 | Oberfläche und Login 403 `ip_not_allowed`; `/healthz` lokal weiter 200 (Docker-HEALTHCHECK) |
+| API-NET-05 | Proxy-Header | wie 04, mit `X-Forwarded-For: 10.99.0.5`; dann mit `TRUSTED_PROXIES=127.0.0.1/32` | ohne vertrauenswürdigen Proxy weiter 403; mit ihm 200 |
+| API-NET-06 | Eigenes Zertifikat | Zertifikat per `openssl` erzeugen, `TLS_CERT`/`TLS_KEY` | App liefert genau dieses Zertifikat (CN `avpilot-test.example`) |
+
+---
+
+## 2. Protokolle (Stufe `proto`)
+
+Ausführen: `test/run.sh proto` (startet die Container-Ziele selbst) · einzelne Datei:
+`node --test test/protocols/<datei>` (Ziele vorher mit
+`docker compose -f test/targets/docker-compose.yml up -d --build` starten).
+
+Testziele (alle im Docker-Netz `172.31.250.0/24`, siehe [README](README.md#protokoll-ziele)):
+SSH `.10`, Telnet `.11`, VNC `.12`, RDP `.13`, Web `.14`, SNMP-Agenten `.20` (Dante-Stagebox),
+`.21` (Q-SYS Core), `.22` (NETGEAR-Switch, v3), `.23` (Interop-Agent für die Rust-Tests).
+Dateien 13–15 brauchen keine Container. Laufen die Ziele nicht, werden die betroffenen Tests als
+übersprungen gemeldet; mit `test/run.sh all` bzw. `AVTEST_REQUIRE_TARGETS=1` gelten sie als Fehler.
+
+Zusätzlich laufen in dieser Stufe die beiden Rust-Interop-Tests
+`snmp::tests::interop_net_snmp` und `metrics::tests::interop_collect` gegen den Agenten `.23`
+(SNMP v1, v2c, v3 mit MD5/SHA/SHA-256/SHA-512 und DES/AES), siehe [unit-tests.md](unit-tests.md).
+
+### 2.1 SSH, SFTP, Weiterleitungen – [`10-ssh.test.mjs`](../../test/protocols/10-ssh.test.mjs)
+
+| ID | Was wird geprüft | Ablauf | Erwartetes Ergebnis |
+|---|---|---|---|
+| PROTO-SSH-01 | Verbindungstest | Verbindung `pilot`/`secret123` testen | `ok: true` |
+| PROTO-SSH-02 | Host-Key (TOFU) | Host-Key nach dem ersten Kontakt abrufen | Fingerabdruck gespeichert |
+| PROTO-SSH-03 | Falsches Passwort | Verbindung mit falschem Passwort testen | `ok: false` mit Meldung |
+| PROTO-SSH-04 | Web-Terminal | WebSocket `/ws/terminal` mit Einmal-Ticket, `echo MARKER-$(whoami)-$((6*7))` tippen | Prompt `pilot@…$`, Ausgabe `MARKER-pilot-42` |
+| PROTO-SSH-05 | Terminalgröße | Resize auf 132×40, `stty size` | Ausgabe `40 132` |
+| PROTO-SSH-06 | Post-Login-Befehle | Verbindung mit Post-Login `echo POSTLOGIN-OK` öffnen | Ausgabe `POSTLOGIN-OK` ohne Eingabe |
+| PROTO-SSH-07 | Schlüssel-Login | ed25519 erzeugen, „Auf Server kopieren“, Verbindung mit Schlüssel testen | `ok: true` |
+| PROTO-SFTP-01 | SFTP-Dateiverwaltung | Ordner anlegen, 100-KB-Datei mit Umlauten hochladen, auflisten, herunterladen, umbenennen, löschen | Download byte-gleich; alle Schritte 200 |
+| PROTO-FWD-01 | Lokale Weiterleitung (-L) | 127.0.0.1:freier Port → Web-Ziel :80, starten, abrufen, stoppen | Antwort `AVTEST-WEB-OK`; nach Stopp Port geschlossen |
+| PROTO-FWD-02 | Dynamische Weiterleitung (-D) | SOCKS5 auf 127.0.0.1, HTTP-Abruf über eigenen SOCKS5-Client | Antwort `AVTEST-WEB-OK` |
+| PROTO-FWD-03 | Offener SOCKS-Proxy | dynamische Weiterleitung auf 0.0.0.0 ohne Anmeldung | abgelehnt |
+| PROTO-MULTI-01 | Mehrfachausführung | Befehl auf zwei Verbindungen gleichzeitig | zwei Ergebnisse mit `MULTI-` |
+
+### 2.2 Telnet und Remote-Desktop – [`11-telnet-desktop.test.mjs`](../../test/protocols/11-telnet-desktop.test.mjs)
+
+| ID | Was wird geprüft | Ablauf | Erwartetes Ergebnis |
+|---|---|---|---|
+| PROTO-TEL-01 | Telnet mit Auto-Login | WebSocket `/ws/telnet`, `hostname` | Prompt `pilot@cli:~$`, Ausgabe `av-embedded-01` |
+| PROTO-TEL-02 | Telnet falsches Passwort | Verbindung mit falschem Passwort | `Login incorrect` |
+| PROTO-VNC-01 | VNC-Bild | WebSocket `/ws/desktop` zu TigerVNC (1024×768), Maus und Text senden | `resize` 1024×768, Kacheln mit gültigem Kopf und JPEG-Daten; Sitzung bleibt nach Eingaben offen |
+| PROTO-VNC-02 | VNC falsches Passwort | wie 01 mit falschem Passwort | Fehlerstatus bzw. Abbruch, kein Bild |
+| PROTO-RDP-01 | RDP-Bild | WebSocket `/ws/desktop` zu xrdp (TLS, 1024×768) | Kacheln mit gültigem Kopf und JPEG-Daten (xrdp-Anmeldemaske) |
+
+### 2.3 SNMP und Traps – [`12-snmp-traps.test.mjs`](../../test/protocols/12-snmp-traps.test.mjs)
+
+Diese Instanz hat den Trap-Empfänger an (freier UDP-Port). Traps werden mit `snmptrap` **aus dem
+Container des Agenten** gesendet, damit die Absenderadresse die Geräteadresse ist. Braucht `docker` auf
+dem Testrechner.
+
+| ID | Was wird geprüft | Ablauf | Erwartetes Ergebnis |
+|---|---|---|---|
+| PROTO-SNMP-01 | SNMP v2c und AV-Erkennung | Gerät `.20` mit Community `public` anlegen, sofort abfragen | `up`, `snmp_ok`, sysDescr/sysName übernommen, Standards `dante` + `aes67`, Typ `audio` |
+| PROTO-SNMP-02 | SNMP v3 authPriv | Gerät `.22`, Benutzer `avtest`, SHA/AES | `snmp_ok`, sysObjectID `1.3.6.1.4.1.4526.100.11.1`; v3-Passwörter nicht in `/api/devices` |
+| PROTO-SNMP-03 | SNMP v3 falsches Passwort | wie 02 mit falschem Auth-Passwort | `snmp_ok` nicht true |
+| PROTO-SNMP-04 | Falsche Community | Gerät `.21` mit Community `falsch` | `snmp_ok` nicht true, Status `down` |
+| PROTO-SNMP-05 | Messwerte | `/api/devices/{id}/metrics` nach der Abfrage | MIB-Gruppe `IF-MIB` unterstützt, Standard-Regel `down` vorhanden |
+| PROTO-SNMP-06 | Discovery mit SNMP | Scan `.20–.22` mit Communities `falsch`, `public` | Dante/AES67 und Q-SYS erkannt, vorhandenes Gerät verknüpft, sysObjectID des Switches, zweite Community benutzt, Community nicht im Ergebnis |
+| PROTO-TRAP-01 | Verifizierter Trap | Trap-Community `avtraps`, linkDown aus `.20` | Trap verifiziert, Gerät zugeordnet, OID und Name `linkDown` |
+| PROTO-TRAP-02 | Falsche Community | Trap mit `falsch` aus `.20`, Kontroll-Trap aus `.21` | falscher Trap verworfen, Kontroll-Trap verifiziert |
+| PROTO-TRAP-03 | Trap-Mail | SMTP auf lokalen Testempfänger, Trap-Mail an, Trap senden | Mail an `technik@example.org` mit Gerät und Trap-Name |
+| PROTO-TRAP-04 | Rechte an der Trap-Liste | Betrachter liest und löscht | Lesen 200, Löschen abgewiesen |
+
+### 2.4 Mail, Webhook, Syslog, SIEM – [`13-notify.test.mjs`](../../test/protocols/13-notify.test.mjs)
+
+Ohne Container: SMTP-, HTTP- und UDP-Empfänger laufen im Testprozess ([`test/lib/sinks.mjs`](../../test/lib/sinks.mjs)).
+Die Instanz läuft mit `SIEM_MODE=syslog_udp`.
+
+| ID | Was wird geprüft | Ablauf | Erwartetes Ergebnis |
+|---|---|---|---|
+| PROTO-MAIL-01 | Test-Mail | SMTP ohne TLS auf Testempfänger, Test-Mail an `pruefer@example.org` | Mail kommt an, Absender korrekt, Betreff enthält „AV Pilot“ |
+| PROTO-MAIL-02 | SMTP nicht erreichbar | Port 1, Test-Mail | Fehlermeldung, Antwort in unter 30 s |
+| PROTO-HOOK-01 | Webhook | Webhook-URL speichern und testen | URL wird nicht zurückgegeben (Geheimnis); JSON-POST mit „Testmeldung“ kommt an |
+| PROTO-SYSLOG-01 | Syslog UDP | Syslog-Ziel speichern und testen | Paket mit `<PRI>` und „Testmeldung“ |
+| PROTO-SYSLOG-02 | Zielprüfung | leeres Ziel bei aktivem Syslog, Leerzeichen, `ftp://`, URL mit Leerzeichen | jeweils 400 |
+| PROTO-SIEM-01 | SIEM-Export | Fehl-Login | Syslog-Meldung zum Fehl-Login mit Schweregrad warning, ohne Passwort |
+
+### 2.5 Firmware und Active-Active – [`14-firmware-peer.test.mjs`](../../test/protocols/14-firmware-peer.test.mjs)
+
+Ohne Container. Die Active-Active-Tests starten zwei Instanzen mit HTTPS und dauern wegen des
+30-Sekunden-Heartbeats je etwa eine Minute.
+
+| ID | Was wird geprüft | Ablauf | Erwartetes Ergebnis |
+|---|---|---|---|
+| PROTO-FW-01 | Firmware über TFTP | `TFTP_SERVER=on`, 70-KB-Datei hochladen, per eigenem TFTP-Client laden, als aktuell markieren, `…/current/…` laden, `../../auth.json` anfragen | Daten byte-gleich (auch > 128 Blöcke); `current` liefert die markierte Datei; Pfad-Trick → TFTP-Fehler |
+| PROTO-FW-02 | TFTP-Freigabeliste | `TFTP_ALLOW=10.0.0.0/8`, Anfrage von 127.0.0.1 | abgewiesen |
+| PROTO-PEER-01 | Zwei Knoten | gegenseitig `PEER_URL`/gleicher `PEER_KEY`; Gerät auf Knoten A anlegen | Prüfung `peer` meldet auf beiden „Partner … aktiv“; Gerät erscheint auf Knoten B |
+| PROTO-PEER-02 | Falscher Schlüssel | unterschiedliche `PEER_KEY` | Partner nie „aktiv“, Fehler zur Signatur/zum Schlüssel |
+
+### 2.6 Single Sign-on (OIDC) – [`15-oidc.test.mjs`](../../test/protocols/15-oidc.test.mjs)
+
+Ohne Container: Ein Test-IdP ([`test/lib/oidc-idp.mjs`](../../test/lib/oidc-idp.mjs)) liefert Discovery,
+JWKS und RS256-signierte ID-Tokens.
+
+| ID | Was wird geprüft | Ablauf | Erwartetes Ergebnis |
+|---|---|---|---|
+| PROTO-OIDC-01 | SSO-Login | OIDC konfigurieren (Gruppe `av-admins` → Admin-Gruppe), Login-Redirect, IdP, Callback | Redirect mit PKCE (S256); Benutzer `alice` angelegt, angemeldet, Admin |
+| PROTO-OIDC-02 | Tresor bei SSO | Verbindung mit Passwort anlegen, erneut per SSO anmelden | Passwort nach zweitem Login entschlüsselbar |
+| PROTO-OIDC-03 | Gefälschter state | Callback mit unbekanntem `state` | kein Token |
+| PROTO-OIDC-04 | Manipulierte ID-Tokens | falsche Signatur; falsche audience | jeweils kein Token |
+| PROTO-OIDC-05 | Keine Kontoübernahme | lokaler Benutzer `bob`, SSO-Login mit gleichem Namen | SSO-Sitzung ist nicht das lokale Konto `bob` |
+
+---
+
+## 3. Simulatoren (Stufe `sim`)
+
+Ausführen: `sudo test/run.sh sim` · manuell: `sudo test/simulators/sim-net.sh up`, dann
+`node --test test/simulators/20-simulators.test.mjs`, danach `sudo test/simulators/sim-net.sh down`.
+
+Die Simulatoren stammen aus [`scripts/doku-screenshots`](../../scripts/doku-screenshots) und folgen den
+Hersteller-Dokumentationen. Echte Geräte können abweichen; siehe [README](README.md#was-nicht-automatisiert-ist).
+
+Datei: [`20-simulators.test.mjs`](../../test/simulators/20-simulators.test.mjs)
+
+| ID | Was wird geprüft | Ablauf | Erwartetes Ergebnis |
+|---|---|---|---|
+| SIM-LIGHT-01 | Art-Net | Scan `10.77.0.0/29` an `vh0`, Licht an | `10.77.0.2`: Standards `artnet` + `rdm`, Kurzname „Truss-Node A“, 4 Ports |
+| SIM-LIGHT-02 | sACN | wie 01 | `10.77.0.3`: `sacn`, Quelle „Eos Ti Hauptpult“, Universen 1, 2, 3, 7 |
+| SIM-LIGHT-03 | Licht abschaltbar | Scan mit `light: false` | kein `artnet` |
+| SIM-LIGHT-04 | Gerätetyp Licht | Art-Net-Node als Gerät übernehmen | Typ `lighting` |
+| SIM-PLAT-01 | Crestron NVX | Scan `10.78.0.0/28` an `br-sim`, Plattformen an | `10.78.0.2`: `crestron`, Modell DM-NVX-E30, Rolle Encoder |
+| SIM-PLAT-02 | Crestron CP4 | wie 01 | `10.78.0.3`: Rolle Steuerung (`control`) |
+| SIM-PLAT-03 | SVSI-Encoder | wie 01 | `10.78.0.4`: `amx`, N-Series (TXGEN2), Encoder |
+| SIM-PLAT-04 | SVSI-Decoder | wie 01 | `10.78.0.5`: `amx`, N-Series (RXGEN2), Decoder |
+| SIM-PLAT-05 | Lightware | wie 01 | `10.78.0.6`: `lightware`, UBEX-PRO20-HDMI-F110, Codec |
+| SIM-PLAT-06 | AMX NX | wie 01 | `10.78.0.7`: `amx`, NX-2200, Steuerung |
+| SIM-PLAT-07 | Matrox per MAC | wie 01 (Ports 22, 80) | `10.78.0.8`: `matrox`, MAC 00:20:fc:12:34:56 |
+| SIM-PLAT-08 | Hersteller-API-Überwachung | Lightware und SVSI als Gerät übernehmen, abfragen | `api_ok: true`, Status `up` |
+| SIM-PLAT-09 | Gerätetyp Steuerung | CP4 übernehmen | Typ `control` |
+| SIM-CUSTOM-01 | Eigener Standard testen | „VideoWall X“ (Port 7000, Stichwort, HTTP-Kennung, alle Merkmalsarten) gegen 127.0.0.10 | `match: true` mit mindestens 3 Belegen |
+| SIM-CUSTOM-02 | Alle Merkmalsarten nötig | wie 01 mit falscher HTTP-Kennung | `match: false` |
+| SIM-CUSTOM-03 | Erkennung in der Discovery | Standard speichern, Scan 127.0.0.10 | Standard `c_<id>` erkannt |
+
+---
+
+## 4. Browser (Stufe `ui`)
+
+Ausführen: `test/run.sh ui` · einzelne Datei: `node --test test/ui/30-ui.test.mjs`
+Voraussetzung: Playwright mit Chromium (`cd test && npm ci && npx playwright install chromium`).
+Für UI-12 zusätzlich die Container-Ziele (sonst übersprungen). Fenster 1440×900, Sprache je Test.
+
+Datei: [`30-ui.test.mjs`](../../test/ui/30-ui.test.mjs)
+
+| ID | Was wird geprüft | Ablauf | Erwartetes Ergebnis |
+|---|---|---|---|
+| UI-01 | Erste Anmeldung | `admin`/`password`, Passwortwechsel-Dialog ausfüllen, Augen-Schalter, speichern | Dialog erscheint; Auge zeigt das Passwort (`type=text`); danach Startseite |
+| UI-02 | Fehlermeldung | falsches Passwort | Fehlertext sichtbar |
+| UI-03 | Sprachen | Browser-Sprache de-DE, en-US, fr-FR (drei Tests) | Titel „Anmelden“, „Sign in“, „Connexion“ |
+| UI-04 | Verbindung anlegen | Dialog „Neue Verbindung“ ausfüllen, speichern, Seitenleiste filtern | Eintrag erscheint; Filter blendet aus und wieder ein |
+| UI-05 | Pflichtfelder | ohne Host speichern | Dialog bleibt offen |
+| UI-06 | Hilfe | F1, dann Escape | Hilfe öffnet mit Inhalt und schließt |
+| UI-07 | Design | dunkel, dann hell wählen | `data-theme` wechselt |
+| UI-08 | Alle Dialoge | Schlüssel, Snippets, Discovery, Geräte, Mehrfachausführung, Firmware, Archiv, Logging, Sicherheit öffnen | keine JavaScript-Fehler |
+| UI-09 | Geräteansicht | Gerät per API anlegen, Geräte öffnen | Gerät im Baum |
+| UI-10 | Oberfläche für Nicht-Admins | als Betrachter anmelden | kein Logging-Knopf; Geräte mit Hinweis „nur lesen“, ohne Schwellwert-/Standard-/DB-Knöpfe; Sicherheit ohne Admin-Bereiche |
+| UI-11 | Abmelden | Abmelden-Knopf | Anmeldedialog |
+| UI-12 | SSH-Terminal im Browser | Verbindung zum SSH-Container anklicken, im xterm tippen | Prompt `pilot@…`, Ausgabe `UI-42` |
+| UI-13 | Fehlerfreiheit | Sammelprüfung über alle Browser-Tests | keine `pageerror`-Ereignisse |

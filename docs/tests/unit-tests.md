@@ -1,0 +1,408 @@
+# Rust-Unit-Tests (Stufe `unit`)
+
+> Diese Datei wird erzeugt: `node test/tools/catalog.mjs --write-unit`. Nicht von Hand ändern.
+> `test/run.sh docs` meldet einen Fehler, sobald sie nicht mehr zum Code passt.
+
+Die Unit-Tests stehen direkt im Quelltext (`#[cfg(test)] mod tests` am Ende jedes Moduls in `src/`).
+Sie laufen ohne Netz und ohne externe Dienste mit `cargo test --locked` (Stufe `unit`).
+Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Test im jeweiligen Modul.
+
+**Anzahl:** 155 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
+
+| Modul | Bereich | Tests |
+|---|---|---|
+| [`alerts`](#alerts) | Schwellwert-Regeln, Vorlagen je Gerätetyp, Hysterese/Entprellung, Intervalle | 8 |
+| [`api`](#api) | API-Hilfen: Eingabeprüfung, Rechte, Import-IDs, Client-IP, Weiterleitungsregeln | 9 |
+| [`applog`](#applog) | App-Log: Rotation, Filter, Grenzen, Archiv, Pseudonymisierung | 5 |
+| [`audit`](#audit) | Audit-Log: Rotation, Aufbewahrung, Pseudonymisierung | 5 |
+| [`auth`](#auth) | Anmeldung, Passwort-Hashing, TOTP, Sitzungen, Login-Bremse, Gruppenrechte | 21 |
+| [`av`](#av) | AV-/Licht-Erkennung aus mDNS, SAP/SDP, QDP, Ports, OUI, sysDescr, sACN/Art-Net | 13 |
+| [`crypto_tests`](#cryptotests) | TLS-Krypto-Provider (main.rs) | 1 |
+| [`customstd`](#customstd) | Eigene AV-Standards: Prüfung, Grenzen, Merkmalsabgleich | 6 |
+| [`devices`](#devices) | Geräte-Inventar, Eingaben, Rechte für Betrachter, Trap-Verarbeitung | 6 |
+| [`discovery`](#discovery) | Discovery: Ziel-Parser, Grenzen, Schnittstellenprüfung | 5 |
+| [`forward`](#forward) | Port-Weiterleitungen: CIDR-Listen, Bind-Regeln, SOCKS5 | 5 |
+| [`health`](#health) | Selbstüberwachung: Prüfungen, Herzschlag, Uhr, Pausen-Erkennung | 7 |
+| [`hostkeys`](#hostkeys) | Host-Key-Speicher (TOFU) | 3 |
+| [`https_redirect`](#httpsredirect) | HTTP→HTTPS-Umleitung auf demselben Port | 3 |
+| [`inventory`](#inventory) | SQLite-Inventar: Migration, Diff-Speichern | 2 |
+| [`metrics`](#metrics) | SNMP-Messwerte: Katalog, Raten, MIB-Gruppen | 4 |
+| [`models`](#models) | Datenmodell: sichere IDs | 2 |
+| [`monitoring`](#monitoring) | Monitoring-Datenbank: Verdichtung, Aufbewahrung, Größengrenze | 6 |
+| [`netif`](#netif) | Netzwerkschnittstellen | 1 |
+| [`notify`](#notify) | Benachrichtigungs-Warteschlange (Mail/Webhook/Syslog), Backoff | 2 |
+| [`oidc`](#oidc) | OpenID Connect: PKCE, Token-Prüfung | 1 |
+| [`peer`](#peer) | Active-Active: Signatur, Verschlüsselung, Zuständigkeit, Konfig-Abgleich | 5 |
+| [`platforms`](#platforms) | Hersteller-Plattformen: Crestron, AMX/SVSI, Lightware, Matrox | 6 |
+| [`siem`](#siem) | SIEM-Export (Syslog/Webhook) | 2 |
+| [`snmp`](#snmp) | SNMP-Client v1/v2c/v3: BER, USM, RFC-3414-Testvektoren, Traps | 11 |
+| [`sync`](#sync) | Sperren ohne Vergiftung (lk/rd/wr) | 1 |
+| [`tftp`](#tftp) | TFTP-Server: Anfragen, Pfade, Sitzungsgrenzen | 5 |
+| [`trapmail`](#trapmail) | Trap-Mails: Filter, Drosselung | 5 |
+| [`vault`](#vault) | Tresor: AES-GCM, Schlüsselableitung, Team-Schlüssel | 3 |
+| [`vnc`](#vnc) | VNC/RFB: Größenprüfungen, Kodierungen | 2 |
+
+## alerts
+
+Datei: [`src/alerts.rs`](../../src/alerts.rs) – Schwellwert-Regeln, Vorlagen je Gerätetyp, Hysterese/Entprellung, Intervalle
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `hysteresis_and_debounce` | Alarm erst nach der eingestellten Zahl von Abfragen (Entprellung), Aufhebung erst nach Unterschreiten der Hysterese |
+| `intervals` | Abfrageintervall: Gerät vor Gruppe vor globalem Standard, Grenzen 15 s bis 24 h |
+| `lower_bound_and_text_rules` | Regeln mit Untergrenze (kleiner als) und Text-Regeln (enthält/ist gleich) lösen richtig aus |
+| `mail_throttling_and_digest` | Alarm-Mails werden gedrosselt und als Sammelmail verschickt |
+| `new_templates_added_once` | Neue Alarm-Vorlagen werden bei einem Update genau einmal ergänzt, gelöschte nicht wiederhergestellt |
+| `scope_override_and_disable` | Spezifischere Regel (Gerät > Gruppe > Standard > Typ > alle) überschreibt allgemeinere, auch zum Abschalten |
+| `templates_validate_and_kind` | Alle Vorlagen sind gültig und passen zu ihrem Gerätetyp |
+| `unreachable_device_keeps_other_alerts` | Nicht erreichbares Gerät meldet nur „down“ und lässt bestehende Alarme stehen |
+
+## api
+
+Datei: [`src/api.rs`](../../src/api.rs) – API-Hilfen: Eingabeprüfung, Rechte, Import-IDs, Client-IP, Weiterleitungsregeln
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `api::client_ip_tests::ignores_proxy_headers_from_untrusted_peer` | X-Forwarded-For von nicht vertrauenswürdigem Absender wird ignoriert |
+| `api::client_ip_tests::ignores_proxy_headers_without_trusted_proxies` | Ohne TRUSTED_PROXIES zählen nur die echte Absenderadresse |
+| `api::client_ip_tests::mapped_ipv6_peer_is_canonical` | IPv4-gemappte IPv6-Adressen (::ffff:a.b.c.d) werden als IPv4 behandelt |
+| `api::client_ip_tests::takes_rightmost_untrusted_address_from_trusted_proxy` | Hinter vertrauenswürdigem Proxy gilt der rechteste nicht vertrauenswürdige Eintrag |
+| `api::client_ip_tests::x_real_ip_only_from_trusted_proxy` | X-Real-IP wird nur von vertrauenswürdigen Proxys übernommen |
+| `api::import_tests::import_accepts_normal_ids` | Import nimmt normale IDs an |
+| `api::import_tests::import_rejects_path_traversal_key_id` | Import weist Schlüssel-IDs mit Pfadanteilen (../) ab |
+| `api::ownership_tests::foreign_keys_are_not_usable` | Fremde SSH-Schlüssel können nicht für eigene Verbindungen benutzt werden |
+| `api::ownership_tests::legacy_connections_are_migrated_to_team_vault` | Alte Verbindungen ohne Besitzer wandern in den Team-Tresor |
+
+## applog
+
+Datei: [`src/applog.rs`](../../src/applog.rs) – App-Log: Rotation, Filter, Grenzen, Archiv, Pseudonymisierung
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `archive_roundtrip_gz` | App-Log-Archiv (gzip) lässt sich schreiben und wieder lesen |
+| `categories_from_actions` | Audit-Aktionen werden den richtigen Log-Kategorien zugeordnet |
+| `global_lifecycle` | App-Log: Start, Schreiben, Rotation, Grenzen und Wartung |
+| `names_parse_and_validate` | Log-Dateinamen werden geprüft (keine fremden Pfade) |
+| `query_filters_and_paging` | Logviewer-Abfrage: Filter (Level, Kategorie, Benutzer, Text) und Blättern |
+
+## audit
+
+Datei: [`src/audit.rs`](../../src/audit.rs) – Audit-Log: Rotation, Aufbewahrung, Pseudonymisierung
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `long_fields_are_clipped` | Überlange Felder im Audit-Log werden gekürzt |
+| `purge_and_anonymize` | Aufbewahrungsfrist löscht alte Einträge, Pseudonymisierung ersetzt Benutzer und IP |
+| `rotation_keeps_several_backups` | Rotation behält mehrere Sicherungen |
+| `rotation_keeps_single_backup` | Rotation mit nur einer Sicherung |
+| `write_read_roundtrip` | Audit-Einträge werden geschrieben und gelesen |
+
+## auth
+
+Datei: [`src/auth.rs`](../../src/auth.rs) – Anmeldung, Passwort-Hashing, TOTP, Sitzungen, Login-Bremse, Gruppenrechte
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `allowed_paths_while_password_change_required` | Vor dem Pflicht-Passwortwechsel sind nur Status, Login, Logout und Passwort erlaubt |
+| `base32_roundtrip` | Base32 (TOTP-Geheimnis) kodiert und dekodiert verlustfrei |
+| `change_password_rejects_default_and_unchanged` | Neues Passwort darf weder „password“ noch das alte sein |
+| `default_admin_must_change_password` | Standard-Admin muss das Passwort beim ersten Login ändern |
+| `existing_default_passwords_are_flagged` | Bestehende Konten mit Standardpasswort werden zum Wechsel gezwungen |
+| `ip_rate_limit_locks_after_max_fails` | IP-Login-Bremse sperrt nach der Höchstzahl an Fehlversuchen |
+| `ldap_provision_never_takes_over_or_reenables` | LDAP-Anmeldung übernimmt keine lokalen Konten und reaktiviert keine gesperrten |
+| `ldap_rejects_empty_password_before_bind` | LDAP mit leerem Passwort wird vor dem Bind abgelehnt (kein anonymer Bind) |
+| `migration_empty_keeps_open` | Migration ohne alte Daten |
+| `migration_old_format` | Altes auth.json-Format wird übernommen |
+| `must_change_password_serde` | Kennzeichen „Passwort ändern“ wird gespeichert und geladen |
+| `oidc_binds_legacy_account_once` | OIDC verknüpft ein vorhandenes SSO-Konto genau einmal |
+| `oidc_disabled_account_stays_disabled` | Gesperrtes OIDC-Konto bleibt gesperrt |
+| `oidc_maps_by_subject_not_by_name` | OIDC ordnet über issuer|sub zu, nie über den Namen |
+| `oidc_never_takes_over_local_accounts` | OIDC übernimmt nie lokale Konten mit gleichem Namen |
+| `password_roundtrip` | Passwort-Hash (PBKDF2) prüft richtiges und falsches Passwort |
+| `session_restricted_until_password_changed` | Sitzung bleibt bis zum Passwortwechsel eingeschränkt |
+| `sftp_password_rules` | SFTP-Login: nur Konten mit Passwort, ohne TOTP und ohne Standardpasswort |
+| `totp_rfc6238_vector` | TOTP stimmt mit dem Testvektor aus RFC 6238 überein |
+| `ws_ticket_expires` | WebSocket-Ticket läuft nach 60 s ab |
+| `ws_ticket_single_use` | WebSocket-Ticket gilt nur einmal |
+
+## av
+
+Datei: [`src/av.rs`](../../src/av.rs) – AV-/Licht-Erkennung aus mDNS, SAP/SDP, QDP, Ports, OUI, sysDescr, sACN/Art-Net
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `artnet_poll_and_reply` | Art-Net: ArtPoll wird gebaut, ArtPollReply ausgewertet |
+| `artpoll_targets_broadcast_or_unicast` | ArtPoll-Ziele: Broadcast im lokalen Netz, sonst Unicast |
+| `ipmx_detection` | IPMX wird aus NMOS-IS-04-Angaben erkannt |
+| `lighting_text_and_mdns_hints` | Licht-Standards aus Texten und mDNS-Diensten |
+| `mdns_compression_loop_rejected` | mDNS-Antworten mit Kompressionsschleife werden verworfen |
+| `mdns_custom_service_type` | mDNS-Diensttypen eigener Standards werden abgefragt und erkannt |
+| `mdns_query_and_response_roundtrip` | mDNS-Anfrage und -Antwort werden richtig kodiert/dekodiert |
+| `nmos_probe_against_fake_node` | NMOS-IS-04-Abfrage gegen einen simulierten Node |
+| `qdp_fields` | Q-SYS-QDP-Ankündigungen werden ausgewertet |
+| `sacn_data_and_discovery` | sACN-Datenpakete und Universe Discovery werden ausgewertet |
+| `sap_and_sdp_classification` | SAP/SDP: ST 2110, AES67, Dante werden unterschieden |
+| `sdvoe_detection` | SDVoE wird erkannt |
+| `text_and_oui_hints` | AV-Standards aus Texten (sysDescr) und MAC-Herstellerkennung |
+
+## crypto_tests
+
+Datei: [`src/main.rs`](../../src/main.rs) – TLS-Krypto-Provider (main.rs)
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `crypto_tests::default_provider_is_available_for_tls_clients` | TLS-Krypto-Provider (ring) ist für Clients installiert (RDP/Mail/Webhook) |
+
+## customstd
+
+Datei: [`src/customstd.rs`](../../src/customstd.rs) – Eigene AV-Standards: Prüfung, Grenzen, Merkmalsabgleich
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `custom_key_roundtrip` | Schlüssel „c_<id>“ eigener Standards wird serialisiert und gelesen |
+| `http_probe_finds_marker` | HTTP-Merkmal findet die Kennung im Kopf oder Inhalt |
+| `list_limits` | Grenzen der Liste (Anzahl, doppelte Namen, Ports gesamt) |
+| `matching_and_match_all` | Ein Merkmal genügt bzw. alle Merkmalsarten müssen zutreffen |
+| `slugs_unique` | Kennungen aus Namen sind eindeutig |
+| `validate_normalizes_and_rejects` | Eingaben werden bereinigt, ungültige abgelehnt (kein Regex, Längen, eingebaute Namen) |
+
+## devices
+
+Datei: [`src/devices.rs`](../../src/devices.rs) – Geräte-Inventar, Eingaben, Rechte für Betrachter, Trap-Verarbeitung
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `corrupt_devices_json_is_never_overwritten` | Unlesbare devices.json wird nie überschrieben |
+| `input_validation` | Geräte-Eingaben werden geprüft und gekürzt |
+| `migrates_devices_json_once` | devices.json wird einmalig nach inventory.db migriert |
+| `standards_manual_and_excluded` | Manuell gesetzte und ausgeschlossene AV-Standards wirken |
+| `trap_verification_and_storage` | Traps: Community-Prüfung, Zuordnung zum Gerät, Speicherung |
+| `viewer_redaction` | Betrachter sehen keine Geheimnis-Flags, v3-Benutzer oder Login-Namen |
+
+## discovery
+
+Datei: [`src/discovery.rs`](../../src/discovery.rs) – Discovery: Ziel-Parser, Grenzen, Schnittstellenprüfung
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `bind_unknown_interface_fails` | Scan an unbekannter Schnittstelle schlägt fehl |
+| `parse_ranges` | Ziel-Bereiche (a.b.c.d-e) werden verstanden |
+| `parse_rejects_invalid_and_too_large` | Ungültige oder zu große Ziele (> 1024 Adressen) werden abgelehnt |
+| `parse_single_and_cidr` | Einzeladresse und CIDR werden verstanden |
+| `scan_bound_to_loopback_finds_listener` | Scan an lo findet einen offenen Port |
+
+## forward
+
+Datei: [`src/forward.rs`](../../src/forward.rs) – Port-Weiterleitungen: CIDR-Listen, Bind-Regeln, SOCKS5
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `bind_addr_parsing` | Bind-Adressen von Weiterleitungen werden geprüft |
+| `cidr_allowlist` | CIDR-Freigabelisten (FORWARD_ALLOW/WEB_ALLOW) treffen richtig |
+| `policy_parsing` | Freigabe-Richtlinie für Weiterleitungen wird gelesen |
+| `rule_checks` | Weiterleitungsregeln: offene SOCKS-Proxys ohne Anmeldung werden abgelehnt |
+| `socks_handshake_auth` | SOCKS5-Handshake mit Benutzername/Passwort (RFC 1929) |
+
+## health
+
+Datei: [`src/health.rs`](../../src/health.rs) – Selbstüberwachung: Prüfungen, Herzschlag, Uhr, Pausen-Erkennung
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `host_only` | Hostname aus URL für Meldungen |
+| `http_date` | HTTP-Date-Header wird als Zeitreferenz gelesen |
+| `pause_of_whole_process_is_no_hang` | Pause des ganzen Prozesses (Ruhezustand) zählt nicht als Hänger |
+| `stall_is_noted_once` | Hängender Task wird einmal gemeldet |
+| `supervisor_does_not_restart_after_process_pause` | Kein Task-Neustart nach Pause des Hosts/VM |
+| `supervisor_restarts_after_panic` | Abgestürzter Hintergrund-Task wird neu gestartet |
+| `supervisor_restarts_stale_task` | Task ohne Herzschlag wird neu gestartet |
+
+## hostkeys
+
+Datei: [`src/hostkeys.rs`](../../src/hostkeys.rs) – Host-Key-Speicher (TOFU)
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `fingerprint_format` | Fingerabdruck im SHA256-Format |
+| `rdp_tofu_learn_match_mismatch_forget` | RDP-Zertifikat: lernen, wiedererkennen, Abweichung melden, vergessen |
+| `ssh_forget_removes_only_matching_host` | Host-Key vergessen entfernt nur den passenden Host |
+
+## https_redirect
+
+Datei: [`src/https_redirect.rs`](../../src/https_redirect.rs) – HTTP→HTTPS-Umleitung auf demselben Port
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `falls_back_to_local_address_without_host` | Umleitung ohne Host-Header nutzt die lokale Adresse |
+| `redirects_to_https_with_host_and_path` | Umleitung auf https:// mit Host und Pfad |
+| `rejects_injection_and_open_redirect` | Keine Header-Injektion und keine offene Umleitung |
+
+## inventory
+
+Datei: [`src/inventory.rs`](../../src/inventory.rs) – SQLite-Inventar: Migration, Diff-Speichern
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `unreadable_rows_are_kept` | Unlesbare Zeilen im Inventar werden nie gelöscht |
+| `writes_only_changes_and_throttles_last_seen` | Nur geänderte Geräte werden geschrieben, last_seen gedrosselt |
+
+## metrics
+
+Datei: [`src/metrics.rs`](../../src/metrics.rs) – SNMP-Messwerte: Katalog, Raten, MIB-Gruppen
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `counter_delta` | Zähler-Differenzen (auch Überlauf) ergeben Raten |
+| `interop_collect` *(Interop, ignoriert)* | Messwerte gegen echten net-snmp-Agenten (v1/v2c/v3) – Stufe proto |
+| `ptp_time_interval` | PTP-Zeitintervalle (RFC 8173) werden umgerechnet |
+| `value_parsing` | SNMP-Werte werden in Zahlen umgewandelt |
+
+## models
+
+Datei: [`src/models.rs`](../../src/models.rs) – Datenmodell: sichere IDs
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `safe_id_accepts_uuid` | Sichere IDs: UUIDs werden angenommen |
+| `safe_id_rejects_paths_and_junk` | Sichere IDs: Pfade und Sonderzeichen werden abgelehnt |
+
+## monitoring
+
+Datei: [`src/monitoring.rs`](../../src/monitoring.rs) – Monitoring-Datenbank: Verdichtung, Aufbewahrung, Größengrenze
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `outbox_retry_and_delivery` | Benachrichtigungs-Warteschlange: Wiederholung und Zustellung |
+| `retention_env_defaults` | Aufbewahrungsfristen aus Umgebungsvariablen |
+| `size_limit_deletes_oldest_raw_values_first` | Größengrenze löscht zuerst die ältesten Rohwerte |
+| `stats_vacuum_integrity_purge` | Statistik, VACUUM, Integritätsprüfung und Verlauf löschen |
+| `traps_migration_query_and_retention` | Traps: Migration aus traps.jsonl, Abfrage, Aufbewahrung |
+| `wal_samples_downsampling_and_retention` | Messwerte im WAL-Modus, Verdichtung auf Stundenwerte, Aufbewahrung |
+
+## netif
+
+Datei: [`src/netif.rs`](../../src/netif.rs) – Netzwerkschnittstellen
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `lists_loopback` | Schnittstellenliste enthält lo |
+
+## notify
+
+Datei: [`src/notify.rs`](../../src/notify.rs) – Benachrichtigungs-Warteschlange (Mail/Webhook/Syslog), Backoff
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `settings_defaults` | Standardwerte der Benachrichtigungen |
+| `syslog_line_is_single_line` | Syslog-Zeile ist einzeilig (keine Zeilenumbrüche aus Meldungen) |
+
+## oidc
+
+Datei: [`src/oidc.rs`](../../src/oidc.rs) – OpenID Connect: PKCE, Token-Prüfung
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `username_ignores_unverified_email_and_name` | Benutzername nicht aus unbestätigter E-Mail oder Anzeigenamen |
+
+## peer
+
+Datei: [`src/peer.rs`](../../src/peer.rs) – Active-Active: Signatur, Verschlüsselung, Zuständigkeit, Konfig-Abgleich
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `newer_ordering` | Konfigurationsstände (Lamport-Zähler) werden richtig geordnet |
+| `owner_is_stable_and_splits` | Zuständiger Knoten je Gerät ist stabil und verteilt gleichmäßig |
+| `peer_activity_rules` | Partner gilt nach 90 s ohne Lebenszeichen als ausgefallen |
+| `seal_roundtrip_and_aad` | Verschlüsselte Konfiguration (AES-GCM) mit Zusatzdaten |
+| `signature_checks` | HMAC-Signatur, Zeitfenster und Wiederholungsschutz |
+
+## platforms
+
+Datei: [`src/platforms.rs`](../../src/platforms.rs) – Hersteller-Plattformen: Crestron, AMX/SVSI, Lightware, Matrox
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `amx_beacons` | AMX-Beacons (UDP 9131) werden ausgewertet |
+| `crestron_query_and_reply` | Crestron-Autodiscovery-Anfrage und -Antwort |
+| `lw3_parsing` | Lightware-LW3-Antworten werden gelesen |
+| `roles_from_models` | Rolle (Encoder/Decoder/Steuerung …) aus dem Modellnamen |
+| `svsi_and_lw3_against_fake_devices` | SVSI- und LW3-Abfrage gegen simulierte Geräte |
+| `svsi_status` | SVSI-getStatus wird gelesen |
+
+## siem
+
+Datei: [`src/siem.rs`](../../src/siem.rs) – SIEM-Export (Syslog/Webhook)
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `syslog_escapes_newlines` | SIEM-Syslog maskiert Zeilenumbrüche |
+| `syslog_format` | SIEM-Syslog-Format (RFC 3164) mit Schweregrad |
+
+## snmp
+
+Datei: [`src/snmp.rs`](../../src/snmp.rs) – SNMP-Client v1/v2c/v3: BER, USM, RFC-3414-Testvektoren, Traps
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `ber_int_roundtrip` | BER-Kodierung von Ganzzahlen |
+| `ber_oid_roundtrip` | BER-Kodierung von OIDs |
+| `cipher_roundtrips` | SNMPv3-Verschlüsselung DES und AES-128 |
+| `credentials_debug_hides_secrets` | Debug-Ausgaben zeigen keine SNMP-Geheimnisse |
+| `garbage_is_rejected` | Kaputte SNMP-Pakete werden abgelehnt, ohne Absturz |
+| `interop_net_snmp` *(Interop, ignoriert)* | SNMP v1/v2c/v3 (MD5/SHA/SHA-256/SHA-512, DES/AES) gegen echten net-snmp-Agenten – Stufe proto |
+| `key_localization_rfc3414_vectors` | Schlüssel-Lokalisierung nach RFC-3414-Testvektoren |
+| `v1_trap_generic_mapping` | SNMPv1-Traps werden auf v2-Trap-OIDs abgebildet |
+| `v2c_get_against_fake_agent` | SNMPv2c-GET gegen simulierten Agenten |
+| `v2c_trap_and_inform` | SNMPv2c-Trap und -Inform werden gelesen, Inform bestätigt |
+| `v3_message_auth_and_priv_roundtrip` | SNMPv3-Nachricht mit Authentifizierung und Verschlüsselung |
+
+## sync
+
+Datei: [`src/sync.rs`](../../src/sync.rs) – Sperren ohne Vergiftung (lk/rd/wr)
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `poisoned_lock_stays_usable` | Gesperrte (vergiftete) Locks bleiben nutzbar |
+
+## tftp
+
+Datei: [`src/tftp.rs`](../../src/tftp.rs) – TFTP-Server: Anfragen, Pfade, Sitzungsgrenzen
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `cidr_matching` | TFTP-Freigabeliste (TFTP_ALLOW) |
+| `packet_encoding` | TFTP-Pakete (DATA/ACK/ERROR/OACK) |
+| `part_validation` | TFTP-Pfadteile werden geprüft (kein ../) |
+| `rrq_parsing` | TFTP-Leseanfragen mit Optionen |
+| `session_slots_are_limited_and_released` | TFTP-Sitzungen begrenzt (32, 4 je IP) und wieder freigegeben |
+
+## trapmail
+
+Datei: [`src/trapmail.rs`](../../src/trapmail.rs) – Trap-Mails: Filter, Drosselung
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `compose_and_validate` | Trap-Mail wird zusammengesetzt, Adressen geprüft |
+| `filters` | Filter: Geräte, Trap-Muster, Ausschlüsse, nur verifizierte |
+| `send_plain_smtp` | Versand über SMTP ohne TLS gegen lokalen Testserver |
+| `starttls_required` | Bei STARTTLS-Pflicht kein Versand im Klartext |
+| `throttling` | Mail-Drosselung (Minuten-Abstand und Höchstzahl je Stunde) |
+
+## vault
+
+Datei: [`src/vault.rs`](../../src/vault.rs) – Tresor: AES-GCM, Schlüsselableitung, Team-Schlüssel
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `device_secrets_encrypted` | Geräte-Geheimnisse liegen verschlüsselt auf der Platte |
+| `encrypted_export_roundtrip_and_legacy_format` | Verschlüsselter Export/Archiv, auch altes Format |
+| `roundtrip` | Tresor: verschlüsseln und entschlüsseln (AES-256-GCM) |
+
+## vnc
+
+Datei: [`src/vnc.rs`](../../src/vnc.rs) – VNC/RFB: Größenprüfungen, Kodierungen
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `vnc::bounds_tests::rejects_huge_or_empty_framebuffer` | VNC: zu große oder leere Bildschirme werden abgelehnt |
+| `vnc::bounds_tests::rejects_rect_outside_framebuffer` | VNC: Rechtecke außerhalb des Bildschirms werden abgelehnt |

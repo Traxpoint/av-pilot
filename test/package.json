@@ -1,0 +1,17 @@
+{
+  "name": "av-pilot-tests",
+  "private": true,
+  "description": "Automatisierte Tests für AV Pilot (Einstieg: test/run.sh, Doku: docs/tests/README.md)",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "test": "./run.sh",
+    "test:api": "./run.sh api",
+    "test:proto": "./run.sh proto",
+    "test:ui": "./run.sh ui",
+    "catalog": "node tools/catalog.mjs --check"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
+}

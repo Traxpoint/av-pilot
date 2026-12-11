@@ -1,0 +1,72 @@
+#!/bin/sh
+# Simulierte AV-Netze für die Simulator-Tests (braucht root, iproute2, python3).
+#   sudo test/simulators/sim-net.sh up     – Namespaces anlegen und Simulatoren starten
+#   sudo test/simulators/sim-net.sh down   – alles wieder entfernen
+# Netz 10.77.0.0/24 (Schnittstelle vh0): Lichtsteuerung – Art-Net-Node .2, sACN-Pult .3 (light_sim.py)
+# Netz 10.78.0.0/24 (Bridge br-sim):     Crestron NVX .2, CP4 .3, SVSI-Encoder .4, -Decoder .5,
+#                                         Lightware UBEX .6, AMX NX-2200 .7 (platform_sim.py),
+#                                         Matrox-MAC .8 mit HTTP-Server
+# 127.0.0.10 (Loopback, ohne Namespace):  Gerät mit eigenem Protokoll (custom_sim.py)
+set -eu
+ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+SIM="$ROOT/scripts/doku-screenshots"
+RUN=${AVTEST_SIM_RUN:-/tmp/avtest-sim}
+
+up() {
+  mkdir -p "$RUN"
+  # Licht
+  ip netns add lnode
+  ip link add vh0 type veth peer name vn0
+  ip link set vn0 netns lnode
+  ip addr add 10.77.0.1/24 dev vh0
+  ip link set vh0 up
+  ip netns exec lnode sh -c 'ip link set lo up; ip addr add 10.77.0.2/24 dev vn0; ip addr add 10.77.0.3/24 dev vn0; ip link set vn0 up; ip route add 224.0.0.0/4 dev vn0'
+  ip netns exec lnode python3 "$SIM/light_sim.py" >"$RUN/light.log" 2>&1 &
+  echo $! >"$RUN/light.pid"
+  # Codecs und Steuerungen
+  ip link add br-sim type bridge
+  ip link set br-sim up
+  ip addr add 10.78.0.1/24 dev br-sim
+  ip netns add pnode
+  ip link add ph0 type veth peer name pn0
+  ip link set pn0 netns pnode
+  ip link set ph0 master br-sim
+  ip link set ph0 up
+  ip netns exec pnode sh -c 'ip link set lo up; for i in 2 3 4 5 6 7; do ip addr add 10.78.0.$i/24 brd 10.78.0.255 dev pn0; done; ip link set pn0 up; ip route add 224.0.0.0/4 dev pn0'
+  ip netns add mnode
+  ip link add mh0 type veth peer name mn0
+  ip link set mn0 netns mnode
+  ip link set mh0 master br-sim
+  ip link set mh0 up
+  ip netns exec mnode sh -c 'ip link set lo up; ip link set mn0 address 00:20:fc:12:34:56; ip addr add 10.78.0.8/24 dev mn0; ip link set mn0 up'
+  ip netns exec pnode python3 "$SIM/platform_sim.py" >"$RUN/platform.log" 2>&1 &
+  echo $! >"$RUN/platform.pid"
+  ip netns exec mnode python3 -m http.server --bind 10.78.0.8 80 >"$RUN/matrox.log" 2>&1 &
+  echo $! >"$RUN/matrox.pid"
+  # Eigenes Protokoll (Loopback)
+  python3 "$SIM/custom_sim.py" >"$RUN/custom.log" 2>&1 &
+  echo $! >"$RUN/custom.pid"
+  sleep 1
+  echo "Simulatoren laufen (Logs in $RUN)"
+}
+
+down() {
+  for p in "$RUN"/*.pid; do
+    [ -f "$p" ] && kill "$(cat "$p")" 2>/dev/null || true
+    rm -f "$p"
+  done
+  ip netns del lnode 2>/dev/null || true
+  ip netns del pnode 2>/dev/null || true
+  ip netns del mnode 2>/dev/null || true
+  ip link del vh0 2>/dev/null || true
+  ip link del ph0 2>/dev/null || true
+  ip link del mh0 2>/dev/null || true
+  ip link del br-sim 2>/dev/null || true
+  echo "Simulatoren entfernt"
+}
+
+case "${1:-}" in
+  up) down >/dev/null 2>&1 || true; up ;;
+  down) down ;;
+  *) echo "Aufruf: $0 up|down" >&2; exit 2 ;;
+esac
