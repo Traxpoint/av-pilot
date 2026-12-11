@@ -13,6 +13,7 @@ ARG SOURCE_DATE_EPOCH
 COPY Cargo.toml Cargo.lock build.rs ./
 COPY src ./src
 COPY static ./static
+COPY demo ./demo
 RUN cargo build --release --locked
 
 # Stage 2: Schlankes Laufzeit-Image
