@@ -1,4 +1,8 @@
-# E2E-Testumgebung
+# E2E-Testumgebung (manuell)
+
+> Die **automatisierten** Tests (Unit, API, Protokolle, Simulatoren, Browser) startet `test/run.sh`.
+> Beschreibung: [docs/tests/README.md](../docs/tests/README.md), Testkatalog: [docs/tests/testkatalog.md](../docs/tests/testkatalog.md).
+> Diese Seite beschreibt die ältere, manuelle Umgebung für Sichtprüfungen.
 
 ```bash
 docker compose -f test/docker-compose.yml up -d --build

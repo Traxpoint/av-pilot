@@ -15,7 +15,9 @@ Without a local Rust installation, in a container:
 docker run --rm -v $PWD:/app -w /app rust:1-bookworm cargo test
 ```
 
-For end-to-end tests, `test/` contains a docker-compose environment with OpenSSH, Nginx, TigerVNC and xrdp.
+Automated tests of all stages run with `test/run.sh`, see [testing](testing.md).
+
+For manual end-to-end tests, `test/` contains a docker-compose environment with OpenSSH, Nginx, TigerVNC and xrdp.
 
 ## Architecture
 

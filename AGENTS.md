@@ -217,7 +217,13 @@ Repo: https://github.com/Traxpoint/av-pilot Deployment als Docker-Image / .app-D
   `SHA256SUMS` (beides aus `build-app.sh`). Workflow `checksums.yml` prüft
   SHA256SUMS beim Veröffentlichen bzw. ergänzt Datei und Notes-Abschnitt
   (`scripts/release-checksums.sh`, auch lokal; DRY_RUN=1 = nur prüfen).
-- E2E-Testumgebung: `test/` (docker-compose: OpenSSH-Server, Nginx, TigerVNC, xrdp).
+- Automatisierte Tests: `test/run.sh [unit|api|proto|sim|ui|docs|all]` (Doku docs/tests/README.md,
+  Katalog docs/tests/testkatalog.md). Jeder Test hat eine ID (API-/PROTO-/SIM-/UI-…) am Namensanfang und
+  eine Katalogzeile; neue Rust-Unit-Tests brauchen eine Beschreibung in test/tools/unit-beschreibungen.json
+  (`node test/tools/catalog.mjs --write-unit`). `test/run.sh docs` prüft beides. Testgerüst test/lib/harness.mjs
+  (startApp/setupAdmin/createUser/openWs), Container-Ziele test/targets/ (172.31.250.0/24), Simulatoren
+  test/simulators/sim-net.sh (root). CI: .github/workflows/tests.yml.
+- Manuelle E2E-Testumgebung: `test/` (docker-compose: OpenSSH-Server, Nginx, TigerVNC, xrdp).
   VNC: Host test-vnc:5901, Passwort secret123. RDP: test-rdp:3389, pilot/secret123
   (xrdp zeigt grafischen Login – NLA-Fallback; Passwort ins Login-Feld eingeben).
 

@@ -210,7 +210,10 @@ Voraussetzungen: Rust (aktuelle stabile Version), `libssh2-1-dev`, `pkg-config`,
 cargo run                    # https://localhost:8080, Daten in ./data
 TLS_MODE=off cargo run       # ohne TLS: http://localhost:8080
 cargo test                   # Unit-Tests
+test/run.sh                  # alle automatisierten Tests (Unit, API, Protokolle, Simulatoren, Browser)
 ```
+
+Automatisierte Tests, Testkatalog und Anleitung: [docs/tests](docs/tests/README.md).
 
 Architektur, Tests im Container und End-to-End-Umgebung: [Entwicklung](docs/referenz/entwicklung.md).
 Konventionen für Beiträge stehen in [AGENTS.md](AGENTS.md).

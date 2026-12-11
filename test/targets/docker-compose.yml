@@ -1,0 +1,82 @@
+# Protokoll-Testziele für die automatisierten Tests (test/run.sh proto).
+# Alle Ziele hängen mit festen Adressen im Netz 172.31.250.0/24; der Host (auf dem
+# AV Pilot im Test läuft) erreicht sie direkt über die Bridge, Ports werden nicht
+# veröffentlicht. Zugangsdaten sind reine Testwerte.
+#   Start:  docker compose -f test/targets/docker-compose.yml up -d --build --wait
+#   Stopp:  docker compose -f test/targets/docker-compose.yml down
+x-target: &target
+  image: avtest-target:latest
+  restart: "no"
+  pull_policy: never
+
+services:
+  ssh:
+    <<: *target
+    build:
+      context: ..
+      dockerfile: targets/Dockerfile
+      args:
+        BASE_IMAGE: ${AVTEST_BASE_IMAGE:-ubuntu:24.04}
+    environment: { ROLE: ssh }
+    networks: { avtest: { ipv4_address: 172.31.250.10 } }
+  telnet:
+    <<: *target
+    environment: { ROLE: telnet }
+    depends_on: [ssh]
+    networks: { avtest: { ipv4_address: 172.31.250.11 } }
+  vnc:
+    <<: *target
+    environment: { ROLE: vnc }
+    depends_on: [ssh]
+    networks: { avtest: { ipv4_address: 172.31.250.12 } }
+  rdp:
+    <<: *target
+    environment: { ROLE: rdp }
+    depends_on: [ssh]
+    networks: { avtest: { ipv4_address: 172.31.250.13 } }
+  web:
+    <<: *target
+    environment: { ROLE: web }
+    depends_on: [ssh]
+    networks: { avtest: { ipv4_address: 172.31.250.14 } }
+  snmp-dante:
+    <<: *target
+    depends_on: [ssh]
+    environment:
+      ROLE: snmp
+      SYS_DESCR: "Stagebox SB-32 Dante AES67 Audio Interface"
+      SYS_NAME: stagebox-foh
+    networks: { avtest: { ipv4_address: 172.31.250.20 } }
+  snmp-qsys:
+    <<: *target
+    depends_on: [ssh]
+    environment:
+      ROLE: snmp
+      SYS_DESCR: "Q-SYS Core 110f Q-SYS Designer 9.10"
+      SYS_NAME: qsys-core
+    networks: { avtest: { ipv4_address: 172.31.250.21 } }
+  snmp-switch:
+    <<: *target
+    depends_on: [ssh]
+    environment:
+      ROLE: snmp
+      SYS_DESCR: "NETGEAR M4250-26G4F-PoE+ AV Line Switch"
+      SYS_NAME: switch-etage3
+      SYS_OBJECTID: ".1.3.6.1.4.1.4526.100.11.1"
+    networks: { avtest: { ipv4_address: 172.31.250.22 } }
+
+  snmp-interop:
+    <<: *target
+    depends_on: [ssh]
+    environment:
+      ROLE: snmp
+      SNMP_INTEROP: "1"
+      SYS_DESCR: "net-snmp Interop-Agent (v1/v2c/v3 MD5/SHA/SHA-256/SHA-512, DES/AES)"
+      SYS_NAME: snmp-interop
+    networks: { avtest: { ipv4_address: 172.31.250.23 } }
+
+networks:
+  avtest:
+    ipam:
+      config:
+        - subnet: 172.31.250.0/24
