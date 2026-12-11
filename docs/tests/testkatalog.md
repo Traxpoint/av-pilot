@@ -250,7 +250,10 @@ JWKS und RS256-signierte ID-Tokens.
 Ausführen: `sudo test/run.sh sim` · manuell: `sudo test/simulators/sim-net.sh up`, dann
 `node --test test/simulators/20-simulators.test.mjs`, danach `sudo test/simulators/sim-net.sh down`.
 
-Die Simulatoren stammen aus [`scripts/doku-screenshots`](../../scripts/doku-screenshots) und folgen den
+Simulierte Netze (angelegt von [`sim-net.sh`](../../test/simulators/sim-net.sh)): Licht `10.77.0.0/24` an `vh0`,
+Codecs/Steuerungen `10.78.0.0/24` an der Bridge `br-sim`, LAN `10.80.0.0/24` an `lansim0`, WLAN
+`10.79.0.0/24` an `wlan9` (mit 150 ms künstlicher Latenz, wo `sch_netem` vorhanden ist), eigenes Protokoll auf
+`127.0.0.10`. Die Simulatoren stammen aus [`scripts/doku-screenshots`](../../scripts/doku-screenshots) und folgen den
 Hersteller-Dokumentationen. Echte Geräte können abweichen; siehe [README](README.md#was-nicht-automatisiert-ist).
 
 Datei: [`20-simulators.test.mjs`](../../test/simulators/20-simulators.test.mjs)
@@ -273,6 +276,10 @@ Datei: [`20-simulators.test.mjs`](../../test/simulators/20-simulators.test.mjs)
 | SIM-CUSTOM-01 | Eigener Standard testen | „VideoWall X“ (Port 7000, Stichwort, HTTP-Kennung, alle Merkmalsarten) gegen 127.0.0.10 | `match: true` mit mindestens 3 Belegen |
 | SIM-CUSTOM-02 | Alle Merkmalsarten nötig | wie 01 mit falscher HTTP-Kennung | `match: false` |
 | SIM-CUSTOM-03 | Erkennung in der Discovery | Standard speichern, Scan 127.0.0.10 | Standard `c_<id>` erkannt |
+| SIM-WLAN-01 | LAN/WLAN-Einordnung | `/api/netifs` (Instanz mit `NETIF_KINDS=lansim0=wired`) | `wlan9` = `wireless` (am Namen erkannt), `lansim0` = `wired` (per `NETIF_KINDS`) |
+| SIM-WLAN-02 | Suche über LAN und WLAN zugleich | Scan `10.80.0.0/29,10.79.0.0/29`, Ports 22 und 5960 | alle 5 simulierten Geräte gefunden, jeweils NDI per mDNS erkannt |
+| SIM-WLAN-03 | Schnittstelle je Ergebnis | wie 02 | `via` = `{wireless, wlan9}` bzw. `{wired, lansim0}` |
+| SIM-WLAN-04 | Grenzen mehrerer Zielangaben | 17 Einzeladressen durch Komma getrennt | 400 (max. 16 Angaben) |
 
 ---
 

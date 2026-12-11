@@ -6,6 +6,9 @@
 # Netz 10.78.0.0/24 (Bridge br-sim):     Crestron NVX .2, CP4 .3, SVSI-Encoder .4, -Decoder .5,
 #                                         Lightware UBEX .6, AMX NX-2200 .7 (platform_sim.py),
 #                                         Matrox-MAC .8 mit HTTP-Server
+# Netz 10.80.0.0/24 (veth lansim0, LAN):  Encoder .2, Decoder .3 (wlan_sim.py: SSH-Banner, NDI, mDNS)
+# Netz 10.79.0.0/24 (veth wlan9, WLAN):    Kamera .2, Tablet .3, Decoder .4 (wlan_sim.py)
+#                                         – „wlan9“ gilt per Name als WLAN, lansim0 per NETIF_KINDS als LAN
 # 127.0.0.10 (Loopback, ohne Namespace):  Gerät mit eigenem Protokoll (custom_sim.py)
 set -eu
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
@@ -43,6 +46,25 @@ up() {
   echo $! >"$RUN/platform.pid"
   ip netns exec mnode python3 -m http.server --bind 10.78.0.8 80 >"$RUN/matrox.log" 2>&1 &
   echo $! >"$RUN/matrox.pid"
+  # LAN und WLAN (anderes LAN-Netz als in der Doku-Anleitung, damit es nicht mit br-sim kollidiert)
+  ip netns add simlan
+  ip netns add simwlan
+  ip link add lansim0 type veth peer name lanpeer
+  ip link set lanpeer netns simlan
+  ip link add wlan9 type veth peer name wlanpeer
+  ip link set wlanpeer netns simwlan
+  ip addr add 10.80.0.1/24 dev lansim0
+  ip link set lansim0 up
+  ip addr add 10.79.0.1/24 dev wlan9
+  ip link set wlan9 up
+  ip netns exec simlan sh -c 'ip link set lo up; ip link set lanpeer up; for i in 2 3; do ip addr add 10.80.0.$i/24 dev lanpeer; done; ip route add default dev lanpeer'
+  ip netns exec simwlan sh -c 'ip link set lo up; ip link set wlanpeer up; for i in 2 3 4; do ip addr add 10.79.0.$i/24 dev wlanpeer; done; ip route add default dev wlanpeer'
+  ip netns exec simlan python3 "$SIM/wlan_sim.py" 10.80.0.2 "Encoder Saal" 10.80.0.3 "Decoder Saal" >"$RUN/lan.log" 2>&1 &
+  echo $! >"$RUN/lan.pid"
+  ip netns exec simwlan python3 "$SIM/wlan_sim.py" 10.79.0.2 "Kamera WLAN" 10.79.0.3 "Tablet Regie" 10.79.0.4 "Decoder Foyer" >"$RUN/wlan.log" 2>&1 &
+  echo $! >"$RUN/wlan.pid"
+  # Funk-Latenz nachbilden, wo das Kernelmodul sch_netem vorhanden ist (sonst ohne)
+  tc qdisc add dev wlan9 root netem delay 150ms 2>/dev/null || echo "Hinweis: netem fehlt, WLAN ohne künstliche Latenz"
   # Eigenes Protokoll (Loopback)
   python3 "$SIM/custom_sim.py" >"$RUN/custom.log" 2>&1 &
   echo $! >"$RUN/custom.pid"
@@ -58,6 +80,10 @@ down() {
   ip netns del lnode 2>/dev/null || true
   ip netns del pnode 2>/dev/null || true
   ip netns del mnode 2>/dev/null || true
+  ip netns del simlan 2>/dev/null || true
+  ip netns del simwlan 2>/dev/null || true
+  ip link del lansim0 2>/dev/null || true
+  ip link del wlan9 2>/dev/null || true
   ip link del vh0 2>/dev/null || true
   ip link del ph0 2>/dev/null || true
   ip link del mh0 2>/dev/null || true

@@ -61,7 +61,7 @@ const MODULES = {
   metrics: "SNMP-Messwerte: Katalog, Raten, MIB-Gruppen",
   monitoring: "Monitoring-Datenbank: Verdichtung, Aufbewahrung, Größengrenze",
   models: "Datenmodell: sichere IDs",
-  netif: "Netzwerkschnittstellen",
+  netif: "Netzwerkschnittstellen: Art (LAN/WLAN/virtuell), Subnetz-Zuordnung",
   notify: "Benachrichtigungs-Warteschlange (Mail/Webhook/Syslog), Backoff",
   oidc: "OpenID Connect: PKCE, Token-Prüfung",
   peer: "Active-Active: Signatur, Verschlüsselung, Zuständigkeit, Konfig-Abgleich",

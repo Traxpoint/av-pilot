@@ -9,6 +9,7 @@ import { tcpOpen } from "../lib/sinks.mjs";
 
 const ifs = networkInterfaces();
 const haveNs = !!ifs.vh0 && !!ifs["br-sim"];
+const haveWlan = !!ifs.wlan9 && !!ifs.lansim0;
 const haveCustom = await tcpOpen("127.0.0.10", 7000);
 function skipUnless(cond, what) {
   if (cond) return {};
@@ -18,7 +19,8 @@ function skipUnless(cond, what) {
 
 let app, admin;
 before(async () => {
-  app = await startApp();
+  // lansim0 ist ein veth und zählt sonst als virtuell; so wird es wie ein LAN-Port behandelt
+  app = await startApp({ env: { NETIF_KINDS: "lansim0=wired" } });
   admin = await setupAdmin(app);
 });
 after(async () => app && (await app.stop()));
@@ -133,5 +135,37 @@ describe("Eigener AV-Standard (custom_sim.py auf 127.0.0.10)", skipUnless(haveCu
     const h = byHost(r)["127.0.0.10"];
     assert.ok(h, r.text.slice(0, 300));
     assert.ok(h.standards.includes("c_" + c.json.id), `${h.standards}`);
+  });
+});
+
+describe("LAN und WLAN (wlan_sim.py, LAN 10.80.0.0/24 an lansim0, WLAN 10.79.0.0/24 an wlan9)", skipUnless(haveWlan, "LAN/WLAN-Simulator"), () => {
+  test("SIM-WLAN-01 Schnittstellen werden als LAN bzw. WLAN eingeordnet (auch per NETIF_KINDS)", async () => {
+    const r = await admin.get("/api/netifs");
+    const by = Object.fromEntries(r.json.map((n) => [n.name, n.kind]));
+    assert.equal(by.wlan9, "wireless");
+    assert.equal(by.lansim0, "wired");
+  });
+
+  test("SIM-WLAN-02 Ein Scan über LAN- und WLAN-Netz zugleich findet alle Geräte mit NDI per mDNS", async () => {
+    const r = await admin.post("/api/discovery/scan", { target: "10.80.0.0/29,10.79.0.0/29", ports: [22, 5960], light: false, platforms: false });
+    assert.equal(r.status, 200, r.text);
+    const h = byHost(r);
+    for (const ip of ["10.80.0.2", "10.80.0.3", "10.79.0.2", "10.79.0.3", "10.79.0.4"]) {
+      assert.ok(h[ip], `${ip} nicht gefunden`);
+      assert.ok(h[ip].standards.includes("ndi"), `${ip}: ${h[ip].standards}`);
+    }
+  });
+
+  test("SIM-WLAN-03 Jedes Ergebnis nennt die Schnittstelle, über die es erreichbar ist (via)", async () => {
+    const r = await admin.post("/api/discovery/scan", { target: "10.80.0.0/29,10.79.0.0/29", ports: [22, 5960], light: false, platforms: false });
+    const h = byHost(r);
+    assert.deepEqual(h["10.79.0.2"].via, { kind: "wireless", name: "wlan9" });
+    assert.deepEqual(h["10.80.0.2"].via, { kind: "wired", name: "lansim0" });
+  });
+
+  test("SIM-WLAN-04 Mehrere Zielangaben: Grenzen (max. 16 Angaben) werden geprüft", async () => {
+    const many = Array.from({ length: 17 }, (_, i) => `10.79.0.${i + 1}`).join(",");
+    const r = await admin.post("/api/discovery/scan", { target: many });
+    assert.equal(r.status, 400, r.text);
   });
 });

@@ -7,7 +7,7 @@ Die Unit-Tests stehen direkt im Quelltext (`#[cfg(test)] mod tests` am Ende jede
 Sie laufen ohne Netz und ohne externe Dienste mit `cargo test --locked` (Stufe `unit`).
 Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Test im jeweiligen Modul.
 
-**Anzahl:** 155 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
+**Anzahl:** 158 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
 
 | Modul | Bereich | Tests |
 |---|---|---|
@@ -20,7 +20,7 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`crypto_tests`](#cryptotests) | TLS-Krypto-Provider (main.rs) | 1 |
 | [`customstd`](#customstd) | Eigene AV-Standards: Prüfung, Grenzen, Merkmalsabgleich | 6 |
 | [`devices`](#devices) | Geräte-Inventar, Eingaben, Rechte für Betrachter, Trap-Verarbeitung | 6 |
-| [`discovery`](#discovery) | Discovery: Ziel-Parser, Grenzen, Schnittstellenprüfung | 5 |
+| [`discovery`](#discovery) | Discovery: Ziel-Parser, Grenzen, Schnittstellenprüfung | 6 |
 | [`forward`](#forward) | Port-Weiterleitungen: CIDR-Listen, Bind-Regeln, SOCKS5 | 5 |
 | [`health`](#health) | Selbstüberwachung: Prüfungen, Herzschlag, Uhr, Pausen-Erkennung | 7 |
 | [`hostkeys`](#hostkeys) | Host-Key-Speicher (TOFU) | 3 |
@@ -29,7 +29,7 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`metrics`](#metrics) | SNMP-Messwerte: Katalog, Raten, MIB-Gruppen | 4 |
 | [`models`](#models) | Datenmodell: sichere IDs | 2 |
 | [`monitoring`](#monitoring) | Monitoring-Datenbank: Verdichtung, Aufbewahrung, Größengrenze | 6 |
-| [`netif`](#netif) | Netzwerkschnittstellen | 1 |
+| [`netif`](#netif) | Netzwerkschnittstellen: Art (LAN/WLAN/virtuell), Subnetz-Zuordnung | 3 |
 | [`notify`](#notify) | Benachrichtigungs-Warteschlange (Mail/Webhook/Syslog), Backoff | 2 |
 | [`oidc`](#oidc) | OpenID Connect: PKCE, Token-Prüfung | 1 |
 | [`peer`](#peer) | Active-Active: Signatur, Verschlüsselung, Zuständigkeit, Konfig-Abgleich | 5 |
@@ -186,6 +186,7 @@ Datei: [`src/discovery.rs`](../../src/discovery.rs) – Discovery: Ziel-Parser, 
 | Test | Geprüftes Verhalten |
 |---|---|
 | `bind_unknown_interface_fails` | Scan an unbekannter Schnittstelle schlägt fehl |
+| `parse_multiple_targets` | Mehrere Zielangaben (LAN- und WLAN-Netz) durch Komma/Semikolon/Leerzeichen, doppelte Adressen nur einmal, Grenzen |
 | `parse_ranges` | Ziel-Bereiche (a.b.c.d-e) werden verstanden |
 | `parse_rejects_invalid_and_too_large` | Ungültige oder zu große Ziele (> 1024 Adressen) werden abgelehnt |
 | `parse_single_and_cidr` | Einzeladresse und CIDR werden verstanden |
@@ -281,10 +282,12 @@ Datei: [`src/monitoring.rs`](../../src/monitoring.rs) – Monitoring-Datenbank: 
 
 ## netif
 
-Datei: [`src/netif.rs`](../../src/netif.rs) – Netzwerkschnittstellen
+Datei: [`src/netif.rs`](../../src/netif.rs) – Netzwerkschnittstellen: Art (LAN/WLAN/virtuell), Subnetz-Zuordnung
 
 | Test | Geprüftes Verhalten |
 |---|---|
+| `iface_for_picks_matching_subnet` | Schnittstelle für eine Zieladresse wird über das passende Subnetz gefunden |
+| `kind_from_sysfs_and_names` | Schnittstellenart (LAN/WLAN/virtuell) aus sysfs und Namen, Überschreiben per NETIF_KINDS |
 | `lists_loopback` | Schnittstellenliste enthält lo |
 
 ## notify

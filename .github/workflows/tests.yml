@@ -1,0 +1,156 @@
+name: Tests
+
+# Automatisierte Testumgebung (Beschreibung: docs/tests/README.md).
+# Jede Stufe läuft als eigener Job; die App wird einmal gebaut und an alle Jobs weitergegeben.
+# Strenger Modus: fehlende Testziele oder Simulatoren gelten hier als Fehler, nicht als übersprungen.
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Build (debug)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install system dependencies
+        run: sudo apt-get update && sudo apt-get install -y pkg-config libssh2-1-dev libssl-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --locked
+      - uses: actions/upload-artifact@v4
+        with:
+          name: av-pilot-bin
+          path: target/debug/av-pilot
+          retention-days: 3
+
+  unit-docs:
+    name: Unit-Tests + Testkatalog
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install system dependencies
+        run: sudo apt-get update && sudo apt-get install -y pkg-config libssh2-1-dev libssl-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: test/run.sh unit docs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: results-unit-docs
+          path: test-results/
+
+  api:
+    name: Integration (API)
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: av-pilot-bin
+          path: bin
+      - run: chmod +x bin/av-pilot
+      - run: test/run.sh api
+        env:
+          AVPILOT_BIN: ${{ github.workspace }}/bin/av-pilot
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: results-api
+          path: test-results/
+
+  proto:
+    name: Protokolle (Container-Ziele)
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install system dependencies
+        run: sudo apt-get update && sudo apt-get install -y pkg-config libssh2-1-dev libssl-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: av-pilot-bin
+          path: bin
+      - run: chmod +x bin/av-pilot
+      - run: test/run.sh proto
+        env:
+          AVPILOT_BIN: ${{ github.workspace }}/bin/av-pilot
+          AVTEST_REQUIRE_TARGETS: "1"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: results-proto
+          path: test-results/
+
+  sim:
+    name: Simulatoren (Netz-Namespaces)
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: av-pilot-bin
+          path: bin
+      - run: chmod +x bin/av-pilot
+      - name: test/run.sh sim (als root)
+        run: sudo -E env "PATH=$PATH" AVPILOT_BIN="$GITHUB_WORKSPACE/bin/av-pilot" AVTEST_REQUIRE_SIM=1 test/run.sh sim
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: results-sim
+          path: test-results/
+
+  ui:
+    name: Browser (Playwright)
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: av-pilot-bin
+          path: bin
+      - run: chmod +x bin/av-pilot
+      - name: Playwright installieren
+        working-directory: test
+        run: npm ci && npx playwright install --with-deps chromium
+      - run: test/run.sh ui
+        env:
+          AVPILOT_BIN: ${{ github.workspace }}/bin/av-pilot
+          AVTEST_REQUIRE_TARGETS: "1"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: results-ui
+          path: test-results/
