@@ -886,7 +886,10 @@ async function loadState() {
   S.forwards = st.forwards || {};
   S.version = st.version || "";
   S.buildTime = st.build_time || "";
+  S.stateLoaded = true;
   renderTree();
+  // Geräte-Reiter: Verbindungen haben sich evtl. geändert (Klick-Aktion je Gerät)
+  if (SIDE.tab === "devs") loadSideDevices(!SIDE.loaded);
   renderForwardsStatus();
 }
 
@@ -897,7 +900,8 @@ function connById(id) { return S.connections.find((c) => c.id === id); }
 // Sidebar-Filter & Tastaturnavigation
 // ---------------------------------------------------------------------------
 function visibleSidebarRows() {
-  return [...document.querySelectorAll(".tree-conn")].filter(
+  const sel = SIDE.tab === "devs" ? "#side-dev-tree .dev-node, #side-dev-tree .dev-row" : ".tree-conn";
+  return [...document.querySelectorAll(sel)].filter(
     (r) => r.style.display !== "none" && r.offsetParent !== null
   );
 }
@@ -911,6 +915,7 @@ function focusSidebarRow(idx) {
 function setupSidebarFilter() {
   const input = $("#sidebar-filter");
   input.addEventListener("input", () => {
+    if (SIDE.tab === "devs") { renderSideDevTree(); return; }
     const q = input.value.trim().toLowerCase();
     document.querySelectorAll(".tree-conn").forEach((row) => {
       row.style.display = !q || row.textContent.toLowerCase().includes(q) ? "" : "none";
@@ -934,6 +939,14 @@ function setupSidebarFilter() {
 }
 
 function setupSidebarKeys() {
+  $("#side-dev-tree").addEventListener("keydown", (e) => {
+    const row = e.target.closest(".dev-node, .dev-row");
+    if (!row) return;
+    const rows = visibleSidebarRows();
+    const i = rows.indexOf(row);
+    if (e.key === "ArrowDown") { e.preventDefault(); focusSidebarRow(i + 1); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); focusSidebarRow(i - 1); }
+  });
   $("#conn-tree").addEventListener("keydown", (e) => {
     const row = e.target.closest(".tree-conn");
     if (!row) return;
@@ -1115,6 +1128,217 @@ function renderTree() {
 }
 
 // ---------------------------------------------------------------------------
+// Seitenleiste: Reiter „Verbindungen“ | „Geräte“ (Geräte-Baum aus Geräte & Überwachung)
+// ---------------------------------------------------------------------------
+const SIDE = {
+  tab: localStorage.getItem("avpilot_sidebar_tab") === "devs" ? "devs" : "conns",
+  devs: [],
+  loaded: false,
+  loading: false,
+  timer: null,
+  collapsed: new Set(JSON.parse(localStorage.getItem("avpilot_side_dev_collapsed") || "[]")),
+};
+
+function setupSideTabs() {
+  document.querySelectorAll("#side-tabs .side-tab").forEach((b) => {
+    b.onclick = () => setSideTab(b.dataset.sideTab);
+  });
+  const gb = $("#side-dev-groupby");
+  gb.value = localStorage.getItem("avpilot_side_dev_groupby") || "group";
+  gb.onchange = () => {
+    localStorage.setItem("avpilot_side_dev_groupby", gb.value);
+    renderSideDevTree();
+  };
+  $("#btn-side-dev-refresh").onclick = () => loadSideDevices(true);
+  $("#btn-side-dev-open").onclick = () => openDevicesModal();
+  setSideTab(SIDE.tab);
+}
+
+function setSideTab(tab) {
+  SIDE.tab = tab === "devs" ? "devs" : "conns";
+  localStorage.setItem("avpilot_sidebar_tab", SIDE.tab);
+  const devs = SIDE.tab === "devs";
+  document.querySelectorAll("#side-tabs .side-tab").forEach((b) => {
+    const on = b.dataset.sideTab === SIDE.tab;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-selected", on ? "true" : "false");
+  });
+  $("#conn-tree").classList.toggle("hidden", devs);
+  $("#side-devs").classList.toggle("hidden", !devs);
+  $("#btn-side-new-group").classList.toggle("hidden", devs);
+  const input = $("#sidebar-filter");
+  input.title = t(devs ? "side.dev.filter.title" : "side.filter.title");
+  // Filter gilt für den jeweils sichtbaren Reiter: neu anwenden
+  input.dispatchEvent(new Event("input"));
+  if (devs && S.stateLoaded) {
+    loadSideDevices(!SIDE.loaded);
+    if (!SIDE.timer) SIDE.timer = setInterval(() => { if (SIDE.tab === "devs" && !document.hidden) loadSideDevices(false); }, 30000);
+  } else if (SIDE.timer) {
+    clearInterval(SIDE.timer);
+    SIDE.timer = null;
+  }
+}
+
+async function loadSideDevices(showErrors) {
+  if (SIDE.loading) return;
+  SIDE.loading = true;
+  try {
+    const r = await api("/api/devices");
+    SIDE.devs = r.devices || [];
+    SIDE.loaded = true;
+    applyCustomStds(r.custom_standards);
+    renderSideDevTree();
+  } catch (e) {
+    if (showErrors) {
+      const tree = $("#side-dev-tree");
+      tree.innerHTML = "";
+      tree.appendChild(el("div", "muted dev-empty", e.message));
+    }
+  } finally {
+    SIDE.loading = false;
+  }
+}
+
+// Wird auch aus dem Fenster „Geräte & Überwachung“ aufgerufen, wenn es neu geladen hat
+function syncSideDevices(list) {
+  SIDE.devs = list;
+  SIDE.loaded = true;
+  if (SIDE.tab === "devs") renderSideDevTree();
+}
+
+function renderSideDevTree() {
+  const tree = $("#side-dev-tree");
+  if (!SIDE.loaded) {
+    tree.innerHTML = "";
+    tree.appendChild(el("div", "muted dev-empty", t("common.loading")));
+    return;
+  }
+  drawDevTree(tree, {
+    list: SIDE.devs,
+    q: $("#sidebar-filter").value.trim().toLowerCase(),
+    groupBy: $("#side-dev-groupby").value,
+    collapsed: SIDE.collapsed,
+    onCollapse: () => localStorage.setItem("avpilot_side_dev_collapsed", JSON.stringify([...SIDE.collapsed])),
+    rerender: renderSideDevTree,
+    rowFor: sideDevRow,
+  });
+  setTimeout(markActiveSideDevice, 0); // connId wird erst nach addTab() gesetzt
+}
+
+const sameHost = (a, b) => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
+
+// Gespeicherte Verbindungen zu diesem Gerät (gleiche Adresse); bevorzugtes Protokoll zuerst
+function connsForDevice(d) {
+  const pref = (d.access || {}).protocol;
+  return S.connections
+    .filter((c) => sameHost(c.host, d.host))
+    .sort((a, b) => ((b.protocol || "ssh") === pref) - ((a.protocol || "ssh") === pref) || a.name.localeCompare(b.name));
+}
+
+function webUrlOf(d) {
+  const ac = d.access || {};
+  if (ac.web_url && /^https?:\/\//i.test(ac.web_url)) return ac.web_url;
+  if (ac.protocol === "http" || ac.protocol === "https") {
+    const host = d.host.includes(":") && !d.host.startsWith("[") ? `[${d.host}]` : d.host;
+    return `${ac.protocol}://${host}${ac.port ? `:${ac.port}` : ""}/`;
+  }
+  return "";
+}
+
+function openConnFor(c) {
+  if ((c.protocol || "ssh") === "ssh" || c.protocol === "telnet") openTerminalTab(c);
+  else openDesktopTab(c);
+}
+
+// Neue Verbindung mit den Zugangsdaten des Geräts vorbelegen (wie im Reiter „Zugang“)
+function newConnForDevice(d) {
+  const ac = d.access || {};
+  const proto = ["ssh", "telnet", "rdp", "vnc"].includes(ac.protocol) ? ac.protocol : "ssh";
+  openConnModal({ name: d.name, protocol: proto, host: d.host, port: ac.port || { ssh: 22, telnet: 23, rdp: 3389, vnc: 5900 }[proto], username: ac.username || "", bind_device: d.interface || null });
+}
+
+function openDeviceDetails(d) {
+  DEV.sel = d.id;
+  DEV.view = "device";
+  DEV.tab = "general";
+  DEV.clear = new Set();
+  openDevicesModal();
+}
+
+// Standardaktion beim Klick: vorhandene Verbindung öffnen, sonst Weboberfläche,
+// sonst neue Verbindung vorbelegen (falls ein Zugangsprotokoll eingetragen ist), sonst Details
+function sideDevAction(d) {
+  const conns = connsForDevice(d);
+  if (conns.length) return { kind: "conn", conn: conns[0], title: t("side.dev.act.conn", { name: conns[0].name }) };
+  const web = webUrlOf(d);
+  if (web) return { kind: "web", url: web, title: t("side.dev.act.web") };
+  if (["ssh", "telnet", "rdp", "vnc"].includes((d.access || {}).protocol)) return { kind: "new", title: t("side.dev.act.new") };
+  return { kind: "details", title: t("side.dev.act.details") };
+}
+
+function runSideDevAction(d) {
+  const a = sideDevAction(d);
+  if (a.kind === "conn") openConnFor(a.conn);
+  else if (a.kind === "web") window.open(a.url, "_blank", "noopener,noreferrer");
+  else if (a.kind === "new") newConnForDevice(d);
+  else openDeviceDetails(d);
+}
+
+function sideDevRow(d, depth) {
+  const row = el("div", "dev-row side-dev-row");
+  row.dataset.host = (d.host || "").toLowerCase();
+  row.setAttribute("role", "treeitem");
+  row.tabIndex = 0;
+  row.style.paddingLeft = `${6 + depth * 12}px`;
+  const st = devStatus(d);
+  const act = sideDevAction(d);
+  row.title = `${d.name} – ${d.host}\n${t(`dev.status.${st}`)}${d.demo ? `\n${t("demo.badge.title")}` : ""}\n${t("side.dev.click")}: ${act.title}`;
+  devRowContent(row, d);
+  const acts = el("div", "actions");
+  const conns = connsForDevice(d);
+  for (const c of conns.slice(0, 2)) {
+    const proto = c.protocol || "ssh";
+    const b = iconEl("button", "btn icon", proto === "rdp" ? "monitor" : proto === "vnc" ? "screen-share" : "square-terminal");
+    b.title = t("side.dev.act.conn", { name: `${c.name} (${proto.toUpperCase()})` });
+    b.setAttribute("aria-label", b.title);
+    b.onclick = (e) => { e.stopPropagation(); openConnFor(c); };
+    acts.appendChild(b);
+  }
+  const web = webUrlOf(d);
+  if (web) {
+    const b = iconEl("button", "btn icon", "external-link");
+    b.title = t("side.dev.act.web") + `\n${web}`;
+    b.setAttribute("aria-label", t("side.dev.act.web"));
+    b.onclick = (e) => { e.stopPropagation(); window.open(web, "_blank", "noopener,noreferrer"); };
+    acts.appendChild(b);
+  }
+  const bNew = iconEl("button", "btn icon", "plus");
+  bNew.title = t("side.dev.act.new");
+  bNew.setAttribute("aria-label", bNew.title);
+  bNew.onclick = (e) => { e.stopPropagation(); newConnForDevice(d); };
+  const bInfo = iconEl("button", "btn icon", "activity");
+  bInfo.title = t("side.dev.act.details");
+  bInfo.setAttribute("aria-label", bInfo.title);
+  bInfo.onclick = (e) => { e.stopPropagation(); openDeviceDetails(d); };
+  acts.append(bNew, bInfo);
+  row.appendChild(acts);
+  row.onclick = () => runSideDevAction(d);
+  row.onkeydown = (e) => {
+    if (e.key === "Enter") { e.preventDefault(); runSideDevAction(d); }
+    else if (e.key.toLowerCase() === "i" && e.ctrlKey) { e.preventDefault(); openDeviceDetails(d); }
+  };
+  return row;
+}
+
+// Gerät der aktiven Verbindung in der Seitenleiste hervorheben
+function markActiveSideDevice() {
+  const active = S.tabs.find((tb) => tb.id === S.activeTab);
+  const c = active && active.connId ? connById(active.connId) : null;
+  const host = c ? (c.host || "").toLowerCase() : "";
+  document.querySelectorAll("#side-dev-tree .side-dev-row").forEach((n) => n.classList.toggle("active", !!host && n.dataset.host === host));
+}
+
+// ---------------------------------------------------------------------------
 // Tabs
 // ---------------------------------------------------------------------------
 function addTab(type, title, pane, onClose) {
@@ -1150,6 +1374,7 @@ function activateTab(id) {
   if (active && active.fit) setTimeout(() => active.fit(), 30);
   document.querySelectorAll(".tree-conn").forEach((n) =>
     n.classList.toggle("active", active && active.connId === n.dataset.id));
+  setTimeout(markActiveSideDevice, 0); // connId wird erst nach addTab() gesetzt
 }
 
 function closeTab(id) {
@@ -2144,6 +2369,7 @@ async function loadDevices(keepSel = true) {
     DEV.settings = r.settings || {};
     DEV.info = r;
     applyCustomStds(r.custom_standards);
+    syncSideDevices(DEV.list);
     renderLegend();
     if (!keepSel || (DEV.sel && !DEV.list.some((d) => d.id === DEV.sel))) DEV.sel = null;
     renderDevTree();
@@ -2205,12 +2431,29 @@ function countDevices(node) {
 
 function renderDevTree() {
   const tree = $("#dev-tree");
-  tree.innerHTML = "";
   const q = $("#dev-filter").value.trim().toLowerCase();
-  const groupBy = $("#dev-groupby").value;
-  const list = DEV.list.filter((d) => devMatches(d, q)).sort((a, b) => a.name.localeCompare(b.name));
-  if (!DEV.list.length) {
+  drawDevTree(tree, {
+    list: DEV.list,
+    q,
+    groupBy: $("#dev-groupby").value,
+    collapsed: DEV.collapsed,
+    rerender: renderDevTree,
+    rowFor: (d, depth) => devRow(d, depth),
+  });
+}
+
+// Gemeinsamer Geräte-Baum (Fenster „Geräte & Überwachung“ und Seitenleisten-Reiter „Geräte“):
+// gruppiert nach opts.groupBy, Gruppen auf-/zuklappbar (opts.collapsed), Zeilen liefert opts.rowFor.
+function drawDevTree(tree, opts) {
+  tree.innerHTML = "";
+  const { q, groupBy, collapsed } = opts;
+  const list = opts.list.filter((d) => devMatches(d, q)).sort((a, b) => a.name.localeCompare(b.name));
+  if (!opts.list.length) {
     tree.appendChild(el("div", "muted dev-empty", t("dev.empty")));
+    return;
+  }
+  if (!list.length) {
+    tree.appendChild(el("div", "muted dev-empty", t("dev.nomatch")));
     return;
   }
   const root = buildDevTree(list, groupBy);
@@ -2221,25 +2464,42 @@ function renderDevTree() {
       head.setAttribute("role", "treeitem");
       head.tabIndex = 0;
       head.style.paddingLeft = `${6 + depth * 14}px`;
-      const open = !DEV.collapsed.has(c.path) || !!q;
+      const open = !collapsed.has(c.path) || !!q;
       head.setAttribute("aria-expanded", open ? "true" : "false");
+      head.title = t(open ? "dev.node.collapse" : "dev.node.expand");
       const std = groupBy === "standard" ? AV_STANDARDS.find((s) => s.label === c.name) : null;
       head.innerHTML = icon(open ? "chevron-down" : "chevron-right", 14) + (std ? `<span class="av-dot ${avCls(std.key)}">${icon(std.icon, 14)}</span>` : icon(open ? "folder-open" : "folder", 15)) + `<span class="dev-node-name">${esc(c.name)}</span><span class="dev-count">${countDevices(c)}</span>`;
       const toggle = () => {
-        if (DEV.collapsed.has(c.path)) DEV.collapsed.delete(c.path);
-        else DEV.collapsed.add(c.path);
-        renderDevTree();
+        if (collapsed.has(c.path)) collapsed.delete(c.path);
+        else collapsed.add(c.path);
+        if (opts.onCollapse) opts.onCollapse();
+        opts.rerender();
       };
       head.onclick = toggle;
       head.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } };
       parent.appendChild(head);
       if (open) {
         draw(c, parent, depth + 1);
-        for (const d of c.devices) parent.appendChild(devRow(d, depth + 1));
+        for (const d of c.devices) parent.appendChild(opts.rowFor(d, depth + 1));
       }
     }
   };
   draw(root, tree, 0);
+}
+
+// Gemeinsamer Zeileninhalt: Status-Punkt, AV-Symbol, Name/Adresse, weitere Standards
+function devRowContent(row, d) {
+  const st = devStatus(d);
+  row.appendChild(el("span", `status-dot ${st}`));
+  const glyph = el("span", "dev-row-icon");
+  const first = primaryStd(d.standards);
+  glyph.innerHTML = first ? `<span class="av-dot ${avCls(first)}">${icon(AV_BY_KEY[first].icon, 14)}</span>` : icon("server", 15);
+  row.appendChild(glyph);
+  const main = el("span", "dev-row-main");
+  main.appendChild(el("span", "dev-row-name", d.name));
+  main.appendChild(el("span", "dev-row-host muted", d.host));
+  row.appendChild(main);
+  row.appendChild(avBadges((d.standards || []).filter((k) => k !== first), d.evidence, true));
 }
 
 function devRow(d, depth) {
@@ -2249,17 +2509,7 @@ function devRow(d, depth) {
   row.style.paddingLeft = `${10 + depth * 14}px`;
   const st = devStatus(d);
   row.title = `${d.name} – ${d.host}\n${t(`dev.status.${st}`)}${d.demo ? `\n${t("demo.badge.title")}` : ""}`;
-  const dot = el("span", `status-dot ${st}`);
-  const main = el("span", "dev-row-main");
-  main.appendChild(el("span", "dev-row-name", d.name));
-  main.appendChild(el("span", "dev-row-host muted", d.host));
-  row.appendChild(dot);
-  const glyph = el("span", "dev-row-icon");
-  const first = primaryStd(d.standards);
-  glyph.innerHTML = first ? `<span class="av-dot ${avCls(first)}">${icon(AV_BY_KEY[first].icon, 14)}</span>` : icon("server", 15);
-  row.appendChild(glyph);
-  row.appendChild(main);
-  row.appendChild(avBadges((d.standards || []).filter((k) => k !== first), d.evidence, true));
+  devRowContent(row, d);
   const select = () => {
     DEV.sel = d.id;
     DEV.view = "device";
@@ -3356,7 +3606,7 @@ async function pollAlertSummary() {
   try {
     const s = await api("/api/alerts/summary");
     const n = (s.critical || 0) + (s.warning || 0);
-    for (const id of ["#btn-devices", "#btn-dev-alerts"]) {
+    for (const id of ["#btn-devices", "#btn-dev-alerts", "#side-tab-devs"]) {
       const b = $(id);
       if (!b) continue;
       let badge = b.querySelector(".alert-badge");
@@ -5927,6 +6177,7 @@ function init() {
 
   setupSidebarFilter();
   setupSidebarKeys();
+  setupSideTabs();
   setupGlobalKeys();
   setupLogs();
 

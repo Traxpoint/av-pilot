@@ -208,6 +208,33 @@ describe("Weboberfläche im Browser", opt, () => {
     await page.context().close();
   });
 
+  test("UI-14 Seitenleiste: Reiter Geräte zeigt den Gerätebaum, Klick öffnet die Verbindung zum Gerät", async () => {
+    const admin = await setupAdminApi();
+    await admin.post("/api/devices", { name: "UI-Encoder", host: "192.0.2.71", group: "Bühne" });
+    await admin.post("/api/devices", { name: "UI-Decoder", host: "192.0.2.72", group: "Bühne" });
+    await admin.post("/api/connections", { id: "", name: "UI-Encoder SSH", protocol: "ssh", host: "192.0.2.71", port: 22, username: "admin", auth_method: "password", password: "x", forwards: [], allowed_groups: [] });
+    const page = await newPage();
+    await uiLogin(page);
+    await page.click("#side-tab-devs");
+    await page.waitForSelector('#side-dev-tree .dev-row:has-text("UI-Encoder")');
+    assert.equal(await page.isVisible("#conn-tree"), false, "Verbindungsliste trotz Reiter Geräte sichtbar");
+    // Filter gilt für den sichtbaren Reiter
+    await page.fill("#sidebar-filter", "UI-Deco");
+    await page.waitForSelector('#side-dev-tree .dev-row:has-text("UI-Encoder")', { state: "detached" });
+    await page.waitForSelector('#side-dev-tree .dev-row:has-text("UI-Decoder")');
+    await page.fill("#sidebar-filter", "");
+    // Klick öffnet die gespeicherte Verbindung mit derselben Adresse in einem Tab
+    await page.click('#side-dev-tree .dev-row:has-text("UI-Encoder")');
+    await page.waitForSelector('#tabbar .tab:has-text("UI-Encoder SSH")');
+    await page.waitForSelector('#side-dev-tree .dev-row.active:has-text("UI-Encoder")');
+    // Reiter bleibt nach dem Neuladen erhalten
+    await page.reload();
+    await page.waitForSelector('#side-dev-tree .dev-row:has-text("UI-Decoder")');
+    await page.click("#side-tab-conns");
+    await page.waitForSelector('.tree-conn:has-text("UI-Encoder SSH")');
+    await page.context().close();
+  });
+
   test("UI-13 Keine JavaScript-Fehler über alle Browser-Tests", () => {
     assert.deepEqual(errors, []);
   });

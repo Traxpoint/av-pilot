@@ -6,6 +6,17 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.46.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.46.0) – 2026-12-12
+
+Device tree in the sidebar / Geräte-Baum in der Seitenleiste
+
+- **Reiter „Geräte“ in der Seitenleiste**: Neben „Verbindungen“ zeigt ein zweiter Reiter den Gerätebaum aus Geräte & Überwachung (Status, AV-Standard-Symbole, Gruppierung nach Gruppe/Standard/Status/Hersteller, Alarmzähler am Reiter). Der Filter (/) gilt für den sichtbaren Reiter, der Baum lädt sich alle 30 s neu.
+- Ein Klick auf ein Gerät öffnet seine gespeicherte Verbindung (gleiche Adresse, bevorzugtes Protokoll aus dem Reiter „Zugang“), sonst die Weboberfläche, sonst eine vorbelegte neue Verbindung, sonst die Gerätedetails. Schaltflächen beim Überfahren für Verbindung, Weboberfläche, neue Verbindung und Details; Enter verbindet, Strg+I zeigt Details. Das Gerät der aktiven Verbindung ist markiert.
+- Baum-Darstellung wird zwischen Fenster und Seitenleiste geteilt; Hilfe (F1, de/en/fr) und Doku ergänzt.
+- **“Devices” tab in the sidebar**: next to “Connections”, a second tab shows the device tree from Devices & monitoring (status, AV standard icons, grouping by group/standard/status/vendor, alert counter on the tab). The filter (/) applies to the visible tab; the tree reloads every 30 s.
+- Clicking a device opens its saved connection (same address, preferred protocol from the “Access” tab), otherwise its web interface, otherwise a prefilled new connection, otherwise the device details. Hover buttons for connection, web interface, new connection and details; Enter connects, Ctrl+I shows details. The device of the active connection is highlighted.
+- The tree rendering is shared between the window and the sidebar; help (F1, de/en/fr) and docs updated.
+
 ## [1.45.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.45.0) – 2026-12-11
 
 Demo scenarios / Demo-Szenarien

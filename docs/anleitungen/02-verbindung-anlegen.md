@@ -42,5 +42,9 @@ Die neue Verbindung steht in der Seitenleiste in ihrer Gruppe (siehe Bild in
 einem neuen Tab. Telnet-Tabs zeigen ein rotes Banner, weil Telnet unverschlüsselt ist.
 Mit **Strg+E** bearbeiten Sie die markierte Verbindung, mit **Entf** löschen Sie sie.
 
+Geräte aus *Geräte & Überwachung* erreichen Sie auch über den Reiter **Geräte** oben in der Seitenleiste: Ein Klick
+auf ein Gerät öffnet seine gespeicherte Verbindung (gleiche Adresse), sonst seine Weboberfläche oder eine vorbelegte
+neue Verbindung. Details: [Bedienung](../referenz/bedienung.md#seitenleiste-verbindungen-und-geräte).
+
 ---
 [← 1 · Erste Anmeldung](01-erste-anmeldung.md) · [Handbuch](../README.md) · Weiter: [3 · Gerät anlegen →](03-geraet-anlegen.md)

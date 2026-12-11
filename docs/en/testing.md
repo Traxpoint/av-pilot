@@ -13,7 +13,7 @@ AV Pilot ships an automated test environment in `test/`. The detailed documentat
 | `api` | integration/API tests (70 IDs) | the running app over HTTP/WebSocket | built app, Node.js ≥ 22 |
 | `proto` | SSH, SFTP, forwarding, Telnet, VNC, RDP, SNMP v1/v2c/v3, traps, mail, webhook, syslog, SIEM, TFTP, active-active, OIDC (42 IDs + 2 Rust interop tests) | real servers in Docker containers (`test/targets/`, network `172.31.250.0/24`) and local sinks | Docker with Compose |
 | `sim` | AV detection: lighting, codecs/control systems, own standards, LAN+WLAN (20 IDs) | simulators in Linux network namespaces | root |
-| `ui` | web UI in Chromium (13 IDs) | running app + Playwright | `cd test && npm ci && npx playwright install --with-deps chromium` |
+| `ui` | web UI in Chromium (14 IDs) | running app + Playwright | `cd test && npm ci && npx playwright install --with-deps chromium` |
 | `docs` | checks that every test is documented in the catalogue and vice versa | code ↔ docs | Node.js |
 
 ## Running

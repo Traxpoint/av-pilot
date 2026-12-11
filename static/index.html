@@ -49,8 +49,25 @@
         <button id="btn-dock" class="btn icon" data-icon="arrow-left-right" data-i18n-title="side.dock" title="Dock sidebar left/right"></button>
         <button id="btn-hide" class="btn icon" data-icon="chevrons-left" data-i18n-title="side.hide" title="Hide sidebar"></button>
       </div>
+      <div id="side-tabs" class="side-tabs" role="tablist">
+        <button id="side-tab-conns" class="side-tab active" role="tab" aria-selected="true" data-side-tab="conns" data-icon="link" data-icon-size="15" data-i18n-title="side.tab.conns.title" title="Saved connections"><span data-i18n="side.tab.conns">Connections</span></button>
+        <button id="side-tab-devs" class="side-tab" role="tab" aria-selected="false" data-side-tab="devs" data-icon="network-tree" data-icon-size="15" data-i18n-title="side.tab.devs.title" title="Device tree from Devices &amp; monitoring"><span data-i18n="side.tab.devs">Devices</span></button>
+      </div>
       <input id="sidebar-filter" type="text" data-i18n-ph="side.filter" placeholder="Filter ( / )" data-i18n-title="side.filter.title" title="Filter connections (key /)" autocomplete="off">
       <div id="conn-tree"></div>
+      <div id="side-devs" class="hidden">
+        <div class="side-dev-tools">
+          <select id="side-dev-groupby" data-i18n-title="dev.groupby" title="Group by">
+            <option value="group" data-i18n="dev.groupby.group">Group</option>
+            <option value="standard" data-i18n="dev.groupby.standard">AV standard</option>
+            <option value="status" data-i18n="dev.groupby.status">Status</option>
+            <option value="vendor" data-i18n="dev.groupby.vendor">Vendor</option>
+          </select>
+          <button id="btn-side-dev-refresh" class="btn icon" data-icon="refresh-cw" data-icon-size="15" data-i18n-title="side.dev.refresh" title="Reload devices"></button>
+          <button id="btn-side-dev-open" class="btn icon" data-icon="maximize" data-icon-size="15" data-i18n-title="side.dev.openmodal" title="Open Devices &amp; monitoring"></button>
+        </div>
+        <div id="side-dev-tree" role="tree"></div>
+      </div>
     </aside>
     <div id="sidebar-resizer" title="↔"></div>
     <main id="main">
