@@ -1721,6 +1721,19 @@ function discSubnetFor(addr, prefix) {
   return `${net >>> 24}.${(net >>> 16) & 255}.${(net >>> 8) & 255}.${net & 255}/${p}`;
 }
 
+// Art der Schnittstelle als kurzes Kennzeichen (LAN/WLAN/virtuell)
+function ifKindTag(kind) {
+  if (kind === "wireless") return t("netif.kind.wireless");
+  if (kind === "wired") return t("netif.kind.wired");
+  if (kind === "virtual") return t("netif.kind.virtual");
+  return "";
+}
+
+function ifLabel(name, kind, extra) {
+  const tag = ifKindTag(kind);
+  return `${name}${tag ? " · " + tag : ""}${extra ? " (" + extra + ")" : ""}`;
+}
+
 async function fillDiscoveryInterfaces() {
   const sel = $("#disc-iface");
   const prev = sel.value;
@@ -1739,15 +1752,24 @@ async function fillDiscoveryInterfaces() {
     if (!byName.has(i.name)) byName.set(i.name, []);
     byName.get(i.name).push(i);
   }
+  // Automatisch: alle LAN- und WLAN-Netze zusammen als Ziel vorschlagen
+  const allNets = [];
   for (const [name, list] of byName) {
     const v4 = list.filter((i) => !i.addr.includes(":"));
     const shown = (v4.length ? v4 : list).map((i) => (i.prefix != null ? `${i.addr}/${i.prefix}` : i.addr));
-    const o = el("option", "", `${name} (${shown.join(", ")})`);
+    const kind = list[0].kind;
+    const o = el("option", "", ifLabel(name, kind, shown.join(", ")));
     o.value = name;
-    if (v4.length) o.dataset.subnet = discSubnetFor(v4[0].addr, v4[0].prefix);
+    o.dataset.kind = kind || "";
+    if (v4.length) {
+      o.dataset.subnet = discSubnetFor(v4[0].addr, v4[0].prefix);
+      if ((kind === "wired" || kind === "wireless") && o.dataset.subnet && !allNets.includes(o.dataset.subnet)) allNets.push(o.dataset.subnet);
+    }
     sel.appendChild(o);
   }
+  if (allNets.length) auto.dataset.subnet = allNets.slice(0, 4).join(", ");
   sel.value = [...sel.options].some((o) => o.value === prev) ? prev : "";
+  onDiscoveryIfaceChange();
 }
 
 function onDiscoveryIfaceChange() {
@@ -1973,6 +1995,11 @@ async function runDiscoveryScan() {
       tdSel.appendChild(cb);
       const tdHost = el("td");
       tdHost.innerHTML = `<b>${esc(h.host)}</b>` + (h.mac ? `<div class="muted small">${esc(h.mac)}${h.vendor ? " · " + esc(h.vendor) : ""}</div>` : "");
+      if (h.via) {
+        const v = el("div", "pill-via" + (h.via.kind === "wireless" ? " wlan" : ""), ifLabel(h.via.name, h.via.kind));
+        v.title = t("disc.via.title", { i: h.via.name });
+        tdHost.appendChild(v);
+      }
       if (h.device_id) tdHost.appendChild(el("div", "pill-known", t("disc.known")));
       const tdStd = el("td");
       tdStd.appendChild(avBadges(h.standards, h.evidence));
@@ -2387,11 +2414,12 @@ function devForm(d) {
     grid.appendChild(field(t("dev.f.vendor"), inp("dv-vendor", d.vendor)));
     grid.appendChild(field(t("dev.f.model"), inp("dv-model", d.model)));
     grid.appendChild(field(t("dev.f.mac"), inp("dv-mac", d.mac, "text", { placeholder: "00:1d:c1:…" })));
-    const ifSel = sel("dv-iface", [["", t("disc.iface.auto")]], d.interface || "");
+    const ifSel = sel("dv-iface", [["", t("conn.bind_device.auto")]], d.interface || "");
     api("/api/netifs").then((ifs) => {
+      const kinds = new Map((ifs || []).map((i) => [i.name, i.kind]));
       const names = [...new Set((ifs || []).map((i) => i.name).filter((n) => n !== "lo"))];
       for (const n of names) {
-        const o = el("option", "", n);
+        const o = el("option", "", ifLabel(n, kinds.get(n)));
         o.value = n;
         if (n === d.interface) o.selected = true;
         ifSel.appendChild(o);
@@ -4443,7 +4471,7 @@ async function openConnModal(conn) {
   try {
     const ifs = await api("/api/netifs");
     for (const i of ifs) {
-      const o = el("option", "", `${i.name} (${i.addr})`);
+      const o = el("option", "", ifLabel(i.name, i.kind, i.addr));
       o.value = i.name;
       bdSel.appendChild(o);
     }

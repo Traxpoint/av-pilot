@@ -13,6 +13,7 @@ This guide is also built into the app: **F1** → tab **Guides**.
 3. `TFTP_LISTEN_ADDR` / `SFTP_LISTEN_ADDR`: listen only on these IP addresses, e.g. only in the AV network.
 4. `SFTP_SERVER=on` turns on the SFTP server, port `SFTP_SERVER_PORT` (default `2222`). Sign-in with an app user or SSH key, read-only.
 5. `PUBLIC_HOSTS`: addresses the firmware dialog shows as download address, e.g. `192.168.20.5`. Only needed if the automatically detected addresses are wrong (Docker bridge network).
+6. `NETIF_KINDS`: sets the kind of single interfaces when automatic LAN/Wi-Fi detection is wrong, e.g. `eth1=wireless,usb0=wired`. Affects the marking in interface lists and the longer Wi-Fi timeouts of discovery.
 
 ## Receive SNMP traps
 

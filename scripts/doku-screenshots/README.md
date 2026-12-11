@@ -132,3 +132,26 @@ python3 scripts/doku-screenshots/custom_sim.py &
 node scripts/doku-screenshots/e_custom.js de                                   # docs/bilder/37–40
 for l in de en fr; do OUT=static/help/$l/ node scripts/doku-screenshots/e_custom.js $l help; done   # cstd*.png
 ```
+
+## LAN und WLAN ohne Hardware
+
+`wlan_sim.py` stellt je Adresse einen SSH-Banner (TCP 22), den NDI-Port 5960 und eine mDNS-Antwort
+(`_ndi._tcp`, Legacy-Unicast) bereit. Zwei Namespaces bilden ein LAN (`lansim0`, 10.78.0.0/24) und ein
+WLAN (`wlan9`, 10.79.0.0/24) nach; der Name `wlan9` wird als WLAN erkannt, das veth `lansim0` per
+`NETIF_KINDS` als LAN markiert. Geprüft wird, dass „automatisch“ beide Netze zugleich durchsucht und
+die mDNS-Anfrage in beide Netze geht. Funk-Latenz lässt sich mit `tc qdisc add dev wlan9 root netem
+delay 300ms` nachbilden, wo das Kernelmodul `sch_netem` vorhanden ist.
+
+```bash
+ip netns add simlan && ip netns add simwlan
+ip link add lansim0 type veth peer name lanpeer && ip link set lanpeer netns simlan
+ip link add wlan9 type veth peer name wlanpeer && ip link set wlanpeer netns simwlan
+ip addr add 10.78.0.1/24 dev lansim0 && ip link set lansim0 up
+ip addr add 10.79.0.1/24 dev wlan9 && ip link set wlan9 up
+ip netns exec simlan sh -c 'ip link set lo up; ip link set lanpeer up; for i in 2 3; do ip addr add 10.78.0.$i/24 dev lanpeer; done; ip route add default dev lanpeer'
+ip netns exec simwlan sh -c 'ip link set lo up; ip link set wlanpeer up; for i in 2 3 4; do ip addr add 10.79.0.$i/24 dev wlanpeer; done; ip route add default dev wlanpeer'
+ip netns exec simlan python3 scripts/doku-screenshots/wlan_sim.py 10.78.0.2 "Encoder Saal" 10.78.0.3 "Decoder Saal" &
+ip netns exec simwlan python3 scripts/doku-screenshots/wlan_sim.py 10.79.0.2 "Kamera WLAN" 10.79.0.3 "Tablet Regie" 10.79.0.4 "Decoder Foyer" &
+# App mit NETIF_KINDS=lansim0=wired starten, dann:
+node scripts/doku-screenshots/e_wlan.js de                                     # docs/bilder/41, 42 (+ 43 zur Kontrolle)
+```

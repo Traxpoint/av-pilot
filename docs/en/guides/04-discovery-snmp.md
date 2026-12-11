@@ -10,10 +10,11 @@ Click the **radar icon** in the toolbar.
 
 ![Discovery: settings](../../../static/help/en/disc.png)
 
-1. **Interface**: the controller LAN to scan. Choosing one fills in its subnet as target.
-   “automatic” uses the routing table.
-2. **Target**: subnet (`192.168.1.0/24`), range (`10.10.1.10-10.10.1.80`) or a single host; at most
-   1024 addresses. Below it the **ports** for the TCP scan (preset includes 5960 = NDI, 1710 = Q-SYS,
+1. **Interface**: the controller LAN or Wi-Fi to scan (marked “LAN” or “Wi-Fi”). Choosing one fills
+   in its subnet as target. “automatic” enters all LAN and Wi-Fi subnets at once and sends the
+   multicast probes into each of these networks.
+2. **Target**: subnet (`192.168.1.0/24`), range (`10.10.1.10-10.10.1.80`) or a single host, several
+   separated by commas (`192.168.1.0/24, 192.168.50.0/24`); at most 1024 addresses in total. Below it the **ports** for the TCP scan (preset includes 5960 = NDI, 1710 = Q-SYS,
    6970 = SDVoE).
 3. Tick **Query SNMP**. **Detect AV protocols** (on by default) also finds devices via mDNS/DNS-SD,
    SAP/SDP and Q-SYS discovery.
@@ -24,6 +25,25 @@ Click the **radar icon** in the toolbar.
 > **Docker note:** the multicast probes (mDNS, SAP, Q-SYS) and the interface choice only work when the
 > container runs with `--network host`. AVB/Milan works on layer 2 and is invisible to IP scans; add
 > such devices [manually](03-add-device.md).
+
+## Scanning over Wi-Fi
+
+When the computer running AV Pilot is connected via Wi-Fi (or has both LAN and Wi-Fi), discovery finds
+devices in both networks.
+
+![Discovery over LAN and Wi-Fi (German UI)](../../bilder/41-discovery-lan-wlan.png)
+
+Each hit shows below its address which interface it is reachable through
+(e.g. `wlan0 · Wi-Fi`). Added devices are monitored and managed like all others; the device interface
+stays “automatic” so switching between LAN and Wi-Fi breaks nothing.
+
+- Over Wi-Fi the scan automatically waits longer for answers (radio latency, power saving).
+- Devices on the LAN behind a Wi-Fi router are reachable as long as the router bridges or routes
+  between Wi-Fi and LAN. mDNS, SAP and other multicast detection only reach as far as the access point
+  forwards multicast.
+- **Client isolation** (“AP isolation”, guest Wi-Fi) blocks traffic between Wi-Fi clients: the scan
+  then finds nothing there. Turn isolation off for that Wi-Fi.
+- On Docker the container only sees the Wi-Fi interface with `--network host`.
 
 ## Add the results
 
