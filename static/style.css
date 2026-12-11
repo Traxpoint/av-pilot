@@ -1038,3 +1038,20 @@ details.dev-how[open] > summary { margin-bottom: 4px; }
 .log-arch-acts select { width: auto; }
 .db-bar-fill.warn { background: var(--orange); }
 #sec-smtp-details > .form-hint { display: block; margin: 0 0 8px; }
+
+/* Demo-Szenarien (Geräte → Demo) */
+.demo-note { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--border); border-left: 3px solid #d97706; border-radius: 6px; margin-bottom: 10px; font-size: 13px; }
+.demo-note svg { flex: none; margin-top: 2px; color: #d97706; }
+.demo-bar { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 10px; }
+.demo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 10px; }
+.demo-card { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; }
+.demo-card.loaded { border-color: var(--accent); }
+.demo-card-head { display: flex; gap: 10px; align-items: center; }
+.demo-card-head > div { flex: 1; min-width: 0; }
+.demo-card-icon { display: inline-flex; padding: 6px; border-radius: 8px; background: var(--hover, rgba(127, 127, 127, 0.12)); }
+.demo-card-title { font-weight: 600; }
+.demo-card-text { font-size: 13px; line-height: 1.4; }
+.demo-card-stds { display: flex; flex-wrap: wrap; gap: 4px; }
+.demo-card-actions { display: flex; gap: 6px; margin-top: auto; padding-top: 4px; }
+.demo-badge { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 10px; background: #d97706; color: #fff; margin-left: 6px; vertical-align: middle; }
+.dev-head-text .demo-badge { align-self: flex-start; margin: 4px 0 0; }

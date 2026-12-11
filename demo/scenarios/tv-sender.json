@@ -1,0 +1,137 @@
+{
+  "id": "tv",
+  "icon": "radio-tower",
+  "title": {
+    "de": "TV-Sender / Broadcast",
+    "en": "TV broadcaster",
+    "fr": "Chaîne de télévision"
+  },
+  "summary": {
+    "de": "Regionalsender „Elbwelle TV“: Spine/Leaf-Netz für SMPTE ST 2110 mit PTP-Grandmastern, NMOS-Registry, Studiokameras, SDI/IP-Gateways, Multiviewer, RAVENNA/AES67-Tonregie, Intercom, Playout und NDI im Newsroom. Hauptlast am Vorabend und zu den Nachrichten.",
+    "en": "Regional broadcaster “Elbwelle TV”: spine/leaf network for SMPTE ST 2110 with PTP grandmasters, NMOS registry, studio cameras, SDI/IP gateways, multiviewer, RAVENNA/AES67 audio control, intercom, playout and NDI in the newsroom. Peak load in the evening news.",
+    "fr": "Chaîne régionale « Elbwelle TV » : réseau spine/leaf SMPTE ST 2110 avec grands maîtres PTP, registre NMOS, caméras de studio, passerelles SDI/IP, multiviewer, régie son RAVENNA/AES67, intercom, playout et NDI à la rédaction. Charge maximale aux journaux du soir."
+  },
+  "group": "Demo Sender Elbwelle TV",
+  "pattern": "broadcast",
+  "interval": 60,
+  "conn_groups": [
+    { "key": "netz", "name": "Elbwelle TV · Media-Netz", "color": "#16a34a" },
+    { "key": "regie", "name": "Elbwelle TV · Regie & Playout", "color": "#dc2626" }
+  ],
+  "connections": [
+    { "name": "Spine 1 (Elbwelle)", "group": "netz", "protocol": "ssh", "host": "10.202.0.1", "username": "admin" },
+    { "name": "Spine 2 (Elbwelle)", "group": "netz", "protocol": "ssh", "host": "10.202.0.2", "username": "admin" },
+    { "name": "Leaf Studio 1 (Elbwelle)", "group": "netz", "protocol": "ssh", "host": "10.202.0.11", "username": "admin" },
+    { "name": "NMOS-Registry", "group": "regie", "protocol": "ssh", "host": "10.202.5.10", "username": "broadcast" },
+    { "name": "Playout-Server A", "group": "regie", "protocol": "rdp", "host": "10.202.40.11", "username": "playout", "domain": "ELBWELLE" },
+    { "name": "Playout-Server B", "group": "regie", "protocol": "rdp", "host": "10.202.40.12", "username": "playout", "domain": "ELBWELLE" },
+    { "name": "Multiviewer Regie 1", "group": "regie", "protocol": "vnc", "host": "10.202.30.10", "username": "" }
+  ],
+  "devices": [
+    {
+      "key": "spine", "count": 2, "name": "Spine {n}", "host": "10.202.0.1", "group": "Media-Netz/Spine",
+      "vendor": "NETGEAR", "model": "M4350-32F8V", "location": "Zentraler Geräteraum, Rack S{n}",
+      "sys_descr": "NETGEAR M4350-32F8V 32x25G/8x100G Managed Switch", "sys_object_id": "1.3.6.1.4.1.4526.100.20.9",
+      "tcp_port": 22, "sim": { "cpu": 14, "mem": 41, "temp": 44, "if_util": 46, "mcast": 410000, "igmp": 380, "ptp": 0.06, "rtt": 0.6, "ifs": [36, 4] },
+      "events": [ { "n": 1, "m": "if_util", "v": 91, "every": 24, "at": 19.9, "dur": 35 } ]
+    },
+    {
+      "key": "leaf", "count": 4, "name": "Leaf {n}", "host": "10.202.0.11", "group": "Media-Netz/Leaf",
+      "vendor": "NETGEAR", "model": "M4350-48G4XF", "location": "Leaf-Schrank {n}",
+      "notes": "Leaf 1: Studio 1 · Leaf 2: Studio 2 · Leaf 3: Regie · Leaf 4: Playout/Newsroom",
+      "sys_descr": "NETGEAR M4350-48G4XF Managed Switch", "sys_object_id": "1.3.6.1.4.1.4526.100.20.4",
+      "tcp_port": 22, "sim": { "cpu": 16, "mem": 43, "temp": 42, "if_util": 38, "mcast": 160000, "igmp": 120, "ptp": 0.12, "poe": 38, "rtt": 0.7, "ifs": [44, 8] },
+      "events": [
+        { "n": 3, "m": "ptp_offset", "v": 14, "every": 24, "at": 19.95, "dur": 20 },
+        { "n": 2, "m": "igmp_querier", "v": 1, "every": 168, "at": 50.0, "dur": 30 }
+      ]
+    },
+    {
+      "key": "gm", "count": 2, "name": "PTP-Grandmaster {n}", "host": "10.202.0.5", "group": "Media-Netz/Zeit",
+      "vendor": "Chronex", "model": "TimeCore 8 (ST 2059-2)", "location": "Zentraler Geräteraum", "kind": "other",
+      "notes": "Grandmaster {n} (Priority1 = {n}0), GNSS + Rubidium-Holdover",
+      "tcp_port": 443, "sim": { "temp": 37, "ptp": 0.02, "rtt": 0.5, "flat": true }
+    },
+    {
+      "key": "nmos", "name": "NMOS-Registry", "host": "10.202.5.10", "group": "Regie/Steuerung",
+      "vendor": "Generic", "model": "VM (IS-04/IS-05)", "location": "Rechenzentrum", "kind": "server",
+      "sys_descr": "Linux nmos-reg 6.8.0 x86_64", "tcp_port": 8235,
+      "evidence": [ ["nmos", "mDNS _nmos-register._tcp"] ], "mdns": [ "nmos-registry._nmos-register._tcp.local" ],
+      "sim": { "cpu": 12, "mem": 48, "disk": 33, "rtt": 0.9, "flat": true }
+    },
+    {
+      "key": "bc", "name": "Broadcast-Controller", "host": "10.202.5.11", "group": "Regie/Steuerung",
+      "vendor": "Kestrel Broadcast", "model": "Orchestra BC", "location": "Rechenzentrum", "kind": "server",
+      "sys_descr": "Linux kestrel-bc 6.8.0 x86_64", "tcp_port": 443,
+      "evidence": [ ["nmos", "NMOS IS-05 Controller"] ],
+      "sim": { "cpu": 22, "mem": 57, "disk": 46, "rtt": 1.0 }
+    },
+    {
+      "key": "cam", "count": 4, "name": "Studiokamera {n}", "host": "10.202.10.11", "group": "Studio 1/Kameras",
+      "vendor": "Kestrel Broadcast", "model": "SC-4K IP", "location": "Studio 1, Position {n}",
+      "evidence": [ ["st2110", "SAP/SDP raw/90000 (ST 2110-20)"], ["nmos", "mDNS _nmos-node._tcp"] ],
+      "sap": [ "Studiokamera {n} Video 2110-20", "Studiokamera {n} Audio 2110-30" ],
+      "sim": { "cpu": 30, "temp": 51, "if_util": 72, "ptp": 0.3, "rtt": 0.8, "ifs": [2, 0] },
+      "events": [ { "n": 2, "m": "down", "every": 168, "at": 106.0, "dur": 14 } ]
+    },
+    {
+      "key": "gw", "count": 4, "name": "SDI/IP-Gateway {n}", "host": "10.202.10.31", "group": "Studio 1/Gateways",
+      "vendor": "Kestrel Broadcast", "model": "GW-12G 2110", "location": "Studio-Rack {n}",
+      "evidence": [ ["st2110", "SAP/SDP raw/90000"], ["nmos", "mDNS _nmos-node._tcp"] ],
+      "sim": { "cpu": 26, "temp": 55, "if_util": 66, "ptp": 0.35, "rtt": 0.8, "ifs": [4, 0] },
+      "events": [ { "n": 3, "m": "temp", "v": 76.5, "every": 24, "at": 20.1, "dur": 25 } ]
+    },
+    {
+      "key": "mix", "name": "Bildmischer Studio 1", "host": "10.202.10.50", "group": "Studio 1",
+      "vendor": "Kestrel Broadcast", "model": "VMX-4 2110", "location": "Regie 1",
+      "evidence": [ ["st2110", "SAP/SDP raw/90000"], ["nmos", "mDNS _nmos-node._tcp"] ],
+      "sim": { "cpu": 41, "temp": 54, "if_util": 78, "ptp": 0.25, "rtt": 0.7 }
+    },
+    {
+      "key": "mv", "count": 2, "name": "Multiviewer Regie {n}", "host": "10.202.30.10", "group": "Regie",
+      "vendor": "Kestrel Broadcast", "model": "MV-32 IP", "location": "Regie {n}",
+      "evidence": [ ["st2110", "SAP/SDP raw/90000"], ["nmos", "mDNS _nmos-node._tcp"] ],
+      "tcp_port": 5900, "sim": { "cpu": 36, "temp": 53, "if_util": 82, "ptp": 0.3, "rtt": 0.8 }
+    },
+    {
+      "key": "audio", "name": "Tonmischpult Regie 1", "host": "10.202.20.10", "group": "Regie/Ton",
+      "vendor": "Nordwind Audio", "model": "Broadcast Console 48", "location": "Tonregie 1",
+      "evidence": [ ["ravenna", "mDNS _ravenna_session._sub._rtsp._tcp"], ["aes67", "SAP/SDP L24/48000"], ["st2110", "SAP/SDP ST 2110-30"] ],
+      "sim": { "cpu": 27, "temp": 45, "ptp": 0.2, "rtt": 0.7 }
+    },
+    {
+      "key": "io", "count": 3, "name": "Audio-I/O Stagebox {n}", "host": "10.202.20.21", "group": "Regie/Ton",
+      "vendor": "Nordwind Audio", "model": "IO-32 RAVENNA", "location": "Studio {n}",
+      "evidence": [ ["ravenna", "mDNS _ravenna._sub._http._tcp"], ["aes67", "SAP/SDP L24/48000"] ],
+      "sim": { "temp": 41, "ptp": 0.22, "rtt": 0.8 }
+    },
+    {
+      "key": "ic", "name": "Intercom-Matrix", "host": "10.202.20.40", "group": "Regie/Intercom",
+      "vendor": "Talkline", "model": "TL-Matrix 64 AES67", "location": "Zentraler Geräteraum",
+      "evidence": [ ["aes67", "SAP/SDP L24/48000"], ["dante", "mDNS _netaudio-arc._udp"] ],
+      "sim": { "cpu": 19, "temp": 43, "ptp": 0.3, "rtt": 0.9 }
+    },
+    {
+      "key": "play", "count": 2, "name": "Playout-Server {n}", "host": "10.202.40.11", "group": "Playout",
+      "vendor": "Generic", "model": "Playout-Server 2HE", "location": "Sendeabwicklung", "kind": "server",
+      "notes": "Server 1 = Hauptweg, Server 2 = Ersatzweg (Hot-Standby)",
+      "sys_descr": "Windows Server 2022 Standard", "tcp_port": 3389,
+      "evidence": [ ["st2110", "SAP/SDP raw/90000"], ["nmos", "mDNS _nmos-node._tcp"] ],
+      "sim": { "cpu": 38, "mem": 64, "disk": 79, "temp": 49, "if_util": 40, "rtt": 0.8 },
+      "events": [ { "n": 1, "m": "disk", "v": 88.4 } ]
+    },
+    {
+      "key": "dist", "count": 2, "name": "Verteil-Encoder {n} (SRT)", "host": "10.202.40.21", "group": "Playout",
+      "vendor": "Kestrel Broadcast", "model": "ENC-HEVC 4", "location": "Sendeabwicklung",
+      "evidence": [ ["st2110", "SAP/SDP raw/90000"] ],
+      "sim": { "cpu": 55, "temp": 57, "if_util": 31, "rtt": 1.0 }
+    },
+    {
+      "key": "news", "count": 4, "name": "Newsroom-Schnittplatz {n}", "host": "10.202.50.11", "group": "Newsroom",
+      "vendor": "Generic", "model": "Workstation", "location": "Newsroom Platz {n}", "kind": "server",
+      "sys_descr": "Windows 11 Pro", "tcp_port": 3389,
+      "evidence": [ ["ndi", "mDNS _ndi._tcp"] ], "mdns": [ "NEWS-{n} (Schnitt)._ndi._tcp.local" ],
+      "sim": { "cpu": 31, "mem": 58, "disk": 61, "if_util": 12, "rtt": 1.6 }
+    }
+  ]
+}

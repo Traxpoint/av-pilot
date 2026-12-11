@@ -351,6 +351,84 @@ impl MonitorDb {
         })
     }
 
+    /// Bis hierhin sind Rohwerte verdichtet (None = noch nie).
+    pub fn agg_until(&self) -> Option<i64> {
+        self.with(|c| get_meta(c, "agg_until")).ok().flatten()
+    }
+
+    /// Traps eines Geräts löschen (Demo-Szenarien entfernen).
+    pub fn delete_traps_of(&self, device_id: &str) {
+        let _ = self.with(|c| c.execute("DELETE FROM traps WHERE device_id = ?1", [device_id]));
+    }
+
+    /// Schreibt den nachträglich erzeugten Verlauf eines Demo-Szenarios in einer Transaktion.
+    pub fn demo_insert(&self, b: &crate::demo::Backfill) -> rusqlite::Result<()> {
+        self.with(|c| {
+            c.execute_batch("BEGIN")?;
+            let res = (|| {
+                {
+                    let mut q = c.prepare_cached(
+                        "INSERT INTO samples (device_id, ts, state, snmp_ok, tcp_ok, ifs_up, ifs_down, rtt_ms, uptime, error)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                    )?;
+                    for (id, st, rtt) in &b.samples {
+                        q.execute(params![id, st.checked_at, state_code(&st.state), st.snmp_ok, st.tcp_ok, st.ifs_up, st.ifs_down, rtt, st.uptime, st.error])?;
+                    }
+                }
+                {
+                    let mut q = c.prepare_cached(
+                        "INSERT OR REPLACE INTO samples_hourly
+                           (device_id, hour, n, n_up, n_down, ifs_up_avg, ifs_down_avg, ifs_down_max, rtt_avg, rtt_max)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                    )?;
+                    for r in &b.samples_hourly {
+                        q.execute(params![r.0, r.1, r.2, r.3, r.4, r.5, r.6, r.7, r.8, r.9])?;
+                    }
+                }
+                {
+                    let mut q = c.prepare_cached("INSERT INTO metric_samples (device_id, ts, metric, value) VALUES (?1, ?2, ?3, ?4)")?;
+                    for (id, ts, m, v) in &b.metrics {
+                        if v.is_finite() {
+                            q.execute(params![id, ts, m, v])?;
+                        }
+                    }
+                }
+                {
+                    let mut q = c.prepare_cached("INSERT OR REPLACE INTO metric_hourly (device_id, hour, metric, n, avg, max) VALUES (?1, ?2, ?3, ?4, ?5, ?6)")?;
+                    for (id, h, m, n, avg, max) in &b.metrics_hourly {
+                        q.execute(params![id, h, m, n, avg, max])?;
+                    }
+                }
+                {
+                    let mut q = c.prepare_cached(
+                        "INSERT INTO alerts (akey, device_id, device_name, rule_id, metric, instance, label, severity, peak, value, text, threshold, unit, started, updated, ended)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
+                    )?;
+                    for a in &b.alerts {
+                        q.execute(params![a.akey, a.device_id, a.device_name, a.rule_id, a.metric, a.instance, a.label, a.severity, a.peak.max(a.severity), a.value, a.text, a.threshold, a.unit, a.started, a.updated, a.ended])?;
+                    }
+                }
+                {
+                    let mut q = c.prepare_cached(
+                        "INSERT INTO traps (ts, source, device_id, device_name, verified, version, kind, trap_oid, trap_name, uptime, user, varbinds)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+                    )?;
+                    for t in &b.traps {
+                        q.execute(params![t.ts, t.source, t.device_id, t.device_name, t.verified, t.version, t.kind, t.trap_oid, t.trap_name, t.uptime, t.user, serde_json::to_string(&t.varbinds).unwrap_or_else(|_| "[]".into())])?;
+                    }
+                }
+                Ok(())
+            })();
+            match res {
+                Ok(()) => c.execute_batch("COMMIT"),
+                Err(e) => {
+                    let _ = c.execute_batch("ROLLBACK");
+                    Err(e)
+                }
+            }
+        })
+    }
+
     /// Löscht alle Monitoring-Daten eines Geräts (beim Entfernen aus dem Inventar).
     pub fn delete_device(&self, device_id: &str) {
         let _ = self.with(|c| {

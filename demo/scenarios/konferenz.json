@@ -1,0 +1,108 @@
+{
+  "id": "konferenz",
+  "icon": "users",
+  "title": {
+    "de": "Konferenzbereich",
+    "en": "Conference centre",
+    "fr": "Espace de conférence"
+  },
+  "summary": {
+    "de": "Konferenzetage „Lindenhof“ mit teilbarem Saal und sechs Besprechungsräumen: Q-SYS-Core mit Dante-Deckenmikrofonen und Verstärkern, Crestron-Raumsteuerungen, AirPlay-Präsentationssysteme, Lightware-Matrix, NDI-Konferenzkameras und PoE-Switches. Betrieb werktags 8–18 Uhr.",
+    "en": "Conference floor “Lindenhof” with a divisible hall and six meeting rooms: Q-SYS core with Dante ceiling microphones and amplifiers, Crestron room controllers, AirPlay presentation systems, Lightware matrix, NDI conference cameras and PoE switches. Used weekdays 8 am–6 pm.",
+    "fr": "Étage de conférence « Lindenhof » avec salle modulable et six salles de réunion : cœur Q-SYS avec micros plafonniers et amplis Dante, contrôleurs Crestron, systèmes de présentation AirPlay, matrice Lightware, caméras NDI et switchs PoE. Utilisé en semaine de 8 h à 18 h."
+  },
+  "group": "Demo Konferenzzentrum Lindenhof",
+  "pattern": "office",
+  "interval": 120,
+  "conn_groups": [
+    { "key": "kz", "name": "Konferenzzentrum Lindenhof", "color": "#7c3aed" }
+  ],
+  "connections": [
+    { "name": "Q-SYS Core Lindenhof", "group": "kz", "protocol": "telnet", "host": "10.203.10.10", "port": 1702, "username": "" },
+    { "name": "Matrix Saal (LW3)", "group": "kz", "protocol": "telnet", "host": "10.203.20.10", "port": 6107, "username": "" },
+    { "name": "Core-Switch Lindenhof", "group": "kz", "protocol": "ssh", "host": "10.203.0.2", "username": "admin" },
+    { "name": "Raumsteuerung Saal", "group": "kz", "protocol": "ssh", "host": "10.203.30.10", "username": "admin" },
+    { "name": "Raumbuchung / Signage-Server", "group": "kz", "protocol": "rdp", "host": "10.203.40.10", "username": "facility" }
+  ],
+  "devices": [
+    {
+      "key": "core", "name": "Core-Switch Konferenz", "host": "10.203.0.2", "group": "Netz",
+      "vendor": "NETGEAR", "model": "M4350-16V4C", "location": "Technikraum 3. OG",
+      "sys_descr": "NETGEAR M4350-16V4C Managed Switch", "sys_object_id": "1.3.6.1.4.1.4526.100.20.6",
+      "tcp_port": 22, "sim": { "cpu": 8, "mem": 36, "temp": 40, "if_util": 14, "igmp": 18, "ptp": 0.1, "rtt": 0.8, "ifs": [18, 2], "flat": true }
+    },
+    {
+      "key": "acc", "count": 3, "name": "PoE-Switch Etage {n}", "host": "10.203.0.11", "group": "Netz",
+      "vendor": "NETGEAR", "model": "M4250-40G8XF-PoE++", "location": "Etagenverteiler 3.{n}",
+      "sys_descr": "NETGEAR M4250-40G8XF-PoE++ AV Line Managed Switch", "sys_object_id": "1.3.6.1.4.1.4526.100.11.44",
+      "tcp_port": 22, "sim": { "cpu": 11, "mem": 42, "temp": 44, "if_util": 20, "poe": 58, "igmp": 16, "rtt": 1.0, "ifs": [30, 18] },
+      "events": [ { "n": 2, "m": "poe_budget", "v": 83.5, "every": 24, "at": 9.0, "dur": 480 } ]
+    },
+    {
+      "key": "qsys", "name": "Q-SYS Core Lindenhof", "host": "10.203.10.10", "group": "Audio",
+      "vendor": "QSC", "model": "Q-SYS Core Nano", "location": "Technikraum 3. OG",
+      "evidence": [ ["qsys", "QDP-Ankündigung (UDP 2467)"], ["dante", "Q-SYS Dante-Lizenz"], ["aes67", "SAP/SDP AES67"] ],
+      "tcp_port": 1710, "sim": { "cpu": 44, "temp": 47, "ptp": 0.3, "rtt": 1.0 },
+      "events": [ { "m": "cpu", "v": 81, "every": 168, "at": 34.0, "dur": 45 } ]
+    },
+    {
+      "key": "tp", "count": 3, "name": "Q-SYS Touchpanel Saal {n}", "host": "10.203.10.21", "group": "Audio/Saal",
+      "vendor": "QSC", "model": "Q-SYS Touchpanel 10\"", "location": "Saal-Teil {n}",
+      "evidence": [ ["qsys", "QDP-Ankündigung (UDP 2467)"] ], "sim": { "temp": 39, "rtt": 1.6 }
+    },
+    {
+      "key": "mic", "count": 6, "name": "Deckenmikrofon {n}", "host": "10.203.11.11", "group": "Audio/Mikrofone",
+      "vendor": "Nordwind Audio", "model": "CM-8 Array Dante", "location": "Saal Feld {n}",
+      "evidence": [ ["dante", "mDNS _netaudio-arc._udp"], ["aes67", "SAP/SDP AES67"] ],
+      "sim": { "temp": 35, "ptp": 0.35, "rtt": 1.2 },
+      "events": [ { "n": 3, "m": "ptp_offset", "v": 2.4, "every": 24, "at": 9.0, "dur": 25 } ]
+    },
+    {
+      "key": "amp", "count": 4, "name": "Verstärker {n}", "host": "10.203.11.31", "group": "Audio/Verstärker",
+      "vendor": "Nordwind Audio", "model": "PA-4D Dante", "location": "Technikraum 3. OG",
+      "evidence": [ ["dante", "mDNS _netaudio-chan._udp"] ],
+      "sim": { "temp": 42, "ptp": 0.3, "rtt": 1.1 },
+      "events": [ { "n": 2, "m": "temp", "v": 64, "every": 168, "at": 63.5, "dur": 40 } ]
+    },
+    {
+      "key": "ctrl", "count": 7, "name": "Raumsteuerung {n}", "host": "10.203.30.10", "group": "Steuerung",
+      "vendor": "Crestron", "model": "Control Processor", "location": "Raum 3.0{n}",
+      "notes": "Raum 1 = teilbarer Saal, Räume 2–7 = Besprechungsräume",
+      "evidence": [ ["crestron", "Crestron-Autodiscovery (UDP 41794)"] ],
+      "platform": { "platform": "crestron", "make": "Crestron", "model": "Control Processor", "name": "LH-RAUM-{n}", "firmware": "2.8001.00042", "serial": "DEMO10{n}", "role": "control", "source": "Crestron-Autodiscovery (UDP 41794)" },
+      "sim": { "cpu": 14, "mem": 41, "temp": 38, "rtt": 3.0, "api": true },
+      "events": [ { "n": 4, "m": "api_down", "v": 1, "every": 96, "at": 10.5, "dur": 25 } ]
+    },
+    {
+      "key": "air", "count": 6, "name": "Präsentationssystem Raum {n}", "host": "10.203.31.11", "group": "Präsentation",
+      "vendor": "Presento", "model": "Share One", "location": "Raum 3.0{n}",
+      "evidence": [ ["airplay", "mDNS _airplay._tcp"] ], "mdns": [ "Raum 3.0{n}._airplay._tcp.local" ],
+      "tcp_port": 7000, "sim": { "cpu": 18, "temp": 45, "rtt": 2.2 }
+    },
+    {
+      "key": "disp", "count": 6, "name": "Display Raum {n}", "host": "10.203.32.11", "group": "Präsentation/Displays",
+      "vendor": "Aurion Displays", "model": "UHD 86\" Pro", "location": "Raum 3.0{n}", "kind": "other",
+      "tcp_port": 80, "sim": { "temp": 39, "rtt": 4.0 },
+      "events": [ { "n": 6, "m": "down", "every": 120, "at": 13.0, "dur": 30 } ]
+    },
+    {
+      "key": "mtx", "name": "Matrix Saal", "host": "10.203.20.10", "group": "Video",
+      "vendor": "Lightware", "model": "Matrix Switcher 16x16", "location": "Technikraum 3. OG",
+      "evidence": [ ["lightware", "LW3 (TCP 6107)"] ],
+      "platform": { "platform": "lightware", "make": "Lightware", "model": "Matrix Switcher 16x16", "name": "LH-MATRIX", "firmware": "1.6.3b2", "serial": "DEMO2001", "role": "switcher", "source": "LW3 (TCP 6107)" },
+      "sim": { "temp": 48, "rtt": 1.4, "api": true }
+    },
+    {
+      "key": "cam", "count": 2, "name": "Konferenzkamera Saal {n}", "host": "10.203.21.11", "group": "Video",
+      "vendor": "Aurion", "model": "PTZ-HD NDI", "location": "Saal, Rückwand {n}",
+      "evidence": [ ["ndi", "mDNS _ndi._tcp"] ], "mdns": [ "SAAL-KAM-{n}._ndi._tcp.local" ],
+      "tcp_port": 80, "sim": { "cpu": 29, "temp": 43, "if_util": 9, "rtt": 2.0 }
+    },
+    {
+      "key": "srv", "name": "Raumbuchung / Signage-Server", "host": "10.203.40.10", "group": "Server",
+      "vendor": "Generic", "model": "VM", "location": "Rechenzentrum", "kind": "server",
+      "sys_descr": "Windows Server 2022 Standard", "tcp_port": 3389,
+      "sim": { "cpu": 15, "mem": 53, "disk": 47, "rtt": 1.1 }
+    }
+  ]
+}

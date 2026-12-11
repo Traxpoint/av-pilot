@@ -196,6 +196,12 @@ Repo: https://github.com/Traxpoint/av-pilot Deployment als Docker-Image / .app-D
 - `tftp.rs`/`sftp_server.rs`: read-only Firmware-Server (TFTP_SERVER/SFTP_SERVER),
   TFTP: `SessionSlot` (max. 32, 4 pro IP), liest blockweise per `read_exact_at`,
   Listener pro Adresse (`*_LISTEN_ADDR`). `netif.rs`: Schnittstellen (/api/netifs) mit Art kind wired|wireless|virtual|loopback (sysfs wireless/phy80211/device, sonst Name; NETIF_KINDS überschreibt), v4_nets()/iface_for()/via_wireless(). Discovery ohne Schnittstelle: Multicast (mDNS-Senden, Gruppenbeitritt) auf allen LAN/WLAN-Schnittstellen (av.rs mcast_locals/join_group/send_mdns), mehrere Ziele per Komma, längere Timeouts hinter WLAN, Treffer mit `via`. Test: wlan_sim.py + e_wlan.js.
+- `demo.rs` (seit v1.45): Demo-Szenarien aus `demo/scenarios/*.json` (include_str, Liste FILES; Format in demo/README.md).
+  IDs `demo-<szenario>-…` (Gruppen, Verbindungen, Geräte) bzw. `demo_<szenario>_…` (eigene Standards) → `demo::is_demo()`.
+  Demo-Geräte werden in poll_device NIE über das Netz abgefragt, sondern per `demo::simulate()` (Tagesverlauf + geplante
+  Ereignisse, deterministisch) simuliert; Traps via `traps_between()`; alerts::process verschickt für sie keine Mails/Webhooks.
+  Laden: Verlauf per Offline-`alerts::Engine` im 5-min-Raster (`backfill`, Rohwerte ≤48 h, ältere als Stundenwerte), Schreiben
+  in einer Transaktion (`MonitorDb::demo_insert`). API /api/demo, /api/demo/{id}/load|remove (nur Admins). UI: Geräte → Demo.
 - `https_redirect.rs`: HTTP→HTTPS auf demselben Port (siehe TLS).
 - Frontend-Eingaben: druckbare Zeichen → `text` (Unicode, layout-sicher);
   Tastenkombis/Steuertasten → `key` (Browser `code` → Scancode/Keysym).

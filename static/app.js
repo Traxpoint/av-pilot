@@ -1080,7 +1080,7 @@ function renderTree() {
     const arrow = iconEl("span", "arrow", collapsed.has(g.id) ? "chevron-right" : "chevron-down", 14);
     const grip = el("span", "grip");
     if (g.color) grip.style.background = g.color;
-    head.append(arrow, grip, el("span", "", esc(g.name)));
+    head.append(arrow, grip, el("span", "", g.name));
     const spacer = el("span", "spacer");
     head.appendChild(spacer);
     const bEdit = iconEl("button", "btn icon", "pencil");
@@ -2128,9 +2128,9 @@ async function openDevicesModal() {
   // Nicht-Admins: nur lesen (Anlegen, Einstellungen und Datenbank-Wartung ausgeblendet;
   // das Backend sperrt Schreibzugriffe und entfernt Zugangsdaten zusätzlich)
   DEV.ro = !S.isAdmin;
-  for (const id of ["#btn-dev-new", "#btn-dev-db", "#btn-dev-thresholds", "#btn-dev-stds"]) $(id).classList.toggle("hidden", DEV.ro);
+  for (const id of ["#btn-dev-new", "#btn-dev-db", "#btn-dev-thresholds", "#btn-dev-stds", "#btn-dev-demo"]) $(id).classList.toggle("hidden", DEV.ro);
   $("#dev-ro-note").classList.toggle("hidden", !DEV.ro);
-  if (DEV.ro && ["db", "settings", "new", "thresholds", "customstd"].includes(DEV.view)) DEV.view = "device";
+  if (DEV.ro && ["db", "settings", "new", "thresholds", "customstd", "demo"].includes(DEV.view)) DEV.view = "device";
   if (DEV.ro && DEV.tab === "snmp") DEV.tab = "general";
   $("#modal-devices").classList.remove("hidden");
   renderLegend();
@@ -2248,7 +2248,7 @@ function devRow(d, depth) {
   row.tabIndex = 0;
   row.style.paddingLeft = `${10 + depth * 14}px`;
   const st = devStatus(d);
-  row.title = `${d.name} – ${d.host}\n${t(`dev.status.${st}`)}`;
+  row.title = `${d.name} – ${d.host}\n${t(`dev.status.${st}`)}${d.demo ? `\n${t("demo.badge.title")}` : ""}`;
   const dot = el("span", `status-dot ${st}`);
   const main = el("span", "dev-row-main");
   main.appendChild(el("span", "dev-row-name", d.name));
@@ -2281,6 +2281,7 @@ function renderDevDetail() {
   if (DEV.view === "alerts") return renderAlertView(pane);
   if (DEV.view === "thresholds") return renderThresholdView(pane);
   if (DEV.view === "customstd") return renderCustomStdView(pane);
+  if (DEV.view === "demo") return renderDemoView(pane);
   const d = DEV.view === "new" ? { id: null, name: "", host: "", group: "", standards: [], evidence: [], snmp: { enabled: false, version: "v2c", port: 161, auth: "sha256", privp: "aes", poll_interval: 300, poll_inherit: true, v3_user: "", context: "" }, access: {}, monitor: {}, standards_manual: [], standards_excluded: [] } : DEV.list.find((x) => x.id === DEV.sel);
   if (!d) {
     pane.appendChild(el("div", "muted dev-placeholder", t("dev.select")));
@@ -2296,6 +2297,11 @@ function renderDevDetail() {
   ht.appendChild(el("div", "dev-head-name", d.name || t("dev.new.title")));
   if (d.host) ht.appendChild(el("div", "muted", [d.host, d.vendor, d.model].filter(Boolean).join(" · ")));
   ht.appendChild(avBadges(d.standards, d.evidence));
+  if (d.demo) {
+    const db = el("span", "demo-badge", t("demo.badge"));
+    db.title = t("demo.badge.title");
+    ht.appendChild(db);
+  }
   head.appendChild(ht);
   if (d.status) {
     const s = el("div", `dev-head-status ${d.status.state}`);
@@ -2856,6 +2862,102 @@ function renderHealthBox(h) {
 // Eigene AV-Standards (Admins): Name, Beschreibung, Icon/Farbe und Erkennungsmerkmale
 // ---------------------------------------------------------------------------
 const splitList = (v) => String(v || "").split(/[,;\n]+/).map((x) => x.trim()).filter(Boolean);
+
+// ---------------------------------------------------------------------------
+// Demo-Szenarien (nur Admins): fertige Beispiel-Installationen laden/entfernen
+// ---------------------------------------------------------------------------
+async function renderDemoView(pane) {
+  if (!S.isAdmin) return;
+  const head = el("div", "dev-head");
+  const big = el("div", "dev-head-icon");
+  big.innerHTML = icon("presentation", 28);
+  head.appendChild(big);
+  const ht = el("div", "dev-head-text");
+  ht.appendChild(el("div", "dev-head-name", t("demo.title")));
+  ht.appendChild(el("div", "muted", t("demo.subtitle")));
+  head.appendChild(ht);
+  pane.appendChild(head);
+  const body = el("div", "dev-form demo-view");
+  pane.appendChild(body);
+  body.appendChild(el("div", "muted small", t("common.loading")));
+  let r;
+  try {
+    r = await api("/api/demo");
+  } catch (e) {
+    body.innerHTML = "";
+    body.appendChild(el("div", "err", e.message));
+    return;
+  }
+  if (DEV.view !== "demo") return;
+  body.innerHTML = "";
+  const note = el("div", "demo-note");
+  note.innerHTML = icon("triangle-alert", 16) + `<span>${esc(t("demo.note"))}</span>`;
+  body.appendChild(note);
+  const lang = ["de", "en", "fr"].includes(LANG) ? LANG : "en";
+  const tr = (x) => (x && (x[lang] || x.en || x.de)) || "";
+  const bar = el("div", "demo-bar");
+  const days = sel("demo-days", [["1", t("demo.days", { n: 1 })], ["7", t("demo.days", { n: 7 })], ["14", t("demo.days", { n: 14 })], ["31", t("demo.days", { n: 31 })]], String(DEV.demoDays || 7));
+  days.onchange = () => (DEV.demoDays = Number(days.value));
+  bar.appendChild(field(t("demo.history"), days, t("demo.history.hint")));
+  const anyLoaded = (r.scenarios || []).some((s) => s.loaded_devices || s.loaded_connections);
+  const bAll = iconButton("btn with-icon danger", "trash-2", t("demo.removeall.title"), t("demo.removeall"));
+  bAll.disabled = !anyLoaded;
+  bAll.onclick = () => demoAction("all", "remove", t("demo.removeall.confirm"));
+  bar.appendChild(bAll);
+  body.appendChild(bar);
+  const grid = el("div", "demo-grid");
+  for (const sc of r.scenarios || []) {
+    const loaded = sc.loaded_devices > 0 || sc.loaded_connections > 0;
+    const card = el("div", "demo-card" + (loaded ? " loaded" : ""));
+    const top = el("div", "demo-card-head");
+    const ic = el("span", "demo-card-icon");
+    ic.innerHTML = icon(sc.icon || "star", 22);
+    top.appendChild(ic);
+    const tt = el("div", "");
+    tt.appendChild(el("div", "demo-card-title", tr(sc.title)));
+    tt.appendChild(el("div", "muted small", sc.group));
+    top.appendChild(tt);
+    if (loaded) top.appendChild(el("span", "demo-badge", t("demo.loaded")));
+    card.appendChild(top);
+    card.appendChild(el("div", "demo-card-text", tr(sc.summary)));
+    const stds = el("div", "demo-card-stds");
+    for (const k of sc.standards || []) stds.appendChild(avBadge(k, { compact: true }));
+    card.appendChild(stds);
+    card.appendChild(el("div", "muted small", t("demo.counts", { d: sc.devices, c: sc.connections }) + (loaded ? " · " + t("demo.loadedcounts", { d: sc.loaded_devices }) : "")));
+    const acts = el("div", "demo-card-actions");
+    const bLoad = iconButton("btn with-icon primary", loaded ? "refresh-cw" : "download", loaded ? t("demo.reload.title") : t("demo.load.title"), loaded ? t("demo.reload") : t("demo.load"));
+    bLoad.onclick = () => demoAction(sc.id, "load", loaded ? t("demo.reload.confirm", { name: tr(sc.title) }) : null, bLoad);
+    acts.appendChild(bLoad);
+    if (loaded) {
+      const bDel = iconButton("btn with-icon", "trash-2", t("demo.remove.title"), t("demo.remove"));
+      bDel.onclick = () => demoAction(sc.id, "remove", t("demo.remove.confirm", { name: tr(sc.title) }));
+      acts.appendChild(bDel);
+    }
+    card.appendChild(acts);
+    grid.appendChild(card);
+  }
+  body.appendChild(grid);
+}
+
+async function demoAction(id, what, question, btn) {
+  if (question && !confirm(question)) return;
+  if (btn) btn.disabled = true;
+  try {
+    if (what === "load") {
+      const r = await api(`/api/demo/${encodeURIComponent(id)}/load`, { method: "POST", json: { days: DEV.demoDays || 7 } });
+      const s = r.summary || {};
+      toast(t("demo.loaded.toast", { d: s.devices, c: s.connections, a: s.alerts, o: s.open_alerts }));
+    } else {
+      const r = await api(`/api/demo/${encodeURIComponent(id)}/remove`, { method: "POST" });
+      toast(t("demo.removed.toast", { d: r.devices }));
+    }
+    if (typeof loadState === "function") await loadState();
+    await loadDevices();
+  } catch (e) {
+    toast(e.message, "error");
+    if (btn) btn.disabled = false;
+  }
+}
 
 async function renderCustomStdView(pane) {
   if (!S.isAdmin) return;
@@ -4395,7 +4497,7 @@ function fillGroupSelect(sel, selected) {
   none.value = "";
   sel.appendChild(none);
   for (const g of S.groups) {
-    const o = el("option", "", esc(g.name));
+    const o = el("option", "", g.name);
     o.value = g.id;
     if (g.id === selected) o.selected = true;
     sel.appendChild(o);
@@ -5738,6 +5840,7 @@ function init() {
   $("#btn-dev-alerts").onclick = () => { DEV.view = "alerts"; renderDevTree(); renderDevDetail(); };
   $("#btn-dev-thresholds").onclick = () => { DEV.view = "thresholds"; renderDevTree(); renderDevDetail(); };
   $("#btn-dev-stds").onclick = () => { DEV.view = "customstd"; DEV.cstdSel = null; renderDevTree(); renderDevDetail(); };
+  $("#btn-dev-demo").onclick = () => { DEV.view = "demo"; renderDevTree(); renderDevDetail(); };
   $("#btn-snippet-save").onclick = saveSnippet;
   $("#btn-snippet-new").onclick = () => {
     S.editingSnippet = null;

@@ -1,0 +1,123 @@
+{
+  "id": "leitstelle",
+  "icon": "monitor",
+  "title": {
+    "de": "Leitstelle / Kontrollraum",
+    "en": "Control room / dispatch centre",
+    "fr": "Salle de contrôle / centre d'appels d'urgence"
+  },
+  "summary": {
+    "de": "Integrierte Leitstelle „Nordhafen“ im 24/7-Betrieb: Videowand mit 12 IPMX-Decodern, 8 Arbeitsplatz-Encoder, Lagekameras (NDI), Q-SYS-Core mit Dante-Sprechstellen, Mediensteuerung, PTP-Zeitgeber und redundantes NETGEAR-Netz.",
+    "en": "Integrated dispatch centre “Nordhafen” running 24/7: video wall with 12 IPMX decoders, 8 workstation encoders, situation cameras (NDI), Q-SYS core with Dante talk stations, control processor, PTP clock and redundant NETGEAR network.",
+    "fr": "Centre de régulation intégré « Nordhafen » en service 24h/24 : mur d'images avec 12 décodeurs IPMX, 8 encodeurs de postes, caméras de situation (NDI), cœur Q-SYS avec postes Dante, contrôleur, horloge PTP et réseau NETGEAR redondant."
+  },
+  "group": "Demo Leitstelle Nordhafen",
+  "pattern": "24x7",
+  "interval": 60,
+  "conn_groups": [
+    { "key": "netz", "name": "Leitstelle Nordhafen · Netz", "color": "#16a34a" },
+    { "key": "av", "name": "Leitstelle Nordhafen · Medientechnik", "color": "#2563eb" }
+  ],
+  "connections": [
+    { "name": "Core-Switch A (Leitstelle)", "group": "netz", "protocol": "ssh", "host": "10.201.0.2", "username": "admin", "notes": "Demo-Verbindung – Gerät existiert nicht" },
+    { "name": "Core-Switch B (Leitstelle)", "group": "netz", "protocol": "ssh", "host": "10.201.0.3", "username": "admin", "notes": "Demo-Verbindung – Gerät existiert nicht" },
+    { "name": "Zugang Etage 1 (Leitstelle)", "group": "netz", "protocol": "ssh", "host": "10.201.0.11", "username": "admin" },
+    { "name": "Q-SYS Core Leitstelle", "group": "av", "protocol": "telnet", "host": "10.201.30.10", "port": 1702, "username": "" },
+    { "name": "Lagedarstellungs-Server", "group": "av", "protocol": "rdp", "host": "10.201.40.10", "username": "lagedienst", "domain": "LST" },
+    { "name": "Videowandprozessor", "group": "av", "protocol": "vnc", "host": "10.201.20.5", "port": 5900, "username": "" },
+    { "name": "Raumsteuerung Lagezentrum", "group": "av", "protocol": "ssh", "host": "10.201.50.10", "username": "admin" }
+  ],
+  "devices": [
+    {
+      "key": "core-a", "name": "Core-Switch A", "host": "10.201.0.2", "group": "Netz/Core",
+      "vendor": "NETGEAR", "model": "M4350-24X4V", "location": "Technikraum UG, Rack 1",
+      "sys_descr": "NETGEAR M4350-24X4V 24x10G/Multi-Gig Managed Switch", "sys_object_id": "1.3.6.1.4.1.4526.100.20.1",
+      "tcp_port": 22, "access": { "username": "admin", "protocol": "ssh", "port": 22, "web_url": "https://10.201.0.2" },
+      "sim": { "cpu": 9, "mem": 38, "temp": 41, "if_util": 22, "mcast": 42000, "igmp": 64, "ptp": 0.08, "rtt": 0.8, "ifs": [26, 2], "flat": true }
+    },
+    {
+      "key": "core-b", "name": "Core-Switch B", "host": "10.201.0.3", "group": "Netz/Core",
+      "vendor": "NETGEAR", "model": "M4350-24X4V", "location": "Technikraum EG, Rack 4",
+      "sys_descr": "NETGEAR M4350-24X4V 24x10G/Multi-Gig Managed Switch", "sys_object_id": "1.3.6.1.4.1.4526.100.20.1",
+      "tcp_port": 22, "sim": { "cpu": 8, "mem": 37, "temp": 39, "if_util": 18, "mcast": 39000, "igmp": 64, "ptp": 0.09, "rtt": 0.8, "ifs": [24, 4], "flat": true },
+      "events": [ { "m": "trap", "trap": "authenticationFailure", "every": 168, "at": 75.3, "dur": 1 } ]
+    },
+    {
+      "key": "acc", "count": 3, "name": "Zugang Etage {n}", "host": "10.201.0.11", "group": "Netz/Zugang",
+      "vendor": "NETGEAR", "model": "M4250-26G4F-PoE+", "location": "Etagenverteiler {n}",
+      "sys_descr": "NETGEAR M4250-26G4F-PoE+ AV Line Managed Switch", "sys_object_id": "1.3.6.1.4.1.4526.100.11.40",
+      "tcp_port": 22, "sim": { "cpu": 12, "mem": 44, "temp": 43, "if_util": 30, "poe": 52, "igmp": 30, "rtt": 1.1, "ifs": [22, 6] },
+      "events": [
+        { "n": 2, "m": "poe_budget", "v": 84 },
+        { "n": 3, "m": "link_lost", "v": 1, "every": 48, "at": 9.2, "dur": 12 }
+      ]
+    },
+    {
+      "key": "ptp-gm", "name": "PTP-Grandmaster / NTP", "host": "10.201.0.5", "group": "Netz/Zeit",
+      "vendor": "Chronex", "model": "TimeCore 2", "location": "Technikraum UG, Rack 1", "kind": "other",
+      "notes": "GNSS-gestützter Zeitgeber (PTP v2, NTP) für Audio, Video und Protokollierung.",
+      "tcp_port": 443, "sim": { "temp": 36, "ptp": 0.03, "rtt": 0.6, "flat": true }
+    },
+    {
+      "key": "vwp", "name": "Videowandprozessor", "host": "10.201.20.5", "group": "Videowand",
+      "vendor": "Polaris Vision", "model": "VW-Controller 16", "location": "Technikraum EG, Rack 2", "kind": "server",
+      "sys_descr": "Linux vwc16 6.1.0 x86_64", "tcp_port": 5900,
+      "evidence": [ ["nmos", "mDNS _nmos-node._tcp"], ["ipmx", "NMOS IS-04: transport hkep"] ],
+      "sim": { "cpu": 28, "mem": 52, "disk": 41, "temp": 47, "if_util": 35, "rtt": 1.4 },
+      "events": [ { "m": "down", "every": 72, "at": 27.5, "dur": 18 } ]
+    },
+    {
+      "key": "dec", "count": 12, "name": "Decoder Videowand {nn}", "host": "10.201.20.11", "group": "Videowand/Decoder",
+      "vendor": "Polaris Vision", "model": "PV-D400 IPMX", "location": "Videowand, Feld {n}",
+      "evidence": [ ["ipmx", "NMOS IS-04 v1.3: transport hkep, privacy"], ["nmos", "mDNS _nmos-node._tcp"] ],
+      "mdns": [ "pv-d400-wall{nn}._nmos-node._tcp.local" ],
+      "sim": { "cpu": 21, "temp": 52, "if_util": 61, "mcast": 98000, "ptp": 0.35, "rtt": 1.2, "ifs": [2, 0] },
+      "events": [
+        { "n": 7, "m": "temp", "v": 68.5, "every": 24, "at": 15.0, "dur": 55 },
+        { "n": 11, "m": "down", "every": 120, "at": 40.0, "dur": 15 }
+      ]
+    },
+    {
+      "key": "enc", "count": 8, "name": "Encoder Arbeitsplatz {n}", "host": "10.201.21.11", "group": "Arbeitsplätze",
+      "vendor": "Polaris Vision", "model": "PV-E400 IPMX", "location": "Einsatzleittisch {n}",
+      "evidence": [ ["ipmx", "NMOS IS-04 v1.3: transport hkep, usb"], ["nmos", "mDNS _nmos-node._tcp"] ],
+      "sim": { "cpu": 24, "temp": 49, "if_util": 58, "mcast": 0, "ptp": 0.4, "rtt": 1.2, "ifs": [2, 0] },
+      "events": [ { "n": 4, "m": "ptp_offset", "v": 3.8, "every": 24, "at": 3.2, "dur": 25 } ]
+    },
+    {
+      "key": "cam", "count": 4, "name": "Lagekamera {n}", "host": "10.201.22.11", "group": "Kameras",
+      "vendor": "Aurion", "model": "PTZ-4K NDI", "location": "Außenbereich Mast {n}",
+      "evidence": [ ["ndi", "mDNS _ndi._tcp"] ], "mdns": [ "LAGEKAMERA-{n} (PTZ)._ndi._tcp.local" ],
+      "tcp_port": 80, "access": { "username": "admin", "protocol": "https", "port": 443, "web_url": "https://10.201.22.11" },
+      "sim": { "cpu": 35, "temp": 44, "if_util": 22, "rtt": 2.5 }
+    },
+    {
+      "key": "qsys", "name": "Q-SYS Core Leitstelle", "host": "10.201.30.10", "group": "Audio",
+      "vendor": "QSC", "model": "Q-SYS Core 110f", "location": "Technikraum EG, Rack 3",
+      "evidence": [ ["qsys", "QDP-Ankündigung (UDP 2467)"], ["dante", "Q-SYS Dante-Karte"], ["aes67", "SAP/SDP AES67"] ],
+      "tcp_port": 1710, "sim": { "cpu": 38, "temp": 46, "if_util": 12, "ptp": 0.25, "rtt": 1.0 }
+    },
+    {
+      "key": "talk", "count": 6, "name": "Sprechstelle Platz {n}", "host": "10.201.30.21", "group": "Audio/Sprechstellen",
+      "vendor": "Nordwind Audio", "model": "DS-2 Dante Desk", "location": "Einsatzleittisch {n}",
+      "evidence": [ ["dante", "mDNS _netaudio-arc._udp"], ["aes67", "SAP/SDP AES67"] ],
+      "sim": { "temp": 38, "ptp": 0.3, "rtt": 1.3 },
+      "events": [ { "n": 5, "m": "ptp_offset", "v": 2.6, "every": 36, "at": 21.0, "dur": 20 } ]
+    },
+    {
+      "key": "ctrl", "name": "Raumsteuerung Lagezentrum", "host": "10.201.50.10", "group": "Steuerung",
+      "vendor": "Crestron", "model": "Control Processor", "location": "Technikraum EG, Rack 3",
+      "evidence": [ ["crestron", "Crestron-Autodiscovery (UDP 41794)"] ],
+      "platform": { "platform": "crestron", "make": "Crestron", "model": "Control Processor", "name": "LST-CP-01", "firmware": "2.8001.00042", "serial": "DEMO0001", "role": "control", "source": "Crestron-Autodiscovery (UDP 41794)" },
+      "sim": { "cpu": 18, "mem": 46, "temp": 40, "rtt": 3.0, "api": true },
+      "events": [ { "m": "api_down", "v": 1, "every": 96, "at": 61.0, "dur": 20 } ]
+    },
+    {
+      "key": "lage", "name": "Lagedarstellungs-Server", "host": "10.201.40.10", "group": "Server",
+      "vendor": "Generic", "model": "Rack-Server 2HE", "location": "Serverraum", "kind": "server",
+      "sys_descr": "Windows Server 2022 Standard", "tcp_port": 3389,
+      "sim": { "cpu": 34, "mem": 61, "disk": 72, "temp": 51, "if_util": 14, "rtt": 0.9 },
+      "events": [ { "m": "cpu", "v": 93, "every": 24, "at": 2.0, "dur": 30 } ]
+    }
+  ]
+}

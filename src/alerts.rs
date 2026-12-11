@@ -1032,6 +1032,10 @@ pub async fn process(state: &Arc<AppState>, dev: &Device, values: Vec<MetricValu
         })
         .await;
     }
+    // Demo-Geräte (demo.rs): Alarme ja, Benachrichtigungen nie
+    if crate::demo::is_demo(&dev.id) {
+        return;
+    }
     // Zustellung über die Warteschlange (notify.rs): Mail und ggf. zusätzlicher Kanal,
     // mit Wiederholung bei Störungen; Drosselung wie bisher über mail_select
     let mail_cfg = settings.mail.clone();

@@ -1,0 +1,137 @@
+{
+  "id": "arena",
+  "icon": "zap",
+  "title": {
+    "de": "Event-Arena",
+    "en": "Event arena",
+    "fr": "Aréna événementielle"
+  },
+  "summary": {
+    "de": "Multifunktionsarena „Rheinufer“ mit Veranstaltungen Mi, Fr und Sa: Lichtpulte und DMX-Nodes (sACN, Art-Net, RDM), LED-Controller (KiNET), MA-Net-Prozessor, Dante-Stageboxen, FOH- und Monitorpult, Verstärker, SDVoE-Strecken zu LED-Wänden, NDI-Kameras und Feld-Switches.",
+    "en": "Multi-purpose arena “Rheinufer” with shows on Wed, Fri and Sat: lighting consoles and DMX nodes (sACN, Art-Net, RDM), LED controllers (KiNET), MA-Net processor, Dante stage boxes, FOH and monitor consoles, amplifiers, SDVoE links to LED walls, NDI cameras and field switches.",
+    "fr": "Aréna polyvalente « Rheinufer » avec spectacles mer., ven. et sam. : consoles lumière et nœuds DMX (sACN, Art-Net, RDM), contrôleurs LED (KiNET), processeur MA-Net, stageboxes Dante, consoles façade et retours, amplis, liaisons SDVoE vers les murs LED, caméras NDI et switchs de terrain."
+  },
+  "group": "Demo Arena Rheinufer",
+  "pattern": "event",
+  "interval": 60,
+  "conn_groups": [
+    { "key": "netz", "name": "Arena Rheinufer · Netz", "color": "#16a34a" },
+    { "key": "show", "name": "Arena Rheinufer · Show", "color": "#ea580c" }
+  ],
+  "connections": [
+    { "name": "Core-Switch Arena", "group": "netz", "protocol": "ssh", "host": "10.204.0.2", "username": "admin" },
+    { "name": "Feld-Switch FOH", "group": "netz", "protocol": "ssh", "host": "10.204.0.11", "username": "admin" },
+    { "name": "Feld-Switch Bühne", "group": "netz", "protocol": "ssh", "host": "10.204.0.12", "username": "admin" },
+    { "name": "Medienserver Licht", "group": "show", "protocol": "vnc", "host": "10.204.10.40", "username": "" },
+    { "name": "Q-SYS Core Hausbeschallung", "group": "show", "protocol": "telnet", "host": "10.204.20.50", "port": 1702, "username": "" },
+    { "name": "LED-Prozessor Hauptwand", "group": "show", "protocol": "rdp", "host": "10.204.30.50", "username": "led" }
+  ],
+  "devices": [
+    {
+      "key": "core", "count": 2, "name": "Core-Switch {n}", "host": "10.204.0.2", "group": "Netz/Core",
+      "vendor": "NETGEAR", "model": "M4350-24X4V", "location": "Technikzentrale, Rack {n}",
+      "sys_descr": "NETGEAR M4350-24X4V Managed Switch", "sys_object_id": "1.3.6.1.4.1.4526.100.20.1",
+      "tcp_port": 22, "sim": { "cpu": 12, "mem": 40, "temp": 42, "if_util": 34, "mcast": 120000, "igmp": 140, "ptp": 0.08, "rtt": 0.7, "ifs": [26, 2] }
+    },
+    {
+      "key": "field", "count": 4, "name": "Feld-Switch {n}", "host": "10.204.0.11", "group": "Netz/Feld",
+      "vendor": "NETGEAR", "model": "M4250-12M2XF", "location": "Feld {n} (1 = FOH, 2 = Bühne, 3 = Truss, 4 = Monitor)",
+      "sys_descr": "NETGEAR M4250-12M2XF AV Line Managed Switch", "sys_object_id": "1.3.6.1.4.1.4526.100.11.36",
+      "tcp_port": 22, "sim": { "cpu": 14, "mem": 43, "temp": 45, "if_util": 32, "poe": 50, "igmp": 60, "ptp": 0.15, "rtt": 0.9, "ifs": [12, 2] },
+      "events": [ { "n": 3, "m": "poe_budget", "v": 88, "every": 168, "at": 115.0, "dur": 240 } ]
+    },
+    {
+      "key": "lp", "count": 2, "name": "Lichtpult {n}", "host": "10.204.10.10", "group": "Licht/Pulte",
+      "vendor": "Lumenhaus", "model": "LX-Console 4", "location": "{n} = FOH-Hauptpult / Backup", "kind": "lighting",
+      "evidence": [ ["sacn", "sACN-Quelle (UDP 5568)"], ["artnet", "ArtPollReply"], ["osc", "mDNS _osc._udp"] ],
+      "lighting": [ "sACN-Quelle „LX-Console {n}“ · Universen 1–24 · Priorität 1{n}0", "Art-Net-Knoten · Ports 0:0:0–0:1:7" ],
+      "sim": { "cpu": 31, "mem": 48, "temp": 46, "if_util": 6, "rtt": 1.1 }
+    },
+    {
+      "key": "node", "count": 8, "name": "DMX-Node Truss {n}", "host": "10.204.10.21", "group": "Licht/Nodes",
+      "vendor": "Lumenhaus", "model": "Node 8 RDM", "location": "Truss {n}",
+      "evidence": [ ["artnet", "ArtPollReply"], ["sacn", "sACN-Empfänger"], ["rdm", "ArtPollReply Status1: RDM"] ],
+      "lighting": [ "Art-Net-Knoten „NODE-TRUSS-{n}“ · 8 Ports · RDM", "sACN · Universen {n}1–{n}8" ],
+      "sim": { "temp": 41, "rtt": 1.5 },
+      "events": [
+        { "n": 5, "m": "if_errors", "v": 14, "every": 168, "at": 141.0, "dur": 20 },
+        { "n": 8, "m": "down", "every": 168, "at": 98.0, "dur": 12 }
+      ]
+    },
+    {
+      "key": "led", "count": 4, "name": "LED-Controller Fassade {n}", "host": "10.204.10.31", "group": "Licht/LED",
+      "vendor": "Lumenhaus", "model": "PixelDrive 16", "location": "Fassade Segment {n}",
+      "evidence": [ ["kinet", "MAC-OUI / KiNET"] ], "lighting": [ "KiNET v2 · 16 Ports" ],
+      "sim": { "temp": 47, "rtt": 2.0 }
+    },
+    {
+      "key": "ms", "name": "Medienserver Licht", "host": "10.204.10.40", "group": "Licht",
+      "vendor": "Lumenhaus", "model": "Media Engine 2", "location": "FOH", "kind": "lighting",
+      "evidence": [ ["sacn", "sACN-Quelle (UDP 5568)"], ["artnet", "ArtPollReply"], ["ndi", "mDNS _ndi._tcp"] ],
+      "tcp_port": 5900, "sim": { "cpu": 46, "mem": 58, "temp": 49, "if_util": 28, "rtt": 1.2 }
+    },
+    {
+      "key": "manet", "name": "Netzwerk-Prozessor Licht", "host": "10.204.10.45", "group": "Licht",
+      "vendor": "Lumenhaus", "model": "NPU-4", "location": "Technikzentrale",
+      "evidence": [ ["manet", "sysDescr: „MA-Net3“"], ["sacn", "sACN-Quelle (UDP 5568)"] ],
+      "sim": { "cpu": 24, "temp": 44, "rtt": 1.0 }
+    },
+    {
+      "key": "foh", "name": "FOH-Mischpult", "host": "10.204.20.10", "group": "Audio/Pulte",
+      "vendor": "Nordwind Audio", "model": "Live 64", "location": "FOH",
+      "evidence": [ ["dante", "mDNS _netaudio-arc._udp"], ["aes67", "SAP/SDP AES67"] ],
+      "sim": { "cpu": 29, "temp": 44, "ptp": 0.25, "rtt": 0.9 }
+    },
+    {
+      "key": "mon", "name": "Monitormischpult", "host": "10.204.20.11", "group": "Audio/Pulte",
+      "vendor": "Nordwind Audio", "model": "Live 48", "location": "Bühne links",
+      "evidence": [ ["dante", "mDNS _netaudio-arc._udp"] ],
+      "sim": { "cpu": 27, "temp": 45, "ptp": 0.3, "rtt": 1.0 }
+    },
+    {
+      "key": "sb", "count": 4, "name": "Stagebox {n}", "host": "10.204.20.21", "group": "Audio/Stageboxen",
+      "vendor": "Nordwind Audio", "model": "SB-32 Dante", "location": "Bühne Position {n}",
+      "evidence": [ ["dante", "mDNS _netaudio-arc._udp"], ["aes67", "SAP/SDP AES67"] ],
+      "sim": { "temp": 43, "ptp": 0.35, "rtt": 1.1 },
+      "events": [ { "n": 2, "m": "ptp_offset", "v": 4.5, "every": 168, "at": 117.5, "dur": 15 } ]
+    },
+    {
+      "key": "amp", "count": 6, "name": "Verstärker Line-Array {n}", "host": "10.204.20.31", "group": "Audio/Verstärker",
+      "vendor": "Nordwind Audio", "model": "PA-8D Dante", "location": "Amp-Rack {n}",
+      "evidence": [ ["dante", "mDNS _netaudio-chan._udp"] ],
+      "sim": { "temp": 46, "ptp": 0.3, "rtt": 1.0 },
+      "events": [ { "n": 3, "m": "temp", "v": 72.5, "every": 168, "at": 118.0, "dur": 30 } ]
+    },
+    {
+      "key": "qsys", "name": "Q-SYS Core Hausbeschallung", "host": "10.204.20.50", "group": "Audio",
+      "vendor": "QSC", "model": "Q-SYS Core 110f", "location": "Technikzentrale",
+      "evidence": [ ["qsys", "QDP-Ankündigung (UDP 2467)"], ["dante", "Q-SYS Dante-Karte"] ],
+      "tcp_port": 1710, "sim": { "cpu": 36, "temp": 47, "ptp": 0.3, "rtt": 1.0 }
+    },
+    {
+      "key": "tx", "count": 6, "name": "SDVoE-Sender {n}", "host": "10.204.30.11", "group": "Video/SDVoE",
+      "vendor": "Polaris Vision", "model": "BR-TX 10G", "location": "Regie Quelle {n}",
+      "evidence": [ ["sdvoe", "TCP 6970 (BlueRiver-API)"] ], "services": [ [6970, "BlueRiver Control Server"] ],
+      "sim": { "temp": 53, "if_util": 70, "mcast": 0, "rtt": 0.9 }
+    },
+    {
+      "key": "rx", "count": 8, "name": "SDVoE-Empfänger {n}", "host": "10.204.30.21", "group": "Video/SDVoE",
+      "vendor": "Polaris Vision", "model": "BR-RX 10G", "location": "LED-Wand/Monitor {n}",
+      "evidence": [ ["sdvoe", "TCP 6970 (BlueRiver-API)"] ],
+      "sim": { "temp": 51, "if_util": 68, "rtt": 0.9 },
+      "events": [ { "n": 6, "m": "link_lost", "v": 1, "every": 168, "at": 140.2, "dur": 8 } ]
+    },
+    {
+      "key": "ledp", "count": 2, "name": "LED-Prozessor {n}", "host": "10.204.30.50", "group": "Video/LED-Wände",
+      "vendor": "Aurion Displays", "model": "LED Processor 4K", "location": "{n} = Hauptwand / Videowürfel", "kind": "video",
+      "sys_descr": "Windows 10 IoT Enterprise", "tcp_port": 3389,
+      "sim": { "cpu": 38, "temp": 53, "if_util": 44, "rtt": 1.3 }
+    },
+    {
+      "key": "cam", "count": 4, "name": "NDI-Kamera {n}", "host": "10.204.31.11", "group": "Video/Kameras",
+      "vendor": "Aurion", "model": "PTZ-4K NDI", "location": "Kameraposition {n}",
+      "evidence": [ ["ndi", "mDNS _ndi._tcp"] ], "mdns": [ "ARENA-CAM-{n}._ndi._tcp.local" ],
+      "tcp_port": 80, "sim": { "cpu": 34, "temp": 46, "if_util": 25, "rtt": 2.1 }
+    }
+  ]
+}
