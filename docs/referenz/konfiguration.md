@@ -44,6 +44,7 @@ unverschlüsselt übertragen werden.
 | `SFTP_SERVER_PORT` | `2222` | TCP-Port |
 | `SFTP_LISTEN_ADDR` | `0.0.0.0` | Nur auf diesen IP-Adressen lauschen |
 | `PUBLIC_HOSTS` | *(leer = automatisch)* | IP-Adressen, die der Firmware-Dialog als Download-Adressen anzeigt (z. B. im Bridge-Modus) |
+| `NETIF_KINDS` | *(leer = automatisch)* | Art einzelner Schnittstellen festlegen, falls die Erkennung nicht passt, z. B. `eth1=wireless,usb0=wired` (Werte `wired`, `wireless`, `virtual`). Steuert die Kennzeichnung LAN/WLAN und die längeren WLAN-Wartezeiten der Discovery |
 
 ## SNMP
 

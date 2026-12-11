@@ -13,6 +13,9 @@ use std::sync::Arc;
 const MAX_HOSTS: usize = 1024;
 const CONNECT_TIMEOUT_MS: u64 = 400;
 const BANNER_TIMEOUT_MS: u64 = 600;
+/// WLAN: Energiesparmodus und Funkzugriff kosten oft 100–500 ms je Paket
+const CONNECT_TIMEOUT_WLAN_MS: u64 = 1500;
+const BANNER_TIMEOUT_WLAN_MS: u64 = 1200;
 const CONCURRENCY: usize = 128;
 
 #[derive(Debug, Clone, Serialize)]
@@ -23,8 +26,43 @@ pub struct DiscoveryHit {
 }
 
 /// Ziel-Angabe parsen: CIDR (a.b.c.d/24), einzelne IP/Host, Bereich
-/// (a.b.c.d-a.b.c.e oder a.b.c.d-e mit Suffix). Max. MAX_HOSTS Adressen.
+/// (a.b.c.d-a.b.c.e oder a.b.c.d-e mit Suffix). Mehrere Angaben (z. B. LAN-
+/// und WLAN-Subnetz) durch Komma, Semikolon oder Leerzeichen getrennt.
+/// Max. MAX_HOSTS Adressen insgesamt, doppelte Adressen nur einmal.
 pub fn parse_targets(input: &str) -> Result<Vec<IpAddr>> {
+    // Leerzeichen um Bereichs-Bindestriche entfernen ("a - b" ist ein Bereich)
+    let mut norm = input.trim().to_string();
+    while norm.contains(" -") || norm.contains("- ") {
+        norm = norm.replace(" -", "-").replace("- ", "-");
+    }
+    let parts: Vec<&str> = norm
+        .split([',', ';', ' ', '\n', '\t'])
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .collect();
+    if parts.len() <= 1 {
+        return parse_one(input);
+    }
+    if parts.len() > 16 {
+        bail!("Zu viele Zielangaben (max. 16)");
+    }
+    let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    for p in parts {
+        for ip in parse_one(p)? {
+            if seen.insert(ip) {
+                out.push(ip);
+            }
+        }
+        if out.len() > MAX_HOSTS {
+            bail!("Zu viele Adressen (max. {MAX_HOSTS} insgesamt)");
+        }
+    }
+    Ok(out)
+}
+
+/// Eine einzelne Zielangabe (CIDR, Bereich oder Adresse).
+fn parse_one(input: &str) -> Result<Vec<IpAddr>> {
     let input = input.trim();
     if input.is_empty() {
         bail!("Ziel darf nicht leer sein");
@@ -137,15 +175,18 @@ pub fn check_interface(iface: &str, sample: IpAddr) -> Result<()> {
 /// laufen alle Proben über diese Schnittstelle.
 pub async fn scan(targets: Vec<IpAddr>, ports: Vec<u16>, iface: Option<String>) -> Vec<DiscoveryHit> {
     let sem = Arc::new(Semaphore::new(CONCURRENCY));
+    let nets = crate::netif::v4_nets();
     let iface: Option<Arc<str>> = iface.map(Arc::from);
     let mut tasks = Vec::new();
     for ip in targets {
+        // Ziele hinter einer WLAN-Schnittstelle bekommen längere Timeouts
+        let wlan = crate::netif::via_wireless(ip, iface.as_deref(), &nets);
         for port in ports.clone() {
             let sem = sem.clone();
             let iface = iface.clone();
             tasks.push(tokio::spawn(async move {
                 let _permit = sem.acquire().await.ok()?;
-                probe(ip, port, iface.as_deref()).await
+                probe(ip, port, iface.as_deref(), wlan).await
             }));
         }
     }
@@ -159,11 +200,16 @@ pub async fn scan(targets: Vec<IpAddr>, ports: Vec<u16>, iface: Option<String>) 
     hits
 }
 
-async fn probe(ip: IpAddr, port: u16, iface: Option<&str>) -> Option<DiscoveryHit> {
+async fn probe(ip: IpAddr, port: u16, iface: Option<&str>, wlan: bool) -> Option<DiscoveryHit> {
     let addr = std::net::SocketAddr::new(ip, port);
     let sock = new_socket(ip, iface).ok()?;
+    let (connect_ms, banner_ms) = if wlan {
+        (CONNECT_TIMEOUT_WLAN_MS, BANNER_TIMEOUT_WLAN_MS)
+    } else {
+        (CONNECT_TIMEOUT_MS, BANNER_TIMEOUT_MS)
+    };
     let mut stream = tokio::time::timeout(
-        Duration::from_millis(CONNECT_TIMEOUT_MS),
+        Duration::from_millis(connect_ms),
         sock.connect(addr),
     )
     .await
@@ -172,7 +218,7 @@ async fn probe(ip: IpAddr, port: u16, iface: Option<&str>) -> Option<DiscoveryHi
     // Banner (optional): SSH-Server senden sofort eine Versionszeile
     let mut buf = vec![0u8; 128];
     let banner = match tokio::time::timeout(
-        Duration::from_millis(BANNER_TIMEOUT_MS),
+        Duration::from_millis(banner_ms),
         tokio::io::AsyncReadExt::read(&mut stream, &mut buf),
     )
     .await
@@ -231,6 +277,21 @@ mod tests {
         let hits = scan(vec![ip], vec![port], Some("lo".into())).await;
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].port, port);
+    }
+
+    #[test]
+    fn parse_multiple_targets() {
+        // LAN- und WLAN-Subnetz zusammen
+        let both = parse_targets("192.168.1.0/30, 192.168.50.0/30").unwrap();
+        assert_eq!(both.len(), 4);
+        assert_eq!(both[2].to_string(), "192.168.50.1");
+        // Duplikate nur einmal, Semikolon/Leerzeichen als Trenner
+        let dup = parse_targets("10.0.0.1; 10.0.0.1 10.0.0.2").unwrap();
+        assert_eq!(parse_targets("192.168.1.10 - 192.168.1.12").unwrap().len(), 3);
+        assert_eq!(dup.len(), 2);
+        // Summe über 1024 Adressen wird abgelehnt
+        assert!(parse_targets("10.0.0.0/23, 10.0.4.0/23, 10.0.8.0/24").is_err());
+        assert!(parse_targets("10.0.0.1, keine-ip").is_err());
     }
 
     #[test]

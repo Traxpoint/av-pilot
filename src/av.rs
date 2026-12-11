@@ -613,6 +613,65 @@ fn iface_v4(iface: Option<&str>) -> Option<Ipv4Addr> {
     })
 }
 
+/// Eigene IPv4-Adressen für Multicast ohne gewählte Schnittstelle: alle LAN-
+/// und WLAN-Schnittstellen (ohne Loopback und virtuelle Brücken), damit Geräte
+/// in beiden Netzen gefunden werden – nicht nur an der Default-Route.
+fn mcast_locals(iface: Option<&str>) -> Vec<Ipv4Addr> {
+    if let Some(a) = iface_v4(iface) {
+        return vec![a];
+    }
+    if iface.is_some() {
+        return vec![Ipv4Addr::UNSPECIFIED];
+    }
+    let mut v: Vec<Ipv4Addr> = crate::netif::v4_nets()
+        .into_iter()
+        .filter(|(_, _, _, k)| matches!(k, crate::netif::IfKind::Wired | crate::netif::IfKind::Wireless))
+        .map(|(_, a, _, _)| a)
+        .collect();
+    v.sort();
+    v.dedup();
+    v
+}
+
+/// Multicast-Gruppe auf allen passenden Schnittstellen beitreten (mindestens
+/// einer muss klappen; sonst Kernel-Standard wie bisher).
+fn join_group(s: &socket2::Socket, group: &Ipv4Addr, iface: Option<&str>) -> std::io::Result<()> {
+    let mut ok = false;
+    let mut last = None;
+    for local in mcast_locals(iface) {
+        match s.join_multicast_v4(group, &local) {
+            Ok(()) => ok = true,
+            Err(e) => last = Some(e),
+        }
+    }
+    if ok {
+        return Ok(());
+    }
+    match s.join_multicast_v4(group, &Ipv4Addr::UNSPECIFIED) {
+        Ok(()) => Ok(()),
+        Err(e) => Err(last.unwrap_or(e)),
+    }
+}
+
+/// mDNS-Query senden – ohne gewählte Schnittstelle einmal je LAN/WLAN-Netz
+/// (IP_MULTICAST_IF umschalten), sonst ginge sie nur über die Default-Route.
+async fn send_mdns(s: &tokio::net::UdpSocket, query: &[u8], dst: SocketAddr, iface: Option<&str>) {
+    if iface.is_some() {
+        let _ = s.send_to(query, dst).await;
+        return;
+    }
+    let locals = mcast_locals(None);
+    if locals.len() <= 1 {
+        let _ = s.send_to(query, dst).await;
+        return;
+    }
+    for a in locals {
+        if socket2::SockRef::from(s).set_multicast_if_v4(&a).is_ok() {
+            let _ = s.send_to(query, dst).await;
+        }
+    }
+}
+
 fn mcast_listener(port: u16, group: Ipv4Addr, iface: Option<&str>) -> Result<tokio::net::UdpSocket> {
     use socket2::{Domain, Protocol, Socket, Type};
     let s = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP))?;
@@ -623,7 +682,7 @@ fn mcast_listener(port: u16, group: Ipv4Addr, iface: Option<&str>) -> Result<tok
     }
     let bind: SocketAddr = (Ipv4Addr::UNSPECIFIED, port).into();
     s.bind(&bind.into())?;
-    s.join_multicast_v4(&group, &iface_v4(iface).unwrap_or(Ipv4Addr::UNSPECIFIED))?;
+    join_group(&s, &group, iface)?;
     s.set_nonblocking(true)?;
     Ok(tokio::net::UdpSocket::from_std(s.into())?)
 }
@@ -708,7 +767,7 @@ pub async fn passive_probe(iface: Option<String>, dur: Duration, av: bool, light
     let mdns_dst: SocketAddr = (Ipv4Addr::new(224, 0, 0, 251), 5353).into();
     let query = build_mdns_query();
     if let Some(s) = &mdns {
-        let _ = s.send_to(&query, mdns_dst).await;
+        send_mdns(s, &query, mdns_dst, iface_ref).await;
     }
     if let Some(s) = &artnet {
         send_artpolls(s, &artpoll_to).await;
@@ -730,7 +789,7 @@ pub async fn passive_probe(iface: Option<String>, dur: Duration, av: bool, light
         if !resent && left < dur / 2 {
             resent = true;
             if let Some(s) = &mdns {
-                let _ = s.send_to(&query, mdns_dst).await;
+                send_mdns(s, &query, mdns_dst, iface_ref).await;
             }
             if let Some(s) = &artnet {
                 send_artpolls(s, &artpoll_to).await;
@@ -1044,10 +1103,9 @@ fn sacn_listener(iface: Option<&str>) -> Result<tokio::net::UdpSocket> {
     }
     let bind: SocketAddr = (Ipv4Addr::UNSPECIFIED, SACN_PORT).into();
     s.bind(&bind.into())?;
-    let local = iface_v4(iface).unwrap_or(Ipv4Addr::UNSPECIFIED);
-    s.join_multicast_v4(&sacn_group(SACN_DISCOVERY_UNIVERSE), &local)?;
+    join_group(&s, &sacn_group(SACN_DISCOVERY_UNIVERSE), iface)?;
     for u in 1..=SACN_LISTEN_UNIVERSES {
-        let _ = s.join_multicast_v4(&sacn_group(u), &local);
+        let _ = join_group(&s, &sacn_group(u), iface);
     }
     s.set_nonblocking(true)?;
     Ok(tokio::net::UdpSocket::from_std(s.into())?)

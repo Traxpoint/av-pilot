@@ -37,14 +37,14 @@ Rust, it works completely offline.
 | **Connections** | SSH terminal (Dropbear too), Telnet with auto-login, RDP and VNC as remote desktop in a browser tab; groups, filter, connection test, bastion/ProxyJump, host key checks |
 | **Working on devices** | split terminals with broadcast, command snippets, post-login commands, multi-exec on up to 20 devices, SFTP file manager, SSH keys, port forwarding |
 | **Device inventory** | device tree with groups and subfolders; detection of NDI, Dante, AES67, RAVENNA, ST 2110, NMOS, IPMX, SDVoE, AVB/Milan, Q-SYS and AirPlay plus lighting control (sACN, Art-Net, RDM/RDMnet, OSC, KiNET, MA-Net) and the codecs/control systems of Crestron NVX, AMX SVSI, Matrox and Lightware with own icon and description; **own standards** with name and detection features (ports, mDNS, MAC prefix, keywords, sysObjectID, HTTP) |
-| **Discovery** | subnet scan with banner detection, SNMP v1/v2c/v3, mDNS/DNS-SD, SAP/SDP and Q-SYS discovery; add hits to the inventory with one click |
+| **Discovery** | subnet scan with banner detection, SNMP v1/v2c/v3, mDNS/DNS-SD, SAP/SDP and Q-SYS discovery; over LAN and Wi-Fi at once; add hits to the inventory with one click |
 | **Monitoring** | periodic SNMP and TCP checks, state in the tree, availability, outages and response time for 24 h to 90 days in an embedded SQLite database with a maintenance view |
 | **Logging** | all app activities in a log viewer (admins only): filter by category, level, event type, user and text, "only entries of the same kind" with one click, live view, CSV/JSONL export; at most 30 days or 1 GB, older logs gzip-compressed to a USB drive or additional SSD |
 | **Thresholds & alerts** | SNMP values (CPU, RAM, flash, temperature, fans, power supplies, bandwidth, errors, multicast, PoE, IGMP, PTP) with warning/critical thresholds, templates per device type (switch, audio, video, DSP, server), polling interval globally, per group or per device; alerts in the app and by e-mail with hysteresis and throttling, maintenance mode |
 | **Alerting** | SNMP trap receiver (v1/v2c/v3), verified traps only, e-mail notification with filters and throttling |
 | **Firmware** | firmware store with checksums, read-only TFTP and SFTP servers for distribution to AV devices |
 | **Security** | mandatory login, user groups with admin flag, 2FA (TOTP), LDAP/Active Directory, single sign-on (OIDC), encrypted per-user vault, audit log with SIEM export, HTTPS, GDPR features |
-| **Interface** | German, English, French; light/dark; fully keyboard operable; multi-LAN for the controller's several network interfaces |
+| **Interface** | German, English, French; light/dark; fully keyboard operable; multi-LAN for the controller's several network interfaces, Wi-Fi included |
 
 Users without admin rights see devices, state, history and traps read-only; see
 [roles at a glance](docs/en/README.md#roles-at-a-glance). All features in detail:
