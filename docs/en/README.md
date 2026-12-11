@@ -53,6 +53,7 @@ A German version of the manual is in [docs](../README.md).
 | [Configuration](configuration.md) | environment variables, data directory |
 | [Troubleshooting](troubleshooting.md) | common problems, supported browsers |
 | [Development](development.md) | build, test, architecture |
+| [Automated tests](testing.md) | test stages, catalogue, running and adding tests |
 
 ## Roles at a glance
 

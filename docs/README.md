@@ -54,6 +54,7 @@ Typischer Ablauf bei einer neuen Installation: **1 → 8** (Benutzer anlegen) **
 | [Konfiguration](referenz/konfiguration.md) | alle Umgebungsvariablen, Datenverzeichnis |
 | [Fehlerbehebung](referenz/fehlerbehebung.md) | häufige Probleme, unterstützte Browser |
 | [Entwicklung](referenz/entwicklung.md) | bauen, testen, Architektur |
+| [Automatisierte Tests](tests/README.md) | Teststufen, Testkatalog, Tests ausführen und ergänzen |
 
 In der App öffnet **F1** (oder das Fragezeichen in der Symbolleiste) die Hilfe mit den Reitern **Anleitungen** (bebilderte Abläufe in Deutsch, Englisch und Französisch, mit Ablaufgrafik und Bild-Zoom) und **Nachschlagen**.
 

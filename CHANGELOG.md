@@ -6,6 +6,19 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.44.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.44.0) – 2026-12-11
+
+Automated test environment / Automatisierte Testumgebung
+
+- **Automatisierte Testumgebung**: `test/run.sh` führt alle Teststufen aus: Rust-Unit-Tests (158), Integrations-/API-Tests gegen die laufende App (70 Test-IDs), Protokoll-Tests gegen echte Server in Docker-Containern (SSH, SFTP, Weiterleitungen, Telnet, VNC, RDP, SNMP v1/v2c/v3, Traps, Mail, Webhook, Syslog, SIEM, TFTP, Active-Active, OIDC; 42 IDs plus die SNMP-Interop-Tests gegen net-snmp), Simulator-Tests für Licht, Codecs/Steuerungen, eigene Standards und LAN+WLAN (20 IDs) sowie Browser-Tests mit Playwright (13 IDs, de/en/fr). Jede Testdatei startet ihre eigene App-Instanz mit leerem Datenverzeichnis.
+- **Testdoku**: `docs/tests/README.md` (Stufen, Schnellstart, Voraussetzungen, Testgerüst, Ergebnisse, Fehlersuche, neuen Test hinzufügen, was nicht automatisiert ist), `docs/tests/testkatalog.md` (jede Test-ID mit Was/Ablauf/erwartetem Ergebnis), `docs/tests/unit-tests.md` (alle Unit-Tests, erzeugt). `test/run.sh docs` prüft, dass Code und Katalog zusammenpassen. Englische Kurzfassung: `docs/en/testing.md`.
+- **CI**: neuer Workflow `.github/workflows/tests.yml` mit allen Stufen; Ergebnisse als JUnit-Artefakte.
+- Keine Änderung am Verhalten der App.
+- **Automated test environment**: `test/run.sh` runs every test stage: Rust unit tests (158), integration/API tests against the running app (70 test IDs), protocol tests against real servers in Docker containers (SSH, SFTP, forwarding, Telnet, VNC, RDP, SNMP v1/v2c/v3, traps, mail, webhook, syslog, SIEM, TFTP, active-active, OIDC; 42 IDs plus the SNMP interop tests against net-snmp), simulator tests for lighting, codecs/control systems, own standards and LAN+Wi-Fi (20 IDs) and browser tests with Playwright (13 IDs, de/en/fr). Every test file starts its own app instance with an empty data directory.
+- **Test documentation**: `docs/tests/` (German) with overview, test catalogue for every ID and the unit-test list; `test/run.sh docs` checks that code and catalogue match. English summary: `docs/en/testing.md`.
+- **CI**: new workflow `.github/workflows/tests.yml` running all stages, results uploaded as JUnit artifacts.
+- No change to the app's behaviour.
+
 ## [1.43.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.43.0) – 2026-12-11
 
 Find devices over Wi-Fi / Geräte über WLAN finden
