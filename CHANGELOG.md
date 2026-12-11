@@ -6,6 +6,23 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.43.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.43.0) – 2026-12-11
+
+Find devices over Wi-Fi / Geräte über WLAN finden
+
+- **Geräte über WLAN finden und verwalten**: Schnittstellen werden als LAN, WLAN oder virtuell erkannt (sysfs `wireless`/`phy80211`, sonst am Namen wie `wlan0`/`wlp2s0`) und in allen Auswahllisten (Discovery, Gerät, Verbindung) so gekennzeichnet. Neue Umgebungsvariable `NETIF_KINDS` (z. B. `eth1=wireless`) korrigiert die Erkennung.
+- Discovery „automatisch“ durchsucht alle LAN- und WLAN-Netze gleichzeitig: Das Ziel enthält alle Subnetze, mehrere Ziele lassen sich mit Komma angeben (max. 1024 Adressen insgesamt). Bisher gingen mDNS-Anfragen und Multicast-Beitritte (mDNS, SAP, Q-SYS, sACN, AMX) ohne gewählte Schnittstelle nur über die Default-Route – Geräte im zweiten Netz (z. B. WLAN neben LAN) blieben für die AV-Erkennung unsichtbar. Jetzt wird jede LAN-/WLAN-Schnittstelle bedient.
+- Für Ziele hinter WLAN gelten längere Wartezeiten (TCP 1,5 s statt 0,4 s, SNMP 1,6 s statt 0,8 s, Hersteller-APIs 1,5 s, passive Proben 5,5 s statt 3,5 s), damit Geräte im Energiesparmodus nicht durchrutschen.
+- Jeder Treffer zeigt, über welche Schnittstelle er erreichbar ist (z. B. `wlan0 · WLAN`). Übernommene WLAN-Geräte werden wie LAN-Geräte überwacht und verwaltet.
+- Hilfe (F1, de/en/fr) und Handbuch ergänzt (Abschnitt „Suche über WLAN“ mit Hinweisen zu Client-Isolation, Multicast über Access Points und `--network host`). Getestet mit simulierten LAN- und WLAN-Netzen (`scripts/doku-screenshots/wlan_sim.py`), nicht mit echter WLAN-Hardware; die längeren WLAN-Timeouts wurden nicht unter echter Funk-Latenz geprüft.
+- Sicherheits-Updates der Abhängigkeiten: lettre 0.11.26 (SMTP-Befehls-/Header-Injektion u. a., RUSTSEC-2026-0665 bis -0669) und p521 0.14.1 (RUSTSEC-2026-0662).
+- **Find and manage devices over Wi-Fi**: interfaces are recognised as LAN, Wi-Fi or virtual (sysfs `wireless`/`phy80211`, otherwise by names like `wlan0`/`wlp2s0`) and marked accordingly in every interface list (discovery, device, connection). New environment variable `NETIF_KINDS` (e.g. `eth1=wireless`) corrects the detection.
+- Discovery “automatic” scans all LAN and Wi-Fi networks at once: the target contains all subnets, several targets can be separated by commas (max. 1024 addresses in total). Previously, without a selected interface, mDNS queries and multicast joins (mDNS, SAP, Q-SYS, sACN, AMX) only used the default route – devices in a second network (e.g. Wi-Fi next to LAN) were invisible to AV detection. Every LAN/Wi-Fi interface is now served.
+- Targets behind Wi-Fi get longer timeouts (TCP 1.5 s instead of 0.4 s, SNMP 1.6 s instead of 0.8 s, vendor APIs 1.5 s, passive probes 5.5 s instead of 3.5 s) so devices in power-save mode are not missed.
+- Each hit shows the interface it is reachable through (e.g. `wlan0 · Wi-Fi`). Added Wi-Fi devices are monitored and managed like LAN devices.
+- Help (F1, de/en/fr) and manual updated (section “Scanning over Wi-Fi” with notes on client isolation, multicast over access points and `--network host`). Tested with simulated LAN and Wi-Fi networks (`scripts/doku-screenshots/wlan_sim.py`), not with real Wi-Fi hardware; the longer Wi-Fi timeouts were not tested under real radio latency.
+- Dependency security updates: lettre 0.11.26 (SMTP command/header injection and more, RUSTSEC-2026-0665 to -0669) and p521 0.14.1 (RUSTSEC-2026-0662).
+
 ## [1.42.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.42.0) – 2026-12-07
 
 Own AV standards / Eigene AV-Standards

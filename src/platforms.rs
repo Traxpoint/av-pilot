@@ -434,7 +434,9 @@ async fn tcp_connect(ip: IpAddr, port: u16, iface: Option<&str>) -> Option<tokio
     if let Some(dev) = iface {
         sock.bind_device(Some(dev.as_bytes())).ok()?;
     }
-    tokio::time::timeout(CONNECT_TIMEOUT, sock.connect(SocketAddr::new(ip, port))).await.ok()?.ok()
+    // über WLAN länger warten (Funk-Latenz, Energiesparmodus der Geräte)
+    let wait = if crate::netif::via_wireless(ip, iface, &crate::netif::v4_nets()) { CONNECT_TIMEOUT * 3 } else { CONNECT_TIMEOUT };
+    tokio::time::timeout(wait, sock.connect(SocketAddr::new(ip, port))).await.ok()?.ok()
 }
 
 pub async fn tcp_open(ip: IpAddr, port: u16, iface: Option<&str>) -> bool {

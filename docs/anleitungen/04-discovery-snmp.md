@@ -10,10 +10,12 @@ Klicken Sie in der Symbolleiste auf das **Radar-Symbol**.
 
 ![Discovery: Einstellungen](../bilder/18-discovery-einstellungen.png)
 
-1. **Schnittstelle**: das LAN des Controllers, in dem gesucht wird. Bei Auswahl wird das Subnetz
-   der Schnittstelle als Ziel eingetragen. „automatisch“ nutzt die Routing-Tabelle.
-2. **Ziel**: Subnetz (`192.168.1.0/24`), Bereich (`10.10.1.10-10.10.1.80`) oder einzelner Host;
-   höchstens 1024 Adressen. Darunter die **Ports** für den TCP-Scan (vorbelegt u. a. mit 5960 = NDI,
+1. **Schnittstelle**: das LAN oder WLAN des Controllers, in dem gesucht wird (gekennzeichnet mit
+   „LAN“ bzw. „WLAN“). Bei Auswahl wird das Subnetz der Schnittstelle als Ziel eingetragen.
+   „automatisch“ trägt alle LAN- und WLAN-Subnetze zugleich ein und sendet die Multicast-Proben in
+   jedes dieser Netze.
+2. **Ziel**: Subnetz (`192.168.1.0/24`), Bereich (`10.10.1.10-10.10.1.80`) oder einzelner Host,
+   mehrere durch Komma getrennt (`192.168.1.0/24, 192.168.50.0/24`); höchstens 1024 Adressen insgesamt. Darunter die **Ports** für den TCP-Scan (vorbelegt u. a. mit 5960 = NDI,
    1710 = Q-SYS, 6970 = SDVoE).
 3. **SNMP abfragen** anhaken. Zusätzlich (standardmäßig an) erkennt **AV-Protokolle erkennen**
    Geräte per mDNS/DNS-SD, SAP/SDP und Q-SYS-Discovery.
@@ -25,6 +27,30 @@ Klicken Sie in der Symbolleiste auf das **Radar-Symbol**.
 > **Hinweis Docker:** Die Multicast-Proben (mDNS, SAP, Q-SYS) und die Wahl der Schnittstelle
 > funktionieren nur, wenn der Container mit `--network host` läuft. AVB/Milan arbeitet auf Layer 2
 > und ist für IP-Scans unsichtbar; solche Geräte legen Sie [von Hand](03-geraet-anlegen.md) an.
+
+## Suche über WLAN
+
+Ist der Rechner mit AV Pilot per WLAN verbunden (oder hat er LAN und WLAN), findet die Discovery
+Geräte in beiden Netzen. Die Schnittstellen sind mit „LAN“ bzw. „WLAN“ gekennzeichnet (1); bei
+„automatisch“ stehen alle LAN- und WLAN-Subnetze im Ziel (2).
+
+![Discovery über LAN und WLAN](../bilder/41-discovery-lan-wlan.png)
+
+Jeder Treffer zeigt unter der Adresse, über welche Schnittstelle er erreichbar ist (z. B.
+`wlan0 · WLAN`, 3).
+
+![Discovery: Treffer aus LAN und WLAN](../bilder/42-discovery-wlan-ergebnis.png)
+ Übernommene Geräte werden wie alle anderen überwacht und
+verwaltet; die Schnittstelle im Gerät bleibt „automatisch“, damit ein Wechsel zwischen LAN und WLAN
+nichts kaputt macht.
+
+- Über WLAN wartet die Suche automatisch länger auf Antworten (Funk-Latenz, Energiesparmodus).
+- Geräte im LAN hinter einem WLAN-Router sind erreichbar, solange der Router zwischen WLAN und LAN
+  vermittelt (gleiches Subnetz oder geroutet). mDNS, SAP und andere Multicast-Erkennung reichen
+  nur so weit, wie der Access Point Multicast weiterleitet.
+- **Client-Isolation** („AP-Isolation“, Gäste-WLAN) blockiert Verbindungen zwischen WLAN-Geräten:
+  dann findet die Suche dort nichts. In dem Fall die Isolation für dieses WLAN abschalten.
+- Unter Docker sieht der Container die WLAN-Schnittstelle nur mit `--network host`.
 
 ## Ergebnis übernehmen
 

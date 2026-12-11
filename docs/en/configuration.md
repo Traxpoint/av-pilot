@@ -44,6 +44,7 @@ be sent unencrypted.
 | `SFTP_SERVER_PORT` | `2222` | TCP port |
 | `SFTP_LISTEN_ADDR` | `0.0.0.0` | Listen only on these IP addresses |
 | `PUBLIC_HOSTS` | *(empty = automatic)* | IP addresses shown as download addresses in the firmware dialog (e.g. in bridge mode) |
+| `NETIF_KINDS` | *(empty = automatic)* | Set the kind of single interfaces when detection is wrong, e.g. `eth1=wireless,usb0=wired` (values `wired`, `wireless`, `virtual`). Controls the LAN/Wi-Fi marking and the longer Wi-Fi timeouts of discovery |
 
 ## SNMP
 

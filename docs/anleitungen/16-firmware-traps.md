@@ -13,6 +13,7 @@ Diese Anleitung steht auch in der App: **F1** → Reiter **Anleitungen**.
 3. `TFTP_LISTEN_ADDR` / `SFTP_LISTEN_ADDR`: nur auf diesen IP-Adressen lauschen, z. B. nur im AV-Netz.
 4. `SFTP_SERVER=on` schaltet den SFTP-Server ein, Port `SFTP_SERVER_PORT` (Standard `2222`). Anmeldung mit App-Benutzer oder SSH-Schlüssel, nur lesen.
 5. `PUBLIC_HOSTS`: Adressen, die der Firmware-Dialog als Download-Adresse anzeigt, z. B. `192.168.20.5`. Nur nötig, wenn die automatisch erkannten Adressen nicht stimmen (Docker-Bridge-Netz).
+6. `NETIF_KINDS`: legt die Art einzelner Schnittstellen fest, falls die automatische LAN/WLAN-Erkennung nicht passt, z. B. `eth1=wireless,usb0=wired`. Wirkt auf die Kennzeichnung in den Auswahllisten und die längeren WLAN-Wartezeiten der Discovery.
 
 ## SNMP-Traps empfangen
 

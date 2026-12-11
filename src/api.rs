@@ -2718,16 +2718,19 @@ async fn discovery_snmp(
     creds: Vec<crate::snmp::Credentials>,
     port: u16,
     iface: Option<String>,
+    nets: &[(String, std::net::Ipv4Addr, u8, crate::netif::IfKind)],
 ) -> std::collections::HashMap<std::net::IpAddr, (usize, crate::snmp::SysInfo)> {
     let sem = Arc::new(tokio::sync::Semaphore::new(64));
     let creds = Arc::new(creds);
     let mut tasks = Vec::new();
     for ip in targets.iter().copied() {
         let (sem, creds, iface) = (sem.clone(), creds.clone(), iface.clone());
+        // über WLAN länger warten (Funk-Latenz, Energiesparmodus)
+        let wait = if crate::netif::via_wireless(ip, iface.as_deref(), nets) { 1600 } else { 800 };
         tasks.push(tokio::spawn(async move {
             let _p = sem.acquire().await.ok()?;
             let opts = crate::snmp::ClientOpts {
-                timeout: std::time::Duration::from_millis(800),
+                timeout: std::time::Duration::from_millis(wait),
                 retries: 0,
                 iface,
             };
@@ -2805,6 +2808,13 @@ pub async fn discovery_scan(
     // bei großen nur die Hosts, die sich im Scan gemeldet haben (siehe unten)
     let plat_all = plat_on && targets.len() <= 256;
 
+    // WLAN beteiligt? Dann länger lauschen (Multicast über Funk kommt oft
+    // verzögert: DTIM-Intervall, Energiesparmodus der Clients)
+    let nets = crate::netif::v4_nets();
+    let wlan_any = targets.iter().any(|ip| crate::netif::via_wireless(*ip, iface.as_deref(), &nets))
+        || (iface.is_none() && nets.iter().any(|n| n.3 == crate::netif::IfKind::Wireless) && av);
+    let passive_ms = if wlan_any { 5500 } else { 3500 };
+
     // TCP-Scan, SNMP und passive AV-Proben laufen parallel
     let tcp = crate::discovery::scan(targets.clone(), ports.clone(), iface.clone());
     let plat_fut = async {
@@ -2816,13 +2826,13 @@ pub async fn discovery_scan(
     };
     let snmp_fut = async {
         match snmp_creds {
-            Some(c) => discovery_snmp(&targets, c, snmp_port, iface.clone()).await,
+            Some(c) => discovery_snmp(&targets, c, snmp_port, iface.clone(), &nets).await,
             None => Default::default(),
         }
     };
     let passive_fut = async {
         if av || light_on || plat_on {
-            crate::av::passive_probe(iface.clone(), std::time::Duration::from_millis(3500), av, light, plat).await
+            crate::av::passive_probe(iface.clone(), std::time::Duration::from_millis(passive_ms), av, light, plat).await
         } else {
             Default::default()
         }
@@ -2962,6 +2972,11 @@ pub async fn discovery_scan(
             "standards": crate::av::standards_of(&evidence),
             "evidence": evidence,
             "device_id": known.get(&ip_s),
+            // über welche Schnittstelle (LAN/WLAN) der Host erreichbar ist
+            "via": match iface.as_deref() {
+                Some(n) => Some(json!({"name": n, "kind": crate::netif::kind_of(n)})),
+                None => crate::netif::iface_for(*ip, &nets).map(|(n, k)| json!({"name": n, "kind": k})),
+            },
         }));
     }
     let via = iface.as_deref().map(|n| format!(" über {n}")).unwrap_or_default();
