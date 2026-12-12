@@ -173,6 +173,9 @@ pub struct MonitorDb {
     conn: Mutex<Connection>,
     path: std::path::PathBuf,
     in_memory: bool,
+    /// zuletzt gelesene Werte für Zustandsprüfungen, die nie auf die Datenbank warten
+    /// dürfen (/healthz, Partner-Heartbeat), z. B. während VACUUM oder Wartung
+    quick: Mutex<(OutboxStats, i64)>,
 }
 
 fn state_code(s: &str) -> i64 {
@@ -181,6 +184,27 @@ fn state_code(s: &str) -> i64 {
         "down" => 2,
         _ => 0,
     }
+}
+
+fn used_bytes_on(c: &Connection) -> rusqlite::Result<i64> {
+    let ps: i64 = c.query_row("PRAGMA page_size", [], |r| r.get(0))?;
+    let pc: i64 = c.query_row("PRAGMA page_count", [], |r| r.get(0))?;
+    let fl: i64 = c.query_row("PRAGMA freelist_count", [], |r| r.get(0))?;
+    Ok((pc - fl) * ps)
+}
+
+fn outbox_stats_on(c: &Connection) -> rusqlite::Result<OutboxStats> {
+    let one = |q: &str| c.query_row(q, [], |r| r.get::<_, Option<i64>>(0)).map(|v| v.unwrap_or(0));
+    Ok(OutboxStats {
+        pending: one("SELECT COUNT(*) FROM outbox WHERE sent_at IS NULL AND failed_at IS NULL")?,
+        oldest_pending: c.query_row("SELECT MIN(created) FROM outbox WHERE sent_at IS NULL AND failed_at IS NULL", [], |r| r.get(0))?,
+        sent_24h: one(&format!("SELECT COUNT(*) FROM outbox WHERE sent_at > {}", now_ts() - DAY))?,
+        failed_24h: one(&format!("SELECT COUNT(*) FROM outbox WHERE failed_at > {}", now_ts() - DAY))?,
+        last_error: c
+            .query_row("SELECT last_error FROM outbox WHERE last_error IS NOT NULL ORDER BY id DESC LIMIT 1", [], |r| r.get(0))
+            .optional()?
+            .flatten(),
+    })
 }
 
 impl MonitorDb {
@@ -209,7 +233,7 @@ impl MonitorDb {
                 }
             }
         }
-        let db = Self { conn: Mutex::new(conn), path, in_memory };
+        let db = Self { conn: Mutex::new(conn), path, in_memory, quick: Mutex::new((OutboxStats::default(), 0)) };
         db.migrate_trap_jsonl(&data_dir.join("devices").join("traps.jsonl"));
         db
     }
@@ -824,13 +848,7 @@ impl MonitorDb {
 
     /// Belegte Bytes (Seiten ohne freie Seiten)
     pub fn used_bytes(&self) -> i64 {
-        self.with(|c| {
-            let ps: i64 = c.query_row("PRAGMA page_size", [], |r| r.get(0))?;
-            let pc: i64 = c.query_row("PRAGMA page_count", [], |r| r.get(0))?;
-            let fl: i64 = c.query_row("PRAGMA freelist_count", [], |r| r.get(0))?;
-            Ok((pc - fl) * ps)
-        })
-        .unwrap_or(0)
+        self.with(used_bytes_on).unwrap_or(0)
     }
 
     /// Größengrenze durchsetzen: solange die belegten Seiten über `max_mb` liegen, wird
@@ -934,20 +952,21 @@ impl MonitorDb {
     }
 
     pub fn outbox_stats(&self) -> OutboxStats {
-        self.with(|c| {
-            let one = |q: &str| c.query_row(q, [], |r| r.get::<_, Option<i64>>(0)).map(|v| v.unwrap_or(0));
-            Ok(OutboxStats {
-                pending: one("SELECT COUNT(*) FROM outbox WHERE sent_at IS NULL AND failed_at IS NULL")?,
-                oldest_pending: c.query_row("SELECT MIN(created) FROM outbox WHERE sent_at IS NULL AND failed_at IS NULL", [], |r| r.get(0))?,
-                sent_24h: one(&format!("SELECT COUNT(*) FROM outbox WHERE sent_at > {}", now_ts() - DAY))?,
-                failed_24h: one(&format!("SELECT COUNT(*) FROM outbox WHERE failed_at > {}", now_ts() - DAY))?,
-                last_error: c
-                    .query_row("SELECT last_error FROM outbox WHERE last_error IS NOT NULL ORDER BY id DESC LIMIT 1", [], |r| r.get(0))
-                    .optional()?
-                    .flatten(),
-            })
-        })
-        .unwrap_or_default()
+        let s = self.with(|c| outbox_stats_on(c)).unwrap_or_default();
+        self.quick.lock().unwrap_or_else(|e| e.into_inner()).0 = s.clone();
+        s
+    }
+
+    /// Wie `outbox_stats` + `used_bytes`, aber ohne zu warten: Ist die Datenbank gerade
+    /// belegt (VACUUM, Wartung, große Abfrage), kommen die zuletzt gelesenen Werte.
+    pub fn quick_stats(&self) -> (OutboxStats, i64) {
+        if let Ok(c) = self.conn.try_lock() {
+            let fresh = (outbox_stats_on(&c).unwrap_or_default(), used_bytes_on(&c).unwrap_or(0));
+            drop(c);
+            *self.quick.lock().unwrap_or_else(|e| e.into_inner()) = fresh.clone();
+            return fresh;
+        }
+        self.quick.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
     /// Letzte Einträge der Warteschlange (für die Anzeige)
@@ -1689,5 +1708,21 @@ mod tests {
     #[test]
     fn retention_env_defaults() {
         assert_eq!(Retention::default(), Retention { raw_days: 7, hourly_days: 365, trap_days: 90, alert_days: 365, max_mb: 5120 });
+    }
+
+    #[test]
+    fn quick_stats_never_wait_for_a_busy_db() {
+        let d = tmp();
+        let db = MonitorDb::open(&d);
+        let first = db.quick_stats();
+        assert!(first.1 > 0);
+        // Datenbank belegt (z. B. VACUUM): sofort die letzten Werte statt zu warten
+        let guard = db.conn.lock().unwrap();
+        let t = std::time::Instant::now();
+        let busy = db.quick_stats();
+        assert!(t.elapsed() < std::time::Duration::from_millis(100));
+        assert_eq!(busy.1, first.1);
+        drop(guard);
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

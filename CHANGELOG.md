@@ -6,6 +6,27 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.49.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.49.1) – 2026-12-12
+
+Faster with many devices / Schneller bei vielen Geräten
+
+- **Geräteliste**: Die verschlüsselte Geheimnisdatei wird nur noch einmal gelesen statt einmal je Gerät (bei 500 Geräten bisher 500-mal pro Aufruf).
+- **Weniger Last durch offene Browser-Tabs**: Der Weiterleitungsstatus wird über den neuen, schlanken Endpunkt `GET /api/forwards` aktualisiert statt alle 4 s den gesamten Zustand samt eigener Zugangsdaten zu laden; verdeckte Tabs fragen nicht mehr ab, der Baum wird nur bei Änderungen neu gezeichnet.
+- **/healthz und Partner-Heartbeat warten nie auf die Datenbank**: Während VACUUM oder Wartung liefern sie die zuletzt gelesenen Werte, statt zu blockieren (sonst konnte der Partner den Knoten für ausgefallen halten).
+- **Keine doppelten Abfragen**: Ein Gerät wird erst wieder eingeplant, wenn seine vorige Abfrage beendet ist; „Jetzt abfragen“ wartet auf eine laufende automatische Abfrage.
+- **SNMPv3**: Abgeleitete Schlüssel werden zwischengespeichert (bisher 1 MB Hash je Abfrage und je Trap); Traps werden außerhalb des Empfangs-Threads ausgewertet.
+- **Benachrichtigungen**: Mail, Webhook und Syslog werden parallel zugestellt; ein nicht erreichbarer Mailserver hält die anderen Kanäle nicht mehr auf.
+- **Kein Log-Fluten durch abgewiesene Traps**: höchstens eine Meldung je Quelle und Art in 10 min, mit Zahl der übersprungenen Pakete.
+- **Uploads ohne Pufferung im Arbeitsspeicher**: Firmware wird direkt auf die Platte geschrieben (mit Prüfsumme und fsync), SFTP-Uploads werden stückweise weitergereicht (bisher bis 512 MB im RAM).
+- **Device list**: the encrypted secrets file is read once instead of once per device (previously 500 times per call with 500 devices).
+- **Less load from open browser tabs**: the forwarding status is refreshed via the new lightweight endpoint `GET /api/forwards` instead of loading the whole state including own credentials every 4 s; hidden tabs no longer poll, the tree is only redrawn on changes.
+- **/healthz and the partner heartbeat never wait for the database**: during VACUUM or maintenance they return the last values instead of blocking (the partner could otherwise consider the node down).
+- **No duplicate polls**: a device is only scheduled again once its previous poll has finished; “Poll now” waits for a running automatic poll.
+- **SNMPv3**: derived keys are cached (previously a 1 MB hash per request and per trap); traps are evaluated outside the receiver thread.
+- **Notifications**: mail, webhook and syslog are delivered in parallel; an unreachable mail server no longer holds up the other channels.
+- **No log flooding from rejected traps**: at most one entry per source and kind in 10 min, with the number of skipped packets.
+- **Uploads without buffering in memory**: firmware is written straight to disk (with checksum and fsync), SFTP uploads are passed on in chunks (previously up to 512 MB in RAM).
+
 ## [1.49.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.49.0) – 2026-12-12
 
 Active-Active hardened / Active-Active abgesichert

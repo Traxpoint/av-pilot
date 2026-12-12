@@ -166,24 +166,54 @@ pub async fn sftp_upload(
     headers: axum::http::HeaderMap,
     AxPath(id): AxPath<String>,
     Query(q): Query<PathQuery>,
-    body: Bytes,
+    body: axum::body::Body,
 ) -> Result<Json<serde_json::Value>, ApiError> {
+    use futures_util::StreamExt;
     let conn = get_conn(&state, &headers, &id)?;
     let data_dir = state.data_dir.clone();
     let path = q.path.ok_or_else(|| ApiError::bad_request("path fehlt"))?;
-    if body.len() as u64 > MAX_TRANSFER {
-        return Err(ApiError::bad_request("Datei zu groß (max. 512 MB)"));
+    if let Some(len) = headers.get(header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()).and_then(|v| v.parse::<u64>().ok()) {
+        if len > MAX_TRANSFER {
+            return Err(ApiError::bad_request("Datei zu groß (max. 512 MB)"));
+        }
     }
-    let size = body.len();
-    tokio::task::spawn_blocking(move || -> anyhow::Result<()> {
+    // Inhalt stückweise an den SFTP-Thread weiterreichen (nicht bis 512 MB im Speicher puffern)
+    let (tx, mut rx) = tokio::sync::mpsc::channel::<Bytes>(8);
+    let writer = tokio::task::spawn_blocking(move || -> anyhow::Result<()> {
         let sess = open_session(&conn, &data_dir)?;
         let sftp = sess.sftp()?;
         let mut f = sftp.create(PathBuf::from(&path).as_path())?;
-        f.write_all(&body)?;
+        while let Some(chunk) = rx.blocking_recv() {
+            f.write_all(&chunk)?;
+        }
         Ok(())
-    })
-    .await
-    .map_err(|e| ApiError::internal(anyhow::anyhow!(e)))??;
+    });
+    let mut size: u64 = 0;
+    let mut stream = body.into_data_stream();
+    let mut fail: Option<ApiError> = None;
+    while let Some(chunk) = stream.next().await {
+        let chunk = match chunk {
+            Ok(c) => c,
+            Err(e) => {
+                fail = Some(ApiError::bad_request(format!("Upload abgebrochen: {e}")));
+                break;
+            }
+        };
+        size += chunk.len() as u64;
+        if size > MAX_TRANSFER {
+            fail = Some(ApiError::bad_request("Datei zu groß (max. 512 MB)"));
+            break;
+        }
+        if tx.send(chunk).await.is_err() {
+            break; // SFTP-Seite beendet (Fehler kommt unten)
+        }
+    }
+    drop(tx);
+    let res = writer.await.map_err(|e| ApiError::internal(anyhow::anyhow!(e)))?;
+    if let Some(e) = fail {
+        return Err(e);
+    }
+    res?;
     Ok(Json(serde_json::json!({"ok": true, "size": size})))
 }
 

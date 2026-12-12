@@ -154,17 +154,37 @@ pub fn spawn(state: Arc<AppState>) {
                 crate::health::beat("notify");
                 let st = state.clone();
                 let due = tokio::task::spawn_blocking(move || st.devices.db.outbox_due(now(), 20)).await??;
+                // Kanäle parallel, innerhalb eines Kanals der Reihe nach: ein nicht
+                // erreichbarer Mailserver hält Webhook und Syslog nicht mehr auf
+                let mut by_channel: Vec<(String, Vec<OutboxItem>)> = Vec::new();
                 for item in due {
-                    deliver(&state, &client, item).await;
-                    crate::health::beat("notify");
+                    match by_channel.iter_mut().find(|(c, _)| *c == item.channel) {
+                        Some((_, v)) => v.push(item),
+                        None => by_channel.push((item.channel.clone(), vec![item])),
+                    }
                 }
+                let runs = by_channel.into_iter().map(|(_, items)| {
+                    let (state, client) = (&state, &client);
+                    async move {
+                        for item in items {
+                            let ok = deliver(state, client, item).await;
+                            crate::health::beat("notify");
+                            // Kanal gestört: Rest erst in der nächsten Runde (Wartezeit je Eintrag bleibt)
+                            if !ok {
+                                break;
+                            }
+                        }
+                    }
+                });
+                futures_util::future::join_all(runs).await;
                 tokio::time::sleep(Duration::from_secs(5)).await;
             }
         }
     });
 }
 
-async fn deliver(state: &Arc<AppState>, client: &reqwest::Client, item: OutboxItem) {
+/// Stellt einen Eintrag zu; `true` = zugestellt.
+async fn deliver(state: &Arc<AppState>, client: &reqwest::Client, item: OutboxItem) -> bool {
     let t = now();
     // verspätete Zustellung kennzeichnen
     let mut body = item.body.clone();
@@ -230,6 +250,7 @@ async fn deliver(state: &Arc<AppState>, client: &reqwest::Client, item: OutboxIt
     }
     let st = state.clone();
     let id = item.id;
+    let ok = outcome.is_ok();
     let _ = tokio::task::spawn_blocking(move || {
         let r = match &outcome {
             Ok(()) => Ok(()),
@@ -238,6 +259,7 @@ async fn deliver(state: &Arc<AppState>, client: &reqwest::Client, item: OutboxIt
         st.devices.db.outbox_result(id, t, r)
     })
     .await;
+    ok
 }
 
 fn channel_name(c: &str) -> &'static str {

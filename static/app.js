@@ -6156,10 +6156,12 @@ function toggleHelp(force) {
 // Events & Init
 // ---------------------------------------------------------------------------
 async function refreshForwards() {
-  if (S.awaitingLogin) return; // kein Polling, solange die Login-Maske offen ist
+  if (S.awaitingLogin || document.hidden) return; // kein Polling bei Login-Maske oder verdecktem Tab
   try {
-    const st = await api("/api/state");
-    S.forwards = st.forwards || {};
+    const st = await api("/api/forwards");
+    const next = st.forwards || {};
+    if (JSON.stringify(next) === JSON.stringify(S.forwards || {})) return; // nichts geändert: Baum nicht neu zeichnen
+    S.forwards = next;
     renderForwardsStatus();
     renderTree();
   } catch (_) {}

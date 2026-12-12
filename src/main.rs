@@ -397,6 +397,8 @@ async fn self_signed(state: &AppState) -> anyhow::Result<(Vec<u8>, Vec<u8>)> {
 const DEFAULT_BODY_LIMIT: usize = 1024 * 1024;
 /// Limit für SFTP- und Firmware-Uploads (nur angemeldet; Firmware nur Admins).
 const UPLOAD_BODY_LIMIT: usize = 512 * 1024 * 1024;
+/// Obergrenze für gestreamte Uploads (Firmware, SFTP); DefaultBodyLimit greift dort nicht.
+pub const FIRMWARE_MAX_BYTES: u64 = UPLOAD_BODY_LIMIT as u64;
 
 fn build_router(state: Arc<AppState>) -> Router {
     Router::new()
@@ -430,6 +432,7 @@ fn build_router(state: Arc<AppState>) -> Router {
         )
         .route("/api/ldap/test", post(api::test_ldap_config))
         .route("/api/state", get(api::get_state))
+        .route("/api/forwards", get(api::get_forwards))
         .route("/api/groups", post(api::create_group))
         .route("/api/groups/{id}", put(api::update_group).delete(api::delete_group))
         .route("/api/connections", post(api::create_connection))

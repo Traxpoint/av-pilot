@@ -549,7 +549,7 @@ fn my_beat(state: &AppState, p: &Peer) -> Beat {
         time: now(),
         base: p.base.load(Ordering::SeqCst),
         devices: state.devices.export_config().0.len(),
-        notify_problem: state.devices.db.outbox_stats().oldest_pending.map(|t| now() - t > 600).unwrap_or(false),
+        notify_problem: state.devices.db.quick_stats().0.oldest_pending.map(|t| now() - t > 600).unwrap_or(false),
     }
 }
 
