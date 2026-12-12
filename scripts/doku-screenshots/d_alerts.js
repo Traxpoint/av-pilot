@@ -23,7 +23,7 @@ const tidy = (page) => page.evaluate(() => {
   await page.goto(BASE); await page.waitForTimeout(1500);
   const T = (k) => page.evaluate((k) => t(k), k);
   // 1) Messwerte im Überwachungs-Tab
-  await page.click('#btn-devices'); await page.waitForSelector('#modal-devices:not(.hidden)'); await page.waitForTimeout(700);
+  await page.click('#btn-devices'); await page.waitForSelector('#win-devices:not(.hidden)'); await page.waitForTimeout(700);
   await page.locator('.dev-row', { hasText: 'Switch Etage 3' }).first().click(); await page.waitForTimeout(400);
   await page.locator('.dev-tabs .help-tab', { hasText: await T('dev.tab.monitor') }).click(); await page.waitForTimeout(1500);
   // Intervall-Feld oben ins Bild, darunter Typ, Wartung und Messwerttabelle

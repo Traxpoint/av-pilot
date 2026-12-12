@@ -300,10 +300,11 @@ Datei: [`30-ui.test.mjs`](../../test/ui/30-ui.test.mjs)
 | UI-05 | Pflichtfelder | ohne Host speichern | Dialog bleibt offen |
 | UI-06 | Hilfe | F1, dann Escape | Hilfe öffnet mit Inhalt und schließt |
 | UI-07 | Design | dunkel, dann hell wählen | `data-theme` wechselt |
-| UI-08 | Alle Dialoge | Schlüssel, Snippets, Discovery, Geräte, Mehrfachausführung, Firmware, Archiv, Logging, Sicherheit öffnen | keine JavaScript-Fehler |
+| UI-08 | Alle Dialoge | Schlüssel, Snippets, Geräte, Mehrfachausführung, Firmware, Archiv, Logging, Sicherheit öffnen; im Fenster Geräte & Überwachung den Reiter Discovery öffnen | kein Discovery-Knopf mehr in der Kopfleiste; Discovery-Formular sichtbar; keine JavaScript-Fehler |
 | UI-09 | Geräteansicht | Gerät per API anlegen, Geräte öffnen | Gerät im Baum |
-| UI-10 | Oberfläche für Nicht-Admins | als Betrachter anmelden | kein Logging-Knopf; Geräte mit Hinweis „nur lesen“, ohne Schwellwert-/Standard-/DB-Knöpfe; Sicherheit ohne Admin-Bereiche |
+| UI-10 | Oberfläche für Nicht-Admins | als Betrachter anmelden | kein Logging-Knopf; Geräte mit Hinweis „nur lesen“, ohne Schwellwert-/Standard-/DB-Knöpfe und ohne Reiter Discovery; Sicherheit ohne Admin-Bereiche |
 | UI-11 | Abmelden | Abmelden-Knopf | Anmeldedialog |
 | UI-12 | SSH-Terminal im Browser | Verbindung zum SSH-Container anklicken, im xterm tippen | Prompt `pilot@…`, Ausgabe `UI-42` |
 | UI-14 | Geräte-Reiter der Seitenleiste | Gerät + Verbindung mit gleicher Adresse anlegen, Reiter Geräte, filtern, Gerät anklicken, neu laden | Baum zeigt die Geräte, Filter wirkt, Tab „UI-Encoder SSH“ öffnet sich und das Gerät ist markiert, Reiter bleibt nach dem Neuladen |
+| UI-15 | Fenster Geräte & Überwachung | zwei Geräte ohne Überwachung (127.0.0.1, 192.0.2.99) anlegen, Fenster öffnen, Seitenleiste bedienen, an der Titelleiste ziehen, Ecke ziehen, maximieren/Doppelklick, minimieren und über die Leiste wiederherstellen, neu laden, Reiter Discovery | Fenster nicht modal; Position und Größe folgen der Maus und bleiben nach dem Neuladen; 127.0.0.1 grüner, 192.0.2.99 roter Punkt; Discovery-Reiter zeigt das Formular |
 | UI-13 | Fehlerfreiheit | Sammelprüfung über alle Browser-Tests | keine `pageerror`-Ereignisse |

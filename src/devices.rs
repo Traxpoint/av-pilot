@@ -279,6 +279,8 @@ pub struct DeviceStatus {
     pub snmp_ok: Option<bool>,
     /// Hersteller-API (CIP/SVSI/ICSP/LW3) antwortet
     pub api_ok: Option<bool>,
+    /// Nur Erreichbarkeit geprüft (Gerät ohne eigene Überwachung): antwortet auf TCP
+    pub reach_ok: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -689,18 +691,104 @@ pub fn list_hosts(state: &AppState) -> HashMap<String, String> {
 // Polling
 // ---------------------------------------------------------------------------
 
-async fn tcp_check(ip: IpAddr, port: u16, iface: Option<&str>) -> bool {
+/// TCP-Verbindungsversuch: Some(true) = Port offen, Some(false) = Host antwortet mit
+/// „Verbindung abgelehnt“ (RST, Gerät also erreichbar), None = keine Antwort/Fehler.
+async fn tcp_probe(ip: IpAddr, port: u16, iface: Option<&str>) -> Option<bool> {
     let sock = match ip {
         IpAddr::V4(_) => tokio::net::TcpSocket::new_v4(),
         IpAddr::V6(_) => tokio::net::TcpSocket::new_v6(),
     };
-    let Ok(sock) = sock else { return false };
+    let sock = sock.ok()?;
     if let Some(dev) = iface {
-        if sock.bind_device(Some(dev.as_bytes())).is_err() {
-            return false;
+        sock.bind_device(Some(dev.as_bytes())).ok()?;
+    }
+    match tokio::time::timeout(Duration::from_secs(2), sock.connect(SocketAddr::new(ip, port))).await {
+        Ok(Ok(_)) => Some(true),
+        Ok(Err(e)) if e.kind() == std::io::ErrorKind::ConnectionRefused => Some(false),
+        _ => None,
+    }
+}
+
+async fn tcp_check(ip: IpAddr, port: u16, iface: Option<&str>) -> bool {
+    tcp_probe(ip, port, iface).await == Some(true)
+}
+
+/// Ports für die reine Erreichbarkeitsprüfung: Zugangsport, in der Discovery gefundene
+/// Dienste, dann gängige Verwaltungsports (höchstens REACH_MAX_PORTS).
+const REACH_DEFAULT_PORTS: [u16; 4] = [80, 443, 22, 23];
+const REACH_MAX_PORTS: usize = 6;
+/// Geräte ohne eigene Überwachung (kein SNMP, kein TCP-Port, keine Hersteller-API) werden
+/// höchstens so lange nicht geprüft (Sekunden), damit der Status-Punkt aktuell bleibt.
+pub const REACH_INTERVAL: u32 = 60;
+
+fn reach_ports(dev: &Device) -> Vec<u16> {
+    let mut ports: Vec<u16> = Vec::new();
+    let cand = dev.access.port.into_iter().chain(dev.services.iter().map(|s| s.port)).chain(REACH_DEFAULT_PORTS);
+    for p in cand {
+        if p != 0 && !ports.contains(&p) {
+            ports.push(p);
+        }
+        if ports.len() >= REACH_MAX_PORTS {
+            break;
         }
     }
-    matches!(tokio::time::timeout(Duration::from_secs(2), sock.connect(SocketAddr::new(ip, port))).await, Ok(Ok(_)))
+    ports
+}
+
+/// Erreichbarkeit ohne Zugangsdaten: Das Gerät gilt als erreichbar, sobald es auf einem der
+/// Ports antwortet – auch mit „Verbindung abgelehnt“. Ohne Root-Rechte gibt es kein ICMP-Ping.
+async fn reach_check(dev: &Device) -> Result<bool, String> {
+    let host = dev.host.trim();
+    if host.is_empty() {
+        return Err("Keine Adresse eingetragen".into());
+    }
+    let ip: IpAddr = match host.trim_start_matches('[').trim_end_matches(']').parse() {
+        Ok(ip) => ip,
+        Err(_) => {
+            let res = tokio::time::timeout(Duration::from_secs(3), tokio::net::lookup_host((host, 0u16))).await;
+            match res {
+                Ok(Ok(mut it)) => match it.next() {
+                    Some(sa) => sa.ip(),
+                    None => return Err(format!("Name {host} nicht auflösbar")),
+                },
+                _ => return Err(format!("Name {host} nicht auflösbar")),
+            }
+        }
+    };
+    let iface = dev.interface.as_deref();
+    let mut set = tokio::task::JoinSet::new();
+    for port in reach_ports(dev) {
+        let iface = iface.map(str::to_string);
+        set.spawn(async move { tcp_probe(ip, port, iface.as_deref()).await.is_some() });
+    }
+    while let Some(r) = set.join_next().await {
+        if r.unwrap_or(false) {
+            set.abort_all();
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Tatsächliches Prüfintervall in Sekunden (0 = aus): überwachte Geräte und Demo-Geräte nach
+/// ihrem Abfrageintervall, alle übrigen werden spätestens alle REACH_INTERVAL Sekunden auf
+/// Erreichbarkeit geprüft (auch wenn für sie kein Intervall eingetragen ist).
+pub fn check_interval(d: &Device, alerts: &crate::alerts::AlertSettings) -> u32 {
+    let iv = crate::alerts::effective_interval(d, alerts);
+    if is_monitored(d) || crate::demo::is_demo(&d.id) {
+        return iv;
+    }
+    if iv == 0 {
+        REACH_INTERVAL
+    } else {
+        iv.min(REACH_INTERVAL)
+    }
+}
+
+/// Hat das Gerät eine eigene Überwachung (SNMP, TCP-Port oder Hersteller-API)?
+/// Ohne sie wird nur die Erreichbarkeit geprüft (Status-Punkt), ohne Alarme.
+pub fn is_monitored(d: &Device) -> bool {
+    d.snmp.enabled || d.monitor.tcp_port.is_some() || (crate::platforms::platform_of(&d.standards()).is_some() && d.monitor.vendor_api.unwrap_or(true))
 }
 
 /// Fragt ein Gerät ab (SNMP-Systemgruppe + Schnittstellenstatus, optional TCP).
@@ -792,9 +880,24 @@ pub async fn poll_device(state: &Arc<AppState>, id: &str) -> Result<DeviceStatus
             plat_poll = Some(r);
         }
     }
+    // Keine eigene Überwachung: nur Erreichbarkeit (grüner/roter Punkt), keine Alarme
+    if st.snmp_ok.is_none() && st.tcp_ok.is_none() && st.api_ok.is_none() && st.error.is_none() {
+        match reach_check(&dev).await {
+            Ok(r) => st.reach_ok = Some(r),
+            Err(e) => {
+                st.reach_ok = Some(false);
+                st.error = Some(e);
+            }
+        }
+        if st.reach_ok == Some(false) && st.error.is_none() {
+            let ports = reach_ports(&dev).iter().map(|p| p.to_string()).collect::<Vec<_>>().join(", ");
+            st.error = Some(format!("Keine Antwort auf TCP (Ports: {ports})"));
+        }
     }
-    let ok = st.snmp_ok.unwrap_or(false) || st.tcp_ok.unwrap_or(false) || st.api_ok.unwrap_or(false);
-    let failed = st.snmp_ok == Some(false) || st.tcp_ok == Some(false) || st.api_ok == Some(false);
+    }
+    let reach_only = st.reach_ok.is_some();
+    let ok = st.snmp_ok.unwrap_or(false) || st.tcp_ok.unwrap_or(false) || st.api_ok.unwrap_or(false) || st.reach_ok.unwrap_or(false);
+    let failed = st.snmp_ok == Some(false) || st.tcp_ok == Some(false) || st.api_ok == Some(false) || st.reach_ok == Some(false);
     st.state = if ok { "up" } else if failed { "down" } else { "unknown" }.into();
     // Systemdaten übernehmen (persistiert, verbessert die Klassifizierung)
     if let Some(si) = sys {
@@ -863,6 +966,9 @@ pub async fn poll_device(state: &Arc<AppState>, id: &str) -> Result<DeviceStatus
     if st.state != "unknown" && prev.as_deref() != Some(st.state.as_str()) && (prev.is_some() || st.state == "down") {
         let (lvl, word) = if st.state == "up" {
             (crate::applog::Level::Info, "erreichbar")
+        } else if reach_only {
+            // nicht überwachtes Gerät: nur Hinweis, keine Warnung
+            (crate::applog::Level::Info, "nicht erreichbar")
         } else {
             (crate::applog::Level::Warn, "nicht erreichbar")
         };
@@ -870,7 +976,8 @@ pub async fn poll_device(state: &Arc<AppState>, id: &str) -> Result<DeviceStatus
         crate::applog::app(lvl, "device", "device.state", &format!("{} ({}) {word}{why}", dev.name, dev.host), None);
     }
     // Erreichbarkeit und Antwortzeit, dann Schwellwerte auswerten
-    if st.state != "unknown" {
+    // (nur für überwachte Geräte; reine Erreichbarkeitsprüfungen lösen keine Alarme aus)
+    if st.state != "unknown" && !reach_only {
         let down = st.state == "down";
         values.push(crate::metrics::MetricValue::new("down", "", "", if down { 1.0 } else { 0.0 }));
         if !down {
@@ -923,9 +1030,9 @@ async fn poller_loop(state: Arc<AppState>) {
                 store
                     .devices
                     .iter()
-                    .filter(|d| d.snmp.enabled || d.monitor.tcp_port.is_some() || crate::demo::is_demo(&d.id))
+                    // alle Geräte: überwachte voll, die übrigen nur auf Erreichbarkeit
                     .filter(|d| {
-                        let iv = crate::alerts::effective_interval(d, alerts);
+                        let iv = check_interval(d, alerts);
                         if iv == 0 {
                             return false;
                         }
@@ -1167,6 +1274,8 @@ fn device_json(state: &AppState, d: &Device) -> serde_json::Value {
     v["kind_auto"] = json!(crate::alerts::auto_kind(d));
     v["kind_effective"] = json!(crate::alerts::device_kind(d));
     v["poll_effective"] = json!(crate::alerts::effective_interval(d, alerts));
+    v["check_interval"] = json!(check_interval(d, alerts));
+    v["monitored"] = json!(is_monitored(d));
     v["demo"] = json!(crate::demo::is_demo(&d.id));
     v
 }
@@ -2092,6 +2201,43 @@ pub async fn test_mail(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reach_ports_order_and_limit() {
+        let mut d = Device { host: "10.0.0.1".into(), ..Default::default() };
+        assert_eq!(reach_ports(&d), vec![80, 443, 22, 23]);
+        d.access.port = Some(8080);
+        d.services = vec![ServiceHit { port: 5960, banner: None }, ServiceHit { port: 80, banner: None }, ServiceHit { port: 1710, banner: None }];
+        assert_eq!(reach_ports(&d), vec![8080, 5960, 80, 1710, 443, 22]);
+    }
+
+    #[tokio::test]
+    async fn reach_check_open_and_refused_count_as_reachable() {
+        // offener Port
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let open = l.local_addr().unwrap().port();
+        let d = Device { host: "127.0.0.1".into(), access: AccessSettings { port: Some(open), ..Default::default() }, ..Default::default() };
+        assert_eq!(reach_check(&d).await, Ok(true));
+        // geschlossener Port: „Verbindung abgelehnt“ heißt trotzdem erreichbar
+        drop(l);
+        let d = Device { host: "127.0.0.1".into(), access: AccessSettings { port: Some(open), ..Default::default() }, ..Default::default() };
+        assert_eq!(reach_check(&d).await, Ok(true));
+        // leere Adresse und nicht auflösbarer Name
+        assert!(reach_check(&Device::default()).await.is_err());
+        let d = Device { host: "gibt-es-nicht.invalid".into(), ..Default::default() };
+        assert!(reach_check(&d).await.is_err());
+    }
+
+    #[test]
+    fn monitored_vs_reach_only() {
+        let mut d = Device { host: "10.0.0.1".into(), ..Default::default() };
+        assert!(!is_monitored(&d));
+        d.monitor.tcp_port = Some(22);
+        assert!(is_monitored(&d));
+        d.monitor.tcp_port = None;
+        d.snmp.enabled = true;
+        assert!(is_monitored(&d));
+    }
 
     fn test_state() -> (Arc<AppState>, PathBuf) {
         let dir = std::env::temp_dir().join(format!("devices-test-{}", uuid::Uuid::new_v4()));

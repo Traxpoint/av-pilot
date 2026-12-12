@@ -132,6 +132,8 @@ function openDesktopTab(conn) {
   function onKey(e) {
     if (e.key === "F1") return; // F1 öffnet die Bedienungsanleitung
     if (S.activeTab !== entry.id || closed) return;
+    // Eingaben in nicht-modalen Fenstern (Geräte & Überwachung) und Dialogen nicht an den Remote-Host
+    if (e.target && e.target.closest && e.target.closest(".app-window, .modal-backdrop")) return;
     const printable = e.key && e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey;
     if (e.type === "keydown") {
       if (e.repeat) { e.preventDefault(); return; }

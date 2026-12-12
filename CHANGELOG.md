@@ -6,6 +6,19 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.47.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.47.0) – 2026-12-12
+
+Devices window with discovery and availability dots / Geräte-Fenster mit Discovery und Verfügbarkeitspunkten
+
+- **Discovery im Fenster Geräte & Überwachung**: Die Netzwerk-Discovery ist jetzt ein eigener Reiter „Discovery“ (Admins) im Fenster Geräte & Überwachung; der Radar-Knopf in der Kopfleiste entfällt. Übernommene Geräte erscheinen sofort im Reiter „Geräte“.
+- **Nicht-modales Fenster**: Geräte & Überwachung öffnet als eigenes Fenster über dem Arbeitsbereich, die übrige App (Seitenleiste, Verbindungen, Terminals) bleibt bedienbar. Titelleiste ziehen verschiebt, Ränder und Ecken ändern die Größe, Knöpfe für Minimieren (Leiste unten links), Maximieren/Wiederherstellen (auch Doppelklick) und Schließen; Pfeiltasten auf der Titelleiste verschieben, Umschalt+Pfeil ändert die Größe. Position, Größe und Reiter bleiben gespeichert; der Status lädt sich alle 15 s nach.
+- **Grüne Punkte zeigen die Verfügbarkeit**: Jedes Gerät wird geprüft – Geräte ohne SNMP, TCP-Port oder Hersteller-API jetzt spätestens jede Minute per TCP auf Erreichbarkeit (auch „Verbindung abgelehnt“ zählt als erreichbar), ohne Alarme oder E-Mails. Grün = erreichbar, rot = nicht erreichbar, grau = nicht geprüft, Ring = Prüfung veraltet; Tooltip mit Zeitpunkt und Art der Prüfung.
+- Eingaben in Fenstern und Dialogen gehen nicht mehr an eine darunter offene RDP-/VNC-Sitzung. Hilfe (F1, de/en/fr), Doku und Browser-Test UI-15 ergänzt.
+- **Discovery in the Devices & monitoring window**: network discovery is now a “Discovery” tab (admins) in the Devices & monitoring window; the radar button in the top bar is gone. Imported devices show up right away in the “Devices” tab.
+- **Non-modal window**: Devices & monitoring opens as its own window above the workspace; the rest of the app (sidebar, connections, terminals) stays usable. Drag the title bar to move, edges and corners to resize, buttons to minimize (bar at the bottom left), maximize/restore (also double-click) and close; arrow keys on the title bar move it, Shift+arrow resizes. Position, size and tab are kept; the state reloads every 15 s.
+- **Green dots show availability**: every device is checked – devices without SNMP, TCP port or vendor API are now probed over TCP for reachability at least every minute (a refused connection also counts as reachable), without alerts or e-mails. Green = reachable, red = not reachable, grey = not checked, ring = check outdated; tooltip with time and kind of the check.
+- Keystrokes in windows and dialogs no longer reach an RDP/VNC session open underneath. Help (F1, de/en/fr), docs and browser test UI-15 updated.
+
 ## [1.46.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.46.0) – 2026-12-12
 
 Device tree in the sidebar / Geräte-Baum in der Seitenleiste

@@ -35,7 +35,7 @@ async function api(p, body, token) {
   page.on('pageerror', (e) => console.log('PAGEERR', e.message));
   await page.goto(BASE); await page.evaluate((tk) => localStorage.setItem('avpilot_token', tk), r.token);
   await page.goto(BASE); await page.waitForTimeout(1200);
-  await page.click('#btn-devices'); await page.waitForSelector('#modal-devices:not(.hidden)'); await page.waitForTimeout(700);
+  await page.click('#btn-devices'); await page.waitForSelector('#win-devices:not(.hidden)'); await page.waitForTimeout(700);
   await page.click('#btn-dev-db'); await page.waitForSelector('.health-box'); await page.waitForTimeout(600);
   // Zeilen des Systemzustands per Prüfungsname markierbar machen
   await page.evaluate(() => {

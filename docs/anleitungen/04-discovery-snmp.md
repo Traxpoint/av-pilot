@@ -6,7 +6,7 @@ ins Inventar. Die Discovery steht nur Admins zur Verfügung.
 
 ## Suche einrichten
 
-Klicken Sie in der Symbolleiste auf das **Radar-Symbol**.
+Klicken Sie in der Symbolleiste auf das **Netzwerkbaum-Symbol** (Geräte & Überwachung) und dann im Fenster auf den Reiter **Discovery**. Der frühere Radar-Knopf in der Symbolleiste ist seit v1.47 entfallen.
 
 ![Discovery: Einstellungen](../bilder/18-discovery-einstellungen.png)
 

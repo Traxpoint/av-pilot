@@ -7,7 +7,7 @@ Die Unit-Tests stehen direkt im Quelltext (`#[cfg(test)] mod tests` am Ende jede
 Sie laufen ohne Netz und ohne externe Dienste mit `cargo test --locked` (Stufe `unit`).
 Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Test im jeweiligen Modul.
 
-**Anzahl:** 163 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
+**Anzahl:** 166 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
 
 | Modul | Bereich | Tests |
 |---|---|---|
@@ -20,7 +20,7 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`crypto_tests`](#cryptotests) | TLS-Krypto-Provider (main.rs) | 1 |
 | [`customstd`](#customstd) | Eigene AV-Standards: Prüfung, Grenzen, Merkmalsabgleich | 6 |
 | [`demo`](#demo) |  | 5 |
-| [`devices`](#devices) | Geräte-Inventar, Eingaben, Rechte für Betrachter, Trap-Verarbeitung | 6 |
+| [`devices`](#devices) | Geräte-Inventar, Eingaben, Rechte für Betrachter, Trap-Verarbeitung | 9 |
 | [`discovery`](#discovery) | Discovery: Ziel-Parser, Grenzen, Schnittstellenprüfung | 6 |
 | [`forward`](#forward) | Port-Weiterleitungen: CIDR-Listen, Bind-Regeln, SOCKS5 | 5 |
 | [`health`](#health) | Selbstüberwachung: Prüfungen, Herzschlag, Uhr, Pausen-Erkennung | 7 |
@@ -188,6 +188,9 @@ Datei: [`src/devices.rs`](../../src/devices.rs) – Geräte-Inventar, Eingaben, 
 | `corrupt_devices_json_is_never_overwritten` | Unlesbare devices.json wird nie überschrieben |
 | `input_validation` | Geräte-Eingaben werden geprüft und gekürzt |
 | `migrates_devices_json_once` | devices.json wird einmalig nach inventory.db migriert |
+| `monitored_vs_reach_only` | Gerät ohne SNMP/TCP-Port gilt als nicht überwacht (nur Erreichbarkeit), mit SNMP oder TCP-Port als überwacht |
+| `reach_check_open_and_refused_count_as_reachable` | Erreichbarkeitsprüfung: offener und abgelehnter Port zählen als erreichbar, leere Adresse und nicht auflösbarer Name als Fehler |
+| `reach_ports_order_and_limit` | Erreichbarkeitsprüfung: Reihenfolge der Ports (Zugangsport, Discovery-Dienste, 80/443/22/23), ohne Doppelte, höchstens 6 |
 | `standards_manual_and_excluded` | Manuell gesetzte und ausgeschlossene AV-Standards wirken |
 | `trap_verification_and_storage` | Traps: Community-Prüfung, Zuordnung zum Gerät, Speicherung |
 | `viewer_redaction` | Betrachter sehen keine Geheimnis-Flags, v3-Benutzer oder Login-Namen |

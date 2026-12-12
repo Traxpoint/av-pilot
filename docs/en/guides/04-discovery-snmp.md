@@ -6,7 +6,7 @@ available to admins only.
 
 ## Set up the scan
 
-Click the **radar icon** in the toolbar.
+Click the **network tree icon** (Devices & monitoring) in the toolbar and then the **Discovery** tab in the window. The former radar button in the toolbar was removed in v1.47.
 
 ![Discovery: settings](../../../static/help/en/disc.png)
 

@@ -107,6 +107,29 @@ settings and database maintenance (enforced on the server).
   `data/devices/secrets.json` (team master key, AAD = device ID), never displayed and never
   logged. Credentials typed in the discovery dialog are used for that scan only.
 
+## Devices & monitoring window and status dots (since v1.47)
+
+- **Own window instead of a dialog:** Devices & monitoring opens as a non-modal window above the
+  workspace; sidebar, connections and terminals stay usable. Drag the title bar to move it (or use
+  the arrow keys while the title bar has focus), drag edges and corners to resize, buttons at the top
+  right: **minimize** (the bar at the bottom left restores it), **maximize / restore** (also
+  double-click the title bar), **close**. Position, size, maximized state and the last tab are kept in
+  the browser (`localStorage` `avpilot_win_devices`, `avpilot_win_devices_tab`). Below 760 px width the
+  window is always maximized. Opening a connection from the window minimizes it.
+- **Discovery tab** (admins only): the former network discovery; the radar button in the toolbar is
+  gone. Imported devices appear right away in the Devices tab.
+- **Status dot = availability:** green = reachable, red = not reachable, grey = not checked yet, ring
+  only = last check outdated (older than three times the check interval, at least 3 minutes). The
+  tooltip shows time and kind of the check (SNMP, API, TCP, reachability). The window reloads the
+  state every 15 s without discarding open forms.
+- **Reachability check for every device:** devices without their own monitoring (no SNMP, no TCP
+  check port, no vendor API) are probed over TCP at least every 60 s: access port, ports found by
+  discovery, then 80/443/22/23 (at most 6 ports, 2 s timeout, in parallel). A refused connection also
+  counts as reachable – ICMP ping needs root privileges. These checks go into the history but raise
+  **no alerts, e-mails, webhooks or syslog**; state changes appear in the app log as info only.
+  Monitored devices behave as before (polling interval, alerts). API: `status.reach_ok`,
+  `check_interval`, `monitored` per device.
+
 ## Thresholds and alerts
 
 From v1.36.0 AV Pilot evaluates the values collected via SNMP against thresholds

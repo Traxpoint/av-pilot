@@ -143,13 +143,21 @@ describe("Weboberfläche im Browser", opt, () => {
     const page = await newPage();
     const before = errors.length;
     await uiLogin(page);
-    for (const btn of ["#btn-keys", "#btn-snippets", "#btn-discovery", "#btn-devices", "#btn-multiexec", "#btn-firmware", "#btn-archive", "#btn-logs", "#btn-security"]) {
+    assert.equal(await page.$("#btn-discovery"), null, "Discovery-Knopf noch in der Kopfleiste");
+    for (const btn of ["#btn-keys", "#btn-snippets", "#btn-devices", "#btn-multiexec", "#btn-firmware", "#btn-archive", "#btn-logs", "#btn-security"]) {
       if (!(await page.isVisible(btn))) continue;
       await page.click(btn);
       await page.waitForTimeout(600);
       await page.keyboard.press("Escape");
       await page.waitForTimeout(200);
+      // nicht-modales Fenster schließt nicht mit Escape, sondern über seinen Schließen-Knopf
+      if (await page.isVisible("#win-devices")) await page.click("#win-dev-close");
     }
+    // Discovery als Reiter im Fenster Geräte & Überwachung
+    await page.click("#btn-devices");
+    await page.click("#dev-tab-disc");
+    await page.waitForSelector("#disc-target", { state: "visible" });
+    await page.click("#win-dev-close");
     assert.deepEqual(errors.slice(before), [], "JavaScript-Fehler in der Oberfläche");
     await page.context().close();
   });
@@ -160,7 +168,7 @@ describe("Weboberfläche im Browser", opt, () => {
     const page = await newPage();
     await uiLogin(page);
     await page.click("#btn-devices");
-    await page.waitForSelector("#modal-devices:not(.hidden)");
+    await page.waitForSelector("#win-devices:not(.hidden)");
     await page.waitForSelector('#dev-tree :text("UI-Stagebox")');
     await page.context().close();
   });
@@ -173,7 +181,7 @@ describe("Weboberfläche im Browser", opt, () => {
     assert.equal(await page.isVisible("#btn-logs"), false, "Logviewer für Nicht-Admin sichtbar");
     await page.click("#btn-devices");
     await page.waitForSelector("#dev-ro-note:not(.hidden)");
-    for (const b of ["#btn-dev-thresholds", "#btn-dev-stds", "#btn-dev-db"]) {
+    for (const b of ["#btn-dev-thresholds", "#btn-dev-stds", "#btn-dev-db", "#dev-tab-disc"]) {
       assert.equal(await page.isVisible(b), false, `${b} für Nicht-Admin sichtbar`);
     }
     await page.keyboard.press("Escape");
@@ -232,6 +240,73 @@ describe("Weboberfläche im Browser", opt, () => {
     await page.waitForSelector('#side-dev-tree .dev-row:has-text("UI-Decoder")');
     await page.click("#side-tab-conns");
     await page.waitForSelector('.tree-conn:has-text("UI-Encoder SSH")');
+    await page.context().close();
+  });
+
+  test("UI-15 Fenster Geräte & Überwachung: nicht modal, verschieben, Größe, minimieren, maximieren, Erreichbarkeit", async () => {
+    const admin = await setupAdminApi();
+    // 127.0.0.1 antwortet (offener oder abgelehnter Port = erreichbar), 192.0.2.0/24 (TEST-NET) nie
+    await admin.post("/api/devices", { name: "UI-Lokal", host: "127.0.0.1", group: "Erreichbarkeit" });
+    await admin.post("/api/devices", { name: "UI-Weg", host: "192.0.2.99", group: "Erreichbarkeit" });
+    const page = await newPage();
+    await uiLogin(page);
+    await page.evaluate(() => localStorage.removeItem("avpilot_win_devices"));
+    await page.click("#btn-devices");
+    await page.waitForSelector("#win-devices:not(.hidden)");
+    // nicht modal: kein Hintergrund, Seitenleiste bleibt bedienbar
+    assert.equal(await page.$("#win-devices.modal-backdrop"), null);
+    await page.click("#side-tab-devs");
+    await page.waitForSelector('#side-dev-tree .dev-row:has-text("UI-Lokal")');
+    // verschieben über die Titelleiste
+    const b0 = await page.locator("#win-devices").boundingBox();
+    await page.mouse.move(b0.x + 200, b0.y + 15);
+    await page.mouse.down();
+    await page.mouse.move(b0.x + 140, b0.y + 35, { steps: 5 });
+    await page.mouse.up();
+    const b1 = await page.locator("#win-devices").boundingBox();
+    assert.ok(Math.abs(b1.x - (b0.x - 60)) <= 2 && Math.abs(b1.y - (b0.y + 20)) <= 2, `verschoben: ${JSON.stringify([b0, b1])}`);
+    // Größe an der rechten unteren Ecke ändern
+    await page.mouse.move(b1.x + b1.width - 6, b1.y + b1.height - 6);
+    await page.mouse.down();
+    await page.mouse.move(b1.x + b1.width - 106, b1.y + b1.height - 56, { steps: 5 });
+    await page.mouse.up();
+    const b2 = await page.locator("#win-devices").boundingBox();
+    assert.ok(Math.abs(b2.width - (b1.width - 100)) <= 2 && Math.abs(b2.height - (b1.height - 50)) <= 2, `Größe: ${JSON.stringify([b1, b2])}`);
+    // maximieren und wiederherstellen (Knopf und Doppelklick)
+    await page.click("#win-dev-max");
+    await page.waitForSelector("#win-devices.maximized");
+    await page.dblclick("#win-devices-title");
+    await page.waitForSelector("#win-devices:not(.maximized)");
+    const b3 = await page.locator("#win-devices").boundingBox();
+    assert.ok(Math.abs(b3.width - b2.width) <= 2, "Größe nach Wiederherstellen");
+    // minimieren: Fenster weg, Leiste unten mit Knopf zum Wiederherstellen
+    await page.click("#win-dev-min");
+    await page.waitForSelector("#win-devices", { state: "hidden" });
+    await page.click("#win-dev-task");
+    await page.waitForSelector("#win-devices:not(.hidden)");
+    assert.equal(await page.isVisible("#win-taskbar"), false);
+    // Position bleibt nach dem Neuladen
+    await page.reload();
+    await page.click("#btn-devices");
+    await page.waitForSelector("#win-devices:not(.hidden)");
+    const b4 = await page.locator("#win-devices").boundingBox();
+    assert.ok(Math.abs(b4.x - b3.x) <= 2 && Math.abs(b4.width - b3.width) <= 2, "Position/Größe gespeichert");
+    // grüner Punkt = erreichbar, roter Punkt = nicht erreichbar (Prüfung ohne SNMP/TCP-Einstellung)
+    await page.waitForFunction(async () => {
+      document.querySelector("#btn-dev-refresh").click();
+      await new Promise((r) => setTimeout(r, 800));
+      const up = [...document.querySelectorAll("#dev-tree .dev-row")].find((r) => r.textContent.includes("UI-Lokal"));
+      const down = [...document.querySelectorAll("#dev-tree .dev-row")].find((r) => r.textContent.includes("UI-Weg"));
+      return up && up.querySelector(".status-dot.up") && down && down.querySelector(".status-dot.down");
+    }, null, { timeout: 30000, polling: 1500 });
+    // Discovery ist ein Reiter, Ergebnis-Bereich und Startknopf vorhanden
+    await page.click("#dev-tab-disc");
+    await page.waitForSelector("#btn-disc-start", { state: "visible" });
+    assert.equal(await page.isVisible("#dev-tree"), false);
+    await page.click("#dev-tab-devices");
+    await page.waitForSelector("#dev-tree", { state: "visible" });
+    await page.click("#win-dev-close");
+    await page.waitForSelector("#win-devices", { state: "hidden" });
     await page.context().close();
   });
 
