@@ -52,6 +52,7 @@ Repo: https://github.com/Traxpoint/av-pilot Deployment als Docker-Image / .app-D
   both (HTTP auf PORT + HTTPS auf TLS_PORT=8443), off. Selbstsigniert via rcgen
   in data/tls/ (einmalig). Eigenes Zertifikat via TLS_CERT/TLS_KEY (PEM).
   WS läuft als WSS über denselben Server. Produktiv: Browser-Warnung beachten.
+- Dateien (`fsutil.rs`): `atomic_write` (tmp 0600, fsync, rename) für alle Konfigurationsdateien; `load_json` sichert kaputte Dateien als `*.defekt-<Zeit>` und nutzt `*.bak`, nie still leere Daten.
 - Tresor (`vault.rs`): data/vaults/<user>.json, AES-256-GCM (AAD=conn_id),
   Schlüssel = PBKDF2(Passwort, Salz) NUR im RAM (auth.vault_keys: token→key).
   Connection.owner = Ersteller; Zugangsdaten NUR via conn_secrets()/fill_secrets()

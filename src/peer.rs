@@ -222,7 +222,7 @@ fn node_id(data_dir: &Path) -> String {
         }
     }
     let id = uuid::Uuid::new_v4().to_string();
-    let _ = std::fs::write(&path, &id);
+    let _ = crate::fsutil::atomic_write(&path, id.as_bytes());
     id
 }
 

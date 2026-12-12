@@ -7,7 +7,7 @@ Die Unit-Tests stehen direkt im Quelltext (`#[cfg(test)] mod tests` am Ende jede
 Sie laufen ohne Netz und ohne externe Dienste mit `cargo test --locked` (Stufe `unit`).
 Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Test im jeweiligen Modul.
 
-**Anzahl:** 168 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
+**Anzahl:** 174 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
 
 | Modul | Bereich | Tests |
 |---|---|---|
@@ -15,7 +15,7 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`api`](#api) | API-Hilfen: Eingabeprüfung, Rechte, Import-IDs, Client-IP, Weiterleitungsregeln | 9 |
 | [`applog`](#applog) | App-Log: Rotation, Filter, Grenzen, Archiv, Pseudonymisierung | 5 |
 | [`audit`](#audit) | Audit-Log: Rotation, Aufbewahrung, Pseudonymisierung | 5 |
-| [`auth`](#auth) | Anmeldung, Passwort-Hashing, TOTP, Sitzungen, Login-Bremse, Gruppenrechte | 21 |
+| [`auth`](#auth) | Anmeldung, Passwort-Hashing, TOTP, Sitzungen, Login-Bremse, Gruppenrechte | 22 |
 | [`av`](#av) | AV-/Licht-Erkennung aus mDNS, SAP/SDP, QDP, Ports, OUI, sysDescr, sACN/Art-Net | 13 |
 | [`crypto_tests`](#cryptotests) | TLS-Krypto-Provider (main.rs) | 1 |
 | [`customstd`](#customstd) | Eigene AV-Standards: Prüfung, Grenzen, Merkmalsabgleich | 6 |
@@ -23,6 +23,7 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`devices`](#devices) | Geräte-Inventar, Eingaben, Rechte für Betrachter, Trap-Verarbeitung | 9 |
 | [`discovery`](#discovery) | Discovery: Ziel-Parser, Grenzen, Schnittstellenprüfung | 6 |
 | [`forward`](#forward) | Port-Weiterleitungen: CIDR-Listen, Bind-Regeln, SOCKS5 | 5 |
+| [`fsutil`](#fsutil) |  | 3 |
 | [`health`](#health) | Selbstüberwachung: Prüfungen, Herzschlag, Uhr, Pausen-Erkennung | 7 |
 | [`hostkeys`](#hostkeys) | Host-Key-Speicher (TOFU) | 3 |
 | [`https_redirect`](#httpsredirect) | HTTP→HTTPS-Umleitung auf demselben Port | 3 |
@@ -40,7 +41,7 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`sync`](#sync) | Sperren ohne Vergiftung (lk/rd/wr) | 1 |
 | [`tftp`](#tftp) | TFTP-Server: Anfragen, Pfade, Sitzungsgrenzen | 5 |
 | [`trapmail`](#trapmail) | Trap-Mails: Filter, Drosselung | 5 |
-| [`vault`](#vault) | Tresor: AES-GCM, Schlüsselableitung, Team-Schlüssel | 3 |
+| [`vault`](#vault) | Tresor: AES-GCM, Schlüsselableitung, Team-Schlüssel | 5 |
 | [`vnc`](#vnc) | VNC/RFB: Größenprüfungen, Kodierungen | 2 |
 
 ## alerts
@@ -107,6 +108,7 @@ Datei: [`src/auth.rs`](../../src/auth.rs) – Anmeldung, Passwort-Hashing, TOTP,
 | `allowed_paths_while_password_change_required` | Vor dem Pflicht-Passwortwechsel sind nur Status, Login, Logout und Passwort erlaubt |
 | `base32_roundtrip` | Base32 (TOTP-Geheimnis) kodiert und dekodiert verlustfrei |
 | `change_password_rejects_default_and_unchanged` | Neues Passwort darf weder „password“ noch das alte sein |
+| `corrupt_auth_json_never_creates_default_admin` | Beschädigte auth.json: Start ohne Sicherung verweigert (kein neues admin/password), mit Sicherung wird die letzte gute Fassung geladen |
 | `default_admin_must_change_password` | Standard-Admin muss das Passwort beim ersten Login ändern |
 | `existing_default_passwords_are_flagged` | Bestehende Konten mit Standardpasswort werden zum Wechsel gezwungen |
 | `ip_rate_limit_locks_after_max_fails` | IP-Login-Bremse sperrt nach der Höchstzahl an Fehlversuchen |
@@ -219,6 +221,16 @@ Datei: [`src/forward.rs`](../../src/forward.rs) – Port-Weiterleitungen: CIDR-L
 | `policy_parsing` | Freigabe-Richtlinie für Weiterleitungen wird gelesen |
 | `rule_checks` | Weiterleitungsregeln: offene SOCKS-Proxys ohne Anmeldung werden abgelehnt |
 | `socks_handshake_auth` | SOCKS5-Handshake mit Benutzername/Passwort (RFC 1929) |
+
+## fsutil
+
+Datei: [`src/fsutil.rs`](../../src/fsutil.rs) – 
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `atomic_write_replaces_and_is_private` | Atomares Schreiben: neue Fassung ersetzt die alte, Modus 0600, keine tmp-Reste |
+| `corrupt_without_backup_is_an_error` | Beschädigte Datei ohne Sicherung führt zu einem Fehler statt zu leeren Daten |
+| `missing_then_good_then_corrupt_uses_backup` | Beschädigte Datei wird beiseitegelegt und aus der Sicherung (.bak) wiederhergestellt |
 
 ## health
 
@@ -415,9 +427,11 @@ Datei: [`src/vault.rs`](../../src/vault.rs) – Tresor: AES-GCM, Schlüsselablei
 
 | Test | Geprüftes Verhalten |
 |---|---|
+| `corrupt_files_are_never_overwritten` | Beschädigte Geheimnisdatei wird beiseitegelegt statt überschrieben; beschädigter Team-Schlüssel wird nie ersetzt |
 | `device_secrets_encrypted` | Geräte-Geheimnisse liegen verschlüsselt auf der Platte |
 | `encrypted_export_roundtrip_and_legacy_format` | Verschlüsselter Export/Archiv, auch altes Format |
 | `roundtrip` | Tresor: verschlüsseln und entschlüsseln (AES-256-GCM) |
+| `team_key_is_created_once_under_contention` | Team-Schlüssel entsteht bei gleichzeitigen Aufrufen genau einmal |
 
 ## vnc
 

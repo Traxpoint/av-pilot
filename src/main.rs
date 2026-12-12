@@ -14,6 +14,7 @@ mod devices;
 mod https_redirect;
 mod vault;
 mod forward;
+mod fsutil;
 mod health;
 mod hostkeys;
 mod inventory;
@@ -380,8 +381,8 @@ async fn self_signed(state: &AppState) -> anyhow::Result<(Vec<u8>, Vec<u8>)> {
             .extend([rcgen::SanType::IpAddress("127.0.0.1".parse()?), rcgen::SanType::IpAddress("::1".parse()?)]);
         let key_pair = rcgen::KeyPair::generate()?;
         let cert = params.self_signed(&key_pair)?;
-        tokio::fs::write(&crt_path, cert.pem()).await?;
-        tokio::fs::write(&key_path, key_pair.serialize_pem()).await?;
+        crate::fsutil::atomic_write(&key_path, key_pair.serialize_pem().as_bytes())?;
+        crate::fsutil::atomic_write(&crt_path, cert.pem().as_bytes())?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
