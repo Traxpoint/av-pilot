@@ -114,6 +114,29 @@ body {
 #sidebar-head .spacer { flex: 1; }
 #btn-side-new-group { font-size: 17px; font-weight: 700; padding: 0 9px; line-height: 1.4; }
 #conn-tree { flex: 1; overflow-y: auto; padding: 0 8px 8px; }
+/* Reiter „Verbindungen“ | „Geräte“ */
+.side-tabs { display: flex; gap: 2px; margin: 0 8px 6px; padding: 2px; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); flex: 0 0 auto; }
+.side-tab {
+  position: relative; flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 4px 6px; border: none; border-radius: calc(var(--radius) - 2px); background: transparent;
+  color: var(--muted); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; min-width: 0;
+}
+.side-tab span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side-tab:hover { color: var(--fg); background: var(--bg3); }
+.side-tab.active { background: var(--bg3); color: var(--fg); box-shadow: inset 0 -2px 0 var(--accent); }
+.side-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.side-tab .alert-badge { top: -6px; right: -2px; }
+#side-devs { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+#side-devs.hidden, #conn-tree.hidden { display: none; }
+.side-dev-tools { display: flex; align-items: center; gap: 2px; padding: 0 8px 6px; }
+.side-dev-tools select { flex: 1; min-width: 0; font-size: 12px; padding: 4px 6px; }
+#side-dev-tree { flex: 1; overflow-y: auto; padding: 0 4px 8px; }
+#side-dev-tree .dev-node, #side-dev-tree .dev-row { border-radius: var(--radius); }
+#side-dev-tree .dev-row .av-badges { flex-wrap: nowrap; overflow: hidden; max-width: 30%; }
+.side-dev-row .actions { display: none; gap: 2px; flex: none; }
+.side-dev-row:hover .actions, .side-dev-row:focus-within .actions { display: flex; }
+.side-dev-row:hover .av-badges, .side-dev-row:focus-within .av-badges { display: none; }
+.side-dev-row .actions .btn.icon { padding: 2px 4px; }
 #sidebar-filter {
   margin: 0 8px 6px; width: calc(100% - 16px); padding: 6px 10px; font-size: 13px;
   background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); color: var(--fg);

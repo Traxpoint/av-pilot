@@ -21,6 +21,23 @@
 
 The icons always sit in the middle of the bar, with the name on the left and user, log out and theme on the right. Every button has a tooltip. In narrow windows "Connection" and "Log out" also show only their icon, and in very narrow windows only the logo is shown on the left.
 
+## Sidebar: connections and devices
+
+Two tabs at the top of the sidebar switch the view:
+
+- **Connections**: the saved SSH, Telnet, RDP and VNC connections in their groups.
+- **Devices**: the device tree from *Devices & monitoring* with status dot and AV standard icon. The selector
+  above groups by group, AV standard, status or vendor (as in the window). The filter (/) applies to the
+  visible tab. The tree reloads every 30 seconds; ↻ reloads at once, ⛶ opens *Devices & monitoring*.
+
+**Clicking a device** opens the saved connection with the same address (with several, the one using the protocol
+chosen on the device's *Access* tab first). If there is none, the device's web interface opens, otherwise a new
+connection prefilled from its access data, otherwise the device in *Devices & monitoring*. The row tooltip names
+the action. On hover, buttons for connection, web interface, new connection and details appear. The device of the
+active connection is highlighted.
+
+![Sidebar with the Devices tab](../bilder/46-seitenleiste-geraete-en.png)
+
 ## Keyboard shortcuts
 
 | Key | Action |
@@ -31,6 +48,7 @@ The icons always sit in the middle of the bar, with the name on the left and use
 | Alt+N / Alt+G | New connection / new group |
 | ↑ ↓, Enter | Select and open a connection in the sidebar |
 | Ctrl+E / Del | Edit / delete the selected connection |
+| Enter / Ctrl+I | Devices tab: connect to the device / show details |
 | Alt+1 … 9 | Jump to a tab |
 | Ctrl+PgUp / PgDn | Previous / next tab |
 

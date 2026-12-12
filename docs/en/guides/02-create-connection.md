@@ -40,5 +40,9 @@ The new connection is listed in its group in the sidebar. One **click** (or **�
 opens it in a new tab. Telnet tabs show a red banner because Telnet is unencrypted. **Ctrl+E** edits the
 selected connection, **Del** deletes it.
 
+Devices from *Devices & monitoring* are also reachable via the **Devices** tab at the top of the sidebar: clicking a
+device opens its saved connection (same address), otherwise its web interface or a prefilled new connection.
+Details: [Usage](../usage.md#sidebar-connections-and-devices).
+
 ---
 [← 1 · First sign-in](01-first-sign-in.md) · [Manual](../README.md) · Next: [3 · Add a device →](03-add-device.md)

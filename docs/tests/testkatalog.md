@@ -305,4 +305,5 @@ Datei: [`30-ui.test.mjs`](../../test/ui/30-ui.test.mjs)
 | UI-10 | Oberfläche für Nicht-Admins | als Betrachter anmelden | kein Logging-Knopf; Geräte mit Hinweis „nur lesen“, ohne Schwellwert-/Standard-/DB-Knöpfe; Sicherheit ohne Admin-Bereiche |
 | UI-11 | Abmelden | Abmelden-Knopf | Anmeldedialog |
 | UI-12 | SSH-Terminal im Browser | Verbindung zum SSH-Container anklicken, im xterm tippen | Prompt `pilot@…`, Ausgabe `UI-42` |
+| UI-14 | Geräte-Reiter der Seitenleiste | Gerät + Verbindung mit gleicher Adresse anlegen, Reiter Geräte, filtern, Gerät anklicken, neu laden | Baum zeigt die Geräte, Filter wirkt, Tab „UI-Encoder SSH“ öffnet sich und das Gerät ist markiert, Reiter bleibt nach dem Neuladen |
 | UI-13 | Fehlerfreiheit | Sammelprüfung über alle Browser-Tests | keine `pageerror`-Ereignisse |
