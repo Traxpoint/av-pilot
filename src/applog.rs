@@ -498,7 +498,7 @@ fn writer_loop(i: Arc<Inner>, rx: Receiver<Entry>) {
 
 fn save_events(i: &Inner) {
     let text = serde_json::to_string(&*i.events.lk()).unwrap_or_default();
-    let _ = fs::write(i.dir.join("events.json"), text);
+    let _ = crate::fsutil::atomic_write(&i.dir.join("events.json"), text.as_bytes());
 }
 
 // ---------------------------------------------------------------------------
@@ -1272,7 +1272,7 @@ pub async fn api_settings(
         return Err(ApiError::bad_request("Für die automatische Archivierung ein Archivziel wählen"));
     }
     let text = serde_json::to_string_pretty(&s).map_err(ie)?;
-    fs::write(i.dir.join("settings.json"), text).map_err(ie)?;
+    crate::fsutil::atomic_write(&i.dir.join("settings.json"), text.as_bytes()).map_err(ie)?;
     *i.settings.wr() = s.clone();
     crate::api::audit_pub(
         &state,

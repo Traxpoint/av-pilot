@@ -1,14 +1,14 @@
 {
   "name": "av-pilot",
   "displayName": "AV Pilot",
-  "version": "1.48.0",
+  "version": "1.48.1",
   "description": "AV-Geräte Verbindungsmanager und Überwachung für den NETGEAR Align Controller.",
   "license": "GPL-3.0-or-later",
   "homepage": "https://github.com/Traxpoint/av-pilot",
   "architectures": [
     "amd64"
   ],
-  "image": "av-pilot:1.48.0",
+  "image": "av-pilot:1.48.1",
   "ports": [
     {
       "container": 8080,

@@ -44,12 +44,7 @@ fn host_key(state: &AppState) -> Result<russh::keys::PrivateKey> {
     let mut rng = ssh_key::rand_core::OsRng;
     let key = ssh_key::PrivateKey::random(&mut rng, ssh_key::Algorithm::Ed25519)?;
     let text = key.to_openssh(ssh_key::LineEnding::LF)?;
-    std::fs::write(&path, text.as_bytes())?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
-    }
+    crate::fsutil::atomic_write(&path, text.as_bytes())?;
     russh::keys::PrivateKey::from_openssh(text.as_str()).context("Host-Key erzeugen")
 }
 
