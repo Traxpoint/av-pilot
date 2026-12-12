@@ -215,7 +215,12 @@ Repo: https://github.com/Traxpoint/av-pilot Deployment als Docker-Image / .app-D
   `api::migrate_legacy_connections` (Start + Import): owner=None → erster Admin + Team-Tresor.
   Downloads im Frontend nur per `download()` mit Einmal-Ticket; `?token=` gibt es nicht mehr.
 - `vnc.rs`: `check_fb_size`/`check_rect` (max. 8192) vor jeder Allokation/Kopie.
-- `tftp.rs`/`sftp_server.rs`: read-only Firmware-Server (TFTP_SERVER/SFTP_SERVER),
+- `fwsvc.rs` (seit v1.51): TFTP/SFTP zur Laufzeit starten/stoppen (Tasks mit abort, Binden vor dem Spawn → Fehler
+  sichtbar). Wahl aus der UI in data/firmware_services.json (Upload-Parameter serve_tftp/serve_sftp, POST
+  /api/firmware/services, Admin), beim Start wiederhergestellt; TFTP_SERVER/SFTP_SERVER=on = fest an (nicht abschaltbar);
+  letzte Firmware gelöscht → UI-gestartete Dienste stoppen. GET /api/firmware/servers liefert je Dienst
+  running/forced/chosen/port/listen/error.
+- `tftp.rs`/`sftp_server.rs`: read-only Firmware-Server (`run()` auf gebundenem Socket/Listener),
   TFTP: `SessionSlot` (max. 32, 4 pro IP), liest blockweise per `read_exact_at`,
   Listener pro Adresse (`*_LISTEN_ADDR`). `netif.rs`: Schnittstellen (/api/netifs) mit Art kind wired|wireless|virtual|loopback (sysfs wireless/phy80211/device, sonst Name; NETIF_KINDS überschreibt), v4_nets()/iface_for()/via_wireless(). Discovery ohne Schnittstelle: Multicast (mDNS-Senden, Gruppenbeitritt) auf allen LAN/WLAN-Schnittstellen (av.rs mcast_locals/join_group/send_mdns), mehrere Ziele per Komma, längere Timeouts hinter WLAN, Treffer mit `via`. Test: wlan_sim.py + e_wlan.js.
 - `demo.rs` (seit v1.45): Demo-Szenarien aus `demo/scenarios/*.json` (include_str, Liste FILES; Format in demo/README.md).

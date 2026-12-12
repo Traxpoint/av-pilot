@@ -194,10 +194,13 @@ fn ack_block(data: &[u8]) -> Option<u16> {
     }
 }
 
-/// TFTP-Server starten (Task); läuft bis zum App-Ende.
-pub async fn serve(state: Arc<AppState>, addr: std::net::SocketAddr) -> anyhow::Result<()> {
-    let sock = UdpSocket::bind(addr).await?;
-    tracing::info!("TFTP-Server (read-only) läuft auf udp://{addr}");
+/// TFTP-Server auf einem bereits gebundenen Socket betreiben (Task); läuft, bis
+/// der Task abgebrochen wird (Dienst in der Firmware-Ablage ausgeschaltet, siehe
+/// `fwsvc`). Laufende Übertragungen haben eigene Sockets und laufen zu Ende.
+pub async fn run(state: Arc<AppState>, sock: UdpSocket) -> anyhow::Result<()> {
+    if let Ok(addr) = sock.local_addr() {
+        tracing::info!("TFTP-Server (read-only) läuft auf udp://{addr}");
+    }
     let list = allowlist();
     let mut buf = vec![0u8; 2048];
     loop {

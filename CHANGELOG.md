@@ -6,6 +6,17 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.51.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.51.0) – 2026-12-12
+
+Start TFTP/SFTP from the firmware dialog / TFTP/SFTP im Firmware-Dialog starten
+
+- **Beim Hochladen wählen**: Im Firmware-Dialog unter „Bereitstellen für Geräte über“ TFTP und/oder SFTP ankreuzen – die gewählten Dienste starten sofort, ohne Umgebungsvariable und ohne Neustart der App.
+- **Schalter bei den Download-Adressen**: TFTP-Server und SFTP-Server lassen sich jederzeit starten oder stoppen (laufende Übertragungen laufen zu Ende). Die Wahl bleibt nach einem Neustart erhalten (`data/firmware_services.json`); wird die letzte Firmware gelöscht, stoppen die Dienste wieder. Kann ein Port nicht geöffnet werden, zeigt der Dialog den Fehler.
+- `TFTP_SERVER=on` / `SFTP_SERVER=on` schalten einen Dienst weiterhin fest ein (dann in der App nicht abschaltbar); Ports, Adressen und `TFTP_ALLOW` kommen wie bisher aus den Umgebungsvariablen. Nur Admins, Start/Stopp im Audit-Log.
+- **Choose when uploading**: in the firmware dialog, tick TFTP and/or SFTP under “Provide to devices via” – the chosen services start right away, without an environment variable and without restarting the app.
+- **Switches at the download addresses**: start or stop the TFTP and SFTP servers at any time (running transfers finish). The choice is kept after a restart (`data/firmware_services.json`); when the last firmware is deleted, the services stop again. If a port cannot be opened, the dialog shows the error.
+- `TFTP_SERVER=on` / `SFTP_SERVER=on` still switch a service on permanently (it then cannot be switched off in the app); ports, addresses and `TFTP_ALLOW` still come from the environment variables. Admins only, start/stop is audited.
+
 ## [1.50.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.50.0) – 2026-12-12
 
 Own certificate authority / Eigene Zertifizierungsstelle

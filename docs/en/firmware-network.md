@@ -4,7 +4,7 @@
 
 1. **Upload** (admin): open the firmware dialog, enter device type and version, choose the file. The app stores it under `data/firmware/<type>/<version>/` and computes the SHA-256 checksum.
 2. Mark the **recommended version** per device type (star). The `current` path always points to this file.
-3. Enable the **download servers**: `TFTP_SERVER=on` and/or `SFTP_SERVER=on`.
+3. Choose the **download servers**: when uploading, tick TFTP and/or SFTP under **Provide to devices via**. The chosen services start right away, without restarting the app. The **TFTP server** / **SFTP server** switches at the download addresses start or stop them at any time (running transfers finish). The choice is stored in `data/firmware_services.json` and restored after a restart. When the last firmware is deleted, the services stop again. With `TFTP_SERVER=on` or `SFTP_SERVER=on` a service runs permanently and cannot be switched off in the app. Ports, addresses and `TFTP_ALLOW` still come from the environment variables; if a port cannot be opened (e.g. in use), the dialog shows the error.
 4. The firmware dialog shows the **IP addresses** to enter on the device and ready-to-copy URLs per file.
 
 | Service | Port (default) | Paths | Authentication |

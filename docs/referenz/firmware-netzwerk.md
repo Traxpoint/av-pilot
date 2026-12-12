@@ -4,7 +4,7 @@
 
 1. **Hochladen** (Admin): Firmware-Dialog öffnen, Gerätetyp und Version angeben, Datei wählen. Die App speichert die Datei unter `data/firmware/<typ>/<version>/` und berechnet die SHA-256-Prüfsumme.
 2. **Empfohlene Version** pro Gerätetyp markieren (Stern). Der Pfad `current` zeigt immer auf diese Datei.
-3. **Download-Server** aktivieren: `TFTP_SERVER=on` und/oder `SFTP_SERVER=on`.
+3. **Download-Server** wählen: Beim Hochladen unter **Bereitstellen für Geräte über** TFTP und/oder SFTP ankreuzen. Die gewählten Dienste starten sofort, ohne Neustart der App. Die Schalter **TFTP-Server** / **SFTP-Server** oben bei den Download-Adressen starten oder stoppen sie jederzeit (laufende Übertragungen laufen zu Ende). Die Wahl wird in `data/firmware_services.json` gespeichert und nach einem Neustart wiederhergestellt. Wird die letzte Firmware gelöscht, stoppen die Dienste wieder. Mit `TFTP_SERVER=on` bzw. `SFTP_SERVER=on` läuft ein Dienst fest und lässt sich in der App nicht ausschalten. Ports, Adressen und `TFTP_ALLOW` kommen weiter aus den Umgebungsvariablen; kann ein Port nicht geöffnet werden (z. B. belegt), zeigt der Dialog den Fehler.
 4. Im Firmware-Dialog stehen die **IP-Adressen**, die im Gerät einzutragen sind, und pro Datei fertige URLs zum Kopieren.
 
 | Dienst | Port (Standard) | Pfade | Anmeldung |

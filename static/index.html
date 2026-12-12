@@ -523,6 +523,11 @@
         </div>
         <label class="full"><span data-i18n="fw.file">Firmware file</span><input id="fw-file" type="file"></label>
         <label class="full"><span data-i18n="fw.notes">Notes (optional)</span><input id="fw-notes" type="text" data-i18n-ph="conn.optional" placeholder="(optional)"></label>
+        <div class="fw-serve" id="fw-serve">
+          <span data-i18n="fw.serve">Provide to devices via</span>
+          <label class="radio" data-i18n-title="fw.serve.tftp.tip" title="Start the TFTP server after the upload (UDP, read-only, no sign-in)"><input type="checkbox" id="fw-serve-tftp"> TFTP</label>
+          <label class="radio" data-i18n-title="fw.serve.sftp.tip" title="Start the SFTP server after the upload (TCP, read-only, sign-in with an app user)"><input type="checkbox" id="fw-serve-sftp"> SFTP</label>
+        </div>
         <div class="archive-actions">
           <button class="btn primary" id="btn-fw-upload" data-i18n="fw.upload.btn">Upload</button>
           <span id="fw-upload-status" class="muted"></span>

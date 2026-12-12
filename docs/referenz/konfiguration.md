@@ -36,11 +36,11 @@ unverschlüsselt übertragen werden.
 
 | Variable | Standard | Bedeutung |
 |---|---|---|
-| `TFTP_SERVER` | `off` | `on` = TFTP-Server aktivieren (nur lesen) |
+| `TFTP_SERVER` | `off` | `on` = TFTP-Server fest einschalten (nur lesen, in der App nicht abschaltbar). Bei `off` startet er, wenn ein Admin ihn beim Firmware-Upload oder per Schalter im Firmware-Dialog wählt |
 | `TFTP_SERVER_PORT` | `1069` | UDP-Port (69 erfordert Root) |
 | `TFTP_ALLOW` | `192.168.0.0/16,10.0.0.0/8,172.16.0.0/12` | CIDR-Allowlist für TFTP-Clients |
 | `TFTP_LISTEN_ADDR` | `0.0.0.0` | Nur auf diesen IP-Adressen lauschen |
-| `SFTP_SERVER` | `off` | `on` = SFTP-Server aktivieren (nur lesen; Host-Key in `data/ssh_host_ed25519`) |
+| `SFTP_SERVER` | `off` | `on` = SFTP-Server fest einschalten (nur lesen; Host-Key in `data/ssh_host_ed25519`). Bei `off` startet er, wenn ein Admin ihn beim Firmware-Upload oder per Schalter im Firmware-Dialog wählt |
 | `SFTP_SERVER_PORT` | `2222` | TCP-Port |
 | `SFTP_LISTEN_ADDR` | `0.0.0.0` | Nur auf diesen IP-Adressen lauschen |
 | `PUBLIC_HOSTS` | *(leer = automatisch)* | IP-Adressen, die der Firmware-Dialog als Download-Adressen anzeigt (z. B. im Bridge-Modus) |

@@ -12,6 +12,7 @@ mod devices;
 mod discovery;
 mod forward;
 mod fsutil;
+mod fwsvc;
 mod health;
 mod hostkeys;
 mod https_redirect;
@@ -136,45 +137,9 @@ async fn main() -> anyhow::Result<()> {
         });
     }
 
-    // SFTP-Server optional aktivieren (Default: aus; Read-only für Firmware)
-    if std::env::var("SFTP_SERVER")
-        .map(|v| v.eq_ignore_ascii_case("on") || v == "1")
-        .unwrap_or(false)
-    {
-        let sftp_port: u16 = std::env::var("SFTP_SERVER_PORT")
-            .ok()
-            .and_then(|p| p.parse().ok())
-            .unwrap_or(2222);
-        // Multi-LAN: optional Adressliste (SFTP_LISTEN_ADDR, Default 0.0.0.0)
-        for ip in listen_addrs("SFTP_LISTEN_ADDR") {
-            let st = state.clone();
-            tokio::spawn(async move {
-                if let Err(e) = sftp_server::serve(st, (ip, sftp_port).into()).await {
-                    tracing::error!("SFTP-Server {ip}: {e}");
-                }
-            });
-        }
-    }
-
-    // TFTP-Server optional aktivieren (Default: aus; Read-only für Firmware)
-    if std::env::var("TFTP_SERVER")
-        .map(|v| v.eq_ignore_ascii_case("on") || v == "1")
-        .unwrap_or(false)
-    {
-        let tftp_port: u16 = std::env::var("TFTP_SERVER_PORT")
-            .ok()
-            .and_then(|p| p.parse().ok())
-            .unwrap_or(1069);
-        // Multi-LAN: optional Adressliste (TFTP_LISTEN_ADDR, Default 0.0.0.0)
-        for ip in listen_addrs("TFTP_LISTEN_ADDR") {
-            let st = state.clone();
-            tokio::spawn(async move {
-                if let Err(e) = tftp::serve(st, (ip, tftp_port).into()).await {
-                    tracing::error!("TFTP-Server {ip}: {e}");
-                }
-            });
-        }
-    }
+    // Firmware-Download-Dienste (TFTP/SFTP, read-only): per TFTP_SERVER/SFTP_SERVER=on
+    // fest an, sonst wie zuletzt in der Firmware-Ablage gewählt (data/firmware_services.json)
+    fwsvc::init(state.clone()).await;
 
     // SNMP: Hintergrund-Abfrage der Geräte + Trap-Empfänger (Default an, udp/1162,
     // da der Container ohne Root läuft; SNMP_TRAP=off schaltet ab)
@@ -348,7 +313,7 @@ fn tls_server(
 }
 
 /// Adressliste aus Env (kommagetrennte IPs; leer = 0.0.0.0).
-fn listen_addrs(var: &str) -> Vec<std::net::IpAddr> {
+pub(crate) fn listen_addrs(var: &str) -> Vec<std::net::IpAddr> {
     let addrs: Vec<std::net::IpAddr> = std::env::var(var)
         .unwrap_or_default()
         .split(',')
@@ -627,6 +592,7 @@ fn build_router(state: Arc<AppState>) -> Router {
                 .layer(DefaultBodyLimit::max(UPLOAD_BODY_LIMIT)),
         )
         .route("/api/firmware/servers", get(api::firmware_servers))
+        .route("/api/firmware/services", post(api::set_firmware_service))
         .route("/api/firmware/{id}/download", get(api::download_firmware))
         .route(
             "/api/firmware/{id}/current",
