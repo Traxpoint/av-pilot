@@ -1,10 +1,11 @@
-// PROTO-FW / PROTO-PEER: Firmware-Ablage mit TFTP-Server und Active-Active mit zweitem Knoten.
+// PROTO-FW / PROTO-PEER: Firmware-Ablage mit TFTP-/SFTP-Server und Active-Active mit zweitem Knoten.
 // Braucht keine Container.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 import { rmSync } from "node:fs";
+import net from "node:net";
 import { startApp, setupAdmin, freePort, freeUdpPort, waitFor, login, client, ADMIN_PASSWORD } from "../lib/harness.mjs";
 import { tftpGet } from "../lib/sinks.mjs";
 
@@ -41,6 +42,83 @@ test("PROTO-FW-02 TFTP: Client außerhalb von TFTP_ALLOW wird abgewiesen", async
     const admin = await setupAdmin(app);
     await admin.call("PUT", "/api/firmware?device_type=x&version=1&filename=a.bin", new Uint8Array(10), { headers: { "content-type": "application/octet-stream" } });
     await assert.rejects(tftpGet(tftpPort, "x/1/a.bin"), /TFTP-Fehler|Zeitüberschreitung/);
+  } finally {
+    await app.stop();
+  }
+});
+
+test("PROTO-FW-03 Dienste beim Hochladen starten (ohne TFTP_SERVER/SFTP_SERVER), stoppen, nach Neustart wieder da, leere Ablage stoppt", async () => {
+  const tftpPort = await freeUdpPort();
+  const sftpPort = await freePort();
+  const env = { TFTP_SERVER_PORT: String(tftpPort), TFTP_LISTEN_ADDR: "127.0.0.1", TFTP_ALLOW: "127.0.0.0/8", SFTP_SERVER_PORT: String(sftpPort), SFTP_LISTEN_ADDR: "127.0.0.1" };
+  const app = await startApp({ env });
+  let app2;
+  try {
+    const admin = await setupAdmin(app);
+    let srv = (await admin.get("/api/firmware/servers")).json;
+    assert.equal(srv.tftp.running, false, "TFTP läuft ohne Auswahl");
+    assert.equal(srv.sftp.running, false, "SFTP läuft ohne Auswahl");
+    const data = new Uint8Array(3000).map((_, i) => i % 251);
+    const up = await admin.call("PUT", "/api/firmware?device_type=enc&version=1.0&filename=fw.bin&serve_tftp=true&serve_sftp=true", data, { headers: { "content-type": "application/octet-stream" } });
+    assert.equal(up.status, 200, up.text);
+    assert.deepEqual(up.json.services_started.sort(), ["SFTP", "TFTP"], up.text);
+    const got = await tftpGet(tftpPort, "enc/1.0/fw.bin");
+    assert.equal(got.length, data.length);
+    srv = (await admin.get("/api/firmware/servers")).json;
+    assert.equal(srv.tftp.running, true);
+    assert.equal(srv.sftp.running, true);
+    assert.equal(srv.sftp.forced, false);
+    // SFTP-Port nimmt Verbindungen an (SSH-Banner)
+    const banner = await new Promise((resolve, reject) => {
+      const s = net.connect(sftpPort, "127.0.0.1");
+      s.once("data", (d) => { resolve(d.toString()); s.destroy(); });
+      s.once("error", reject);
+      setTimeout(() => { s.destroy(); reject(new Error("kein SSH-Banner")); }, 5000);
+    });
+    assert.match(banner, /^SSH-2\.0-/);
+    // Schalter: TFTP stoppen → Abruf scheitert, wieder starten → klappt
+    const off = await admin.post("/api/firmware/services", { service: "tftp", enabled: false });
+    assert.equal(off.status, 200, off.text);
+    assert.equal(off.json.running, false);
+    await assert.rejects(tftpGet(tftpPort, "enc/1.0/fw.bin"), /TFTP-Fehler|Zeitüberschreitung/);
+    assert.equal((await admin.post("/api/firmware/services", { service: "tftp", enabled: true })).status, 200);
+    assert.equal((await tftpGet(tftpPort, "enc/1.0/fw.bin")).length, data.length);
+    // Unbekannter Dienst wird abgewiesen
+    assert.equal((await admin.post("/api/firmware/services", { service: "ftp", enabled: true })).status, 400);
+    // Neustart: gewählte Dienste starten wieder
+    await app.stop({ keepData: true });
+    app2 = await startApp({ dataDir: app.dataDir, env });
+    const admin2 = client(app2.base, (await login(app2.base, "admin", ADMIN_PASSWORD)).json.token);
+    srv = (await admin2.get("/api/firmware/servers")).json;
+    assert.equal(srv.tftp.running, true, "TFTP nach Neustart nicht gestartet");
+    assert.equal(srv.sftp.running, true, "SFTP nach Neustart nicht gestartet");
+    assert.equal((await tftpGet(tftpPort, "enc/1.0/fw.bin")).length, data.length);
+    // Letzte Firmware löschen → Dienste stoppen
+    const fw = (await admin2.get("/api/firmware")).json[0];
+    const del = await admin2.call("DELETE", `/api/firmware/${fw.id}`);
+    assert.equal(del.status, 200, del.text);
+    assert.deepEqual(del.json.services_stopped.sort(), ["SFTP", "TFTP"]);
+    srv = (await admin2.get("/api/firmware/servers")).json;
+    assert.equal(srv.tftp.running, false);
+    assert.equal(srv.sftp.running, false);
+  } finally {
+    if (app2) await app2.stop();
+    else await app.stop();
+    rmSync(app.dataDir, { recursive: true, force: true });
+  }
+});
+
+test("PROTO-FW-04 TFTP_SERVER=on: Dienst läuft fest und lässt sich in der Oberfläche nicht ausschalten", async () => {
+  const tftpPort = await freeUdpPort();
+  const app = await startApp({ env: { TFTP_SERVER: "on", TFTP_SERVER_PORT: String(tftpPort), TFTP_LISTEN_ADDR: "127.0.0.1" } });
+  try {
+    const admin = await setupAdmin(app);
+    const srv = (await admin.get("/api/firmware/servers")).json;
+    assert.equal(srv.tftp.running, true);
+    assert.equal(srv.tftp.forced, true);
+    const off = await admin.post("/api/firmware/services", { service: "tftp", enabled: false });
+    assert.equal(off.status, 400, off.text);
+    assert.match(off.json.error, /TFTP_SERVER=on/);
   } finally {
     await app.stop();
   }

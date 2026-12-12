@@ -8,10 +8,10 @@ Diese Anleitung steht auch in der App: **F1** → Reiter **Anleitungen**.
 
 ![Firmware per TFTP oder SFTP bereitstellen](../../static/help/de/srv-vars.png)
 
-1. `TFTP_SERVER=on` schaltet den TFTP-Server ein (nur lesen). Port `TFTP_SERVER_PORT`, Standard `1069`. Damit Geräte den Standardport 69 nutzen können, in der App-Verwaltung UDP `69` → `1069` zuordnen.
+1. TFTP und SFTP brauchen keine Variable mehr: Sie starten, wenn du sie beim Hochladen einer Firmware auswählst (oder mit den Schaltern im Firmware-Dialog). `TFTP_SERVER=on` schaltet den TFTP-Server fest ein (nur lesen, in der App nicht abschaltbar). Port `TFTP_SERVER_PORT`, Standard `1069`. Damit Geräte den Standardport 69 nutzen können, in der App-Verwaltung UDP `69` → `1069` zuordnen.
 2. `TFTP_ALLOW`: Netze, die Firmware laden dürfen, z. B. `192.168.20.0/24`. Standard: alle privaten Netze.
 3. `TFTP_LISTEN_ADDR` / `SFTP_LISTEN_ADDR`: nur auf diesen IP-Adressen lauschen, z. B. nur im AV-Netz.
-4. `SFTP_SERVER=on` schaltet den SFTP-Server ein, Port `SFTP_SERVER_PORT` (Standard `2222`). Anmeldung mit App-Benutzer oder SSH-Schlüssel, nur lesen.
+4. `SFTP_SERVER=on` schaltet den SFTP-Server fest ein, Port `SFTP_SERVER_PORT` (Standard `2222`). Anmeldung mit App-Benutzer oder SSH-Schlüssel, nur lesen.
 5. `PUBLIC_HOSTS`: Adressen, die der Firmware-Dialog als Download-Adresse anzeigt, z. B. `192.168.20.5`. Nur nötig, wenn die automatisch erkannten Adressen nicht stimmen (Docker-Bridge-Netz).
 6. `NETIF_KINDS`: legt die Art einzelner Schnittstellen fest, falls die automatische LAN/WLAN-Erkennung nicht passt, z. B. `eth1=wireless,usb0=wired`. Wirkt auf die Kennzeichnung in den Auswahllisten und die längeren WLAN-Wartezeiten der Discovery.
 

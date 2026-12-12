@@ -36,11 +36,11 @@ be sent unencrypted.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `TFTP_SERVER` | `off` | `on` = enable the TFTP server (read-only) |
+| `TFTP_SERVER` | `off` | `on` = TFTP server permanently on (read-only, cannot be switched off in the app). With `off` it starts when an admin chooses it during a firmware upload or with the switch in the firmware dialog |
 | `TFTP_SERVER_PORT` | `1069` | UDP port (69 requires root) |
 | `TFTP_ALLOW` | `192.168.0.0/16,10.0.0.0/8,172.16.0.0/12` | CIDR allowlist for TFTP clients |
 | `TFTP_LISTEN_ADDR` | `0.0.0.0` | Listen only on these IP addresses |
-| `SFTP_SERVER` | `off` | `on` = enable the SFTP server (read-only; host key in `data/ssh_host_ed25519`) |
+| `SFTP_SERVER` | `off` | `on` = SFTP server permanently on (read-only; host key in `data/ssh_host_ed25519`). With `off` it starts when an admin chooses it during a firmware upload or with the switch in the firmware dialog |
 | `SFTP_SERVER_PORT` | `2222` | TCP port |
 | `SFTP_LISTEN_ADDR` | `0.0.0.0` | Listen only on these IP addresses |
 | `PUBLIC_HOSTS` | *(empty = automatic)* | IP addresses shown as download addresses in the firmware dialog (e.g. in bridge mode) |

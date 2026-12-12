@@ -239,6 +239,8 @@ Ohne Container. Die Active-Active-Tests starten zwei Instanzen mit HTTPS und dau
 |---|---|---|---|
 | PROTO-FW-01 | Firmware über TFTP | `TFTP_SERVER=on`, 70-KB-Datei hochladen, per eigenem TFTP-Client laden, als aktuell markieren, `…/current/…` laden, `../../auth.json` anfragen | Daten byte-gleich (auch > 128 Blöcke); `current` liefert die markierte Datei; Pfad-Trick → TFTP-Fehler |
 | PROTO-FW-02 | TFTP-Freigabeliste | `TFTP_ALLOW=10.0.0.0/8`, Anfrage von 127.0.0.1 | abgewiesen |
+| PROTO-FW-03 | Dienste beim Hochladen starten | ohne `TFTP_SERVER`/`SFTP_SERVER`: Upload mit `serve_tftp`/`serve_sftp`, TFTP-Abruf, SSH-Banner; Schalter aus/an; Neustart; letzte Firmware löschen | starten beim Upload, Schalter wirken, nach Neustart wieder aktiv, leere Ablage stoppt beide |
+| PROTO-FW-04 | Per Umgebungsvariable erzwungener Dienst | `TFTP_SERVER=on`, Ausschalten über `/api/firmware/services` | läuft, `forced`, Ausschalten mit 400 abgewiesen |
 | PROTO-PEER-01 | Zwei Knoten | gegenseitig `PEER_URL`/gleicher `PEER_KEY`; Gerät auf Knoten A anlegen | Prüfung `peer` meldet auf beiden „Partner … aktiv“; Gerät erscheint auf Knoten B |
 | PROTO-PEER-02 | Falscher Schlüssel | unterschiedliche `PEER_KEY` | Partner nie „aktiv“, Fehler zur Signatur/zum Schlüssel |
 | PROTO-PEER-03 | Beide Knoten befüllt | Knoten B allein mit eigenem Gerät betreiben, dann mit Knoten A (eigenes Gerät) koppeln | Abgleich angehalten (`sync_blocked`, Prüfung `peer` warnt); beide behalten ihr Gerät |

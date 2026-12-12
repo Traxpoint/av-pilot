@@ -542,6 +542,24 @@ input.invalid { border-color: var(--red) !important; }
   resize: vertical;
 }
 
+.fw-serve {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  margin: 6px 0 4px;
+}
+.fw-serve > span { color: var(--muted, #888); }
+.fw-serve label.radio { margin: 0; }
+.fw-svc-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  margin: 4px 0 8px;
+}
+.fw-svc-row label.radio { margin: 0; }
+.fw-svc-err { color: var(--danger, #d33); }
 .fw-urls {
   margin: 4px 0 10px 12px;
   padding: 8px 10px;

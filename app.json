@@ -1,14 +1,14 @@
 {
   "name": "av-pilot",
   "displayName": "AV Pilot",
-  "version": "1.50.0",
+  "version": "1.51.0",
   "description": "AV-Geräte Verbindungsmanager und Überwachung für den NETGEAR Align Controller.",
   "license": "GPL-3.0-or-later",
   "homepage": "https://github.com/Traxpoint/av-pilot",
   "architectures": [
     "amd64"
   ],
-  "image": "av-pilot:1.50.0",
+  "image": "av-pilot:1.51.0",
   "ports": [
     {
       "container": 8080,
@@ -25,7 +25,7 @@
       "container": 1069,
       "protocol": "udp",
       "optional": true,
-      "description": "TFTP-Server für Firmware (nur bei TFTP_SERVER=on, Port TFTP_SERVER_PORT)"
+      "description": "TFTP-Server für Firmware (startet bei Auswahl im Firmware-Dialog oder TFTP_SERVER=on, Port TFTP_SERVER_PORT)"
     },
     {
       "container": 1162,
@@ -37,7 +37,7 @@
       "container": 2222,
       "protocol": "tcp",
       "optional": true,
-      "description": "SFTP-Server für Firmware (nur bei SFTP_SERVER=on, Port SFTP_SERVER_PORT)"
+      "description": "SFTP-Server für Firmware (startet bei Auswahl im Firmware-Dialog oder SFTP_SERVER=on, Port SFTP_SERVER_PORT)"
     }
   ],
   "volumes": [
@@ -95,7 +95,7 @@
     {
       "name": "SFTP_SERVER",
       "default": "off",
-      "description": "on = SFTP-Server (SSH) für Firmware-Download (Auth: App-Benutzer/SSH-Keys, read-only)"
+      "description": "on = SFTP-Server (SSH) für Firmware-Download fest an (Auth: App-Benutzer/SSH-Keys, read-only); bei off startet ihn ein Admin im Firmware-Dialog"
     },
     {
       "name": "SFTP_SERVER_PORT",
@@ -105,7 +105,7 @@
     {
       "name": "TFTP_SERVER",
       "default": "off",
-      "description": "on = TFTP-Server für Firmware-Download an AV-Geräte (read-only)"
+      "description": "on = TFTP-Server für Firmware-Download an AV-Geräte fest an (read-only); bei off startet ihn ein Admin im Firmware-Dialog"
     },
     {
       "name": "SNMP_TRAP",

@@ -2612,7 +2612,7 @@ pub async fn multiexec(
 }
 
 // ---------------------------------------------------------------------------
-// Firmware-Repository (Ablage für AV-Geräte; TFTP/SFTP folgen später)
+// Firmware-Repository (Ablage für AV-Geräte; Download per TFTP/SFTP, siehe fwsvc)
 // ---------------------------------------------------------------------------
 
 /// Erlaubte Pfad-Bestandteile (Gerätetyp, Version, Dateiname) validieren:
@@ -2673,6 +2673,12 @@ pub struct FirmwareUploadQuery {
     pub version: String,
     pub filename: String,
     pub notes: Option<String>,
+    /// Nach dem Hochladen bereitstellen über TFTP (Dienst starten)
+    #[serde(default)]
+    pub serve_tftp: Option<bool>,
+    /// Nach dem Hochladen bereitstellen über SFTP (Dienst starten)
+    #[serde(default)]
+    pub serve_sftp: Option<bool>,
 }
 
 /// Anfrage-Inhalt stückweise in eine Datei schreiben (mit fsync); liefert Größe und SHA-256.
@@ -2776,20 +2782,23 @@ pub async fn upload_firmware(
         let _ = std::fs::remove_file(&tmp);
         return Err(ApiError::internal(e.into()));
     }
-    let mut store = state.store.wr();
-    // Bestehende Datei gleicher Adresse ersetzen (ID stabil halten)
-    let existing = store.firmware.iter().position(|f| {
-        f.device_type == rec.device_type && f.version == rec.version && f.filename == rec.filename
-    });
     let mut rec = rec;
-    if let Some(pos) = existing {
-        rec.id = store.firmware[pos].id.clone();
-        rec.is_current = store.firmware[pos].is_current;
-        store.firmware[pos] = rec.clone();
-    } else {
-        store.firmware.push(rec.clone());
+    {
+        let mut store = state.store.wr();
+        // Bestehende Datei gleicher Adresse ersetzen (ID stabil halten)
+        let existing = store.firmware.iter().position(|f| {
+            f.device_type == rec.device_type
+                && f.version == rec.version
+                && f.filename == rec.filename
+        });
+        if let Some(pos) = existing {
+            rec.id = store.firmware[pos].id.clone();
+            rec.is_current = store.firmware[pos].is_current;
+            store.firmware[pos] = rec.clone();
+        } else {
+            store.firmware.push(rec.clone());
+        }
     }
-    drop(store);
     audit(
         &state,
         &headers,
@@ -2797,7 +2806,28 @@ pub async fn upload_firmware(
         &format!("{}/{}: {}", device_type, version, filename),
     );
     state.save().map_err(|e| ApiError::internal(e.into()))?;
-    Ok(Json(json!(rec)))
+    // Gewählte Download-Dienste starten (laufende bleiben, abgewählte werden nicht gestoppt)
+    let mut started = Vec::new();
+    let mut service_errors = Vec::new();
+    for (svc, want) in [
+        (crate::fwsvc::Svc::Tftp, q.serve_tftp),
+        (crate::fwsvc::Svc::Sftp, q.serve_sftp),
+    ] {
+        if want != Some(true) || crate::fwsvc::is_running(svc) {
+            continue;
+        }
+        match crate::fwsvc::set(&state, svc, true).await {
+            Ok(()) => {
+                audit(&state, &headers, "firmware.service.start", svc.name());
+                started.push(svc.name());
+            }
+            Err(e) => service_errors.push(e),
+        }
+    }
+    let mut out = json!(rec);
+    out["services_started"] = json!(started);
+    out["service_errors"] = json!(service_errors);
+    Ok(Json(out))
 }
 
 /// Sichtbare Firmware laden (404 ohne Existenz-Leak).
@@ -2862,7 +2892,16 @@ pub async fn delete_firmware(
         &format!("{}/{}: {}", rec.device_type, rec.version, rec.filename),
     );
     state.save().map_err(|e| ApiError::internal(e.into()))?;
-    Ok(Json(json!({"ok": true})))
+    // Ablage leer → in der Oberfläche gestartete Download-Dienste wieder stoppen
+    let stopped: Vec<&str> = crate::fwsvc::stop_if_repository_empty(&state)
+        .await
+        .into_iter()
+        .map(|s| s.name())
+        .collect();
+    for name in &stopped {
+        audit(&state, &headers, "firmware.service.stop", name);
+    }
+    Ok(Json(json!({"ok": true, "services_stopped": stopped})))
 }
 
 /// POST /api/firmware/{id}/current – als empfohlene Version des Typs setzen
@@ -2962,21 +3001,6 @@ pub async fn user_export(
     })))
 }
 
-/// Ist ein Dienst per Env aktiviert ("on"/"1")?
-fn env_on(var: &str) -> bool {
-    std::env::var(var)
-        .map(|v| v.eq_ignore_ascii_case("on") || v == "1")
-        .unwrap_or(false)
-}
-
-/// Port aus Env (Fallback auf Default).
-fn env_port(var: &str, default: u16) -> u16 {
-    std::env::var(var)
-        .ok()
-        .and_then(|p| p.parse().ok())
-        .unwrap_or(default)
-}
-
 /// Konfigurierte Listen-Adressen eines Dienstes (leer = alle Adressen).
 fn env_listen(var: &str) -> Vec<String> {
     std::env::var(var)
@@ -2993,10 +3017,11 @@ fn env_listen(var: &str) -> Vec<String> {
 /// PUBLIC_HOSTS überschreibt die Adressen (z. B. im Docker-Bridge-Modus).
 pub async fn firmware_servers(State(state): State<Arc<AppState>>) -> Json<serde_json::Value> {
     let _ = state;
-    let tftp_on = env_on("TFTP_SERVER");
-    let sftp_on = env_on("SFTP_SERVER");
-    let tftp_port = env_port("TFTP_SERVER_PORT", 1069);
-    let sftp_port = env_port("SFTP_SERVER_PORT", 2222);
+    use crate::fwsvc::{status_json, Svc};
+    let tftp_status = status_json(Svc::Tftp);
+    let sftp_status = status_json(Svc::Sftp);
+    let tftp_on = tftp_status["running"].as_bool().unwrap_or(false);
+    let sftp_on = sftp_status["running"].as_bool().unwrap_or(false);
     let tftp_listen = env_listen("TFTP_LISTEN_ADDR");
     let sftp_listen = env_listen("SFTP_LISTEN_ADDR");
 
@@ -3045,11 +3070,43 @@ pub async fn firmware_servers(State(state): State<Arc<AppState>>) -> Json<serde_
 
     Json(json!({
         "addresses": addresses,
-        "tftp": {"enabled": tftp_on, "port": tftp_port},
-        "sftp": {"enabled": sftp_on, "port": sftp_port},
+        "tftp": tftp_status,
+        "sftp": sftp_status,
         "public_hosts": !public.is_empty(),
         "bridge_suspected": bridge_suspected,
     }))
+}
+
+#[derive(Deserialize)]
+pub struct FirmwareServiceBody {
+    pub service: String,
+    pub enabled: bool,
+}
+
+/// POST /api/firmware/services – TFTP/SFTP-Download-Dienst ohne Neustart starten
+/// oder stoppen (nur Admins). Per TFTP_SERVER/SFTP_SERVER=on erzwungene Dienste
+/// lassen sich nicht ausschalten.
+pub async fn set_firmware_service(
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+    Json(body): Json<FirmwareServiceBody>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    require_admin(&state, &headers)?;
+    let svc = crate::fwsvc::Svc::parse(&body.service)
+        .ok_or_else(|| ApiError::bad_request("Unbekannter Dienst (tftp oder sftp)"))?;
+    let was = crate::fwsvc::is_running(svc);
+    crate::fwsvc::set(&state, svc, body.enabled)
+        .await
+        .map_err(ApiError::bad_request)?;
+    if was != body.enabled {
+        let action = if body.enabled {
+            "firmware.service.start"
+        } else {
+            "firmware.service.stop"
+        };
+        audit(&state, &headers, action, svc.name());
+    }
+    Ok(Json(crate::fwsvc::status_json(svc)))
 }
 
 /// GET /api/netifs – lokale Schnittstellen (Multi-LAN-Dropdown im Editor).

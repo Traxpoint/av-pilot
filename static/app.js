@@ -2066,8 +2066,14 @@ function renderFirmwareServers() {
   wrap.innerHTML = "";
   const srv = S.fwServers;
   if (!srv) { wrap.textContent = t("fw.servers.error"); return; }
+  // Admins: Dienste direkt starten/stoppen (ohne Umgebungsvariable und Neustart)
+  if (S.isAdmin) wrap.appendChild(firmwareServiceSwitches(srv));
+  for (const [key, label] of [["tftp", "TFTP"], ["sftp", "SFTP"]]) {
+    if (srv[key].error) wrap.appendChild(el("div", "form-hint fw-svc-err", t("fw.svc.error", { svc: label, err: srv[key].error })));
+  }
+  syncFirmwareServeChoice();
   if (!srv.tftp.enabled && !srv.sftp.enabled) {
-    wrap.appendChild(el("div", "form-hint", t("fw.servers.none")));
+    wrap.appendChild(el("div", "form-hint", t(S.isAdmin ? "fw.servers.none.admin" : "fw.servers.none")));
     return;
   }
   if (srv.bridge_suspected) {
@@ -2089,6 +2095,58 @@ function renderFirmwareServers() {
   }
   table.appendChild(tb);
   wrap.appendChild(table);
+}
+
+// Schalter "TFTP-Server / SFTP-Server aktiv" (nur Admins). Per Umgebungsvariable
+// erzwungene Dienste sind gesperrt (TFTP_SERVER/SFTP_SERVER=on).
+function firmwareServiceSwitches(srv) {
+  const row = el("div", "fw-svc-row");
+  for (const [key, label] of [["tftp", "TFTP"], ["sftp", "SFTP"]]) {
+    const info = srv[key];
+    const lab = el("label", "radio");
+    const cb = el("input");
+    cb.type = "checkbox";
+    cb.id = `fw-svc-${key}`;
+    cb.checked = !!info.running;
+    cb.disabled = !!info.forced;
+    lab.title = info.forced
+      ? t("fw.svc.forced", { svc: label, env: key === "tftp" ? "TFTP_SERVER" : "SFTP_SERVER" })
+      : t(info.running ? "fw.svc.stop.tip" : "fw.svc.start.tip", { svc: label, port: info.port });
+    cb.onchange = async () => {
+      cb.disabled = true;
+      try {
+        await api("/api/firmware/services", { method: "POST", json: { service: key, enabled: cb.checked } });
+        toast(t(cb.checked ? "fw.svc.started" : "fw.svc.stopped", { svc: label }));
+      } catch (e) { toast(e.message, "error"); }
+      loadFirmwareServers();
+    };
+    lab.append(cb, document.createTextNode(" " + t("fw.svc.label", { svc: label, port: info.port, proto: key === "tftp" ? "udp" : "tcp" })));
+    row.appendChild(lab);
+  }
+  return row;
+}
+
+// Upload-Auswahl "Bereitstellen über": laufende Dienste sind vorausgewählt
+// (per Umgebungsvariable erzwungene fest), sonst die zuletzt gewählten.
+function syncFirmwareServeChoice() {
+  const srv = S.fwServers;
+  let last = {};
+  try { last = JSON.parse(localStorage.getItem("avpilot_fw_serve") || "{}"); } catch (_) {}
+  for (const key of ["tftp", "sftp"]) {
+    const cb = $(`#fw-serve-${key}`);
+    if (!cb) continue;
+    const info = srv && srv[key];
+    const lab = cb.closest("label");
+    if (info && (info.running || info.forced)) {
+      cb.checked = true;
+      cb.disabled = true;
+      if (lab) lab.title = t("fw.serve.running", { svc: key.toUpperCase() });
+    } else {
+      cb.checked = !!last[key];
+      cb.disabled = false;
+      if (lab) lab.title = t(`fw.serve.${key}.tip`);
+    }
+  }
 }
 
 // Fertige URLs für eine Firmware-Datei pro Adresse (current oder feste Version)
@@ -2166,7 +2224,12 @@ async function renderFirmware() {
       bDel.title = t("fw.delete");
       bDel.onclick = async () => {
         if (!confirm(t("fw.delete.confirm", { name: f.filename }))) return;
-        try { await api(`/api/firmware/${f.id}`, { method: "DELETE" }); renderFirmware(); } catch (e) { toast(e.message, "error"); }
+        try {
+          const r = await api(`/api/firmware/${f.id}`, { method: "DELETE" });
+          if (r && r.services_stopped && r.services_stopped.length) toast(t("fw.svc.emptystop", { svc: r.services_stopped.join(" + ") }));
+          renderFirmware();
+          loadFirmwareServers();
+        } catch (e) { toast(e.message, "error"); }
       };
       const bUrls = iconEl("button", "btn small", "link");
       bUrls.title = t("fw.urls");
@@ -2185,7 +2248,10 @@ async function uploadFirmware() {
   const version = $("#fw-version").value.trim();
   const file = $("#fw-file").files[0];
   if (!type || !version || !file) { toast(t("fw.incomplete"), "error"); return; }
-  const q = new URLSearchParams({ device_type: type, version, filename: file.name, notes: $("#fw-notes").value });
+  const serve = { tftp: $("#fw-serve-tftp").checked, sftp: $("#fw-serve-sftp").checked };
+  try { localStorage.setItem("avpilot_fw_serve", JSON.stringify(serve)); } catch (_) {}
+  const q = new URLSearchParams({ device_type: type, version, filename: file.name, notes: $("#fw-notes").value,
+    serve_tftp: serve.tftp, serve_sftp: serve.sftp });
   const btn = $("#btn-fw-upload");
   btn.disabled = true;
   $("#fw-upload-status").textContent = t("fw.uploading");
@@ -2197,10 +2263,14 @@ async function uploadFirmware() {
     });
     const j = await r.json();
     if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
-    $("#fw-upload-status").textContent = t("fw.uploaded", { name: j.filename });
+    let status = t("fw.uploaded", { name: j.filename });
+    if (j.services_started && j.services_started.length) status += " · " + t("fw.svc.started", { svc: j.services_started.join(" + ") });
+    $("#fw-upload-status").textContent = status;
+    for (const err of j.service_errors || []) toast(err, "error");
     $("#fw-file").value = "";
     $("#fw-notes").value = "";
     renderFirmware();
+    loadFirmwareServers();
   } catch (e) {
     $("#fw-upload-status").textContent = e.message;
   } finally {

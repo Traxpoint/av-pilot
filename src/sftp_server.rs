@@ -202,15 +202,27 @@ impl Handler for SshSession {
     }
 }
 
-/// SFTP-Server starten (Task); läuft bis zum App-Ende.
-pub async fn serve(state: Arc<AppState>, addr: std::net::SocketAddr) -> Result<()> {
-    let config = russh::server::Config {
-        keys: vec![host_key(&state)?],
+/// Server-Konfiguration mit dem persistenten Host-Key.
+pub fn config(state: &AppState) -> Result<Arc<russh::server::Config>> {
+    Ok(Arc::new(russh::server::Config {
+        keys: vec![host_key(state)?],
         ..Default::default()
-    };
-    tracing::info!("SFTP-Server (read-only, Firmware) läuft auf {addr}");
+    }))
+}
+
+/// SFTP-Server auf einem bereits gebundenen Listener betreiben (Task); läuft, bis
+/// der Task abgebrochen wird (Dienst in der Firmware-Ablage ausgeschaltet, siehe
+/// `fwsvc`). Bestehende Sitzungen laufen in eigenen Tasks zu Ende.
+pub async fn run(
+    state: Arc<AppState>,
+    listener: tokio::net::TcpListener,
+    config: Arc<russh::server::Config>,
+) -> Result<()> {
+    if let Ok(addr) = listener.local_addr() {
+        tracing::info!("SFTP-Server (read-only, Firmware) läuft auf {addr}");
+    }
     SshServer { state }
-        .run_on_address(Arc::new(config), addr)
+        .run_on_socket(config, &listener)
         .await
         .context("SFTP-Server")
 }

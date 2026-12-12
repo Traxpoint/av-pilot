@@ -104,6 +104,8 @@
   "fsutil::tests::atomic_write_replaces_and_is_private": "Atomares Schreiben: neue Fassung ersetzt die alte, Modus 0600, keine tmp-Reste",
   "fsutil::tests::corrupt_without_backup_is_an_error": "Beschädigte Datei ohne Sicherung führt zu einem Fehler statt zu leeren Daten",
   "fsutil::tests::missing_then_good_then_corrupt_uses_backup": "Beschädigte Datei wird beiseitegelegt und aus der Sicherung (.bak) wiederhergestellt",
+  "fwsvc::tests::choice_roundtrip": "Firmware-Dienste: gespeicherte Auswahl TFTP/SFTP bleibt beim Speichern/Laden erhalten, leere Datei = alles aus",
+  "fwsvc::tests::svc_parse": "Firmware-Dienste: Namen tftp/sftp werden erkannt (Groß-/Kleinschreibung egal), andere abgewiesen",
   "health::tests::host_only": "Hostname aus URL für Meldungen",
   "health::tests::http_date": "HTTP-Date-Header wird als Zeitreferenz gelesen",
   "health::tests::pause_of_whole_process_is_no_hang": "Pause des ganzen Prozesses (Ruhezustand) zählt nicht als Hänger",
