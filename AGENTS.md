@@ -184,7 +184,10 @@ Repo: https://github.com/Traxpoint/av-pilot Deployment als Docker-Image / .app-D
   tot nach 90 s (Prüfung `peer`), `is_owner(key)` = FNV-1a % 2 über sortierte Knoten-IDs (data/peer-node.id) entscheidet,
   wer Alarm-/Trap-Mails verschickt, Ack-Weitergabe, Konfig-Abgleich (Lamport-Zähler cfg_rev/cfg_origin/cfg_base in
   inventory meta; Devices::save() → peer::bump, apply_remote() ohne bump), optional Trap-Relay. /api/peer/* ohne Sitzung
-  (auth_middleware-Ausnahme), Handler prüfen HMAC-SHA256 selbst; Konfig AES-GCM-verschlüsselt.
+  (auth_middleware-Ausnahme), Handler prüfen HMAC-SHA256 selbst und signieren ihre Antworten (`signed()`, seit v1.49;
+  `call()` verwirft unsignierte Antworten); Konfig AES-GCM-verschlüsselt. Abgleich angehalten (`sync_block_reason`) bei
+  anderer Minor-Version oder wenn beide Knoten befüllt und nie abgeglichen sind (außer PEER_ADOPT=on); http:// nur mit
+  PEER_ALLOW_HTTP=on; Partner mit hängender Zustellung (Beat.notify_problem) → `is_owner` liefert immer true.
   `monitoring.rs`: MonitorDb (eine Connection hinter Mutex; Aufrufe aus async-Code per
   spawn_blocking), Tabellen samples/samples_hourly/traps/meta + metric_samples/metric_hourly/alerts (ALERT_RETENTION_DAYS), stündliche Wartung
   (Verdichtung ab meta.agg_until, Retention MONITORING_RAW_DAYS/_RETENTION_DAYS, TRAP_RETENTION_DAYS),

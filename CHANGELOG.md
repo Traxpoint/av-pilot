@@ -6,6 +6,21 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.49.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.49.0) – 2026-12-12
+
+Active-Active hardened / Active-Active abgesichert
+
+- **Kein Datenverlust mehr beim Koppeln zweier befüllter Knoten**: Hatten beide Knoten schon eigene Geräte, übernahm bisher einer still die Konfiguration des anderen und löschte dabei seine Geräte samt Verlauf. Jetzt hält der Abgleich an und meldet das (Systemzustand, App-Log `peer.sync_blocked`); die Überwachung läuft auf beiden weiter. Mit `PEER_ADOPT=on` übernimmt ein Knoten bewusst die Konfiguration des Partners.
+- **Abgleich nur zwischen gleichen Versionen**: Unterscheidet sich die Version (Haupt- und Nebenversion), wird die Konfiguration nicht abgeglichen, bis beide Knoten aktualisiert sind.
+- **Signierte Antworten**: Auch die Antworten des Partners sind jetzt per HMAC an Anfrage, Status und Inhalt gebunden. Eine gefälschte Heartbeat-Antwort kann keine Geräte mehr einem Phantom-Knoten zuteilen und so deren Alarm-Mails unterdrücken. `PEER_URL` mit `http://` nur noch mit `PEER_ALLOW_HTTP=on`.
+- **Zuständigkeit berücksichtigt die Zustellung des Partners**: Meldet der Partner seit über 10 min hängende Benachrichtigungen, stellt dieser Knoten alle Alarme selbst zu. Der nicht zuständige Knoten verbraucht kein Mail-Stundenkontingent mehr und kennt offene Alarme, sodass er bei einer Übernahme auch deren Ende meldet.
+- Hinweis: Knoten mit 1.48.x und 1.49.0 erkennen sich gegenseitig nicht (Partner gilt als ausgefallen, beide benachrichtigen). Beide Knoten zeitnah aktualisieren.
+- **No more data loss when pairing two filled nodes**: if both nodes already had their own devices, one silently took over the other's configuration and deleted its own devices including history. Sync now pauses and reports it (system status, app log `peer.sync_blocked`); monitoring continues on both. With `PEER_ADOPT=on` a node deliberately takes over the partner's configuration.
+- **Sync only between equal versions**: if major or minor versions differ, the configuration is not synced until both nodes are updated.
+- **Signed responses**: the partner's responses are now bound by HMAC to request, status and content. A forged heartbeat reply can no longer assign devices to a phantom node and suppress their alert mails. `PEER_URL` with `http://` only with `PEER_ALLOW_HTTP=on`.
+- **Ownership considers the partner's delivery**: if the partner reports notifications stuck for more than 10 min, this node delivers all alerts itself. The non-owner no longer uses up the hourly mail quota and tracks open alerts, so after a takeover it also reports when they end.
+- Note: nodes on 1.48.x and 1.49.0 do not recognise each other (partner counts as down, both notify). Update both nodes promptly.
+
 ## [1.48.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.48.1) – 2026-12-12
 
 Safe configuration files / Konfigurationsdateien abgesichert

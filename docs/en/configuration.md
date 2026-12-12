@@ -86,6 +86,8 @@ Values saved in the UI (`logs/settings.json`) take precedence. See [guide 10](gu
 | `RUST_LOG` | `info` | Log level |
 | `PEER_URL` | *(empty)* | Active-active: address of the second AV Pilot node, e.g. `https://10.0.0.2:8080` (empty = no redundancy) |
 | `PEER_KEY` | *(empty)* | Active-active: shared key of both nodes, at least 32 characters |
+| `PEER_ADOPT` | `off` | Active-active: `on` = this node takes over the partner's configuration at the first sync and discards its own devices including history. Only needed if both nodes already had devices; set back to `off` afterwards |
+| `PEER_ALLOW_HTTP` | `off` | Active-active: `on` allows `PEER_URL` with `http://` (isolated networks only; content is still signed and the configuration encrypted) |
 | `PEER_TRAPS` | `local` | Active-active: `local` (traps to one node only), `both` (to both, only the responsible node notifies), `relay` (forward to the partner) |
 
 ## Data directory

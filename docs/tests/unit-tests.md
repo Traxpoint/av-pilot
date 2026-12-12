@@ -7,11 +7,11 @@ Die Unit-Tests stehen direkt im Quelltext (`#[cfg(test)] mod tests` am Ende jede
 Sie laufen ohne Netz und ohne externe Dienste mit `cargo test --locked` (Stufe `unit`).
 Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Test im jeweiligen Modul.
 
-**Anzahl:** 174 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
+**Anzahl:** 177 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
 
 | Modul | Bereich | Tests |
 |---|---|---|
-| [`alerts`](#alerts) | Schwellwert-Regeln, Vorlagen je Gerätetyp, Hysterese/Entprellung, Intervalle | 8 |
+| [`alerts`](#alerts) | Schwellwert-Regeln, Vorlagen je Gerätetyp, Hysterese/Entprellung, Intervalle | 9 |
 | [`api`](#api) | API-Hilfen: Eingabeprüfung, Rechte, Import-IDs, Client-IP, Weiterleitungsregeln | 9 |
 | [`applog`](#applog) | App-Log: Rotation, Filter, Grenzen, Archiv, Pseudonymisierung | 5 |
 | [`audit`](#audit) | Audit-Log: Rotation, Aufbewahrung, Pseudonymisierung | 5 |
@@ -34,7 +34,7 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`netif`](#netif) | Netzwerkschnittstellen: Art (LAN/WLAN/virtuell), Subnetz-Zuordnung | 3 |
 | [`notify`](#notify) | Benachrichtigungs-Warteschlange (Mail/Webhook/Syslog), Backoff | 2 |
 | [`oidc`](#oidc) | OpenID Connect: PKCE, Token-Prüfung | 1 |
-| [`peer`](#peer) | Active-Active: Signatur, Verschlüsselung, Zuständigkeit, Konfig-Abgleich | 5 |
+| [`peer`](#peer) | Active-Active: Signatur, Verschlüsselung, Zuständigkeit, Konfig-Abgleich | 7 |
 | [`platforms`](#platforms) | Hersteller-Plattformen: Crestron, AMX/SVSI, Lightware, Matrox | 6 |
 | [`siem`](#siem) | SIEM-Export (Syslog/Webhook) | 2 |
 | [`snmp`](#snmp) | SNMP-Client v1/v2c/v3: BER, USM, RFC-3414-Testvektoren, Traps | 11 |
@@ -55,6 +55,7 @@ Datei: [`src/alerts.rs`](../../src/alerts.rs) – Schwellwert-Regeln, Vorlagen j
 | `lower_bound_and_text_rules` | Regeln mit Untergrenze (kleiner als) und Text-Regeln (enthält/ist gleich) lösen richtig aus |
 | `mail_throttling_and_digest` | Alarm-Mails werden gedrosselt und als Sammelmail verschickt |
 | `new_templates_added_once` | Neue Alarm-Vorlagen werden bei einem Update genau einmal ergänzt, gelöschte nicht wiederhergestellt |
+| `non_owner_keeps_state_but_sends_nothing` | Active-Active: nicht zuständiger Knoten verschickt keine Alarm-Mail und verbraucht kein Stundenkontingent, merkt sich den Alarm aber für eine Übernahme |
 | `scope_override_and_disable` | Spezifischere Regel (Gerät > Gruppe > Standard > Typ > alle) überschreibt allgemeinere, auch zum Abschalten |
 | `templates_validate_and_kind` | Alle Vorlagen sind gültig und passen zu ihrem Gerätetyp |
 | `unreachable_device_keeps_other_alerts` | Nicht erreichbares Gerät meldet nur „down“ und lässt bestehende Alarme stehen |
@@ -346,8 +347,10 @@ Datei: [`src/peer.rs`](../../src/peer.rs) – Active-Active: Signatur, Verschlü
 | `newer_ordering` | Konfigurationsstände (Lamport-Zähler) werden richtig geordnet |
 | `owner_is_stable_and_splits` | Zuständiger Knoten je Gerät ist stabil und verteilt gleichmäßig |
 | `peer_activity_rules` | Partner gilt nach 90 s ohne Lebenszeichen als ausgefallen |
+| `response_signature_checks` | Antworten des Partners sind signiert; fehlende oder falsche Signatur, anderer Status oder veränderter Inhalt werden abgewiesen |
 | `seal_roundtrip_and_aad` | Verschlüsselte Konfiguration (AES-GCM) mit Zusatzdaten |
 | `signature_checks` | HMAC-Signatur, Zeitfenster und Wiederholungsschutz |
+| `sync_guard_blocks_risky_merges` | Konfigurationsabgleich wird bei unterschiedlicher Version oder zwei befüllten, nie abgeglichenen Knoten angehalten (außer PEER_ADOPT) |
 
 ## platforms
 

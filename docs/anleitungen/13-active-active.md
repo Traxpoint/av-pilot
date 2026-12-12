@@ -50,6 +50,9 @@ Meldungen und was zu tun ist:
 - *Partner … nie erreicht*: IP-Adresse, Port, Firewall und `WEB_ALLOW` prüfen; `PEER_URL` muss auf den **anderen** Knoten zeigen.
 - *Signatur falsch – PEER_KEY auf beiden Knoten gleich setzen*: Die Schlüssel unterscheiden sich.
 - Logging-Fehler `peer.config` (*PEER_KEY fehlt oder ist kürzer als 32 Zeichen* oder *PEER_URL muss mit https:// beginnen*): Die Redundanz ist aus, bis der Wert korrigiert ist.
+- *Konfigurationsabgleich angehalten: Partner läuft mit v…*: Beide Knoten auf dieselbe Version bringen. Bis dahin überwachen beide weiter, nur Änderungen an Geräten und Einstellungen werden nicht abgeglichen.
+- *Konfigurationsabgleich angehalten: beide Knoten haben eigene Geräte*: Beide Knoten wurden schon vor der Kopplung befüllt. Auf dem Knoten, dessen Geräte verworfen werden dürfen, `PEER_ADOPT=on` setzen und neu starten; nach dem ersten Abgleich wieder `off`.
+- *Antwort des Partners ohne gültige Signatur*: Partner läuft mit einer Version vor 1.49.0 oder die Verbindung wird umgeleitet. Beide Knoten aktualisieren; bis dahin gilt der Partner als ausgefallen und dieser Knoten benachrichtigt allein.
 - *Partner hat dieselbe Knoten-ID*: Das Datenverzeichnis wurde kopiert. Knoten B neu und leer installieren (oder dort `data/peer-node.id` löschen) und neu starten.
 
 Fällt ein Knoten aus, meldet der andere nach 90 s eine Warnung per Mail und übernimmt alle Benachrichtigungen. Ein geordneter Neustart (Update) gilt 10 min lang als Wartung ohne Alarm.

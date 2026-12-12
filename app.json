@@ -1,14 +1,14 @@
 {
   "name": "av-pilot",
   "displayName": "AV Pilot",
-  "version": "1.48.1",
+  "version": "1.49.0",
   "description": "AV-Geräte Verbindungsmanager und Überwachung für den NETGEAR Align Controller.",
   "license": "GPL-3.0-or-later",
   "homepage": "https://github.com/Traxpoint/av-pilot",
   "architectures": [
     "amd64"
   ],
-  "image": "av-pilot:1.48.1",
+  "image": "av-pilot:1.49.0",
   "ports": [
     {
       "container": 8080,
@@ -271,6 +271,16 @@
       "name": "PEER_TRAPS",
       "default": "local",
       "description": "Active-Active: local = Geräte senden Traps nur an einen Knoten; both = an beide, nur der zuständige benachrichtigt; relay = Traps an den Partner weiterreichen"
+    },
+    {
+      "name": "PEER_ADOPT",
+      "default": "off",
+      "description": "Active-Active: on = dieser Knoten übernimmt beim ersten Abgleich die Konfiguration des Partners und verwirft seine eigenen Geräte samt Verlauf (nur nötig, wenn beide Knoten schon Geräte hatten)"
+    },
+    {
+      "name": "PEER_ALLOW_HTTP",
+      "default": "off",
+      "description": "Active-Active: on erlaubt PEER_URL mit http:// (nur in abgeschotteten Netzen)"
     },
     {
       "name": "RUST_LOG",

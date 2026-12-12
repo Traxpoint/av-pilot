@@ -785,7 +785,15 @@ impl Engine {
     }
 
     /// Wählt die Ereignisse für eine E-Mail aus (Schweregrad, Drosselung, Stundenlimit).
+    #[cfg(test)]
     pub fn mail_select(&mut self, s: &AlertSettings, events: &[Event], now: Instant) -> (Vec<Event>, u32) {
+        self.mail_select_as(s, events, now, true)
+    }
+
+    /// Wie `mail_select`; `owner = false` (Active-Active, Partner ist zuständig): Zustand
+    /// für eine spätere Übernahme mitführen (Drosselung, offene gemeldete Alarme), aber
+    /// weder das Stundenkontingent verbrauchen noch Meldungen liefern.
+    pub fn mail_select_as(&mut self, s: &AlertSettings, events: &[Event], now: Instant, owner: bool) -> (Vec<Event>, u32) {
         if self.hour_start.map(|h| now.duration_since(h) >= Duration::from_secs(3600)).unwrap_or(true) {
             self.hour_start = Some(now);
             self.hour_count = 0;
@@ -820,7 +828,7 @@ impl Engine {
             });
             return (picked, 0);
         }
-        if s.max_per_hour > 0 && self.hour_count >= s.max_per_hour {
+        if owner && s.max_per_hour > 0 && self.hour_count >= s.max_per_hour {
             self.mail_suppressed += picked.len() as u32;
             self.mail_suppressed_total += picked.len() as u64;
             cleared.iter().for_each(|k| {
@@ -828,7 +836,9 @@ impl Engine {
             });
             return (Vec::new(), 0);
         }
-        self.hour_count += 1;
+        if owner {
+            self.hour_count += 1;
+        }
         for ev in &picked {
             if ev.kind != EventKind::Clear {
                 self.mail_last.insert(ev.alert.akey.clone(), now);
@@ -840,6 +850,9 @@ impl Engine {
         });
         if self.mail_last.len() > 8192 {
             self.mail_last.retain(|_, t| now.duration_since(*t) < Duration::from_secs(24 * 3600));
+        }
+        if !owner {
+            return (Vec::new(), 0);
         }
         let sup = std::mem::take(&mut self.mail_suppressed);
         (picked, sup)
@@ -1045,13 +1058,11 @@ pub async fn process(state: &Arc<AppState>, dev: &Device, values: Vec<MetricValu
     if !mail_on && !channels {
         return;
     }
-    let (picked, suppressed) = state.devices.alerts.lk().mail_select(&s, &events, Instant::now());
+    // Active-Active: nur der zuständige Knoten benachrichtigt. Der andere führt den
+    // Zustand mit (für eine nahtlose Übernahme), ohne sein Stundenkontingent zu verbrauchen.
+    let owner = crate::peer::is_owner(&dev.id);
+    let (picked, suppressed) = state.devices.alerts.lk().mail_select_as(&s, &events, Instant::now(), owner);
     if picked.is_empty() {
-        return;
-    }
-    // Active-Active: nur der zuständige Knoten benachrichtigt (die Drosselung oben läuft
-    // trotzdem mit, damit der Partner bei einem Ausfall nahtlos übernimmt)
-    if !crate::peer::is_owner(&dev.id) {
         return;
     }
     let (subject, body) = compose(dev, &picked, suppressed);
@@ -1471,6 +1482,24 @@ mod tests {
         let (p, _) = e.mail_select(&s, &ev, t0 + Duration::from_secs(60));
         assert!(p.is_empty());
         assert_eq!(e.mail_suppressed_total, 1);
+    }
+
+    #[test]
+    fn non_owner_keeps_state_but_sends_nothing() {
+        let s = AlertSettings { mail: true, throttle_minutes: 10, max_per_hour: 1, ..settings(vec![AlertRule { id: "t".into(), metric: "temp".into(), warn: Some(60.0), polls: 1, ..Default::default() }]) };
+        let d = dev();
+        let mut e = Engine::default();
+        let t0 = Instant::now();
+        let ev = e.evaluate(&s, &d, "x", &[mv("temp", "1", 70.0)], true, 1);
+        // Partner ist zuständig: keine Mail, kein Stundenkontingent verbraucht
+        let (p, _) = e.mail_select_as(&s, &ev, t0, false);
+        assert!(p.is_empty());
+        assert_eq!(e.hour_count, 0);
+        // Übernahme: das Ende des Alarms wird gemeldet, obwohl der Beginn beim Partner lag
+        let ev = e.evaluate(&s, &d, "x", &[mv("temp", "1", 40.0)], true, 2);
+        let (p, _) = e.mail_select_as(&s, &ev, t0 + Duration::from_secs(5), true);
+        assert_eq!(p.len(), 1);
+        assert_eq!(p[0].kind, EventKind::Clear);
     }
 
     #[test]

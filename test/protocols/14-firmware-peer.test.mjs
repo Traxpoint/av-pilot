@@ -3,7 +3,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { startApp, setupAdmin, freePort, freeUdpPort, waitFor } from "../lib/harness.mjs";
+import { createServer } from "node:http";
+import { rmSync } from "node:fs";
+import { startApp, setupAdmin, freePort, freeUdpPort, waitFor, login, client, ADMIN_PASSWORD } from "../lib/harness.mjs";
 import { tftpGet } from "../lib/sinks.mjs";
 
 test("PROTO-FW-01 Firmware hochladen, als aktuell markieren, per TFTP abrufen (auch über „current“)", async () => {
@@ -93,5 +95,78 @@ test("PROTO-PEER-02 Falscher PEER_KEY: Partner wird nicht akzeptiert", async () 
     await a.stop();
     await b.stop();
     delete process.env.NODE_TLS_REJECT_UNAUTHORIZED;
+  }
+});
+
+test("PROTO-PEER-03 Beide Knoten schon befüllt: Abgleich angehalten, keine Geräte gelöscht", async () => {
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+  const [pa, pb] = [await freePort(), await freePort()];
+  const key = "avtest-peer-key-0123456789-abcdefghijkl";
+  // Knoten B zuerst allein betreiben und befüllen
+  const b0 = await startApp({ port: pb, env: { TLS_MODE: "https" } });
+  const admB0 = await setupAdmin(b0);
+  assert.equal((await admB0.post("/api/devices", { name: "Gerät-B", host: "192.0.2.82" })).status, 200);
+  await b0.stop({ keepData: true });
+  const a = await startApp({ port: pa, env: { TLS_MODE: "https", PEER_URL: `https://127.0.0.1:${pb}`, PEER_KEY: key } });
+  let b;
+  try {
+    const admA = await setupAdmin(a);
+    assert.equal((await admA.post("/api/devices", { name: "Gerät-A", host: "192.0.2.81" })).status, 200);
+    b = await startApp({ port: pb, dataDir: b0.dataDir, env: { TLS_MODE: "https", PEER_URL: `https://127.0.0.1:${pa}`, PEER_KEY: key } });
+    const admB = client(b.base, (await login(b.base, "admin", ADMIN_PASSWORD)).json.token);
+    const blocked = await waitFor(async () => {
+      for (const adm of [admA, admB]) {
+        const h = (await adm.get("/api/health")).json;
+        if (h.peer && h.peer.sync_blocked) return h;
+      }
+      return null;
+    }, { timeout: 70000, interval: 2000, what: "Abgleich angehalten" });
+    assert.match(blocked.peer.sync_blocked, /beide Knoten haben eigene Geräte/);
+    assert.ok(blocked.checks.some((c) => c.name === "peer" && c.level !== "ok"), "Prüfung peer warnt nicht");
+    const names = async (adm) => (await adm.get("/api/devices")).json.devices.map((d) => d.name);
+    assert.deepEqual(await names(admA), ["Gerät-A"]);
+    assert.deepEqual(await names(admB), ["Gerät-B"]);
+  } finally {
+    await a.stop();
+    if (b) await b.stop();
+    rmSync(b0.dataDir, { recursive: true, force: true });
+    delete process.env.NODE_TLS_REJECT_UNAUTHORIZED;
+  }
+});
+
+test("PROTO-PEER-04 Unsignierte Antwort eines vermeintlichen Partners wird verworfen", async () => {
+  // falscher Partner: beantwortet jeden Heartbeat mit 200 und plausiblem Inhalt, aber ohne Signatur
+  const fake = createServer((req, res) => {
+    req.resume();
+    req.on("end", () => {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ node: "phantom", version: "9.9.9", health: "ok", time: Math.floor(Date.now() / 1000), rev: 0, origin: "", leaving: false }));
+    });
+  });
+  await new Promise((r) => fake.listen(0, "127.0.0.1", r));
+  const a = await startApp({ env: { PEER_URL: `http://127.0.0.1:${fake.address().port}`, PEER_ALLOW_HTTP: "on", PEER_KEY: "avtest-peer-key-0123456789-abcdefghijkl" } });
+  try {
+    const admA = await setupAdmin(a);
+    const h = await waitFor(async () => {
+      const x = (await admA.get("/api/health")).json;
+      return x.peer && x.peer.last_error && x;
+    }, { timeout: 15000, what: "Heartbeat-Fehler" });
+    assert.match(h.peer.last_error[1], /ohne gültige Signatur/);
+    assert.equal(h.peer.peer_node, null, "Phantom-Knoten übernommen");
+  } finally {
+    await a.stop();
+    fake.close();
+  }
+});
+
+test("PROTO-PEER-05 PEER_URL mit http:// nur mit PEER_ALLOW_HTTP=on", async () => {
+  const a = await startApp({ env: { PEER_URL: "http://127.0.0.1:9", PEER_KEY: "avtest-peer-key-0123456789-abcdefghijkl" } });
+  try {
+    const admA = await setupAdmin(a);
+    const h = (await admA.get("/api/health")).json;
+    assert.ok(!h.peer, `Redundanz trotz http:// aktiv: ${JSON.stringify(h.peer)}`);
+    assert.match(a.log, /PEER_ALLOW_HTTP/);
+  } finally {
+    await a.stop();
   }
 });

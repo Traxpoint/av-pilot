@@ -222,7 +222,7 @@ Die Instanz läuft mit `SIEM_MODE=syslog_udp`.
 ### 2.5 Firmware und Active-Active – [`14-firmware-peer.test.mjs`](../../test/protocols/14-firmware-peer.test.mjs)
 
 Ohne Container. Die Active-Active-Tests starten zwei Instanzen mit HTTPS und dauern wegen des
-30-Sekunden-Heartbeats je etwa eine Minute.
+30-Sekunden-Heartbeats je etwa eine Minute (PEER-03 bis -05 deutlich kürzer).
 
 | ID | Was wird geprüft | Ablauf | Erwartetes Ergebnis |
 |---|---|---|---|
@@ -230,6 +230,9 @@ Ohne Container. Die Active-Active-Tests starten zwei Instanzen mit HTTPS und dau
 | PROTO-FW-02 | TFTP-Freigabeliste | `TFTP_ALLOW=10.0.0.0/8`, Anfrage von 127.0.0.1 | abgewiesen |
 | PROTO-PEER-01 | Zwei Knoten | gegenseitig `PEER_URL`/gleicher `PEER_KEY`; Gerät auf Knoten A anlegen | Prüfung `peer` meldet auf beiden „Partner … aktiv“; Gerät erscheint auf Knoten B |
 | PROTO-PEER-02 | Falscher Schlüssel | unterschiedliche `PEER_KEY` | Partner nie „aktiv“, Fehler zur Signatur/zum Schlüssel |
+| PROTO-PEER-03 | Beide Knoten befüllt | Knoten B allein mit eigenem Gerät betreiben, dann mit Knoten A (eigenes Gerät) koppeln | Abgleich angehalten (`sync_blocked`, Prüfung `peer` warnt); beide behalten ihr Gerät |
+| PROTO-PEER-04 | Unsignierte Antwort | falscher Partner (Node-HTTP-Server) beantwortet Heartbeats ohne Signatur, `PEER_ALLOW_HTTP=on` | Fehler „ohne gültige Signatur“, kein Partner übernommen |
+| PROTO-PEER-05 | Klartext-HTTP | `PEER_URL=http://…` ohne `PEER_ALLOW_HTTP` | Redundanz aus, Log nennt `PEER_ALLOW_HTTP` |
 
 ### 2.6 Single Sign-on (OIDC) – [`15-oidc.test.mjs`](../../test/protocols/15-oidc.test.mjs)
 
