@@ -13,7 +13,7 @@ zeigen die Anleitungen [12 bis 17](../anleitungen/12-umgebungsvariablen.md), z. 
 | `PORT` | `8080` | Port der Oberfläche (HTTPS; HTTP bei `TLS_MODE=off` oder `both`) |
 | `TLS_MODE` | `https` | `https` = nur HTTPS · `both` = HTTP auf `PORT` und HTTPS auf `TLS_PORT` · `off` = nur HTTP |
 | `TLS_PORT` | `8443` | HTTPS-Port im Modus `both` |
-| `TLS_CERT` / `TLS_KEY` | *(leer)* | Eigenes Zertifikat und Schlüssel (PEM). Leer = selbstsigniert in `data/tls/` |
+| `TLS_CERT` / `TLS_KEY` | *(leer)* | Eigenes Zertifikat und Schlüssel (PEM). Leer = Zertifikat der eigenen CA, wenn in der Schlüsselverwaltung eingeschaltet ([Anleitung 21](../anleitungen/21-zertifizierungsstelle.md)), sonst selbstsigniert in `data/tls/` |
 | `HTTPS_REDIRECT` | `on` | `http://`-Aufrufe auf dem HTTPS-Port per 301 auf `https://` umleiten (`off` = aus) |
 | `WEB_ALLOW` | *(leer = alle)* | CIDR-Allowlist für die Oberfläche, z. B. `192.168.1.0/24,10.0.0.5` |
 | `TRUSTED_PROXIES` | *(leer = keiner)* | Reverse-Proxys, deren `X-Forwarded-For`/`X-Real-IP` für Client-IP, `WEB_ALLOW`, Login-Bremse und Audit-Log gilt, z. B. `127.0.0.1,172.17.0.1`. Ohne Eintrag zählt immer die direkte Peer-Adresse. |

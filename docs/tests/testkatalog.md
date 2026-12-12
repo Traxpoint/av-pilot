@@ -142,6 +142,16 @@ Jeder Test startet eine eigene Instanz mit den genannten Umgebungsvariablen.
 | API-NET-05 | Proxy-Header | wie 04, mit `X-Forwarded-For: 10.99.0.5`; dann mit `TRUSTED_PROXIES=127.0.0.1/32` | ohne vertrauenswürdigen Proxy weiter 403; mit ihm 200 |
 | API-NET-06 | Eigenes Zertifikat | Zertifikat per `openssl` erzeugen, `TLS_CERT`/`TLS_KEY` | App liefert genau dieses Zertifikat (CN `avpilot-test.example`) |
 
+### 1.8 Zertifizierungsstelle – [`08-ca.test.mjs`](../../test/integration/08-ca.test.mjs)
+
+| ID | Was wird geprüft | Ablauf | Erwartetes Ergebnis |
+|---|---|---|---|
+| API-CA-01 | CA anlegen | Betrachter und Admin legen eine CA an, kurze Passphrase, zweite CA; `/ca.crt` ohne Anmeldung | nur Admin mit Passphrase ≥ 12 Zeichen; `root.key.enc` ohne Klartextschlüssel; Root-Zertifikat öffentlich ladbar; Betrachter sieht keine Liste |
+| API-CA-02 | Ausstellen | Formular (PEM, PKCS#12), Namen außerhalb der Beschränkung, Laufzeit > 825 Tage, Download/Entfernen; mit `openssl`: Kette prüfen, Geräte-CSR signieren, PKCS#12 lesen | Kette gültig (`openssl verify`), CSR ohne Schlüssel zurück, Fremdnamen und zu lange Laufzeit 400, Betrachter abgewiesen |
+| API-CA-03 | Ablaufwarnung | Zertifikat mit 5 Tagen Laufzeit ausstellen, `/api/health` | Prüfung `certs` = warn mit dem Namen |
+| API-CA-04 | Erneuern und Löschen | Zwischen-CA mit falscher/richtiger Passphrase erneuern, CA löschen | nur mit richtiger Passphrase; danach `/ca.crt` 404 |
+| API-CA-05 | Weboberfläche mit CA-Zertifikat | `TLS_MODE=https`, CA mit `app_cert` anlegen, streng gegen die Root verbinden, wieder ausschalten | ohne Neustart gültiges Zertifikat der Zwischen-CA (SAN 127.0.0.1); nach dem Ausschalten wieder selbstsigniert |
+
 ---
 
 ## 2. Protokolle (Stufe `proto`)

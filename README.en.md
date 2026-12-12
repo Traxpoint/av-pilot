@@ -180,6 +180,7 @@ click or what to enter. The same illustrated guides are built into the app: pres
 | 18 | [Own AV standards](docs/en/guides/18-own-av-standards.md) | name, detection features (ports, mDNS, MAC, keywords, sysObjectID, HTTP), test |
 | 19 | [Demo scenarios](docs/en/guides/19-demo-scenarios.md) | control room, TV broadcaster, conference, arena and more with simulated devices, history and alerts |
 | 20 | [Device data in the main window](docs/en/guides/20-device-view.md) | values, reachability, availability over 24 h/7/30/90 days, outages, MTTR/MTBF |
+| 21 | [Own certificate authority](docs/en/guides/21-certificate-authority.md) | TLS certificates for web interface and devices, distribute the root certificate, CSR, PKCS#12, expiry warning |
 
 <table>
 <tr>

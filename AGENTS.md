@@ -21,7 +21,7 @@ Repo: https://github.com/Traxpoint/av-pilot Deployment als Docker-Image / .app-D
 - Persistenz: JSON in `$DATA_DIR` (Standard `./data`, im Container `/data`):
   `store.json` (Verbindungen, Gruppen, Snippets) + `keys/` + `known_hosts` (TOFU)
   + `archives/` + `auth.json` (Login/LDAP/OIDC, 0600) + `vaults/` (Tresore,
-  `_team.key`) + `firmware/` + `audit.jsonl` + `tls/` + `ssh_host_ed25519`.
+  `_team.key`) + `firmware/` + `audit.jsonl` + `tls/` + `ca/` (eigene CA) + `ssh_host_ed25519`.
   Periodisch erfasste Daten (Geräteabfragen, Traps) in SQLite `monitoring.db`
   (rusqlite „bundled“, WAL) – siehe `monitoring.rs`.
 
@@ -225,6 +225,15 @@ Repo: https://github.com/Traxpoint/av-pilot Deployment als Docker-Image / .app-D
   Laden: Verlauf per Offline-`alerts::Engine` im 5-min-Raster (`backfill`, Rohwerte ≤48 h, ältere als Stundenwerte), Schreiben
   in einer Transaktion (`MonitorDb::demo_insert`). API /api/demo, /api/demo/{id}/load|remove (nur Admins). UI: Geräte → Demo.
 - `https_redirect.rs`: HTTP→HTTPS auf demselben Port (siehe TLS).
+- `ca.rs` (seit v1.50): eigene X.509-CA (Schlüsselverwaltung → Reiter Zertifizierungsstelle, `#keys-pane-ca`, app.js CA/
+  loadCa/renderCa). data/ca/: ca.json (Metadaten, Liste issued, Cache je data_dir), root.key.enc (AES-256-GCM, PBKDF2 600k aus
+  CA-Passphrase, nie gespeichert), intermediate.key (0600), app.crt/app.key. ECDSA P-256 via rcgen (Feature x509-parser),
+  Name Constraints auf Root+Zwischen-CA (fehlt IP- oder DNS-Typ → Typ gesperrt), `permitted()` prüft SANs vorab. Ausstellen per
+  Formular (Schlüssel nur in der Antwort, nie gespeichert; PKCS#12 über p12-keystore) oder CSR (`CertificateSigningRequestParams`,
+  nur CN/SANs übernommen). App-Zertifikat: main.rs `tls_material()` (TLS_CERT/KEY > CA > selbstsigniert), `ca::remember_tls` +
+  `reload_tls` (RustlsConfig::reload_from_pem, ohne Neustart), stündlich `spawn_renewal`. Health-Prüfung `certs` (nur warn).
+  API /api/ca* (GET alle Angemeldeten, gefiltert; Rest require_admin), öffentlich /ca.crt und /ca.der. Nicht im Peer-Abgleich.
+  Bilder: scripts/doku-screenshots/i_ca.js <lang>.
 - Frontend-Eingaben: druckbare Zeichen → `text` (Unicode, layout-sicher);
   Tastenkombis/Steuertasten → `key` (Browser `code` → Scancode/Keysym).
 

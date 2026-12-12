@@ -7,7 +7,7 @@ Die Unit-Tests stehen direkt im Quelltext (`#[cfg(test)] mod tests` am Ende jede
 Sie laufen ohne Netz und ohne externe Dienste mit `cargo test --locked` (Stufe `unit`).
 Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Test im jeweiligen Modul.
 
-**Anzahl:** 183 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
+**Anzahl:** 187 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
 
 | Modul | Bereich | Tests |
 |---|---|---|
@@ -17,6 +17,7 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`audit`](#audit) | Audit-Log: Rotation, Aufbewahrung, Pseudonymisierung | 5 |
 | [`auth`](#auth) | Anmeldung, Passwort-Hashing, TOTP, Sitzungen, Login-Bremse, Gruppenrechte | 23 |
 | [`av`](#av) | AV-/Licht-Erkennung aus mDNS, SAP/SDP, QDP, Ports, OUI, sysDescr, sACN/Art-Net | 13 |
+| [`ca`](#ca) |  | 4 |
 | [`crypto_tests`](#cryptotests) | TLS-Krypto-Provider (main.rs) | 1 |
 | [`customstd`](#customstd) | Eigene AV-Standards: Prüfung, Grenzen, Merkmalsabgleich | 6 |
 | [`demo`](#demo) |  | 5 |
@@ -149,6 +150,17 @@ Datei: [`src/av.rs`](../../src/av.rs) – AV-/Licht-Erkennung aus mDNS, SAP/SDP,
 | `sap_and_sdp_classification` | SAP/SDP: ST 2110, AES67, Dante werden unterschieden |
 | `sdvoe_detection` | SDVoE wird erkannt |
 | `text_and_oui_hints` | AV-Standards aus Texten (sysDescr) und MAC-Herstellerkennung |
+
+## ca
+
+Datei: [`src/ca.rs`](../../src/ca.rs) – 
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `app_certificate_and_health` | Zertifikat der Weboberfläche von der eigenen CA: nur erlaubte Adressen, neu nur bei geänderten Adressen, Ablaufwarnung in der Selbstüberwachung |
+| `constraints_parse_and_match` | CA-Namensbeschränkung: Netze/Domains werden geprüft und normalisiert, IPs und Namen korrekt als erlaubt/verboten erkannt |
+| `create_issue_sign_and_verify_chain` | Eigene CA: anlegen (Root-Schlüssel nur verschlüsselt), ausstellen per Formular und CSR, Kette und Signaturen gültig, PKCS#12 (AES und 3DES), Erneuern und Löschen nur mit Passphrase |
+| `missing_type_is_blocked` | CA-Namensbeschränkung: fehlt IP oder DNS in der Liste, wird dieser Namenstyp ganz gesperrt (sonst nach RFC 5280 unbeschränkt) |
 
 ## crypto_tests
 

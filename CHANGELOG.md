@@ -6,6 +6,21 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.50.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.50.0) – 2026-12-12
+
+Own certificate authority / Eigene Zertifizierungsstelle
+
+- **Schlüsselverwaltung → Zertifizierungsstelle**: AV Pilot stellt als eigene CA TLS-Zertifikate aus. Root-CA (ECDSA P-256, 10 Jahre) mit Schlüssel nur verschlüsselt (CA-Passphrase, PBKDF2 600 000 Runden, nicht gespeichert), Zwischen-CA (3 Jahre) für den Alltag, Namensbeschränkung auf private Netze und lokale Domains (anpassbar).
+- **Weboberfläche mit CA-Zertifikat**: auf Wunsch bezieht AV Pilot sein HTTPS-Zertifikat von der eigenen CA, für alle eigenen Adressen, wird ohne Neustart geladen und automatisch erneuert. Root-Zertifikat einmal verteilen (ohne Anmeldung unter `/ca.crt` bzw. `/ca.der`, Anleitung je System in der App) – keine Browserwarnungen mehr.
+- **Zertifikate für Geräte**: per Formular (Schlüssel wird erzeugt, nur einmal ausgeliefert, PEM oder PKCS#12/.pfx mit AES-256 oder 3DES) oder durch Signieren eines CSR des Geräts; Name und Adresse aus der Geräteliste übernehmbar. Liste der ausgestellten Zertifikate mit Ablaufdatum.
+- **Ablaufwarnung** in der Selbstüberwachung (Prüfung „Zertifikate“): Gerätezertifikate 30 Tage, Root/Zwischen-CA 60 Tage vor Ablauf.
+- Nur Admins; alle Aktionen im Audit-Log. Neue Anleitung 21 (de/en) und F1-Hilfe. Noch nicht enthalten: Widerruf/Sperrlisten, Zwischen-CA je Active-Active-Knoten, Import einer Firmen-CA.
+- **Key management → Certificate authority**: AV Pilot issues TLS certificates as its own CA. Root CA (ECDSA P-256, 10 years) whose key is stored only encrypted (CA passphrase, PBKDF2 600,000 rounds, never stored), intermediate CA (3 years) for daily use, name constraints limited to private networks and local domains (editable).
+- **Web interface with a CA certificate**: optionally AV Pilot takes its HTTPS certificate from its own CA, for all its addresses, loaded without a restart and renewed automatically. Distribute the root certificate once (without sign-in at `/ca.crt` or `/ca.der`, per-system instructions in the app) – no more browser warnings.
+- **Certificates for devices**: via form (key is generated and delivered only once, PEM or PKCS#12/.pfx with AES-256 or 3DES) or by signing the device's CSR; name and address can be taken from the device list. List of issued certificates with expiry.
+- **Expiry warning** in self-monitoring (check “Certificates”): device certificates 30 days, root/intermediate CA 60 days before expiry.
+- Admins only; every action is audited. New guide 21 (de/en) and F1 help. Not yet included: revocation/CRLs, one intermediate CA per active-active node, importing a company CA.
+
 ## [1.49.3](https://github.com/Traxpoint/av-pilot/releases/tag/v1.49.3) – 2026-12-12
 
 Code quality / Codequalität

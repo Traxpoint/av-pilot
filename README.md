@@ -179,6 +179,7 @@ Markierungen zeigen, wo Sie klicken oder etwas eintragen.
 | 18 | [Eigene AV-Standards](docs/anleitungen/18-eigene-av-standards.md) | Name, Erkennungsmerkmale (Ports, mDNS, MAC, Stichwörter, sysObjectID, HTTP), Test |
 | 19 | [Demo-Szenarien](docs/anleitungen/19-demo-szenarien.md) | Leitstelle, TV-Sender, Konferenz, Arena u. a. mit simulierten Geräten, Verlauf und Alarmen |
 | 20 | [Gerätedaten im Hauptfenster](docs/anleitungen/20-geraeteansicht.md) | Werte, Erreichbarkeit, Verfügbarkeit über 24 h/7/30/90 Tage, Ausfälle, MTTR/MTBF |
+| 21 | [Eigene Zertifizierungsstelle](docs/anleitungen/21-zertifizierungsstelle.md) | TLS-Zertifikate für Weboberfläche und Geräte, Root-Zertifikat verteilen, CSR, PKCS#12, Ablaufwarnung |
 
 <table>
 <tr>

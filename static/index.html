@@ -185,7 +185,11 @@
 <div class="modal-backdrop hidden" id="modal-keys">
   <div class="modal modal-wide">
     <div class="modal-title" data-i18n="keys.title">Key management</div>
-    <div class="modal-body">
+    <div class="help-tabs keys-tabs" role="tablist">
+      <button class="help-tab with-icon active" role="tab" aria-selected="true" data-keys-tab="keys" data-icon="key-round" data-icon-size="15"><span data-i18n="keys.tab.keys">SSH keys</span></button>
+      <button class="help-tab with-icon" role="tab" aria-selected="false" data-keys-tab="ca" data-icon="shield-check" data-icon-size="15" data-i18n-title="ca.tab.title" title="Own certificate authority for TLS certificates"><span data-i18n="ca.tab">Certificate authority</span></button>
+    </div>
+    <div class="modal-body" id="keys-pane-keys" role="tabpanel">
       <div id="keys-list"></div>
       <details class="key-details">
         <summary data-i18n="keys.gen">Generate new key</summary>
@@ -201,6 +205,61 @@
         <label><span data-i18n="keys.gen.name">Name</span><input id="ki-name" type="text"></label>
         <label><span data-i18n="keys.import.content">Private key (OpenSSH format)</span><textarea id="ki-content" rows="6" spellcheck="false" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"></textarea></label>
         <button class="btn primary" id="btn-import-key" data-i18n="keys.import.btn">Import</button>
+      </details>
+    </div>
+    <div class="modal-body hidden" id="keys-pane-ca" role="tabpanel">
+      <div id="ca-status"></div>
+      <details class="key-details ca-only-new" id="ca-create-details" open>
+        <summary data-i18n="ca.create">Create certificate authority</summary>
+        <p class="form-hint" data-i18n="ca.create.hint">AV Pilot creates a root CA and an intermediate CA. The root key is stored encrypted with the passphrase only; the passphrase is not saved. Without it, the intermediate CA cannot be renewed later – keep it safe.</p>
+        <div class="form-grid">
+          <label><span data-i18n="ca.name">Name</span><input id="ca-name" type="text" maxlength="64" placeholder="AV Pilot"></label>
+          <label><span data-i18n="ca.pass">CA passphrase (min. 12 characters)</span><span class="pw-field"><input id="ca-pass" type="password" autocomplete="new-password"><button type="button" class="pw-eye" data-pw-eye="ca-pass" data-i18n-title="conn.password.show" title="Show password" data-icon="eye" data-icon-size="16"></button></span></label>
+          <label><span data-i18n="ca.pass2">Repeat passphrase</span><span class="pw-field"><input id="ca-pass2" type="password" autocomplete="new-password"><button type="button" class="pw-eye" data-pw-eye="ca-pass2" data-i18n-title="conn.password.show" title="Show password" data-icon="eye" data-icon-size="16"></button></span></label>
+        </div>
+        <label><span data-i18n="ca.constraints">Allowed networks and domains (name constraints, one per line)</span><textarea id="ca-constraints" rows="6" spellcheck="false"></textarea></label>
+        <p class="form-hint" data-i18n="ca.constraints.hint">Certificates of this CA are only valid for these networks and domains. Should the key ever be stolen, it cannot be misused for internet sites. Empty = no restriction (not recommended).</p>
+        <label class="radio"><input type="checkbox" id="ca-app-new" checked> <span data-i18n="ca.app">Use a certificate of this CA for the AV Pilot web interface</span></label>
+        <button class="btn primary" id="btn-ca-create" data-i18n="ca.create.btn">Create CA</button>
+      </details>
+      <details class="key-details ca-only-exists admin-only" id="ca-issue-details" open>
+        <summary data-i18n="ca.issue">Issue certificate</summary>
+        <div class="ca-mode">
+          <label class="radio"><input type="radio" name="ca-mode" id="ca-mode-form" checked> <span data-i18n="ca.mode.form">Create key and certificate</span></label>
+          <label class="radio"><input type="radio" name="ca-mode" id="ca-mode-csr"> <span data-i18n="ca.mode.csr">Sign a CSR from the device</span></label>
+        </div>
+        <div id="ca-form-wrap">
+          <div class="form-grid">
+            <label><span data-i18n="ca.from.dev">Fill in from device</span><select id="ca-dev"></select></label>
+            <label><span data-i18n="ca.cn">Name (CN)</span><input id="ca-cn" type="text" maxlength="64" placeholder="nvx-foh-1"></label>
+          </div>
+        </div>
+        <label id="ca-csr-wrap" class="hidden"><span data-i18n="ca.csr">CSR (PEM)</span><textarea id="ca-csr" rows="6" spellcheck="false" placeholder="-----BEGIN CERTIFICATE REQUEST-----"></textarea></label>
+        <label><span id="ca-sans-label" data-i18n="ca.sans">Names and IP addresses (one per line)</span><textarea id="ca-sans" rows="3" spellcheck="false" placeholder="192.168.10.21&#10;nvx-foh-1.local"></textarea></label>
+        <div class="form-grid">
+          <label><span data-i18n="ca.usage">Usage</span><select id="ca-usage"><option value="server" data-i18n="ca.usage.server">Server (HTTPS)</option><option value="client" data-i18n="ca.usage.client">Client</option><option value="both" data-i18n="ca.usage.both">Server and client</option></select></label>
+          <label><span data-i18n="ca.days">Validity (days)</span><input id="ca-days" type="number" min="1" max="825" value="397"></label>
+          <label class="ca-form-only"><span data-i18n="ca.format">Format</span><select id="ca-format"><option value="pem" data-i18n="ca.format.pem">PEM (certificate + key)</option><option value="p12" data-i18n="ca.format.p12">PKCS#12 / .pfx (AES-256)</option><option value="p12-legacy" data-i18n="ca.format.p12legacy">PKCS#12 / .pfx (3DES, older devices)</option></select></label>
+          <label class="ca-form-only hidden" id="ca-p12pw-wrap"><span data-i18n="ca.p12pw">.pfx password (min. 8 characters)</span><span class="pw-field"><input id="ca-p12pw" type="password" autocomplete="new-password"><button type="button" class="pw-eye" data-pw-eye="ca-p12pw" data-i18n-title="conn.password.show" title="Show password" data-icon="eye" data-icon-size="16"></button></span></label>
+        </div>
+        <p class="form-hint ca-form-only" data-i18n="ca.key.once">The private key is only delivered with this download and is not stored by AV Pilot.</p>
+        <button class="btn primary" id="btn-ca-issue" data-i18n="ca.issue.btn">Issue and download</button>
+      </details>
+      <details class="key-details ca-only-exists admin-only" id="ca-list-details" open>
+        <summary data-i18n="ca.list">Issued certificates</summary>
+        <div id="ca-list"></div>
+      </details>
+      <details class="key-details ca-only-exists admin-only" id="ca-admin-details">
+        <summary data-i18n="ca.manage">Manage CA</summary>
+        <label class="radio"><input type="checkbox" id="ca-app"> <span data-i18n="ca.app">Use a certificate of this CA for the AV Pilot web interface</span></label>
+        <p class="form-hint" id="ca-app-hint"></p>
+        <div class="form-grid">
+          <label><span data-i18n="ca.pass.current">CA passphrase</span><span class="pw-field"><input id="ca-pass-cur" type="password" autocomplete="off"><button type="button" class="pw-eye" data-pw-eye="ca-pass-cur" data-i18n-title="conn.password.show" title="Show password" data-icon="eye" data-icon-size="16"></button></span></label>
+        </div>
+        <div class="btn-row">
+          <button class="btn" id="btn-ca-renew" data-i18n="ca.renew">Renew intermediate CA</button>
+          <button class="btn danger" id="btn-ca-delete" data-i18n="ca.delete">Delete CA</button>
+        </div>
       </details>
     </div>
     <div class="modal-footer">
