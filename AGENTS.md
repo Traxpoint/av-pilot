@@ -108,6 +108,12 @@ Repo: https://github.com/Traxpoint/av-pilot Deployment als Docker-Image / .app-D
   openDiscoveryModal() = Reiter Discovery, minimizeDevicesWindow() beim Öffnen einer Verbindung. Escape
   schließt das Fenster NICHT. devLiveRefresh() alle 15 s: nur Baum + #dev-head-status (Formulare bleiben).
   desktop.js leitet Tasten aus .app-window/.modal-backdrop nicht an RDP/VNC weiter.
+- Geräteansicht im Hauptfenster (seit v1.48): Tab-Typ „dev“ (addTab, entry.devId/reload, je Gerät einmal), openDeviceView(d)/
+  renderDeviceView() in app.js; öffnet über den Aktivitäts-Knopf/Strg+I der Seitenleisten-Zeile (Klick verbindet weiter, nur
+  sideDevAction-Fallback „view“). Lädt GET /api/devices/{id} (devices::get_device), /availability (MonitorDb::availability →
+  compute_availability: Ausfälle aus Rohwerten minutengenau, aus Stundenwerten stundengenau/approx, Kennzahlen 1/7/30/90 Tage,
+  MTTR/MTBF, max. 200 Ausfälle) und /history?hours=24|720; Messwerte über devMetricsBlock(d). Refresh 30 s nur bei sichtbarem Tab.
+  Bilder: scripts/doku-screenshots/h_devview.js <lang> (Demo „Leitstelle“). Fenster Geräte & Überwachung bleibt unverändert.
 - Status-Punkte (devDotCls/devStatusText): up grün, down rot, unknown grau, .stale = nur Ring (älter als
   3 × check_interval, min. 180 s). Backend: devices::is_monitored() (SNMP, TCP-Port, Hersteller-API);
   nicht überwachte Geräte prüft der Poller per reach_check() (TCP auf Zugangsport, services, 80/443/22/23;

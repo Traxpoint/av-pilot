@@ -26,11 +26,11 @@ Test-IDs mit Ablauf und erwartetem Ergebnis) und in der [Liste der Unit-Tests](u
 
 | Stufe | Was | Wogegen | Anzahl | Dauer* | Beschreibung |
 |---|---|---|---|---|---|
-| `unit` | Rust-Unit-Tests (Parser, Krypto, Erkennung, Datenbanken …) | Code direkt, ohne laufende App | 158 (2 davon nur in `proto`) | ~1 min (+ Build) | [unit-tests.md](unit-tests.md) |
-| `api` | Integrations-/API-Tests | laufende App über HTTP/WebSocket | 70 IDs | ~1 min | [Katalog §1](testkatalog.md#1-integration-stufe-api) |
+| `unit` | Rust-Unit-Tests (Parser, Krypto, Erkennung, Datenbanken …) | Code direkt, ohne laufende App | 160 (2 davon nur in `proto`) | ~1 min (+ Build) | [unit-tests.md](unit-tests.md) |
+| `api` | Integrations-/API-Tests | laufende App über HTTP/WebSocket | 71 IDs | ~1 min | [Katalog §1](testkatalog.md#1-integration-stufe-api) |
 | `proto` | Protokolle: SSH, SFTP, Weiterleitungen, Telnet, VNC, RDP, SNMP v1/v2c/v3, Traps, Mail, Webhook, Syslog, SIEM, TFTP, Active-Active, OIDC | echte Server in Docker-Containern und lokale Empfänger | 42 IDs + 2 Rust-Interop-Tests | ~3 min (+ Image-Build beim ersten Mal) | [Katalog §2](testkatalog.md#2-protokolle-stufe-proto) |
 | `sim` | AV-Erkennung: Licht (sACN, Art-Net, RDM, OSC, KiNET, MA-Net), Codecs/Steuerungen (NVX, SVSI, Matrox, Lightware), eigene Standards, LAN+WLAN | Simulatoren in Linux-Netz-Namespaces | 20 IDs | ~2 min | [Katalog §3](testkatalog.md#3-simulatoren-stufe-sim) |
-| `ui` | Weboberfläche in Chromium: Login, Sprachen, Dialoge, Rechte, Terminal, Geräte-Reiter | laufende App + Playwright | 14 IDs (16 Testfälle) | ~1 min | [Katalog §4](testkatalog.md#4-browser-stufe-ui) |
+| `ui` | Weboberfläche in Chromium: Login, Sprachen, Dialoge, Rechte, Terminal, Geräte-Reiter | laufende App + Playwright | 16 IDs (18 Testfälle) | ~1 min | [Katalog §4](testkatalog.md#4-browser-stufe-ui) |
 | `docs` | Katalog-Prüfung: jeder Test beschrieben, jede beschriebene ID existiert, Unit-Liste aktuell | Code ↔ Doku | – | Sekunden | [diese Seite](#einen-neuen-test-hinzufügen) |
 
 \* Richtwerte aus dem Gesamtlauf in der Entwicklungsumgebung (4 Kerne). Der erste Lauf baut zusätzlich

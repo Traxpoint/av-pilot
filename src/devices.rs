@@ -1853,6 +1853,41 @@ pub async fn device_history(
     Ok(Json(json!(h)))
 }
 
+/// Ein einzelnes Gerät mit Status (Geräteansicht im Hauptfenster; Nicht-Admins ohne Geheimnis-Flags).
+pub async fn get_device(
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+    AxPath(id): AxPath<String>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let admin = require_viewer(&state, &headers)?;
+    let d = state.devices.get(&id).ok_or_else(|| ApiError::not_found("Gerät nicht gefunden"))?;
+    let mut v = device_json(&state, &d);
+    if !admin {
+        redact_for_viewer(&mut v);
+    }
+    Ok(Json(json!({ "device": v, "read_only": !admin })))
+}
+
+/// Auswertung der Verfügbarkeit eines Geräts (jeder Angemeldete, wie der Verlauf).
+pub async fn device_availability(
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+    AxPath(id): AxPath<String>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    require_viewer(&state, &headers)?;
+    if state.devices.get(&id).is_none() {
+        return Err(ApiError::not_found("Gerät nicht gefunden"));
+    }
+    let st = state.clone();
+    let a = tokio::task::spawn_blocking(move || st.devices.db.availability(&id, now()))
+        .await
+        .map_err(|e| ApiError::internal(e.into()))?
+        .map_err(|e| ApiError::internal(e.into()))?;
+    let mut v = json!(a);
+    v["raw_days"] = json!(state.devices.retention.raw_days);
+    Ok(Json(v))
+}
+
 /// Zustand der Monitoring-Datenbank (Größe, Zeilen, Aufbewahrung).
 pub async fn monitoring_stats(
     State(state): State<Arc<AppState>>,

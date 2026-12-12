@@ -113,6 +113,7 @@ SNMP-Agenten stehen in [2.3](#23-snmp-und-traps--12-snmp-trapstestmjs).
 | API-DEV-14 | Netzwerkschnittstellen | `/api/netifs` | enthält die Loopback-Schnittstelle |
 | API-DEV-15 | Discovery-Grenzen | `10.0.0.0/8`, Unsinn, unbekannte Schnittstelle | jeweils 400 |
 | API-DEV-16 | Discovery auf 127.0.0.1 | Scan mit dem Web-Port der Test-Instanz | Port wird gefunden |
+| API-DEV-17 | Geräteansicht: Einzelgerät + Verfügbarkeit | Gerät mit TCP-Port 1 abfragen, `/api/devices/{id}/availability`, `GET /api/devices/{id}` als Admin und Betrachter, unbekannte ID | Zustand down, Zeiträume 1/7/30/90 Tage, ein andauernder Ausfall mit Ursache; Betrachter ohne Geheimnis-Flags; 404 |
 
 ### 1.6 Logs und Datenschutz – [`06-logs-privacy.test.mjs`](../../test/integration/06-logs-privacy.test.mjs)
 
@@ -307,4 +308,5 @@ Datei: [`30-ui.test.mjs`](../../test/ui/30-ui.test.mjs)
 | UI-12 | SSH-Terminal im Browser | Verbindung zum SSH-Container anklicken, im xterm tippen | Prompt `pilot@…`, Ausgabe `UI-42` |
 | UI-14 | Geräte-Reiter der Seitenleiste | Gerät + Verbindung mit gleicher Adresse anlegen, Reiter Geräte, filtern, Gerät anklicken, neu laden | Baum zeigt die Geräte, Filter wirkt, Tab „UI-Encoder SSH“ öffnet sich und das Gerät ist markiert, Reiter bleibt nach dem Neuladen |
 | UI-15 | Fenster Geräte & Überwachung | zwei Geräte ohne Überwachung (127.0.0.1, 192.0.2.99) anlegen, Fenster öffnen, Seitenleiste bedienen, an der Titelleiste ziehen, Ecke ziehen, maximieren/Doppelklick, minimieren und über die Leiste wiederherstellen, neu laden, Reiter Discovery | Fenster nicht modal; Position und Größe folgen der Maus und bleiben nach dem Neuladen; 127.0.0.1 grüner, 192.0.2.99 roter Punkt; Discovery-Reiter zeigt das Formular |
+| UI-16 | Geräteansicht im Hauptfenster | Gerät 127.0.0.1 ohne Verbindung, Reiter Geräte, Aktivitäts-Knopf, Jetzt abfragen, Strg+I, Tab schließen, Klick auf die Zeile, als Betrachter Strg+I | Tab im Hauptfenster mit Zustand „erreichbar“, 4 Kennzahlen-Kacheln, Werten und Messwerten; Fenster Geräte & Überwachung bleibt zu; Strg+I öffnet keinen zweiten Tab; Klick ohne Verbindung öffnet die Ansicht; Betrachter ohne Abfrage-Knopf |
 | UI-13 | Fehlerfreiheit | Sammelprüfung über alle Browser-Tests | keine `pageerror`-Ereignisse |

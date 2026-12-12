@@ -28,6 +28,7 @@ eintragen; die Nummern entsprechen den Schritten im Text.
 | 11 | [Schwellwerte und Alarme: Messwerte überwachen und melden](anleitungen/11-schwellwerte-und-alarme.md) | Admins |
 | 18 | [Eigene AV-Standards anlegen](anleitungen/18-eigene-av-standards.md) | Admins |
 | 19 | [Demo-Szenarien laden](anleitungen/19-demo-szenarien.md) | Admins |
+| 20 | [Gerätedaten im Hauptfenster: Werte und Verfügbarkeit](anleitungen/20-geraeteansicht.md) | alle |
 
 **Einrichtung per Umgebungsvariablen** (am Align Controller in der App-Verwaltung):
 

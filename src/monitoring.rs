@@ -352,6 +352,35 @@ impl MonitorDb {
         })
     }
 
+    /// Auswertung der Verfügbarkeit eines Geräts (Geräteansicht im Hauptfenster):
+    /// Kennzahlen für 24 h / 7 / 30 / 90 Tage, Ausfälle mit Beginn/Ende/Dauer,
+    /// Zustand seit. Innerhalb der Rohdaten-Frist minutengenau, davor aus Stundenwerten
+    /// (Ausfälle dann stundengenau, `approx`).
+    pub fn availability(&self, device_id: &str, now: i64) -> rusqlite::Result<Availability> {
+        let from = now - AVAIL_DAYS * DAY;
+        self.with(|c| {
+            let mut stmt = c.prepare(
+                // ohne Fehlertext: fehlgeschlagene Prüfung als Ursache nennen
+                "SELECT ts, state, COALESCE(error, CASE WHEN state = 2 AND tcp_ok = 0 THEN 'TCP-Port antwortet nicht'
+                                                     WHEN state = 2 AND snmp_ok = 0 THEN 'SNMP antwortet nicht' END)
+                 FROM samples WHERE device_id = ?1 AND ts >= ?2 AND state IN (1, 2) ORDER BY ts",
+            )?;
+            let raw: Vec<RawState> = stmt
+                .query_map(params![device_id, from], |r| Ok((r.get(0)?, r.get::<_, i64>(1)? == 2, r.get(2)?)))?
+                .collect::<rusqlite::Result<_>>()?;
+            // Stundenwerte nur vor dem ersten Rohwert (sonst doppelt gezählt)
+            let raw_start = raw.first().map(|r| r.0 - r.0.rem_euclid(HOUR)).unwrap_or(now + HOUR);
+            let mut stmt = c.prepare(
+                "SELECT hour, n_up, n_down FROM samples_hourly
+                 WHERE device_id = ?1 AND hour >= ?2 AND hour < ?3 AND n_up + n_down > 0 ORDER BY hour",
+            )?;
+            let hourly: Vec<(i64, i64, i64)> = stmt
+                .query_map(params![device_id, from - from.rem_euclid(HOUR), raw_start], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+                .collect::<rusqlite::Result<_>>()?;
+            Ok(compute_availability(&raw, &hourly, now))
+        })
+    }
+
     /// Bis hierhin sind Rohwerte verdichtet (None = noch nie).
     pub fn agg_until(&self) -> Option<i64> {
         self.with(|c| get_meta(c, "agg_until")).ok().flatten()
@@ -1177,6 +1206,221 @@ fn init(c: &Connection) -> rusqlite::Result<()> {
     Ok(())
 }
 
+// ---------------------------------------------------------------- Verfügbarkeit
+
+/// Betrachteter Zeitraum der Verfügbarkeitsauswertung in Tagen
+pub const AVAIL_DAYS: i64 = 90;
+/// Höchstzahl gelieferter Ausfälle (neueste zuerst)
+const MAX_OUTAGES: usize = 200;
+
+/// Rohwert für die Auswertung: (Zeitpunkt, nicht erreichbar, Fehlertext)
+pub type RawState = (i64, bool, Option<String>);
+
+/// Ein Ausfall (zusammenhängende „down“-Abfragen)
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct Outage {
+    /// erste Abfrage mit „nicht erreichbar“
+    pub start: i64,
+    /// erste Abfrage danach mit „erreichbar“ (None = dauert an)
+    pub end: Option<i64>,
+    /// Dauer in Sekunden (bei andauerndem Ausfall bis jetzt)
+    pub secs: i64,
+    /// Fehlertext der ersten Abfrage des Ausfalls
+    pub error: Option<String>,
+    /// nur aus Stundenwerten ermittelt (stundengenau, Dauer geschätzt)
+    pub approx: bool,
+}
+
+/// Kennzahlen eines Zeitraums
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct AvailPeriod {
+    pub days: i64,
+    /// Verfügbarkeit in Prozent (None ohne Abfragen)
+    pub availability: Option<f64>,
+    pub polls: i64,
+    pub polls_down: i64,
+    /// Ausfälle, die im Zeitraum (teilweise) liegen
+    pub outages: i64,
+    /// Ausfallzeit in Sekunden (auf den Zeitraum begrenzt)
+    pub downtime: i64,
+    /// längster Ausfall in Sekunden
+    pub longest: i64,
+    /// mittlere Dauer bis zur Wiederherstellung (abgeschlossene Ausfälle), Sekunden
+    pub mttr: Option<i64>,
+    /// mittlere Zeit zwischen Ausfällen (erfasste Zeit / Anzahl Ausfälle), Sekunden
+    pub mtbf: Option<i64>,
+    /// Beginn der Aufzeichnung, falls später als der Beginn des Zeitraums
+    pub covered_from: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct Availability {
+    pub now: i64,
+    /// "up" | "down" | "unknown" laut letzter gespeicherter Abfrage
+    pub state: &'static str,
+    /// seit wann dieser Zustand besteht (bzw. mindestens seit, siehe since_exact)
+    pub since: Option<i64>,
+    /// false = Zustand besteht seit Beginn der Aufzeichnung (also mindestens so lange)
+    pub since_exact: bool,
+    /// erste erfasste Abfrage im betrachteten Zeitraum
+    pub first: Option<i64>,
+    pub periods: Vec<AvailPeriod>,
+    /// neueste zuerst
+    pub outages: Vec<Outage>,
+    pub outages_total: usize,
+}
+
+/// Reine Berechnung (testbar): `raw` aufsteigend, `hourly` = (Stunde, n_up, n_down) aufsteigend
+/// und vollständig vor dem ersten Rohwert.
+pub fn compute_availability(raw: &[RawState], hourly: &[(i64, i64, i64)], now: i64) -> Availability {
+    let mut outages: Vec<Outage> = Vec::new();
+    // 1) Stundenwerte: zusammenhängende Stunden mit „down“ → ein Ausfall (geschätzte Dauer)
+    let mut cur: Option<Outage> = None;
+    for &(hour, up, down) in hourly {
+        let est = if up + down > 0 { down * HOUR / (up + down) } else { 0 };
+        if down > 0 {
+            match cur.as_mut() {
+                Some(o) if o.end == Some(hour) => {
+                    o.end = Some(hour + HOUR);
+                    o.secs += est;
+                }
+                _ => {
+                    if let Some(o) = cur.take() {
+                        outages.push(o);
+                    }
+                    cur = Some(Outage { start: hour, end: Some(hour + HOUR), secs: est.max(1), error: None, approx: true });
+                }
+            }
+        } else if let Some(o) = cur.take() {
+            outages.push(o);
+        }
+    }
+    // 2) Rohwerte: Ausfall von der ersten „down“- bis zur nächsten „up“-Abfrage
+    let mut open: Option<Outage> = None;
+    // Ende des Stundenanteils, wenn ein Rohwert-Ausfall an einen Stunden-Ausfall anschließt
+    let mut merge_end = 0i64;
+    for (ts, down, err) in raw {
+        if *down {
+            if open.is_none() {
+                // nahtlos an einen Stunden-Ausfall anschließen
+                match cur.take() {
+                    Some(mut o) if o.end.map_or(false, |e| *ts - e <= HOUR) => {
+                        merge_end = o.end.take().unwrap_or(*ts);
+                        open = Some(o);
+                    }
+                    other => {
+                        if let Some(o) = other {
+                            outages.push(o);
+                        }
+                        open = Some(Outage { start: *ts, end: None, secs: 0, error: err.clone(), approx: false });
+                    }
+                }
+            }
+        } else {
+            if let Some(o) = cur.take() {
+                outages.push(o);
+            }
+            if let Some(mut o) = open.take() {
+                o.end = Some(*ts);
+                o.secs = if o.approx { o.secs + (*ts - merge_end).max(0) } else { *ts - o.start };
+                outages.push(o);
+            }
+        }
+    }
+    if let Some(o) = cur.take() {
+        outages.push(o);
+    }
+    if let Some(mut o) = open.take() {
+        o.secs = if o.approx { o.secs + (now - merge_end).max(0) } else { (now - o.start).max(0) };
+        outages.push(o);
+    }
+
+    let first = match (hourly.first(), raw.first()) {
+        (Some(h), _) => Some(h.0),
+        (None, Some(r)) => Some(r.0),
+        _ => None,
+    };
+    let state = match raw.last() {
+        Some((_, true, _)) => "down",
+        Some(_) => "up",
+        None => match hourly.last() {
+            Some(&(_, u, d)) if d > 0 && u == 0 => "down",
+            Some(_) => "up",
+            None => "unknown",
+        },
+    };
+    let (since, since_exact) = match state {
+        "down" => (outages.last().map(|o| o.start), true),
+        "up" => match outages.last().and_then(|o| o.end) {
+            Some(e) => (Some(e), true),
+            None => (first, false),
+        },
+        _ => (None, false),
+    };
+
+    let periods = [1, 7, 30, AVAIL_DAYS]
+        .iter()
+        .map(|&days| {
+            let from = now - days * DAY;
+            let (mut up, mut down) = (0i64, 0i64);
+            for &(hour, u, d) in hourly {
+                if hour >= from - from.rem_euclid(HOUR) {
+                    up += u;
+                    down += d;
+                }
+            }
+            for (ts, d, _) in raw {
+                if *ts >= from {
+                    if *d {
+                        down += 1
+                    } else {
+                        up += 1
+                    }
+                }
+            }
+            let mut n = 0i64;
+            let mut downtime = 0i64;
+            let mut longest = 0i64;
+            let (mut closed, mut closed_secs) = (0i64, 0i64);
+            for o in &outages {
+                let end = o.end.unwrap_or(now);
+                if end <= from {
+                    continue;
+                }
+                n += 1;
+                // Anteil im Zeitraum (geschätzte Dauern proportional kürzen)
+                let span = (end - o.start).max(1);
+                let inside = end - o.start.max(from);
+                downtime += if o.approx { o.secs * inside / span } else { inside };
+                longest = longest.max(o.secs);
+                if o.end.is_some() {
+                    closed += 1;
+                    closed_secs += o.secs;
+                }
+            }
+            let covered = first.map(|f| f.max(from)).unwrap_or(now);
+            let observed = (now - covered).max(0);
+            AvailPeriod {
+                days,
+                availability: if up + down > 0 { Some(up as f64 * 100.0 / (up + down) as f64) } else { None },
+                polls: up + down,
+                polls_down: down,
+                outages: n,
+                downtime,
+                longest,
+                mttr: if closed > 0 { Some(closed_secs / closed) } else { None },
+                mtbf: if n > 0 { Some((observed - downtime).max(0) / n) } else { None },
+                covered_from: first.filter(|f| *f > from),
+            }
+        })
+        .collect();
+
+    let outages_total = outages.len();
+    outages.reverse();
+    outages.truncate(MAX_OUTAGES);
+    Availability { now, state, since, since_exact, first, periods, outages, outages_total }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1185,6 +1429,77 @@ mod tests {
         let d = std::env::temp_dir().join(format!("mondb-test-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[test]
+    fn availability_outages_and_periods() {
+        let now = 100 * DAY;
+        // Rohwerte: jede Minute der letzten 2 Stunden, Ausfall 30 min (Minute 40..70)
+        let raw: Vec<RawState> = (0..120)
+            .map(|m| {
+                let ts = now - 2 * HOUR + m * 60;
+                let down = (40..70).contains(&m);
+                (ts, down, down.then(|| "Keine Antwort".to_string()))
+            })
+            .collect();
+        // Stundenwerte davor: 3 Tage alles erreichbar, eine Stunde mit 30 von 60 Abfragen „down“
+        let start = now - 2 * HOUR - 3 * DAY;
+        let hourly: Vec<(i64, i64, i64)> =
+            (0..72).map(|h| (start + h * HOUR, if h == 10 { 30 } else { 60 }, if h == 10 { 30 } else { 0 })).collect();
+        let a = compute_availability(&raw, &hourly, now);
+        assert_eq!(a.state, "up");
+        assert_eq!(a.outages_total, 2);
+        // neueste zuerst: minutengenauer Ausfall von 30 min mit Fehlertext
+        let o = &a.outages[0];
+        assert!(!o.approx);
+        assert_eq!(o.start, now - 2 * HOUR + 40 * 60);
+        assert_eq!(o.end, Some(now - 2 * HOUR + 70 * 60));
+        assert_eq!(o.secs, 30 * 60);
+        assert_eq!(o.error.as_deref(), Some("Keine Antwort"));
+        // älterer Ausfall aus Stundenwerten: geschätzt 30 min
+        assert!(a.outages[1].approx);
+        assert_eq!(a.outages[1].secs, 30 * 60);
+        assert_eq!(a.since, Some(now - 2 * HOUR + 70 * 60));
+        assert!(a.since_exact);
+        let p1 = &a.periods[0];
+        assert_eq!(p1.days, 1);
+        assert_eq!(p1.outages, 1);
+        assert_eq!(p1.downtime, 30 * 60);
+        assert_eq!(p1.polls, 22 * 60 + 120);
+        assert_eq!(p1.polls_down, 30);
+        let p7 = &a.periods[1];
+        assert_eq!(p7.outages, 2);
+        assert_eq!(p7.longest, 30 * 60);
+        assert_eq!(p7.mttr, Some(30 * 60));
+        assert!(p7.covered_from.is_some());
+        assert!((p7.availability.unwrap() - 100.0 * (72.0 * 60.0 - 30.0 + 90.0) / (72.0 * 60.0 + 120.0)).abs() < 1e-9);
+    }
+
+    #[test]
+    fn availability_ongoing_outage_and_db() {
+        let d = tmp();
+        let db = MonitorDb::open(&d);
+        let now = 50 * DAY;
+        let st = |state: &str, ts: i64| DeviceStatus { state: state.into(), checked_at: ts, error: (state == "down").then(|| "weg".into()), ..Default::default() };
+        db.insert_sample("g1", &st("up", now - 600), Some(3));
+        db.insert_sample("g1", &st("down", now - 300), None);
+        db.insert_sample("g1", &st("down", now - 60), None);
+        db.insert_sample("g2", &st("up", now - 60), None);
+        let a = db.availability("g1", now).unwrap();
+        assert_eq!(a.state, "down");
+        assert_eq!(a.since, Some(now - 300));
+        assert_eq!(a.outages.len(), 1);
+        assert_eq!(a.outages[0].end, None);
+        assert_eq!(a.outages[0].secs, 300);
+        assert_eq!(a.outages[0].error.as_deref(), Some("weg"));
+        assert_eq!(a.periods[0].downtime, 300);
+        // ohne Ausfall: Zustand seit Beginn der Aufzeichnung (mindestens)
+        let b = db.availability("g2", now).unwrap();
+        assert_eq!(b.state, "up");
+        assert!(!b.since_exact);
+        assert_eq!(b.periods[0].availability, Some(100.0));
+        assert_eq!(db.availability("fehlt", now).unwrap().state, "unknown");
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

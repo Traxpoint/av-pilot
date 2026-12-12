@@ -31,9 +31,10 @@ Two tabs at the top of the sidebar switch the view:
 
 **Clicking a device** opens the saved connection with the same address (with several, the one using the protocol
 chosen on the device's *Access* tab first). If there is none, the device's web interface opens, otherwise a new
-connection prefilled from its access data, otherwise the device in *Devices & monitoring*. The row tooltip names
-the action. On hover, buttons for connection, web interface, new connection and details appear. The device of the
-active connection is highlighted.
+connection prefilled from its access data, otherwise the device view in the main window. The row tooltip names
+the action. On hover, buttons for connection, web interface, new connection and **device data in the main window**
+(activity icon, Ctrl+I) appear: a tab with values, reachability and an availability evaluation (24 h, 7/30/90 days,
+outages), see [guide 20](guides/20-device-view.md). The device of the active connection or device view is highlighted.
 
 ![Sidebar with the Devices tab](../bilder/46-seitenleiste-geraete-en.png)
 
@@ -47,7 +48,7 @@ active connection is highlighted.
 | Alt+N / Alt+G | New connection / new group |
 | ↑ ↓, Enter | Select and open a connection in the sidebar |
 | Ctrl+E / Del | Edit / delete the selected connection |
-| Enter / Ctrl+I | Devices tab: connect to the device / show details |
+| Enter / Ctrl+I | Devices tab: connect to the device / show device data in the main window |
 | Alt+1 … 9 | Jump to a tab |
 | Ctrl+PgUp / PgDn | Previous / next tab |
 

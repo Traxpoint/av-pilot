@@ -176,3 +176,30 @@ test("API-DEV-16 Discovery auf 127.0.0.1 findet den eigenen Web-Port", async () 
   assert.equal(r.status, 200, r.text);
   assert.ok(r.text.includes(String(app.port)), r.text.slice(0, 300));
 });
+
+test("API-DEV-17 Geräteansicht: Einzelgerät und Verfügbarkeitsauswertung (Admin und Betrachter)", async () => {
+  const r = await admin.post("/api/devices", { name: "Verfügbarkeit", host: "127.0.0.1", monitor: { tcp_port: 1 } });
+  const id = r.json.id || r.json.device.id;
+  // eine Abfrage „nicht erreichbar“ → laufender Ausfall
+  assert.equal((await admin.post(`/api/devices/${id}/poll`, {})).status, 200);
+  const a = await admin.get(`/api/devices/${id}/availability`);
+  assert.equal(a.status, 200, a.text);
+  assert.equal(a.json.state, "down");
+  assert.deepEqual(a.json.periods.map((p) => p.days), [1, 7, 30, 90]);
+  assert.equal(a.json.periods[0].availability, 0);
+  assert.equal(a.json.outages.length, 1);
+  assert.equal(a.json.outages[0].end, null, "Ausfall müsste andauern");
+  assert.ok(a.json.outages[0].error, "Ursache fehlt");
+  // Einzelgerät: Admin mit Geheimnis-Flags, Betrachter ohne
+  const g = await admin.get(`/api/devices/${devId}`);
+  assert.equal(g.status, 200, g.text);
+  assert.equal(g.json.read_only, false);
+  assert.equal(g.json.device.has_community, true);
+  const gv = await viewer.get(`/api/devices/${devId}`);
+  assert.equal(gv.status, 200);
+  assert.equal(gv.json.read_only, true);
+  assert.equal(gv.json.device.has_community, undefined, "has_community für Betrachter sichtbar");
+  assert.equal((await viewer.get(`/api/devices/${id}/availability`)).status, 200);
+  assert.equal((await admin.get("/api/devices/gibt-es-nicht/availability")).status, 404);
+  assert.equal((await admin.get("/api/devices/gibt-es-nicht")).status, 404);
+});
