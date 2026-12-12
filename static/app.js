@@ -371,7 +371,6 @@ async function testSmtp() {
 
 // Sicherheit öffnen und zum Abschnitt E-Mail-Server springen
 async function openSmtpSettings() {
-  $("#modal-devices").classList.add("hidden");
   await openSecurityModal();
   const d = $("#sec-smtp-details");
   d.open = true;
@@ -1150,7 +1149,7 @@ function setupSideTabs() {
     renderSideDevTree();
   };
   $("#btn-side-dev-refresh").onclick = () => loadSideDevices(true);
-  $("#btn-side-dev-open").onclick = () => openDevicesModal();
+  $("#btn-side-dev-open").onclick = () => openDevicesModal("devices");
   setSideTab(SIDE.tab);
 }
 
@@ -1262,7 +1261,7 @@ function openDeviceDetails(d) {
   DEV.view = "device";
   DEV.tab = "general";
   DEV.clear = new Set();
-  openDevicesModal();
+  openDevicesModal("devices");
 }
 
 // Standardaktion beim Klick: vorhandene Verbindung öffnen, sonst Weboberfläche,
@@ -1290,9 +1289,8 @@ function sideDevRow(d, depth) {
   row.setAttribute("role", "treeitem");
   row.tabIndex = 0;
   row.style.paddingLeft = `${6 + depth * 12}px`;
-  const st = devStatus(d);
   const act = sideDevAction(d);
-  row.title = `${d.name} – ${d.host}\n${t(`dev.status.${st}`)}${d.demo ? `\n${t("demo.badge.title")}` : ""}\n${t("side.dev.click")}: ${act.title}`;
+  row.title = `${d.name} – ${d.host}\n${devStatusText(d)}${d.demo ? `\n${t("demo.badge.title")}` : ""}\n${t("side.dev.click")}: ${act.title}`;
   devRowContent(row, d);
   const acts = el("div", "actions");
   const conns = connsForDevice(d);
@@ -2008,13 +2006,16 @@ function onDiscoveryIfaceChange() {
   }
 }
 
-function openDiscoveryModal() {
-  $("#disc-results").innerHTML = "";
-  $("#disc-status").textContent = "";
-  $("#modal-discovery").classList.remove("hidden");
+// Reiter Discovery vorbereiten (beim ersten Öffnen; Ergebnisse bleiben stehen)
+function prepareDiscovery() {
+  if (!DEV.discReady) {
+    DEV.discReady = true;
+    $("#disc-results").innerHTML = "";
+    $("#disc-status").textContent = "";
+  }
   fillDiscoveryInterfaces();
   loadCustomStds();
-  $("#disc-target").focus();
+  setTimeout(() => { if (!$("#dev-pane-disc").classList.contains("hidden")) $("#disc-target").focus(); }, 0);
 }
 
 // ---------------------------------------------------------------------------
@@ -2236,7 +2237,7 @@ async function runDiscoveryScan() {
         if (proto) {
           const add = iconButton("btn small icon", "plus", t("disc.add.title", { p: proto.toUpperCase() }));
           add.onclick = () => {
-            $("#modal-discovery").classList.add("hidden");
+            minimizeDevicesWindow();
             openConnModal({ name: `${(h.snmp && h.snmp.sys.name) || h.host} (${proto.toUpperCase()})`, protocol: proto, host: h.host, port: s.port, bind_device: r.interface || null });
           };
           chip.appendChild(add);
@@ -2339,6 +2340,7 @@ async function importDiscovered() {
     const res = await api("/api/devices/import", { method: "POST", json: items });
     $("#disc-import-status").textContent = t("disc.import.done", { c: res.created, u: res.updated });
     toast(t("disc.import.done", { c: res.created, u: res.updated }));
+    loadDevices();
   } catch (e) {
     $("#disc-import-status").textContent = e.message;
   }
@@ -2347,19 +2349,291 @@ async function importDiscovered() {
 // ---------------------------------------------------------------------------
 // Geräte & Überwachung: Baum (gruppiert) + Detailansicht mit Zugangsdaten
 // ---------------------------------------------------------------------------
-const DEV = { list: [], settings: {}, info: {}, sel: null, view: "device", tab: "general", collapsed: new Set(), clear: new Set() };
+// ---------------------------------------------------------------------------
+// Nicht-modale Fenster (zurzeit „Geräte & Überwachung“): verschieben (Titelleiste),
+// Größe an allen Rändern/Ecken ändern, minimieren (Leiste unten links), maximieren/
+// wiederherstellen (auch Doppelklick auf die Titelleiste), schließen. Position, Größe
+// und Zustand bleiben in localStorage (avpilot_win_<name>). Die übrige App bleibt bedienbar.
+// ---------------------------------------------------------------------------
+const WIN_MIN_W = 360;
+const WIN_MIN_H = 260;
+const WIN_NARROW = 760; // darunter immer maximiert (Tablet/Telefon)
 
-async function openDevicesModal() {
-  // Nicht-Admins: nur lesen (Anlegen, Einstellungen und Datenbank-Wartung ausgeblendet;
+function makeAppWindow(name, opts) {
+  const root = $(opts.root);
+  const bar = root.querySelector(".win-titlebar");
+  const task = $(opts.task);
+  const key = `avpilot_win_${name}`;
+  const w = { name, root, state: "closed", geo: null, max: false };
+  try {
+    const saved = JSON.parse(localStorage.getItem(key) || "null");
+    if (saved && saved.geo) { w.geo = saved.geo; w.max = !!saved.max; }
+  } catch (_) { /* ignorieren */ }
+  const save = () => {
+    try { localStorage.setItem(key, JSON.stringify({ geo: w.geo, max: w.max })); } catch (_) { /* voll/privat */ }
+  };
+  const area = () => {
+    // Arbeitsfläche unter der Kopfleiste
+    const top = $("#topbar") ? $("#topbar").getBoundingClientRect().bottom : 0;
+    return { x: 0, y: Math.round(top), w: window.innerWidth, h: Math.max(200, window.innerHeight - Math.round(top)) };
+  };
+  // Erste Position: über dem Arbeitsbereich neben der Seitenleiste, damit diese bedienbar bleibt
+  const defaultGeo = () => {
+    const a = area();
+    const m = $("#main") ? $("#main").getBoundingClientRect() : null;
+    const box = m && m.width >= 700 ? { x: m.left, w: m.width } : { x: 0, w: a.w };
+    const ww = Math.min(1180, box.w - 32);
+    const hh = Math.min(780, a.h - 30);
+    return { x: Math.round(box.x + (box.w - ww) / 2), y: a.y + Math.max(10, Math.round((a.h - hh) / 2)), w: ww, h: hh };
+  };
+  // Fenster sichtbar halten: Titelleiste muss erreichbar bleiben
+  const clamp = (g) => {
+    const a = area();
+    const ww = Math.max(WIN_MIN_W, Math.min(g.w, a.w));
+    const hh = Math.max(WIN_MIN_H, Math.min(g.h, a.h));
+    const x = Math.min(Math.max(g.x, -ww + 120), a.w - 120);
+    const y = Math.min(Math.max(g.y, a.y), a.y + a.h - 40);
+    return { x: Math.round(x), y: Math.round(y), w: Math.round(ww), h: Math.round(hh) };
+  };
+  const isMax = () => w.max || window.innerWidth < WIN_NARROW;
+  const apply = () => {
+    const max = isMax();
+    root.classList.toggle("maximized", max);
+    if (max) {
+      const a = area();
+      Object.assign(root.style, { left: "0px", top: `${a.y}px`, width: `${a.w}px`, height: `${a.h}px` });
+    } else {
+      w.geo = clamp(w.geo || defaultGeo());
+      Object.assign(root.style, { left: `${w.geo.x}px`, top: `${w.geo.y}px`, width: `${w.geo.w}px`, height: `${w.geo.h}px` });
+    }
+    const bMax = root.querySelector("[data-win-max]");
+    if (bMax) {
+      bMax.innerHTML = icon(max ? "copy" : "square", max ? 15 : 14);
+      bMax.title = t(max ? "win.restore" : "win.max");
+      bMax.setAttribute("aria-label", bMax.title);
+    }
+  };
+  const syncChrome = () => {
+    root.classList.toggle("hidden", w.state !== "open");
+    task.classList.toggle("hidden", w.state !== "min");
+    $("#win-taskbar").classList.toggle("hidden", !document.querySelector(".win-task:not(.hidden)"));
+    if (opts.button) $(opts.button).classList.toggle("win-open", w.state !== "closed");
+  };
+  w.open = () => {
+    const was = w.state;
+    w.state = "open";
+    apply();
+    syncChrome();
+    w.front();
+    if (opts.onShow) opts.onShow(was);
+  };
+  w.minimize = () => {
+    if (w.state === "closed") return;
+    w.state = "min";
+    syncChrome();
+    if (opts.onHide) opts.onHide();
+  };
+  w.close = () => {
+    w.state = "closed";
+    syncChrome();
+    if (opts.onHide) opts.onHide();
+  };
+  w.toggleMax = () => {
+    w.max = !w.max;
+    save();
+    apply();
+  };
+  w.visible = () => w.state === "open";
+  w.front = () => {
+    // Fenster über andere nicht-modale Fenster, Modals (z-index 100) bleiben darüber
+    document.querySelectorAll(".app-window").forEach((x) => { x.style.zIndex = x === root ? "61" : "60"; });
+  };
+  root.addEventListener("pointerdown", w.front, true);
+
+  // Verschieben über die Titelleiste
+  bar.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || e.target.closest("button") || isMax()) return;
+    e.preventDefault();
+    const sx = e.clientX, sy = e.clientY;
+    const g0 = { ...w.geo };
+    root.classList.add("dragging");
+    bar.setPointerCapture(e.pointerId);
+    const move = (ev) => {
+      w.geo = clamp({ ...g0, x: g0.x + ev.clientX - sx, y: g0.y + ev.clientY - sy });
+      root.style.left = `${w.geo.x}px`;
+      root.style.top = `${w.geo.y}px`;
+    };
+    const up = () => {
+      root.classList.remove("dragging");
+      bar.removeEventListener("pointermove", move);
+      bar.removeEventListener("pointerup", up);
+      bar.removeEventListener("pointercancel", up);
+      save();
+    };
+    bar.addEventListener("pointermove", move);
+    bar.addEventListener("pointerup", up);
+    bar.addEventListener("pointercancel", up);
+  });
+  bar.addEventListener("dblclick", (e) => {
+    if (e.target.closest("button") || window.innerWidth < WIN_NARROW) return;
+    w.toggleMax();
+  });
+  // Tastatur in der Titelleiste: Pfeile verschieben (Umschalt: Größe), wie bei Desktop-Fenstern
+  bar.tabIndex = 0;
+  bar.addEventListener("keydown", (e) => {
+    const d = { ArrowLeft: [-20, 0], ArrowRight: [20, 0], ArrowUp: [0, -20], ArrowDown: [0, 20] }[e.key];
+    if (!d || isMax() || e.target !== bar) return;
+    e.preventDefault();
+    const g = { ...w.geo };
+    if (e.shiftKey) { g.w += d[0]; g.h += d[1]; } else { g.x += d[0]; g.y += d[1]; }
+    w.geo = clamp(g);
+    apply();
+    save();
+  });
+
+  // Größe ändern an Rändern und Ecken
+  root.querySelectorAll(".win-rs").forEach((h) => {
+    h.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0 || isMax()) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const dir = h.dataset.rs;
+      const sx = e.clientX, sy = e.clientY;
+      const g0 = { ...w.geo };
+      const a = area();
+      root.classList.add("resizing");
+      h.setPointerCapture(e.pointerId);
+      const move = (ev) => {
+        const dx = ev.clientX - sx, dy = ev.clientY - sy;
+        const g = { ...g0 };
+        if (dir.includes("e")) g.w = Math.max(WIN_MIN_W, Math.min(g0.w + dx, a.w - g0.x));
+        if (dir.includes("s")) g.h = Math.max(WIN_MIN_H, Math.min(g0.h + dy, a.y + a.h - g0.y));
+        if (dir.includes("w")) {
+          const nw = Math.max(WIN_MIN_W, g0.w - dx);
+          g.x = g0.x + g0.w - nw;
+          g.w = nw;
+        }
+        if (dir.includes("n")) {
+          const nh = Math.max(WIN_MIN_H, Math.min(g0.h - dy, g0.y + g0.h - a.y));
+          g.y = g0.y + g0.h - nh;
+          g.h = nh;
+        }
+        w.geo = g;
+        Object.assign(root.style, { left: `${g.x}px`, top: `${g.y}px`, width: `${g.w}px`, height: `${g.h}px` });
+      };
+      const up = () => {
+        root.classList.remove("resizing");
+        h.removeEventListener("pointermove", move);
+        h.removeEventListener("pointerup", up);
+        h.removeEventListener("pointercancel", up);
+        w.geo = clamp(w.geo);
+        apply();
+        save();
+      };
+      h.addEventListener("pointermove", move);
+      h.addEventListener("pointerup", up);
+      h.addEventListener("pointercancel", up);
+    });
+  });
+  root.querySelector("[data-win-min]").onclick = w.minimize;
+  root.querySelector("[data-win-max]").onclick = w.toggleMax;
+  root.querySelector("[data-win-close]").onclick = w.close;
+  task.onclick = w.open;
+  window.addEventListener("resize", () => { if (w.state === "open") apply(); });
+  return w;
+}
+
+// Fenster „Geräte & Überwachung“ mit den Reitern Geräte und Discovery
+let DEVWIN = null;
+const DEVWIN_TAB_KEY = "avpilot_win_devices_tab";
+
+function devWin() {
+  if (!DEVWIN) {
+    DEVWIN = makeAppWindow("devices", {
+      root: "#win-devices",
+      task: "#win-dev-task",
+      button: "#btn-devices",
+      onShow: (was) => { if (was === "min") devLiveRefresh(); startDevLive(); },
+      onHide: stopDevLive,
+    });
+  }
+  return DEVWIN;
+}
+
+function setDevWinTab(tab) {
+  if (tab === "disc" && !S.isAdmin) tab = "devices";
+  DEV.winTab = tab;
+  try { localStorage.setItem(DEVWIN_TAB_KEY, tab); } catch (_) { /* egal */ }
+  document.querySelectorAll("#win-devices [data-win-tab]").forEach((b) => {
+    const on = b.dataset.winTab === tab;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-selected", on ? "true" : "false");
+  });
+  $("#dev-pane-devices").classList.toggle("hidden", tab !== "devices");
+  $("#dev-pane-disc").classList.toggle("hidden", tab !== "disc");
+  if (tab === "disc") prepareDiscovery();
+}
+
+// Status der Geräte im offenen Fenster regelmäßig nachladen (nur Baum und Statuszeile,
+// damit offene Formulare nicht verloren gehen)
+const DEV_LIVE_MS = 15000;
+function startDevLive() {
+  if (DEV.liveTimer) return;
+  DEV.liveTimer = setInterval(() => { if (devWin().visible() && !document.hidden) devLiveRefresh(); }, DEV_LIVE_MS);
+}
+function stopDevLive() {
+  if (DEV.liveTimer) clearInterval(DEV.liveTimer);
+  DEV.liveTimer = null;
+}
+async function devLiveRefresh() {
+  if (DEV.liveBusy) return;
+  DEV.liveBusy = true;
+  try {
+    const r = await api("/api/devices");
+    DEV.list = r.devices || [];
+    syncSideDevices(DEV.list);
+    renderDevTree();
+    const d = DEV.view === "device" && DEV.list.find((x) => x.id === DEV.sel);
+    const hs = $("#dev-head-status");
+    if (d && hs) fillDevHeadStatus(hs, d);
+  } catch (_) {
+    /* offline: beim nächsten Mal */
+  } finally {
+    DEV.liveBusy = false;
+  }
+}
+
+const DEV = { list: [], settings: {}, info: {}, sel: null, view: "device", tab: "general", collapsed: new Set(), clear: new Set(), winTab: "devices" };
+
+async function openDevicesModal(tab) {
+  // Nicht-Admins: nur lesen (Anlegen, Einstellungen, Datenbank-Wartung und Discovery ausgeblendet;
   // das Backend sperrt Schreibzugriffe und entfernt Zugangsdaten zusätzlich)
   DEV.ro = !S.isAdmin;
-  for (const id of ["#btn-dev-new", "#btn-dev-db", "#btn-dev-thresholds", "#btn-dev-stds", "#btn-dev-demo"]) $(id).classList.toggle("hidden", DEV.ro);
+  for (const id of ["#btn-dev-new", "#btn-dev-db", "#btn-dev-thresholds", "#btn-dev-stds", "#btn-dev-demo", "#dev-tab-disc"]) $(id).classList.toggle("hidden", DEV.ro);
   $("#dev-ro-note").classList.toggle("hidden", !DEV.ro);
   if (DEV.ro && ["db", "settings", "new", "thresholds", "customstd", "demo"].includes(DEV.view)) DEV.view = "device";
   if (DEV.ro && DEV.tab === "snmp") DEV.tab = "general";
-  $("#modal-devices").classList.remove("hidden");
+  const w = devWin();
+  const wasOpen = w.state !== "closed";
+  if (!tab) {
+    let saved = null;
+    try { saved = localStorage.getItem(DEVWIN_TAB_KEY); } catch (_) { /* egal */ }
+    tab = wasOpen ? DEV.winTab : saved || "devices";
+  }
+  setDevWinTab(tab);
+  w.open();
   renderLegend();
   await loadDevices();
+}
+
+// Discovery ist ein Reiter im Fenster „Geräte & Überwachung“
+function openDiscoveryModal() {
+  return openDevicesModal("disc");
+}
+
+// Fenster aus dem Weg räumen, wenn daraus eine Sitzung geöffnet wird
+function minimizeDevicesWindow() {
+  if (DEVWIN && DEVWIN.visible()) DEVWIN.minimize();
 }
 
 async function loadDevices(keepSel = true) {
@@ -2387,6 +2661,43 @@ function renderLegend() {
 
 function devStatus(d) {
   return (d.status && d.status.state) || "unknown";
+}
+
+// Status gilt als veraltet, wenn die letzte Prüfung deutlich länger zurückliegt als das
+// Abfrageintervall (z. B. Abfrage abgeschaltet, Poller hängt, App war angehalten)
+function devStale(d) {
+  const s = d.status;
+  if (!s || !s.checked_at || s.state === "unknown") return false;
+  const iv = d.check_interval ?? d.poll_effective ?? 0;
+  const limit = iv ? Math.max(3 * iv, 180) + 30 : 900;
+  return Date.now() / 1000 - s.checked_at > limit;
+}
+
+// Klasse für den Status-Punkt: grün = erreichbar, rot = nicht erreichbar, grau = nicht geprüft;
+// nur Ring = letzte Prüfung veraltet
+function devDotCls(d) {
+  return `status-dot ${devStatus(d)}${devStale(d) ? " stale" : ""}`;
+}
+
+// Text für Tooltip/Statuszeile: Zustand, Art der Prüfung, Zeitpunkt der letzten Prüfung
+function devStatusText(d) {
+  const s = d.status;
+  const st = devStatus(d);
+  let txt = t(`dev.status.${st}`);
+  if (s && s.checked_at) {
+    const how = s.snmp_ok !== null && s.snmp_ok !== undefined ? "SNMP" : s.api_ok !== null && s.api_ok !== undefined ? "API" : s.tcp_ok !== null && s.tcp_ok !== undefined ? "TCP" : s.reach_ok !== null && s.reach_ok !== undefined ? t("dev.status.how.reach") : "";
+    txt += ` · ${t("dev.status.checked", { t: fmtTime(s.checked_at) })}${how ? ` (${how})` : ""}`;
+    if (devStale(d)) txt += ` · ${t("dev.status.stale")}`;
+  } else if (st === "unknown" && !d.demo && d.check_interval === 0) {
+    txt += ` · ${t("dev.status.off")}`;
+  }
+  return txt;
+}
+
+function fillDevHeadStatus(box, d) {
+  box.className = `dev-head-status ${devStatus(d)}`;
+  box.innerHTML = `<span class="${devDotCls(d)}"></span> ${esc(t(`dev.status.${devStatus(d)}`))}`;
+  box.title = devStatusText(d) + (d.status && d.status.error && devStatus(d) !== "up" ? `\n${d.status.error}` : "");
 }
 
 function devMatches(d, q) {
@@ -2489,8 +2800,10 @@ function drawDevTree(tree, opts) {
 
 // Gemeinsamer Zeileninhalt: Status-Punkt, AV-Symbol, Name/Adresse, weitere Standards
 function devRowContent(row, d) {
-  const st = devStatus(d);
-  row.appendChild(el("span", `status-dot ${st}`));
+  const dot = el("span", devDotCls(d));
+  dot.setAttribute("role", "img");
+  dot.setAttribute("aria-label", t(`dev.status.${devStatus(d)}`));
+  row.appendChild(dot);
   const glyph = el("span", "dev-row-icon");
   const first = primaryStd(d.standards);
   glyph.innerHTML = first ? `<span class="av-dot ${avCls(first)}">${icon(AV_BY_KEY[first].icon, 14)}</span>` : icon("server", 15);
@@ -2507,8 +2820,7 @@ function devRow(d, depth) {
   row.setAttribute("role", "treeitem");
   row.tabIndex = 0;
   row.style.paddingLeft = `${10 + depth * 14}px`;
-  const st = devStatus(d);
-  row.title = `${d.name} – ${d.host}\n${t(`dev.status.${st}`)}${d.demo ? `\n${t("demo.badge.title")}` : ""}`;
+  row.title = `${d.name} – ${d.host}\n${devStatusText(d)}${d.demo ? `\n${t("demo.badge.title")}` : ""}`;
   devRowContent(row, d);
   const select = () => {
     DEV.sel = d.id;
@@ -2553,9 +2865,10 @@ function renderDevDetail() {
     ht.appendChild(db);
   }
   head.appendChild(ht);
-  if (d.status) {
-    const s = el("div", `dev-head-status ${d.status.state}`);
-    s.innerHTML = `<span class="status-dot ${d.status.state}"></span> ${esc(t(`dev.status.${d.status.state}`))}`;
+  if (d.id) {
+    const s = el("div", "dev-head-status");
+    s.id = "dev-head-status";
+    fillDevHeadStatus(s, d);
     head.appendChild(s);
   }
   pane.appendChild(head);
@@ -2763,7 +3076,7 @@ function devForm(d) {
       bConn.dataset.roOk = "1";
       bConn.onclick = () => {
         const proto = ["ssh", "telnet", "rdp", "vnc"].includes(ac.protocol) ? ac.protocol : "ssh";
-        $("#modal-devices").classList.add("hidden");
+        minimizeDevicesWindow();
         openConnModal({ name: d.name, protocol: proto, host: d.host, port: ac.port || { ssh: 22, telnet: 23, rdp: 3389, vnc: 5900 }[proto], username: ac.username || "", bind_device: d.interface || null });
       };
       bar.appendChild(bConn);
@@ -3606,7 +3919,7 @@ async function pollAlertSummary() {
   try {
     const s = await api("/api/alerts/summary");
     const n = (s.critical || 0) + (s.warning || 0);
-    for (const id of ["#btn-devices", "#btn-dev-alerts", "#side-tab-devs"]) {
+    for (const id of ["#btn-devices", "#btn-dev-alerts", "#side-tab-devs", "#win-dev-task"]) {
       const b = $(id);
       if (!b) continue;
       let badge = b.querySelector(".alert-badge");
@@ -6068,7 +6381,7 @@ function init() {
   $("#btn-smtp-test").onclick = testSmtp;
   $("#smtp-sec").onchange = () => { $("#smtp-port").value = { starttls: 587, tls: 465, none: 25 }[$("#smtp-sec").value]; };
   $("#btn-snippets").onclick = openSnippetsModal;
-  $("#btn-discovery").onclick = openDiscoveryModal;
+  document.querySelectorAll("#win-devices [data-win-tab]").forEach((b) => { b.onclick = () => setDevWinTab(b.dataset.winTab); });
   $("#btn-multiexec").onclick = openMultiExecModal;
   $("#btn-firmware").onclick = openFirmwareModal;
   $("#btn-fw-upload").onclick = uploadFirmware;
@@ -6080,7 +6393,7 @@ function init() {
   $("#disc-snmp").onchange = onDiscSnmpToggle;
   $("#disc-snmp-ver").onchange = onDiscSnmpToggle;
   $("#btn-disc-import").onclick = importDiscovered;
-  $("#btn-devices").onclick = openDevicesModal;
+  $("#btn-devices").onclick = () => openDevicesModal();
   $("#dev-filter").oninput = renderDevTree;
   $("#dev-groupby").onchange = renderDevTree;
   $("#btn-dev-refresh").onclick = () => loadDevices();

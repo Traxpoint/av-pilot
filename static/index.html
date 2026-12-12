@@ -20,7 +20,6 @@
       <span class="topbar-sep" aria-hidden="true"></span>
       <button id="btn-keys" class="btn icon" data-icon="key-round" data-icon-size="20" data-i18n-title="top.keys" title="Keys"></button>
       <button id="btn-snippets" class="btn icon" data-icon="square-code" data-icon-size="20" data-i18n-title="top.snippets" title="Snippets"></button>
-      <button id="btn-discovery" class="btn icon" data-icon="radar" data-icon-size="20" data-i18n-title="top.discovery" title="Discovery"></button>
       <button id="btn-devices" class="btn icon hidden" data-icon="network-tree" data-icon-size="20" data-i18n-title="top.devices" title="Devices &amp; monitoring"></button>
       <button id="btn-multiexec" class="btn icon" data-icon="zap" data-icon-size="20" data-i18n-title="top.multiexec" title="Multi-Exec"></button>
       <button id="btn-firmware" class="btn icon" data-icon="hard-drive-download" data-icon-size="20" data-i18n-title="top.firmware" title="Firmware"></button>
@@ -501,11 +500,49 @@
   </div>
 </div>
 
-<!-- Modal: Netzwerk-Discovery -->
-<div class="modal-backdrop hidden" id="modal-discovery">
-  <div class="modal modal-wide modal-disc">
-    <div class="modal-title" data-i18n="disc.title">Network discovery</div>
-    <div class="modal-body">
+<!-- Fenster: Geräte & Überwachung (nicht modal, verschieb-/größenveränderbar, Reiter Geräte + Discovery) -->
+<div class="app-window hidden" id="win-devices" role="dialog" aria-modal="false" aria-labelledby="win-devices-title">
+  <div class="win-titlebar" id="win-devices-bar" data-i18n-title="win.bar.title" title="Drag to move, double-click to maximize">
+    <span class="win-app-icon" data-icon="network-tree" data-icon-size="16"></span>
+    <span class="win-title" id="win-devices-title" data-i18n="dev.title">Devices &amp; monitoring</span>
+    <span class="spacer"></span>
+    <button class="win-btn" id="win-dev-min" data-win-min data-icon="minus" data-icon-size="16" data-i18n-title="win.min" title="Minimize"></button>
+    <button class="win-btn" id="win-dev-max" data-win-max data-icon="square" data-icon-size="14" data-i18n-title="win.max" title="Maximize"></button>
+    <button class="win-btn win-close" id="win-dev-close" data-win-close data-icon="x" data-icon-size="16" data-i18n-title="win.close" title="Close"></button>
+  </div>
+  <div class="help-tabs win-tabbar" role="tablist">
+    <button class="help-tab with-icon active" role="tab" aria-selected="true" id="dev-tab-devices" data-win-tab="devices" data-icon="network-tree" data-icon-size="15" data-i18n-title="win.tab.devices.title" title="Device inventory, monitoring, traps and alerts"><span data-i18n="win.tab.devices">Devices</span></button>
+    <button class="help-tab with-icon hidden" role="tab" aria-selected="false" id="dev-tab-disc" data-win-tab="disc" data-icon="radar" data-icon-size="15" data-i18n-title="win.tab.disc.title" title="Search the network for devices and add them (admins)"><span data-i18n="win.tab.disc">Discovery</span></button>
+  </div>
+  <div class="win-body dev-body" id="dev-pane-devices" role="tabpanel">
+      <div class="dev-tree-pane">
+        <div class="dev-tree-tools">
+          <input id="dev-filter" type="text" data-i18n-ph="dev.filter" placeholder="Filter …" autocomplete="off">
+          <select id="dev-groupby" data-i18n-title="dev.groupby" title="Group by">
+            <option value="group" data-i18n="dev.groupby.group">Group</option>
+            <option value="standard" data-i18n="dev.groupby.standard">AV standard</option>
+            <option value="status" data-i18n="dev.groupby.status">Status</option>
+            <option value="vendor" data-i18n="dev.groupby.vendor">Vendor</option>
+          </select>
+        </div>
+        <div class="dev-tree-actions">
+          <button class="btn small with-icon" id="btn-dev-new" data-icon="plus" data-i18n-title="dev.new.title" title="Add device manually"><span data-i18n="dev.new">Device</span></button>
+          <button class="btn small with-icon" id="btn-dev-traps" data-icon="bell" data-i18n-title="dev.traps.title" title="Received SNMP traps"><span data-i18n="dev.traps">Traps</span></button>
+          <button class="btn small with-icon" id="btn-dev-alerts" data-icon="bell-ring" data-i18n-title="alert.btn.title" title="Threshold alerts"><span data-i18n="alert.btn">Alerts</span></button>
+          <button class="btn small icon admin-only hidden" id="btn-dev-thresholds" data-icon="sliders-horizontal" data-i18n-title="thr.btn.title" title="Thresholds, alerts and polling intervals"></button>
+          <button class="btn small icon admin-only hidden" id="btn-dev-demo" data-icon="presentation" data-i18n-title="demo.btn.title" title="Demo scenarios: load sample installations"></button>
+          <button class="btn small icon admin-only hidden" id="btn-dev-stds" data-icon="star" data-i18n-title="cstd.btn.title" title="Own AV standards: name and detection features"></button>
+          <button class="btn small icon admin-only hidden" id="btn-dev-db" data-icon="database" data-i18n-title="db.btn.title" title="Monitoring database: size, usage, maintenance"></button>
+          <button class="btn small icon" id="btn-dev-refresh" data-icon="refresh-cw" data-i18n-title="dev.refresh" title="Refresh"></button>
+        </div>
+        <div id="dev-ro-note" class="dev-ro-note hidden" data-i18n="dev.readonly">Read only – changes are reserved for admins.</div>
+        <div id="dev-tree" class="dev-tree" role="tree"></div>
+        <div id="dev-legend" class="dev-legend"></div>
+      </div>
+      <div class="dev-detail-pane" id="dev-detail"></div>
+
+  </div>
+  <div class="win-body win-disc hidden" id="dev-pane-disc" role="tabpanel">
       <div class="form-grid">
         <label><span data-i18n="disc.iface">Interface</span>
           <select id="disc-iface" data-i18n-title="disc.iface.hint" title="Scan via this interface of the controller (multi-LAN)"></select>
@@ -558,44 +595,14 @@
         <button class="btn primary with-icon" id="btn-disc-import" data-icon="network-tree" data-i18n-title="disc.import.title" title="Add the selected hosts to the device inventory"><span data-i18n="disc.import">Add selected to devices</span></button>
         <span id="disc-import-status" class="muted"></span>
       </div>
-    </div>
-    <div class="modal-footer"><button class="btn" data-close data-i18n="common.close">Close</button></div>
-  </div>
-</div>
 
-<!-- Modal: Geräte & Überwachung (Inventar-Baum, SNMP, Traps) -->
-<div class="modal-backdrop hidden" id="modal-devices">
-  <div class="modal modal-devices">
-    <div class="modal-title" data-i18n="dev.title">Devices &amp; monitoring</div>
-    <div class="modal-body dev-body">
-      <div class="dev-tree-pane">
-        <div class="dev-tree-tools">
-          <input id="dev-filter" type="text" data-i18n-ph="dev.filter" placeholder="Filter …" autocomplete="off">
-          <select id="dev-groupby" data-i18n-title="dev.groupby" title="Group by">
-            <option value="group" data-i18n="dev.groupby.group">Group</option>
-            <option value="standard" data-i18n="dev.groupby.standard">AV standard</option>
-            <option value="status" data-i18n="dev.groupby.status">Status</option>
-            <option value="vendor" data-i18n="dev.groupby.vendor">Vendor</option>
-          </select>
-        </div>
-        <div class="dev-tree-actions">
-          <button class="btn small with-icon" id="btn-dev-new" data-icon="plus" data-i18n-title="dev.new.title" title="Add device manually"><span data-i18n="dev.new">Device</span></button>
-          <button class="btn small with-icon" id="btn-dev-traps" data-icon="bell" data-i18n-title="dev.traps.title" title="Received SNMP traps"><span data-i18n="dev.traps">Traps</span></button>
-          <button class="btn small with-icon" id="btn-dev-alerts" data-icon="bell-ring" data-i18n-title="alert.btn.title" title="Threshold alerts"><span data-i18n="alert.btn">Alerts</span></button>
-          <button class="btn small icon admin-only hidden" id="btn-dev-thresholds" data-icon="sliders-horizontal" data-i18n-title="thr.btn.title" title="Thresholds, alerts and polling intervals"></button>
-          <button class="btn small icon admin-only hidden" id="btn-dev-demo" data-icon="presentation" data-i18n-title="demo.btn.title" title="Demo scenarios: load sample installations"></button>
-          <button class="btn small icon admin-only hidden" id="btn-dev-stds" data-icon="star" data-i18n-title="cstd.btn.title" title="Own AV standards: name and detection features"></button>
-          <button class="btn small icon admin-only hidden" id="btn-dev-db" data-icon="database" data-i18n-title="db.btn.title" title="Monitoring database: size, usage, maintenance"></button>
-          <button class="btn small icon" id="btn-dev-refresh" data-icon="refresh-cw" data-i18n-title="dev.refresh" title="Refresh"></button>
-        </div>
-        <div id="dev-ro-note" class="dev-ro-note hidden" data-i18n="dev.readonly">Read only – changes are reserved for admins.</div>
-        <div id="dev-tree" class="dev-tree" role="tree"></div>
-        <div id="dev-legend" class="dev-legend"></div>
-      </div>
-      <div class="dev-detail-pane" id="dev-detail"></div>
-    </div>
-    <div class="modal-footer"><button class="btn" data-close data-i18n="common.close">Close</button></div>
   </div>
+  <div class="win-rs n" data-rs="n"></div><div class="win-rs s" data-rs="s"></div><div class="win-rs e" data-rs="e"></div><div class="win-rs w" data-rs="w"></div>
+  <div class="win-rs ne" data-rs="ne"></div><div class="win-rs nw" data-rs="nw"></div><div class="win-rs se" data-rs="se"></div><div class="win-rs sw" data-rs="sw"></div>
+</div>
+<!-- Leiste für minimierte Fenster -->
+<div id="win-taskbar" class="win-taskbar hidden">
+  <button class="win-task with-icon" id="win-dev-task" data-icon="network-tree" data-i18n-title="win.restore.title" title="Restore window"><span data-i18n="dev.title">Devices &amp; monitoring</span></button>
 </div>
 
 <!-- Modal: Logging (App-Log-Viewer, Speicher & Archiv, Einstellungen; nur Admins) -->

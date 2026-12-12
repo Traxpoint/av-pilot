@@ -18,7 +18,7 @@ const SIM = process.env.SIM_IP || '127.0.0.10';
   for (const c of cur.standards || []) await fetch(BASE + 'api/av/custom/' + c.id, { method: 'DELETE', headers: H });
   await page.goto(BASE); await page.evaluate((t) => localStorage.setItem('avpilot_token', t), r.token);
   await page.goto(BASE); await page.waitForTimeout(1200);
-  await page.click('#btn-devices'); await page.waitForSelector('#modal-devices:not(.hidden)'); await page.waitForTimeout(800);
+  await page.click('#btn-devices'); await page.waitForSelector('#win-devices:not(.hidden)'); await page.waitForTimeout(800);
   await page.click('#btn-dev-stds'); await page.waitForTimeout(800);
   const newTxt = await page.evaluate(() => t('cstd.new'));
   await page.locator('.cstd-view .btn', { hasText: newTxt }).click(); await page.waitForTimeout(400);
@@ -40,34 +40,34 @@ const SIM = process.env.SIM_IP || '127.0.0.10';
   console.log('Test:', await page.textContent('.cstd-test-out'));
   await page.evaluate(() => document.querySelector('#cs-name').scrollIntoView({ block: 'start' }));
   await mark(page, [{ sel: '#cs-name', n: 1, side: 'l' }, { sel: '#cs-mode', n: 2, side: 'l' }, { sel: '#cs-ports', n: 3, side: 'l' }, { sel: '#cs-kw', n: 4, side: 'l' }]);
-  await shot(page, help ? 'cstd' : '37-eigener-standard', { el: '#modal-devices .modal' });
+  await shot(page, help ? 'cstd' : '37-eigener-standard', { el: '#win-devices' });
   await unmark(page);
   {
     await page.evaluate(() => document.querySelector('.cstd-test-out').scrollIntoView({ block: 'end' }));
     await mark(page, [{ sel: '.cstd-http', n: 5, side: 'l' }, { sel: '.cstd-test-out', n: 6, side: 'l' }]);
-    await shot(page, help ? 'cstd-test' : '38-eigener-standard-test', { el: '#modal-devices .modal' });
+    await shot(page, help ? 'cstd-test' : '38-eigener-standard-test', { el: '#win-devices' });
     await unmark(page);
   }
   const saveTxt = await page.evaluate(() => t('common.save'));
   await page.locator('.cstd-edit .dev-actions .btn', { hasText: saveTxt }).click(); await page.waitForTimeout(1200);
   // Discovery
-  await page.evaluate(() => document.querySelector('#modal-devices').classList.add('hidden'));
-  await page.click('#btn-discovery'); await page.waitForSelector('#modal-discovery:not(.hidden)'); await page.waitForTimeout(600);
+  await page.evaluate(() => document.querySelector('#win-dev-close').click());
+  await page.click('#btn-devices'); await page.click('#dev-tab-disc'); await page.waitForSelector('#dev-pane-disc:not(.hidden)'); await page.waitForTimeout(600);
   await page.fill('#disc-target', SIM);
   await page.fill('#disc-ports', '22,80,443');
   await page.click('#btn-disc-start');
   await page.waitForSelector('#disc-import-bar:not(.hidden)', { timeout: 60000 });
   await mark(page, [{ sel: '#disc-custom-row', n: 1, side: 'l', pad: 6 }, { sel: '#disc-results', n: 2, side: 'l' }]);
-  await shot(page, help ? 'cstd-disc' : '39-discovery-eigener-standard', { el: '#modal-discovery .modal' });
+  await shot(page, help ? 'cstd-disc' : '39-discovery-eigener-standard', { el: '#win-devices' });
   await unmark(page);
   if (!help) {
     await page.click('#btn-disc-import'); await page.waitForTimeout(1500);
-    await page.evaluate(() => document.querySelector('#modal-discovery').classList.add('hidden'));
-    await page.click('#btn-devices'); await page.waitForSelector('#modal-devices:not(.hidden)'); await page.waitForTimeout(800);
+    await page.evaluate(() => document.querySelector('#win-dev-close').click());
+    await page.click('#btn-devices'); await page.waitForSelector('#win-devices:not(.hidden)'); await page.waitForTimeout(800);
     await page.selectOption('#dev-groupby', 'standard'); await page.waitForTimeout(600);
-    await page.locator('#modal-devices .dev-row').filter({ hasText: SIM }).first().click(); await page.waitForTimeout(800);
+    await page.locator('#win-devices .dev-row').filter({ hasText: SIM }).first().click(); await page.waitForTimeout(800);
     await mark(page, [{ sel: '.dev-std-info', n: 1, side: 'l' }]);
-    await shot(page, '40-geraet-eigener-standard', { el: '#modal-devices .modal' });
+    await shot(page, '40-geraet-eigener-standard', { el: '#win-devices' });
     await unmark(page);
   }
   await browser.close();

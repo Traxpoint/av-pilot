@@ -12,7 +12,7 @@ const want = (n) => !only || only.includes(n);
   page.on('console', m => { if (m.text().startsWith('MISSING')) console.log(m.text()); });
   await login(page, 'admin', 'AvPilot-Demo-2026');
   if (want('main')) {
-    await mark(page, [{ sel: '#btn-new-conn', n: 1, side: 'b' }, { sel: '#btn-discovery', n: 2, side: 'b' }, { sel: '#btn-devices', n: 3, side: 'b' }, { sel: '#btn-security', n: 4, side: 'b' }, { sel: '#btn-help', n: 5, side: 'b' }, { sel: '#sidebar-filter', n: 6, side: 'tr' }]);
+    await mark(page, [{ sel: '#btn-new-conn', n: 1, side: 'b' }, { sel: '#btn-devices', n: 2, side: 'b' }, { sel: '#btn-security', n: 3, side: 'b' }, { sel: '#btn-help', n: 4, side: 'b' }, { sel: '#sidebar-filter', n: 5, side: 'tr' }]);
     await shot(page, '04-hauptfenster'); await unmark(page);
   }
   if (want('conn')) {
@@ -25,7 +25,8 @@ const want = (n) => !only || only.includes(n);
     await shot(page, '05-verbindung-anlegen'); await unmark(page);
     await page.keyboard.press('Escape'); await page.waitForTimeout(300);
   }
-  async function openDev() { await page.click('#btn-devices'); await page.waitForSelector('#modal-devices:not(.hidden)'); await page.waitForTimeout(700); }
+  async function openDev() { await page.click('#btn-devices'); await page.waitForSelector('#win-devices:not(.hidden)'); await page.click('#dev-tab-devices'); await page.waitForTimeout(700); }
+  const closeWin = () => page.evaluate(() => { const w = document.querySelector('#win-devices'); if (w && !w.classList.contains('hidden')) document.querySelector('#win-dev-close').click(); });
   async function selDev(name) { await page.locator('.dev-row', { hasText: name }).first().click(); await page.waitForTimeout(500); }
   async function tab(label) { await page.locator('.dev-tabs .help-tab', { hasText: label }).click(); await page.waitForTimeout(600); }
   if (want('dev')) {
@@ -73,10 +74,10 @@ const want = (n) => !only || only.includes(n);
     await shot(page, '17-datenbank'); await unmark(page);
     await page.evaluate(() => { const b = document.querySelector('.dev-detail-pane'); b.scrollTop = b.scrollHeight; });
     await shot(page, '17b-datenbank-unten');
-    await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+    await page.keyboard.press('Escape'); await page.waitForTimeout(300); await closeWin();
   }
   if (want('disc')) {
-    await page.click('#btn-discovery'); await page.waitForSelector('#modal-discovery:not(.hidden)');
+    await page.click('#btn-devices'); await page.click('#dev-tab-disc'); await page.waitForSelector('#dev-pane-disc:not(.hidden)');
     await page.fill('#disc-target', '127.0.0.4-127.0.0.6');
     await page.check('#disc-snmp'); await page.waitForTimeout(200);
     await mark(page, [{ sel: '#disc-iface', n: 1, side: 'l' }, { sel: '#disc-target', n: 2, side: 'l' }, { sel: '#disc-snmp', n: 3, side: 'l', pad: 6 }, { sel: '#disc-snmp-comm', n: 4, side: 'l' }, { sel: '#btn-disc-start', n: 5, side: 'l' }]);
@@ -87,7 +88,7 @@ const want = (n) => !only || only.includes(n);
     await page.evaluate(() => document.querySelector('#disc-results').scrollIntoView({ block: 'start' }));
     await mark(page, [{ sel: '#btn-disc-import', n: 6, side: 'l' }]);
     await shot(page, '19-discovery-ergebnis'); await unmark(page);
-    await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+    await page.keyboard.press('Escape'); await page.waitForTimeout(300); await closeWin();
   }
   if (want('sec')) {
     await page.click('#btn-security'); await page.waitForSelector('#modal-security:not(.hidden)'); await page.waitForTimeout(600);
@@ -113,7 +114,7 @@ const want = (n) => !only || only.includes(n);
     const { browser: b2, page: p2 } = await launch();
     const page0 = page;
     await login(p2, 'techniker', 'Techniker-2026');
-    await p2.click('#btn-devices'); await p2.waitForSelector('#modal-devices:not(.hidden)'); await p2.waitForTimeout(700);
+    await p2.click('#btn-devices'); await p2.waitForSelector('#win-devices:not(.hidden)'); await p2.waitForTimeout(700);
     await p2.locator('.dev-row', { hasText: 'Stagebox Dante 32' }).first().click(); await p2.waitForTimeout(500);
     await mark(p2, [{ sel: '#dev-ro-note', n: 1, side: 'l' }]);
     await shot(p2, '24-nur-lesen'); await b2.close();

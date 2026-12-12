@@ -6,7 +6,7 @@ const lang = process.argv[2] || 'de';
 const locale = { de: 'de-DE', en: 'en-US', fr: 'fr-FR' }[lang];
 const OUT = path.resolve(__dirname, '../../static/help', lang) + '/';
 const BASE = process.env.BASE || 'http://localhost:8080/';
-const MODAL = '.modal-backdrop:not(.hidden) .modal';
+const MODAL = '.modal-backdrop:not(.hidden) .modal, #win-devices:not(.hidden)';
 require('fs').mkdirSync(OUT, { recursive: true });
 
 async function login(page, user, pw) {
@@ -38,7 +38,7 @@ async function idByText(page, scope, key, id, pick = 'first') {
   const { browser, page } = await launch({ locale });
   await login(page, 'admin', process.env.DEMO_PW || 'AvPilot-Demo-2026');
   // Hauptfenster
-  await mark(page, [{ sel: '#btn-new-conn', n: 1, side: 'b' }, { sel: '#btn-discovery', n: 2, side: 'b' }, { sel: '#btn-devices', n: 3, side: 'b' }, { sel: '#btn-security', n: 4, side: 'b' }, { sel: '#btn-help', n: 5, side: 'b' }, { sel: '#sidebar-filter', n: 6, side: 'tr' }]);
+  await mark(page, [{ sel: '#btn-new-conn', n: 1, side: 'b' }, { sel: '#btn-devices', n: 2, side: 'b' }, { sel: '#btn-security', n: 3, side: 'b' }, { sel: '#btn-help', n: 4, side: 'b' }, { sel: '#sidebar-filter', n: 5, side: 'tr' }]);
   await shot(page, 'main', null); await unmark(page);
   // Verbindung
   await page.click('#btn-new-conn'); await page.waitForSelector('#modal-conn:not(.hidden)');
@@ -48,7 +48,8 @@ async function idByText(page, scope, key, id, pick = 'first') {
   await shot(page, 'conn'); await unmark(page);
   await page.keyboard.press('Escape'); await page.waitForTimeout(300);
   // Geräte
-  await page.click('#btn-devices'); await page.waitForSelector('#modal-devices:not(.hidden)'); await page.waitForTimeout(700);
+  await page.evaluate(() => localStorage.removeItem('avpilot_win_devices_tab'));
+  await page.click('#btn-devices'); await page.waitForSelector('#win-devices:not(.hidden)'); await page.waitForTimeout(700);
   const tab = async (k) => { const l = await T(page, k); await page.locator('.dev-tabs .help-tab', { hasText: l }).click(); await page.waitForTimeout(600); };
   await page.click('#btn-dev-new'); await page.waitForTimeout(400);
   await page.fill('#dv-name', 'Verstärker Bühne links'); await page.fill('#dv-host', '10.10.1.40'); await page.fill('#dv-group', 'Halle 1/Bühne');
@@ -91,8 +92,9 @@ async function idByText(page, scope, key, id, pick = 'first') {
   await mark(page, [{ sel: '#btn-dev-db', n: 1, pad: 2 }, { sel: '.db-meter', n: 2, side: 'l' }, { sel: '#doc-dbtable', n: 3, side: 'l' }, { sel: '#doc-dbacts', n: 4, side: 'l' }]);
   await shot(page, 'db'); await unmark(page);
   await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+  await page.evaluate(() => { const w = document.querySelector('#win-devices'); if (w && !w.classList.contains('hidden')) document.querySelector('#win-dev-close').click(); });
   // Discovery
-  await page.click('#btn-discovery'); await page.waitForSelector('#modal-discovery:not(.hidden)');
+  await page.click('#btn-devices'); await page.click('#dev-tab-disc'); await page.waitForSelector('#dev-pane-disc:not(.hidden)');
   await page.fill('#disc-target', '127.0.0.4-127.0.0.6'); await page.check('#disc-snmp'); await page.waitForTimeout(200);
   await mark(page, [{ sel: '#disc-iface', n: 1, side: 'l' }, { sel: '#disc-target', n: 2, side: 'l' }, { sel: '#disc-snmp', n: 3, side: 'l', pad: 6 }, { sel: '#disc-snmp-comm', n: 4, side: 'l' }, { sel: '#btn-disc-start', n: 5, side: 'l' }]);
   await shot(page, 'disc'); await unmark(page);
@@ -103,6 +105,7 @@ async function idByText(page, scope, key, id, pick = 'first') {
   await mark(page, [{ sel: '#btn-disc-import', n: 6, side: 'l' }]);
   await shot(page, 'disc2'); await unmark(page);
   await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+  await page.evaluate(() => { const w = document.querySelector('#win-devices'); if (w && !w.classList.contains('hidden')) document.querySelector('#win-dev-close').click(); });
   // Sicherheit
   await page.click('#btn-security'); await page.waitForSelector('#modal-security:not(.hidden)'); await page.waitForTimeout(600);
   await page.fill('#sec-pw-cur', 'AvPilot-Demo-2026'); await page.fill('#sec-pw-new', 'Neues-Passwort-2027'); await page.fill('#sec-pw-new2', 'Neues-Passwort-2027');
@@ -123,7 +126,7 @@ async function idByText(page, scope, key, id, pick = 'first') {
   // Nur-Lesen-Ansicht
   const b2 = await launch({ locale });
   await login(b2.page, 'techniker', 'Techniker-2026');
-  await b2.page.click('#btn-devices'); await b2.page.waitForSelector('#modal-devices:not(.hidden)'); await b2.page.waitForTimeout(700);
+  await b2.page.click('#btn-devices'); await b2.page.waitForSelector('#win-devices:not(.hidden)'); await b2.page.waitForTimeout(700);
   await b2.page.locator('.dev-row', { hasText: 'Stagebox Dante 32' }).first().click(); await b2.page.waitForTimeout(500);
   await mark(b2.page, [{ sel: '#dev-ro-note', n: 1, side: 'l' }]);
   await shot(b2.page, 'readonly'); await b2.browser.close();

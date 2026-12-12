@@ -9,8 +9,7 @@
 | **+ Verbindung** | Neue Verbindung anlegen (Alt+N) |
 | Schlüssel | SSH-Schlüssel erzeugen, importieren, auf Server kopieren |
 | Code-Klammern | Befehls-Snippets verwalten |
-| Radar | Netzwerk-Discovery (Admins) |
-| Netzwerkbaum | Geräte & Überwachung: Inventar, SNMP, Traps (Admins; andere nur lesen) |
+| Netzwerkbaum | Fenster Geräte & Überwachung: Inventar, SNMP, Traps (Admins; andere nur lesen) und Reiter Discovery (Admins) |
 | Blitz | Multi-Exec: Befehle auf mehreren Geräten |
 | Festplatte mit Pfeil | Firmware-Ablage und Download-Adressen |
 | Archivbox | Export, Archive, Wiederherstellung |

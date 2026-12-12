@@ -18,7 +18,7 @@ const sfx = lang === 'de' ? '' : `-${lang}`;
   const { browser, page } = await launch({ locale: loc });
   await page.goto(BASE); await page.evaluate((t) => localStorage.setItem('avpilot_token', t), r.token);
   await page.goto(BASE); await page.waitForTimeout(1200);
-  await page.click('#btn-devices'); await page.waitForSelector('#modal-devices:not(.hidden)'); await page.waitForTimeout(800);
+  await page.click('#btn-devices'); await page.waitForSelector('#win-devices:not(.hidden)'); await page.waitForTimeout(800);
   await page.click('#btn-dev-demo'); await page.waitForTimeout(1000);
   await page.evaluate(() => document.querySelector('.demo-grid').scrollIntoView({ block: 'start' }));
   await page.evaluate(() => document.querySelector('#dev-detail').scrollTo(0, 0));

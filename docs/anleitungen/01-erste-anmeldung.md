@@ -37,11 +37,10 @@ lässt sich nichts anderes bedienen.
 ![Hauptfenster mit Symbolleiste und Seitenleiste](../bilder/04-hauptfenster.png)
 
 1. **+ Verbindung**: neue SSH-, Telnet-, RDP- oder VNC-Verbindung ([Anleitung 2](02-verbindung-anlegen.md)).
-2. **Radar**: Netzwerk-Discovery, sucht Geräte im LAN ([Anleitung 4](04-discovery-snmp.md)).
-3. **Netzwerkbaum**: Geräte & Überwachung mit Gerätebaum, Status, Verlauf und Traps ([Anleitung 3](03-geraet-anlegen.md), [5](05-monitoring-einrichten.md)).
-4. **Schild**: Sicherheit mit eigenem Konto, Passwort, 2FA sowie Benutzerverwaltung ([Anleitung 8](08-benutzer-und-rollen.md), [9](09-passwort-aendern.md)).
-5. **Fragezeichen**: eingebaute Kurzanleitung (Taste **F1**).
-6. **Filter** der Seitenleiste (Taste **/**): Verbindungen nach Name oder Adresse suchen.
+2. **Netzwerkbaum**: Fenster Geräte & Überwachung mit Gerätebaum, Status, Verlauf und Traps ([Anleitung 3](03-geraet-anlegen.md), [5](05-monitoring-einrichten.md)) und dem Reiter **Discovery**, der Geräte im LAN sucht ([Anleitung 4](04-discovery-snmp.md)).
+3. **Schild**: Sicherheit mit eigenem Konto, Passwort, 2FA sowie Benutzerverwaltung ([Anleitung 8](08-benutzer-und-rollen.md), [9](09-passwort-aendern.md)).
+4. **Fragezeichen**: eingebaute Kurzanleitung (Taste **F1**).
+5. **Filter** der Seitenleiste (Taste **/**): Verbindungen nach Name oder Adresse suchen.
 
 Die übrigen Symbole sind Schlüssel (SSH-Schlüssel), Code-Klammern (Befehls-Snippets), Blitz
 (Multi-Exec auf mehreren Geräten), Festplatte (Firmware-Ablage) und Archiv (Export und Sicherung).

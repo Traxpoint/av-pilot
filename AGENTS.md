@@ -101,6 +101,18 @@ Repo: https://github.com/Traxpoint/av-pilot Deployment als Docker-Image / .app-D
 - DnD Benutzer→Gruppe: .user-row (draggable, grip-vertical-Griff) → .group-row (drop);
   während dragstart hat #dnd-groups-panel Klasse dnd-active (Drop-Zonen-Styling
   mit data-drop-label). Anlegen-Dialog: #modal-user (#btn-new-user Topbar, Admin).
+- Fenster „Geräte & Überwachung“ (seit v1.47): NICHT modal, `#win-devices.app-window` (z-index 60, Modals 100) mit
+  makeAppWindow() in app.js (Titelleiste ziehen, .win-rs-Griffe an Rändern/Ecken, minimieren → #win-taskbar,
+  maximieren/Doppelklick, schließen; localStorage avpilot_win_devices/_tab; unter 760 px immer maximiert).
+  Reiter Geräte (#dev-pane-devices) und Discovery (#dev-pane-disc, nur Admins); openDevicesModal(tab),
+  openDiscoveryModal() = Reiter Discovery, minimizeDevicesWindow() beim Öffnen einer Verbindung. Escape
+  schließt das Fenster NICHT. devLiveRefresh() alle 15 s: nur Baum + #dev-head-status (Formulare bleiben).
+  desktop.js leitet Tasten aus .app-window/.modal-backdrop nicht an RDP/VNC weiter.
+- Status-Punkte (devDotCls/devStatusText): up grün, down rot, unknown grau, .stale = nur Ring (älter als
+  3 × check_interval, min. 180 s). Backend: devices::is_monitored() (SNMP, TCP-Port, Hersteller-API);
+  nicht überwachte Geräte prüft der Poller per reach_check() (TCP auf Zugangsport, services, 80/443/22/23;
+  Connection refused = erreichbar) alle check_interval() ≤ REACH_INTERVAL 60 s → status.reach_ok,
+  KEINE alerts::process/Mails, App-Log nur Info.
 - Browser-Kompat: nur Standards ES2020+; Fullscreen mit WebKit-Fallback;
   Clipboard mit Prompt-Fallback; keine polyfill-pflichtigen APIs.
 

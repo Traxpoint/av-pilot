@@ -115,6 +115,30 @@ SNMPv3-Benutzer, Einstellungen und Datenbank-Wartung (serverseitig durchgesetzt)
   `data/devices/secrets.json` (Team-Masterschlüssel, AAD = Geräte-ID) gespeichert, nie
   angezeigt und nie protokolliert. Zugangsdaten im Discovery-Dialog gelten nur für den Scan.
 
+## Fenster Geräte & Überwachung und Status-Punkte (seit v1.47)
+
+- **Eigenes Fenster statt Dialog:** Geräte & Überwachung öffnet als nicht-modales Fenster über dem
+  Arbeitsbereich; Seitenleiste, Verbindungen und Terminals bleiben bedienbar. Titelleiste ziehen
+  verschiebt (Pfeiltasten bei fokussierter Titelleiste ebenso), Ränder und Ecken ändern die Größe,
+  Knöpfe rechts oben: **Minimieren** (Leiste unten links stellt es wieder her), **Maximieren /
+  Wiederherstellen** (auch Doppelklick auf die Titelleiste), **Schließen**. Position, Größe,
+  Maximiert-Zustand und zuletzt gewählter Reiter bleiben im Browser gespeichert
+  (`localStorage` `avpilot_win_devices`, `avpilot_win_devices_tab`). Unter 760 px Breite ist das
+  Fenster immer maximiert. Öffnen Sie aus dem Fenster eine Verbindung, wird es minimiert.
+- **Reiter Discovery** (nur Admins): die frühere Netzwerk-Discovery; der Radar-Knopf in der
+  Symbolleiste ist entfallen. Übernommene Geräte erscheinen sofort im Reiter Geräte.
+- **Status-Punkt = Verfügbarkeit:** grün = erreichbar, rot = nicht erreichbar, grau = noch nicht
+  geprüft, nur Ring = letzte Prüfung veraltet (älter als das Dreifache des Prüfintervalls, mindestens
+  3 Minuten). Der Tooltip nennt Zeitpunkt und Art der Prüfung (SNMP, API, TCP, Erreichbarkeit).
+  Das Fenster lädt den Status alle 15 s nach, ohne offene Formulare zu verwerfen.
+- **Erreichbarkeitsprüfung für alle Geräte:** Geräte ohne eigene Überwachung (kein SNMP, kein
+  TCP-Prüfport, keine Hersteller-API) werden spätestens alle 60 s per TCP angefragt: Zugangsport,
+  in der Discovery gefundene Ports, dann 80/443/22/23 (höchstens 6 Ports, 2 s Wartezeit, parallel).
+  Auch „Verbindung abgelehnt“ gilt als erreichbar – ICMP-Ping ist ohne Root-Rechte nicht möglich.
+  Diese Prüfungen landen im Verlauf, lösen aber **keine Alarme, E-Mails, Webhooks oder Syslog** aus;
+  Zustandswechsel stehen im App-Log nur als Info. Überwachte Geräte verhalten sich wie bisher
+  (Abfrageintervall, Alarme). API: `status.reach_ok`, `check_interval`, `monitored` je Gerät.
+
 ## Schwellwerte und Alarme
 
 Ab v1.36.0 wertet AV Pilot die per SNMP gesammelten Messwerte gegen Schwellen aus

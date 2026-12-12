@@ -283,6 +283,7 @@ impl MonitorDb {
                         uptime: r.get(7)?,
                         error: r.get(8)?,
                         api_ok: None,
+                        reach_ok: None,
                     },
                 ))
             })?;

@@ -37,11 +37,10 @@ Nothing else can be used until you have set it.
 ![Main window with toolbar and sidebar](../../../static/help/en/main.png)
 
 1. **+ Connection**: new SSH, Telnet, RDP or VNC connection ([guide 2](02-create-connection.md)).
-2. **Radar**: network discovery ([guide 4](04-discovery-snmp.md)).
-3. **Network tree**: devices & monitoring with device tree, state, history and traps ([guide 3](03-add-device.md), [5](05-monitoring.md)).
-4. **Shield**: security with your account, password, 2FA and user management ([guide 8](08-users-and-roles.md), [9](09-change-password.md)).
-5. **Question mark**: built-in help with illustrated guides (key **F1**).
-6. Sidebar **filter** (key **/**): find connections by name or address.
+2. **Network tree**: the Devices & monitoring window with device tree, state, history and traps ([guide 3](03-add-device.md), [5](05-monitoring.md)) and the **Discovery** tab, which finds devices on the LAN ([guide 4](04-discovery-snmp.md)).
+3. **Shield**: security with your account, password, 2FA and user management ([guide 8](08-users-and-roles.md), [9](09-change-password.md)).
+4. **Question mark**: built-in help with illustrated guides (key **F1**).
+5. Sidebar **filter** (key **/**): find connections by name or address.
 
 The other icons are key (SSH keys), code brackets (command snippets), lightning (multi-exec on several
 devices), drive (firmware store) and archive (export and backup). All icons and shortcuts are listed in
