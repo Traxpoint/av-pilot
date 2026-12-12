@@ -226,13 +226,7 @@ pub fn run_command(conn: &Connection, data_dir: &Path, cmd: &str) -> Result<(Str
 }
 
 /// Schreibt Dateiinhalte (für Schlüsseldateien) mit restriktiven Rechten.
+/// Atomar und mit 0600 ab dem Anlegen (kein Zeitfenster mit lesbarer Datei).
 pub fn write_private_file(path: &Path, content: &[u8]) -> std::io::Result<()> {
-    let mut f = std::fs::File::create(path)?;
-    f.write_all(content)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
-    }
-    Ok(())
+    crate::fsutil::atomic_write(path, content)
 }

@@ -29,16 +29,21 @@ impl AppState {
     pub fn load(data_dir: PathBuf) -> io::Result<Arc<Self>> {
         fs::create_dir_all(data_dir.join("keys"))?;
         let store_path = data_dir.join("store.json");
-        let store = if store_path.exists() {
-            let content = fs::read_to_string(&store_path)?;
-            serde_json::from_str(&content).unwrap_or_default()
-        } else {
-            Store::default()
+        // Kaputte store.json nie still durch eine leere ersetzen (siehe fsutil)
+        // Ohne Sicherung startet die App mit leerer Liste weiter (Überwachung läuft), die
+        // kaputte Datei bleibt als store.json.defekt-<Zeit> erhalten.
+        let store = match crate::fsutil::load_json(&store_path, |t| serde_json::from_str::<Store>(t).map_err(|e| e.to_string())) {
+            Ok(crate::fsutil::Loaded::Ok(s)) => s,
+            Ok(crate::fsutil::Loaded::Missing) => Store::default(),
+            Err(e) => {
+                tracing::error!("Verbindungen nicht ladbar: {e} – starte mit leerer Liste");
+                Store::default()
+            }
         };
         let token = crate::auth::initial_token_env()
             .map(|t| t.trim().to_string())
             .filter(|t| !t.is_empty());
-        let auth = Auth::load(&data_dir);
+        let auth = Auth::load(&data_dir)?;
         let devices = crate::devices::Devices::load(&data_dir);
         Ok(Arc::new(Self {
             data_dir,
@@ -56,15 +61,7 @@ impl AppState {
         let json = serde_json::to_string_pretty(&*store)
             .map_err(|e| io::Error::new(io::ErrorKind::Other, e))?;
         drop(store);
-        let tmp = self.data_dir.join("store.json.tmp");
-        let final_path = self.data_dir.join("store.json");
-        fs::write(&tmp, json)?;
-        fs::rename(&tmp, &final_path)?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = fs::set_permissions(&final_path, fs::Permissions::from_mode(0o600));
-        }
+        crate::fsutil::atomic_write(&self.data_dir.join("store.json"), json.as_bytes())?;
         Ok(())
     }
 

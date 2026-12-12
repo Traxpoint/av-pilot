@@ -32,11 +32,23 @@ fn host_key(host: &str, port: u16) -> String {
     format!("{}:{}", host.trim().to_ascii_lowercase(), port)
 }
 
-fn load(data_dir: &Path) -> BTreeMap<String, String> {
-    std::fs::read(data_dir.join(RDP_FILE))
-        .ok()
-        .and_then(|b| serde_json::from_slice(&b).ok())
-        .unwrap_or_default()
+/// Bekannte RDP-Schlüssel. Eine unlesbare Datei führt zu einem Fehler (Verbindung wird
+/// abgelehnt), statt alle bekannten Schlüssel zu vergessen und neu zu lernen (TOFU).
+fn load(data_dir: &Path) -> Result<BTreeMap<String, String>> {
+    let path = data_dir.join(RDP_FILE);
+    match std::fs::read(&path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(BTreeMap::new()),
+        Err(e) => bail!("{}: {e}", path.display()),
+        Ok(b) => serde_json::from_slice(&b).map_err(|e| {
+            let msg = format!(
+                "{} beschädigt ({e}) – RDP-Verbindungen werden abgelehnt, bis die Datei repariert oder gelöscht ist",
+                path.display()
+            );
+            tracing::error!("{msg}");
+            crate::applog::app(crate::applog::Level::Error, "system", "file.corrupt", &msg, None);
+            anyhow::anyhow!(msg)
+        }),
+    }
 }
 
 fn save(data_dir: &Path, map: &BTreeMap<String, String>) -> Result<()> {
@@ -59,7 +71,7 @@ pub fn check_rdp(data_dir: &Path, host: &str, port: u16, public_key: &[u8]) -> R
     let fp = fingerprint(public_key);
     let key = host_key(host, port);
     let _g = LOCK.lk();
-    let mut map = load(data_dir);
+    let mut map = load(data_dir)?;
     match map.get(&key) {
         Some(known) if *known == fp => Ok(RdpCheck::Match),
         Some(known) => bail!(
@@ -80,7 +92,7 @@ pub fn check_rdp(data_dir: &Path, host: &str, port: u16, public_key: &[u8]) -> R
 /// Gespeicherten RDP-Schlüssel für host:port entfernen. true = es gab einen.
 pub fn forget_rdp(data_dir: &Path, host: &str, port: u16) -> Result<bool> {
     let _g = LOCK.lk();
-    let mut map = load(data_dir);
+    let mut map = load(data_dir)?;
     let removed = map.remove(&host_key(host, port)).is_some();
     if removed {
         save(data_dir, &map)?;
@@ -127,7 +139,7 @@ pub fn forget_ssh(data_dir: &Path, host: &str, port: u16) -> Result<usize> {
 /// Gespeicherten Fingerprint (RDP) anzeigen, falls vorhanden.
 pub fn rdp_fingerprint(data_dir: &Path, host: &str, port: u16) -> Option<String> {
     let _g = LOCK.lk();
-    load(data_dir).get(&host_key(host, port)).cloned()
+    load(data_dir).ok()?.get(&host_key(host, port)).cloned()
 }
 
 #[cfg(test)]

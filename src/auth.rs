@@ -220,13 +220,23 @@ const LOGIN_IP_MAX_FAILS: u32 = 20;
 const WS_TICKET_SECS: i64 = 60;
 
 impl Auth {
-    pub fn load(data_dir: &Path) -> Self {
+    pub fn load(data_dir: &Path) -> std::io::Result<Self> {
         let path = data_dir.join("auth.json");
-        let mut file = if path.exists() {
-            let content = std::fs::read_to_string(&path).unwrap_or_default();
-            Self::parse_and_migrate(&content)
-        } else {
-            AuthFile::default()
+        // Kaputte auth.json: beiseitelegen, Sicherung versuchen, sonst NICHT starten.
+        // Mit leerer Benutzerliste würde sonst admin/password angelegt und die Datei
+        // mit allen Benutzern, Gruppen und TOTP-Geheimnissen überschrieben.
+        let mut file = match crate::fsutil::load_json(&path, Self::parse_and_migrate) {
+            Ok(crate::fsutil::Loaded::Ok(f)) => f,
+            Ok(crate::fsutil::Loaded::Missing) => AuthFile::default(),
+            Err(e) => {
+                return Err(std::io::Error::new(
+                    e.kind(),
+                    format!(
+                        "Benutzerdatenbank nicht ladbar: {e}. Start abgebrochen, damit kein Standardkonto admin/password entsteht. \
+                         Eine gültige auth.json (z. B. aus einem Archiv) zurücklegen."
+                    ),
+                ))
+            }
         };
         // Legacy: AVPILOT_TOKEN (früher SSHPILOT_TOKEN) als Passwort des Admin-Benutzers
         if file.users.is_empty() {
@@ -293,7 +303,7 @@ impl Auth {
             vault_keys: Mutex::new(HashMap::new()),
         };
         auth.persist();
-        auth
+        Ok(auth)
     }
 
     pub fn data_dir(&self) -> &Path {
@@ -371,10 +381,15 @@ impl Auth {
     }
 
     /// Liest das aktuelle Format; migriert das alte Einzel-Passwort-Format.
-    fn parse_and_migrate(content: &str) -> AuthFile {
-        let raw: serde_json::Value = serde_json::from_str(content).unwrap_or_default();
+    /// Fehler bei unlesbarem JSON oder ungültigem aktuellen Format: dann darf auf
+    /// keinen Fall mit leerer Benutzerliste (→ admin/password) weitergemacht werden.
+    fn parse_and_migrate(content: &str) -> Result<AuthFile, String> {
+        let raw: serde_json::Value = serde_json::from_str(content).map_err(|e| e.to_string())?;
+        if !raw.is_object() {
+            return Err("kein JSON-Objekt".into());
+        }
         if raw.get("users").is_some() {
-            return serde_json::from_value(raw).unwrap_or_default();
+            return serde_json::from_value(raw).map_err(|e| e.to_string());
         }
         let mut f = AuthFile::default();
         let old_pw = raw
@@ -426,22 +441,19 @@ impl Auth {
                 }
             }
         }
-        f
+        Ok(f)
     }
 
     fn persist(&self) {
-        let file = self.file.rd();
-        if let Ok(json) = serde_json::to_string_pretty(&*file) {
-            let tmp = self.path.with_extension("tmp");
-            if std::fs::write(&tmp, json).is_ok() {
-                let _ = std::fs::rename(&tmp, &self.path);
+        // Schnappschuss und Schreiben unter einer Sperre, damit nie eine ältere
+        // Fassung eine neuere überschreibt
+        static PERSIST: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _g = PERSIST.lk();
+        let json = serde_json::to_string_pretty(&*self.file.rd());
+        if let Ok(json) = json {
+            if let Err(e) = crate::fsutil::atomic_write(&self.path, json.as_bytes()) {
+                tracing::error!("auth.json speichern fehlgeschlagen: {e}");
             }
-        }
-        drop(file);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = std::fs::set_permissions(&self.path, std::fs::Permissions::from_mode(0o600));
         }
     }
 
@@ -1793,7 +1805,7 @@ mod tests {
     #[test]
     fn migration_old_format() {
         let old = r#"{"mode":"password","password_hash":"pbkdf2$100000$abcd$1234","totp_secret":null,"sessions":{"tok1":12345}}"#;
-        let f = Auth::parse_and_migrate(old);
+        let f = Auth::parse_and_migrate(old).unwrap();
         assert_eq!(f.users.len(), 1);
         assert_eq!(f.users[0].username, "admin");
         assert_eq!(f.groups.len(), 1);
@@ -1804,7 +1816,7 @@ mod tests {
 
     #[test]
     fn migration_empty_keeps_open() {
-        let f = Auth::parse_and_migrate("{}");
+        let f = Auth::parse_and_migrate("{}").unwrap();
         assert!(f.users.is_empty());
     }
 
@@ -1849,22 +1861,46 @@ mod tests {
     }
 
     #[test]
+    fn corrupt_auth_json_never_creates_default_admin() {
+        let dir = TempDir::new();
+        let path = dir.0.join("auth.json");
+        // ohne Sicherung: Start verweigert, Datei bleibt erhalten (plus Kopie)
+        std::fs::write(&path, r#"{"users":[{"id":"1","username":"bob""#).unwrap();
+        assert!(Auth::load(&dir.0).is_err());
+        // auch der nächste Start legt kein Standardkonto an
+        assert!(Auth::load(&dir.0).is_err());
+        assert!(path.exists());
+        assert!(std::fs::read_dir(&dir.0).unwrap().flatten().any(|e| e.file_name().to_string_lossy().starts_with("auth.json.defekt-")));
+        // mit Sicherung: letzte gute Fassung wird verwendet
+        let dir2 = TempDir::new();
+        {
+            let auth = Auth::load(&dir2.0).unwrap();
+            auth.file.wr().users.push(local_user("carol", "Geheim-Passwort-1"));
+            auth.persist();
+        }
+        Auth::load(&dir2.0).unwrap(); // legt auth.json.bak an
+        std::fs::write(dir2.0.join("auth.json"), "kaputt").unwrap();
+        let auth = Auth::load(&dir2.0).unwrap();
+        assert!(auth.file.rd().users.iter().any(|u| u.username == "carol"));
+    }
+
+    #[test]
     fn default_admin_must_change_password() {
         let dir = TempDir::new();
-        let auth = Auth::load(&dir.0);
+        let auth = Auth::load(&dir.0).unwrap();
         let users = auth.list_users();
         assert_eq!(users.len(), 1);
         assert_eq!(users[0].username, "admin");
         assert!(users[0].must_change_password);
         // Flag überlebt Neustart (persistiert in auth.json)
-        let auth = Auth::load(&dir.0);
+        let auth = Auth::load(&dir.0).unwrap();
         assert!(auth.list_users()[0].must_change_password);
     }
 
     #[test]
     fn session_restricted_until_password_changed() {
         let dir = TempDir::new();
-        let auth = Auth::load(&dir.0);
+        let auth = Auth::load(&dir.0).unwrap();
         let (token, _, is_admin) =
             block_on(auth.login("admin", Some(DEFAULT_ADMIN_PASSWORD), None)).unwrap();
         assert!(is_admin);
@@ -1878,7 +1914,7 @@ mod tests {
         assert!(!auth.list_users()[0].must_change_password);
 
         // Neues Passwort gilt, Standardpasswort nicht mehr; nach Neustart kein Flag
-        let auth = Auth::load(&dir.0);
+        let auth = Auth::load(&dir.0).unwrap();
         assert!(!auth.list_users()[0].must_change_password);
         assert!(block_on(auth.login("admin", Some(DEFAULT_ADMIN_PASSWORD), None)).is_err());
         assert!(block_on(auth.login("admin", Some("neues-geheimnis"), None)).is_ok());
@@ -1887,7 +1923,7 @@ mod tests {
     #[test]
     fn change_password_rejects_default_and_unchanged() {
         let dir = TempDir::new();
-        let auth = Auth::load(&dir.0);
+        let auth = Auth::load(&dir.0).unwrap();
         assert_eq!(
             auth.change_own_password("admin", Some(DEFAULT_ADMIN_PASSWORD), DEFAULT_ADMIN_PASSWORD),
             Err("password_default")
@@ -1900,7 +1936,7 @@ mod tests {
         );
         // Falsches aktuelles Passwort setzt das Flag nicht zurück
         let dir2 = TempDir::new();
-        let auth2 = Auth::load(&dir2.0);
+        let auth2 = Auth::load(&dir2.0).unwrap();
         assert_eq!(
             auth2.change_own_password("admin", Some("falsch-falsch"), "geheim-123"),
             Err("invalid_credentials")
@@ -1931,7 +1967,8 @@ mod tests {
         // Altes auth.json ohne Feld → false
         let f = Auth::parse_and_migrate(
             r#"{"users":[{"id":"1","username":"bob","groups":[],"enabled":true}]}"#,
-        );
+        )
+        .unwrap();
         assert!(!f.users[0].must_change_password);
         // false wird nicht geschrieben, true schon
         let mut u = local_user("bob", "geheim-123");
@@ -1953,7 +1990,7 @@ mod tests {
     #[test]
     fn ws_ticket_single_use() {
         let dir = TempDir::new();
-        let auth = Auth::load(&dir.0);
+        let auth = Auth::load(&dir.0).unwrap();
         let ticket = auth.issue_ws_ticket("session-token-123");
         assert!(ticket.len() >= 32);
         // Erster Konsum liefert das Session-Token, zweiter schlägt fehl (Einmal-Ticket)
@@ -1966,7 +2003,7 @@ mod tests {
     #[test]
     fn ws_ticket_expires() {
         let dir = TempDir::new();
-        let auth = Auth::load(&dir.0);
+        let auth = Auth::load(&dir.0).unwrap();
         let ticket = auth.issue_ws_ticket("tok");
         // Ablauf direkt in der Map simulieren (kein Sleep nötig)
         auth.ws_tickets.lk().get_mut(&ticket).unwrap().1 = now_epoch() - 1;
@@ -1976,7 +2013,7 @@ mod tests {
     #[test]
     fn ip_rate_limit_locks_after_max_fails() {
         let dir = TempDir::new();
-        let auth = Auth::load(&dir.0);
+        let auth = Auth::load(&dir.0).unwrap();
         for _ in 0..LOGIN_IP_MAX_FAILS {
             auth.ip_rate_note("203.0.113.9", false);
         }
@@ -1992,7 +2029,7 @@ mod tests {
     }
 
     fn auth_with_oidc(dir: &TempDir) -> Auth {
-        let auth = Auth::load(&dir.0);
+        let auth = Auth::load(&dir.0).unwrap();
         auth.change_own_password("admin", Some(DEFAULT_ADMIN_PASSWORD), "neues-geheimnis").unwrap();
         auth.set_oidc_config(OidcConfig {
             enabled: true,
@@ -2064,7 +2101,7 @@ mod tests {
     #[test]
     fn ldap_provision_never_takes_over_or_reenables() {
         let dir = TempDir::new();
-        let auth = Auth::load(&dir.0);
+        let auth = Auth::load(&dir.0).unwrap();
         auth.set_ldap_config(LdapConfig { enabled: true, auto_provision: true, ..Default::default() });
         {
             let mut f = auth.file.wr();
@@ -2088,7 +2125,7 @@ mod tests {
     #[test]
     fn sftp_password_rules() {
         let dir = TempDir::new();
-        let auth = Auth::load(&dir.0);
+        let auth = Auth::load(&dir.0).unwrap();
         // Standardpasswort: abgelehnt, bis es geändert ist
         assert_eq!(
             auth.verify_sftp_password("admin", DEFAULT_ADMIN_PASSWORD, "192.0.2.1"),

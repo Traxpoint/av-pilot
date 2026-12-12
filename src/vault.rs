@@ -43,32 +43,66 @@ pub fn vault_path(data_dir: &Path, username: &str) -> PathBuf {
     data_dir.join("vaults").join(format!("{safe}.json"))
 }
 
+/// Serialisiert alle Lese-Ändere-Schreib-Vorgänge auf Tresordateien (sonst können
+/// sich zwei gleichzeitige Änderungen gegenseitig überschreiben).
+static WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn write_guard() -> std::sync::MutexGuard<'static, ()> {
+    WRITE.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+fn parse_file(path: &Path) -> io::Result<VaultFile> {
+    match fs::read_to_string(path) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(VaultFile::default()),
+        Err(e) => Err(e),
+        Ok(text) => serde_json::from_str(&text).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e)),
+    }
+}
+
+/// Nur zum Lesen: eine unlesbare Datei liefert keine Einträge (und wird gemeldet).
 fn read_file(path: &Path) -> VaultFile {
-    fs::read_to_string(path)
-        .ok()
-        .and_then(|c| serde_json::from_str(&c).ok())
-        .unwrap_or_default()
+    parse_file(path).unwrap_or_else(|e| {
+        tracing::error!("Tresordatei {} nicht lesbar: {e}", path.display());
+        VaultFile::default()
+    })
+}
+
+/// Zum Ändern: eine kaputte Datei wird NIE mit dem Rest überschrieben, sondern
+/// beiseitegelegt (`*.defekt-<Zeit>`) und der Vorgang abgebrochen.
+fn read_file_for_update(path: &Path) -> io::Result<VaultFile> {
+    match parse_file(path) {
+        Ok(f) => Ok(f),
+        Err(e) => {
+            let moved = crate::fsutil::quarantine(path);
+            let msg = format!(
+                "Tresordatei {} beschädigt ({e}) – beiseitegelegt als {}; Zugangsdaten darin müssen neu eingegeben oder aus einem Archiv wiederhergestellt werden",
+                path.display(),
+                moved.map(|p| p.display().to_string()).unwrap_or_else(|| "(Verschieben fehlgeschlagen)".into())
+            );
+            tracing::error!("{msg}");
+            crate::applog::app(crate::applog::Level::Error, "system", "file.corrupt", &msg, None);
+            Err(io::Error::new(io::ErrorKind::InvalidData, msg))
+        }
+    }
 }
 
 fn write_file(path: &Path, f: &VaultFile) -> io::Result<()> {
-    if let Some(dir) = path.parent() {
-        fs::create_dir_all(dir)?;
-    }
-    let tmp = path.with_extension("tmp");
-    fs::write(&tmp, serde_json::to_string_pretty(f).map_err(io::Error::other)?)?;
-    fs::rename(&tmp, path)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o600));
-    }
-    Ok(())
+    let text = serde_json::to_string_pretty(f).map_err(io::Error::other)?;
+    crate::fsutil::atomic_write(path, text.as_bytes())
 }
 
 /// Salz des Tresors (wird beim ersten Schreiben erzeugt).
 pub fn salt(data_dir: &Path, username: &str) -> [u8; 16] {
+    let _g = write_guard();
+    salt_locked(data_dir, username)
+}
+
+fn salt_locked(data_dir: &Path, username: &str) -> [u8; 16] {
     let path = vault_path(data_dir, username);
-    let mut f = read_file(&path);
+    let mut f = match read_file_for_update(&path) {
+        Ok(f) => f,
+        Err(_) => VaultFile::default(),
+    };
     if f.salt.len() == 32 {
         if let Some(s) = hex_decode(&f.salt) {
             if s.len() == 16 {
@@ -117,10 +151,11 @@ pub fn set(
     conn_id: &str,
     entry: &VaultEntry,
 ) -> io::Result<()> {
+    let _g = write_guard();
     let path = vault_path(data_dir, username);
-    let mut f = read_file(&path);
+    let mut f = read_file_for_update(&path)?;
     if f.salt.is_empty() {
-        f.salt = hex_encode(&salt(data_dir, username));
+        f.salt = hex_encode(&salt_locked(data_dir, username));
     }
     let empty = entry.password.is_none() && entry.key_passphrase.is_none();
     if empty {
@@ -153,8 +188,9 @@ pub fn set(
 }
 
 pub fn delete(data_dir: &Path, username: &str, conn_id: &str) -> io::Result<()> {
+    let _g = write_guard();
     let path = vault_path(data_dir, username);
-    let mut f = read_file(&path);
+    let mut f = read_file_for_update(&path)?;
     f.entries.remove(conn_id);
     write_file(&path, &f)
 }
@@ -245,25 +281,53 @@ pub fn is_encrypted_export(content: &str) -> bool {
 
 fn team_key(data_dir: &Path) -> io::Result<[u8; 32]> {
     let path = data_dir.join("vaults").join("_team.key");
-    if let Ok(raw) = fs::read(&path) {
-        if raw.len() == 32 {
-            let mut k = [0u8; 32];
-            k.copy_from_slice(&raw);
-            return Ok(k);
+    for _ in 0..3 {
+        match fs::read(&path) {
+            Ok(raw) if raw.len() == 32 => {
+                let mut k = [0u8; 32];
+                k.copy_from_slice(&raw);
+                return Ok(k);
+            }
+            // Vorhandenen Schlüssel NIE ersetzen: sonst wären alle Team-Zugangsdaten und
+            // Geräte-Geheimnisse dauerhaft unlesbar.
+            Ok(raw) => {
+                let msg = format!(
+                    "Team-Schlüssel {} hat {} statt 32 Byte – beschädigt. Datei aus einem Archiv zurücklegen; sie wird nicht automatisch ersetzt.",
+                    path.display(),
+                    raw.len()
+                );
+                tracing::error!("{msg}");
+                crate::applog::app(crate::applog::Level::Error, "system", "file.corrupt", &msg, None);
+                return Err(io::Error::new(io::ErrorKind::InvalidData, msg));
+            }
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e),
+        }
+        // Erstanlage: exklusiv anlegen (0600), damit zwei gleichzeitige Aufrufe nicht
+        // zwei verschiedene Schlüssel erzeugen; erst vollständig, dann sichtbar.
+        let mut k = [0u8; 32];
+        OsRng.fill_bytes(&mut k);
+        if let Some(dir) = path.parent() {
+            fs::create_dir_all(dir)?;
+        }
+        let tmp = path.with_extension(format!("key.{}.tmp", uuid::Uuid::new_v4().simple()));
+        crate::fsutil::atomic_write(&tmp, &k)?;
+        match fs::hard_link(&tmp, &path) {
+            Ok(()) => {
+                let _ = fs::remove_file(&tmp);
+                return Ok(k);
+            }
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
+                // ein anderer Aufruf war schneller: dessen Schlüssel verwenden
+                let _ = fs::remove_file(&tmp);
+            }
+            Err(e) => {
+                let _ = fs::remove_file(&tmp);
+                return Err(e);
+            }
         }
     }
-    let mut k = [0u8; 32];
-    OsRng.fill_bytes(&mut k);
-    if let Some(dir) = path.parent() {
-        fs::create_dir_all(dir)?;
-    }
-    fs::write(&path, k)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(&path, fs::Permissions::from_mode(0o600));
-    }
-    Ok(k)
+    Err(io::Error::other("Team-Schlüssel konnte nicht angelegt werden"))
 }
 
 /// Team-Eintrag lesen (nur serverseitig verwenden, nie an die API ausliefern).
@@ -314,8 +378,9 @@ pub fn device_secret_get(data_dir: &Path, id: &str) -> Option<String> {
 
 /// Geheimnis-Blob eines Geräts schreiben (None = löschen).
 pub fn device_secret_set(data_dir: &Path, id: &str, plain: Option<&str>) -> io::Result<()> {
+    let _g = write_guard();
     let path = device_secrets_path(data_dir);
-    let mut f = read_file(&path);
+    let mut f = read_file_for_update(&path)?;
     match plain {
         None => {
             f.entries.remove(id);
@@ -410,6 +475,45 @@ mod tests {
         assert!(device_secret_get(&dir, "d2").is_none());
         device_secret_set(&dir, "d1", None).unwrap();
         assert!(device_secret_get(&dir, "d1").is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn corrupt_files_are_never_overwritten() {
+        let dir = std::env::temp_dir().join(format!("vault-corrupt-{}", uuid::Uuid::new_v4()));
+        device_secret_set(&dir, "d1", Some("eins")).unwrap();
+        let key = team_key(&dir).unwrap();
+        // Team-Schlüssel beschädigt → Fehler, kein neuer Schlüssel
+        let kp = dir.join("vaults").join("_team.key");
+        std::fs::write(&kp, b"kurz").unwrap();
+        assert!(team_key(&dir).is_err());
+        assert_eq!(std::fs::read(&kp).unwrap(), b"kurz");
+        std::fs::write(&kp, key).unwrap();
+        // Geheimnisdatei beschädigt → Schreiben bricht ab, Datei bleibt als .defekt erhalten
+        let sp = dir.join("devices").join("secrets.json");
+        std::fs::write(&sp, "{kaputt").unwrap();
+        assert!(device_secret_get(&dir, "d1").is_none());
+        assert!(device_secret_set(&dir, "d2", Some("zwei")).is_err());
+        let kept = std::fs::read_dir(dir.join("devices")).unwrap().flatten().any(|e| {
+            let n = e.file_name().to_string_lossy().to_string();
+            n.starts_with("secrets.json.defekt-") && std::fs::read_to_string(e.path()).unwrap() == "{kaputt"
+        });
+        assert!(kept);
+        // danach geht es mit neuer Datei weiter
+        device_secret_set(&dir, "d2", Some("zwei")).unwrap();
+        assert_eq!(device_secret_get(&dir, "d2").as_deref(), Some("zwei"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn team_key_is_created_once_under_contention() {
+        let dir = std::env::temp_dir().join(format!("vault-key-{}", uuid::Uuid::new_v4()));
+        let keys: Vec<[u8; 32]> = std::thread::scope(|s| {
+            let hs: Vec<_> = (0..8).map(|_| s.spawn(|| team_key(&dir).unwrap())).collect();
+            hs.into_iter().map(|h| h.join().unwrap()).collect()
+        });
+        assert!(keys.iter().all(|k| *k == keys[0]));
+        assert_eq!(std::fs::read(dir.join("vaults").join("_team.key")).unwrap(), keys[0]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

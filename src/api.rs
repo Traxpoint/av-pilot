@@ -2142,7 +2142,7 @@ pub async fn create_archive(
             .map_err(|e| ApiError::internal(e.into()))?,
         None => json,
     };
-    std::fs::write(dir.join(&name), content).map_err(|e| ApiError::internal(e.into()))?;
+    crate::fsutil::atomic_write(&dir.join(&name), content.as_bytes()).map_err(|e| ApiError::internal(e.into()))?;
     audit(&state, &headers, "archive.create", &name);
     Ok(Json(json!({"ok": true, "name": name})))
 }

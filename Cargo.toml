@@ -1,6 +1,6 @@
 [package]
 name = "av-pilot"
-version = "1.48.0"
+version = "1.48.1"
 edition = "2021"
 license = "GPL-3.0-or-later"
 description = "AV-Geräte Verbindungsmanager und Überwachung für den NETGEAR Align Controller"

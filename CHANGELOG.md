@@ -6,6 +6,19 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.48.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.48.1) – 2026-12-12
+
+Safe configuration files / Konfigurationsdateien abgesichert
+
+- **Keine stillen Datenverluste mehr durch beschädigte Dateien**: Eine unlesbare `store.json`, `auth.json`, Tresor- oder Geheimnisdatei wurde bisher still durch leere Daten ersetzt und beim nächsten Speichern überschrieben. Jetzt bleibt eine Kopie als `<name>.defekt-<Zeit>` erhalten, der Fehler wird laut gemeldet (Log, App-Log „file.corrupt“) und, wo vorhanden, aus der Sicherung `<name>.bak` (letzte gut gelesene Fassung) wiederhergestellt.
+- **Kein neues Konto admin/password bei beschädigter `auth.json`**: Ohne brauchbare Sicherung startet die App nicht, statt alle Benutzer, Gruppen und TOTP-Geheimnisse durch das Standardkonto zu ersetzen.
+- **Team-Schlüssel wird nie ersetzt**: Ein beschädigter `vaults/_team.key` führt zu einer Fehlermeldung statt zu einem neuen Schlüssel, der alle Team-Zugangsdaten und Geräte-Geheimnisse unlesbar gemacht hätte; die Erstanlage ist auch bei gleichzeitigen Zugriffen eindeutig.
+- **Atomares, dauerhaftes Schreiben** (tmp-Datei mit 0600 ab dem Anlegen, fsync, rename) für Verbindungen, Benutzer, Tresore, Geräte-Geheimnisse, SSH-/Host-/TLS-Schlüssel, bekannte RDP-Schlüssel, Archive und Log-Einstellungen. Eine beschädigte `rdp_known_hosts.json` lehnt RDP-Verbindungen ab, statt alle bekannten Schlüssel neu zu lernen.
+- **No more silent data loss from damaged files**: an unreadable `store.json`, `auth.json`, vault or secrets file used to be replaced by empty data and overwritten on the next save. A copy is now kept as `<name>.defekt-<time>`, the error is reported (log, app log “file.corrupt”) and, where available, restored from the backup `<name>.bak` (last good copy).
+- **No new admin/password account when `auth.json` is damaged**: without a usable backup the app does not start instead of replacing all users, groups and TOTP secrets with the default account.
+- **The team key is never replaced**: a damaged `vaults/_team.key` now causes an error instead of a new key that would have made all team credentials and device secrets unreadable; creating it is unique even under concurrent access.
+- **Atomic, durable writes** (temp file with 0600 from creation, fsync, rename) for connections, users, vaults, device secrets, SSH/host/TLS keys, known RDP keys, archives and log settings. A damaged `rdp_known_hosts.json` refuses RDP connections instead of re-learning all known keys.
+
 ## [1.48.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.48.0) – 2026-12-12
 
 Device data in the main window / Gerätedaten im Hauptfenster
