@@ -829,10 +829,7 @@ fn pump_step(
             Err(_) => return false,
         }
     }
-    if chan.eof() && to_sock.is_empty() {
-        return false;
-    }
-    true
+    !(chan.eof() && to_sock.is_empty())
 }
 
 #[cfg(test)]

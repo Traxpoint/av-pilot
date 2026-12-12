@@ -6,7 +6,6 @@ license = "GPL-3.0-or-later"
 description = "AV-Geräte Verbindungsmanager und Überwachung für den NETGEAR Align Controller"
 authors = ["AV Pilot Contributors"]
 repository = "https://github.com/Traxpoint/av-pilot"
-homepage = "https://github.com/Traxpoint/av-pilot"
 readme = "README.md"
 publish = false
 

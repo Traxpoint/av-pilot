@@ -1069,8 +1069,10 @@ pub fn parse_sacn(buf: &[u8]) -> Option<SacnPacket> {
         // VECTOR_ROOT_E131_EXTENDED / VECTOR_E131_EXTENDED_DISCOVERY
         (0x0000_0008, 0x0000_0002) if buf.len() >= 120 => {
             let universes = buf[120..]
-                .chunks_exact(2)
-                .map(|c| u16::from_be_bytes([c[0], c[1]]))
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|c| u16::from_be_bytes(*c))
                 .filter(|u| (1..=63999).contains(u))
                 .take(512)
                 .collect();
