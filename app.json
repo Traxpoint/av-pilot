@@ -8,7 +8,7 @@
   "architectures": [
     "amd64"
   ],
-  "image": "av-pilot:1.46.0",
+  "image": "av-pilot:1.47.0",
   "ports": [
     {
       "container": 8080,
