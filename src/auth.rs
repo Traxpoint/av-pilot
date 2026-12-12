@@ -22,6 +22,10 @@ use crate::models::{new_id, now_epoch};
 const SESSION_TTL_SECS: i64 = 7 * 24 * 3600;
 const TOTP_STEP_SECS: u64 = 30;
 const PBKDF2_ITERATIONS: u32 = 100_000;
+/// Passwort-Hashes (OWASP-Empfehlung für PBKDF2-HMAC-SHA256). Ältere Hashes mit weniger
+/// Runden werden bei der nächsten erfolgreichen Anmeldung neu berechnet. Die Ableitung
+/// des Tresor-Schlüssels bleibt bei PBKDF2_ITERATIONS (sonst wären Tresore unlesbar).
+const PASSWORD_ITERATIONS: u32 = 600_000;
 const TOTP_PENDING_TTL_SECS: i64 = 600;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -733,12 +737,28 @@ impl Auth {
                     .ok_or("invalid_credentials")?;
                 if let Some(secret) = &user.totp_secret {
                     let ok = totp_code
-                        .map(|c| verify_totp(secret, c))
+                        .map(|c| verify_totp_once(&user.username, secret, c))
                         .unwrap_or(false);
                     if !ok {
                         return Err("invalid_totp");
                     }
                 }
+            }
+        }
+        // alten Passwort-Hash (weniger Runden) nach erfolgreicher Anmeldung erneuern
+        if let Some(pw) = password.filter(|p| !p.is_empty()) {
+            let mut upgraded = false;
+            {
+                let mut file = self.file.wr();
+                if let Some(u) = file.users.iter_mut().find(|u| u.username.eq_ignore_ascii_case(username) && !u.ldap) {
+                    if u.password_hash.as_deref().is_some_and(|h| hash_needs_upgrade(h) && verify_password(pw, h)) {
+                        u.password_hash = Some(hash_password(pw));
+                        upgraded = true;
+                    }
+                }
+            }
+            if upgraded {
+                self.persist();
             }
         }
         let token = format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple());
@@ -1200,7 +1220,7 @@ impl Auth {
                 .find(|u| u.username == username)
                 .ok_or("user_not_found")?;
             let secret = user.totp_secret.clone().ok_or("totp_not_enabled")?;
-            if !verify_totp(&secret, code) {
+            if !verify_totp_once(username, &secret, code) {
                 return Err("invalid_totp");
             }
             // Sicherheitsregel: ohne TOTP UND ohne Passwort wäre der Benutzer ausgesperrt
@@ -1617,13 +1637,15 @@ fn ldap_filter_escape(s: &str) -> String {
 // ---------------------------------------------------------------------------
 
 pub fn pbkdf2_sha256(password: &[u8], salt: &[u8], iterations: u32) -> [u8; 32] {
-    let mut mac = <Hmac<Sha256> as KeyInit>::new_from_slice(password).expect("HMAC");
+    // Schlüssel einmal vorbereiten und je Runde klonen (spart die Schlüsselaufbereitung)
+    let keyed = <Hmac<Sha256> as KeyInit>::new_from_slice(password).expect("HMAC");
+    let mut mac = keyed.clone();
     mac.update(salt);
     mac.update(&1u32.to_be_bytes());
     let mut u = mac.finalize().into_bytes();
     let mut t = u;
     for _ in 1..iterations {
-        let mut mac = <Hmac<Sha256> as KeyInit>::new_from_slice(password).expect("HMAC");
+        let mut mac = keyed.clone();
         mac.update(&u);
         u = mac.finalize().into_bytes();
         for (a, b) in t.iter_mut().zip(u.iter()) {
@@ -1639,12 +1661,17 @@ pub(crate) fn hash_password(pw: &str) -> String {
     // Salz aus kryptografischem Zufall (OsRng statt UUID)
     let mut salt = [0u8; 16];
     ssh_key::rand_core::RngCore::fill_bytes(&mut ssh_key::rand_core::OsRng, &mut salt);
-    let hash = pbkdf2_sha256(pw.as_bytes(), &salt, PBKDF2_ITERATIONS);
+    let hash = pbkdf2_sha256(pw.as_bytes(), &salt, PASSWORD_ITERATIONS);
     format!(
-        "pbkdf2${PBKDF2_ITERATIONS}${}${}",
+        "pbkdf2${PASSWORD_ITERATIONS}${}${}",
         hex_encode(&salt),
         hex_encode(&hash)
     )
+}
+
+/// Hash mit weniger Runden als aktuell vorgesehen (wird beim Login erneuert)?
+fn hash_needs_upgrade(stored: &str) -> bool {
+    stored.split('$').nth(1).and_then(|p| p.parse::<u32>().ok()).is_some_and(|i| i < PASSWORD_ITERATIONS)
 }
 
 pub(crate) fn verify_password(pw: &str, stored: &str) -> bool {
@@ -1666,21 +1693,34 @@ pub(crate) fn verify_password(pw: &str, stored: &str) -> bool {
 // ---------------------------------------------------------------------------
 
 fn verify_totp(secret_b32: &str, code: &str) -> bool {
-    let secret = match base32_decode(secret_b32) {
-        Some(s) => s,
-        None => return false,
-    };
+    totp_step(secret_b32, code).is_some()
+}
+
+/// Zeitschritt, zu dem der Code passt (None = falsch).
+fn totp_step(secret_b32: &str, code: &str) -> Option<u64> {
+    let secret = base32_decode(secret_b32)?;
     let code = code.trim();
     if code.len() != 6 || !code.chars().all(|c| c.is_ascii_digit()) {
-        return false;
+        return None;
     }
     let now = (now_epoch().max(0) as u64) / TOTP_STEP_SECS;
-    for step in [now.wrapping_sub(1), now, now.wrapping_add(1)] {
-        if totp_code(&secret, step) == code {
-            return true;
-        }
+    [now.wrapping_sub(1), now, now.wrapping_add(1)].into_iter().find(|&step| totp_code(&secret, step) == code)
+}
+
+/// Wie `verify_totp`, aber jeder Code gilt je Benutzer nur einmal: ein mitgelesener
+/// Code kann innerhalb seines Gültigkeitsfensters (bis 90 s) nicht erneut verwendet
+/// werden (RFC 6238, Abschnitt 5.2). Gemerkt wird der zuletzt verbrauchte Zeitschritt.
+fn verify_totp_once(username: &str, secret_b32: &str, code: &str) -> bool {
+    static USED: std::sync::Mutex<Option<HashMap<String, u64>>> = std::sync::Mutex::new(None);
+    let Some(step) = totp_step(secret_b32, code) else { return false };
+    let mut g = USED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let m = g.get_or_insert_with(HashMap::new);
+    let key = username.to_ascii_lowercase();
+    if m.get(&key).is_some_and(|&last| step <= last) {
+        return false;
     }
-    false
+    m.insert(key, step);
+    true
 }
 
 fn totp_code(secret: &[u8], step: u64) -> String {
@@ -1790,6 +1830,18 @@ mod tests {
     }
 
     #[test]
+    fn totp_code_only_once_per_user() {
+        let raw = b"replay-test-secret-0123";
+        let secret = base32_encode(raw);
+        let code = totp_code(raw, (now_epoch() as u64) / TOTP_STEP_SECS);
+        assert!(verify_totp_once("replay-a", &secret, &code));
+        assert!(!verify_totp_once("replay-a", &secret, &code), "Code zweimal angenommen");
+        assert!(!verify_totp_once("REPLAY-A", &secret, &code), "Groß-/Kleinschreibung umgeht den Schutz");
+        // anderer Benutzer mit demselben Geheimnis: eigener Zähler
+        assert!(verify_totp_once("replay-b", &secret, &code));
+    }
+
+    #[test]
     fn base32_roundtrip() {
         let data = b"Hello, world!";
         assert_eq!(base32_decode(&base32_encode(data)).unwrap(), data);
@@ -1800,6 +1852,13 @@ mod tests {
         let h = hash_password("geheim123");
         assert!(verify_password("geheim123", &h));
         assert!(!verify_password("falsch", &h));
+        assert!(h.starts_with("pbkdf2$600000$"), "{h}");
+        assert!(!hash_needs_upgrade(&h));
+        // alter Hash (100 000 Runden) gilt weiter, wird aber als erneuerungsbedürftig erkannt
+        let salt = [7u8; 16];
+        let old = format!("pbkdf2$100000${}${}", hex_encode(&salt), hex_encode(&pbkdf2_sha256(b"geheim123", &salt, 100_000)));
+        assert!(verify_password("geheim123", &old));
+        assert!(hash_needs_upgrade(&old));
     }
 
     #[test]

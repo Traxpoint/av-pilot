@@ -91,9 +91,13 @@ test("API-AUTH-06 TOTP einrichten: falscher Code abgelehnt, danach Login nur mit
   assert.equal(en.status, 200, en.text);
   const noCode = await login(app.base, "totpuser", "Totp-User-2026");
   assert.notEqual(noCode.json && noCode.json.token ? "token" : "", "token", "Login ohne TOTP-Code liefert Token");
-  const withCode = await login(app.base, "totpuser", "Totp-User-2026", totp(b.json.secret));
+  const code = totp(b.json.secret);
+  const withCode = await login(app.base, "totpuser", "Totp-User-2026", code);
   assert.equal(withCode.status, 200, withCode.text);
   assert.ok(withCode.json.token);
+  // derselbe Code ein zweites Mal (mitgelesen): abgelehnt
+  const replay = await login(app.base, "totpuser", "Totp-User-2026", code);
+  assert.ok(!(replay.json && replay.json.token), "TOTP-Code zweimal verwendbar");
 });
 
 test("API-AUTH-07 WS-Einmal-Ticket: ohne Anmeldung keines, Ticket nur einmal gültig", async () => {

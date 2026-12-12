@@ -6,6 +6,9 @@ pub struct Group {
     pub name: String,
     #[serde(default)]
     pub color: Option<String>,
+    /// Ersteller (nur er und Admins dürfen den Ordner ändern/löschen); None = nur Admins
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

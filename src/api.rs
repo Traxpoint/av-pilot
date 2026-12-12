@@ -1161,19 +1161,35 @@ pub struct GroupBody {
     pub color: Option<String>,
 }
 
+/// Darf der Benutzer diesen Ordner ändern oder löschen? Admins immer; sonst nur der
+/// Ersteller, und nur solange darin keine Verbindungen anderer Benutzer liegen
+/// (Ordner gelten für alle, ein Umbenennen/Löschen träfe sonst fremde Verbindungen).
+fn can_manage_group(au: &crate::auth::AuthUser, g: &Group, conns: &[Connection]) -> bool {
+    if au.is_admin {
+        return true;
+    }
+    let Some(me) = au.username.as_deref() else { return false };
+    g.owner.as_deref() == Some(me)
+        && conns.iter().filter(|c| c.group_id.as_deref() == Some(&g.id)).all(|c| c.owner.as_deref() == Some(me))
+}
+
 pub async fn create_group(
     State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
     Json(body): Json<GroupBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let name = body.name.trim().to_string();
     if name.is_empty() {
         return Err(ApiError::bad_request("Gruppenname darf nicht leer sein"));
     }
+    let au = auth_user(&state, &headers);
     let g = Group {
         id: new_id(),
         name,
         color: body.color,
+        owner: au.username.clone(),
     };
+    audit(&state, &headers, "group.create", &g.name);
     state.store.wr().groups.push(g.clone());
     state.save().map_err(|e| ApiError::internal(e.into()))?;
     Ok(Json(json!(g)))
@@ -1181,30 +1197,44 @@ pub async fn create_group(
 
 pub async fn update_group(
     State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
     AxPath(id): AxPath<String>,
     Json(body): Json<GroupBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let mut store = state.store.wr();
+    let au = auth_user(&state, &headers);
+    let mut guard = state.store.wr();
+    let store = &mut *guard;
     let g = store
         .groups
         .iter_mut()
         .find(|g| g.id == id)
         .ok_or_else(|| ApiError::not_found("Gruppe nicht gefunden"))?;
+    if !can_manage_group(&au, g, &store.connections) {
+        return Err(ApiError::forbidden("Nur Admins oder der Ersteller dürfen diesen Ordner ändern"));
+    }
     if !body.name.trim().is_empty() {
         g.name = body.name.trim().to_string();
     }
     g.color = body.color.clone();
     let out = g.clone();
-    drop(store);
+    drop(guard);
+    audit(&state, &headers, "group.update", &out.name);
     state.save().map_err(|e| ApiError::internal(e.into()))?;
     Ok(Json(json!(out)))
 }
 
 pub async fn delete_group(
     State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
     AxPath(id): AxPath<String>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
+    let au = auth_user(&state, &headers);
     let mut store = state.store.wr();
+    let g = store.groups.iter().find(|g| g.id == id).ok_or_else(|| ApiError::not_found("Gruppe nicht gefunden"))?;
+    if !can_manage_group(&au, g, &store.connections) {
+        return Err(ApiError::forbidden("Nur Admins oder der Ersteller dürfen diesen Ordner löschen"));
+    }
+    let name = g.name.clone();
     let before = store.groups.len();
     store.groups.retain(|g| g.id != id);
     if store.groups.len() == before {
@@ -1216,6 +1246,7 @@ pub async fn delete_group(
         }
     }
     drop(store);
+    audit(&state, &headers, "group.delete", &name);
     state.save().map_err(|e| ApiError::internal(e.into()))?;
     Ok(Json(json!({"ok": true})))
 }

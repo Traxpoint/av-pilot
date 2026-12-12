@@ -168,3 +168,20 @@ test("API-CONN-13 Ordner löschen", async () => {
   assert.equal((await admin.del(`/api/groups/${g.json.id}`)).status, 200);
   assert.ok(!(await admin.get("/api/state")).json.groups.some((x) => x.id === g.json.id));
 });
+
+test("API-CONN-14 Ordner-Rechte: fremde Ordner weder umbenennen noch löschen", async () => {
+  const adminFolder = (await admin.post("/api/groups", { name: "Admin-Ordner" })).json;
+  for (const r of [await bob.put(`/api/groups/${adminFolder.id}`, { name: "gekapert" }), await bob.del(`/api/groups/${adminFolder.id}`)]) {
+    assert.equal(r.status, 403, r.text);
+  }
+  // eigener Ordner: Ersteller darf ändern, solange keine fremden Verbindungen darin liegen
+  const own = await bob.post("/api/groups", { name: "Bobs Ordner" });
+  assert.equal(own.status, 200, own.text);
+  assert.equal((await bob.put(`/api/groups/${own.json.id}`, { name: "Bobs Ordner 2" })).status, 200);
+  assert.equal((await carol.put(`/api/groups/${own.json.id}`, { name: "x" })).status, 403);
+  const c = await carol.post("/api/connections", conn({ name: "Carols Gerät", group_id: own.json.id }));
+  assert.equal(c.status, 200, c.text);
+  assert.equal((await bob.del(`/api/groups/${own.json.id}`)).status, 403, "Ordner mit fremder Verbindung gelöscht");
+  assert.equal((await admin.del(`/api/groups/${own.json.id}`)).status, 200);
+  assert.ok((await admin.get("/api/state")).json.groups.every((x) => x.id !== own.json.id));
+});
