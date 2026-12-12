@@ -90,14 +90,22 @@ impl Value {
             Value::Counter64(v) => Some(*v as f64),
             Value::Str(s) => {
                 // z. B. "45 C", "3200 RPM", "12.5" → erste Zahl
-                let t: String = s.trim().chars().skip_while(|c| !(c.is_ascii_digit() || *c == '-')).take_while(|c| c.is_ascii_digit() || *c == '.' || *c == '-').collect();
+                let t: String = s
+                    .trim()
+                    .chars()
+                    .skip_while(|c| !(c.is_ascii_digit() || *c == '-'))
+                    .take_while(|c| c.is_ascii_digit() || *c == '.' || *c == '-')
+                    .collect();
                 t.parse().ok()
             }
             _ => None,
         }
     }
     pub fn is_exception(&self) -> bool {
-        matches!(self, Value::NoSuchObject | Value::NoSuchInstance | Value::EndOfMibView)
+        matches!(
+            self,
+            Value::NoSuchObject | Value::NoSuchInstance | Value::EndOfMibView
+        )
     }
 }
 
@@ -192,13 +200,6 @@ impl std::fmt::Debug for Credentials {
 }
 
 impl Credentials {
-    pub fn version_label(&self) -> &'static str {
-        match self {
-            Credentials::V1(_) => "v1",
-            Credentials::V2c(_) => "v2c",
-            Credentials::V3(_) => "v3",
-        }
-    }
     /// Plausibilitätsprüfung (RFC 3414: Passwörter mind. 8 Zeichen, Priv nur mit Auth).
     pub fn validate(&self) -> Result<()> {
         match self {
@@ -237,7 +238,10 @@ fn enc_len(out: &mut Vec<u8>, len: usize) {
         out.push(len as u8);
     } else {
         let bytes = len.to_be_bytes();
-        let first = bytes.iter().position(|b| *b != 0).unwrap_or(bytes.len() - 1);
+        let first = bytes
+            .iter()
+            .position(|b| *b != 0)
+            .unwrap_or(bytes.len() - 1);
         out.push(0x80 | (bytes.len() - first) as u8);
         out.extend_from_slice(&bytes[first..]);
     }
@@ -287,7 +291,10 @@ fn enc_oid(oid: &str) -> Result<Vec<u8>> {
     let parts: Vec<u64> = oid
         .trim_start_matches('.')
         .split('.')
-        .map(|p| p.parse::<u64>().map_err(|_| anyhow!("Ungültige OID: {oid}")))
+        .map(|p| {
+            p.parse::<u64>()
+                .map_err(|_| anyhow!("Ungültige OID: {oid}"))
+        })
         .collect::<Result<_>>()?;
     if parts.len() < 2 || parts[0] > 2 || (parts[0] < 2 && parts[1] >= 40) || parts.len() > 128 {
         bail!("Ungültige OID: {oid}");
@@ -405,7 +412,13 @@ fn dec_oid(c: &[u8]) -> Result<String> {
         v = (v << 7) | (*b & 0x7F) as u64;
         if b & 0x80 == 0 {
             if parts.is_empty() {
-                let (a, bb) = if v < 40 { (0, v) } else if v < 80 { (1, v - 40) } else { (2, v - 80) };
+                let (a, bb) = if v < 40 {
+                    (0, v)
+                } else if v < 80 {
+                    (1, v - 40)
+                } else {
+                    (2, v - 80)
+                };
                 parts.push(a);
                 parts.push(bb);
             } else {
@@ -416,7 +429,11 @@ fn dec_oid(c: &[u8]) -> Result<String> {
             bail!("BER: ungültige OID");
         }
     }
-    Ok(parts.iter().map(|p| p.to_string()).collect::<Vec<_>>().join("."))
+    Ok(parts
+        .iter()
+        .map(|p| p.to_string())
+        .collect::<Vec<_>>()
+        .join("."))
 }
 
 fn dec_value(tag: u8, c: &[u8]) -> Result<Value> {
@@ -425,7 +442,10 @@ fn dec_value(tag: u8, c: &[u8]) -> Result<Value> {
         0x04 => {
             // Druckbarer Text → Str, sonst Hex (z. B. MAC-Adressen)
             match std::str::from_utf8(c) {
-                Ok(s) if s.chars().all(|ch| !ch.is_control() || ch == '\n' || ch == '\r' || ch == '\t') => {
+                Ok(s)
+                    if s.chars()
+                        .all(|ch| !ch.is_control() || ch == '\n' || ch == '\r' || ch == '\t') =>
+                {
                     Value::Str(s.trim_end_matches('\0').chars().take(1024).collect())
                 }
                 _ => Value::Hex(hex(c, ":")),
@@ -447,7 +467,10 @@ fn dec_value(tag: u8, c: &[u8]) -> Result<Value> {
 }
 
 pub fn hex(b: &[u8], sep: &str) -> String {
-    b.iter().map(|x| format!("{x:02x}")).collect::<Vec<_>>().join(sep)
+    b.iter()
+        .map(|x| format!("{x:02x}"))
+        .collect::<Vec<_>>()
+        .join(sep)
 }
 
 // ---------------------------------------------------------------------------
@@ -480,8 +503,20 @@ fn enc_pdu_ext(typ: u8, request_id: i32, oids: &[String], max_rep: u32) -> Resul
     for o in oids {
         vbs.push(seq(0x30, &[enc_oid(o)?, tlv(0x05, &[])]));
     }
-    let b = if typ == PDU_GETBULK { max_rep as i64 } else { 0 };
-    Ok(seq(typ, &[enc_int(request_id as i64), enc_int(0), enc_int(b), seq(0x30, &vbs)]))
+    let b = if typ == PDU_GETBULK {
+        max_rep as i64
+    } else {
+        0
+    };
+    Ok(seq(
+        typ,
+        &[
+            enc_int(request_id as i64),
+            enc_int(0),
+            enc_int(b),
+            seq(0x30, &vbs),
+        ],
+    ))
 }
 
 fn enc_response_pdu(request_id: i32, varbinds: &[VarBind]) -> Result<Vec<u8>> {
@@ -499,7 +534,15 @@ fn enc_response_pdu(request_id: i32, varbinds: &[VarBind]) -> Result<Vec<u8>> {
         };
         vbs.push(seq(0x30, &[enc_oid(o)?, val]));
     }
-    Ok(seq(PDU_RESPONSE, &[enc_int(request_id as i64), enc_int(0), enc_int(0), seq(0x30, &vbs)]))
+    Ok(seq(
+        PDU_RESPONSE,
+        &[
+            enc_int(request_id as i64),
+            enc_int(0),
+            enc_int(0),
+            seq(0x30, &vbs),
+        ],
+    ))
 }
 
 fn dec_varbinds(c: &[u8]) -> Result<Vec<VarBind>> {
@@ -547,7 +590,14 @@ fn dec_pdu(tag: u8, c: &[u8]) -> Result<Pdu> {
     let error_status = r.int()?;
     let error_index = r.int()?;
     let varbinds = dec_varbinds(r.expect(0x30)?)?;
-    Ok(Pdu { typ: tag, request_id, error_status, error_index, varbinds, ..Default::default() })
+    Ok(Pdu {
+        typ: tag,
+        request_id,
+        error_status,
+        error_index,
+        varbinds,
+        ..Default::default()
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -587,12 +637,23 @@ pub fn localize_key(proto: AuthProto, pass: &str, engine: &[u8]) -> Vec<u8> {
     if p.is_empty() || proto == AuthProto::None {
         return Vec::new();
     }
-    let ck = (proto as u8, <[u8; 32]>::from(sha2::Sha256::digest(p)), engine.to_vec());
-    if let Some(k) = KEY_CACHE.lock().unwrap_or_else(std::sync::PoisonError::into_inner).as_ref().and_then(|m| m.get(&ck)) {
+    let ck = (
+        proto as u8,
+        <[u8; 32]>::from(sha2::Sha256::digest(p)),
+        engine.to_vec(),
+    );
+    if let Some(k) = KEY_CACHE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .as_ref()
+        .and_then(|m| m.get(&ck))
+    {
         return k.clone();
     }
     let k = localize_key_uncached(proto, p, engine);
-    let mut g = KEY_CACHE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut g = KEY_CACHE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let m = g.get_or_insert_with(Default::default);
     if m.len() >= KEY_CACHE_MAX {
         m.clear();
@@ -645,7 +706,12 @@ fn next_salt() -> u64 {
         let mut b = [0u8; 8];
         use ssh_key::rand_core::RngCore;
         ssh_key::rand_core::OsRng.fill_bytes(&mut b);
-        let _ = SALT.compare_exchange(0, u64::from_be_bytes(b) | 1, Ordering::Relaxed, Ordering::Relaxed);
+        let _ = SALT.compare_exchange(
+            0,
+            u64::from_be_bytes(b) | 1,
+            Ordering::Relaxed,
+            Ordering::Relaxed,
+        );
     }
     SALT.fetch_add(1, Ordering::Relaxed)
 }
@@ -655,13 +721,24 @@ fn next_req_id() -> i32 {
         let mut b = [0u8; 4];
         use ssh_key::rand_core::RngCore;
         ssh_key::rand_core::OsRng.fill_bytes(&mut b);
-        let _ = REQ_ID.compare_exchange(0, (u32::from_be_bytes(b) & 0x3FFF_FFFF) | 1, Ordering::Relaxed, Ordering::Relaxed);
+        let _ = REQ_ID.compare_exchange(
+            0,
+            (u32::from_be_bytes(b) & 0x3FFF_FFFF) | 1,
+            Ordering::Relaxed,
+            Ordering::Relaxed,
+        );
     }
     (REQ_ID.fetch_add(1, Ordering::Relaxed) & 0x7FFF_FFFF) as i32
 }
 
 /// Verschlüsselt eine ScopedPDU. Liefert (Ciphertext, privParams).
-fn encrypt(p: PrivProto, key: &[u8], boots: u32, time: u32, plain: &[u8]) -> Result<(Vec<u8>, Vec<u8>)> {
+fn encrypt(
+    p: PrivProto,
+    key: &[u8],
+    boots: u32,
+    time: u32,
+    plain: &[u8],
+) -> Result<(Vec<u8>, Vec<u8>)> {
     let salt = next_salt().to_be_bytes();
     match p {
         PrivProto::None => Ok((plain.to_vec(), Vec::new())),
@@ -679,7 +756,7 @@ fn encrypt(p: PrivProto, key: &[u8], boots: u32, time: u32, plain: &[u8]) -> Res
             }
             let cipher = des::Des::new(&des::cipher::Key::<des::Des>::from_fn(|i| key[i]));
             let mut data = plain.to_vec();
-            while data.len() % 8 != 0 {
+            while !data.len().is_multiple_of(8) {
                 data.push(0);
             }
             let mut prev = iv;
@@ -704,14 +781,21 @@ fn encrypt(p: PrivProto, key: &[u8], boots: u32, time: u32, plain: &[u8]) -> Res
     }
 }
 
-fn decrypt(p: PrivProto, key: &[u8], boots: u32, time: u32, params: &[u8], ct: &[u8]) -> Result<Vec<u8>> {
+fn decrypt(
+    p: PrivProto,
+    key: &[u8],
+    boots: u32,
+    time: u32,
+    params: &[u8],
+    ct: &[u8],
+) -> Result<Vec<u8>> {
     if params.len() != 8 {
         bail!("Ungültige privParameters");
     }
     match p {
         PrivProto::None => Ok(ct.to_vec()),
         PrivProto::Des => {
-            if key.len() < 16 || ct.len() % 8 != 0 {
+            if key.len() < 16 || !ct.len().is_multiple_of(8) {
                 bail!("Ungültiger DES-Ciphertext");
             }
             let mut iv = [0u8; 8];
@@ -798,7 +882,14 @@ fn build_v3(
     let auth = creds.auth != AuthProto::None && keys.is_some();
     let privp = auth && creds.privp != PrivProto::None;
     let flags = (if auth { 1 } else { 0 }) | (if privp { 2 } else { 0 }) | flags_extra;
-    let scoped = seq(0x30, &[enc_str(&engine.id), enc_str(creds.context.as_bytes()), pdu.to_vec()]);
+    let scoped = seq(
+        0x30,
+        &[
+            enc_str(&engine.id),
+            enc_str(creds.context.as_bytes()),
+            pdu.to_vec(),
+        ],
+    );
     let (data, priv_params) = if privp {
         let (_, pk) = keys.unwrap();
         let (ct, pp) = encrypt(creds.privp, pk, engine.boots, engine.time, &scoped)?;
@@ -807,7 +898,11 @@ fn build_v3(
         (scoped, Vec::new())
     };
     let mac_len = if auth { creds.auth.mac_len() } else { 0 };
-    let user = if keys.is_some() || flags_extra != 0 { creds.user.as_bytes() } else { b"" };
+    let user = if keys.is_some() || flags_extra != 0 {
+        creds.user.as_bytes()
+    } else {
+        b""
+    };
     let sec = seq(
         0x30,
         &[
@@ -819,13 +914,22 @@ fn build_v3(
             enc_str(&priv_params),
         ],
     );
-    let global = seq(0x30, &[enc_int(msg_id as i64), enc_int(MAX_MSG as i64), enc_str(&[flags]), enc_int(3)]);
+    let global = seq(
+        0x30,
+        &[
+            enc_int(msg_id as i64),
+            enc_int(MAX_MSG as i64),
+            enc_str(&[flags]),
+            enc_int(3),
+        ],
+    );
     let mut msg = seq(0x30, &[enc_int(3), global, enc_str(&sec), data]);
     if auth {
         let (ak, _) = keys.unwrap();
         let mac = hmac_trunc(creds.auth, ak, &msg);
         // Platzhalter (mac_len Nullbytes) im fertigen Paket ersetzen
-        let pos = find_auth_placeholder(&msg, &sec, mac_len).ok_or_else(|| anyhow!("authParams nicht gefunden"))?;
+        let pos = find_auth_placeholder(&msg, &sec, mac_len)
+            .ok_or_else(|| anyhow!("authParams nicht gefunden"))?;
         msg[pos..pos + mac_len].copy_from_slice(&mac);
     }
     Ok(msg)
@@ -882,7 +986,11 @@ fn parse_v3_header(buf: &[u8]) -> Result<V3Header> {
     Ok(V3Header {
         msg_id,
         flags,
-        engine: Engine { id: eid, boots, time },
+        engine: Engine {
+            id: eid,
+            boots,
+            time,
+        },
         user,
         auth_params: ap.to_vec(),
         priv_params: pp,
@@ -900,7 +1008,14 @@ fn v3_scoped_pdu(h: &V3Header, creds: Option<&V3Creds>, pk: &[u8]) -> Result<Pdu
         if h.data_tag != 0x04 {
             bail!("Verschlüsselte ScopedPDU erwartet");
         }
-        plain = decrypt(c.privp, pk, h.engine.boots, h.engine.time, &h.priv_params, &h.data)?;
+        plain = decrypt(
+            c.privp,
+            pk,
+            h.engine.boots,
+            h.engine.time,
+            &h.priv_params,
+            &h.data,
+        )?;
         let mut r = Reader::new(&plain);
         let (t, c, _) = r.tlv()?;
         if t != 0x30 {
@@ -964,19 +1079,31 @@ pub struct ClientOpts {
 
 impl Default for ClientOpts {
     fn default() -> Self {
-        Self { timeout: Duration::from_millis(1500), retries: 1, iface: None }
+        Self {
+            timeout: Duration::from_millis(1500),
+            retries: 1,
+            iface: None,
+        }
     }
 }
 
 fn udp_socket(target: &SocketAddr, iface: Option<&str>) -> Result<tokio::net::UdpSocket> {
     use socket2::{Domain, Protocol, Socket, Type};
-    let domain = if target.is_ipv4() { Domain::IPV4 } else { Domain::IPV6 };
+    let domain = if target.is_ipv4() {
+        Domain::IPV4
+    } else {
+        Domain::IPV6
+    };
     let s = Socket::new(domain, Type::DGRAM, Some(Protocol::UDP))?;
     if let Some(dev) = iface {
         s.bind_device(Some(dev.as_bytes()))
             .map_err(|e| anyhow!("Schnittstelle {dev} kann nicht gebunden werden: {e}"))?;
     }
-    let any: SocketAddr = if target.is_ipv4() { "0.0.0.0:0".parse()? } else { "[::]:0".parse()? };
+    let any: SocketAddr = if target.is_ipv4() {
+        "0.0.0.0:0".parse()?
+    } else {
+        "[::]:0".parse()?
+    };
     s.bind(&any.into())?;
     s.set_nonblocking(true)?;
     let std_sock: std::net::UdpSocket = s.into();
@@ -1028,7 +1155,13 @@ pub async fn request(
 }
 
 /// GETBULK (v2c/v3): bis zu `max_rep` Nachfolger je OID in einer Antwort.
-pub async fn request_bulk(target: SocketAddr, creds: &Credentials, oids: &[String], max_rep: u32, opts: &ClientOpts) -> Result<Vec<VarBind>> {
+pub async fn request_bulk(
+    target: SocketAddr,
+    creds: &Credentials,
+    oids: &[String],
+    max_rep: u32,
+    opts: &ClientOpts,
+) -> Result<Vec<VarBind>> {
     if matches!(creds, Credentials::V1(_)) {
         bail!("GETBULK gibt es erst ab SNMPv2c");
     }
@@ -1046,7 +1179,11 @@ async fn request_typ(
     let sock = udp_socket(&target, opts.iface.as_deref())?;
     match creds {
         Credentials::V1(c) | Credentials::V2c(c) => {
-            let ver = if matches!(creds, Credentials::V1(_)) { 0 } else { 1 };
+            let ver = if matches!(creds, Credentials::V1(_)) {
+                0
+            } else {
+                1
+            };
             let rid = next_req_id();
             let pdu = enc_pdu_ext(typ, rid, oids, max_rep)?;
             let msg = seq(0x30, &[enc_int(ver), enc_str(c.as_bytes()), pdu]);
@@ -1074,7 +1211,11 @@ fn check_pdu_error(p: &Pdu) -> Result<()> {
             16 => "authorizationError",
             _ => "Fehler",
         };
-        bail!("SNMP-Fehler {name} ({}) bei Index {}", p.error_status, p.error_index);
+        bail!(
+            "SNMP-Fehler {name} ({}) bei Index {}",
+            p.error_status,
+            p.error_index
+        );
     }
     Ok(())
 }
@@ -1092,9 +1233,13 @@ async fn v3_request(
     let disc_id = next_req_id();
     let disc_pdu = enc_pdu(PDU_GET, next_req_id(), &[])?;
     let disc = build_v3(c, &Engine::default(), disc_id, &disc_pdu, 0x04, None)?;
-    let resp = exchange(sock, target, &disc, opts, &|b| {
-        matches!(parse_v3_header(b), Ok(h) if h.msg_id == disc_id as i64)
-    })
+    let resp = exchange(
+        sock,
+        target,
+        &disc,
+        opts,
+        &|b| matches!(parse_v3_header(b), Ok(h) if h.msg_id == disc_id as i64),
+    )
     .await?;
     let h = parse_v3_header(&resp)?;
     if h.engine.id.is_empty() || h.engine.id.len() > 32 {
@@ -1102,17 +1247,29 @@ async fn v3_request(
     }
     let mut engine = h.engine.clone();
     let ak = localize_key(c.auth, &c.auth_pass, &engine.id);
-    let pk = if c.privp != PrivProto::None { localize_key(c.auth, &c.priv_pass, &engine.id) } else { Vec::new() };
+    let pk = if c.privp != PrivProto::None {
+        localize_key(c.auth, &c.priv_pass, &engine.id)
+    } else {
+        Vec::new()
+    };
     // 2) eigentliche Anfrage (bei notInTimeWindow einmal mit neuer Zeit wiederholen)
     for attempt in 0..2 {
         let rid = next_req_id();
         let mid = next_req_id();
         let pdu = enc_pdu_ext(typ, rid, oids, max_rep)?;
-        let keys = if c.auth != AuthProto::None { Some((ak.as_slice(), pk.as_slice())) } else { None };
+        let keys = if c.auth != AuthProto::None {
+            Some((ak.as_slice(), pk.as_slice()))
+        } else {
+            None
+        };
         let msg = build_v3(c, &engine, mid, &pdu, 0x04, keys)?;
-        let resp = exchange(sock, target, &msg, opts, &|b| {
-            matches!(parse_v3_header(b), Ok(h) if h.msg_id == mid as i64)
-        })
+        let resp = exchange(
+            sock,
+            target,
+            &msg,
+            opts,
+            &|b| matches!(parse_v3_header(b), Ok(h) if h.msg_id == mid as i64),
+        )
         .await?;
         let h = parse_v3_header(&resp)?;
         if h.flags & 1 != 0 && !verify_auth(&resp, &h, c.auth, &ak) {
@@ -1139,24 +1296,36 @@ async fn v3_request(
 
 fn report_text(oid: &str) -> String {
     match oid {
-        "1.3.6.1.6.3.15.1.1.1.0" => "Sicherheitsstufe nicht unterstützt (usmStatsUnsupportedSecLevels)".into(),
+        "1.3.6.1.6.3.15.1.1.1.0" => {
+            "Sicherheitsstufe nicht unterstützt (usmStatsUnsupportedSecLevels)".into()
+        }
         OID_USM_NOT_IN_TIME => "Zeitfenster abgelaufen (usmStatsNotInTimeWindows)".into(),
         "1.3.6.1.6.3.15.1.1.3.0" => "Unbekannter Benutzer (usmStatsUnknownUserNames)".into(),
         OID_USM_UNKNOWN_ENGINE => "Unbekannte EngineID (usmStatsUnknownEngineIDs)".into(),
         "1.3.6.1.6.3.15.1.1.5.0" => "Falsches Auth-Passwort (usmStatsWrongDigests)".into(),
-        "1.3.6.1.6.3.15.1.1.6.0" => "Entschlüsselung fehlgeschlagen (usmStatsDecryptionErrors)".into(),
+        "1.3.6.1.6.3.15.1.1.6.0" => {
+            "Entschlüsselung fehlgeschlagen (usmStatsDecryptionErrors)".into()
+        }
         other => format!("Report {other}"),
     }
 }
 
 /// Walk eines Teilbaums per GETNEXT (max. `max` Einträge).
-pub async fn walk(target: SocketAddr, creds: &Credentials, root: &str, max: usize, opts: &ClientOpts) -> Result<Vec<VarBind>> {
+pub async fn walk(
+    target: SocketAddr,
+    creds: &Credentials,
+    root: &str,
+    max: usize,
+    opts: &ClientOpts,
+) -> Result<Vec<VarBind>> {
     let mut out = Vec::new();
     let mut cur = root.to_string();
     let prefix = format!("{root}.");
     while out.len() < max {
         let vbs = request(target, creds, true, &[cur.clone()], opts).await?;
-        let Some((oid, val)) = vbs.into_iter().next() else { break };
+        let Some((oid, val)) = vbs.into_iter().next() else {
+            break;
+        };
         if !oid.starts_with(&prefix) || val.is_exception() || oid == cur {
             break;
         }
@@ -1168,7 +1337,13 @@ pub async fn walk(target: SocketAddr, creds: &Credentials, root: &str, max: usiz
 
 /// Walk eines Teilbaums; ab v2c per GETBULK (deutlich weniger Anfragen bei Tabellen),
 /// bei v1 per GETNEXT. Liefert höchstens `max` Einträge.
-pub async fn walk_bulk(target: SocketAddr, creds: &Credentials, root: &str, max: usize, opts: &ClientOpts) -> Result<Vec<VarBind>> {
+pub async fn walk_bulk(
+    target: SocketAddr,
+    creds: &Credentials,
+    root: &str,
+    max: usize,
+    opts: &ClientOpts,
+) -> Result<Vec<VarBind>> {
     if matches!(creds, Credentials::V1(_)) {
         return walk(target, creds, root, max, opts).await;
     }
@@ -1193,10 +1368,18 @@ pub async fn walk_bulk(target: SocketAddr, creds: &Credentials, root: &str, max:
 }
 
 /// GET mehrerer OIDs; fehlende Objekte (noSuch*) werden ausgelassen.
-pub async fn get_many(target: SocketAddr, creds: &Credentials, oids: &[&str], opts: &ClientOpts) -> Result<Vec<VarBind>> {
+pub async fn get_many(
+    target: SocketAddr,
+    creds: &Credentials,
+    oids: &[&str],
+    opts: &ClientOpts,
+) -> Result<Vec<VarBind>> {
     let oids: Vec<String> = oids.iter().map(|s| s.to_string()).collect();
     let vbs = request(target, creds, false, &oids, opts).await?;
-    Ok(vbs.into_iter().filter(|(_, v)| !v.is_exception() && *v != Value::Null).collect())
+    Ok(vbs
+        .into_iter()
+        .filter(|(_, v)| !v.is_exception() && *v != Value::Null)
+        .collect())
 }
 
 /// System-Gruppe eines Agenten.
@@ -1210,11 +1393,22 @@ pub struct SysInfo {
     pub location: Option<String>,
 }
 
-pub async fn get_sysinfo(target: SocketAddr, creds: &Credentials, opts: &ClientOpts) -> Result<SysInfo> {
-    let oids: Vec<String> = [OID_SYS_DESCR, OID_SYS_OBJECT_ID, OID_SYS_UPTIME, OID_SYS_CONTACT, OID_SYS_NAME, OID_SYS_LOCATION]
-        .iter()
-        .map(|s| s.to_string())
-        .collect();
+pub async fn get_sysinfo(
+    target: SocketAddr,
+    creds: &Credentials,
+    opts: &ClientOpts,
+) -> Result<SysInfo> {
+    let oids: Vec<String> = [
+        OID_SYS_DESCR,
+        OID_SYS_OBJECT_ID,
+        OID_SYS_UPTIME,
+        OID_SYS_CONTACT,
+        OID_SYS_NAME,
+        OID_SYS_LOCATION,
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect();
     let vbs = request(target, creds, false, &oids, opts).await?;
     let mut si = SysInfo::default();
     for (oid, v) in vbs {
@@ -1306,7 +1500,12 @@ pub fn parse_trap(buf: &[u8], v3_lookup: &dyn Fn(&str) -> Option<V3Creds>) -> Re
         }
         _ => bail!("Keine Trap-PDU (0x{:02x})", pdu.typ),
     };
-    Ok(TrapParse { info: trap_info(version, kind, &pdu, None), community: Some(community), v3_verified: false, response })
+    Ok(TrapParse {
+        info: trap_info(version, kind, &pdu, None),
+        community: Some(community),
+        v3_verified: false,
+        response,
+    })
 }
 
 fn parse_v3_trap(buf: &[u8], v3_lookup: &dyn Fn(&str) -> Option<V3Creds>) -> Result<TrapParse> {
@@ -1316,7 +1515,9 @@ fn parse_v3_trap(buf: &[u8], v3_lookup: &dyn Fn(&str) -> Option<V3Creds>) -> Res
     let mut verified = false;
     let mut pk = Vec::new();
     if h.flags & 1 != 0 {
-        let c = creds.as_ref().ok_or_else(|| anyhow!("Unbekannter SNMPv3-Benutzer"))?;
+        let c = creds
+            .as_ref()
+            .ok_or_else(|| anyhow!("Unbekannter SNMPv3-Benutzer"))?;
         // Bei Traps ist der Absender autoritativ: Schlüssel mit seiner EngineID lokalisieren
         let ak = localize_key(c.auth, &c.auth_pass, &h.engine.id);
         if !verify_auth(buf, &h, c.auth, &ak) {
@@ -1334,10 +1535,20 @@ fn parse_v3_trap(buf: &[u8], v3_lookup: &dyn Fn(&str) -> Option<V3Creds>) -> Res
         PDU_INFORM => "inform",
         _ => bail!("Keine Trap-PDU (0x{:02x})", pdu.typ),
     };
-    Ok(TrapParse { info: trap_info("v3", kind, &pdu, Some(user)), community: None, v3_verified: verified, response: None })
+    Ok(TrapParse {
+        info: trap_info("v3", kind, &pdu, Some(user)),
+        community: None,
+        v3_verified: verified,
+        response: None,
+    })
 }
 
-fn trap_info(version: &'static str, kind: &'static str, pdu: &Pdu, user: Option<String>) -> TrapInfo {
+fn trap_info(
+    version: &'static str,
+    kind: &'static str,
+    pdu: &Pdu,
+    user: Option<String>,
+) -> TrapInfo {
     let mut trap_oid = String::new();
     let mut uptime = pdu.timestamp;
     let mut vbs = Vec::new();
@@ -1347,7 +1558,11 @@ fn trap_info(version: &'static str, kind: &'static str, pdu: &Pdu, user: Option<
         trap_oid = if g < 6 {
             format!("1.3.6.1.6.3.1.1.5.{}", g + 1)
         } else {
-            format!("{}.0.{}", pdu.enterprise.clone().unwrap_or_default(), pdu.specific_trap.unwrap_or(0))
+            format!(
+                "{}.0.{}",
+                pdu.enterprise.clone().unwrap_or_default(),
+                pdu.specific_trap.unwrap_or(0)
+            )
         };
     }
     for (oid, v) in &pdu.varbinds {
@@ -1383,11 +1598,26 @@ fn trap_info(version: &'static str, kind: &'static str, pdu: &Pdu, user: Option<
 #[cfg(test)]
 fn build_v2c_trap(community: &str, trap_oid: &str, inform: bool) -> Vec<u8> {
     let vbs = vec![
-        seq(0x30, &[enc_oid("1.3.6.1.2.1.1.3.0").unwrap(), enc_uint(0x43, 4711)]),
-        seq(0x30, &[enc_oid(OID_SNMP_TRAP_OID).unwrap(), enc_oid(trap_oid).unwrap()]),
-        seq(0x30, &[enc_oid("1.3.6.1.2.1.2.2.1.1.3").unwrap(), enc_int(3)]),
+        seq(
+            0x30,
+            &[enc_oid("1.3.6.1.2.1.1.3.0").unwrap(), enc_uint(0x43, 4711)],
+        ),
+        seq(
+            0x30,
+            &[
+                enc_oid(OID_SNMP_TRAP_OID).unwrap(),
+                enc_oid(trap_oid).unwrap(),
+            ],
+        ),
+        seq(
+            0x30,
+            &[enc_oid("1.3.6.1.2.1.2.2.1.1.3").unwrap(), enc_int(3)],
+        ),
     ];
-    let pdu = seq(if inform { PDU_INFORM } else { PDU_TRAP_V2 }, &[enc_int(42), enc_int(0), enc_int(0), seq(0x30, &vbs)]);
+    let pdu = seq(
+        if inform { PDU_INFORM } else { PDU_TRAP_V2 },
+        &[enc_int(42), enc_int(0), enc_int(0), seq(0x30, &vbs)],
+    );
     seq(0x30, &[enc_int(1), enc_str(community.as_bytes()), pdu])
 }
 
@@ -1405,7 +1635,20 @@ mod tests {
 
     #[test]
     fn ber_int_roundtrip() {
-        for v in [0i64, 1, 127, 128, 255, 256, -1, -128, -129, 65535, i32::MAX as i64, i32::MIN as i64] {
+        for v in [
+            0i64,
+            1,
+            127,
+            128,
+            255,
+            256,
+            -1,
+            -128,
+            -129,
+            65535,
+            i32::MAX as i64,
+            i32::MIN as i64,
+        ] {
             let e = enc_int(v);
             let mut r = Reader::new(&e);
             assert_eq!(r.int().unwrap(), v, "Wert {v}");
@@ -1414,7 +1657,12 @@ mod tests {
 
     #[test]
     fn ber_oid_roundtrip() {
-        for o in ["1.3.6.1.2.1.1.1.0", "1.3.6.1.4.1.2680.1.2", "2.999.3", "1.3.6.1.4.1.4294967295"] {
+        for o in [
+            "1.3.6.1.2.1.1.1.0",
+            "1.3.6.1.4.1.2680.1.2",
+            "2.999.3",
+            "1.3.6.1.4.1.4294967295",
+        ] {
             let e = enc_oid(o).unwrap();
             let mut r = Reader::new(&e);
             assert_eq!(dec_oid(r.expect(0x06).unwrap()).unwrap(), o);
@@ -1426,7 +1674,10 @@ mod tests {
     fn key_localization_rfc3414_vectors() {
         // RFC 3414 A.3.1 / A.3.2: Passwort "maplesyrup", EngineID 000000000000000000000002
         let eid = [0u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2];
-        assert_eq!(hex(&localize_key(AuthProto::Md5, "maplesyrup", &eid), ""), "526f5eed9fcce26f8964c2930787d82b");
+        assert_eq!(
+            hex(&localize_key(AuthProto::Md5, "maplesyrup", &eid), ""),
+            "526f5eed9fcce26f8964c2930787d82b"
+        );
         assert_eq!(
             hex(&localize_key(AuthProto::Sha1, "maplesyrup", &eid), ""),
             "6695febc9288e36282235fc7151f128497b38f3f"
@@ -1455,7 +1706,11 @@ mod tests {
             priv_pass: "privpass123".into(),
             context: String::new(),
         };
-        let engine = Engine { id: vec![0x80, 0, 0x1f, 0x88, 4, 1, 2, 3], boots: 3, time: 99 };
+        let engine = Engine {
+            id: vec![0x80, 0, 0x1f, 0x88, 4, 1, 2, 3],
+            boots: 3,
+            time: 99,
+        };
         let ak = localize_key(creds.auth, &creds.auth_pass, &engine.id);
         let pk = localize_key(creds.auth, &creds.priv_pass, &engine.id);
         let pdu = enc_pdu(PDU_TRAP_V2, 7, &[OID_SYS_UPTIME.to_string()]).unwrap();
@@ -1467,10 +1722,22 @@ mod tests {
         let mut bad = msg.clone();
         let last = bad.len() - 1;
         bad[last] ^= 1;
-        assert!(!verify_auth(&bad, &parse_v3_header(&bad).unwrap(), creds.auth, &ak));
+        assert!(!verify_auth(
+            &bad,
+            &parse_v3_header(&bad).unwrap(),
+            creds.auth,
+            &ak
+        ));
         // Trap-Pfad: Empfänger kennt Benutzer
         let c2 = creds.clone();
-        let parsed = parse_trap(&msg, &move |u| if u == "monitor" { Some(c2.clone()) } else { None }).unwrap();
+        let parsed = parse_trap(&msg, &move |u| {
+            if u == "monitor" {
+                Some(c2.clone())
+            } else {
+                None
+            }
+        })
+        .unwrap();
         assert!(parsed.v3_verified);
         assert_eq!(parsed.info.version, "v3");
         // Unbekannter Benutzer → Fehler
@@ -1523,7 +1790,11 @@ mod tests {
     fn credentials_debug_hides_secrets() {
         let c = Credentials::V2c("topsecret".into());
         assert!(!format!("{c:?}").contains("topsecret"));
-        let v3 = Credentials::V3(V3Creds { user: "u".into(), auth_pass: "geheimgeheim".into(), ..Default::default() });
+        let v3 = Credentials::V3(V3Creds {
+            user: "u".into(),
+            auth_pass: "geheimgeheim".into(),
+            ..Default::default()
+        });
         assert!(!format!("{v3:?}").contains("geheim"));
     }
 
@@ -1537,13 +1808,26 @@ mod tests {
             let (n, from) = agent.recv_from(&mut buf).await.unwrap();
             let (ver, comm, pdu) = parse_community_msg(&buf[..n]).unwrap();
             assert_eq!(comm, b"public");
-            let rp = enc_response_pdu(pdu.request_id, &[(OID_SYS_DESCR.to_string(), Value::Str("Test-Gerät Dante".into()))]).unwrap();
+            let rp = enc_response_pdu(
+                pdu.request_id,
+                &[(
+                    OID_SYS_DESCR.to_string(),
+                    Value::Str("Test-Gerät Dante".into()),
+                )],
+            )
+            .unwrap();
             let msg = seq(0x30, &[enc_int(ver), enc_str(&comm), rp]);
             agent.send_to(&msg, from).await.unwrap();
         });
-        let vbs = request(addr, &Credentials::V2c("public".into()), false, &[OID_SYS_DESCR.to_string()], &ClientOpts::default())
-            .await
-            .unwrap();
+        let vbs = request(
+            addr,
+            &Credentials::V2c("public".into()),
+            false,
+            &[OID_SYS_DESCR.to_string()],
+            &ClientOpts::default(),
+        )
+        .await
+        .unwrap();
         assert_eq!(vbs[0].1, Value::Str("Test-Gerät Dante".into()));
     }
 
@@ -1554,11 +1838,18 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn interop_net_snmp() {
-        let addr: SocketAddr = std::env::var("SNMP_IT_ADDR").unwrap_or("127.0.0.1:16161".into()).parse().unwrap();
+        let addr: SocketAddr = std::env::var("SNMP_IT_ADDR")
+            .unwrap_or("127.0.0.1:16161".into())
+            .parse()
+            .unwrap();
         let opts = ClientOpts::default();
-        let si = get_sysinfo(addr, &Credentials::V2c("public".into()), &opts).await.unwrap();
+        let si = get_sysinfo(addr, &Credentials::V2c("public".into()), &opts)
+            .await
+            .unwrap();
         assert!(si.descr.is_some());
-        let si1 = get_sysinfo(addr, &Credentials::V1("public".into()), &opts).await.unwrap();
+        let si1 = get_sysinfo(addr, &Credentials::V1("public".into()), &opts)
+            .await
+            .unwrap();
         assert_eq!(si1.descr, si.descr);
         for (user, auth, privp) in [
             ("u256", AuthProto::Sha256, PrivProto::Aes),
@@ -1575,13 +1866,40 @@ mod tests {
                 priv_pass: "privpass123".into(),
                 context: String::new(),
             });
-            let v3 = get_sysinfo(addr, &c, &opts).await.unwrap_or_else(|e| panic!("{user}: {e:#}"));
+            let v3 = get_sysinfo(addr, &c, &opts)
+                .await
+                .unwrap_or_else(|e| panic!("{user}: {e:#}"));
             assert_eq!(v3.descr, si.descr, "{user}");
         }
         // falsches Passwort → Fehler (kein Hängen)
-        let bad = Credentials::V3(V3Creds { user: "u256".into(), auth: AuthProto::Sha256, auth_pass: "falsch12345".into(), privp: PrivProto::Aes, priv_pass: "privpass123".into(), context: String::new() });
-        assert!(get_sysinfo(addr, &bad, &ClientOpts { timeout: Duration::from_millis(500), retries: 0, iface: None }).await.is_err());
-        let ifs = walk(addr, &Credentials::V2c("public".into()), OID_IF_OPER_STATUS, 64, &opts).await.unwrap();
+        let bad = Credentials::V3(V3Creds {
+            user: "u256".into(),
+            auth: AuthProto::Sha256,
+            auth_pass: "falsch12345".into(),
+            privp: PrivProto::Aes,
+            priv_pass: "privpass123".into(),
+            context: String::new(),
+        });
+        assert!(get_sysinfo(
+            addr,
+            &bad,
+            &ClientOpts {
+                timeout: Duration::from_millis(500),
+                retries: 0,
+                iface: None
+            }
+        )
+        .await
+        .is_err());
+        let ifs = walk(
+            addr,
+            &Credentials::V2c("public".into()),
+            OID_IF_OPER_STATUS,
+            64,
+            &opts,
+        )
+        .await
+        .unwrap();
         assert!(!ifs.is_empty());
     }
 

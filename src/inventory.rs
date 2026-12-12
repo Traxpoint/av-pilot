@@ -75,7 +75,10 @@ pub struct InventoryDb {
 }
 
 fn now() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
 }
 
 fn hash_str(s: &str) -> u64 {
@@ -92,7 +95,13 @@ fn encode(d: &Device) -> serde_json::Result<(String, Written)> {
         o.remove("last_seen");
     }
     let core = hash_str(&v.to_string());
-    Ok((full, Written { core, last_seen: d.last_seen }))
+    Ok((
+        full,
+        Written {
+            core,
+            last_seen: d.last_seen,
+        },
+    ))
 }
 
 fn init(c: &Connection, durable: bool) -> rusqlite::Result<()> {
@@ -118,7 +127,10 @@ fn init(c: &Connection, durable: bool) -> rusqlite::Result<()> {
            updated INTEGER NOT NULL
          ) WITHOUT ROWID;",
     )?;
-    c.execute("INSERT OR IGNORE INTO meta (key, value) VALUES ('schema_version', ?1)", [SCHEMA_VERSION.to_string()])?;
+    c.execute(
+        "INSERT OR IGNORE INTO meta (key, value) VALUES ('schema_version', ?1)",
+        [SCHEMA_VERSION.to_string()],
+    )?;
     Ok(())
 }
 
@@ -128,7 +140,9 @@ impl InventoryDb {
     pub fn open(dir: &Path) -> Self {
         let _ = std::fs::create_dir_all(dir);
         let path = dir.join("inventory.db");
-        let (conn, in_memory, error) = match Connection::open(&path).and_then(|c| init(&c, true).map(|_| c)) {
+        let (conn, in_memory, error) = match Connection::open(&path)
+            .and_then(|c| init(&c, true).map(|_| c))
+        {
             Ok(c) => (c, false, None),
             Err(e) => {
                 let msg = format!("Inventar-Datenbank {} nicht nutzbar: {e}", path.display());
@@ -141,14 +155,22 @@ impl InventoryDb {
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            for p in [path.clone(), dir.join("inventory.db-wal"), dir.join("inventory.db-shm")] {
+            for p in [
+                path.clone(),
+                dir.join("inventory.db-wal"),
+                dir.join("inventory.db-shm"),
+            ] {
                 if p.exists() {
                     let _ = std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o600));
                 }
             }
         }
         Self {
-            inner: Mutex::new(Inner { conn, written: HashMap::new(), settings: None }),
+            inner: Mutex::new(Inner {
+                conn,
+                written: HashMap::new(),
+                settings: None,
+            }),
             path,
             in_memory,
             error,
@@ -166,12 +188,23 @@ impl InventoryDb {
 
     pub fn meta(&self, key: &str) -> Option<String> {
         let g = self.inner.lk();
-        g.conn.query_row("SELECT value FROM meta WHERE key = ?1", [key], |r| r.get::<_, String>(0)).optional().ok().flatten()
+        g.conn
+            .query_row("SELECT value FROM meta WHERE key = ?1", [key], |r| {
+                r.get::<_, String>(0)
+            })
+            .optional()
+            .ok()
+            .flatten()
     }
 
     pub fn set_meta(&self, key: &str, value: &str) -> rusqlite::Result<()> {
         let g = self.inner.lk();
-        g.conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?1, ?2)", params![key, value]).map(|_| ())
+        g.conn
+            .execute(
+                "INSERT OR REPLACE INTO meta (key, value) VALUES (?1, ?2)",
+                params![key, value],
+            )
+            .map(|_| ())
     }
 
     /// Lädt alle Geräte und Einstellungen und merkt sich den geschriebenen Stand.
@@ -179,7 +212,9 @@ impl InventoryDb {
         let mut g = self.inner.lk();
         let mut out = Loaded::default();
         let rows: Vec<(String, String)> = (|| -> rusqlite::Result<Vec<(String, String)>> {
-            let mut st = g.conn.prepare("SELECT id, data FROM devices ORDER BY name COLLATE NOCASE, id")?;
+            let mut st = g
+                .conn
+                .prepare("SELECT id, data FROM devices ORDER BY name COLLATE NOCASE, id")?;
             let it = st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
             it.collect()
         })()
@@ -197,13 +232,21 @@ impl InventoryDb {
                     out.devices.push(d);
                 }
                 Err(e) => {
-                    tracing::error!("Inventar: Gerät {id} nicht lesbar ({e}) – bleibt unverändert gespeichert");
+                    tracing::error!(
+                        "Inventar: Gerät {id} nicht lesbar ({e}) – bleibt unverändert gespeichert"
+                    );
                     out.skipped.push(id);
                 }
             }
         }
-        let settings: Option<String> =
-            g.conn.query_row("SELECT data FROM settings WHERE key = 'global'", [], |r| r.get(0)).optional().ok().flatten();
+        let settings: Option<String> = g
+            .conn
+            .query_row("SELECT data FROM settings WHERE key = 'global'", [], |r| {
+                r.get(0)
+            })
+            .optional()
+            .ok()
+            .flatten();
         if let Some(s) = settings {
             match serde_json::from_str::<GlobalSettings>(&s) {
                 Ok(gs) => {
@@ -213,7 +256,9 @@ impl InventoryDb {
                 Err(e) => {
                     tracing::error!("Inventar: Einstellungen nicht lesbar ({e}) – Standardwerte, gespeicherte Zeile bleibt bis zur nächsten Änderung");
                     // settings-Hash bleibt None → wird erst bei einer echten Änderung überschrieben
-                    g.settings = serde_json::to_string(&GlobalSettings::default()).ok().map(|j| hash_str(&j));
+                    g.settings = serde_json::to_string(&GlobalSettings::default())
+                        .ok()
+                        .map(|j| hash_str(&j));
                 }
             }
         }
@@ -235,7 +280,8 @@ impl InventoryDb {
         let ts = now();
         let mut upserts: Vec<(Device, String, Written)> = Vec::new();
         for d in devices {
-            let (json, w) = encode(&d).map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?;
+            let (json, w) =
+                encode(&d).map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?;
             let changed = match g.written.get(&d.id) {
                 None => true,
                 Some(old) if old.core != w.core => true,
@@ -251,7 +297,8 @@ impl InventoryDb {
         }
         let settings_json = match &settings {
             Some(s) => {
-                let j = serde_json::to_string(s).map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?;
+                let j = serde_json::to_string(s)
+                    .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?;
                 let h = hash_str(&j);
                 if g.settings != Some(h) {
                     Some((j, h))
@@ -302,7 +349,12 @@ impl InventoryDb {
     pub fn delete_missing(&self, keep: &[String]) -> rusqlite::Result<usize> {
         let mut g = self.inner.lk();
         let keep: std::collections::HashSet<&str> = keep.iter().map(|s| s.as_str()).collect();
-        let gone: Vec<String> = g.written.keys().filter(|id| !keep.contains(id.as_str())).cloned().collect();
+        let gone: Vec<String> = g
+            .written
+            .keys()
+            .filter(|id| !keep.contains(id.as_str()))
+            .cloned()
+            .collect();
         if gone.is_empty() {
             return Ok(0);
         }
@@ -327,13 +379,19 @@ impl InventoryDb {
         let size = |p: &Path| std::fs::metadata(p).map(|m| m.len()).unwrap_or(0);
         let devices = {
             let g = self.inner.lk();
-            g.conn.query_row("SELECT COUNT(*) FROM devices", [], |r| r.get::<_, i64>(0)).unwrap_or(0)
+            g.conn
+                .query_row("SELECT COUNT(*) FROM devices", [], |r| r.get::<_, i64>(0))
+                .unwrap_or(0)
         };
         let (writes, last_write) = *self.writes.lk();
         let wal = self.path.with_file_name("inventory.db-wal");
         InventoryStats {
             file: "devices/inventory.db",
-            size_bytes: if self.in_memory { 0 } else { size(&self.path) + size(&wal) },
+            size_bytes: if self.in_memory {
+                0
+            } else {
+                size(&self.path) + size(&wal)
+            },
             devices,
             in_memory: self.in_memory,
             error: self.error.clone(),
@@ -349,7 +407,12 @@ mod tests {
     use super::*;
 
     fn dev(id: &str, name: &str) -> Device {
-        Device { id: id.into(), name: name.into(), host: "10.0.0.1".into(), ..Default::default() }
+        Device {
+            id: id.into(),
+            name: name.into(),
+            host: "10.0.0.1".into(),
+            ..Default::default()
+        }
     }
 
     #[test]
@@ -359,9 +422,17 @@ mod tests {
         assert!(!db.in_memory());
         let mut a = dev("a", "Encoder");
         let b = dev("b", "Decoder");
-        assert_eq!(db.save_with(|| (vec![a.clone(), b.clone()], Some(GlobalSettings::default()))).unwrap(), 3);
+        assert_eq!(
+            db.save_with(|| (vec![a.clone(), b.clone()], Some(GlobalSettings::default())))
+                .unwrap(),
+            3
+        );
         // unverändert → kein Schreibvorgang
-        assert_eq!(db.save_with(|| (vec![a.clone(), b.clone()], Some(GlobalSettings::default()))).unwrap(), 0);
+        assert_eq!(
+            db.save_with(|| (vec![a.clone(), b.clone()], Some(GlobalSettings::default())))
+                .unwrap(),
+            0
+        );
         // nur last_seen, knapp danach → gedrosselt
         a.last_seen = Some(1_000);
         assert_eq!(db.save_with(|| (vec![a.clone()], None)).unwrap(), 1); // None → Some

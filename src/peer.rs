@@ -68,7 +68,10 @@ const H_TS: &str = "x-avp-ts";
 const H_SIG: &str = "x-avp-sig";
 
 fn now() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
 }
 
 /// Wie Traps zwischen den Knoten behandelt werden (PEER_TRAPS).
@@ -149,22 +152,35 @@ fn get() -> Option<&'static Peer> {
 /// Fehlerhafte Einstellungen schalten die Redundanz ab und werden laut gemeldet.
 pub fn init(state: &AppState) {
     let node = node_id(&state.data_dir);
-    let url = std::env::var("PEER_URL").unwrap_or_default().trim().trim_end_matches('/').to_string();
+    let url = std::env::var("PEER_URL")
+        .unwrap_or_default()
+        .trim()
+        .trim_end_matches('/')
+        .to_string();
     let key = std::env::var("PEER_KEY").unwrap_or_default();
-    let traps = match std::env::var("PEER_TRAPS").unwrap_or_default().trim().to_ascii_lowercase().as_str() {
+    let traps = match std::env::var("PEER_TRAPS")
+        .unwrap_or_default()
+        .trim()
+        .to_ascii_lowercase()
+        .as_str()
+    {
         "both" | "beide" => TrapMode::Both,
         "relay" | "weiterleiten" => TrapMode::Relay,
         _ => TrapMode::Local,
     };
     let cfg = if url.is_empty() {
         None
-    } else if !(url.starts_with("https://") || (url.starts_with("http://") && env_on("PEER_ALLOW_HTTP"))) {
+    } else if !(url.starts_with("https://")
+        || (url.starts_with("http://") && env_on("PEER_ALLOW_HTTP")))
+    {
         warn_cfg(&format!(
             "PEER_URL muss mit https:// beginnen ({url}; http:// nur mit PEER_ALLOW_HTTP=on) – Redundanz abgeschaltet"
         ));
         None
     } else if key.trim().len() < KEY_MIN {
-        warn_cfg(&format!("PEER_KEY fehlt oder ist kürzer als {KEY_MIN} Zeichen – Redundanz abgeschaltet"));
+        warn_cfg(&format!(
+            "PEER_KEY fehlt oder ist kürzer als {KEY_MIN} Zeichen – Redundanz abgeschaltet"
+        ));
         None
     } else {
         let key = key.trim().as_bytes().to_vec();
@@ -172,9 +188,19 @@ pub fn init(state: &AppState) {
         h.update(b"avp-peer-enc|");
         h.update(&key);
         let enc: [u8; 32] = h.finalize().into();
-        Some(Cfg { url, key, enc, traps })
+        Some(Cfg {
+            url,
+            key,
+            enc,
+            traps,
+        })
     };
-    let mut rev = state.devices.inv.meta("cfg_rev").and_then(|v| v.parse().ok()).unwrap_or(0);
+    let mut rev = state
+        .devices
+        .inv
+        .meta("cfg_rev")
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0);
     let mut origin = state.devices.inv.meta("cfg_origin").unwrap_or_default();
     // Erste Kopplung: ein Knoten mit Geräten beginnt bei Stand 1, ein leerer neuer Knoten
     // bleibt bei 0 und übernimmt dadurch die Konfiguration des Partners.
@@ -184,7 +210,12 @@ pub fn init(state: &AppState) {
         let _ = state.devices.inv.set_meta("cfg_rev", "1");
         let _ = state.devices.inv.set_meta("cfg_origin", &node);
     }
-    let base = state.devices.inv.meta("cfg_base").and_then(|v| v.parse().ok()).unwrap_or(0);
+    let base = state
+        .devices
+        .inv
+        .meta("cfg_base")
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0);
     let status = PeerStatus {
         enabled: cfg.is_some(),
         node: node.clone(),
@@ -195,9 +226,19 @@ pub fn init(state: &AppState) {
         ..Default::default()
     };
     if let Some(c) = &cfg {
-        let msg = format!("Active-Active-Redundanz aktiv: Knoten {node}, Partner {} (Traps: {:?})", host_of(&c.url), c.traps);
+        let msg = format!(
+            "Active-Active-Redundanz aktiv: Knoten {node}, Partner {} (Traps: {:?})",
+            host_of(&c.url),
+            c.traps
+        );
         tracing::info!("{msg}");
-        crate::applog::app(crate::applog::Level::Info, "system", "peer.start", &msg, None);
+        crate::applog::app(
+            crate::applog::Level::Info,
+            "system",
+            "peer.start",
+            &msg,
+            None,
+        );
     }
     let _ = P.set(Peer {
         cfg,
@@ -214,7 +255,14 @@ pub fn init(state: &AppState) {
 }
 
 fn env_on(name: &str) -> bool {
-    std::env::var(name).map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "on" | "1" | "true" | "ja")).unwrap_or(false)
+    std::env::var(name)
+        .map(|v| {
+            matches!(
+                v.trim().to_ascii_lowercase().as_str(),
+                "on" | "1" | "true" | "ja"
+            )
+        })
+        .unwrap_or(false)
 }
 
 /// Haupt- und Nebenversion („1.48“): Konfiguration wird nur zwischen gleichen
@@ -225,7 +273,13 @@ fn minor_of(v: &str) -> String {
 
 fn warn_cfg(msg: &str) {
     tracing::error!("{msg}");
-    crate::applog::app(crate::applog::Level::Error, "system", "peer.config", msg, None);
+    crate::applog::app(
+        crate::applog::Level::Error,
+        "system",
+        "peer.config",
+        msg,
+        None,
+    );
 }
 
 /// Dauerhafte Knoten-ID (data/peer-node.id), beim ersten Start zufällig erzeugt.
@@ -233,7 +287,10 @@ fn node_id(data_dir: &Path) -> String {
     let path = data_dir.join("peer-node.id");
     if let Ok(s) = std::fs::read_to_string(&path) {
         let s = s.trim().to_string();
-        if !s.is_empty() && s.len() <= 64 && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+        if !s.is_empty()
+            && s.len() <= 64
+            && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+        {
             return s;
         }
     }
@@ -243,7 +300,13 @@ fn node_id(data_dir: &Path) -> String {
 }
 
 fn host_of(url: &str) -> String {
-    url.split("://").nth(1).unwrap_or(url).split('/').next().unwrap_or("").to_string()
+    url.split("://")
+        .nth(1)
+        .unwrap_or(url)
+        .split('/')
+        .next()
+        .unwrap_or("")
+        .to_string()
 }
 
 pub fn enabled() -> bool {
@@ -251,7 +314,9 @@ pub fn enabled() -> bool {
 }
 
 pub fn status() -> Option<PeerStatus> {
-    get().filter(|p| p.cfg.is_some()).map(|p| p.status.lk().clone())
+    get()
+        .filter(|p| p.cfg.is_some())
+        .map(|p| p.status.lk().clone())
 }
 
 /// Partner aktiv (Lebenszeichen innerhalb DOWN_AFTER, nicht abgemeldet, andere Knoten-ID)?
@@ -288,7 +353,9 @@ fn owner_of<'a>(key: &str, a: &'a str, b: &'a str) -> &'a str {
 /// Verschickt dieser Knoten Benachrichtigungen für `key`? Ohne Redundanz oder bei
 /// ausgefallenem/abgemeldetem Partner immer ja (im Zweifel lieber doppelt als gar nicht).
 pub fn is_owner(key: &str) -> bool {
-    let Some(p) = get().filter(|p| p.cfg.is_some()) else { return true };
+    let Some(p) = get().filter(|p| p.cfg.is_some()) else {
+        return true;
+    };
     let st = p.status.lk();
     if st.peer_notify_problem {
         // Partner kann nicht zustellen: lieber doppelt als gar nicht melden
@@ -321,13 +388,25 @@ pub fn health_check() -> Option<(&'static str, String)> {
         if t - since <= LEAVE_GRACE {
             return Some(("ok", format!("Partner {} geordnet beendet (Wartung) – dieser Knoten übernimmt alle Benachrichtigungen", st.peer_host)));
         }
-        return Some(("warn", format!("Partner {} seit {} min abgemeldet – dieser Knoten arbeitet allein", st.peer_host, (t - since) / 60)));
+        return Some((
+            "warn",
+            format!(
+                "Partner {} seit {} min abgemeldet – dieser Knoten arbeitet allein",
+                st.peer_host,
+                (t - since) / 60
+            ),
+        ));
     }
     if let Some(m) = &st.sync_blocked {
         return Some(("warn", m.clone()));
     }
     if let Some(n) = peer_active(&st, t) {
-        let mut d = format!("Partner {} aktiv (v{}, {})", st.peer_host, st.peer_version.clone().unwrap_or_default(), st.peer_health.clone().unwrap_or_default());
+        let mut d = format!(
+            "Partner {} aktiv (v{}, {})",
+            st.peer_host,
+            st.peer_version.clone().unwrap_or_default(),
+            st.peer_health.clone().unwrap_or_default()
+        );
         let _ = n;
         if let Some((at, e)) = &st.last_sync_error {
             if t - at < 900 {
@@ -339,7 +418,11 @@ pub fn health_check() -> Option<(&'static str, String)> {
         }
         return Some(("ok", d));
     }
-    let err = st.last_error.as_ref().map(|(_, e)| format!(": {e}")).unwrap_or_default();
+    let err = st
+        .last_error
+        .as_ref()
+        .map(|(_, e)| format!(": {e}"))
+        .unwrap_or_default();
     match st.last_seen {
         None if t - p.started < 2 * DOWN_AFTER => Some(("ok", format!("warte auf Partner {}", st.peer_host))),
         None => Some(("warn", format!("Partner {} nie erreicht{err} – dieser Knoten arbeitet allein", st.peer_host))),
@@ -366,31 +449,62 @@ fn unhex(s: &str) -> Option<Vec<u8>> {
     if !s.len().is_multiple_of(2) {
         return None;
     }
-    (0..s.len()).step_by(2).map(|i| u8::from_str_radix(s.get(i..i + 2)?, 16).ok()).collect()
+    (0..s.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(s.get(i..i + 2)?, 16).ok())
+        .collect()
 }
 
 /// Prüft eine eingehende Anfrage; liefert die Knoten-ID des Absenders.
-fn verify(p: &Peer, method: &str, path: &str, headers: &HeaderMap, body: &[u8]) -> Result<(String, String), Response> {
+#[allow(clippy::result_large_err)] // Fehler ist direkt die HTTP-Antwort an den Partner
+fn verify(
+    p: &Peer,
+    method: &str,
+    path: &str,
+    headers: &HeaderMap,
+    body: &[u8],
+) -> Result<(String, String), Response> {
     let deny = |why: &str| (StatusCode::UNAUTHORIZED, Json(json!({"error": why}))).into_response();
     let Some(cfg) = &p.cfg else {
-        return Err((StatusCode::NOT_FOUND, Json(json!({"error": "Redundanz nicht eingerichtet"}))).into_response());
+        return Err((
+            StatusCode::NOT_FOUND,
+            Json(json!({"error": "Redundanz nicht eingerichtet"})),
+        )
+            .into_response());
     };
-    let h = |n: &str| headers.get(n).and_then(|v| v.to_str().ok()).map(|s| s.trim().to_string());
+    let h = |n: &str| {
+        headers
+            .get(n)
+            .and_then(|v| v.to_str().ok())
+            .map(|s| s.trim().to_string())
+    };
     let (Some(node), Some(ts), Some(sig)) = (h(H_NODE), h(H_TS), h(H_SIG)) else {
         return Err(deny("Signatur fehlt"));
     };
     let ts: i64 = ts.parse().map_err(|_| deny("Zeitstempel ungültig"))?;
     let t = now();
     if (t - ts).abs() > SIG_WINDOW {
-        return Err(deny("Zeitstempel außerhalb des Fensters – Uhren der Knoten prüfen (NTP)"));
+        return Err(deny(
+            "Zeitstempel außerhalb des Fensters – Uhren der Knoten prüfen (NTP)",
+        ));
     }
-    let Some(sig_b) = unhex(&sig) else { return Err(deny("Signatur ungültig")) };
+    let Some(sig_b) = unhex(&sig) else {
+        return Err(deny("Signatur ungültig"));
+    };
     let digest = Sha256::digest(body);
     let mut mac = <Hmac<Sha256> as hmac::digest::KeyInit>::new_from_slice(&cfg.key).expect("HMAC");
     mac.update(format!("{method}\n{path}\n{ts}\n{node}\n{}", hex(&digest)).as_bytes());
     if mac.verify_slice(&sig_b).is_err() {
-        crate::applog::app(crate::applog::Level::Warn, "security", "peer.reject", &format!("Partner-Anfrage {path} mit falscher Signatur abgewiesen"), None);
-        return Err(deny("Signatur falsch – PEER_KEY auf beiden Knoten gleich setzen"));
+        crate::applog::app(
+            crate::applog::Level::Warn,
+            "security",
+            "peer.reject",
+            &format!("Partner-Anfrage {path} mit falscher Signatur abgewiesen"),
+            None,
+        );
+        return Err(deny(
+            "Signatur falsch – PEER_KEY auf beiden Knoten gleich setzen",
+        ));
     }
     {
         let mut seen = p.seen.lk();
@@ -412,7 +526,9 @@ fn sign_resp(key: &[u8], req_sig: &str, status: u16, body: &[u8]) -> Vec<u8> {
 }
 
 fn verify_resp(key: &[u8], req_sig: &str, status: u16, sig: Option<&str>, body: &[u8]) -> bool {
-    let Some(sig_b) = sig.and_then(|s| unhex(s.trim())) else { return false };
+    let Some(sig_b) = sig.and_then(|s| unhex(s.trim())) else {
+        return false;
+    };
     let digest = Sha256::digest(body);
     let mut mac = <Hmac<Sha256> as hmac::digest::KeyInit>::new_from_slice(key).expect("HMAC");
     mac.update(format!("RESP\n{req_sig}\n{status}\n{}", hex(&digest)).as_bytes());
@@ -421,10 +537,20 @@ fn verify_resp(key: &[u8], req_sig: &str, status: u16, sig: Option<&str>, body: 
 
 /// Signierte JSON-Antwort an den Partner.
 fn signed(p: &Peer, req_sig: &str, status: StatusCode, v: &impl Serialize) -> Response {
-    let Some(cfg) = &p.cfg else { return StatusCode::NOT_FOUND.into_response() };
+    let Some(cfg) = &p.cfg else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
     let body = serde_json::to_vec(v).unwrap_or_default();
     let sig = hex(&sign_resp(&cfg.key, req_sig, status.as_u16(), &body));
-    (status, [("content-type", "application/json".to_string()), (H_SIG, sig)], body).into_response()
+    (
+        status,
+        [
+            ("content-type", "application/json".to_string()),
+            (H_SIG, sig),
+        ],
+        body,
+    )
+        .into_response()
 }
 
 #[allow(deprecated)]
@@ -432,7 +558,13 @@ fn seal(enc: &[u8; 32], aad: &str, plain: &[u8]) -> anyhow::Result<String> {
     let mut nonce = [0u8; 12];
     OsRng.fill_bytes(&mut nonce);
     let ct = Aes256Gcm::new(enc.into())
-        .encrypt(Nonce::from_slice(&nonce), Payload { msg: plain, aad: aad.as_bytes() })
+        .encrypt(
+            Nonce::from_slice(&nonce),
+            Payload {
+                msg: plain,
+                aad: aad.as_bytes(),
+            },
+        )
         .map_err(|e| anyhow::anyhow!("Verschlüsselung: {e}"))?;
     Ok(format!("{}{}", hex(&nonce), hex(&ct)))
 }
@@ -445,8 +577,16 @@ fn open(enc: &[u8; 32], aad: &str, sealed: &str) -> anyhow::Result<Vec<u8>> {
     }
     let (nonce, ct) = raw.split_at(12);
     Aes256Gcm::new(enc.into())
-        .decrypt(Nonce::from_slice(nonce), Payload { msg: ct, aad: aad.as_bytes() })
-        .map_err(|_| anyhow::anyhow!("Entschlüsselung fehlgeschlagen – PEER_KEY auf beiden Knoten gleich?"))
+        .decrypt(
+            Nonce::from_slice(nonce),
+            Payload {
+                msg: ct,
+                aad: aad.as_bytes(),
+            },
+        )
+        .map_err(|_| {
+            anyhow::anyhow!("Entschlüsselung fehlgeschlagen – PEER_KEY auf beiden Knoten gleich?")
+        })
 }
 
 fn client(p: &Peer) -> &reqwest::Client {
@@ -463,8 +603,16 @@ fn client(p: &Peer) -> &reqwest::Client {
 }
 
 /// Signierte Anfrage an den Partner.
-async fn call(p: &Peer, method: reqwest::Method, path: &str, body: Vec<u8>) -> anyhow::Result<Vec<u8>> {
-    let cfg = p.cfg.as_ref().ok_or_else(|| anyhow::anyhow!("Redundanz nicht eingerichtet"))?;
+async fn call(
+    p: &Peer,
+    method: reqwest::Method,
+    path: &str,
+    body: Vec<u8>,
+) -> anyhow::Result<Vec<u8>> {
+    let cfg = p
+        .cfg
+        .as_ref()
+        .ok_or_else(|| anyhow::anyhow!("Redundanz nicht eingerichtet"))?;
     let ts = now();
     let sig = hex(&sign(&cfg.key, method.as_str(), path, ts, &p.node, &body));
     let resp = client(p)
@@ -478,12 +626,26 @@ async fn call(p: &Peer, method: reqwest::Method, path: &str, body: Vec<u8>) -> a
         .await
         .map_err(|e| anyhow::anyhow!("{}", e.without_url()))?;
     let code = resp.status();
-    let rsig = resp.headers().get(H_SIG).and_then(|v| v.to_str().ok()).map(String::from);
-    let bytes = resp.bytes().await.map_err(|e| anyhow::anyhow!("Antwort nicht lesbar: {}", e.without_url()))?;
+    let rsig = resp
+        .headers()
+        .get(H_SIG)
+        .and_then(|v| v.to_str().ok())
+        .map(String::from);
+    let bytes = resp
+        .bytes()
+        .await
+        .map_err(|e| anyhow::anyhow!("Antwort nicht lesbar: {}", e.without_url()))?;
     if !code.is_success() {
         let txt = String::from_utf8_lossy(&bytes).to_string();
-        let msg = serde_json::from_str::<serde_json::Value>(&txt).ok().and_then(|v| v["error"].as_str().map(String::from)).unwrap_or(txt);
-        anyhow::bail!("HTTP {}: {}", code.as_u16(), msg.chars().take(200).collect::<String>());
+        let msg = serde_json::from_str::<serde_json::Value>(&txt)
+            .ok()
+            .and_then(|v| v["error"].as_str().map(String::from))
+            .unwrap_or(txt);
+        anyhow::bail!(
+            "HTTP {}: {}",
+            code.as_u16(),
+            msg.chars().take(200).collect::<String>()
+        );
     }
     if !verify_resp(&cfg.key, &sig, code.as_u16(), rsig.as_deref(), &bytes) {
         anyhow::bail!("Antwort des Partners ohne gültige Signatur (gleiche Version und PEER_KEY auf beiden Knoten? Sonst: Verbindung umgeleitet)");
@@ -502,7 +664,9 @@ fn newer(a: (u64, &str), b: (u64, &str)) -> bool {
 
 /// Nach einer lokal gespeicherten Konfigurationsänderung aufrufen.
 pub fn bump(inv: &crate::inventory::InventoryDb) {
-    let Some(p) = get().filter(|p| p.cfg.is_some()) else { return };
+    let Some(p) = get().filter(|p| p.cfg.is_some()) else {
+        return;
+    };
     let seen_peer = p.status.lk().peer_rev.unwrap_or(0);
     let rev = p.rev.load(Ordering::SeqCst).max(seen_peer) + 1;
     p.rev.store(rev, Ordering::SeqCst);
@@ -513,7 +677,6 @@ pub fn bump(inv: &crate::inventory::InventoryDb) {
     st.cfg_rev = rev;
     st.cfg_origin = p.node.clone();
 }
-
 
 // ---------------------------------------------------------------------------
 // Nachrichten
@@ -549,12 +712,27 @@ fn my_beat(state: &AppState, p: &Peer) -> Beat {
         time: now(),
         base: p.base.load(Ordering::SeqCst),
         devices: state.devices.export_config().0.len(),
-        notify_problem: state.devices.db.quick_stats().0.oldest_pending.map(|t| now() - t > 600).unwrap_or(false),
+        notify_problem: state
+            .devices
+            .db
+            .quick_stats()
+            .0
+            .oldest_pending
+            .map(|t| now() - t > 600)
+            .unwrap_or(false),
     }
 }
 
 /// Grund, den Abgleich anzuhalten (None = übernehmen erlaubt).
-fn sync_block_reason(mine: &str, theirs: &str, my_base: u64, my_devices: usize, their_base: u64, their_devices: usize, adopt: bool) -> Option<String> {
+fn sync_block_reason(
+    mine: &str,
+    theirs: &str,
+    my_base: u64,
+    my_devices: usize,
+    their_base: u64,
+    their_devices: usize,
+    adopt: bool,
+) -> Option<String> {
     if minor_of(mine) != minor_of(theirs) {
         return Some(format!(
             "Konfigurationsabgleich angehalten: Partner läuft mit v{theirs}, dieser Knoten mit v{mine}. Beide Knoten auf dieselbe Version bringen; bis dahin arbeitet jeder mit seiner eigenen Konfiguration."
@@ -591,7 +769,10 @@ fn note_peer(p: &Peer, b: &Beat) {
     st.leaving_since = None;
     st.last_seen = Some(t);
     if was_down && !st.duplicate_node {
-        let msg = format!("Partner {} wieder erreichbar (v{})", st.peer_host, b.version);
+        let msg = format!(
+            "Partner {} wieder erreichbar (v{})",
+            st.peer_host, b.version
+        );
         drop(st);
         crate::applog::app(crate::applog::Level::Info, "system", "peer.up", &msg, None);
     }
@@ -619,7 +800,13 @@ async fn beat_loop(state: Arc<AppState>) {
         let ok = beat_once(&state, p).await;
         if was_ok != Some(ok) && was_ok.is_some() {
             if let (false, Some((_, e))) = (ok, p.status.lk().last_error.clone()) {
-                crate::applog::app(crate::applog::Level::Warn, "system", "peer.down", &format!("Partner nicht erreichbar: {e}"), None);
+                crate::applog::app(
+                    crate::applog::Level::Warn,
+                    "system",
+                    "peer.down",
+                    &format!("Partner nicht erreichbar: {e}"),
+                    None,
+                );
             }
         }
         was_ok = Some(ok);
@@ -631,7 +818,8 @@ async fn beat_once(state: &Arc<AppState>, p: &'static Peer) -> bool {
     let mine = my_beat(state, p);
     let body = serde_json::to_vec(&mine).unwrap_or_default();
     let reply = match call(p, reqwest::Method::POST, "/api/peer/heartbeat", body).await {
-        Ok(b) => serde_json::from_slice::<Beat>(&b).map_err(|e| anyhow::anyhow!("Antwort nicht lesbar: {e}")),
+        Ok(b) => serde_json::from_slice::<Beat>(&b)
+            .map_err(|e| anyhow::anyhow!("Antwort nicht lesbar: {e}")),
         Err(e) => Err(e),
     };
     let theirs = match reply {
@@ -649,7 +837,10 @@ async fn beat_once(state: &Arc<AppState>, p: &'static Peer) -> bool {
     let local = (p.rev.load(Ordering::SeqCst), p.origin.lk().clone());
     let adopt = env_on("PEER_ADOPT");
     let want = newer((theirs.rev, &theirs.origin), (local.0, &local.1))
-        || (adopt && p.base.load(Ordering::SeqCst) == 0 && theirs.rev > 0 && (theirs.rev, &theirs.origin) != (local.0, &local.1));
+        || (adopt
+            && p.base.load(Ordering::SeqCst) == 0
+            && theirs.rev > 0
+            && (theirs.rev, &theirs.origin) != (local.0, &local.1));
     let blocked = if !want {
         None
     } else {
@@ -668,7 +859,13 @@ async fn beat_once(state: &Arc<AppState>, p: &'static Peer) -> bool {
         if st.sync_blocked != blocked {
             if let Some(m) = &blocked {
                 tracing::warn!("{m}");
-                crate::applog::app(crate::applog::Level::Warn, "system", "peer.sync_blocked", m, None);
+                crate::applog::app(
+                    crate::applog::Level::Warn,
+                    "system",
+                    "peer.sync_blocked",
+                    m,
+                    None,
+                );
             }
         }
         st.sync_blocked = blocked.clone();
@@ -677,7 +874,13 @@ async fn beat_once(state: &Arc<AppState>, p: &'static Peer) -> bool {
         if let Err(e) = pull_config(state, p).await {
             let msg = format!("Konfigurationsabgleich fehlgeschlagen: {e}");
             tracing::warn!("{msg}");
-            crate::applog::app(crate::applog::Level::Warn, "system", "peer.sync_fail", &msg, None);
+            crate::applog::app(
+                crate::applog::Level::Warn,
+                "system",
+                "peer.sync_fail",
+                &msg,
+                None,
+            );
             p.status.lk().last_sync_error = Some((now(), e.to_string()));
         }
     }
@@ -686,10 +889,16 @@ async fn beat_once(state: &Arc<AppState>, p: &'static Peer) -> bool {
 
 /// Geordnetes Beenden: Partner informieren, damit er sofort alles übernimmt.
 pub async fn leave(state: &Arc<AppState>) {
-    let Some(p) = get().filter(|p| p.cfg.is_some()) else { return };
+    let Some(p) = get().filter(|p| p.cfg.is_some()) else {
+        return;
+    };
     p.leaving.store(true, Ordering::SeqCst);
     let body = serde_json::to_vec(&my_beat(state, p)).unwrap_or_default();
-    let _ = tokio::time::timeout(Duration::from_secs(3), call(p, reqwest::Method::POST, "/api/peer/heartbeat", body)).await;
+    let _ = tokio::time::timeout(
+        Duration::from_secs(3),
+        call(p, reqwest::Method::POST, "/api/peer/heartbeat", body),
+    )
+    .await;
 }
 
 // ---------------------------------------------------------------------------
@@ -717,37 +926,66 @@ struct ConfigPayload {
 
 /// IDs globaler Geheimnisse, die mit abgeglichen werden.
 fn global_secret_ids() -> [&'static str; 3] {
-    [crate::trapmail::SMTP_SECRET_ID, crate::notify::WEBHOOK_SECRET_ID, crate::devices::GLOBAL_TRAP_SECRET_ID]
+    [
+        crate::trapmail::SMTP_SECRET_ID,
+        crate::notify::WEBHOOK_SECRET_ID,
+        crate::devices::GLOBAL_TRAP_SECRET_ID,
+    ]
 }
 
 fn build_config(state: &AppState, p: &Peer, cfg: &Cfg) -> anyhow::Result<ConfigEnvelope> {
     let (devices, settings) = state.devices.export_config();
     let mut secrets = BTreeMap::new();
-    let ids: Vec<String> = devices.iter().map(|d| d.id.clone()).chain(global_secret_ids().iter().map(|s| s.to_string())).collect();
+    let ids: Vec<String> = devices
+        .iter()
+        .map(|d| d.id.clone())
+        .chain(global_secret_ids().iter().map(|s| s.to_string()))
+        .collect();
     for id in ids {
         if let Some(s) = crate::vault::device_secret_get(&state.data_dir, &id) {
             secrets.insert(id, s);
         }
     }
-    let payload = ConfigPayload { devices: serde_json::to_value(&devices)?, settings: serde_json::to_value(&settings)?, secrets };
+    let payload = ConfigPayload {
+        devices: serde_json::to_value(&devices)?,
+        settings: serde_json::to_value(&settings)?,
+        secrets,
+    };
     // Stand erst nach dem Export lesen: eine gleichzeitige Änderung erhöht ihn danach
     // erneut, der Partner holt dann einfach noch einmal.
     let rev = p.rev.load(Ordering::SeqCst);
     let origin = p.origin.lk().clone();
     let base = p.base.load(Ordering::SeqCst);
-    let data = seal(&cfg.enc, &format!("avp-config|{rev}|{origin}"), &serde_json::to_vec(&payload)?)?;
-    Ok(ConfigEnvelope { rev, origin, base, data })
+    let data = seal(
+        &cfg.enc,
+        &format!("avp-config|{rev}|{origin}"),
+        &serde_json::to_vec(&payload)?,
+    )?;
+    Ok(ConfigEnvelope {
+        rev,
+        origin,
+        base,
+        data,
+    })
 }
 
 async fn pull_config(state: &Arc<AppState>, p: &'static Peer) -> anyhow::Result<()> {
-    let cfg = p.cfg.as_ref().ok_or_else(|| anyhow::anyhow!("Redundanz nicht eingerichtet"))?;
+    let cfg = p
+        .cfg
+        .as_ref()
+        .ok_or_else(|| anyhow::anyhow!("Redundanz nicht eingerichtet"))?;
     let resp = call(p, reqwest::Method::GET, "/api/peer/config", Vec::new()).await?;
-    let env: ConfigEnvelope = serde_json::from_slice(&resp).map_err(|e| anyhow::anyhow!("Antwort nicht lesbar: {e}"))?;
+    let env: ConfigEnvelope =
+        serde_json::from_slice(&resp).map_err(|e| anyhow::anyhow!("Antwort nicht lesbar: {e}"))?;
     let local = (p.rev.load(Ordering::SeqCst), p.origin.lk().clone());
     if !newer((env.rev, &env.origin), (local.0, &local.1)) {
         return Ok(());
     }
-    let plain = open(&cfg.enc, &format!("avp-config|{}|{}", env.rev, env.origin), &env.data)?;
+    let plain = open(
+        &cfg.enc,
+        &format!("avp-config|{}|{}", env.rev, env.origin),
+        &env.data,
+    )?;
     let payload: ConfigPayload = serde_json::from_slice(&plain)?;
     let devices: Vec<crate::devices::Device> = serde_json::from_value(payload.devices)?;
     let settings: crate::devices::GlobalSettings = serde_json::from_value(payload.settings)?;
@@ -756,7 +994,11 @@ async fn pull_config(state: &Arc<AppState>, p: &'static Peer) -> anyhow::Result<
     let n = devices.len();
     let st2 = state.clone();
     let secrets = payload.secrets;
-    tokio::task::spawn_blocking(move || st2.devices.apply_remote(devices, settings, &secrets, &global_secret_ids())).await??;
+    tokio::task::spawn_blocking(move || {
+        st2.devices
+            .apply_remote(devices, settings, &secrets, &global_secret_ids())
+    })
+    .await??;
     p.rev.store(env.rev, Ordering::SeqCst);
     *p.origin.lk() = env.origin.clone();
     let _ = state.devices.inv.set_meta("cfg_rev", &env.rev.to_string());
@@ -780,11 +1022,26 @@ async fn pull_config(state: &Arc<AppState>, p: &'static Peer) -> anyhow::Result<
             env.rev, env.base
         );
         tracing::warn!("{msg}");
-        crate::applog::app(crate::applog::Level::Warn, "system", "peer.conflict", &msg, None);
+        crate::applog::app(
+            crate::applog::Level::Warn,
+            "system",
+            "peer.conflict",
+            &msg,
+            None,
+        );
     }
-    let msg = format!("Konfiguration vom Partner übernommen (Stand {}, {n} Geräte)", env.rev);
+    let msg = format!(
+        "Konfiguration vom Partner übernommen (Stand {}, {n} Geräte)",
+        env.rev
+    );
     tracing::info!("{msg}");
-    crate::applog::app(crate::applog::Level::Info, "system", "peer.sync", &msg, None);
+    crate::applog::app(
+        crate::applog::Level::Info,
+        "system",
+        "peer.sync",
+        &msg,
+        None,
+    );
     Ok(())
 }
 
@@ -801,9 +1058,16 @@ struct AckMsg {
 
 /// Gibt eine lokale Quittierung an den Partner weiter (im Hintergrund).
 pub fn forward_ack(akey: String, user: String) {
-    let Some(p) = get().filter(|p| p.cfg.is_some()) else { return };
+    let Some(p) = get().filter(|p| p.cfg.is_some()) else {
+        return;
+    };
     tokio::spawn(async move {
-        let body = serde_json::to_vec(&AckMsg { akey: akey.clone(), user, ts: now() }).unwrap_or_default();
+        let body = serde_json::to_vec(&AckMsg {
+            akey: akey.clone(),
+            user,
+            ts: now(),
+        })
+        .unwrap_or_default();
         // zwei Versuche; schlägt beides fehl, bleibt der Alarm beim Partner offen
         for i in 0..2 {
             match call(p, reqwest::Method::POST, "/api/peer/ack", body.clone()).await {
@@ -812,7 +1076,13 @@ pub fn forward_ack(akey: String, user: String) {
                     return;
                 }
                 Err(e) if i == 1 => {
-                    crate::applog::app(crate::applog::Level::Warn, "system", "peer.ack_fail", &format!("Quittierung {akey} nicht an den Partner übertragen: {e}"), None);
+                    crate::applog::app(
+                        crate::applog::Level::Warn,
+                        "system",
+                        "peer.ack_fail",
+                        &format!("Quittierung {akey} nicht an den Partner übertragen: {e}"),
+                        None,
+                    );
                 }
                 Err(_) => tokio::time::sleep(Duration::from_secs(10)).await,
             }
@@ -828,14 +1098,28 @@ struct TrapMsg {
 
 /// Reicht ein empfangenes Trap-Paket an den Partner weiter (PEER_TRAPS=relay).
 pub fn relay_trap(pkt: &[u8], src: IpAddr) {
-    let Some(p) = get().filter(|p| p.cfg.as_ref().map(|c| c.traps == TrapMode::Relay).unwrap_or(false)) else { return };
+    let Some(p) = get().filter(|p| {
+        p.cfg
+            .as_ref()
+            .map(|c| c.traps == TrapMode::Relay)
+            .unwrap_or(false)
+    }) else {
+        return;
+    };
     // nur an einen erreichbaren Partner (sonst stauen sich Aufgaben)
     if peer_active(&p.status.lk(), now()).is_none() {
         return;
     }
-    let body = serde_json::to_vec(&TrapMsg { src: src.to_string(), pkt: hex(pkt) }).unwrap_or_default();
+    let body = serde_json::to_vec(&TrapMsg {
+        src: src.to_string(),
+        pkt: hex(pkt),
+    })
+    .unwrap_or_default();
     tokio::spawn(async move {
-        if call(p, reqwest::Method::POST, "/api/peer/trap", body).await.is_ok() {
+        if call(p, reqwest::Method::POST, "/api/peer/trap", body)
+            .await
+            .is_ok()
+        {
             p.status.lk().traps_relayed += 1;
         }
     });
@@ -845,12 +1129,23 @@ pub fn relay_trap(pkt: &[u8], src: IpAddr) {
 // Endpunkte (ohne Sitzung, nur mit gültiger Signatur; siehe auth_middleware)
 // ---------------------------------------------------------------------------
 
+#[allow(clippy::result_large_err)] // Fehler ist direkt die HTTP-Antwort an den Partner
 fn need() -> Result<&'static Peer, Response> {
-    get().filter(|p| p.cfg.is_some()).ok_or_else(|| (StatusCode::NOT_FOUND, Json(json!({"error": "Redundanz nicht eingerichtet"}))).into_response())
+    get().filter(|p| p.cfg.is_some()).ok_or_else(|| {
+        (
+            StatusCode::NOT_FOUND,
+            Json(json!({"error": "Redundanz nicht eingerichtet"})),
+        )
+            .into_response()
+    })
 }
 
 /// `POST /api/peer/heartbeat`
-pub async fn api_heartbeat(State(state): State<Arc<AppState>>, headers: HeaderMap, body: Bytes) -> Response {
+pub async fn api_heartbeat(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
     let p = match need() {
         Ok(p) => p,
         Err(r) => return r,
@@ -860,14 +1155,22 @@ pub async fn api_heartbeat(State(state): State<Arc<AppState>>, headers: HeaderMa
         Err(r) => return r,
     };
     let Ok(b) = serde_json::from_slice::<Beat>(&body) else {
-        return (StatusCode::BAD_REQUEST, Json(json!({"error": "Inhalt ungültig"}))).into_response();
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({"error": "Inhalt ungültig"})),
+        )
+            .into_response();
     };
     note_peer(p, &b);
     signed(p, &rsig, StatusCode::OK, &my_beat(&state, p))
 }
 
 /// `GET /api/peer/config`
-pub async fn api_config(State(state): State<Arc<AppState>>, headers: HeaderMap, body: Bytes) -> Response {
+pub async fn api_config(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
     let p = match need() {
         Ok(p) => p,
         Err(r) => return r,
@@ -876,15 +1179,25 @@ pub async fn api_config(State(state): State<Arc<AppState>>, headers: HeaderMap, 
         Ok((_, sig)) => sig,
         Err(r) => return r,
     };
-    let Some(cfg) = &p.cfg else { return StatusCode::NOT_FOUND.into_response() };
+    let Some(cfg) = &p.cfg else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
     match build_config(&state, p, cfg) {
         Ok(env) => signed(p, &rsig, StatusCode::OK, &env),
-        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"error": e.to_string()}))).into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({"error": e.to_string()})),
+        )
+            .into_response(),
     }
 }
 
 /// `POST /api/peer/ack`
-pub async fn api_ack(State(state): State<Arc<AppState>>, headers: HeaderMap, body: Bytes) -> Response {
+pub async fn api_ack(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
     let p = match need() {
         Ok(p) => p,
         Err(r) => return r,
@@ -894,21 +1207,42 @@ pub async fn api_ack(State(state): State<Arc<AppState>>, headers: HeaderMap, bod
         Err(r) => return r,
     };
     let Ok(m) = serde_json::from_slice::<AckMsg>(&body) else {
-        return (StatusCode::BAD_REQUEST, Json(json!({"error": "Inhalt ungültig"}))).into_response();
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({"error": "Inhalt ungültig"})),
+        )
+            .into_response();
     };
-    let user: String = m.user.chars().filter(|c| !c.is_control()).take(64).collect();
+    let user: String = m
+        .user
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(64)
+        .collect();
     let akey: String = m.akey.chars().take(512).collect();
     let st = state.clone();
     let (k, u) = (akey.clone(), user.clone());
-    let ok = tokio::task::spawn_blocking(move || st.devices.db.alert_ack_key(&k, &u, now())).await.unwrap_or(false);
+    let ok = tokio::task::spawn_blocking(move || st.devices.db.alert_ack_key(&k, &u, now()))
+        .await
+        .unwrap_or(false);
     if ok {
-        crate::applog::app(crate::applog::Level::Info, "monitoring", "alert.ack", &format!("Alarm {akey} vom Partner quittiert ({user})"), Some(&user));
+        crate::applog::app(
+            crate::applog::Level::Info,
+            "monitoring",
+            "alert.ack",
+            &format!("Alarm {akey} vom Partner quittiert ({user})"),
+            Some(&user),
+        );
     }
     signed(p, &rsig, StatusCode::OK, &json!({"ok": true, "acked": ok}))
 }
 
 /// `POST /api/peer/trap`
-pub async fn api_trap(State(state): State<Arc<AppState>>, headers: HeaderMap, body: Bytes) -> Response {
+pub async fn api_trap(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
     let p = match need() {
         Ok(p) => p,
         Err(r) => return r,
@@ -917,11 +1251,22 @@ pub async fn api_trap(State(state): State<Arc<AppState>>, headers: HeaderMap, bo
         Ok((_, sig)) => sig,
         Err(r) => return r,
     };
-    let Some((src, pkt)) = serde_json::from_slice::<TrapMsg>(&body).ok().and_then(|m| Some((m.src.parse::<IpAddr>().ok()?, unhex(&m.pkt)?))) else {
-        return (StatusCode::BAD_REQUEST, Json(json!({"error": "Inhalt ungültig"}))).into_response();
+    let Some((src, pkt)) = serde_json::from_slice::<TrapMsg>(&body)
+        .ok()
+        .and_then(|m| Some((m.src.parse::<IpAddr>().ok()?, unhex(&m.pkt)?)))
+    else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({"error": "Inhalt ungültig"})),
+        )
+            .into_response();
     };
     if pkt.len() > 65_535 {
-        return (StatusCode::BAD_REQUEST, Json(json!({"error": "Paket zu groß"}))).into_response();
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({"error": "Paket zu groß"})),
+        )
+            .into_response();
     }
     // weitergereichte Traps werden nicht erneut weitergereicht
     let _ = crate::devices::handle_trap(&state, &pkt, src);
@@ -970,7 +1315,12 @@ mod tests {
 
     fn test_peer(key: &str) -> Peer {
         Peer {
-            cfg: Some(Cfg { url: "https://127.0.0.1:1".into(), key: key.as_bytes().to_vec(), enc: [0; 32], traps: TrapMode::Local }),
+            cfg: Some(Cfg {
+                url: "https://127.0.0.1:1".into(),
+                key: key.as_bytes().to_vec(),
+                enc: [0; 32],
+                traps: TrapMode::Local,
+            }),
             node: "me".into(),
             started: now(),
             status: Mutex::new(PeerStatus::default()),
@@ -998,28 +1348,107 @@ mod tests {
         let t = now();
         let body = br#"{"x":1}"#;
         let sig = sign(key.as_bytes(), "POST", "/api/peer/ack", t, "other", body);
-        assert_eq!(verify(&p, "POST", "/api/peer/ack", &headers("other", t, &sig), body).ok().map(|x| x.0).as_deref(), Some("other"));
+        assert_eq!(
+            verify(
+                &p,
+                "POST",
+                "/api/peer/ack",
+                &headers("other", t, &sig),
+                body
+            )
+            .ok()
+            .map(|x| x.0)
+            .as_deref(),
+            Some("other")
+        );
         // Wiederholung abgewiesen
-        assert!(verify(&p, "POST", "/api/peer/ack", &headers("other", t, &sig), body).is_err());
+        assert!(verify(
+            &p,
+            "POST",
+            "/api/peer/ack",
+            &headers("other", t, &sig),
+            body
+        )
+        .is_err());
         // anderer Pfad, anderer Inhalt, falscher Schlüssel, alte Zeit
         let sig2 = sign(key.as_bytes(), "POST", "/api/peer/ack", t, "other", body);
-        assert!(verify(&p, "POST", "/api/peer/trap", &headers("other", t, &sig2), body).is_err());
-        let sig3 = sign(key.as_bytes(), "POST", "/api/peer/ack", t + 1, "other", body);
-        assert!(verify(&p, "POST", "/api/peer/ack", &headers("other", t + 1, &sig3), b"{}").is_err());
-        let sig4 = sign(b"falscher-schluessel-falscher-schluessel", "POST", "/api/peer/ack", t, "other", body);
-        assert!(verify(&p, "POST", "/api/peer/ack", &headers("other", t, &sig4), body).is_err());
+        assert!(verify(
+            &p,
+            "POST",
+            "/api/peer/trap",
+            &headers("other", t, &sig2),
+            body
+        )
+        .is_err());
+        let sig3 = sign(
+            key.as_bytes(),
+            "POST",
+            "/api/peer/ack",
+            t + 1,
+            "other",
+            body,
+        );
+        assert!(verify(
+            &p,
+            "POST",
+            "/api/peer/ack",
+            &headers("other", t + 1, &sig3),
+            b"{}"
+        )
+        .is_err());
+        let sig4 = sign(
+            b"falscher-schluessel-falscher-schluessel",
+            "POST",
+            "/api/peer/ack",
+            t,
+            "other",
+            body,
+        );
+        assert!(verify(
+            &p,
+            "POST",
+            "/api/peer/ack",
+            &headers("other", t, &sig4),
+            body
+        )
+        .is_err());
         let old = t - SIG_WINDOW - 5;
         let sig5 = sign(key.as_bytes(), "POST", "/api/peer/ack", old, "other", body);
-        assert!(verify(&p, "POST", "/api/peer/ack", &headers("other", old, &sig5), body).is_err());
+        assert!(verify(
+            &p,
+            "POST",
+            "/api/peer/ack",
+            &headers("other", old, &sig5),
+            body
+        )
+        .is_err());
         // Knoten-ID ist Teil der Signatur
-        let sig6 = sign(key.as_bytes(), "POST", "/api/peer/ack", t + 2, "other", body);
-        assert!(verify(&p, "POST", "/api/peer/ack", &headers("evil", t + 2, &sig6), body).is_err());
+        let sig6 = sign(
+            key.as_bytes(),
+            "POST",
+            "/api/peer/ack",
+            t + 2,
+            "other",
+            body,
+        );
+        assert!(verify(
+            &p,
+            "POST",
+            "/api/peer/ack",
+            &headers("evil", t + 2, &sig6),
+            body
+        )
+        .is_err());
     }
 
     #[test]
     fn peer_activity_rules() {
         let t = now();
-        let mut st = PeerStatus { last_seen: Some(t - 10), peer_node: Some("b".into()), ..Default::default() };
+        let mut st = PeerStatus {
+            last_seen: Some(t - 10),
+            peer_node: Some("b".into()),
+            ..Default::default()
+        };
         assert_eq!(peer_active(&st, t).as_deref(), Some("b"));
         st.last_seen = Some(t - DOWN_AFTER - 1);
         assert!(peer_active(&st, t).is_none());
@@ -1041,8 +1470,20 @@ mod tests {
         assert!(!verify_resp(key, "reqsig", 200, None, body));
         assert!(!verify_resp(key, "andere", 200, Some(&sig), body));
         assert!(!verify_resp(key, "reqsig", 500, Some(&sig), body));
-        assert!(!verify_resp(key, "reqsig", 200, Some(&sig), br#"{"ok":false}"#));
-        assert!(!verify_resp(b"falscher-schluessel-falscher-schluessel", "reqsig", 200, Some(&sig), body));
+        assert!(!verify_resp(
+            key,
+            "reqsig",
+            200,
+            Some(&sig),
+            br#"{"ok":false}"#
+        ));
+        assert!(!verify_resp(
+            b"falscher-schluessel-falscher-schluessel",
+            "reqsig",
+            200,
+            Some(&sig),
+            body
+        ));
     }
 
     #[test]
@@ -1050,9 +1491,13 @@ mod tests {
         // gleiche Version, einer leer → Abgleich erlaubt
         assert!(sync_block_reason("1.48.2", "1.48.1", 0, 5, 0, 0, false).is_none());
         // andere Minor-Version → angehalten
-        assert!(sync_block_reason("1.49.0", "1.48.1", 3, 5, 3, 5, false).unwrap().contains("v1.48.1"));
+        assert!(sync_block_reason("1.49.0", "1.48.1", 3, 5, 3, 5, false)
+            .unwrap()
+            .contains("v1.48.1"));
         // beide befüllt, nie abgeglichen → angehalten, außer PEER_ADOPT
-        assert!(sync_block_reason("1.49.0", "1.49.0", 0, 5, 0, 7, false).unwrap().contains("PEER_ADOPT"));
+        assert!(sync_block_reason("1.49.0", "1.49.0", 0, 5, 0, 7, false)
+            .unwrap()
+            .contains("PEER_ADOPT"));
         assert!(sync_block_reason("1.49.0", "1.49.0", 0, 5, 0, 7, true).is_none());
         // schon einmal abgeglichen → normaler Abgleich
         assert!(sync_block_reason("1.49.0", "1.49.0", 4, 5, 4, 7, false).is_none());

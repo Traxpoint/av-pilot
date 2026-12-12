@@ -4,7 +4,7 @@
 //! übertragen. Die UI warnt explizit davor (Dialog + Banner).
 
 use std::io::{Read, Write};
-use std::net::{TcpStream, ToSocketAddrs};
+use std::net::ToSocketAddrs;
 use std::sync::mpsc as stdmpsc;
 use std::sync::Arc;
 use std::time::Duration;
@@ -39,13 +39,17 @@ pub async fn ws_telnet(
 
 enum In {
     Data(Vec<u8>),
+    #[allow(dead_code)] // Telnet-NAWS noch nicht umgesetzt; Größe wird angenommen
     Resize(u16, u16),
     Close,
 }
 
 async fn telnet_session(socket: WebSocket, state: Arc<AppState>, conn: Connection, user: String) {
     let started = std::time::Instant::now();
-    let label = format!("{} ({}@{}:{})", conn.name, conn.username, conn.host, conn.port);
+    let label = format!(
+        "{} ({}@{}:{})",
+        conn.name, conn.username, conn.host, conn.port
+    );
     let (mut ws_tx, mut ws_rx) = socket.split();
     let (in_tx, in_rx) = stdmpsc::channel::<In>();
     let (out_tx, mut out_rx) = tokmpsc::unbounded_channel::<Vec<u8>>();
@@ -91,9 +95,16 @@ async fn telnet_session(socket: WebSocket, state: Arc<AppState>, conn: Connectio
     crate::applog::session_end("Telnet", &user, &label, started);
 }
 
-fn run_telnet(state: Arc<AppState>, conn: Connection, in_rx: stdmpsc::Receiver<In>, out: tokmpsc::UnboundedSender<Vec<u8>>) {
+fn run_telnet(
+    state: Arc<AppState>,
+    conn: Connection,
+    in_rx: stdmpsc::Receiver<In>,
+    out: tokmpsc::UnboundedSender<Vec<u8>>,
+) {
     if let Err(e) = run_telnet_inner(state, conn, in_rx, &out) {
-        let _ = out.send(format!("\r\n\x1b[1;31mVerbindung fehlgeschlagen: {e:#}\x1b[0m\r\n").into_bytes());
+        let _ = out.send(
+            format!("\r\n\x1b[1;31mVerbindung fehlgeschlagen: {e:#}\x1b[0m\r\n").into_bytes(),
+        );
     }
 }
 
@@ -152,7 +163,10 @@ fn run_telnet_inner(
                 let chunk = filter_iac(&buf[..n]);
                 if !chunk.is_empty() {
                     let _ = out.send(chunk.clone());
-                    tail = (tail + &String::from_utf8_lossy(&chunk)).chars().take(64).collect();
+                    tail = (tail + &String::from_utf8_lossy(&chunk))
+                        .chars()
+                        .take(64)
+                        .collect();
                 }
                 // Expect-Login (sobald Prompts erkannt werden)
                 let lower = tail.to_lowercase();
@@ -175,7 +189,10 @@ fn run_telnet_inner(
                     if is_prompt && !conn.post_login.is_empty() {
                         postlogin_sent = true;
                         let n = conn.post_login.len();
-                        let _ = out.send(format!("\r\n\x1b[2m[Post-Login: {n} Befehl(e)]\x1b[0m\r\n").into_bytes());
+                        let _ = out.send(
+                            format!("\r\n\x1b[2m[Post-Login: {n} Befehl(e)]\x1b[0m\r\n")
+                                .into_bytes(),
+                        );
                         for cmd in &conn.post_login {
                             let c = crate::models::substitute_placeholders(cmd, &conn);
                             sock.write_all(c.as_bytes())?;
@@ -191,7 +208,9 @@ fn run_telnet_inner(
                     }
                 }
             }
-            Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock || e.kind() == std::io::ErrorKind::TimedOut => {}
+            Err(ref e)
+                if e.kind() == std::io::ErrorKind::WouldBlock
+                    || e.kind() == std::io::ErrorKind::TimedOut => {}
             Err(e) => {
                 let _ = out.send(format!("\r\n[Verbindungsfehler: {e}]\r\n").into_bytes());
                 return Ok(());

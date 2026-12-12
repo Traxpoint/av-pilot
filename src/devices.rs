@@ -193,7 +193,14 @@ impl Device {
 
     fn snmp_address(&self) -> Option<SocketAddr> {
         let ip: IpAddr = self.host.parse().ok()?;
-        Some(SocketAddr::new(ip, if self.snmp.port == 0 { 161 } else { self.snmp.port }))
+        Some(SocketAddr::new(
+            ip,
+            if self.snmp.port == 0 {
+                161
+            } else {
+                self.snmp.port
+            },
+        ))
     }
 }
 
@@ -213,7 +220,10 @@ impl DeviceSecrets {
             .unwrap_or_default()
     }
     fn save(&self, data_dir: &Path, id: &str) -> std::io::Result<()> {
-        let empty = self.community.is_none() && self.auth_pass.is_none() && self.priv_pass.is_none() && self.login_password.is_none();
+        let empty = self.community.is_none()
+            && self.auth_pass.is_none()
+            && self.priv_pass.is_none()
+            && self.login_password.is_none();
         if empty {
             crate::vault::device_secret_set(data_dir, id, None)
         } else {
@@ -236,7 +246,11 @@ fn device_creds(d: &Device, s: &DeviceSecrets) -> Option<Credentials> {
                 user: d.snmp.v3_user.clone(),
                 auth: d.snmp.auth,
                 auth_pass: s.auth_pass.clone().unwrap_or_default(),
-                privp: if d.snmp.auth == AuthProto::None { PrivProto::None } else { d.snmp.privp },
+                privp: if d.snmp.auth == AuthProto::None {
+                    PrivProto::None
+                } else {
+                    d.snmp.privp
+                },
                 priv_pass: s.priv_pass.clone().unwrap_or_default(),
                 context: d.snmp.context.clone(),
             }))
@@ -319,7 +333,11 @@ struct RateLimiter {
 impl RateLimiter {
     fn allow(&mut self, ip: IpAddr) -> bool {
         let now = Instant::now();
-        if self.window.map(|w| now.duration_since(w) >= Duration::from_secs(1)).unwrap_or(true) {
+        if self
+            .window
+            .map(|w| now.duration_since(w) >= Duration::from_secs(1))
+            .unwrap_or(true)
+        {
             self.window = Some(now);
             self.global = 0;
             self.per_src.clear();
@@ -365,7 +383,10 @@ fn load_inventory(dir: &Path, inv: &crate::inventory::InventoryDb) -> DeviceStor
     if inv.in_memory() {
         // Notbetrieb: letzte JSON-Sicherung bzw. migrierte Datei lesen, nichts umbenennen
         for p in [json_path.clone(), dir.join("devices.json.migriert")] {
-            if let Some(st) = fs::read_to_string(&p).ok().and_then(|c| serde_json::from_str::<DeviceStore>(&c).ok()) {
+            if let Some(st) = fs::read_to_string(&p)
+                .ok()
+                .and_then(|c| serde_json::from_str::<DeviceStore>(&c).ok())
+            {
                 let _ = inv.save_with(|| (st.devices.clone(), Some(st.settings.clone())));
                 return st;
             }
@@ -381,16 +402,33 @@ fn load_inventory(dir: &Path, inv: &crate::inventory::InventoryDb) -> DeviceStor
                         let _ = fs::rename(&json_path, dir.join("devices.json.migriert"));
                         let msg = format!("Geräteliste aus devices.json übernommen ({} Geräte) – Datei als devices.json.migriert aufbewahrt", st.devices.len());
                         tracing::info!("{msg}");
-                        crate::applog::app(crate::applog::Level::Info, "monitoring", "inventory.migrate", &msg, None);
+                        crate::applog::app(
+                            crate::applog::Level::Info,
+                            "monitoring",
+                            "inventory.migrate",
+                            &msg,
+                            None,
+                        );
                     }
-                    Err(e) => tracing::error!("Übernahme von devices.json fehlgeschlagen: {e} – Datei bleibt unverändert"),
+                    Err(e) => tracing::error!(
+                        "Übernahme von devices.json fehlgeschlagen: {e} – Datei bleibt unverändert"
+                    ),
                 },
                 Err(e) => {
                     let aside = dir.join(format!("devices.json.unlesbar-{}", now()));
                     let _ = fs::rename(&json_path, &aside);
-                    let msg = format!("devices.json nicht lesbar ({e}) – als {} aufbewahrt, nicht überschrieben", aside.file_name().and_then(|n| n.to_str()).unwrap_or(""));
+                    let msg = format!(
+                        "devices.json nicht lesbar ({e}) – als {} aufbewahrt, nicht überschrieben",
+                        aside.file_name().and_then(|n| n.to_str()).unwrap_or("")
+                    );
                     tracing::error!("{msg}");
-                    crate::applog::app(crate::applog::Level::Error, "monitoring", "inventory.corrupt", &msg, None);
+                    crate::applog::app(
+                        crate::applog::Level::Error,
+                        "monitoring",
+                        "inventory.corrupt",
+                        &msg,
+                        None,
+                    );
                     let _ = inv.set_meta("migrated_json", &now().to_string());
                 }
             },
@@ -406,11 +444,18 @@ fn load_inventory(dir: &Path, inv: &crate::inventory::InventoryDb) -> DeviceStor
             crate::applog::Level::Error,
             "monitoring",
             "inventory.corrupt",
-            &format!("{} Gerät(e) in der Inventar-Datenbank nicht lesbar und übersprungen: {}", loaded.skipped.len(), loaded.skipped.join(", ")),
+            &format!(
+                "{} Gerät(e) in der Inventar-Datenbank nicht lesbar und übersprungen: {}",
+                loaded.skipped.len(),
+                loaded.skipped.join(", ")
+            ),
             None,
         );
     }
-    DeviceStore { devices: loaded.devices, settings: loaded.settings.unwrap_or_default() }
+    DeviceStore {
+        devices: loaded.devices,
+        settings: loaded.settings.unwrap_or_default(),
+    }
 }
 
 impl Devices {
@@ -419,13 +464,17 @@ impl Devices {
         let inv = crate::inventory::InventoryDb::open(&dir);
         let mut store = load_inventory(&dir, &inv);
         // Alarm-Vorlagen beim ersten Start anlegen
-        let seeded = crate::alerts::ensure_defaults(&mut store.settings.alerts) | crate::alerts::add_new_templates(&mut store.settings.alerts);
+        let seeded = crate::alerts::ensure_defaults(&mut store.settings.alerts)
+            | crate::alerts::add_new_templates(&mut store.settings.alerts);
         crate::customstd::install(&store.settings.custom_standards);
         // übernimmt beim ersten Start auch ein altes traps.jsonl
         let db = crate::monitoring::MonitorDb::open(data_dir);
         // letzten bekannten Status wiederherstellen (nur für vorhandene Geräte)
-        let status: HashMap<String, DeviceStatus> =
-            db.last_status().into_iter().filter(|(id, _)| store.devices.iter().any(|d| &d.id == id)).collect();
+        let status: HashMap<String, DeviceStatus> = db
+            .last_status()
+            .into_iter()
+            .filter(|(id, _)| store.devices.iter().any(|d| &d.id == id))
+            .collect();
         let mut engine = crate::alerts::Engine::default();
         engine.restore(&db.list_alerts(true, None, 10_000));
         let me = Self {
@@ -472,8 +521,15 @@ impl Devices {
     }
 
     /// aktuelle Messwerte eines Geräts (Werte, Zeitpunkt, unterstützte MIB-Gruppen)
-    pub fn current_metrics(&self, id: &str) -> (Vec<crate::metrics::MetricValue>, i64, Vec<&'static str>) {
-        self.metrics.lk().get(id).map(|m| (m.current.clone(), m.current_at, m.groups.clone())).unwrap_or_default()
+    pub fn current_metrics(
+        &self,
+        id: &str,
+    ) -> (Vec<crate::metrics::MetricValue>, i64, Vec<&'static str>) {
+        self.metrics
+            .lk()
+            .get(id)
+            .map(|m| (m.current.clone(), m.current_at, m.groups.clone()))
+            .unwrap_or_default()
     }
 
     pub fn set_notify_settings(&self, n: crate::notify::NotifySettings) -> std::io::Result<()> {
@@ -483,17 +539,37 @@ impl Devices {
 
     /// Eigene Standards ersetzen. Geräte werden neu bewertet: Hinweise geänderter bzw.
     /// gelöschter Standards fallen weg, Treffer aus gespeicherten Daten kommen dazu.
-    pub fn set_custom_standards(&self, list: Vec<crate::customstd::CustomStandard>) -> std::io::Result<()> {
+    pub fn set_custom_standards(
+        &self,
+        list: Vec<crate::customstd::CustomStandard>,
+    ) -> std::io::Result<()> {
         {
             let mut st = self.store.wr();
             let old = std::mem::take(&mut st.settings.custom_standards);
-            let changed: Vec<crate::customstd::CustomStandard> =
-                list.iter().filter(|c| !old.iter().any(|o| o == *c)).cloned().collect();
-            let stale: Vec<String> = old.iter().filter(|o| !list.iter().any(|c| c == *o)).map(|o| o.id.clone()).collect();
+            let changed: Vec<crate::customstd::CustomStandard> = list
+                .iter()
+                .filter(|c| !old.iter().any(|o| o == *c))
+                .cloned()
+                .collect();
+            let stale: Vec<String> = old
+                .iter()
+                .filter(|o| !list.iter().any(|c| c == *o))
+                .map(|o| o.id.clone())
+                .collect();
             for d in st.devices.iter_mut() {
-                d.evidence.retain(|e| !e.standard.custom_id().is_some_and(|id| stale.iter().any(|s| s == id.as_str())));
-                d.standards_manual.retain(|s| !s.custom_id().is_some_and(|id| !list.iter().any(|c| c.id == id.as_str())));
-                d.standards_excluded.retain(|s| !s.custom_id().is_some_and(|id| !list.iter().any(|c| c.id == id.as_str())));
+                d.evidence.retain(|e| {
+                    !e.standard
+                        .custom_id()
+                        .is_some_and(|id| stale.iter().any(|s| s == id.as_str()))
+                });
+                d.standards_manual.retain(|s| {
+                    !s.custom_id()
+                        .is_some_and(|id| !list.iter().any(|c| c.id == id.as_str()))
+                });
+                d.standards_excluded.retain(|s| {
+                    !s.custom_id()
+                        .is_some_and(|id| !list.iter().any(|c| c.id == id.as_str()))
+                });
                 let ev = crate::customstd::offline_evidence(d, &changed);
                 d.add_evidence(ev);
             }
@@ -508,7 +584,12 @@ impl Devices {
     pub fn demo_replace(&self, prefix: &str, new: Vec<Device>) -> std::io::Result<Vec<String>> {
         let removed: Vec<String> = {
             let mut st = self.store.wr();
-            let removed = st.devices.iter().filter(|d| d.id.starts_with(prefix)).map(|d| d.id.clone()).collect();
+            let removed = st
+                .devices
+                .iter()
+                .filter(|d| d.id.starts_with(prefix))
+                .map(|d| d.id.clone())
+                .collect();
             st.devices.retain(|d| !d.id.starts_with(prefix));
             let room = MAX_DEVICES.saturating_sub(st.devices.len());
             st.devices.extend(new.into_iter().take(room));
@@ -526,7 +607,13 @@ impl Devices {
 
     /// IDs aller Geräte mit diesem Präfix
     pub fn ids_with_prefix(&self, prefix: &str) -> Vec<String> {
-        self.store.rd().devices.iter().filter(|d| d.id.starts_with(prefix)).map(|d| d.id.clone()).collect()
+        self.store
+            .rd()
+            .devices
+            .iter()
+            .filter(|d| d.id.starts_with(prefix))
+            .map(|d| d.id.clone())
+            .collect()
     }
 
     /// Status simulierter Geräte setzen (Anzeige sofort nach dem Laden)
@@ -552,13 +639,20 @@ impl Devices {
     }
 
     fn save_inner(&self) -> std::io::Result<bool> {
-        let r = self.inv
+        let r = self
+            .inv
             .save_with(|| {
                 let st = self.store.rd();
                 (st.devices.clone(), Some(st.settings.clone()))
             })
             .and_then(|n| {
-                let ids: Vec<String> = self.store.rd().devices.iter().map(|d| d.id.clone()).collect();
+                let ids: Vec<String> = self
+                    .store
+                    .rd()
+                    .devices
+                    .iter()
+                    .map(|d| d.id.clone())
+                    .collect();
                 self.inv.delete_missing(&ids).map(|m| n + m > 0)
             });
         let changed = match r {
@@ -593,22 +687,43 @@ impl Devices {
     ) -> anyhow::Result<()> {
         let removed: Vec<String> = {
             let mut st = self.store.wr();
-            let local_seen: HashMap<String, Option<i64>> = st.devices.iter().map(|d| (d.id.clone(), d.last_seen)).collect();
+            let local_seen: HashMap<String, Option<i64>> = st
+                .devices
+                .iter()
+                .map(|d| (d.id.clone(), d.last_seen))
+                .collect();
             for d in devices.iter_mut() {
                 if let Some(seen) = local_seen.get(&d.id) {
                     d.last_seen = *seen;
                 }
             }
-            let keep: std::collections::HashSet<&str> = devices.iter().map(|d| d.id.as_str()).collect();
-            let removed = st.devices.iter().filter(|d| !keep.contains(d.id.as_str())).map(|d| d.id.clone()).collect();
+            let keep: std::collections::HashSet<&str> =
+                devices.iter().map(|d| d.id.as_str()).collect();
+            let removed = st
+                .devices
+                .iter()
+                .filter(|d| !keep.contains(d.id.as_str()))
+                .map(|d| d.id.clone())
+                .collect();
             st.devices = devices;
             crate::customstd::install(&settings.custom_standards);
             st.settings = settings;
             removed
         };
         // Geheimnisse spiegeln (fehlt eins beim Partner, wird es auch hier gelöscht)
-        let ids: Vec<String> = self.store.rd().devices.iter().map(|d| d.id.clone()).chain(globals.iter().map(|g| g.to_string())).collect();
-        let data_dir = self.dir.parent().map(|p| p.to_path_buf()).unwrap_or_default();
+        let ids: Vec<String> = self
+            .store
+            .rd()
+            .devices
+            .iter()
+            .map(|d| d.id.clone())
+            .chain(globals.iter().map(|g| g.to_string()))
+            .collect();
+        let data_dir = self
+            .dir
+            .parent()
+            .map(|p| p.to_path_buf())
+            .unwrap_or_default();
         for id in &ids {
             let want = secrets.get(id).map(|s| s.as_str());
             if crate::vault::device_secret_get(&data_dir, id).as_deref() != want {
@@ -635,7 +750,10 @@ impl Devices {
         }
         let r = self.inv.save_with(|| {
             let st = self.store.rd();
-            (st.devices.iter().filter(|d| d.id == id).cloned().collect(), None)
+            (
+                st.devices.iter().filter(|d| d.id == id).cloned().collect(),
+                None,
+            )
         });
         if let Err(e) = r {
             tracing::error!("Inventar speichern fehlgeschlagen ({id}): {e}");
@@ -684,7 +802,14 @@ impl Devices {
 
 /// Host → Geräte-ID aller Geräte (für „bereits im Inventar“ in der Discovery).
 pub fn list_hosts(state: &AppState) -> HashMap<String, String> {
-    state.devices.store.rd().devices.iter().map(|d| (d.host.clone(), d.id.clone())).collect()
+    state
+        .devices
+        .store
+        .rd()
+        .devices
+        .iter()
+        .map(|d| (d.host.clone(), d.id.clone()))
+        .collect()
 }
 
 // ---------------------------------------------------------------------------
@@ -702,7 +827,12 @@ async fn tcp_probe(ip: IpAddr, port: u16, iface: Option<&str>) -> Option<bool> {
     if let Some(dev) = iface {
         sock.bind_device(Some(dev.as_bytes())).ok()?;
     }
-    match tokio::time::timeout(Duration::from_secs(2), sock.connect(SocketAddr::new(ip, port))).await {
+    match tokio::time::timeout(
+        Duration::from_secs(2),
+        sock.connect(SocketAddr::new(ip, port)),
+    )
+    .await
+    {
         Ok(Ok(_)) => Some(true),
         Ok(Err(e)) if e.kind() == std::io::ErrorKind::ConnectionRefused => Some(false),
         _ => None,
@@ -723,7 +853,12 @@ pub const REACH_INTERVAL: u32 = 60;
 
 fn reach_ports(dev: &Device) -> Vec<u16> {
     let mut ports: Vec<u16> = Vec::new();
-    let cand = dev.access.port.into_iter().chain(dev.services.iter().map(|s| s.port)).chain(REACH_DEFAULT_PORTS);
+    let cand = dev
+        .access
+        .port
+        .into_iter()
+        .chain(dev.services.iter().map(|s| s.port))
+        .chain(REACH_DEFAULT_PORTS);
     for p in cand {
         if p != 0 && !ports.contains(&p) {
             ports.push(p);
@@ -745,7 +880,11 @@ async fn reach_check(dev: &Device) -> Result<bool, String> {
     let ip: IpAddr = match host.trim_start_matches('[').trim_end_matches(']').parse() {
         Ok(ip) => ip,
         Err(_) => {
-            let res = tokio::time::timeout(Duration::from_secs(3), tokio::net::lookup_host((host, 0u16))).await;
+            let res = tokio::time::timeout(
+                Duration::from_secs(3),
+                tokio::net::lookup_host((host, 0u16)),
+            )
+            .await;
             match res {
                 Ok(Ok(mut it)) => match it.next() {
                     Some(sa) => sa.ip(),
@@ -788,14 +927,24 @@ pub fn check_interval(d: &Device, alerts: &crate::alerts::AlertSettings) -> u32 
 /// Hat das Gerät eine eigene Überwachung (SNMP, TCP-Port oder Hersteller-API)?
 /// Ohne sie wird nur die Erreichbarkeit geprüft (Status-Punkt), ohne Alarme.
 pub fn is_monitored(d: &Device) -> bool {
-    d.snmp.enabled || d.monitor.tcp_port.is_some() || (crate::platforms::platform_of(&d.standards()).is_some() && d.monitor.vendor_api.unwrap_or(true))
+    d.snmp.enabled
+        || d.monitor.tcp_port.is_some()
+        || (crate::platforms::platform_of(&d.standards()).is_some()
+            && d.monitor.vendor_api.unwrap_or(true))
 }
 
 /// Fragt ein Gerät ab (SNMP-Systemgruppe + Schnittstellenstatus, optional TCP).
 pub async fn poll_device(state: &Arc<AppState>, id: &str) -> Result<DeviceStatus, ApiError> {
-    let dev = state.devices.get(id).ok_or_else(|| ApiError::not_found("Gerät nicht gefunden"))?;
+    let dev = state
+        .devices
+        .get(id)
+        .ok_or_else(|| ApiError::not_found("Gerät nicht gefunden"))?;
     let secrets = DeviceSecrets::load(&state.data_dir, id);
-    let mut st = DeviceStatus { state: "unknown".into(), checked_at: now(), ..Default::default() };
+    let mut st = DeviceStatus {
+        state: "unknown".into(),
+        checked_at: now(),
+        ..Default::default()
+    };
     let started = Instant::now();
     let ip: Option<IpAddr> = dev.host.parse().ok();
     let mut sys = None;
@@ -805,7 +954,13 @@ pub async fn poll_device(state: &Arc<AppState>, id: &str) -> Result<DeviceStatus
     let sim = crate::demo::simulate(&dev, now());
     let demo_rtt = sim.as_ref().and_then(|s| s.rtt_ms);
     if let Some(sim) = sim {
-        let prev = state.devices.status.lk().get(id).map(|s| s.checked_at).unwrap_or(0);
+        let prev = state
+            .devices
+            .status
+            .lk()
+            .get(id)
+            .map(|s| s.checked_at)
+            .unwrap_or(0);
         let from = if prev > 0 { prev } else { now() - 60 };
         let traps = crate::demo::traps_between(&dev, from, now());
         if !traps.is_empty() {
@@ -820,85 +975,131 @@ pub async fn poll_device(state: &Arc<AppState>, id: &str) -> Result<DeviceStatus
         st = sim.status;
         values = sim.values;
     } else {
-    if let (Some(ip), Some(port)) = (ip, dev.monitor.tcp_port) {
-        st.tcp_ok = Some(tcp_check(ip, port, dev.interface.as_deref()).await);
-    }
-    if dev.snmp.enabled {
-        match (dev.snmp_address(), device_creds(&dev, &secrets)) {
-            (Some(addr), Some(creds)) => {
-                let opts = snmp::ClientOpts { iface: dev.interface.clone(), ..Default::default() };
-                match snmp::get_sysinfo(addr, &creds, &opts).await {
-                    Ok(si) => {
-                        st.snmp_ok = Some(true);
-                        st.uptime = si.uptime.map(snmp::format_ticks);
-                        if let Ok(ifs) = snmp::walk_bulk(addr, &creds, snmp::OID_IF_OPER_STATUS, 512, &opts).await {
-                            let up = ifs.iter().filter(|(_, v)| *v == snmp::Value::Int(1)).count() as u32;
-                            let down = ifs.iter().filter(|(_, v)| *v == snmp::Value::Int(2)).count() as u32;
-                            st.ifs_up = Some(up);
-                            st.ifs_down = Some(down);
+        if let (Some(ip), Some(port)) = (ip, dev.monitor.tcp_port) {
+            st.tcp_ok = Some(tcp_check(ip, port, dev.interface.as_deref()).await);
+        }
+        if dev.snmp.enabled {
+            match (dev.snmp_address(), device_creds(&dev, &secrets)) {
+                (Some(addr), Some(creds)) => {
+                    let opts = snmp::ClientOpts {
+                        iface: dev.interface.clone(),
+                        ..Default::default()
+                    };
+                    match snmp::get_sysinfo(addr, &creds, &opts).await {
+                        Ok(si) => {
+                            st.snmp_ok = Some(true);
+                            st.uptime = si.uptime.map(snmp::format_ticks);
+                            if let Ok(ifs) =
+                                snmp::walk_bulk(addr, &creds, snmp::OID_IF_OPER_STATUS, 512, &opts)
+                                    .await
+                            {
+                                let up = ifs
+                                    .iter()
+                                    .filter(|(_, v)| *v == snmp::Value::Int(1))
+                                    .count() as u32;
+                                let down = ifs
+                                    .iter()
+                                    .filter(|(_, v)| *v == snmp::Value::Int(2))
+                                    .count() as u32;
+                                st.ifs_up = Some(up);
+                                st.ifs_down = Some(down);
+                            }
+                            // Messwerte für Schwellwerte (CPU, RAM, Temperatur, Schnittstellen …)
+                            let mut ms = state.devices.metrics.lk().remove(id).unwrap_or_default();
+                            values =
+                                crate::metrics::collect(addr, &creds, &opts, &mut ms, si.uptime)
+                                    .await;
+                            let custom_oids: std::collections::HashSet<String> = {
+                                let gs = state.devices.settings();
+                                let kind = crate::alerts::device_kind(&dev);
+                                crate::alerts::applicable(&gs.alerts.rules, &dev, &kind)
+                                    .into_iter()
+                                    .filter(|r| r.metric == "custom" && !r.oid.is_empty())
+                                    .map(|r| r.oid.clone())
+                                    .collect()
+                            };
+                            if !custom_oids.is_empty() {
+                                let raw = crate::metrics::collect_custom(
+                                    addr,
+                                    &creds,
+                                    &opts,
+                                    &custom_oids,
+                                )
+                                .await;
+                                let gs = state.devices.settings();
+                                let kind = crate::alerts::device_kind(&dev);
+                                let rules =
+                                    crate::alerts::applicable(&gs.alerts.rules, &dev, &kind);
+                                let cv = state.devices.alerts.lk().custom_values(id, &rules, &raw);
+                                values.extend(cv);
+                            }
+                            state.devices.metrics.lk().insert(id.to_string(), ms);
+                            sys = Some(si);
                         }
-                        // Messwerte für Schwellwerte (CPU, RAM, Temperatur, Schnittstellen …)
-                        let mut ms = state.devices.metrics.lk().remove(id).unwrap_or_default();
-                        values = crate::metrics::collect(addr, &creds, &opts, &mut ms, si.uptime).await;
-                        let custom_oids: std::collections::HashSet<String> = {
-                            let gs = state.devices.settings();
-                            let kind = crate::alerts::device_kind(&dev);
-                            crate::alerts::applicable(&gs.alerts.rules, &dev, &kind)
-                                .into_iter()
-                                .filter(|r| r.metric == "custom" && !r.oid.is_empty())
-                                .map(|r| r.oid.clone())
-                                .collect()
-                        };
-                        if !custom_oids.is_empty() {
-                            let raw = crate::metrics::collect_custom(addr, &creds, &opts, &custom_oids).await;
-                            let gs = state.devices.settings();
-                            let kind = crate::alerts::device_kind(&dev);
-                            let rules = crate::alerts::applicable(&gs.alerts.rules, &dev, &kind);
-                            let cv = state.devices.alerts.lk().custom_values(id, &rules, &raw);
-                            values.extend(cv);
+                        Err(e) => {
+                            st.snmp_ok = Some(false);
+                            st.error = Some(format!("{e:#}"));
                         }
-                        state.devices.metrics.lk().insert(id.to_string(), ms);
-                        sys = Some(si);
-                    }
-                    Err(e) => {
-                        st.snmp_ok = Some(false);
-                        st.error = Some(format!("{e:#}"));
                     }
                 }
-            }
-            (None, _) => st.error = Some("SNMP benötigt eine IP-Adresse als Host".into()),
-            (_, None) => st.error = Some("SNMP-Zugangsdaten fehlen".into()),
-        }
-    }
-    // Hersteller-API (Crestron, AMX/SVSI, Lightware): Erreichbarkeit, Firmware, Temperatur
-    if let (Some(ip), Some(pl), true) = (ip, crate::platforms::platform_of(&dev.standards()), dev.monitor.vendor_api.unwrap_or(true)) {
-        if let Some(r) = crate::platforms::poll(ip, pl, dev.platform.as_ref(), dev.interface.as_deref()).await {
-            st.api_ok = Some(r.ok);
-            if !r.ok && st.error.is_none() {
-                st.error = Some(format!("{} antwortet nicht", r.api));
-            }
-            plat_poll = Some(r);
-        }
-    }
-    // Keine eigene Überwachung: nur Erreichbarkeit (grüner/roter Punkt), keine Alarme
-    if st.snmp_ok.is_none() && st.tcp_ok.is_none() && st.api_ok.is_none() && st.error.is_none() {
-        match reach_check(&dev).await {
-            Ok(r) => st.reach_ok = Some(r),
-            Err(e) => {
-                st.reach_ok = Some(false);
-                st.error = Some(e);
+                (None, _) => st.error = Some("SNMP benötigt eine IP-Adresse als Host".into()),
+                (_, None) => st.error = Some("SNMP-Zugangsdaten fehlen".into()),
             }
         }
-        if st.reach_ok == Some(false) && st.error.is_none() {
-            let ports = reach_ports(&dev).iter().map(|p| p.to_string()).collect::<Vec<_>>().join(", ");
-            st.error = Some(format!("Keine Antwort auf TCP (Ports: {ports})"));
+        // Hersteller-API (Crestron, AMX/SVSI, Lightware): Erreichbarkeit, Firmware, Temperatur
+        if let (Some(ip), Some(pl), true) = (
+            ip,
+            crate::platforms::platform_of(&dev.standards()),
+            dev.monitor.vendor_api.unwrap_or(true),
+        ) {
+            if let Some(r) =
+                crate::platforms::poll(ip, pl, dev.platform.as_ref(), dev.interface.as_deref())
+                    .await
+            {
+                st.api_ok = Some(r.ok);
+                if !r.ok && st.error.is_none() {
+                    st.error = Some(format!("{} antwortet nicht", r.api));
+                }
+                plat_poll = Some(r);
+            }
         }
-    }
+        // Keine eigene Überwachung: nur Erreichbarkeit (grüner/roter Punkt), keine Alarme
+        if st.snmp_ok.is_none() && st.tcp_ok.is_none() && st.api_ok.is_none() && st.error.is_none()
+        {
+            match reach_check(&dev).await {
+                Ok(r) => st.reach_ok = Some(r),
+                Err(e) => {
+                    st.reach_ok = Some(false);
+                    st.error = Some(e);
+                }
+            }
+            if st.reach_ok == Some(false) && st.error.is_none() {
+                let ports = reach_ports(&dev)
+                    .iter()
+                    .map(|p| p.to_string())
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                st.error = Some(format!("Keine Antwort auf TCP (Ports: {ports})"));
+            }
+        }
     }
     let reach_only = st.reach_ok.is_some();
-    let ok = st.snmp_ok.unwrap_or(false) || st.tcp_ok.unwrap_or(false) || st.api_ok.unwrap_or(false) || st.reach_ok.unwrap_or(false);
-    let failed = st.snmp_ok == Some(false) || st.tcp_ok == Some(false) || st.api_ok == Some(false) || st.reach_ok == Some(false);
-    st.state = if ok { "up" } else if failed { "down" } else { "unknown" }.into();
+    let ok = st.snmp_ok.unwrap_or(false)
+        || st.tcp_ok.unwrap_or(false)
+        || st.api_ok.unwrap_or(false)
+        || st.reach_ok.unwrap_or(false);
+    let failed = st.snmp_ok == Some(false)
+        || st.tcp_ok == Some(false)
+        || st.api_ok == Some(false)
+        || st.reach_ok == Some(false);
+    st.state = if ok {
+        "up"
+    } else if failed {
+        "down"
+    } else {
+        "unknown"
+    }
+    .into();
     // Systemdaten übernehmen (persistiert, verbessert die Klassifizierung)
     if let Some(si) = sys {
         {
@@ -910,7 +1111,10 @@ pub async fn poll_device(state: &Arc<AppState>, id: &str) -> Result<DeviceStatus
                 if d.location.as_deref().unwrap_or("").is_empty() {
                     d.location = si.location.clone().filter(|s| !s.is_empty());
                 }
-                d.add_evidence(crate::av::snmp_hints(si.descr.as_deref(), si.object_id.as_deref()));
+                d.add_evidence(crate::av::snmp_hints(
+                    si.descr.as_deref(),
+                    si.object_id.as_deref(),
+                ));
                 d.last_seen = Some(now());
             }
         }
@@ -931,14 +1135,18 @@ pub async fn poll_device(state: &Arc<AppState>, id: &str) -> Result<DeviceStatus
                 let old = d.platform.clone();
                 let mut p = info.clipped();
                 if let Some(o) = old.clone() {
-                    if !o.firmware.is_empty() && !p.firmware.is_empty() && o.firmware != p.firmware {
+                    if !o.firmware.is_empty() && !p.firmware.is_empty() && o.firmware != p.firmware
+                    {
                         changed = Some((o.firmware.clone(), p.firmware.clone()));
                     }
                     p.merge(o);
                 }
                 if old.as_ref() != Some(&p) {
                     if let Some(std) = p.platform {
-                        d.add_evidence([Evidence { standard: std, source: p.source.clone() }]);
+                        d.add_evidence([Evidence {
+                            standard: std,
+                            source: p.source.clone(),
+                        }]);
                     }
                     d.platform = Some(p);
                     save = true;
@@ -949,7 +1157,13 @@ pub async fn poll_device(state: &Arc<AppState>, id: &str) -> Result<DeviceStatus
             state.devices.save_device(id);
         }
         if let Some((a, b)) = changed {
-            crate::applog::app(crate::applog::Level::Info, "device", "device.firmware", &format!("{} ({}): Firmware {a} → {b}", dev.name, dev.host), None);
+            crate::applog::app(
+                crate::applog::Level::Info,
+                "device",
+                "device.firmware",
+                &format!("{} ({}): Firmware {a} → {b}", dev.name, dev.host),
+                None,
+            );
         }
     }
     // Verlauf in der Monitoring-Datenbank (blockierend → eigener Thread)
@@ -959,11 +1173,16 @@ pub async fn poll_device(state: &Arc<AppState>, id: &str) -> Result<DeviceStatus
             None => u32::try_from(started.elapsed().as_millis()).ok(),
         };
         let (stc, sample, did) = (state.clone(), st.clone(), id.to_string());
-        let _ = tokio::task::spawn_blocking(move || stc.devices.db.insert_sample(&did, &sample, rtt)).await;
+        let _ =
+            tokio::task::spawn_blocking(move || stc.devices.db.insert_sample(&did, &sample, rtt))
+                .await;
     }
     // Statuswechsel ins App-Log (erste Abfrage nach dem Start nur, wenn „down“)
     let prev = state.devices.status.lk().get(id).map(|s| s.state.clone());
-    if st.state != "unknown" && prev.as_deref() != Some(st.state.as_str()) && (prev.is_some() || st.state == "down") {
+    if st.state != "unknown"
+        && prev.as_deref() != Some(st.state.as_str())
+        && (prev.is_some() || st.state == "down")
+    {
         let (lvl, word) = if st.state == "up" {
             (crate::applog::Level::Info, "erreichbar")
         } else if reach_only {
@@ -972,21 +1191,51 @@ pub async fn poll_device(state: &Arc<AppState>, id: &str) -> Result<DeviceStatus
         } else {
             (crate::applog::Level::Warn, "nicht erreichbar")
         };
-        let why = st.error.as_deref().map(|e| format!(" – {e}")).unwrap_or_default();
-        crate::applog::app(lvl, "device", "device.state", &format!("{} ({}) {word}{why}", dev.name, dev.host), None);
+        let why = st
+            .error
+            .as_deref()
+            .map(|e| format!(" – {e}"))
+            .unwrap_or_default();
+        crate::applog::app(
+            lvl,
+            "device",
+            "device.state",
+            &format!("{} ({}) {word}{why}", dev.name, dev.host),
+            None,
+        );
     }
     // Erreichbarkeit und Antwortzeit, dann Schwellwerte auswerten
     // (nur für überwachte Geräte; reine Erreichbarkeitsprüfungen lösen keine Alarme aus)
     if st.state != "unknown" && !reach_only {
         let down = st.state == "down";
-        values.push(crate::metrics::MetricValue::new("down", "", "", if down { 1.0 } else { 0.0 }));
+        values.push(crate::metrics::MetricValue::new(
+            "down",
+            "",
+            "",
+            if down { 1.0 } else { 0.0 },
+        ));
         if !down {
-            values.push(crate::metrics::MetricValue::new("rtt", "", "", demo_rtt.unwrap_or_else(|| started.elapsed().as_secs_f64() * 1000.0)));
+            values.push(crate::metrics::MetricValue::new(
+                "rtt",
+                "",
+                "",
+                demo_rtt.unwrap_or_else(|| started.elapsed().as_secs_f64() * 1000.0),
+            ));
         }
         if let Some(r) = &plat_poll {
-            values.push(crate::metrics::MetricValue::new("api_down", "", r.api, if r.ok { 0.0 } else { 1.0 }));
+            values.push(crate::metrics::MetricValue::new(
+                "api_down",
+                "",
+                r.api,
+                if r.ok { 0.0 } else { 1.0 },
+            ));
             if let Some(t) = r.temp {
-                values.push(crate::metrics::MetricValue::new("temp", "lw3", "CPU (LW3)", t));
+                values.push(crate::metrics::MetricValue::new(
+                    "temp",
+                    "lw3",
+                    "CPU (LW3)",
+                    t,
+                ));
             }
         }
         let reachable = !down && st.snmp_ok != Some(false);
@@ -1000,7 +1249,11 @@ pub async fn poll_device(state: &Arc<AppState>, id: &str) -> Result<DeviceStatus
         crate::alerts::process(state, &dev_now, values, reachable).await;
     }
     state.devices.status.lk().insert(id.to_string(), st.clone());
-    state.devices.last_poll.lk().insert(id.to_string(), Instant::now());
+    state
+        .devices
+        .last_poll
+        .lk()
+        .insert(id.to_string(), Instant::now());
     Ok(st)
 }
 
@@ -1027,15 +1280,23 @@ struct PollClaim(String);
 
 impl Drop for PollClaim {
     fn drop(&mut self) {
-        if let Some(s) = IN_FLIGHT.lock().unwrap_or_else(std::sync::PoisonError::into_inner).as_mut() {
+        if let Some(s) = IN_FLIGHT
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .as_mut()
+        {
             s.remove(&self.0);
         }
     }
 }
 
 fn claim_poll(id: &str) -> Option<PollClaim> {
-    let mut g = IN_FLIGHT.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    g.get_or_insert_with(HashSet::new).insert(id.to_string()).then(|| PollClaim(id.to_string()))
+    let mut g = IN_FLIGHT
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    g.get_or_insert_with(HashSet::new)
+        .insert(id.to_string())
+        .then(|| PollClaim(id.to_string()))
 }
 
 async fn poller_loop(state: Arc<AppState>) {
@@ -1065,16 +1326,28 @@ async fn poller_loop(state: Arc<AppState>) {
             };
             for id in due {
                 // läuft noch (oder wartet auf einen freien Platz): nicht erneut einplanen
-                let Some(claim) = claim_poll(&id) else { continue };
+                let Some(claim) = claim_poll(&id) else {
+                    continue;
+                };
                 let st = state.clone();
                 let sem = sem.clone();
-                state.devices.last_poll.lk().insert(id.clone(), Instant::now());
+                state
+                    .devices
+                    .last_poll
+                    .lk()
+                    .insert(id.clone(), Instant::now());
                 tokio::spawn(async move {
                     let _claim = claim;
                     let _p = sem.acquire().await;
                     // Obergrenze je Abfrage: ein hängendes Gerät blockiert keinen Platz dauerhaft
-                    if tokio::time::timeout(POLL_MAX, poll_device(&st, &id)).await.is_err() {
-                        tracing::warn!("Abfrage von Gerät {id} nach {} s abgebrochen", POLL_MAX.as_secs());
+                    if tokio::time::timeout(POLL_MAX, poll_device(&st, &id))
+                        .await
+                        .is_err()
+                    {
+                        tracing::warn!(
+                            "Abfrage von Gerät {id} nach {} s abgebrochen",
+                            POLL_MAX.as_secs()
+                        );
                     }
                 });
             }
@@ -1096,8 +1369,16 @@ pub async fn serve_traps(state: Arc<AppState>, addr: SocketAddr) -> anyhow::Resu
             Ok(s) => break s,
             Err(e) => {
                 if !reported {
-                    tracing::error!("SNMP-Trap-Empfänger udp/{addr}: {e} – neuer Versuch alle 30 s");
-                    crate::applog::app(crate::applog::Level::Error, "snmp", "trap.bind_fail", &format!("Trap-Empfänger udp/{addr}: {e}"), None);
+                    tracing::error!(
+                        "SNMP-Trap-Empfänger udp/{addr}: {e} – neuer Versuch alle 30 s"
+                    );
+                    crate::applog::app(
+                        crate::applog::Level::Error,
+                        "snmp",
+                        "trap.bind_fail",
+                        &format!("Trap-Empfänger udp/{addr}: {e}"),
+                        None,
+                    );
                     reported = true;
                 }
                 *state.devices.trap_error.lk() = Some(format!("udp/{addr}: {e}"));
@@ -1119,11 +1400,21 @@ pub async fn serve_traps(state: Arc<AppState>, addr: SocketAddr) -> anyhow::Resu
     }
     let _listening = Listening(state.clone(), addr.to_string());
     if reported {
-        crate::applog::app(crate::applog::Level::Info, "snmp", "trap.bind_ok", &format!("Trap-Empfänger udp/{addr} jetzt aktiv"), None);
+        crate::applog::app(
+            crate::applog::Level::Info,
+            "snmp",
+            "trap.bind_ok",
+            &format!("Trap-Empfänger udp/{addr} jetzt aktiv"),
+            None,
+        );
     }
     {
         let mut err = state.devices.trap_error.lk();
-        if err.as_deref().map(|e| e.starts_with(&format!("udp/{addr}:"))).unwrap_or(false) {
+        if err
+            .as_deref()
+            .map(|e| e.starts_with(&format!("udp/{addr}:")))
+            .unwrap_or(false)
+        {
             *err = None;
         }
     }
@@ -1140,7 +1431,9 @@ pub async fn serve_traps(state: Arc<AppState>, addr: SocketAddr) -> anyhow::Resu
         // Auswertung (Entschlüsselung, Datenbank) nicht auf dem Async-Thread des Empfängers;
         // Reihenfolge bleibt erhalten, weil auf das Ergebnis gewartet wird
         let (st, pkt, ip) = (state.clone(), buf[..n].to_vec(), from.ip());
-        if let Ok(Some(resp)) = tokio::task::spawn_blocking(move || handle_trap(&st, &pkt, ip)).await {
+        if let Ok(Some(resp)) =
+            tokio::task::spawn_blocking(move || handle_trap(&st, &pkt, ip)).await
+        {
             let _ = sock.send_to(&resp, from).await;
         }
         // Active-Active: Trap an den Partner weiterreichen (PEER_TRAPS=relay)
@@ -1156,7 +1449,9 @@ fn reject_log_due(kind: &str, src: &str) -> Option<String> {
     type Seen = HashMap<(String, String), (Instant, u64)>;
     static SEEN: std::sync::Mutex<Option<Seen>> = std::sync::Mutex::new(None);
     const EVERY: Duration = Duration::from_secs(600);
-    let mut g = SEEN.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut g = SEEN
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let m = g.get_or_insert_with(HashMap::new);
     let key = (kind.to_string(), src.to_string());
     if let Some((last, skipped)) = m.get_mut(&key) {
@@ -1164,7 +1459,11 @@ fn reject_log_due(kind: &str, src: &str) -> Option<String> {
             *skipped += 1;
             return None;
         }
-        let more = if *skipped > 0 { format!(" (dazu {} weitere seit der letzten Meldung)", skipped) } else { String::new() };
+        let more = if *skipped > 0 {
+            format!(" (dazu {} weitere seit der letzten Meldung)", skipped)
+        } else {
+            String::new()
+        };
         *last = Instant::now();
         *skipped = 0;
         return Some(more);
@@ -1189,22 +1488,40 @@ pub(crate) fn handle_trap(state: &Arc<AppState>, pkt: &[u8], src: IpAddr) -> Opt
     }
     let src_s = src.to_string();
     // Geräte mit dieser Adresse
-    let candidates: Vec<Device> = devs.store.rd().devices.iter().filter(|d| d.host == src_s).cloned().collect();
+    let candidates: Vec<Device> = devs
+        .store
+        .rd()
+        .devices
+        .iter()
+        .filter(|d| d.host == src_s)
+        .cloned()
+        .collect();
     let data_dir = state.data_dir.clone();
     let cands = candidates.clone();
     let lookup = move |user: &str| -> Option<V3Creds> {
-        cands.iter().filter(|d| d.snmp.version == SnmpVersion::V3 && d.snmp.v3_user == user).find_map(|d| {
-            match device_creds(d, &DeviceSecrets::load(&data_dir, &d.id)) {
-                Some(Credentials::V3(c)) => Some(c),
-                _ => None,
-            }
-        })
+        cands
+            .iter()
+            .filter(|d| d.snmp.version == SnmpVersion::V3 && d.snmp.v3_user == user)
+            .find_map(
+                |d| match device_creds(d, &DeviceSecrets::load(&data_dir, &d.id)) {
+                    Some(Credentials::V3(c)) => Some(c),
+                    _ => None,
+                },
+            )
     };
     let parsed = match snmp::parse_trap(pkt, &lookup) {
         Ok(p) => p,
         Err(_) => {
             if let Some(more) = reject_log_due("reject", &src_s) {
-                crate::applog::record(crate::applog::Level::Warn, "snmp", "trap.reject", &format!("Ungültiger/unbekannter Trap von {src_s}{more}"), None, Some(&src_s), Some("app"));
+                crate::applog::record(
+                    crate::applog::Level::Warn,
+                    "snmp",
+                    "trap.reject",
+                    &format!("Ungültiger/unbekannter Trap von {src_s}{more}"),
+                    None,
+                    Some(&src_s),
+                    Some("app"),
+                );
             }
             let mut log = devs.traps.lk();
             log.rejected += 1;
@@ -1213,15 +1530,29 @@ pub(crate) fn handle_trap(state: &Arc<AppState>, pkt: &[u8], src: IpAddr) -> Opt
         }
     };
     let verified = if let Some(comm) = &parsed.community {
-        let matches = |c: &Option<String>| c.as_deref().map(|s| ct_eq(s.as_bytes(), comm)).unwrap_or(false);
-        candidates.iter().any(|d| matches(&DeviceSecrets::load(&state.data_dir, &d.id).community))
+        let matches = |c: &Option<String>| {
+            c.as_deref()
+                .map(|s| ct_eq(s.as_bytes(), comm))
+                .unwrap_or(false)
+        };
+        candidates
+            .iter()
+            .any(|d| matches(&DeviceSecrets::load(&state.data_dir, &d.id).community))
             || matches(&DeviceSecrets::load(&state.data_dir, GLOBAL_TRAP_SECRET_ID).community)
     } else {
         parsed.v3_verified
     };
     if !verified && !devs.settings().accept_unverified_traps {
         if let Some(more) = reject_log_due("unverified", &src_s) {
-            crate::applog::record(crate::applog::Level::Warn, "snmp", "trap.unverified", &format!("Nicht verifizierter Trap von {src_s} verworfen{more}"), None, Some(&src_s), Some("app"));
+            crate::applog::record(
+                crate::applog::Level::Warn,
+                "snmp",
+                "trap.unverified",
+                &format!("Nicht verifizierter Trap von {src_s} verworfen{more}"),
+                None,
+                Some(&src_s),
+                Some("app"),
+            );
         }
         let mut log = devs.traps.lk();
         log.dropped_unverified += 1;
@@ -1251,10 +1582,19 @@ pub(crate) fn handle_trap(state: &Arc<AppState>, pkt: &[u8], src: IpAddr) -> Opt
         "trap.recv",
         &format!(
             "{} von {}{}{}",
-            rec.trap_name.clone().unwrap_or_else(|| rec.trap_oid.clone()),
+            rec.trap_name
+                .clone()
+                .unwrap_or_else(|| rec.trap_oid.clone()),
             rec.source,
-            rec.device_name.as_deref().map(|n| format!(" ({n})")).unwrap_or_default(),
-            if verified { "" } else { " – nicht verifiziert" }
+            rec.device_name
+                .as_deref()
+                .map(|n| format!(" ({n})"))
+                .unwrap_or_default(),
+            if verified {
+                ""
+            } else {
+                " – nicht verifiziert"
+            }
         ),
         None,
         Some(&rec.source),
@@ -1291,7 +1631,10 @@ fn ct_eq(a: &[u8], b: &[u8]) -> bool {
 
 /// Lesezugriff auf die Geräteverwaltung: jeder angemeldete Benutzer (Admins
 /// zusätzlich schreibend). Liefert, ob der Aufrufer Admin ist.
-pub(crate) fn require_viewer(state: &AppState, headers: &axum::http::HeaderMap) -> Result<bool, ApiError> {
+pub(crate) fn require_viewer(
+    state: &AppState,
+    headers: &axum::http::HeaderMap,
+) -> Result<bool, ApiError> {
     let u = crate::api::auth_user(state, headers);
     if u.username.is_none() && !state.auth.open_access() {
         return Err(ApiError::unauthorized("not_authorized"));
@@ -1303,7 +1646,12 @@ pub(crate) fn require_viewer(state: &AppState, headers: &axum::http::HeaderMap) 
 /// has_*-Flags, SNMPv3-Benutzer/Kontext, Login-Benutzer.
 fn redact_for_viewer(v: &mut serde_json::Value) {
     if let Some(o) = v.as_object_mut() {
-        for k in ["has_community", "has_auth_pass", "has_priv_pass", "has_login_password"] {
+        for k in [
+            "has_community",
+            "has_auth_pass",
+            "has_priv_pass",
+            "has_login_password",
+        ] {
             o.remove(k);
         }
     }
@@ -1361,10 +1709,15 @@ pub async fn list_devices(
     let intervals = json!({ "default": settings.alerts.poll_default, "groups": settings.alerts.group_intervals });
     let custom = custom_json(&state, admin)["standards"].take();
     if !admin {
-        return Ok(Json(json!({ "devices": devices, "read_only": true, "mail_recipients": mail_recipients(&state), "intervals": intervals, "custom_standards": custom })));
+        return Ok(Json(
+            json!({ "devices": devices, "read_only": true, "mail_recipients": mail_recipients(&state), "intervals": intervals, "custom_standards": custom }),
+        ));
     }
-    let has_trap_community = DeviceSecrets::load(&state.data_dir, GLOBAL_TRAP_SECRET_ID).community.is_some();
-    let has_smtp_password = crate::vault::device_secret_get(&state.data_dir, crate::trapmail::SMTP_SECRET_ID).is_some();
+    let has_trap_community = DeviceSecrets::load(&state.data_dir, GLOBAL_TRAP_SECRET_ID)
+        .community
+        .is_some();
+    let has_smtp_password =
+        crate::vault::device_secret_get(&state.data_dir, crate::trapmail::SMTP_SECRET_ID).is_some();
     let mail_status = state.devices.mail.lk().status();
     Ok(Json(json!({
         "read_only": false,
@@ -1421,7 +1774,12 @@ pub struct DeviceInput {
 }
 
 fn clip(s: &str, n: usize) -> String {
-    s.chars().filter(|c| !c.is_control()).take(n).collect::<String>().trim().to_string()
+    s.chars()
+        .filter(|c| !c.is_control())
+        .take(n)
+        .collect::<String>()
+        .trim()
+        .to_string()
 }
 
 fn opt_clip(s: Option<String>, n: usize) -> Option<String> {
@@ -1431,11 +1789,17 @@ fn opt_clip(s: Option<String>, n: usize) -> Option<String> {
 fn valid_host(h: &str) -> bool {
     !h.is_empty()
         && h.len() <= 253
-        && (h.parse::<IpAddr>().is_ok() || h.chars().all(|c| c.is_ascii_alphanumeric() || "-._".contains(c)))
+        && (h.parse::<IpAddr>().is_ok()
+            || h.chars()
+                .all(|c| c.is_ascii_alphanumeric() || "-._".contains(c)))
 }
 
 /// Eingabe auf ein Gerät anwenden (mit Validierung) und Geheimnisse aktualisieren.
-fn apply_input(d: &mut Device, inp: DeviceInput, secrets: &mut DeviceSecrets) -> Result<(), ApiError> {
+fn apply_input(
+    d: &mut Device,
+    inp: DeviceInput,
+    secrets: &mut DeviceSecrets,
+) -> Result<(), ApiError> {
     if let Some(v) = inp.name {
         d.name = clip(&v, 120);
     }
@@ -1448,11 +1812,21 @@ fn apply_input(d: &mut Device, inp: DeviceInput, secrets: &mut DeviceSecrets) ->
     }
     if let Some(v) = inp.group {
         // Pfad normalisieren: "a / b//c" → "a/b/c"
-        d.group = v.split('/').map(|p| clip(p, 60)).filter(|p| !p.is_empty()).take(8).collect::<Vec<_>>().join("/");
+        d.group = v
+            .split('/')
+            .map(|p| clip(p, 60))
+            .filter(|p| !p.is_empty())
+            .take(8)
+            .collect::<Vec<_>>()
+            .join("/");
     }
     if let Some(v) = inp.mac {
         let m = clip(&v, 17).to_ascii_lowercase().replace('-', ":");
-        if !m.is_empty() && !(m.len() == 17 && m.split(':').all(|p| p.len() == 2 && u8::from_str_radix(p, 16).is_ok())) {
+        if !m.is_empty()
+            && !(m.len() == 17
+                && m.split(':')
+                    .all(|p| p.len() == 2 && u8::from_str_radix(p, 16).is_ok()))
+        {
             return Err(ApiError::bad_request("Ungültige MAC-Adresse"));
         }
         d.mac = if m.is_empty() { None } else { Some(m) };
@@ -1461,7 +1835,10 @@ fn apply_input(d: &mut Device, inp: DeviceInput, secrets: &mut DeviceSecrets) ->
                 d.vendor = Some(vendor.to_string());
             }
             if let Some(s) = std {
-                d.add_evidence([Evidence { standard: s, source: format!("MAC-OUI ({vendor})") }]);
+                d.add_evidence([Evidence {
+                    standard: s,
+                    source: format!("MAC-OUI ({vendor})"),
+                }]);
             }
         }
         if let Some(m) = d.mac.clone() {
@@ -1483,7 +1860,9 @@ fn apply_input(d: &mut Device, inp: DeviceInput, secrets: &mut DeviceSecrets) ->
     if let Some(v) = inp.interface {
         let v = clip(&v, 32);
         if !v.is_empty() && !crate::netif::exists(&v) {
-            return Err(ApiError::bad_request(format!("Unbekannte Schnittstelle: {v}")));
+            return Err(ApiError::bad_request(format!(
+                "Unbekannte Schnittstelle: {v}"
+            )));
         }
         d.interface = if v.is_empty() { None } else { Some(v) };
     }
@@ -1511,14 +1890,21 @@ fn apply_input(d: &mut Device, inp: DeviceInput, secrets: &mut DeviceSecrets) ->
         a.username = clip(&a.username, 64);
         a.protocol = clip(&a.protocol, 8).to_ascii_lowercase();
         a.web_url = clip(&a.web_url, 300);
-        if !a.web_url.is_empty() && !(a.web_url.starts_with("http://") || a.web_url.starts_with("https://")) {
-            return Err(ApiError::bad_request("Web-URL muss mit http:// oder https:// beginnen"));
+        if !a.web_url.is_empty()
+            && !(a.web_url.starts_with("http://") || a.web_url.starts_with("https://"))
+        {
+            return Err(ApiError::bad_request(
+                "Web-URL muss mit http:// oder https:// beginnen",
+            ));
         }
         d.access = a;
     }
     if let Some(mut m) = inp.monitor {
         // Wartungsmodus höchstens 30 Tage im Voraus, abgelaufen = aus
-        m.mute_until = m.mute_until.filter(|t| *t > now()).map(|t| t.min(now() + 30 * 86_400));
+        m.mute_until = m
+            .mute_until
+            .filter(|t| *t > now())
+            .map(|t| t.min(now() + 30 * 86_400));
         d.monitor = m;
     }
     if let Some(k) = inp.kind {
@@ -1529,21 +1915,32 @@ fn apply_input(d: &mut Device, inp: DeviceInput, secrets: &mut DeviceSecrets) ->
         d.kind = k;
     }
     if let Some(ev) = inp.evidence {
-        d.add_evidence(ev.into_iter().map(|e| Evidence { standard: e.standard, source: clip(&e.source, 120) }));
+        d.add_evidence(ev.into_iter().map(|e| Evidence {
+            standard: e.standard,
+            source: clip(&e.source, 120),
+        }));
     }
     if let Some(sv) = inp.services {
         for s in sv.into_iter().take(32) {
             if let Some(x) = d.services.iter_mut().find(|x| x.port == s.port) {
                 x.banner = opt_clip(s.banner, 120).or(x.banner.take());
             } else if d.services.len() < 32 {
-                d.services.push(ServiceHit { port: s.port, banner: opt_clip(s.banner, 120) });
+                d.services.push(ServiceHit {
+                    port: s.port,
+                    banner: opt_clip(s.banner, 120),
+                });
             }
         }
         d.services.sort_by_key(|s| s.port);
     }
     // Licht-Zeilen beschreiben den aktuellen Zustand: neue ersetzen alte
     if let Some(list) = inp.lighting {
-        d.lighting = list.iter().map(|n| clip(n, 200)).filter(|n| !n.is_empty()).take(8).collect();
+        d.lighting = list
+            .iter()
+            .map(|n| clip(n, 200))
+            .filter(|n| !n.is_empty())
+            .take(8)
+            .collect();
     }
     // Hersteller-Daten: neue Werte ergänzen/ersetzen die alten
     if let Some(p) = inp.platform {
@@ -1553,7 +1950,10 @@ fn apply_input(d: &mut Device, inp: DeviceInput, secrets: &mut DeviceSecrets) ->
         }
         d.platform = Some(p);
     }
-    for (src, dst) in [(inp.mdns_names, &mut d.mdns_names), (inp.sap_sessions, &mut d.sap_sessions)] {
+    for (src, dst) in [
+        (inp.mdns_names, &mut d.mdns_names),
+        (inp.sap_sessions, &mut d.sap_sessions),
+    ] {
         if let Some(list) = src {
             for n in list {
                 let n = clip(&n, 120);
@@ -1585,18 +1985,25 @@ fn apply_input(d: &mut Device, inp: DeviceInput, secrets: &mut DeviceSecrets) ->
     ] {
         if let Some(v) = src {
             if v.chars().count() > max {
-                return Err(ApiError::bad_request(format!("Geheimnis zu lang (max. {max} Zeichen)")));
+                return Err(ApiError::bad_request(format!(
+                    "Geheimnis zu lang (max. {max} Zeichen)"
+                )));
             }
             *dst = if v.is_empty() { None } else { Some(v) };
         }
     }
     if d.name.is_empty() {
-        d.name = d.sys_name.clone().or_else(|| d.mdns_names.first().cloned()).unwrap_or_else(|| d.host.clone());
+        d.name = d
+            .sys_name
+            .clone()
+            .or_else(|| d.mdns_names.first().cloned())
+            .unwrap_or_else(|| d.host.clone());
     }
     // SNMP-Zugangsdaten prüfen, wenn aktiviert
     if d.snmp.enabled {
         if let Some(c) = device_creds(d, secrets) {
-            c.validate().map_err(|e| ApiError::bad_request(e.to_string()))?;
+            c.validate()
+                .map_err(|e| ApiError::bad_request(e.to_string()))?;
         }
     }
     d.updated = now();
@@ -1609,7 +2016,11 @@ pub async fn create_device(
     Json(inp): Json<DeviceInput>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     crate::api::require_admin_pub(&state, &headers)?;
-    let mut d = Device { id: uuid::Uuid::new_v4().to_string(), created: now(), ..Default::default() };
+    let mut d = Device {
+        id: uuid::Uuid::new_v4().to_string(),
+        created: now(),
+        ..Default::default()
+    };
     let mut secrets = DeviceSecrets::default();
     apply_input(&mut d, inp, &mut secrets)?;
     if d.host.is_empty() {
@@ -1622,9 +2033,19 @@ pub async fn create_device(
         }
         store.devices.push(d.clone());
     }
-    secrets.save(&state.data_dir, &d.id).map_err(|e| ApiError::internal(e.into()))?;
-    state.devices.save().map_err(|e| ApiError::internal(e.into()))?;
-    crate::api::audit_pub(&state, &headers, "device.create", &format!("{} ({})", d.name, d.host));
+    secrets
+        .save(&state.data_dir, &d.id)
+        .map_err(|e| ApiError::internal(e.into()))?;
+    state
+        .devices
+        .save()
+        .map_err(|e| ApiError::internal(e.into()))?;
+    crate::api::audit_pub(
+        &state,
+        &headers,
+        "device.create",
+        &format!("{} ({})", d.name, d.host),
+    );
     Ok(Json(device_json(&state, &d)))
 }
 
@@ -1635,9 +2056,15 @@ pub async fn update_device(
     Json(inp): Json<DeviceInput>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     crate::api::require_admin_pub(&state, &headers)?;
-    let mut d = state.devices.get(&id).ok_or_else(|| ApiError::not_found("Gerät nicht gefunden"))?;
+    let mut d = state
+        .devices
+        .get(&id)
+        .ok_or_else(|| ApiError::not_found("Gerät nicht gefunden"))?;
     let mut secrets = DeviceSecrets::load(&state.data_dir, &id);
-    let secrets_touched = inp.community.is_some() || inp.auth_pass.is_some() || inp.priv_pass.is_some() || inp.login_password.is_some();
+    let secrets_touched = inp.community.is_some()
+        || inp.auth_pass.is_some()
+        || inp.priv_pass.is_some()
+        || inp.login_password.is_some();
     apply_input(&mut d, inp, &mut secrets)?;
     {
         let mut store = state.devices.store.wr();
@@ -1646,11 +2073,25 @@ pub async fn update_device(
         }
     }
     if secrets_touched {
-        secrets.save(&state.data_dir, &id).map_err(|e| ApiError::internal(e.into()))?;
+        secrets
+            .save(&state.data_dir, &id)
+            .map_err(|e| ApiError::internal(e.into()))?;
     }
-    state.devices.save().map_err(|e| ApiError::internal(e.into()))?;
-    let extra = if secrets_touched { " [Zugangsdaten geändert]" } else { "" };
-    crate::api::audit_pub(&state, &headers, "device.update", &format!("{} ({}){extra}", d.name, d.host));
+    state
+        .devices
+        .save()
+        .map_err(|e| ApiError::internal(e.into()))?;
+    let extra = if secrets_touched {
+        " [Zugangsdaten geändert]"
+    } else {
+        ""
+    };
+    crate::api::audit_pub(
+        &state,
+        &headers,
+        "device.update",
+        &format!("{} ({}){extra}", d.name, d.host),
+    );
     Ok(Json(device_json(&state, &d)))
 }
 
@@ -1662,7 +2103,11 @@ pub async fn delete_device(
     crate::api::require_admin_pub(&state, &headers)?;
     let removed = {
         let mut store = state.devices.store.wr();
-        let pos = store.devices.iter().position(|d| d.id == id).ok_or_else(|| ApiError::not_found("Gerät nicht gefunden"))?;
+        let pos = store
+            .devices
+            .iter()
+            .position(|d| d.id == id)
+            .ok_or_else(|| ApiError::not_found("Gerät nicht gefunden"))?;
         store.devices.remove(pos)
     };
     let _ = crate::vault::device_secret_set(&state.data_dir, &id, None);
@@ -1673,8 +2118,16 @@ pub async fn delete_device(
         let (st, id) = (state.clone(), id.clone());
         let _ = tokio::task::spawn_blocking(move || st.devices.db.delete_device(&id)).await;
     }
-    state.devices.save().map_err(|e| ApiError::internal(e.into()))?;
-    crate::api::audit_pub(&state, &headers, "device.delete", &format!("{} ({})", removed.name, removed.host));
+    state
+        .devices
+        .save()
+        .map_err(|e| ApiError::internal(e.into()))?;
+    crate::api::audit_pub(
+        &state,
+        &headers,
+        "device.delete",
+        &format!("{} ({})", removed.name, removed.host),
+    );
     Ok(Json(json!({"ok": true})))
 }
 
@@ -1721,9 +2174,15 @@ pub async fn list_custom_standards(
     Ok(Json(custom_json(&state, admin)))
 }
 
-fn save_custom(state: &AppState, list: Vec<crate::customstd::CustomStandard>) -> Result<(), ApiError> {
+fn save_custom(
+    state: &AppState,
+    list: Vec<crate::customstd::CustomStandard>,
+) -> Result<(), ApiError> {
     crate::customstd::validate_list(&list).map_err(|e| ApiError::bad_request(e.to_string()))?;
-    state.devices.set_custom_standards(list).map_err(|e| ApiError::internal(e.into()))
+    state
+        .devices
+        .set_custom_standards(list)
+        .map_err(|e| ApiError::internal(e.into()))
 }
 
 pub async fn create_custom_standard(
@@ -1732,7 +2191,8 @@ pub async fn create_custom_standard(
     Json(inp): Json<crate::customstd::CustomStandard>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     crate::api::require_admin_pub(&state, &headers)?;
-    let mut c = crate::customstd::validate(&inp).map_err(|e| ApiError::bad_request(e.to_string()))?;
+    let mut c =
+        crate::customstd::validate(&inp).map_err(|e| ApiError::bad_request(e.to_string()))?;
     let mut list = state.devices.settings().custom_standards;
     let taken: Vec<String> = list.iter().map(|x| x.id.clone()).collect();
     c.id = crate::customstd::slug_for(&c.name, &taken);
@@ -1741,7 +2201,12 @@ pub async fn create_custom_standard(
     let (id, name) = (c.id.clone(), c.name.clone());
     list.push(c);
     save_custom(&state, list)?;
-    crate::api::audit_pub(&state, &headers, "avstd.create", &format!("Eigener AV-Standard „{name}“ ({id}) angelegt"));
+    crate::api::audit_pub(
+        &state,
+        &headers,
+        "avstd.create",
+        &format!("Eigener AV-Standard „{name}“ ({id}) angelegt"),
+    );
     let mut v = custom_json(&state, true);
     v["id"] = json!(id);
     Ok(Json(v))
@@ -1755,15 +2220,24 @@ pub async fn update_custom_standard(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     crate::api::require_admin_pub(&state, &headers)?;
     let mut list = state.devices.settings().custom_standards;
-    let pos = list.iter().position(|x| x.id == id).ok_or_else(|| ApiError::not_found("Standard nicht gefunden"))?;
-    let mut c = crate::customstd::validate(&inp).map_err(|e| ApiError::bad_request(e.to_string()))?;
+    let pos = list
+        .iter()
+        .position(|x| x.id == id)
+        .ok_or_else(|| ApiError::not_found("Standard nicht gefunden"))?;
+    let mut c =
+        crate::customstd::validate(&inp).map_err(|e| ApiError::bad_request(e.to_string()))?;
     c.id = id.clone();
     c.created = list[pos].created;
     c.updated = now();
     let name = c.name.clone();
     list[pos] = c;
     save_custom(&state, list)?;
-    crate::api::audit_pub(&state, &headers, "avstd.update", &format!("Eigener AV-Standard „{name}“ ({id}) geändert"));
+    crate::api::audit_pub(
+        &state,
+        &headers,
+        "avstd.update",
+        &format!("Eigener AV-Standard „{name}“ ({id}) geändert"),
+    );
     Ok(Json(custom_json(&state, true)))
 }
 
@@ -1774,10 +2248,18 @@ pub async fn delete_custom_standard(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     crate::api::require_admin_pub(&state, &headers)?;
     let mut list = state.devices.settings().custom_standards;
-    let pos = list.iter().position(|x| x.id == id).ok_or_else(|| ApiError::not_found("Standard nicht gefunden"))?;
+    let pos = list
+        .iter()
+        .position(|x| x.id == id)
+        .ok_or_else(|| ApiError::not_found("Standard nicht gefunden"))?;
     let removed = list.remove(pos);
     save_custom(&state, list)?;
-    crate::api::audit_pub(&state, &headers, "avstd.delete", &format!("Eigener AV-Standard „{}“ ({id}) gelöscht", removed.name));
+    crate::api::audit_pub(
+        &state,
+        &headers,
+        "avstd.delete",
+        &format!("Eigener AV-Standard „{}“ ({id}) gelöscht", removed.name),
+    );
     Ok(Json(custom_json(&state, true)))
 }
 
@@ -1796,17 +2278,37 @@ pub async fn test_custom_standard(
     Json(body): Json<CustomTestBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     crate::api::require_admin_pub(&state, &headers)?;
-    let c = crate::customstd::validate(&body.standard).map_err(|e| ApiError::bad_request(e.to_string()))?;
-    let ip: IpAddr = body.host.trim().parse().map_err(|_| ApiError::bad_request("Bitte eine IP-Adresse angeben"))?;
-    let iface = body.interface.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    let c = crate::customstd::validate(&body.standard)
+        .map_err(|e| ApiError::bad_request(e.to_string()))?;
+    let ip: IpAddr = body
+        .host
+        .trim()
+        .parse()
+        .map_err(|_| ApiError::bad_request("Bitte eine IP-Adresse angeben"))?;
+    let iface = body
+        .interface
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
     if let Some(name) = &iface {
         if !crate::netif::exists(name) {
-            return Err(ApiError::bad_request(format!("Unbekannte Schnittstelle: {name}")));
+            return Err(ApiError::bad_request(format!(
+                "Unbekannte Schnittstelle: {name}"
+            )));
         }
-        crate::discovery::check_interface(name, ip).map_err(|e| ApiError::bad_request(e.to_string()))?;
+        crate::discovery::check_interface(name, ip)
+            .map_err(|e| ApiError::bad_request(e.to_string()))?;
     }
     let (ev, ok) = crate::customstd::test_host(&c, ip, iface).await;
-    crate::api::audit_pub(&state, &headers, "avstd.test", &format!("Eigener AV-Standard „{}“ gegen {ip} geprüft: {}", c.name, if ok { "erkannt" } else { "nicht erkannt" }));
+    crate::api::audit_pub(
+        &state,
+        &headers,
+        "avstd.test",
+        &format!(
+            "Eigener AV-Standard „{}“ gegen {ip} geprüft: {}",
+            c.name,
+            if ok { "erkannt" } else { "nicht erkannt" }
+        ),
+    );
     let sources: Vec<String> = ev.into_iter().map(|e| e.source).collect();
     Ok(Json(json!({"ok": true, "match": ok, "evidence": sources})))
 }
@@ -1828,9 +2330,20 @@ pub async fn import_devices(
         if !valid_host(&host) {
             continue;
         }
-        let existing = state.devices.store.rd().devices.iter().find(|d| d.host == host && !crate::demo::is_demo(&d.id)).cloned();
+        let existing = state
+            .devices
+            .store
+            .rd()
+            .devices
+            .iter()
+            .find(|d| d.host == host && !crate::demo::is_demo(&d.id))
+            .cloned();
         let is_new = existing.is_none();
-        let mut d = existing.unwrap_or_else(|| Device { id: uuid::Uuid::new_v4().to_string(), created: now(), ..Default::default() });
+        let mut d = existing.unwrap_or_else(|| Device {
+            id: uuid::Uuid::new_v4().to_string(),
+            created: now(),
+            ..Default::default()
+        });
         let mut secrets = DeviceSecrets::load(&state.data_dir, &d.id);
         // Bei bestehenden Geräten Namen/Gruppe/SNMP-Einstellungen des Benutzers behalten
         let mut inp = inp;
@@ -1866,8 +2379,16 @@ pub async fn import_devices(
             let _ = secrets.save(&state.data_dir, &d.id);
         }
     }
-    state.devices.save().map_err(|e| ApiError::internal(e.into()))?;
-    crate::api::audit_pub(&state, &headers, "device.import", &format!("{created} neu, {updated} aktualisiert"));
+    state
+        .devices
+        .save()
+        .map_err(|e| ApiError::internal(e.into()))?;
+    crate::api::audit_pub(
+        &state,
+        &headers,
+        "device.import",
+        &format!("{created} neu, {updated} aktualisiert"),
+    );
     Ok(Json(json!({"created": created, "updated": updated})))
 }
 
@@ -1884,12 +2405,17 @@ pub async fn poll_device_now(
             break c;
         }
         if Instant::now() >= deadline {
-            return Err(ApiError::bad_request("Gerät wird gerade abgefragt – bitte später erneut versuchen"));
+            return Err(ApiError::bad_request(
+                "Gerät wird gerade abgefragt – bitte später erneut versuchen",
+            ));
         }
         tokio::time::sleep(Duration::from_millis(200)).await;
     };
     let st = poll_device(&state, &id).await?;
-    let d = state.devices.get(&id).ok_or_else(|| ApiError::not_found("Gerät nicht gefunden"))?;
+    let d = state
+        .devices
+        .get(&id)
+        .ok_or_else(|| ApiError::not_found("Gerät nicht gefunden"))?;
     let mut v = device_json(&state, &d);
     v["status"] = json!(st);
     Ok(Json(v))
@@ -1929,7 +2455,10 @@ pub async fn get_device(
     AxPath(id): AxPath<String>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let admin = require_viewer(&state, &headers)?;
-    let d = state.devices.get(&id).ok_or_else(|| ApiError::not_found("Gerät nicht gefunden"))?;
+    let d = state
+        .devices
+        .get(&id)
+        .ok_or_else(|| ApiError::not_found("Gerät nicht gefunden"))?;
     let mut v = device_json(&state, &d);
     if !admin {
         redact_for_viewer(&mut v);
@@ -1964,7 +2493,9 @@ pub async fn monitoring_stats(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     crate::api::require_admin_pub(&state, &headers)?;
     let st = state.clone();
-    let mut s = tokio::task::spawn_blocking(move || st.devices.db.stats()).await.map_err(|e| ApiError::internal(e.into()))?;
+    let mut s = tokio::task::spawn_blocking(move || st.devices.db.stats())
+        .await
+        .map_err(|e| ApiError::internal(e.into()))?;
     s.retention = Some(state.devices.retention);
     // Pfad nicht preisgeben, nur den Dateinamen
     s.path = "monitoring.db".into();
@@ -1988,7 +2519,10 @@ pub async fn monitoring_maintain(
     crate::api::require_admin_pub(&state, &headers)?;
     let action = inp.action;
     let (audit_action, label) = match action.as_str() {
-        "maintain" => ("monitoring.maintain", "Verdichtung und Aufbewahrung ausgeführt"),
+        "maintain" => (
+            "monitoring.maintain",
+            "Verdichtung und Aufbewahrung ausgeführt",
+        ),
         "vacuum" => ("monitoring.vacuum", "Datenbank komprimiert (VACUUM)"),
         "integrity" => ("monitoring.integrity", "Integritätsprüfung"),
         "purge_history" => ("monitoring.purge", "Abfrageverlauf gelöscht"),
@@ -2039,12 +2573,26 @@ pub fn spawn_maintenance(state: Arc<AppState>) {
                 if let Some(why) = crate::health::maintenance_should_skip() {
                     let msg = format!("Monitoring-Wartung ausgesetzt: {why}");
                     tracing::warn!("{msg}");
-                    crate::applog::app(crate::applog::Level::Warn, "monitoring", "monitoring.maintain_skip", &msg, None);
+                    crate::applog::app(
+                        crate::applog::Level::Warn,
+                        "monitoring",
+                        "monitoring.maintain_skip",
+                        &msg,
+                        None,
+                    );
                 } else {
                     let st = state.clone();
                     let ret = state.devices.retention;
-                    match tokio::task::spawn_blocking(move || st.devices.db.maintain(now(), &ret)).await {
-                        Ok(Ok(_)) => crate::applog::app(crate::applog::Level::Debug, "monitoring", "monitoring.maintain", "Stündliche Wartung abgeschlossen", None),
+                    match tokio::task::spawn_blocking(move || st.devices.db.maintain(now(), &ret))
+                        .await
+                    {
+                        Ok(Ok(_)) => crate::applog::app(
+                            crate::applog::Level::Debug,
+                            "monitoring",
+                            "monitoring.maintain",
+                            "Stündliche Wartung abgeschlossen",
+                            None,
+                        ),
                         Ok(Err(e)) => tracing::warn!("Monitoring-Wartung fehlgeschlagen: {e}"),
                         Err(e) => tracing::warn!("Monitoring-Wartung abgebrochen: {e}"),
                     }
@@ -2156,8 +2704,13 @@ pub async fn update_settings(
             username: before.username.clone(),
             ..m.clone()
         };
-        m.recipients = m.recipients.iter().map(|r| r.trim().to_string()).filter(|r| !r.is_empty()).collect();
-        crate::trapmail::validate(&m).map_err(|e| ApiError::bad_request(e))?;
+        m.recipients = m
+            .recipients
+            .iter()
+            .map(|r| r.trim().to_string())
+            .filter(|r| !r.is_empty())
+            .collect();
+        crate::trapmail::validate(&m).map_err(ApiError::bad_request)?;
         if before != m {
             let detail = format!(
                 "Trap-Mail {} ({} Empfänger, SMTP {}:{})",
@@ -2177,12 +2730,26 @@ pub async fn update_settings(
         if c.len() > 64 {
             return Err(ApiError::bad_request("Community zu lang (max. 64 Zeichen)"));
         }
-        let s = DeviceSecrets { community: if c.is_empty() { None } else { Some(c) }, ..Default::default() };
-        s.save(&state.data_dir, GLOBAL_TRAP_SECRET_ID).map_err(|e| ApiError::internal(e.into()))?;
+        let s = DeviceSecrets {
+            community: if c.is_empty() { None } else { Some(c) },
+            ..Default::default()
+        };
+        s.save(&state.data_dir, GLOBAL_TRAP_SECRET_ID)
+            .map_err(|e| ApiError::internal(e.into()))?;
     }
-    state.devices.save().map_err(|e| ApiError::internal(e.into()))?;
-    crate::api::audit_pub(&state, &headers, "snmp.settings", "Trap-Einstellungen geändert");
-    Ok(Json(json!({"ok": true, "settings": state.devices.settings()})))
+    state
+        .devices
+        .save()
+        .map_err(|e| ApiError::internal(e.into()))?;
+    crate::api::audit_pub(
+        &state,
+        &headers,
+        "snmp.settings",
+        "Trap-Einstellungen geändert",
+    );
+    Ok(Json(
+        json!({"ok": true, "settings": state.devices.settings()}),
+    ))
 }
 
 /// Verbindung zum E-Mail-Server (SMTP) – allgemeine Einstellung unter
@@ -2243,20 +2810,27 @@ pub async fn update_smtp(
         username: inp.username.trim().to_string(),
         ..before.clone()
     };
-    crate::trapmail::validate(&m).map_err(|e| ApiError::bad_request(e))?;
+    crate::trapmail::validate(&m).map_err(ApiError::bad_request)?;
     if let Some(p) = &inp.password {
         if p.len() > 256 {
             return Err(ApiError::bad_request("Passwort zu lang"));
         }
     }
     if let Some(p) = inp.password {
-        crate::vault::device_secret_set(&state.data_dir, crate::trapmail::SMTP_SECRET_ID, if p.is_empty() { None } else { Some(&p) })
-            .map_err(|e| ApiError::internal(e.into()))?;
+        crate::vault::device_secret_set(
+            &state.data_dir,
+            crate::trapmail::SMTP_SECRET_ID,
+            if p.is_empty() { None } else { Some(&p) },
+        )
+        .map_err(|e| ApiError::internal(e.into()))?;
     }
     if before != m {
         let detail = format!("SMTP {}:{} ({:?})", m.host, m.port, m.security);
         state.devices.store.wr().settings.mail = m;
-        state.devices.save().map_err(|e| ApiError::internal(e.into()))?;
+        state
+            .devices
+            .save()
+            .map_err(|e| ApiError::internal(e.into()))?;
         crate::api::audit_pub(&state, &headers, "mail.smtp", &detail);
     }
     Ok(Json(smtp_json(&state)))
@@ -2287,7 +2861,7 @@ pub async fn test_mail(
     }
     let mut probe = cfg.clone();
     probe.enabled = true;
-    crate::trapmail::validate(&probe).map_err(|e| ApiError::bad_request(e))?;
+    crate::trapmail::validate(&probe).map_err(ApiError::bad_request)?;
     let pw = crate::vault::device_secret_get(&state.data_dir, crate::trapmail::SMTP_SECRET_ID);
     let body = "Test-Mail von AV Pilot: Die E-Mail-Benachrichtigung für SNMP-Traps funktioniert.\n\
                 Test mail from AV Pilot: e-mail notification for SNMP traps works.\n"
@@ -2295,10 +2869,22 @@ pub async fn test_mail(
     let res = crate::trapmail::send(&cfg, pw, "[AV Pilot] Test-Mail / test mail", body).await;
     let err = res.as_ref().err().map(|e| format!("{e:#}"));
     crate::trapmail::record_result(&state.devices.mail, res);
-    crate::api::audit_pub(&state, &headers, "snmp.mail.test", if err.is_none() { "ok" } else { "fehlgeschlagen" });
+    crate::api::audit_pub(
+        &state,
+        &headers,
+        "snmp.mail.test",
+        if err.is_none() {
+            "ok"
+        } else {
+            "fehlgeschlagen"
+        },
+    );
     match err {
         None => Ok(Json(json!({"ok": true}))),
-        Some(e) => Err(ApiError::bad_request(format!("Versand fehlgeschlagen: {}", e.chars().take(300).collect::<String>()))),
+        Some(e) => Err(ApiError::bad_request(format!(
+            "Versand fehlgeschlagen: {}",
+            e.chars().take(300).collect::<String>()
+        ))),
     }
 }
 
@@ -2308,10 +2894,26 @@ mod tests {
 
     #[test]
     fn reach_ports_order_and_limit() {
-        let mut d = Device { host: "10.0.0.1".into(), ..Default::default() };
+        let mut d = Device {
+            host: "10.0.0.1".into(),
+            ..Default::default()
+        };
         assert_eq!(reach_ports(&d), vec![80, 443, 22, 23]);
         d.access.port = Some(8080);
-        d.services = vec![ServiceHit { port: 5960, banner: None }, ServiceHit { port: 80, banner: None }, ServiceHit { port: 1710, banner: None }];
+        d.services = vec![
+            ServiceHit {
+                port: 5960,
+                banner: None,
+            },
+            ServiceHit {
+                port: 80,
+                banner: None,
+            },
+            ServiceHit {
+                port: 1710,
+                banner: None,
+            },
+        ];
         assert_eq!(reach_ports(&d), vec![8080, 5960, 80, 1710, 443, 22]);
     }
 
@@ -2320,21 +2922,41 @@ mod tests {
         // offener Port
         let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let open = l.local_addr().unwrap().port();
-        let d = Device { host: "127.0.0.1".into(), access: AccessSettings { port: Some(open), ..Default::default() }, ..Default::default() };
+        let d = Device {
+            host: "127.0.0.1".into(),
+            access: AccessSettings {
+                port: Some(open),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
         assert_eq!(reach_check(&d).await, Ok(true));
         // geschlossener Port: „Verbindung abgelehnt“ heißt trotzdem erreichbar
         drop(l);
-        let d = Device { host: "127.0.0.1".into(), access: AccessSettings { port: Some(open), ..Default::default() }, ..Default::default() };
+        let d = Device {
+            host: "127.0.0.1".into(),
+            access: AccessSettings {
+                port: Some(open),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
         assert_eq!(reach_check(&d).await, Ok(true));
         // leere Adresse und nicht auflösbarer Name
         assert!(reach_check(&Device::default()).await.is_err());
-        let d = Device { host: "gibt-es-nicht.invalid".into(), ..Default::default() };
+        let d = Device {
+            host: "gibt-es-nicht.invalid".into(),
+            ..Default::default()
+        };
         assert!(reach_check(&d).await.is_err());
     }
 
     #[test]
     fn monitored_vs_reach_only() {
-        let mut d = Device { host: "10.0.0.1".into(), ..Default::default() };
+        let mut d = Device {
+            host: "10.0.0.1".into(),
+            ..Default::default()
+        };
         assert!(!is_monitored(&d));
         d.monitor.tcp_port = Some(22);
         assert!(is_monitored(&d));
@@ -2358,17 +2980,45 @@ mod tests {
         }
         let oid_trap = [0x2b, 6, 1, 6, 3, 1, 1, 4, 1, 0];
         let oid_linkup = [0x2b, 6, 1, 6, 3, 1, 1, 5, 4];
-        let vb = tlv(0x30, &[tlv(0x06, &oid_trap), tlv(0x06, &oid_linkup)].concat());
-        let pdu = tlv(0xA7, &[tlv(0x02, &[1]), tlv(0x02, &[0]), tlv(0x02, &[0]), tlv(0x30, &vb)].concat());
-        tlv(0x30, &[tlv(0x02, &[1]), tlv(0x04, community.as_bytes()), pdu].concat())
+        let vb = tlv(
+            0x30,
+            &[tlv(0x06, &oid_trap), tlv(0x06, &oid_linkup)].concat(),
+        );
+        let pdu = tlv(
+            0xA7,
+            &[
+                tlv(0x02, &[1]),
+                tlv(0x02, &[0]),
+                tlv(0x02, &[0]),
+                tlv(0x30, &vb),
+            ]
+            .concat(),
+        );
+        tlv(
+            0x30,
+            &[tlv(0x02, &[1]), tlv(0x04, community.as_bytes()), pdu].concat(),
+        )
     }
 
     #[test]
     fn trap_verification_and_storage() {
         let (state, dir) = test_state();
-        let mut d = Device { id: "dev1".into(), name: "Stagebox".into(), host: "10.1.2.3".into(), ..Default::default() };
+        let mut d = Device {
+            id: "dev1".into(),
+            name: "Stagebox".into(),
+            host: "10.1.2.3".into(),
+            ..Default::default()
+        };
         let mut s = DeviceSecrets::default();
-        assert!(apply_input(&mut d, DeviceInput { community: Some("geheim".into()), ..Default::default() }, &mut s).is_ok());
+        assert!(apply_input(
+            &mut d,
+            DeviceInput {
+                community: Some("geheim".into()),
+                ..Default::default()
+            },
+            &mut s
+        )
+        .is_ok());
         s.save(&state.data_dir, "dev1").unwrap();
         state.devices.store.wr().devices.push(d);
         let src: IpAddr = "10.1.2.3".parse().unwrap();
@@ -2417,7 +3067,11 @@ mod tests {
             assert!(dir.join("devices").join("devices.json.migriert").exists());
         }
         // zweiter Start: aus der Datenbank, keine erneute Übernahme
-        std::fs::write(dir.join("devices").join("devices.json"), r#"{"devices":[]}"#).unwrap();
+        std::fs::write(
+            dir.join("devices").join("devices.json"),
+            r#"{"devices":[]}"#,
+        )
+        .unwrap();
         let state = AppState::load(dir.clone()).unwrap();
         assert!(state.devices.get("d1").is_some());
         let _ = std::fs::remove_dir_all(&dir);
@@ -2427,23 +3081,39 @@ mod tests {
     fn corrupt_devices_json_is_never_overwritten() {
         let dir = std::env::temp_dir().join(format!("devices-test-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(dir.join("devices")).unwrap();
-        std::fs::write(dir.join("devices").join("devices.json"), "{\"devices\":[{\"id\":\"d1\",").unwrap();
+        std::fs::write(
+            dir.join("devices").join("devices.json"),
+            "{\"devices\":[{\"id\":\"d1\",",
+        )
+        .unwrap();
         let state = AppState::load(dir.clone()).unwrap();
         assert!(state.devices.get("d1").is_none());
         let aside: Vec<_> = std::fs::read_dir(dir.join("devices"))
             .unwrap()
             .filter_map(|e| e.ok())
-            .filter(|e| e.file_name().to_string_lossy().starts_with("devices.json.unlesbar-"))
+            .filter(|e| {
+                e.file_name()
+                    .to_string_lossy()
+                    .starts_with("devices.json.unlesbar-")
+            })
             .collect();
         assert_eq!(aside.len(), 1);
-        assert_eq!(std::fs::read_to_string(aside[0].path()).unwrap(), "{\"devices\":[{\"id\":\"d1\",");
+        assert_eq!(
+            std::fs::read_to_string(aside[0].path()).unwrap(),
+            "{\"devices\":[{\"id\":\"d1\","
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn viewer_redaction() {
         let (state, dir) = test_state();
-        let mut d = Device { id: "d1".into(), name: "Enc".into(), host: "10.0.0.5".into(), ..Default::default() };
+        let mut d = Device {
+            id: "d1".into(),
+            name: "Enc".into(),
+            host: "10.0.0.5".into(),
+            ..Default::default()
+        };
         d.snmp.v3_user = "usm-geheim".into();
         d.access.username = "login-geheim".into();
         let mut v = device_json(&state, &d);
@@ -2459,7 +3129,10 @@ mod tests {
     #[test]
     fn standards_manual_and_excluded() {
         let mut d = Device::default();
-        d.add_evidence([Evidence { standard: AvStandard::Dante, source: "mDNS".into() }]);
+        d.add_evidence([Evidence {
+            standard: AvStandard::Dante,
+            source: "mDNS".into(),
+        }]);
         d.standards_manual = vec![AvStandard::Aes67];
         assert_eq!(d.standards(), vec![AvStandard::Dante, AvStandard::Aes67]);
         d.standards_excluded = vec![AvStandard::Dante];
@@ -2470,11 +3143,32 @@ mod tests {
     fn input_validation() {
         let mut d = Device::default();
         let mut s = DeviceSecrets::default();
-        assert!(apply_input(&mut d, DeviceInput { host: Some("bad host;rm".into()), ..Default::default() }, &mut s).is_err());
-        assert!(apply_input(&mut d, DeviceInput { mac: Some("zz:00".into()), ..Default::default() }, &mut s).is_err());
+        assert!(apply_input(
+            &mut d,
+            DeviceInput {
+                host: Some("bad host;rm".into()),
+                ..Default::default()
+            },
+            &mut s
+        )
+        .is_err());
+        assert!(apply_input(
+            &mut d,
+            DeviceInput {
+                mac: Some("zz:00".into()),
+                ..Default::default()
+            },
+            &mut s
+        )
+        .is_err());
         apply_input(
             &mut d,
-            DeviceInput { host: Some("10.0.0.1".into()), group: Some(" Halle 1 // FOH ".into()), mac: Some("00-1D-C1-AA-BB-CC".into()), ..Default::default() },
+            DeviceInput {
+                host: Some("10.0.0.1".into()),
+                group: Some(" Halle 1 // FOH ".into()),
+                mac: Some("00-1D-C1-AA-BB-CC".into()),
+                ..Default::default()
+            },
             &mut s,
         )
         .ok()
@@ -2483,14 +3177,31 @@ mod tests {
         assert_eq!(d.vendor.as_deref(), Some("Audinate"));
         assert!(d.standards().contains(&AvStandard::Dante));
         // v3 mit zu kurzem Passwort wird abgelehnt
-        let snmp = SnmpSettings { enabled: true, version: SnmpVersion::V3, v3_user: "mon".into(), ..Default::default() };
-        let r = apply_input(&mut d, DeviceInput { snmp: Some(snmp), auth_pass: Some("kurz".into()), priv_pass: Some("auchkurz".into()), ..Default::default() }, &mut s);
+        let snmp = SnmpSettings {
+            enabled: true,
+            version: SnmpVersion::V3,
+            v3_user: "mon".into(),
+            ..Default::default()
+        };
+        let r = apply_input(
+            &mut d,
+            DeviceInput {
+                snmp: Some(snmp),
+                auth_pass: Some("kurz".into()),
+                priv_pass: Some("auchkurz".into()),
+                ..Default::default()
+            },
+            &mut s,
+        );
         assert!(r.is_err());
     }
 
     #[test]
     fn rejected_trap_log_is_throttled_per_source() {
-        assert_eq!(reject_log_due("test-reject", "198.51.100.7").as_deref(), Some(""));
+        assert_eq!(
+            reject_log_due("test-reject", "198.51.100.7").as_deref(),
+            Some("")
+        );
         for _ in 0..50 {
             assert!(reject_log_due("test-reject", "198.51.100.7").is_none());
         }
@@ -2502,9 +3213,15 @@ mod tests {
     #[test]
     fn poll_claim_is_exclusive_until_dropped() {
         let c = claim_poll("test-claim-1").expect("erste Abfrage");
-        assert!(claim_poll("test-claim-1").is_none(), "zweite Abfrage parallel eingeplant");
+        assert!(
+            claim_poll("test-claim-1").is_none(),
+            "zweite Abfrage parallel eingeplant"
+        );
         assert!(claim_poll("test-claim-2").is_some());
         drop(c);
-        assert!(claim_poll("test-claim-1").is_some(), "nach Ende wieder frei");
+        assert!(
+            claim_poll("test-claim-1").is_some(),
+            "nach Ende wieder frei"
+        );
     }
 }

@@ -69,7 +69,9 @@ async fn redirect(mut stream: TcpStream) {
         }
     })
     .await;
-    let fallback = local.map(|a| a.to_string()).unwrap_or_else(|| "localhost".to_string());
+    let fallback = local
+        .map(|a| a.to_string())
+        .unwrap_or_else(|| "localhost".to_string());
     let response = build_redirect(&head, &fallback);
     let _ = stream.write_all(&response).await;
     let _ = stream.shutdown().await;
@@ -90,7 +92,9 @@ pub fn build_redirect(head: &[u8], fallback_host: &str) -> Vec<u8> {
     let host = lines
         .find_map(|l| {
             let (k, v) = l.split_once(':')?;
-            k.trim().eq_ignore_ascii_case("host").then(|| v.trim().to_string())
+            k.trim()
+                .eq_ignore_ascii_case("host")
+                .then(|| v.trim().to_string())
         })
         .filter(|h| valid_host(h))
         .unwrap_or_else(|| fallback_host.to_string());
@@ -107,7 +111,8 @@ pub fn build_redirect(head: &[u8], fallback_host: &str) -> Vec<u8> {
 fn valid_host(h: &str) -> bool {
     !h.is_empty()
         && h.len() <= 255
-        && h.chars().all(|c| c.is_ascii_alphanumeric() || ".-:[]".contains(c))
+        && h.chars()
+            .all(|c| c.is_ascii_alphanumeric() || ".-:[]".contains(c))
 }
 
 /// Pfad muss mit genau einem "/" beginnen ("//x" wäre ein Open-Redirect) und
@@ -133,21 +138,31 @@ mod tests {
 
     #[test]
     fn redirects_to_https_with_host_and_path() {
-        let req = b"GET /api/state?x=1 HTTP/1.1\r\nHost: localhost:8080\r\nUser-Agent: test\r\n\r\n";
-        assert_eq!(location(&build_redirect(req, "10.0.0.1:8080")), "https://localhost:8080/api/state?x=1");
+        let req =
+            b"GET /api/state?x=1 HTTP/1.1\r\nHost: localhost:8080\r\nUser-Agent: test\r\n\r\n";
+        assert_eq!(
+            location(&build_redirect(req, "10.0.0.1:8080")),
+            "https://localhost:8080/api/state?x=1"
+        );
     }
 
     #[test]
     fn falls_back_to_local_address_without_host() {
         let req = b"GET / HTTP/1.0\r\n\r\n";
-        assert_eq!(location(&build_redirect(req, "192.168.50.20:8080")), "https://192.168.50.20:8080/");
+        assert_eq!(
+            location(&build_redirect(req, "192.168.50.20:8080")),
+            "https://192.168.50.20:8080/"
+        );
     }
 
     #[test]
     fn rejects_injection_and_open_redirect() {
         // Ungültiger Host → Fallback; "//evil" als Pfad → "/"
         let req = b"GET //evil.example/x HTTP/1.1\r\nHost: evil.example\"><script>\r\n\r\n";
-        assert_eq!(location(&build_redirect(req, "10.0.0.1:8080")), "https://10.0.0.1:8080/");
+        assert_eq!(
+            location(&build_redirect(req, "10.0.0.1:8080")),
+            "https://10.0.0.1:8080/"
+        );
         let req = b"GET /a\x01b HTTP/1.1\r\nHost: [::1]:8080\r\n\r\n";
         assert_eq!(location(&build_redirect(req, "x")), "https://[::1]:8080/");
     }

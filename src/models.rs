@@ -13,7 +13,9 @@ pub struct Group {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
+#[derive(Default)]
 pub enum AuthMethod {
+    #[default]
     Password,
     Key,
 }
@@ -21,23 +23,13 @@ pub enum AuthMethod {
 /// Verbindungsprotokoll: SSH (Terminal/SFTP), RDP oder VNC (Remote-Desktop), Telnet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
+#[derive(Default)]
 pub enum Protocol {
+    #[default]
     Ssh,
     Rdp,
     Vnc,
     Telnet,
-}
-
-impl Default for Protocol {
-    fn default() -> Self {
-        Protocol::Ssh
-    }
-}
-
-impl Default for AuthMethod {
-    fn default() -> Self {
-        AuthMethod::Password
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -75,7 +67,11 @@ pub struct ForwardRule {
     #[serde(default, skip_serializing)]
     pub socks_pass: Option<String>,
     /// Nur Ausgabe: ist ein SOCKS5-Passwort gesetzt?
-    #[serde(default, skip_deserializing, skip_serializing_if = "std::ops::Not::not")]
+    #[serde(
+        default,
+        skip_deserializing,
+        skip_serializing_if = "std::ops::Not::not"
+    )]
     pub socks_pass_set: bool,
 }
 
@@ -255,7 +251,17 @@ mod tests {
 
     #[test]
     fn safe_id_rejects_paths_and_junk() {
-        for bad in ["", "../known_hosts", "a/b", "a\\b", ".", "..", "a b", "x.pub", &"a".repeat(65)] {
+        for bad in [
+            "",
+            "../known_hosts",
+            "a/b",
+            "a\\b",
+            ".",
+            "..",
+            "a b",
+            "x.pub",
+            &"a".repeat(65),
+        ] {
             assert!(!is_safe_id(bad), "{bad:?} sollte abgelehnt werden");
         }
     }

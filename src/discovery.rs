@@ -6,9 +6,9 @@ use std::time::Duration;
 
 use anyhow::{bail, Result};
 use serde::Serialize;
+use std::sync::Arc;
 use tokio::net::TcpSocket;
 use tokio::sync::Semaphore;
-use std::sync::Arc;
 
 const MAX_HOSTS: usize = 1024;
 const CONNECT_TIMEOUT_MS: u64 = 400;
@@ -87,7 +87,12 @@ fn parse_one(input: &str) -> Result<Vec<IpAddr>> {
             match start_ip {
                 IpAddr::V4(v4) => {
                     let suffix: u8 = end.trim().parse().map_err(|_| anyhow_ip(end))?;
-                    IpAddr::V4(std::net::Ipv4Addr::new(v4.octets()[0], v4.octets()[1], v4.octets()[2], suffix))
+                    IpAddr::V4(std::net::Ipv4Addr::new(
+                        v4.octets()[0],
+                        v4.octets()[1],
+                        v4.octets()[2],
+                        suffix,
+                    ))
                 }
                 _ => bail!("Suffix-Bereiche nur bei IPv4"),
             }
@@ -116,7 +121,11 @@ fn cidr_hosts(base: IpAddr, prefix: u8) -> Result<Vec<IpAddr>> {
             let host_bits = 32 - prefix;
             let count = 1u64 << host_bits;
             let base_u = u32::from(base);
-            let mask = if prefix == 0 { 0 } else { u32::MAX << host_bits };
+            let mask = if prefix == 0 {
+                0
+            } else {
+                u32::MAX << host_bits
+            };
             let network = base_u & mask;
             let mut out = Vec::new();
             // Netz- und Broadcast-Adresse überspringen (außer /31, /32)
@@ -173,7 +182,11 @@ pub fn check_interface(iface: &str, sample: IpAddr) -> Result<()> {
 /// Scannt alle Ziele parallel (Semaphore) mit kurzen Timeouts; liest optional
 /// ein Banner (z. B. SSH-Versionszeile) zur Identifikation. Mit `iface`
 /// laufen alle Proben über diese Schnittstelle.
-pub async fn scan(targets: Vec<IpAddr>, ports: Vec<u16>, iface: Option<String>) -> Vec<DiscoveryHit> {
+pub async fn scan(
+    targets: Vec<IpAddr>,
+    ports: Vec<u16>,
+    iface: Option<String>,
+) -> Vec<DiscoveryHit> {
     let sem = Arc::new(Semaphore::new(CONCURRENCY));
     let nets = crate::netif::v4_nets();
     let iface: Option<Arc<str>> = iface.map(Arc::from);
@@ -208,13 +221,10 @@ async fn probe(ip: IpAddr, port: u16, iface: Option<&str>, wlan: bool) -> Option
     } else {
         (CONNECT_TIMEOUT_MS, BANNER_TIMEOUT_MS)
     };
-    let mut stream = tokio::time::timeout(
-        Duration::from_millis(connect_ms),
-        sock.connect(addr),
-    )
-    .await
-    .ok()?
-    .ok()?;
+    let mut stream = tokio::time::timeout(Duration::from_millis(connect_ms), sock.connect(addr))
+        .await
+        .ok()?
+        .ok()?;
     // Banner (optional): SSH-Server senden sofort eine Versionszeile
     let mut buf = vec![0u8; 128];
     let banner = match tokio::time::timeout(
@@ -226,8 +236,16 @@ async fn probe(ip: IpAddr, port: u16, iface: Option<&str>, wlan: bool) -> Option
         Ok(Ok(n)) if n > 0 => {
             let text = String::from_utf8_lossy(&buf[..n]).trim().to_string();
             // Steuerzeichen entfernen, kurz halten
-            let clean: String = text.chars().filter(|c| !c.is_control() || *c == ' ').take(120).collect();
-            if clean.is_empty() { None } else { Some(clean) }
+            let clean: String = text
+                .chars()
+                .filter(|c| !c.is_control() || *c == ' ')
+                .take(120)
+                .collect();
+            if clean.is_empty() {
+                None
+            } else {
+                Some(clean)
+            }
         }
         _ => None,
     };
@@ -287,7 +305,10 @@ mod tests {
         assert_eq!(both[2].to_string(), "192.168.50.1");
         // Duplikate nur einmal, Semikolon/Leerzeichen als Trenner
         let dup = parse_targets("10.0.0.1; 10.0.0.1 10.0.0.2").unwrap();
-        assert_eq!(parse_targets("192.168.1.10 - 192.168.1.12").unwrap().len(), 3);
+        assert_eq!(
+            parse_targets("192.168.1.10 - 192.168.1.12").unwrap().len(),
+            3
+        );
         assert_eq!(dup.len(), 2);
         // Summe über 1024 Adressen wird abgelehnt
         assert!(parse_targets("10.0.0.0/23, 10.0.4.0/23, 10.0.8.0/24").is_err());

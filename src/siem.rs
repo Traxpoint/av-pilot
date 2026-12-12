@@ -33,10 +33,21 @@ fn config() -> (String, String) {
 
 /// Syslog-Zeile (RFC 3164) mit JSON-Payload für Wazuh-Decoder.
 pub fn syslog_line(ev: &AuditEvent) -> String {
-    let severity = if ev.action == "login.fail" { "warning" } else { "info" };
-    let pri = if ev.action == "login.fail" { 4 * 8 + 4 } else { 4 * 8 + 6 }; // auth.warning/info
+    let severity = if ev.action == "login.fail" {
+        "warning"
+    } else {
+        "info"
+    };
+    let pri = if ev.action == "login.fail" {
+        4 * 8 + 4
+    } else {
+        4 * 8 + 6
+    }; // auth.warning/info
     let ts = time::OffsetDateTime::from_unix_timestamp(ev.ts)
-        .map(|t| t.format(&time::format_description::well_known::Rfc3339).unwrap_or_default())
+        .map(|t| {
+            t.format(&time::format_description::well_known::Rfc3339)
+                .unwrap_or_default()
+        })
         .unwrap_or_else(|_| ev.ts.to_string());
     format!(
         "<{pri}>1 {ts} av-pilot av-pilot: {{\"severity\":\"{severity}\",\"user\":{},\"action\":{},\"detail\":{},\"ip\":{}}}",
@@ -72,9 +83,13 @@ pub fn emit(data_dir: &std::path::Path, ev: &AuditEvent) {
             if let Some(addr) = addr {
                 let mut guard = TCP.lk();
                 if guard.is_none() {
-                    if let Ok(stream) = std::net::TcpStream::connect_timeout(&addr, std::time::Duration::from_millis(800)) {
+                    if let Ok(stream) = std::net::TcpStream::connect_timeout(
+                        &addr,
+                        std::time::Duration::from_millis(800),
+                    ) {
                         let _ = stream.set_nonblocking(true);
-                        let _ = stream.set_write_timeout(Some(std::time::Duration::from_millis(800)));
+                        let _ =
+                            stream.set_write_timeout(Some(std::time::Duration::from_millis(800)));
                         *guard = Some(stream);
                     }
                 }
@@ -131,7 +146,10 @@ mod tests {
         assert!(line.contains("\"action\":\"login.fail\""));
         assert!(line.contains("\"ip\":\"192.0.2.7\""));
 
-        let ok = AuditEvent { action: "conn.create".to_string(), ..ev };
+        let ok = AuditEvent {
+            action: "conn.create".to_string(),
+            ..ev
+        };
         assert!(syslog_line(&ok).starts_with("<38>1 "));
     }
 
@@ -139,7 +157,8 @@ mod tests {
     fn syslog_escapes_newlines() {
         let ev = AuditEvent {
             ts: 1796170000,
-            user: "x\n<38>1 2026-01-01T00:00:00Z av-pilot av-pilot: {\"user\":\"admin\"}".to_string(),
+            user: "x\n<38>1 2026-01-01T00:00:00Z av-pilot av-pilot: {\"user\":\"admin\"}"
+                .to_string(),
             action: "login.fail".to_string(),
             detail: "a\r\nb\u{0}".to_string(),
             ip: None,

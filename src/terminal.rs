@@ -49,7 +49,10 @@ async fn terminal_session(
     user: String,
 ) {
     let started = std::time::Instant::now();
-    let label = format!("{} ({}@{}:{})", conn.name, conn.username, conn.host, conn.port);
+    let label = format!(
+        "{} ({}@{}:{})",
+        conn.name, conn.username, conn.host, conn.port
+    );
     let (mut ws_tx, mut ws_rx) = socket.split();
     let (in_tx, in_rx) = stdmpsc::channel::<TermIn>();
     let (out_tx, mut out_rx) = tokmpsc::unbounded_channel::<Vec<u8>>();
@@ -114,7 +117,11 @@ fn run_ssh_terminal(
         Ok(sess) => {
             let ch_result = (|| -> anyhow::Result<ssh2::Channel> {
                 let mut ch = sess.channel_session()?;
-                ch.request_pty("xterm-256color", None, Some((cols as u32, rows as u32, 0, 0)))?;
+                ch.request_pty(
+                    "xterm-256color",
+                    None,
+                    Some((cols as u32, rows as u32, 0, 0)),
+                )?;
                 ch.shell()?;
                 Ok(ch)
             })();
@@ -125,10 +132,18 @@ fn run_ssh_terminal(
                         crate::applog::Level::Warn,
                         "session",
                         "session.fail",
-                        &format!("SSH {}@{}:{}: Kanal konnte nicht geöffnet werden: {e}", conn.username, conn.host, conn.port),
+                        &format!(
+                            "SSH {}@{}:{}: Kanal konnte nicht geöffnet werden: {e}",
+                            conn.username, conn.host, conn.port
+                        ),
                         conn.owner.as_deref(),
                     );
-                    send_text(&out, &format!("\r\n\x1b[1;31mKanal konnte nicht geöffnet werden: {e}\x1b[0m\r\n"));
+                    send_text(
+                        &out,
+                        &format!(
+                            "\r\n\x1b[1;31mKanal konnte nicht geöffnet werden: {e}\x1b[0m\r\n"
+                        ),
+                    );
                     return;
                 }
             }
@@ -138,14 +153,26 @@ fn run_ssh_terminal(
                 crate::applog::Level::Warn,
                 "session",
                 "session.fail",
-                &format!("SSH {}@{}:{}: Verbindung fehlgeschlagen: {e:#}", conn.username, conn.host, conn.port),
+                &format!(
+                    "SSH {}@{}:{}: Verbindung fehlgeschlagen: {e:#}",
+                    conn.username, conn.host, conn.port
+                ),
                 conn.owner.as_deref(),
             );
-            send_text(&out, &format!("\r\n\x1b[1;31mVerbindung fehlgeschlagen: {e:#}\x1b[0m\r\n"));
+            send_text(
+                &out,
+                &format!("\r\n\x1b[1;31mVerbindung fehlgeschlagen: {e:#}\x1b[0m\r\n"),
+            );
             return;
         }
     };
-    send_text(&out, &format!("\x1b[1;32m● Verbunden mit {}@{}:{}\x1b[0m\r\n", conn.username, conn.host, conn.port));
+    send_text(
+        &out,
+        &format!(
+            "\x1b[1;32m● Verbunden mit {}@{}:{}\x1b[0m\r\n",
+            conn.username, conn.host, conn.port
+        ),
+    );
 
     sess.set_blocking(false);
     let mut pending_in: Vec<u8> = Vec::new();
@@ -153,7 +180,10 @@ fn run_ssh_terminal(
     // die Eingabe, bis die Shell bereit ist – wie sehr schnelles Tippen).
     if !conn.post_login.is_empty() {
         let n = conn.post_login.len();
-        send_text(&out, &format!("\x1b[2m[Post-Login: {n} Befehl(e) werden ausgeführt]\x1b[0m\r\n"));
+        send_text(
+            &out,
+            &format!("\x1b[2m[Post-Login: {n} Befehl(e) werden ausgeführt]\x1b[0m\r\n"),
+        );
         for cmd in &conn.post_login {
             let c = crate::models::substitute_placeholders(cmd, &conn);
             pending_in.extend_from_slice(c.as_bytes());
@@ -221,7 +251,10 @@ fn run_ssh_terminal(
 
         if chan.eof() {
             let status = chan.exit_status().unwrap_or(-1);
-            send_text(&out, &format!("\r\n\x1b[2m[Sitzung beendet, Exit-Status {status}]\x1b[0m\r\n"));
+            send_text(
+                &out,
+                &format!("\r\n\x1b[2m[Sitzung beendet, Exit-Status {status}]\x1b[0m\r\n"),
+            );
             return;
         }
 

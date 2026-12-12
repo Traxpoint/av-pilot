@@ -102,8 +102,18 @@ pub struct Entry {
 
 /// Bekannte Kategorien (Reihenfolge = Anzeige im Viewer).
 pub const CATEGORIES: &[&str] = &[
-    "auth", "session", "connection", "device", "snmp", "monitoring", "firmware", "discovery", "users", "data",
-    "logging", "system",
+    "auth",
+    "session",
+    "connection",
+    "device",
+    "snmp",
+    "monitoring",
+    "firmware",
+    "discovery",
+    "users",
+    "data",
+    "logging",
+    "system",
 ];
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -123,11 +133,19 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        let env_num = |k: &str| std::env::var(k).ok().and_then(|v| v.trim().parse::<u64>().ok());
+        let env_num = |k: &str| {
+            std::env::var(k)
+                .ok()
+                .and_then(|v| v.trim().parse::<u64>().ok())
+        };
         Settings {
-            retention_days: env_num("LOG_RETENTION_DAYS").unwrap_or(MAX_RETENTION_DAYS as u64) as u32,
+            retention_days: env_num("LOG_RETENTION_DAYS").unwrap_or(MAX_RETENTION_DAYS as u64)
+                as u32,
             max_mb: env_num("LOG_MAX_MB").unwrap_or(MAX_TOTAL_MB),
-            min_level: std::env::var("LOG_LEVEL").ok().and_then(|v| Level::parse(&v)).unwrap_or(Level::Info),
+            min_level: std::env::var("LOG_LEVEL")
+                .ok()
+                .and_then(|v| Level::parse(&v))
+                .unwrap_or(Level::Info),
             archive_auto: false,
             archive_target: String::new(),
         }
@@ -249,7 +267,9 @@ fn init_with(data_dir: &Path, targets: Vec<PathBuf>) {
         return;
     }
     let w = inner.clone();
-    let _ = std::thread::Builder::new().name("applog-writer".into()).spawn(move || writer_loop(w, rx));
+    let _ = std::thread::Builder::new()
+        .name("applog-writer".into())
+        .spawn(move || writer_loop(w, rx));
 }
 
 /// Wartet (höchstens `max`), bis alle eingereihten Einträge geschrieben sind –
@@ -257,7 +277,9 @@ fn init_with(data_dir: &Path, targets: Vec<PathBuf>) {
 pub fn flush(max: Duration) {
     let Some(i) = LOG.get() else { return };
     let until = std::time::Instant::now() + max;
-    while i.pending.load(std::sync::atomic::Ordering::SeqCst) > 0 && std::time::Instant::now() < until {
+    while i.pending.load(std::sync::atomic::Ordering::SeqCst) > 0
+        && std::time::Instant::now() < until
+    {
         std::thread::sleep(Duration::from_millis(20));
     }
 }
@@ -296,11 +318,21 @@ fn now_ms() -> i64 {
 
 /// Aktuelles Mindest-Level (für den tracing-Layer).
 pub fn min_level() -> Level {
-    inner().map(|i| i.settings.rd().min_level).unwrap_or(Level::Info)
+    inner()
+        .map(|i| i.settings.rd().min_level)
+        .unwrap_or(Level::Info)
 }
 
 /// Eintrag protokollieren (nicht blockierend). Ohne `init` passiert nichts.
-pub fn record(lvl: Level, cat: &str, ev: &str, msg: &str, user: Option<&str>, ip: Option<&str>, src: Option<&str>) {
+pub fn record(
+    lvl: Level,
+    cat: &str,
+    ev: &str,
+    msg: &str,
+    user: Option<&str>,
+    ip: Option<&str>,
+    src: Option<&str>,
+) {
     let Some(i) = inner() else { return };
     if lvl < i.settings.rd().min_level {
         return;
@@ -311,7 +343,9 @@ pub fn record(lvl: Level, cat: &str, ev: &str, msg: &str, user: Option<&str>, ip
         cat: clip(cat, 32),
         ev: clip(ev, 64),
         msg: clip(msg, MAX_MSG_CHARS),
-        user: user.filter(|u| !u.is_empty() && *u != "-").map(|u| clip(u, 128)),
+        user: user
+            .filter(|u| !u.is_empty() && *u != "-")
+            .map(|u| clip(u, 128)),
         ip: ip.filter(|s| !s.is_empty()).map(|s| clip(s, 64)),
         src: src.map(|s| clip(s, 48)),
     };
@@ -334,8 +368,19 @@ pub fn app(lvl: Level, cat: &str, ev: &str, msg: &str, user: Option<&str>) {
 /// Sitzungsende (SSH/Telnet/RDP/VNC) mit Dauer.
 pub fn session_end(kind: &str, user: &str, label: &str, started: std::time::Instant) {
     let secs = started.elapsed().as_secs();
-    let dur = format!("{:02}:{:02}:{:02}", secs / 3600, (secs / 60) % 60, secs % 60);
-    app(Level::Info, "session", "session.end", &format!("{kind}: {label} beendet nach {dur}"), Some(user));
+    let dur = format!(
+        "{:02}:{:02}:{:02}",
+        secs / 3600,
+        (secs / 60) % 60,
+        secs % 60
+    );
+    app(
+        Level::Info,
+        "session",
+        "session.end",
+        &format!("{kind}: {label} beendet nach {dur}"),
+        Some(user),
+    );
 }
 
 /// Kategorie eines Audit-Ereignisses aus dem Aktionspräfix.
@@ -360,13 +405,26 @@ pub fn category_for_action(action: &str) -> &'static str {
 
 /// Audit-Ereignis ins App-Log übernehmen (aus audit::log).
 pub fn from_audit(user: &str, action: &str, detail: &str, ip: Option<&str>) {
-    let lvl = if action.ends_with(".fail") || action.contains(".fail.") { Level::Warn } else { Level::Info };
-    record(lvl, category_for_action(action), action, detail, Some(user), ip, Some("audit"));
+    let lvl = if action.ends_with(".fail") || action.contains(".fail.") {
+        Level::Warn
+    } else {
+        Level::Info
+    };
+    record(
+        lvl,
+        category_for_action(action),
+        action,
+        detail,
+        Some(user),
+        ip,
+        Some("audit"),
+    );
 }
 
 /// Tagesdatum (UTC) eines Zeitstempels in ms → "YYYY-MM-DD".
 fn day_of(ts_ms: i64) -> String {
-    let t = time::OffsetDateTime::from_unix_timestamp(ts_ms.div_euclid(1000)).unwrap_or(time::OffsetDateTime::UNIX_EPOCH);
+    let t = time::OffsetDateTime::from_unix_timestamp(ts_ms.div_euclid(1000))
+        .unwrap_or(time::OffsetDateTime::UNIX_EPOCH);
     format!("{:04}-{:02}-{:02}", t.year(), u8::from(t.month()), t.day())
 }
 
@@ -379,7 +437,13 @@ fn parse_name(name: &str) -> Option<(String, u32)> {
     }
     let (day, part) = (&rest[..10], &rest[11..]);
     let b = day.as_bytes();
-    let ok_day = b.iter().enumerate().all(|(i, c)| if i == 4 || i == 7 { *c == b'-' } else { c.is_ascii_digit() });
+    let ok_day = b.iter().enumerate().all(|(i, c)| {
+        if i == 4 || i == 7 {
+            *c == b'-'
+        } else {
+            c.is_ascii_digit()
+        }
+    });
     if !ok_day || rest.as_bytes()[10] != b'-' || !part.bytes().all(|c| c.is_ascii_digit()) {
         return None;
     }
@@ -412,8 +476,10 @@ fn list_parts(dir: &Path) -> Vec<(String, u64)> {
 
 /// Aktueller (neuester) Teil für einen Tag, ggf. neuer Teil wenn voll.
 fn current_part(dir: &Path, day: &str) -> String {
-    let parts: Vec<(String, u64)> =
-        list_parts(dir).into_iter().filter(|(n, _)| parse_name(n).map(|(d, _)| d == day).unwrap_or(false)).collect();
+    let parts: Vec<(String, u64)> = list_parts(dir)
+        .into_iter()
+        .filter(|(n, _)| parse_name(n).map(|(d, _)| d == day).unwrap_or(false))
+        .collect();
     match parts.last() {
         None => part_name(day, 0),
         Some((name, len)) => {
@@ -478,7 +544,9 @@ fn writer_loop(i: Arc<Inner>, rx: Receiver<Entry>) {
                     .and_then(|mut f| f.write_all(text.as_bytes()));
                 match res {
                     Ok(()) => since_check += text.len() as u64,
-                    Err(e) => eprintln!("App-Log schreiben fehlgeschlagen ({}): {e}", path.display()),
+                    Err(e) => {
+                        eprintln!("App-Log schreiben fehlgeschlagen ({}): {e}", path.display())
+                    }
                 }
                 #[cfg(unix)]
                 {
@@ -487,7 +555,8 @@ fn writer_loop(i: Arc<Inner>, rx: Receiver<Entry>) {
                 }
             }
         }
-        i.pending.fetch_sub(batch.len(), std::sync::atomic::Ordering::SeqCst);
+        i.pending
+            .fetch_sub(batch.len(), std::sync::atomic::Ordering::SeqCst);
         // Größenlimit zeitnah prüfen (nicht erst bei der stündlichen Wartung)
         if since_check >= PART_BYTES {
             since_check = 0;
@@ -515,10 +584,17 @@ pub fn maintain(manual: bool) -> MaintResult {
 
 fn maintain_inner(i: &Inner, manual: bool) -> MaintResult {
     let s = i.settings.rd().clone();
-    let mut res = MaintResult { ts: now_ms(), ..Default::default() };
+    let mut res = MaintResult {
+        ts: now_ms(),
+        ..Default::default()
+    };
     let cutoff_day = day_of(now_ms() - (s.retention_days as i64) * 86_400_000);
     let max_bytes = s.max_mb * 1024 * 1024;
-    let target = if s.archive_auto { valid_target(i, &s.archive_target) } else { None };
+    let target = if s.archive_auto {
+        valid_target(i, &s.archive_target)
+    } else {
+        None
+    };
 
     let _g = i.files.lk();
     let parts = list_parts(&i.dir);
@@ -526,7 +602,9 @@ fn maintain_inner(i: &Inner, manual: bool) -> MaintResult {
     let mut total: u64 = parts.iter().map(|(_, l)| l).sum();
     let mut victims: Vec<(String, u64, bool)> = Vec::new(); // (Name, Größe, wegen Alter)
     for (name, len) in &parts {
-        let Some((day, _)) = parse_name(name) else { continue };
+        let Some((day, _)) = parse_name(name) else {
+            continue;
+        };
         // Tag älter als die Aufbewahrung (cutoff_day selbst bleibt erhalten)
         if day < cutoff_day {
             victims.push((name.clone(), *len, true));
@@ -545,7 +623,10 @@ fn maintain_inner(i: &Inner, manual: bool) -> MaintResult {
     }
     let mut arch = ArchiveResult {
         ts: now_ms(),
-        target: target.as_ref().map(|p| p.display().to_string()).unwrap_or_default(),
+        target: target
+            .as_ref()
+            .map(|p| p.display().to_string())
+            .unwrap_or_default(),
         auto: true,
         ..Default::default()
     };
@@ -579,7 +660,11 @@ fn maintain_inner(i: &Inner, manual: bool) -> MaintResult {
     drop(_g);
     let deleted = res.deleted_age + res.deleted_size;
     if deleted > 0 || manual {
-        let lvl = if res.errors.is_empty() { Level::Info } else { Level::Warn };
+        let lvl = if res.errors.is_empty() {
+            Level::Info
+        } else {
+            Level::Warn
+        };
         let msg = format!(
             "{} Datei(en) gelöscht ({} Alter, {} Größe), {} frei, {} archiviert{}",
             deleted,
@@ -587,7 +672,11 @@ fn maintain_inner(i: &Inner, manual: bool) -> MaintResult {
             res.deleted_size,
             human_bytes(res.freed_bytes),
             res.archived,
-            if res.errors.is_empty() { String::new() } else { format!(", Fehler: {}", res.errors.join("; ")) }
+            if res.errors.is_empty() {
+                String::new()
+            } else {
+                format!(", Fehler: {}", res.errors.join("; "))
+            }
         );
         app(lvl, "logging", "log.maintain", &msg, None);
     }
@@ -625,9 +714,15 @@ fn valid_target(i: &Inner, t: &str) -> Option<PathBuf> {
 /// Datei gzip-komprimiert ins Archivziel schreiben (atomar über .tmp + rename).
 /// Liefert die Größe der komprimierten Datei.
 fn archive_file(src: &Path, target: &Path) -> anyhow::Result<u64> {
-    let name = src.file_name().and_then(|n| n.to_str()).ok_or_else(|| anyhow::anyhow!("ungültiger Name"))?;
+    let name = src
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or_else(|| anyhow::anyhow!("ungültiger Name"))?;
     if !target.is_dir() {
-        anyhow::bail!("Archivziel {} nicht vorhanden/nicht eingebunden", target.display());
+        anyhow::bail!(
+            "Archivziel {} nicht vorhanden/nicht eingebunden",
+            target.display()
+        );
     }
     let dir = target.join(ARCHIVE_SUBDIR);
     fs::create_dir_all(&dir)?;
@@ -664,13 +759,17 @@ fn valid_archive_name(name: &str) -> bool {
     if name.contains('/') || name.contains('\\') || name.starts_with('.') {
         return false;
     }
-    let Some(base) = name.strip_suffix(".gz") else { return false };
+    let Some(base) = name.strip_suffix(".gz") else {
+        return false;
+    };
     if parse_name(base).is_some() {
         return true;
     }
     // Variante mit Zähler: app-…-NNN.jsonl.N
     match base.rsplit_once('.') {
-        Some((b, n)) => n.bytes().all(|c| c.is_ascii_digit()) && !n.is_empty() && parse_name(b).is_some(),
+        Some((b, n)) => {
+            n.bytes().all(|c| c.is_ascii_digit()) && !n.is_empty() && parse_name(b).is_some()
+        }
         None => false,
     }
 }
@@ -693,7 +792,9 @@ pub struct Filter {
 
 impl Filter {
     fn matches(&self, e: &Entry) -> bool {
-        if self.from.map(|f| e.ts < f).unwrap_or(false) || self.to.map(|t| e.ts > t).unwrap_or(false) {
+        if self.from.map(|f| e.ts < f).unwrap_or(false)
+            || self.to.map(|t| e.ts > t).unwrap_or(false)
+        {
             return false;
         }
         if self.min_lvl.map(|l| e.lvl < l).unwrap_or(false) {
@@ -706,7 +807,12 @@ impl Filter {
             return false;
         }
         if let Some(u) = &self.user {
-            if !e.user.as_deref().map(|x| x.eq_ignore_ascii_case(u)).unwrap_or(false) {
+            if !e
+                .user
+                .as_deref()
+                .map(|x| x.eq_ignore_ascii_case(u))
+                .unwrap_or(false)
+            {
                 return false;
             }
         }
@@ -761,7 +867,9 @@ fn read_text(path: &Path) -> std::io::Result<String> {
     if path.extension().map(|e| e == "gz").unwrap_or(false) {
         let f = fs::File::open(path)?;
         // Obergrenze gegen „Zip-Bomben“ auf dem Archivmedium
-        flate2::read::MultiGzDecoder::new(f).take(512 * 1024 * 1024).read_to_string(&mut s)?;
+        flate2::read::MultiGzDecoder::new(f)
+            .take(512 * 1024 * 1024)
+            .read_to_string(&mut s)?;
     } else {
         s = fs::read_to_string(path)?;
     }
@@ -770,7 +878,12 @@ fn read_text(path: &Path) -> std::io::Result<String> {
 
 /// Einträge aus `sources` (neueste Datei zuerst) rückwärts lesen.
 /// `cursor` = "Dateiname:Offset" (nur Zeilen vor dem Offset in dieser Datei).
-fn query_files(sources: &[(String, PathBuf)], f: &Filter, limit: usize, cursor: Option<&str>) -> QueryResult {
+fn query_files(
+    sources: &[(String, PathBuf)],
+    f: &Filter,
+    limit: usize,
+    cursor: Option<&str>,
+) -> QueryResult {
     let mut res = QueryResult::default();
     let limit = limit.clamp(1, 5000);
     let (cur_file, cur_off) = match cursor.and_then(|c| c.rsplit_once(':')) {
@@ -820,7 +933,10 @@ fn query_files(sources: &[(String, PathBuf)], f: &Filter, limit: usize, cursor: 
                 if f.matches(&e) {
                     *res.facets.cat.entry(e.cat.clone()).or_default() += 1;
                     *res.facets.ev.entry(e.ev.clone()).or_default() += 1;
-                    *res.facets.lvl.entry(format!("{:?}", e.lvl).to_lowercase()).or_default() += 1;
+                    *res.facets
+                        .lvl
+                        .entry(format!("{:?}", e.lvl).to_lowercase())
+                        .or_default() += 1;
                     res.entries.push(e);
                     if res.entries.len() >= limit {
                         if end > 0 {
@@ -843,11 +959,19 @@ fn query_files(sources: &[(String, PathBuf)], f: &Filter, limit: usize, cursor: 
 
 fn next_source(sources: &[(String, PathBuf)], name: &str) -> Option<String> {
     let pos = sources.iter().position(|(n, _)| n == name)?;
-    sources.get(pos + 1).map(|(n, p)| format!("{n}:{}", fs::metadata(p).map(|m| m.len()).unwrap_or(u64::MAX)))
+    sources.get(pos + 1).map(|(n, p)| {
+        format!(
+            "{n}:{}",
+            fs::metadata(p).map(|m| m.len()).unwrap_or(u64::MAX)
+        )
+    })
 }
 
 fn live_sources(i: &Inner) -> Vec<(String, PathBuf)> {
-    let mut v: Vec<(String, PathBuf)> = list_parts(&i.dir).into_iter().map(|(n, _)| (n.clone(), i.dir.join(n))).collect();
+    let mut v: Vec<(String, PathBuf)> = list_parts(&i.dir)
+        .into_iter()
+        .map(|(n, _)| (n.clone(), i.dir.join(n)))
+        .collect();
     v.reverse();
     v
 }
@@ -855,7 +979,10 @@ fn live_sources(i: &Inner) -> Vec<(String, PathBuf)> {
 /// Neueste Einträge eines Benutzers (Datenauskunft Art. 15).
 pub fn entries_for_user(username: &str, limit: usize) -> Vec<Entry> {
     let Some(i) = inner() else { return Vec::new() };
-    let f = Filter { user: Some(username.to_string()), ..Default::default() };
+    let f = Filter {
+        user: Some(username.to_string()),
+        ..Default::default()
+    };
     query_files(&live_sources(i), &f, limit, None).entries
 }
 
@@ -872,7 +999,10 @@ pub fn anonymize_user(username: &str) {
             .map(|b| format!("{b:02x}"))
             .collect::<String>()
     );
-    let needle = format!("\"user\":{}", serde_json::to_string(username).unwrap_or_default());
+    let needle = format!(
+        "\"user\":{}",
+        serde_json::to_string(username).unwrap_or_default()
+    );
     let rewrite = |text: &str| -> Option<String> {
         if !text.to_lowercase().contains(&needle.to_lowercase()) {
             return None;
@@ -880,7 +1010,12 @@ pub fn anonymize_user(username: &str) {
         let mut out = String::with_capacity(text.len());
         for line in text.lines() {
             match serde_json::from_str::<Entry>(line) {
-                Ok(mut e) if e.user.as_deref().map(|u| u.eq_ignore_ascii_case(username)).unwrap_or(false) => {
+                Ok(mut e)
+                    if e.user
+                        .as_deref()
+                        .map(|u| u.eq_ignore_ascii_case(username))
+                        .unwrap_or(false) =>
+                {
                     e.user = Some(pseudo.clone());
                     e.ip = None;
                     out.push_str(&serde_json::to_string(&e).unwrap_or_default());
@@ -916,7 +1051,10 @@ pub fn anonymize_user(username: &str) {
             if let Some(out) = rewrite(&text) {
                 let tmp = dir.join(format!(".{name}.tmp"));
                 let ok = (|| -> std::io::Result<()> {
-                    let mut gz = flate2::write::GzEncoder::new(fs::File::create(&tmp)?, flate2::Compression::default());
+                    let mut gz = flate2::write::GzEncoder::new(
+                        fs::File::create(&tmp)?,
+                        flate2::Compression::default(),
+                    );
                     gz.write_all(out.as_bytes())?;
                     gz.finish()?.sync_all()?;
                     fs::rename(&tmp, &path)
@@ -959,7 +1097,9 @@ fn dev_of(_p: &Path) -> Option<u64> {
 #[cfg(unix)]
 fn space_of(p: &Path) -> (Option<u64>, Option<u64>) {
     use std::os::unix::ffi::OsStrExt;
-    let Ok(c) = std::ffi::CString::new(p.as_os_str().as_bytes()) else { return (None, None) };
+    let Ok(c) = std::ffi::CString::new(p.as_os_str().as_bytes()) else {
+        return (None, None);
+    };
     let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
     // SAFETY: gültiger, nullterminierter Pfad und Zeiger auf initialisierte Struktur
     if unsafe { libc::statvfs(c.as_ptr(), &mut st) } != 0 {
@@ -983,7 +1123,9 @@ fn target_info(i: &Inner, p: &Path) -> TargetInfo {
     };
     let separate_device = available && dev_of(p).is_some() && dev_of(p) != dev_of(&i.data_dir);
     let (total, free) = if available { space_of(p) } else { (None, None) };
-    let (archives, archive_bytes) = list_archives(p).iter().fold((0, 0), |(n, b), a| (n + 1, b + a.bytes));
+    let (archives, archive_bytes) = list_archives(p)
+        .iter()
+        .fold((0, 0), |(n, b), a| (n + 1, b + a.bytes));
     TargetInfo {
         path: p.display().to_string(),
         available,
@@ -1021,7 +1163,12 @@ fn list_archives(target: &Path) -> Vec<ArchiveFile> {
                         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
                         .map(|d| d.as_secs() as i64)
                         .unwrap_or(0);
-                    Some(ArchiveFile { day: name[4..14].to_string(), name, bytes: m.len(), modified })
+                    Some(ArchiveFile {
+                        day: name[4..14].to_string(),
+                        name,
+                        bytes: m.len(),
+                        modified,
+                    })
                 })
                 .collect()
         })
@@ -1056,7 +1203,11 @@ impl tracing::field::Visit for MsgVisitor {
     }
     fn record_str(&mut self, field: &tracing::field::Field, value: &str) {
         if field.name() == "message" {
-            self.0 = if self.0.is_empty() { value.to_string() } else { format!("{value} {}", self.0) };
+            self.0 = if self.0.is_empty() {
+                value.to_string()
+            } else {
+                format!("{value} {}", self.0)
+            };
         } else {
             self.record_debug(field, &value);
         }
@@ -1068,7 +1219,9 @@ fn category_for_target(target: &str) -> &'static str {
     let module = target.strip_prefix("av_pilot::").unwrap_or("");
     match module.split("::").next().unwrap_or("") {
         "auth" | "oidc" | "vault" => "auth",
-        "terminal" | "telnet" | "rdp" | "vnc" | "ws_desktop" | "desktop" | "ssh_client" => "session",
+        "terminal" | "telnet" | "rdp" | "vnc" | "ws_desktop" | "desktop" | "ssh_client" => {
+            "session"
+        }
         "forward" | "hostkeys" | "sftp_ops" => "connection",
         "devices" | "av" => "device",
         "snmp" | "trapmail" => "snmp",
@@ -1081,7 +1234,11 @@ fn category_for_target(target: &str) -> &'static str {
 }
 
 impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for TracingLayer {
-    fn on_event(&self, event: &tracing::Event<'_>, _ctx: tracing_subscriber::layer::Context<'_, S>) {
+    fn on_event(
+        &self,
+        event: &tracing::Event<'_>,
+        _ctx: tracing_subscriber::layer::Context<'_, S>,
+    ) {
         let meta = event.metadata();
         let target = meta.target();
         let own = target == "av_pilot" || target.starts_with("av_pilot::");
@@ -1102,8 +1259,16 @@ impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for TracingLayer {
         event.record(&mut v);
         let module = target.strip_prefix("av_pilot::").unwrap_or(target);
         let module = module.split("::").next().unwrap_or(module);
-        let cat = if own { category_for_target(target) } else { "system" };
-        let ev = if own { format!("sys.{module}") } else { "sys.lib".to_string() };
+        let cat = if own {
+            category_for_target(target)
+        } else {
+            "system"
+        };
+        let ev = if own {
+            format!("sys.{module}")
+        } else {
+            "sys.lib".to_string()
+        };
         record(lvl, cat, &ev, &v.0, None, None, Some(target));
     }
 }
@@ -1158,16 +1323,29 @@ impl LogQuery {
             min_lvl: self.lvl.as_deref().and_then(Level::parse),
             cats: set_of(&self.cat),
             evs: set_of(&self.ev),
-            user: self.user.clone().filter(|s| !s.trim().is_empty()).map(|s| s.trim().to_string()),
-            ip: self.ip.clone().filter(|s| !s.trim().is_empty()).map(|s| s.trim().to_string()),
-            q: self.q.clone().filter(|s| !s.trim().is_empty()).map(|s| s.trim().to_lowercase()),
+            user: self
+                .user
+                .clone()
+                .filter(|s| !s.trim().is_empty())
+                .map(|s| s.trim().to_string()),
+            ip: self
+                .ip
+                .clone()
+                .filter(|s| !s.trim().is_empty())
+                .map(|s| s.trim().to_string()),
+            q: self
+                .q
+                .clone()
+                .filter(|s| !s.trim().is_empty())
+                .map(|s| s.trim().to_lowercase()),
         }
     }
 
     fn sources(&self, i: &Inner) -> Result<Vec<(String, PathBuf)>, ApiError> {
         match (&self.target, &self.archive) {
             (Some(t), Some(a)) if !a.is_empty() => {
-                let tp = valid_target(i, t).ok_or_else(|| ApiError::bad_request("Unbekanntes Archivziel"))?;
+                let tp = valid_target(i, t)
+                    .ok_or_else(|| ApiError::bad_request("Unbekanntes Archivziel"))?;
                 if !valid_archive_name(a) {
                     return Err(ApiError::bad_request("Ungültiger Archivname"));
                 }
@@ -1194,9 +1372,10 @@ pub async fn api_list(
     let f = q.filter();
     let limit = q.limit.unwrap_or(300);
     let cursor = q.cursor.clone();
-    let res = tokio::task::spawn_blocking(move || query_files(&sources, &f, limit, cursor.as_deref()))
-        .await
-        .map_err(ie)?;
+    let res =
+        tokio::task::spawn_blocking(move || query_files(&sources, &f, limit, cursor.as_deref()))
+            .await
+            .map_err(ie)?;
     // Ereignistypen aus gelesenen Einträgen nachtragen (z. B. aus Archiven)
     {
         let mut ev = i.events.lk();
@@ -1266,10 +1445,14 @@ pub async fn api_settings(
     let i = need()?;
     let s = body.clamped();
     if !s.archive_target.is_empty() && valid_target(i, &s.archive_target).is_none() {
-        return Err(ApiError::bad_request("Archivziel ist nicht in LOG_ARCHIVE_DIRS freigegeben"));
+        return Err(ApiError::bad_request(
+            "Archivziel ist nicht in LOG_ARCHIVE_DIRS freigegeben",
+        ));
     }
     if s.archive_auto && s.archive_target.is_empty() {
-        return Err(ApiError::bad_request("Für die automatische Archivierung ein Archivziel wählen"));
+        return Err(ApiError::bad_request(
+            "Für die automatische Archivierung ein Archivziel wählen",
+        ));
     }
     let text = serde_json::to_string_pretty(&s).map_err(ie)?;
     crate::fsutil::atomic_write(&i.dir.join("settings.json"), text.as_bytes()).map_err(ie)?;
@@ -1284,7 +1467,11 @@ pub async fn api_settings(
             s.max_mb,
             s.min_level,
             if s.archive_auto { "an" } else { "aus" },
-            if s.archive_target.is_empty() { String::new() } else { format!(" → {}", s.archive_target) }
+            if s.archive_target.is_empty() {
+                String::new()
+            } else {
+                format!(" → {}", s.archive_target)
+            }
         ),
     );
     // Neue Grenzen sofort anwenden
@@ -1299,7 +1486,9 @@ pub async fn api_maintain(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     crate::api::require_admin_pub(&state, &headers)?;
     need()?;
-    let res = tokio::task::spawn_blocking(|| maintain(true)).await.map_err(ie)?;
+    let res = tokio::task::spawn_blocking(|| maintain(true))
+        .await
+        .map_err(ie)?;
     crate::api::audit_pub(&state, &headers, "log.maintain", "manuell");
     Ok(Json(serde_json::to_value(res).unwrap_or_default()))
 }
@@ -1326,9 +1515,12 @@ pub async fn api_archive(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     crate::api::require_admin_pub(&state, &headers)?;
     let i = need()?;
-    let target = valid_target(i, &req.target).ok_or_else(|| ApiError::bad_request("Unbekanntes Archivziel"))?;
+    let target = valid_target(i, &req.target)
+        .ok_or_else(|| ApiError::bad_request("Unbekanntes Archivziel"))?;
     if !target.is_dir() {
-        return Err(ApiError::bad_request("Archivziel nicht vorhanden – ist das Laufwerk eingebunden?"));
+        return Err(ApiError::bad_request(
+            "Archivziel nicht vorhanden – ist das Laufwerk eingebunden?",
+        ));
     }
     for f in &req.files {
         if parse_name(f).is_none() || f.ends_with(".gz") {
@@ -1343,10 +1535,18 @@ pub async fn api_archive(
             .into_iter()
             .filter(|(n, _)| {
                 req.files.contains(n)
-                    || req.before_day.as_ref().map(|b| parse_name(n).map(|(d, _)| &d < b).unwrap_or(false)).unwrap_or(false)
+                    || req
+                        .before_day
+                        .as_ref()
+                        .map(|b| parse_name(n).map(|(d, _)| &d < b).unwrap_or(false))
+                        .unwrap_or(false)
             })
             .collect();
-        let mut r = ArchiveResult { ts: now_ms(), target: target.display().to_string(), ..Default::default() };
+        let mut r = ArchiveResult {
+            ts: now_ms(),
+            target: target.display().to_string(),
+            ..Default::default()
+        };
         for (name, len) in chosen {
             let src = i.dir.join(&name);
             match archive_file(&src, &target) {
@@ -1354,7 +1554,10 @@ pub async fn api_archive(
                     r.archived += 1;
                     r.bytes_in += len;
                     r.bytes_out += out;
-                    if req.delete_source && Some(&name) != active.as_ref() && fs::remove_file(&src).is_ok() {
+                    if req.delete_source
+                        && Some(&name) != active.as_ref()
+                        && fs::remove_file(&src).is_ok()
+                    {
                         r.deleted += 1;
                     }
                 }
@@ -1377,7 +1580,11 @@ pub async fn api_archive(
             human_bytes(res.bytes_in),
             human_bytes(res.bytes_out),
             res.deleted,
-            if res.errors.is_empty() { String::new() } else { format!(", {} Fehler", res.errors.len()) }
+            if res.errors.is_empty() {
+                String::new()
+            } else {
+                format!(", {} Fehler", res.errors.len())
+            }
         ),
     );
     Ok(Json(serde_json::to_value(res).unwrap_or_default()))
@@ -1397,13 +1604,17 @@ pub async fn api_archives(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     crate::api::require_admin_pub(&state, &headers)?;
     let i = need()?;
-    let t = valid_target(i, &q.target).ok_or_else(|| ApiError::bad_request("Unbekanntes Archivziel"))?;
-    let list = tokio::task::spawn_blocking(move || list_archives(&t)).await.map_err(ie)?;
+    let t = valid_target(i, &q.target)
+        .ok_or_else(|| ApiError::bad_request("Unbekanntes Archivziel"))?;
+    let list = tokio::task::spawn_blocking(move || list_archives(&t))
+        .await
+        .map_err(ie)?;
     Ok(Json(json!({"archives": list})))
 }
 
 fn archive_path(i: &Inner, q: &TargetQuery) -> Result<PathBuf, ApiError> {
-    let t = valid_target(i, &q.target).ok_or_else(|| ApiError::bad_request("Unbekanntes Archivziel"))?;
+    let t = valid_target(i, &q.target)
+        .ok_or_else(|| ApiError::bad_request("Unbekanntes Archivziel"))?;
     let name = q.name.as_deref().unwrap_or("");
     if !valid_archive_name(name) {
         return Err(ApiError::bad_request("Ungültiger Archivname"));
@@ -1425,7 +1636,12 @@ pub async fn api_archive_delete(
     let i = need()?;
     let p = archive_path(i, &q)?;
     fs::remove_file(&p).map_err(ie)?;
-    crate::api::audit_pub(&state, &headers, "log.archive.delete", &format!("{} ({})", q.name.as_deref().unwrap_or(""), q.target));
+    crate::api::audit_pub(
+        &state,
+        &headers,
+        "log.archive.delete",
+        &format!("{} ({})", q.name.as_deref().unwrap_or(""), q.target),
+    );
     Ok(Json(json!({"ok": true})))
 }
 
@@ -1439,12 +1655,20 @@ pub async fn api_archive_download(
     let i = need()?;
     let p = archive_path(i, &q)?;
     let data = tokio::fs::read(&p).await.map_err(ie)?;
-    crate::api::audit_pub(&state, &headers, "log.archive.download", q.name.as_deref().unwrap_or(""));
+    crate::api::audit_pub(
+        &state,
+        &headers,
+        "log.archive.download",
+        q.name.as_deref().unwrap_or(""),
+    );
     let name = q.name.unwrap_or_default();
     Ok((
         [
             (header::CONTENT_TYPE, "application/gzip".to_string()),
-            (header::CONTENT_DISPOSITION, format!("attachment; filename=\"{name}\"")),
+            (
+                header::CONTENT_DISPOSITION,
+                format!("attachment; filename=\"{name}\""),
+            ),
         ],
         data,
     )
@@ -1453,7 +1677,11 @@ pub async fn api_archive_download(
 
 fn csv_field(s: &str) -> String {
     // Formel-Injektion in Tabellenkalkulationen verhindern
-    let s = if s.starts_with(['=', '+', '-', '@', '\t', '\r']) { format!("'{s}") } else { s.to_string() };
+    let s = if s.starts_with(['=', '+', '-', '@', '\t', '\r']) {
+        format!("'{s}")
+    } else {
+        s.to_string()
+    };
     format!("\"{}\"", s.replace('"', "\"\""))
 }
 
@@ -1490,7 +1718,10 @@ pub async fn api_export(
         if csv {
             let t = time::OffsetDateTime::from_unix_timestamp_nanos(e.ts as i128 * 1_000_000)
                 .ok()
-                .and_then(|t| t.format(&time::format_description::well_known::Rfc3339).ok())
+                .and_then(|t| {
+                    t.format(&time::format_description::well_known::Rfc3339)
+                        .ok()
+                })
                 .unwrap_or_default();
             out.push_str(
                 &[
@@ -1510,12 +1741,31 @@ pub async fn api_export(
         }
         out.push('\n');
     }
-    crate::api::audit_pub(&state, &headers, "log.export", &format!("{} Einträge ({})", entries.len(), if csv { "CSV" } else { "JSONL" }));
-    let (ct, ext) = if csv { ("text/csv; charset=utf-8", "csv") } else { ("application/x-ndjson", "jsonl") };
+    crate::api::audit_pub(
+        &state,
+        &headers,
+        "log.export",
+        &format!(
+            "{} Einträge ({})",
+            entries.len(),
+            if csv { "CSV" } else { "JSONL" }
+        ),
+    );
+    let (ct, ext) = if csv {
+        ("text/csv; charset=utf-8", "csv")
+    } else {
+        ("application/x-ndjson", "jsonl")
+    };
     Ok((
         [
             (header::CONTENT_TYPE, ct.to_string()),
-            (header::CONTENT_DISPOSITION, format!("attachment; filename=\"av-pilot-log-{}.{ext}\"", day_of(now_ms()))),
+            (
+                header::CONTENT_DISPOSITION,
+                format!(
+                    "attachment; filename=\"av-pilot-log-{}.{ext}\"",
+                    day_of(now_ms())
+                ),
+            ),
         ],
         out,
     )
@@ -1537,18 +1787,36 @@ mod tests {
     }
 
     fn entry(ts: i64, lvl: Level, cat: &str, ev: &str, msg: &str) -> Entry {
-        Entry { ts, lvl, cat: cat.into(), ev: ev.into(), msg: msg.into(), user: Some("admin".into()), ip: None, src: None }
+        Entry {
+            ts,
+            lvl,
+            cat: cat.into(),
+            ev: ev.into(),
+            msg: msg.into(),
+            user: Some("admin".into()),
+            ip: None,
+            src: None,
+        }
     }
 
     fn write_part(dir: &Path, name: &str, entries: &[Entry]) {
-        let text: String = entries.iter().map(|e| serde_json::to_string(e).unwrap() + "\n").collect();
+        let text: String = entries
+            .iter()
+            .map(|e| serde_json::to_string(e).unwrap() + "\n")
+            .collect();
         fs::write(dir.join(name), text).unwrap();
     }
 
     #[test]
     fn names_parse_and_validate() {
-        assert_eq!(parse_name("app-2026-12-06-003.jsonl"), Some(("2026-12-06".into(), 3)));
-        assert_eq!(parse_name("app-2026-12-06-003.jsonl.gz"), Some(("2026-12-06".into(), 3)));
+        assert_eq!(
+            parse_name("app-2026-12-06-003.jsonl"),
+            Some(("2026-12-06".into(), 3))
+        );
+        assert_eq!(
+            parse_name("app-2026-12-06-003.jsonl.gz"),
+            Some(("2026-12-06".into(), 3))
+        );
         assert!(parse_name("app-2026-12-6-003.jsonl").is_none());
         assert!(parse_name("../app-2026-12-06-003.jsonl").is_none());
         assert!(parse_name("settings.json").is_none());
@@ -1583,7 +1851,10 @@ mod tests {
         write_part(
             &d,
             &part_name(&day_of(day0), 0),
-            &[entry(day0, Level::Info, "auth", "login.ok", "a"), entry(day0 + 1, Level::Warn, "auth", "login.fail", "b")],
+            &[
+                entry(day0, Level::Info, "auth", "login.ok", "a"),
+                entry(day0 + 1, Level::Warn, "auth", "login.fail", "b"),
+            ],
         );
         write_part(
             &d,
@@ -1594,25 +1865,43 @@ mod tests {
                 entry(day1 + 2, Level::Info, "auth", "login.ok", "c"),
             ],
         );
-        let mut src: Vec<(String, PathBuf)> = list_parts(&d).into_iter().map(|(n, _)| (n.clone(), d.join(n))).collect();
+        let mut src: Vec<(String, PathBuf)> = list_parts(&d)
+            .into_iter()
+            .map(|(n, _)| (n.clone(), d.join(n)))
+            .collect();
         src.reverse();
         // Alle, neueste zuerst
         let r = query_files(&src, &Filter::default(), 100, None);
-        assert_eq!(r.entries.iter().map(|e| e.msg.as_str()).collect::<Vec<_>>(), ["c", "Fehler X", "Gerät up", "b", "a"]);
+        assert_eq!(
+            r.entries.iter().map(|e| e.msg.as_str()).collect::<Vec<_>>(),
+            ["c", "Fehler X", "Gerät up", "b", "a"]
+        );
         assert!(r.next.is_none());
         // Gleichartige: nur login.ok
-        let f = Filter { evs: ["login.ok".to_string()].into(), ..Default::default() };
+        let f = Filter {
+            evs: ["login.ok".to_string()].into(),
+            ..Default::default()
+        };
         let r = query_files(&src, &f, 100, None);
         assert_eq!(r.entries.len(), 2);
         assert_eq!(r.facets.ev.get("login.ok"), Some(&2));
         // Level ab Warnung
-        let f = Filter { min_lvl: Some(Level::Warn), ..Default::default() };
+        let f = Filter {
+            min_lvl: Some(Level::Warn),
+            ..Default::default()
+        };
         assert_eq!(query_files(&src, &f, 100, None).entries.len(), 2);
         // Volltext (Groß/klein egal)
-        let f = Filter { q: Some("gerät".into()), ..Default::default() };
+        let f = Filter {
+            q: Some("gerät".into()),
+            ..Default::default()
+        };
         assert_eq!(query_files(&src, &f, 100, None).entries.len(), 1);
         // Zeitraum: nur Tag 0
-        let f = Filter { to: Some(day0 + 10), ..Default::default() };
+        let f = Filter {
+            to: Some(day0 + 10),
+            ..Default::default()
+        };
         assert_eq!(query_files(&src, &f, 100, None).entries.len(), 2);
         // Seitenweise über Dateigrenzen hinweg
         let mut seen = Vec::new();
@@ -1634,14 +1923,27 @@ mod tests {
         let d = tmp();
         let target = tmp();
         let name = part_name("2025-12-01", 0);
-        write_part(&d, &name, &[entry(1_764_547_200_000, Level::Info, "auth", "login.ok", "archiviert")]);
+        write_part(
+            &d,
+            &name,
+            &[entry(
+                1_764_547_200_000,
+                Level::Info,
+                "auth",
+                "login.ok",
+                "archiviert",
+            )],
+        );
         let out = archive_file(&d.join(&name), &target).unwrap();
         assert!(out > 0);
         let gz = target.join(ARCHIVE_SUBDIR).join(format!("{name}.gz"));
         assert!(gz.is_file());
         // zweites Archivieren überschreibt nicht
         archive_file(&d.join(&name), &target).unwrap();
-        assert!(target.join(ARCHIVE_SUBDIR).join(format!("{name}.1.gz")).is_file());
+        assert!(target
+            .join(ARCHIVE_SUBDIR)
+            .join(format!("{name}.1.gz"))
+            .is_file());
         let r = query_files(&[(format!("{name}.gz"), gz)], &Filter::default(), 10, None);
         assert_eq!(r.entries.len(), 1);
         assert_eq!(r.entries[0].msg, "archiviert");
@@ -1662,15 +1964,44 @@ mod tests {
         // 40 Tage alter Teil + gestern
         let old_day = day_of(now_ms() - 40 * 86_400_000);
         let y_day = day_of(now_ms() - 86_400_000);
-        write_part(&dir, &part_name(&old_day, 0), &[entry(now_ms() - 40 * 86_400_000, Level::Info, "auth", "login.ok", "alt")]);
-        write_part(&dir, &part_name(&y_day, 0), &[entry(now_ms() - 86_400_000, Level::Info, "auth", "login.ok", "gestern")]);
+        write_part(
+            &dir,
+            &part_name(&old_day, 0),
+            &[entry(
+                now_ms() - 40 * 86_400_000,
+                Level::Info,
+                "auth",
+                "login.ok",
+                "alt",
+            )],
+        );
+        write_part(
+            &dir,
+            &part_name(&y_day, 0),
+            &[entry(
+                now_ms() - 86_400_000,
+                Level::Info,
+                "auth",
+                "login.ok",
+                "gestern",
+            )],
+        );
         from_audit("bob", "login.fail", "falsches Passwort", Some("192.0.2.7"));
-        app(Level::Debug, "system", "x.debug", "unter Mindest-Level", None);
+        app(
+            Level::Debug,
+            "system",
+            "x.debug",
+            "unter Mindest-Level",
+            None,
+        );
         // Schreib-Thread abwarten
         let mut ok = false;
         for _ in 0..50 {
             std::thread::sleep(Duration::from_millis(100));
-            if entries_for_user("bob", 50).iter().any(|e| e.ev == "login.fail" && e.msg == "falsches Passwort") {
+            if entries_for_user("bob", 50)
+                .iter()
+                .any(|e| e.ev == "login.fail" && e.msg == "falsches Passwort")
+            {
                 ok = true;
                 break;
             }
@@ -1692,7 +2023,10 @@ mod tests {
         assert_eq!(r.deleted_age, 1);
         assert_eq!(r.archived, 1);
         assert!(!dir.join(part_name(&old_day, 0)).exists());
-        assert!(target.join(ARCHIVE_SUBDIR).join(format!("{}.gz", part_name(&old_day, 0))).exists());
+        assert!(target
+            .join(ARCHIVE_SUBDIR)
+            .join(format!("{}.gz", part_name(&old_day, 0)))
+            .exists());
         assert!(dir.join(part_name(&y_day, 0)).exists());
         // Größenlimit: kleinste Grenze erzwingen mit großem gestrigem Teil
         {

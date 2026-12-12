@@ -47,8 +47,15 @@ async fn desktop_session(
     user: String,
 ) {
     let started = std::time::Instant::now();
-    let kind = if conn.protocol == Protocol::Vnc { "VNC" } else { "RDP" };
-    let label = format!("{} ({}@{}:{})", conn.name, conn.username, conn.host, conn.port);
+    let kind = if conn.protocol == Protocol::Vnc {
+        "VNC"
+    } else {
+        "RDP"
+    };
+    let label = format!(
+        "{} ({}@{}:{})",
+        conn.name, conn.username, conn.host, conn.port
+    );
     let (mut ws_tx, mut ws_rx) = socket.split();
     let (in_tx, in_rx) = tokmpsc::unbounded_channel::<DesktopIn>();
     let (out_tx, mut out_rx) = tokmpsc::unbounded_channel::<Vec<u8>>();

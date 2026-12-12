@@ -59,7 +59,10 @@ const ALERT_AFTER: i64 = 60;
 const ALERT_REPEAT: i64 = 6 * 3600;
 
 fn now() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -185,7 +188,13 @@ fn note_stall(gap: Duration) {
         gap.as_secs()
     );
     tracing::warn!("{msg}");
-    crate::applog::app(crate::applog::Level::Warn, "system", "process.stalled", &msg, None);
+    crate::applog::app(
+        crate::applog::Level::Warn,
+        "system",
+        "process.stalled",
+        &msg,
+        None,
+    );
 }
 
 pub fn set_traps_expected(n: usize) {
@@ -278,9 +287,18 @@ where
                 ti.last_restart = Some(now());
                 ti.last_reason = Some(clip(&reason, 300));
             }
-            let msg = format!("Hintergrund-Task „{name}“ {reason} – Neustart in {} s", backoff.as_secs());
+            let msg = format!(
+                "Hintergrund-Task „{name}“ {reason} – Neustart in {} s",
+                backoff.as_secs()
+            );
             tracing::error!("{msg}");
-            crate::applog::app(crate::applog::Level::Error, "system", "task.restart", &msg, None);
+            crate::applog::app(
+                crate::applog::Level::Error,
+                "system",
+                "task.restart",
+                &msg,
+                None,
+            );
             tokio::time::sleep(backoff).await;
             backoff = (backoff * 2).min(Duration::from_secs(60));
         }
@@ -306,17 +324,29 @@ fn clip(s: &str, n: usize) -> String {
 pub fn install_panic_hook() {
     let default = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
-        let msg = match (info.payload().downcast_ref::<&str>(), info.payload().downcast_ref::<String>()) {
+        let msg = match (
+            info.payload().downcast_ref::<&str>(),
+            info.payload().downcast_ref::<String>(),
+        ) {
             (Some(s), _) => s.to_string(),
             (_, Some(s)) => s.clone(),
             _ => "unbekannt".into(),
         };
-        let loc = info.location().map(|l| format!(" ({}:{})", l.file(), l.line())).unwrap_or_default();
+        let loc = info
+            .location()
+            .map(|l| format!(" ({}:{})", l.file(), l.line()))
+            .unwrap_or_default();
         let text = clip(&format!("Panic{loc}: {msg}"), 500);
         let h = get();
         h.panics.fetch_add(1, Ordering::SeqCst);
         *h.last_panic.lk() = Some((now(), text.clone()));
-        crate::applog::app(crate::applog::Level::Error, "system", "app.panic", &text, None);
+        crate::applog::app(
+            crate::applog::Level::Error,
+            "system",
+            "app.panic",
+            &text,
+            None,
+        );
         default(info);
     }));
 }
@@ -334,7 +364,11 @@ pub struct Check {
 }
 
 fn check(name: &'static str, level: &'static str, detail: impl Into<String>) -> Check {
-    Check { name, level, detail: detail.into() }
+    Check {
+        name,
+        level,
+        detail: detail.into(),
+    }
 }
 
 /// Bewertet alle Prüfungen (schnell, ohne Netzwerk).
@@ -344,8 +378,16 @@ pub fn evaluate(state: &AppState) -> Vec<Check> {
     let up = now() - h.started;
     // Poller
     match beat_age("poller") {
-        Some(a) if a.as_secs() <= 90 => out.push(check("poller", "ok", format!("letzter Durchlauf vor {} s", a.as_secs()))),
-        Some(a) => out.push(check("poller", "fail", format!("Geräteabfrage ohne Lebenszeichen seit {} s", a.as_secs()))),
+        Some(a) if a.as_secs() <= 90 => out.push(check(
+            "poller",
+            "ok",
+            format!("letzter Durchlauf vor {} s", a.as_secs()),
+        )),
+        Some(a) => out.push(check(
+            "poller",
+            "fail",
+            format!("Geräteabfrage ohne Lebenszeichen seit {} s", a.as_secs()),
+        )),
         None if up < 60 => out.push(check("poller", "ok", "startet")),
         None => out.push(check("poller", "fail", "Geräteabfrage läuft nicht")),
     }
@@ -361,19 +403,45 @@ pub fn evaluate(state: &AppState) -> Vec<Check> {
         } else if up < 60 {
             out.push(check("traps", "ok", "startet"));
         } else if n == 0 {
-            out.push(check("traps", "fail", format!("kein Trap-Empfänger aktiv{}", err.map(|e| format!(": {e}")).unwrap_or_default())));
+            out.push(check(
+                "traps",
+                "fail",
+                format!(
+                    "kein Trap-Empfänger aktiv{}",
+                    err.map(|e| format!(": {e}")).unwrap_or_default()
+                ),
+            ));
         } else {
-            out.push(check("traps", "warn", format!("{n} von {expected} Empfängern aktiv{}", err.map(|e| format!(": {e}")).unwrap_or_default())));
+            out.push(check(
+                "traps",
+                "warn",
+                format!(
+                    "{n} von {expected} Empfängern aktiv{}",
+                    err.map(|e| format!(": {e}")).unwrap_or_default()
+                ),
+            ));
         }
     }
     // Datenbanken
     if state.devices.inv.in_memory() {
-        out.push(check("inventory_db", "fail", state.devices.inv.error().unwrap_or_else(|| "Inventar-Datenbank nur im Arbeitsspeicher".into())));
+        out.push(check(
+            "inventory_db",
+            "fail",
+            state
+                .devices
+                .inv
+                .error()
+                .unwrap_or_else(|| "Inventar-Datenbank nur im Arbeitsspeicher".into()),
+        ));
     } else {
         out.push(check("inventory_db", "ok", "inventory.db"));
     }
     if state.devices.db.is_in_memory() {
-        out.push(check("monitoring_db", "fail", "Monitoring-Datenbank nur im Arbeitsspeicher – Verlauf geht beim Neustart verloren"));
+        out.push(check(
+            "monitoring_db",
+            "fail",
+            "Monitoring-Datenbank nur im Arbeitsspeicher – Verlauf geht beim Neustart verloren",
+        ));
     } else {
         out.push(check("monitoring_db", "ok", "monitoring.db"));
     }
@@ -398,16 +466,43 @@ pub fn evaluate(state: &AppState) -> Vec<Check> {
     let t = now();
     let c = h.clock.lk().clone();
     if t < CLOCK_MIN {
-        out.push(check("clock", "fail", "Systemuhr unplausibel (vor dem Mindestdatum) – NTP am Align Controller einschalten"));
+        out.push(check(
+            "clock",
+            "fail",
+            "Systemuhr unplausibel (vor dem Mindestdatum) – NTP am Align Controller einschalten",
+        ));
     } else if let Some(off) = c.offset_s.filter(|o| o.abs() > CLOCK_MAX_OFFSET) {
-        out.push(check("clock", "warn", format!("Uhr weicht {off:+.0} s von {} ab – NTP am Align Controller einschalten", c.source.unwrap_or_default())));
+        out.push(check(
+            "clock",
+            "warn",
+            format!(
+                "Uhr weicht {off:+.0} s von {} ab – NTP am Align Controller einschalten",
+                c.source.unwrap_or_default()
+            ),
+        ));
     } else if let Some((at, j)) = c.last_jump.filter(|(at, _)| t - at < 3600) {
         let _ = at;
-        out.push(check("clock", "warn", format!("Zeitsprung von {j:+} s in der letzten Stunde")));
+        out.push(check(
+            "clock",
+            "warn",
+            format!("Zeitsprung von {j:+} s in der letzten Stunde"),
+        ));
     } else if let Some(off) = c.offset_s {
-        out.push(check("clock", "ok", format!("Abweichung {off:+.1} s ({})", c.source.unwrap_or_default())));
+        out.push(check(
+            "clock",
+            "ok",
+            format!("Abweichung {off:+.1} s ({})", c.source.unwrap_or_default()),
+        ));
     } else {
-        out.push(check("clock", "ok", c.error.map(|e| format!("nicht geprüft: {e}")).unwrap_or_else(|| "nicht geprüft (CLOCK_NTP_SERVER oder HEARTBEAT_URL setzen)".into())));
+        out.push(check(
+            "clock",
+            "ok",
+            c.error
+                .map(|e| format!("nicht geprüft: {e}"))
+                .unwrap_or_else(|| {
+                    "nicht geprüft (CLOCK_NTP_SERVER oder HEARTBEAT_URL setzen)".into()
+                }),
+        ));
     }
     // Neustarts von Tasks
     let recent: Vec<String> = h
@@ -420,7 +515,11 @@ pub fn evaluate(state: &AppState) -> Vec<Check> {
     if recent.is_empty() {
         out.push(check("tasks", "ok", "alle Hintergrund-Tasks laufen"));
     } else {
-        out.push(check("tasks", "warn", format!("neu gestartet: {}", recent.join("; "))));
+        out.push(check(
+            "tasks",
+            "warn",
+            format!("neu gestartet: {}", recent.join("; ")),
+        ));
     }
     // Benachrichtigungs-Warteschlange
     // ohne Warten auf die Datenbank (VACUUM/Wartung blockiert sonst /healthz und den Partner-Heartbeat)
@@ -429,17 +528,41 @@ pub fn evaluate(state: &AppState) -> Vec<Check> {
         Some(oldest) if t - oldest > 900 => out.push(check(
             "notify",
             "warn",
-            format!("{} Benachrichtigung(en) warten seit {} min{}", ob.pending, (t - oldest) / 60, ob.last_error.map(|e| format!(": {e}")).unwrap_or_default()),
+            format!(
+                "{} Benachrichtigung(en) warten seit {} min{}",
+                ob.pending,
+                (t - oldest) / 60,
+                ob.last_error.map(|e| format!(": {e}")).unwrap_or_default()
+            ),
         )),
-        _ if ob.failed_24h > 0 => out.push(check("notify", "warn", format!("{} Benachrichtigung(en) in 24 h endgültig gescheitert", ob.failed_24h))),
-        _ => out.push(check("notify", "ok", format!("{} zugestellt in 24 h, {} wartend", ob.sent_24h, ob.pending))),
+        _ if ob.failed_24h > 0 => out.push(check(
+            "notify",
+            "warn",
+            format!(
+                "{} Benachrichtigung(en) in 24 h endgültig gescheitert",
+                ob.failed_24h
+            ),
+        )),
+        _ => out.push(check(
+            "notify",
+            "ok",
+            format!("{} zugestellt in 24 h, {} wartend", ob.sent_24h, ob.pending),
+        )),
     }
     // Größengrenze der Monitoring-Datenbank
     let max_mb = state.devices.retention.max_mb;
     if max_mb > 0 {
         let used = used_bytes / 1_048_576;
-        let level = if used * 100 >= max_mb * 95 { "warn" } else { "ok" };
-        out.push(check("db_size", level, format!("{used} von {max_mb} MB belegt")));
+        let level = if used * 100 >= max_mb * 95 {
+            "warn"
+        } else {
+            "ok"
+        };
+        out.push(check(
+            "db_size",
+            level,
+            format!("{used} von {max_mb} MB belegt"),
+        ));
     }
     // Partner (Active-Active, seit v1.40.0)
     if let Some((level, detail)) = crate::peer::health_check() {
@@ -450,10 +573,21 @@ pub fn evaluate(state: &AppState) -> Vec<Check> {
     if hb.enabled {
         let stale = (hb.interval_s * 3) as i64;
         match (hb.last_ok, &hb.last_error) {
-            (_, Some((at, e))) if hb.last_ok.map(|ok| ok < *at).unwrap_or(true) && t - hb.last_ok.unwrap_or(h.started) > stale => {
-                out.push(check("heartbeat", "warn", format!("Heartbeat fehlgeschlagen: {e}")))
+            (_, Some((at, e)))
+                if hb.last_ok.map(|ok| ok < *at).unwrap_or(true)
+                    && t - hb.last_ok.unwrap_or(h.started) > stale =>
+            {
+                out.push(check(
+                    "heartbeat",
+                    "warn",
+                    format!("Heartbeat fehlgeschlagen: {e}"),
+                ))
             }
-            (Some(ok), _) => out.push(check("heartbeat", "ok", format!("letzter Heartbeat vor {} s", t - ok))),
+            (Some(ok), _) => out.push(check(
+                "heartbeat",
+                "ok",
+                format!("letzter Heartbeat vor {} s", t - ok),
+            )),
             _ => out.push(check("heartbeat", "ok", "noch kein Heartbeat")),
         }
     }
@@ -485,12 +619,19 @@ pub async fn healthz(
     let checks = evaluate(&state);
     let status = overall(&checks);
     let detail = peer.ip().is_loopback() || crate::api::require_admin_pub(&state, &headers).is_ok();
-    let code = if status == "fail" { StatusCode::SERVICE_UNAVAILABLE } else { StatusCode::OK };
+    let code = if status == "fail" {
+        StatusCode::SERVICE_UNAVAILABLE
+    } else {
+        StatusCode::OK
+    };
     (code, Json(body(&state, checks, detail))).into_response()
 }
 
 /// `GET /api/health` (nur Admins, Datenbank-Ansicht): immer 200 mit allen Details.
-pub async fn api_health(State(state): State<Arc<AppState>>, headers: axum::http::HeaderMap) -> Result<Json<serde_json::Value>, crate::api::ApiError> {
+pub async fn api_health(
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+) -> Result<Json<serde_json::Value>, crate::api::ApiError> {
     crate::api::require_admin_pub(&state, &headers)?;
     let checks = evaluate(&state);
     Ok(Json(body(&state, checks, true)))
@@ -582,7 +723,13 @@ async fn watch_loop(state: Arc<AppState>) {
             h.pending_jump.fetch_max(jump.abs(), Ordering::SeqCst);
             let msg = format!("Zeitsprung der Systemuhr um {jump:+} s erkannt");
             tracing::warn!("{msg}");
-            crate::applog::app(crate::applog::Level::Warn, "system", "clock.jump", &msg, None);
+            crate::applog::app(
+                crate::applog::Level::Warn,
+                "system",
+                "clock.jump",
+                &msg,
+                None,
+            );
         }
         let checks = evaluate(&state);
         self_alert(&state, &checks).await;
@@ -600,23 +747,44 @@ async fn self_alert(state: &Arc<AppState>, checks: &[Check]) {
             if c.level == "ok" {
                 if let Some(m) = mem.remove(c.name) {
                     let msg = format!("Selbstüberwachung: {} wieder in Ordnung", c.name);
-                    crate::applog::app(crate::applog::Level::Info, "monitoring", "health.ok", &msg, None);
+                    crate::applog::app(
+                        crate::applog::Level::Info,
+                        "monitoring",
+                        "health.ok",
+                        &msg,
+                        None,
+                    );
                     if m.mailed {
-                        mails.push((format!("[AV Pilot] Entwarnung: {}", c.name), format!("{msg}.\n\n{}\n", c.detail)));
+                        mails.push((
+                            format!("[AV Pilot] Entwarnung: {}", c.name),
+                            format!("{msg}.\n\n{}\n", c.detail),
+                        ));
                     }
                 }
                 continue;
             }
             let m = mem.entry(c.name).or_insert_with(|| {
                 let msg = format!("Selbstüberwachung: {} – {}", c.name, c.detail);
-                let lvl = if c.level == "fail" { crate::applog::Level::Error } else { crate::applog::Level::Warn };
+                let lvl = if c.level == "fail" {
+                    crate::applog::Level::Error
+                } else {
+                    crate::applog::Level::Warn
+                };
                 crate::applog::app(lvl, "monitoring", "health.problem", &msg, None);
-                AlertMem { since: t, mailed: false, last_mail: 0 }
+                AlertMem {
+                    since: t,
+                    mailed: false,
+                    last_mail: 0,
+                }
             });
             if t - m.since >= ALERT_AFTER && (!m.mailed || t - m.last_mail >= ALERT_REPEAT) {
                 m.mailed = true;
                 m.last_mail = t;
-                let word = if c.level == "fail" { "Störung" } else { "Warnung" };
+                let word = if c.level == "fail" {
+                    "Störung"
+                } else {
+                    "Warnung"
+                };
                 mails.push((
                     format!("[AV Pilot] {word}: {}", c.name),
                     format!("Die Selbstüberwachung von AV Pilot meldet: {}\n\nPrüfung: {}\nZustand: {}\nseit: {} (Unix-Zeit)\n", c.detail, c.name, c.level, m.since),
@@ -633,7 +801,11 @@ async fn self_alert(state: &Arc<AppState>, checks: &[Check]) {
 /// über die Warteschlange (notify.rs) mit Wiederholung. Liefert, ob etwas eingereiht wurde.
 async fn send_mail(state: &Arc<AppState>, subject: &str, body: String) -> bool {
     let gs = state.devices.settings();
-    let recipients = if gs.alerts.recipients.is_empty() { gs.mail.recipients.clone() } else { gs.alerts.recipients.clone() };
+    let recipients = if gs.alerts.recipients.is_empty() {
+        gs.mail.recipients.clone()
+    } else {
+        gs.alerts.recipients.clone()
+    };
     let a = crate::notify::mail(state, "health", &recipients, subject, &body);
     let b = crate::notify::event(state, "health", subject, &body);
     a || b
@@ -645,22 +817,38 @@ async fn send_mail(state: &Arc<AppState>, subject: &str, body: String) -> bool {
 
 /// Abweichung gegen einen NTP-Server (SNTP, RFC 4330): Referenz − eigene Zeit in Sekunden.
 pub async fn sntp_offset(server: &str) -> anyhow::Result<f64> {
-    let target = if server.contains(':') && !server.starts_with('[') && server.parse::<std::net::Ipv6Addr>().is_err() {
-        server.to_string()
-    } else if server.starts_with('[') {
+    // host, host:port, IPv4, IPv6 (auch ohne Klammern) und [IPv6]:port
+    let target = if server.starts_with('[') {
+        if server.contains("]:") {
+            server.to_string()
+        } else {
+            format!("{server}:123")
+        }
+    } else if server.parse::<std::net::Ipv6Addr>().is_ok() {
+        format!("[{server}]:123")
+    } else if server.contains(':') {
         server.to_string()
     } else {
         format!("{server}:123")
     };
-    let addr = tokio::net::lookup_host(&target).await?.next().ok_or_else(|| anyhow::anyhow!("NTP-Server nicht auflösbar"))?;
-    let bind: SocketAddr = if addr.is_ipv6() { "[::]:0".parse()? } else { "0.0.0.0:0".parse()? };
+    let addr = tokio::net::lookup_host(&target)
+        .await?
+        .next()
+        .ok_or_else(|| anyhow::anyhow!("NTP-Server nicht auflösbar"))?;
+    let bind: SocketAddr = if addr.is_ipv6() {
+        "[::]:0".parse()?
+    } else {
+        "0.0.0.0:0".parse()?
+    };
     let sock = tokio::net::UdpSocket::bind(bind).await?;
     let mut req = [0u8; 48];
     req[0] = 0x23; // LI 0, Version 4, Modus 3 (Client)
     let t0 = std::time::SystemTime::now();
     sock.send_to(&req, addr).await?;
     let mut buf = [0u8; 64];
-    let (n, from) = tokio::time::timeout(Duration::from_secs(3), sock.recv_from(&mut buf)).await.map_err(|_| anyhow::anyhow!("NTP-Server antwortet nicht"))??;
+    let (n, from) = tokio::time::timeout(Duration::from_secs(3), sock.recv_from(&mut buf))
+        .await
+        .map_err(|_| anyhow::anyhow!("NTP-Server antwortet nicht"))??;
     let t1 = std::time::SystemTime::now();
     if n < 48 || from.ip() != addr.ip() || buf[0] & 0x07 != 4 {
         anyhow::bail!("ungültige NTP-Antwort");
@@ -671,14 +859,21 @@ pub async fn sntp_offset(server: &str) -> anyhow::Result<f64> {
         anyhow::bail!("NTP-Server nicht synchronisiert");
     }
     let server_unix = secs + frac - 2_208_988_800.0;
-    let to_f = |t: std::time::SystemTime| t.duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
+    let to_f = |t: std::time::SystemTime| {
+        t.duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs_f64())
+            .unwrap_or(0.0)
+    };
     let mid = (to_f(t0) + to_f(t1)) / 2.0;
     Ok(server_unix - mid)
 }
 
 fn record_offset(offset: f64, source: String) {
     let mut c = get().clock.lk();
-    let was_bad = c.offset_s.map(|o| o.abs() > CLOCK_MAX_OFFSET).unwrap_or(false);
+    let was_bad = c
+        .offset_s
+        .map(|o| o.abs() > CLOCK_MAX_OFFSET)
+        .unwrap_or(false);
     c.offset_s = Some(offset);
     c.source = Some(source.clone());
     c.checked_at = Some(now());
@@ -687,12 +882,21 @@ fn record_offset(offset: f64, source: String) {
     if bad && !was_bad {
         let msg = format!("Systemuhr weicht {offset:+.0} s von {source} ab");
         tracing::warn!("{msg}");
-        crate::applog::app(crate::applog::Level::Warn, "system", "clock.offset", &msg, None);
+        crate::applog::app(
+            crate::applog::Level::Warn,
+            "system",
+            "clock.offset",
+            &msg,
+            None,
+        );
     }
 }
 
 async fn clock_loop(_state: Arc<AppState>) {
-    let server = std::env::var("CLOCK_NTP_SERVER").unwrap_or_default().trim().to_string();
+    let server = std::env::var("CLOCK_NTP_SERVER")
+        .unwrap_or_default()
+        .trim()
+        .to_string();
     if server.is_empty() {
         // ohne NTP-Server: Abweichung kommt ggf. aus dem Date-Header des Heartbeats
         std::future::pending::<()>().await;
@@ -727,19 +931,37 @@ impl HeartbeatCfg {
             .ok()
             .map(|s| s.trim().to_string())
             .filter(|s| s.starts_with("http://") || s.starts_with("https://"));
-        let interval = std::env::var("HEARTBEAT_INTERVAL").ok().and_then(|v| v.parse::<u64>().ok()).unwrap_or(60).clamp(30, 3600);
-        let mail_hour = std::env::var("HEARTBEAT_MAIL_HOUR").ok().and_then(|v| v.trim().parse::<u32>().ok()).filter(|h| *h < 24);
-        Self { url, interval: Duration::from_secs(interval), mail_hour }
+        let interval = std::env::var("HEARTBEAT_INTERVAL")
+            .ok()
+            .and_then(|v| v.parse::<u64>().ok())
+            .unwrap_or(60)
+            .clamp(30, 3600);
+        let mail_hour = std::env::var("HEARTBEAT_MAIL_HOUR")
+            .ok()
+            .and_then(|v| v.trim().parse::<u32>().ok())
+            .filter(|h| *h < 24);
+        Self {
+            url,
+            interval: Duration::from_secs(interval),
+            mail_hour,
+        }
     }
 }
 
 /// URL ohne Pfad/Abfrage für Meldungen (Ping-URLs enthalten oft ein Geheimnis)
 fn host_of(url: &str) -> String {
-    url.split("://").nth(1).and_then(|r| r.split(['/', '?']).next()).unwrap_or("").to_string()
+    url.split("://")
+        .nth(1)
+        .and_then(|r| r.split(['/', '?']).next())
+        .unwrap_or("")
+        .to_string()
 }
 
 async fn heartbeat_loop(state: Arc<AppState>, cfg: Arc<HeartbeatCfg>) {
-    let client = reqwest::Client::builder().timeout(Duration::from_secs(10)).user_agent(concat!("AV-Pilot/", env!("CARGO_PKG_VERSION"))).build();
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(10))
+        .user_agent(concat!("AV-Pilot/", env!("CARGO_PKG_VERSION")))
+        .build();
     let client = match client {
         Ok(c) => c,
         Err(e) => {
@@ -761,16 +983,30 @@ async fn heartbeat_loop(state: Arc<AppState>, cfg: Arc<HeartbeatCfg>) {
                 match client.get(url).send().await {
                     Ok(resp) => {
                         // Date-Header als grobe Zeitreferenz, falls kein NTP-Server gesetzt ist
-                        if std::env::var("CLOCK_NTP_SERVER").map(|s| s.trim().is_empty()).unwrap_or(true) {
-                            if let Some(d) = resp.headers().get("date").and_then(|v| v.to_str().ok()).and_then(parse_http_date) {
-                                record_offset((d - now()) as f64, format!("HTTP-Date {}", host_of(url)));
+                        if std::env::var("CLOCK_NTP_SERVER")
+                            .map(|s| s.trim().is_empty())
+                            .unwrap_or(true)
+                        {
+                            if let Some(d) = resp
+                                .headers()
+                                .get("date")
+                                .and_then(|v| v.to_str().ok())
+                                .and_then(parse_http_date)
+                            {
+                                record_offset(
+                                    (d - now()) as f64,
+                                    format!("HTTP-Date {}", host_of(url)),
+                                );
                             }
                         }
                         let mut hb = get().heartbeat.lk();
                         if resp.status().is_success() {
                             hb.last_ok = Some(now());
                         } else {
-                            hb.last_error = Some((now(), format!("{} antwortet {}", host_of(url), resp.status())));
+                            hb.last_error = Some((
+                                now(),
+                                format!("{} antwortet {}", host_of(url), resp.status()),
+                            ));
                         }
                     }
                     Err(e) => {
@@ -831,9 +1067,17 @@ fn parse_http_date(s: &str) -> Option<i64> {
         return None;
     }
     let day: i64 = p[1].parse().ok()?;
-    let month = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"].iter().position(|m| *m == p[2])? as i64 + 1;
+    let month = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ]
+    .iter()
+    .position(|m| *m == p[2])? as i64
+        + 1;
     let year: i64 = p[3].parse().ok()?;
-    let hms: Vec<i64> = p[4].split(':').map(|x| x.parse().ok()).collect::<Option<Vec<_>>>()?;
+    let hms: Vec<i64> = p[4]
+        .split(':')
+        .map(|x| x.parse().ok())
+        .collect::<Option<Vec<_>>>()?;
     if hms.len() != 3 {
         return None;
     }
@@ -878,7 +1122,10 @@ pub async fn wait_for_signal() {
 /// Geordnetes Beenden: neue Neustarts unterbinden, Datenbanken sichern, App-Log leeren.
 pub fn shutdown(state: &AppState) {
     get().shutting_down.store(true, Ordering::SeqCst);
-    let msg = format!("AV Pilot {} wird beendet (Signal)", env!("CARGO_PKG_VERSION"));
+    let msg = format!(
+        "AV Pilot {} wird beendet (Signal)",
+        env!("CARGO_PKG_VERSION")
+    );
     tracing::info!("{msg}");
     crate::applog::app(crate::applog::Level::Info, "system", "app.stop", &msg, None);
     state.devices.inv.checkpoint();
@@ -893,15 +1140,24 @@ mod tests {
     #[test]
     fn http_date() {
         assert_eq!(parse_http_date("Thu, 01 Jan 1970 00:00:00 GMT"), Some(0));
-        assert_eq!(parse_http_date("Sun, 06 Dec 2026 17:30:00 GMT"), Some(1_796_578_200));
-        assert_eq!(parse_http_date("Tue, 29 Feb 2028 12:00:00 GMT"), Some(1_835_438_400));
+        assert_eq!(
+            parse_http_date("Sun, 06 Dec 2026 17:30:00 GMT"),
+            Some(1_796_578_200)
+        );
+        assert_eq!(
+            parse_http_date("Tue, 29 Feb 2028 12:00:00 GMT"),
+            Some(1_835_438_400)
+        );
         assert_eq!(parse_http_date("kaputt"), None);
     }
 
     #[test]
     fn host_only() {
         assert_eq!(host_of("https://hc-ping.com/1234-geheim"), "hc-ping.com");
-        assert_eq!(host_of("http://10.0.0.5:3001/api/push/abc?status=up"), "10.0.0.5:3001");
+        assert_eq!(
+            host_of("http://10.0.0.5:3001/api/push/abc?status=up"),
+            "10.0.0.5:3001"
+        );
     }
 
     #[tokio::test]
@@ -928,12 +1184,28 @@ mod tests {
         let tick = SUPERVISOR_TICK;
         // Fall aus dem Betrieb: Rechner/VM 8226 s angehalten, danach kommt der Prüftakt
         // mit derselben Verspätung wie der Herzschlag – kein Neustart
-        assert_eq!(judge(Duration::from_secs(8226), Some(Duration::from_secs(8226)), max), Verdict::Paused);
-        assert_eq!(judge(Duration::from_secs(31), Some(Duration::from_secs(400)), max), Verdict::Paused);
+        assert_eq!(
+            judge(
+                Duration::from_secs(8226),
+                Some(Duration::from_secs(8226)),
+                max
+            ),
+            Verdict::Paused
+        );
+        assert_eq!(
+            judge(Duration::from_secs(31), Some(Duration::from_secs(400)), max),
+            Verdict::Paused
+        );
         // echter Hänger: Supervisor läuft im Takt, Task meldet sich nicht
-        assert_eq!(judge(tick, Some(Duration::from_secs(301)), max), Verdict::Stale);
+        assert_eq!(
+            judge(tick, Some(Duration::from_secs(301)), max),
+            Verdict::Stale
+        );
         // normal
-        assert_eq!(judge(tick, Some(Duration::from_secs(4)), max), Verdict::Alive);
+        assert_eq!(
+            judge(tick, Some(Duration::from_secs(4)), max),
+            Verdict::Alive
+        );
         assert_eq!(judge(tick, None, max), Verdict::Alive);
     }
 
@@ -965,8 +1237,15 @@ mod tests {
         // weder Task noch Supervisor kommen dran
         std::thread::sleep(Duration::from_secs(36));
         tokio::time::sleep(Duration::from_secs(6)).await;
-        assert_eq!(RUNS.load(Ordering::SeqCst), 1, "Task nach Pause neu gestartet");
-        assert_eq!(get().tasks.lk().get("test-pause").map(|t| t.restarts), Some(0));
+        assert_eq!(
+            RUNS.load(Ordering::SeqCst),
+            1,
+            "Task nach Pause neu gestartet"
+        );
+        assert_eq!(
+            get().tasks.lk().get("test-pause").map(|t| t.restarts),
+            Some(0)
+        );
     }
 
     #[tokio::test]

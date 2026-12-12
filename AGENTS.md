@@ -232,6 +232,7 @@ Repo: https://github.com/Traxpoint/av-pilot Deployment als Docker-Image / .app-D
 - `cargo check` / `cargo run` (benötigt libssh2-1-dev, pkg-config, libssl-dev).
 - Alternativ ohne Host-Pakete: Build im Container
   `docker run --rm -v $PWD:/app -w /app rust:1-bookworm bash -c "apt-get update && apt-get install -y pkg-config libssh2-1-dev libssl-dev && cargo check"`
+- Vor jedem Commit: `cargo fmt` und `cargo clippy --locked --all-targets -- -D warnings` (CI-Job „Format + Clippy“ prüft beides).
 - `docker build -t av-pilot .`
 - `./build-app.sh` erzeugt `dist/av-pilot-<version>.app`.
 - Release: Version in Cargo.toml + app.json (version/image), Tag vX.Y.Z,

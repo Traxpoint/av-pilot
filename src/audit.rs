@@ -157,7 +157,14 @@ pub fn purge_older_than(data_dir: &Path, days: i64) {
         if kept.is_empty() && i > 0 {
             let _ = fs::remove_file(&path);
         } else {
-            let _ = fs::write(&path, if kept.is_empty() { String::new() } else { kept + "\n" });
+            let _ = fs::write(
+                &path,
+                if kept.is_empty() {
+                    String::new()
+                } else {
+                    kept + "\n"
+                },
+            );
         }
     }
 }
@@ -281,7 +288,11 @@ mod tests {
         fs::create_dir_all(&dir).unwrap();
         for round in 0..(BACKUPS + 2) {
             // Aktuelle Datei über das Limit bringen, dann rotiert der nächste Eintrag
-            let mut f = fs::OpenOptions::new().create(true).append(true).open(log_path(&dir)).unwrap();
+            let mut f = fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(log_path(&dir))
+                .unwrap();
             f.write_all(&vec![b'x'; (MAX_BYTES + 1) as usize]).unwrap();
             drop(f);
             log(&dir, "admin", "test", &format!("Runde {round}"), None);

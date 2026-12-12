@@ -9,7 +9,10 @@ use crate::models::{AuthMethod, Connection};
 
 /// TCP-Verbindung mit optionaler Schnittstellenbindung (SO_BINDTODEVICE)
 /// für Multi-LAN-Setups. Ohne bind_device = bisheriges Verhalten.
-pub fn tcp_connect(addr: std::net::SocketAddr, bind_device: Option<&str>) -> std::io::Result<TcpStream> {
+pub fn tcp_connect(
+    addr: std::net::SocketAddr,
+    bind_device: Option<&str>,
+) -> std::io::Result<TcpStream> {
     if bind_device.is_none() {
         return TcpStream::connect_timeout(&addr, Duration::from_secs(10));
     }
@@ -90,9 +93,7 @@ pub fn open_session(conn: &Connection, data_dir: &Path) -> Result<Session> {
                 &conn.username,
                 Some(&pub_path),
                 &priv_path,
-                conn.key_passphrase
-                    .as_deref()
-                    .filter(|p| !p.is_empty()),
+                conn.key_passphrase.as_deref().filter(|p| !p.is_empty()),
             )
             .context("Schlüssel-Authentifizierung fehlgeschlagen")?;
         }

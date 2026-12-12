@@ -34,11 +34,17 @@ const BACKOFF: [i64; 7] = [30, 60, 120, 300, 600, 900, 1800];
 const MAX_BACKOFF: i64 = 3600;
 
 fn now() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
 }
 
 fn clip(s: &str, n: usize) -> String {
-    s.chars().filter(|c| !c.is_control() || *c == '\n').take(n).collect()
+    s.chars()
+        .filter(|c| !c.is_control() || *c == '\n')
+        .take(n)
+        .collect()
 }
 
 /// Einstellungen der zusätzlichen Kanäle (in GlobalSettings.notify)
@@ -102,7 +108,13 @@ fn enqueue(state: &AppState, item: OutboxItem) {
 }
 
 /// Mail an `recipients` einreihen (nur wenn ein SMTP-Server eingerichtet ist).
-pub fn mail(state: &AppState, source: &str, recipients: &[String], subject: &str, body: &str) -> bool {
+pub fn mail(
+    state: &AppState,
+    source: &str,
+    recipients: &[String],
+    subject: &str,
+    body: &str,
+) -> bool {
     let cfg = state.devices.settings().mail;
     if cfg.host.is_empty() || cfg.from.is_empty() || recipients.is_empty() {
         return false;
@@ -128,9 +140,21 @@ pub fn event(state: &AppState, source: &str, subject: &str, body: &str) -> bool 
         return false;
     }
     let mut any = false;
-    for (on, ch) in [(n.webhook_enabled, "webhook"), (n.syslog_enabled && !n.syslog_target.is_empty(), "syslog")] {
+    for (on, ch) in [
+        (n.webhook_enabled, "webhook"),
+        (n.syslog_enabled && !n.syslog_target.is_empty(), "syslog"),
+    ] {
         if on {
-            enqueue(state, OutboxItem { channel: ch.into(), source: source.into(), subject: subject.into(), body: body.into(), ..Default::default() });
+            enqueue(
+                state,
+                OutboxItem {
+                    channel: ch.into(),
+                    source: source.into(),
+                    subject: subject.into(),
+                    body: body.into(),
+                    ..Default::default()
+                },
+            );
             any = true;
         }
     }
@@ -153,7 +177,8 @@ pub fn spawn(state: Arc<AppState>) {
             loop {
                 crate::health::beat("notify");
                 let st = state.clone();
-                let due = tokio::task::spawn_blocking(move || st.devices.db.outbox_due(now(), 20)).await??;
+                let due = tokio::task::spawn_blocking(move || st.devices.db.outbox_due(now(), 20))
+                    .await??;
                 // Kanäle parallel, innerhalb eines Kanals der Reihe nach: ein nicht
                 // erreichbarer Mailserver hält Webhook und Syslog nicht mehr auf
                 let mut by_channel: Vec<(String, Vec<OutboxItem>)> = Vec::new();
@@ -190,9 +215,21 @@ async fn deliver(state: &Arc<AppState>, client: &reqwest::Client, item: OutboxIt
     let mut body = item.body.clone();
     if t - item.created > 120 {
         let when = time::OffsetDateTime::from_unix_timestamp(item.created)
-            .map(|d| format!("{:02}.{:02}.{} {:02}:{:02} UTC", d.day(), d.month() as u8, d.year(), d.hour(), d.minute()))
+            .map(|d| {
+                format!(
+                    "{:02}.{:02}.{} {:02}:{:02} UTC",
+                    d.day(),
+                    d.month() as u8,
+                    d.year(),
+                    d.hour(),
+                    d.minute()
+                )
+            })
             .unwrap_or_else(|_| item.created.to_string());
-        body = format!("Hinweis: verspätet zugestellt – ausgelöst am {when}, Zustellversuch {}.\n\n{body}", item.attempts + 1);
+        body = format!(
+            "Hinweis: verspätet zugestellt – ausgelöst am {when}, Zustellversuch {}.\n\n{body}",
+            item.attempts + 1
+        );
     }
     let res: anyhow::Result<()> = match item.channel.as_str() {
         "mail" => send_mail(state, &item, &body).await,
@@ -205,7 +242,10 @@ async fn deliver(state: &Arc<AppState>, client: &reqwest::Client, item: OutboxIt
         Ok(()) => Ok(()),
         Err(e) => {
             let msg = clip(&format!("{e:#}"), 300);
-            let wait = BACKOFF.get(item.attempts as usize).copied().unwrap_or(MAX_BACKOFF);
+            let wait = BACKOFF
+                .get(item.attempts as usize)
+                .copied()
+                .unwrap_or(MAX_BACKOFF);
             let next = t + wait;
             if next - item.created > retry_hours * 3600 {
                 Err((msg, None))
@@ -227,24 +267,59 @@ async fn deliver(state: &Arc<AppState>, client: &reqwest::Client, item: OutboxIt
                     Err((m, _)) => eng.last_error = Some((t, m.clone())),
                 }
             }
-            "trap" => crate::trapmail::record_result(&state.devices.mail, res.map_err(|e| anyhow::anyhow!("{e:#}"))),
+            "trap" => crate::trapmail::record_result(
+                &state.devices.mail,
+                res.map_err(|e| anyhow::anyhow!("{e:#}")),
+            ),
             _ => {}
         }
     }
     match &outcome {
         Ok(()) => {
             if item.attempts > 0 {
-                let msg = format!("{} nach {} Versuchen zugestellt: {}", channel_name(&item.channel), item.attempts + 1, clip(&item.subject, 150));
-                crate::applog::app(crate::applog::Level::Info, "monitoring", "notify.delivered", &msg, None);
+                let msg = format!(
+                    "{} nach {} Versuchen zugestellt: {}",
+                    channel_name(&item.channel),
+                    item.attempts + 1,
+                    clip(&item.subject, 150)
+                );
+                crate::applog::app(
+                    crate::applog::Level::Info,
+                    "monitoring",
+                    "notify.delivered",
+                    &msg,
+                    None,
+                );
             }
         }
         Err((m, Some(_))) if item.attempts == 0 => {
-            let msg = format!("{} fehlgeschlagen, wird wiederholt: {m} – {}", channel_name(&item.channel), clip(&item.subject, 150));
-            crate::applog::app(crate::applog::Level::Warn, "monitoring", "notify.retry", &msg, None);
+            let msg = format!(
+                "{} fehlgeschlagen, wird wiederholt: {m} – {}",
+                channel_name(&item.channel),
+                clip(&item.subject, 150)
+            );
+            crate::applog::app(
+                crate::applog::Level::Warn,
+                "monitoring",
+                "notify.retry",
+                &msg,
+                None,
+            );
         }
         Err((m, None)) => {
-            let msg = format!("{} endgültig gescheitert nach {} Versuchen: {m} – {}", channel_name(&item.channel), item.attempts + 1, clip(&item.subject, 150));
-            crate::applog::app(crate::applog::Level::Error, "monitoring", "notify.failed", &msg, None);
+            let msg = format!(
+                "{} endgültig gescheitert nach {} Versuchen: {m} – {}",
+                channel_name(&item.channel),
+                item.attempts + 1,
+                clip(&item.subject, 150)
+            );
+            crate::applog::app(
+                crate::applog::Level::Error,
+                "monitoring",
+                "notify.failed",
+                &msg,
+                None,
+            );
         }
         _ => {}
     }
@@ -285,18 +360,41 @@ async fn send_mail(state: &AppState, item: &OutboxItem, body: &str) -> anyhow::R
 }
 
 fn host_of(url: &str) -> String {
-    url.split("://").nth(1).and_then(|r| r.split(['/', '?']).next()).unwrap_or("").to_string()
+    url.split("://")
+        .nth(1)
+        .and_then(|r| r.split(['/', '?']).next())
+        .unwrap_or("")
+        .to_string()
 }
 
-async fn send_webhook(state: &AppState, client: &reqwest::Client, item: &OutboxItem, body: &str) -> anyhow::Result<()> {
+async fn send_webhook(
+    state: &AppState,
+    client: &reqwest::Client,
+    item: &OutboxItem,
+    body: &str,
+) -> anyhow::Result<()> {
     let n = state.devices.settings().notify;
     let Some(url) = crate::vault::device_secret_get(&state.data_dir, WEBHOOK_SECRET_ID) else {
         anyhow::bail!("keine Webhook-URL gespeichert");
     };
     let req = if n.webhook_format == "text" {
         // ntfy/Gotify & Co.: Text im Body, Titel als Header (Nicht-ASCII ersetzt)
-        let title: String = item.subject.chars().map(|c| if c.is_ascii() && !c.is_control() { c } else { '?' }).collect();
-        client.post(&url).header("Title", title).header("Content-Type", "text/plain; charset=utf-8").body(body.to_string())
+        let title: String = item
+            .subject
+            .chars()
+            .map(|c| {
+                if c.is_ascii() && !c.is_control() {
+                    c
+                } else {
+                    '?'
+                }
+            })
+            .collect();
+        client
+            .post(&url)
+            .header("Title", title)
+            .header("Content-Type", "text/plain; charset=utf-8")
+            .body(body.to_string())
     } else {
         client.post(&url).json(&json!({
             "text": format!("{}\n\n{}", item.subject, body),
@@ -326,14 +424,28 @@ async fn send_webhook(state: &AppState, client: &reqwest::Client, item: &OutboxI
 
 /// Syslog-Zeile nach RFC 5424 (Facility local0)
 pub fn syslog_line(item: &OutboxItem, body: &str) -> String {
-    let sev = if item.subject.contains("Entwarnung") || item.subject.contains("beendet") { 5 } else { 4 };
+    let sev = if item.subject.contains("Entwarnung") || item.subject.contains("beendet") {
+        5
+    } else {
+        4
+    };
     let pri = 16 * 8 + sev;
     let ts = time::OffsetDateTime::from_unix_timestamp(now())
         .ok()
-        .and_then(|t| t.format(&time::format_description::well_known::Rfc3339).ok())
+        .and_then(|t| {
+            t.format(&time::format_description::well_known::Rfc3339)
+                .ok()
+        })
         .unwrap_or_else(|| "-".into());
-    let host = std::env::var("HOSTNAME").ok().filter(|h| !h.is_empty()).unwrap_or_else(|| "av-pilot".into());
-    let text: String = format!("{} | {}", item.subject, body).replace(['\r', '\n'], " ").chars().take(1800).collect();
+    let host = std::env::var("HOSTNAME")
+        .ok()
+        .filter(|h| !h.is_empty())
+        .unwrap_or_else(|| "av-pilot".into());
+    let text: String = format!("{} | {}", item.subject, body)
+        .replace(['\r', '\n'], " ")
+        .chars()
+        .take(1800)
+        .collect();
     format!("<{pri}>1 {ts} {host} AV-Pilot - {} - {text}", item.source)
 }
 
@@ -343,18 +455,30 @@ async fn send_syslog(state: &AppState, item: &OutboxItem, body: &str) -> anyhow:
     if target.is_empty() {
         anyhow::bail!("kein Syslog-Ziel");
     }
-    let target = if target.contains(':') { target } else { format!("{target}:514") };
+    let target = if target.contains(':') {
+        target
+    } else {
+        format!("{target}:514")
+    };
     let line = syslog_line(item, body);
-    let addr = tokio::net::lookup_host(&target).await?.next().ok_or_else(|| anyhow::anyhow!("{target} nicht auflösbar"))?;
+    let addr = tokio::net::lookup_host(&target)
+        .await?
+        .next()
+        .ok_or_else(|| anyhow::anyhow!("{target} nicht auflösbar"))?;
     if n.syslog_proto == "tcp" {
         use tokio::io::AsyncWriteExt;
-        let mut s = tokio::time::timeout(Duration::from_secs(5), tokio::net::TcpStream::connect(addr))
-            .await
-            .map_err(|_| anyhow::anyhow!("{target}: Zeitüberschreitung"))??;
+        let mut s =
+            tokio::time::timeout(Duration::from_secs(5), tokio::net::TcpStream::connect(addr))
+                .await
+                .map_err(|_| anyhow::anyhow!("{target}: Zeitüberschreitung"))??;
         s.write_all(format!("{line}\n").as_bytes()).await?;
         s.flush().await?;
     } else {
-        let bind = if addr.is_ipv6() { "[::]:0" } else { "0.0.0.0:0" };
+        let bind = if addr.is_ipv6() {
+            "[::]:0"
+        } else {
+            "0.0.0.0:0"
+        };
         let sock = tokio::net::UdpSocket::bind(bind).await?;
         sock.send_to(line.as_bytes(), addr).await?;
     }
@@ -368,16 +492,24 @@ async fn send_syslog(state: &AppState, item: &OutboxItem, body: &str) -> anyhow:
 fn settings_json(state: &AppState) -> serde_json::Value {
     let n = state.devices.settings().notify;
     let mut v = json!(n);
-    v["has_webhook_url"] = json!(crate::vault::device_secret_get(&state.data_dir, WEBHOOK_SECRET_ID).is_some());
+    v["has_webhook_url"] =
+        json!(crate::vault::device_secret_get(&state.data_dir, WEBHOOK_SECRET_ID).is_some());
     v["outbox"] = json!(state.devices.db.outbox_stats());
     v
 }
 
 /// `GET /api/notify`: Einstellungen der zusätzlichen Kanäle und Zustand der Warteschlange
-pub async fn get_settings(State(state): State<Arc<AppState>>, headers: axum::http::HeaderMap) -> Result<Json<serde_json::Value>, ApiError> {
+pub async fn get_settings(
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+) -> Result<Json<serde_json::Value>, ApiError> {
     crate::api::require_admin_pub(&state, &headers)?;
     let st = state.clone();
-    Ok(Json(tokio::task::spawn_blocking(move || settings_json(&st)).await.map_err(|e| ApiError::internal(e.into()))?))
+    Ok(Json(
+        tokio::task::spawn_blocking(move || settings_json(&st))
+            .await
+            .map_err(|e| ApiError::internal(e.into()))?,
+    ))
 }
 
 #[derive(Deserialize)]
@@ -404,7 +536,11 @@ pub async fn put_settings(
         n.syslog_proto = "udp".into();
     }
     n.syslog_target = n.syslog_target.trim().to_string();
-    if n.syslog_target.len() > 255 || n.syslog_target.chars().any(|c| c.is_whitespace() || c.is_control()) {
+    if n.syslog_target.len() > 255
+        || n.syslog_target
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control())
+    {
         return Err(ApiError::bad_request("Ungültiges Syslog-Ziel"));
     }
     if n.syslog_enabled && n.syslog_target.is_empty() {
@@ -412,22 +548,42 @@ pub async fn put_settings(
     }
     if let Some(u) = &inp.webhook_url {
         let u = u.trim();
-        if !u.is_empty() && (!(u.starts_with("https://") || u.starts_with("http://")) || u.len() > 2048 || u.chars().any(|c| c.is_whitespace() || c.is_control())) {
-            return Err(ApiError::bad_request("Ungültige Webhook-URL (http:// oder https://)"));
+        if !u.is_empty()
+            && (!(u.starts_with("https://") || u.starts_with("http://"))
+                || u.len() > 2048
+                || u.chars().any(|c| c.is_whitespace() || c.is_control()))
+        {
+            return Err(ApiError::bad_request(
+                "Ungültige Webhook-URL (http:// oder https://)",
+            ));
         }
-        crate::vault::device_secret_set(&state.data_dir, WEBHOOK_SECRET_ID, if u.is_empty() { None } else { Some(u) }).map_err(|e| ApiError::internal(e.into()))?;
+        crate::vault::device_secret_set(
+            &state.data_dir,
+            WEBHOOK_SECRET_ID,
+            if u.is_empty() { None } else { Some(u) },
+        )
+        .map_err(|e| ApiError::internal(e.into()))?;
     }
-    if n.webhook_enabled && crate::vault::device_secret_get(&state.data_dir, WEBHOOK_SECRET_ID).is_none() {
+    if n.webhook_enabled
+        && crate::vault::device_secret_get(&state.data_dir, WEBHOOK_SECRET_ID).is_none()
+    {
         return Err(ApiError::bad_request("Webhook-URL fehlt"));
     }
     let detail = format!(
         "Kanäle: Webhook {} ({}), Syslog {} {}/{}; Quellen Alarme {} Traps {} System {}; Wiederholung {} h",
         n.webhook_enabled, n.webhook_format, n.syslog_enabled, n.syslog_proto, n.syslog_target, n.alerts, n.traps, n.health, n.retry_hours
     );
-    state.devices.set_notify_settings(n).map_err(|e| ApiError::internal(e.into()))?;
+    state
+        .devices
+        .set_notify_settings(n)
+        .map_err(|e| ApiError::internal(e.into()))?;
     crate::api::audit_pub(&state, &headers, "notify.config", &detail);
     let st = state.clone();
-    Ok(Json(tokio::task::spawn_blocking(move || settings_json(&st)).await.map_err(|e| ApiError::internal(e.into()))?))
+    Ok(Json(
+        tokio::task::spawn_blocking(move || settings_json(&st))
+            .await
+            .map_err(|e| ApiError::internal(e.into()))?,
+    ))
 }
 
 #[derive(Deserialize)]
@@ -437,7 +593,11 @@ pub struct TestInput {
 }
 
 /// `POST /api/notify/test`: sofortige Testmeldung über einen Kanal (ohne Warteschlange)
-pub async fn test(State(state): State<Arc<AppState>>, headers: axum::http::HeaderMap, Json(inp): Json<TestInput>) -> Result<Json<serde_json::Value>, ApiError> {
+pub async fn test(
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+    Json(inp): Json<TestInput>,
+) -> Result<Json<serde_json::Value>, ApiError> {
     crate::api::require_admin_pub(&state, &headers)?;
     let item = OutboxItem {
         channel: inp.channel.clone(),
@@ -447,13 +607,25 @@ pub async fn test(State(state): State<Arc<AppState>>, headers: axum::http::Heade
         created: now(),
         ..Default::default()
     };
-    let client = reqwest::Client::builder().timeout(Duration::from_secs(15)).build().map_err(|e| ApiError::internal(e.into()))?;
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(15))
+        .build()
+        .map_err(|e| ApiError::internal(e.into()))?;
     let res = match inp.channel.as_str() {
         "webhook" => send_webhook(&state, &client, &item, &item.body).await,
         "syslog" => send_syslog(&state, &item, &item.body).await,
         _ => return Err(ApiError::bad_request("Unbekannter Kanal")),
     };
-    crate::api::audit_pub(&state, &headers, "notify.test", &format!("{} {}", inp.channel, if res.is_ok() { "ok" } else { "Fehler" }));
+    crate::api::audit_pub(
+        &state,
+        &headers,
+        "notify.test",
+        &format!(
+            "{} {}",
+            inp.channel,
+            if res.is_ok() { "ok" } else { "Fehler" }
+        ),
+    );
     match res {
         Ok(()) => Ok(Json(json!({"ok": true}))),
         Err(e) => Err(ApiError::bad_request(clip(&format!("{e:#}"), 300))),
@@ -461,13 +633,20 @@ pub async fn test(State(state): State<Arc<AppState>>, headers: axum::http::Heade
 }
 
 /// `GET /api/notify/outbox`: letzte Einträge der Warteschlange
-pub async fn outbox(State(state): State<Arc<AppState>>, headers: axum::http::HeaderMap) -> Result<Json<serde_json::Value>, ApiError> {
+pub async fn outbox(
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+) -> Result<Json<serde_json::Value>, ApiError> {
     crate::api::require_admin_pub(&state, &headers)?;
     let st = state.clone();
-    let (list, stats) = tokio::task::spawn_blocking(move || (st.devices.db.outbox_list(100), st.devices.db.outbox_stats()))
-        .await
-        .map_err(|e| ApiError::internal(e.into()))?;
-    Ok(Json(json!({"items": list.map_err(|e| ApiError::internal(e.into()))?, "stats": stats})))
+    let (list, stats) = tokio::task::spawn_blocking(move || {
+        (st.devices.db.outbox_list(100), st.devices.db.outbox_stats())
+    })
+    .await
+    .map_err(|e| ApiError::internal(e.into()))?;
+    Ok(Json(
+        json!({"items": list.map_err(|e| ApiError::internal(e.into()))?, "stats": stats}),
+    ))
 }
 
 #[cfg(test)]
@@ -476,7 +655,11 @@ mod tests {
 
     #[test]
     fn syslog_line_is_single_line() {
-        let item = OutboxItem { source: "alert".into(), subject: "[AV Pilot] Alarm".into(), ..Default::default() };
+        let item = OutboxItem {
+            source: "alert".into(),
+            subject: "[AV Pilot] Alarm".into(),
+            ..Default::default()
+        };
         let l = syslog_line(&item, "Zeile 1\nZeile 2");
         assert!(l.starts_with("<132>1 "));
         assert!(!l.contains('\n'));

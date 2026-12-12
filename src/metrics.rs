@@ -115,8 +115,19 @@ pub struct MetricValue {
 }
 
 impl MetricValue {
-    pub fn new(metric: &str, instance: impl Into<String>, label: impl Into<String>, value: f64) -> Self {
-        Self { metric: metric.into(), instance: instance.into(), label: label.into(), value: Some(value), text: None }
+    pub fn new(
+        metric: &str,
+        instance: impl Into<String>,
+        label: impl Into<String>,
+        value: f64,
+    ) -> Self {
+        Self {
+            metric: metric.into(),
+            instance: instance.into(),
+            label: label.into(),
+            value: Some(value),
+            text: None,
+        }
     }
 }
 
@@ -136,28 +147,182 @@ pub struct MetricInfo {
 }
 
 pub const CATALOG: &[MetricInfo] = &[
-    MetricInfo { key: "down", unit: "", hysteresis: 0.0, fault: true, source: "SNMP/TCP", agg_max: true },
-    MetricInfo { key: "rtt", unit: "ms", hysteresis: 20.0, fault: false, source: "SNMP/TCP", agg_max: true },
-    MetricInfo { key: "reboot", unit: "", hysteresis: 0.0, fault: true, source: "sysUpTime", agg_max: true },
-    MetricInfo { key: "cpu", unit: "%", hysteresis: 5.0, fault: false, source: "HOST-RESOURCES, UCD-SNMP, CISCO-PROCESS", agg_max: true },
-    MetricInfo { key: "mem", unit: "%", hysteresis: 3.0, fault: false, source: "HOST-RESOURCES, UCD-SNMP", agg_max: true },
-    MetricInfo { key: "disk", unit: "%", hysteresis: 2.0, fault: false, source: "HOST-RESOURCES", agg_max: true },
-    MetricInfo { key: "temp", unit: "°C", hysteresis: 3.0, fault: false, source: "ENTITY-SENSOR, LM-SENSORS, NETGEAR, CISCO-ENVMON, Lightware LW3", agg_max: true },
-    MetricInfo { key: "fan", unit: "", hysteresis: 0.0, fault: true, source: "ENTITY-SENSOR, NETGEAR, CISCO-ENVMON", agg_max: false },
-    MetricInfo { key: "psu", unit: "", hysteresis: 0.0, fault: true, source: "NETGEAR, CISCO-ENVMON", agg_max: false },
-    MetricInfo { key: "if_util", unit: "%", hysteresis: 5.0, fault: false, source: "IF-MIB", agg_max: true },
-    MetricInfo { key: "if_errors", unit: "/min", hysteresis: 2.0, fault: false, source: "IF-MIB", agg_max: false },
-    MetricInfo { key: "if_discards", unit: "/min", hysteresis: 5.0, fault: false, source: "IF-MIB", agg_max: false },
-    MetricInfo { key: "if_mcast", unit: "pps", hysteresis: 1000.0, fault: false, source: "IF-MIB", agg_max: true },
-    MetricInfo { key: "link_lost", unit: "", hysteresis: 0.0, fault: true, source: "IF-MIB", agg_max: false },
-    MetricInfo { key: "poe_budget", unit: "%", hysteresis: 3.0, fault: false, source: "POWER-ETHERNET", agg_max: true },
-    MetricInfo { key: "poe_fault", unit: "", hysteresis: 0.0, fault: true, source: "POWER-ETHERNET", agg_max: false },
-    MetricInfo { key: "igmp_querier", unit: "", hysteresis: 0.0, fault: true, source: "IGMP-STD", agg_max: false },
-    MetricInfo { key: "igmp_groups", unit: "", hysteresis: 2.0, fault: false, source: "IGMP-STD", agg_max: true },
-    MetricInfo { key: "ptp_offset", unit: "µs", hysteresis: 0.5, fault: false, source: "PTPBASE (RFC 8173)", agg_max: true },
-    MetricInfo { key: "ptp_fault", unit: "", hysteresis: 0.0, fault: true, source: "PTPBASE (RFC 8173)", agg_max: false },
-    MetricInfo { key: "api_down", unit: "", hysteresis: 0.0, fault: true, source: "Crestron CIP, SVSI-API, AMX ICSP, Lightware LW3", agg_max: true },
-    MetricInfo { key: "custom", unit: "", hysteresis: 0.0, fault: false, source: "OID", agg_max: true },
+    MetricInfo {
+        key: "down",
+        unit: "",
+        hysteresis: 0.0,
+        fault: true,
+        source: "SNMP/TCP",
+        agg_max: true,
+    },
+    MetricInfo {
+        key: "rtt",
+        unit: "ms",
+        hysteresis: 20.0,
+        fault: false,
+        source: "SNMP/TCP",
+        agg_max: true,
+    },
+    MetricInfo {
+        key: "reboot",
+        unit: "",
+        hysteresis: 0.0,
+        fault: true,
+        source: "sysUpTime",
+        agg_max: true,
+    },
+    MetricInfo {
+        key: "cpu",
+        unit: "%",
+        hysteresis: 5.0,
+        fault: false,
+        source: "HOST-RESOURCES, UCD-SNMP, CISCO-PROCESS",
+        agg_max: true,
+    },
+    MetricInfo {
+        key: "mem",
+        unit: "%",
+        hysteresis: 3.0,
+        fault: false,
+        source: "HOST-RESOURCES, UCD-SNMP",
+        agg_max: true,
+    },
+    MetricInfo {
+        key: "disk",
+        unit: "%",
+        hysteresis: 2.0,
+        fault: false,
+        source: "HOST-RESOURCES",
+        agg_max: true,
+    },
+    MetricInfo {
+        key: "temp",
+        unit: "°C",
+        hysteresis: 3.0,
+        fault: false,
+        source: "ENTITY-SENSOR, LM-SENSORS, NETGEAR, CISCO-ENVMON, Lightware LW3",
+        agg_max: true,
+    },
+    MetricInfo {
+        key: "fan",
+        unit: "",
+        hysteresis: 0.0,
+        fault: true,
+        source: "ENTITY-SENSOR, NETGEAR, CISCO-ENVMON",
+        agg_max: false,
+    },
+    MetricInfo {
+        key: "psu",
+        unit: "",
+        hysteresis: 0.0,
+        fault: true,
+        source: "NETGEAR, CISCO-ENVMON",
+        agg_max: false,
+    },
+    MetricInfo {
+        key: "if_util",
+        unit: "%",
+        hysteresis: 5.0,
+        fault: false,
+        source: "IF-MIB",
+        agg_max: true,
+    },
+    MetricInfo {
+        key: "if_errors",
+        unit: "/min",
+        hysteresis: 2.0,
+        fault: false,
+        source: "IF-MIB",
+        agg_max: false,
+    },
+    MetricInfo {
+        key: "if_discards",
+        unit: "/min",
+        hysteresis: 5.0,
+        fault: false,
+        source: "IF-MIB",
+        agg_max: false,
+    },
+    MetricInfo {
+        key: "if_mcast",
+        unit: "pps",
+        hysteresis: 1000.0,
+        fault: false,
+        source: "IF-MIB",
+        agg_max: true,
+    },
+    MetricInfo {
+        key: "link_lost",
+        unit: "",
+        hysteresis: 0.0,
+        fault: true,
+        source: "IF-MIB",
+        agg_max: false,
+    },
+    MetricInfo {
+        key: "poe_budget",
+        unit: "%",
+        hysteresis: 3.0,
+        fault: false,
+        source: "POWER-ETHERNET",
+        agg_max: true,
+    },
+    MetricInfo {
+        key: "poe_fault",
+        unit: "",
+        hysteresis: 0.0,
+        fault: true,
+        source: "POWER-ETHERNET",
+        agg_max: false,
+    },
+    MetricInfo {
+        key: "igmp_querier",
+        unit: "",
+        hysteresis: 0.0,
+        fault: true,
+        source: "IGMP-STD",
+        agg_max: false,
+    },
+    MetricInfo {
+        key: "igmp_groups",
+        unit: "",
+        hysteresis: 2.0,
+        fault: false,
+        source: "IGMP-STD",
+        agg_max: true,
+    },
+    MetricInfo {
+        key: "ptp_offset",
+        unit: "µs",
+        hysteresis: 0.5,
+        fault: false,
+        source: "PTPBASE (RFC 8173)",
+        agg_max: true,
+    },
+    MetricInfo {
+        key: "ptp_fault",
+        unit: "",
+        hysteresis: 0.0,
+        fault: true,
+        source: "PTPBASE (RFC 8173)",
+        agg_max: false,
+    },
+    MetricInfo {
+        key: "api_down",
+        unit: "",
+        hysteresis: 0.0,
+        fault: true,
+        source: "Crestron CIP, SVSI-API, AMX ICSP, Lightware LW3",
+        agg_max: true,
+    },
+    MetricInfo {
+        key: "custom",
+        unit: "",
+        hysteresis: 0.0,
+        fault: false,
+        source: "OID",
+        agg_max: true,
+    },
 ];
 
 pub fn info(key: &str) -> Option<&'static MetricInfo> {
@@ -196,7 +361,10 @@ pub struct DevState {
 
 impl DevState {
     fn supported(&self, g: &'static str) -> bool {
-        self.unsupported.get(g).map(|t| t.elapsed() >= RETRY_UNSUPPORTED).unwrap_or(true)
+        self.unsupported
+            .get(g)
+            .map(|t| t.elapsed() >= RETRY_UNSUPPORTED)
+            .unwrap_or(true)
     }
 }
 
@@ -206,7 +374,9 @@ fn idx<'a>(oid: &'a str, col: &str) -> Option<&'a str> {
 }
 
 fn col_map(vbs: &[VarBind], col: &str) -> HashMap<String, Value> {
-    vbs.iter().filter_map(|(o, v)| idx(o, col).map(|i| (i.to_string(), v.clone()))).collect()
+    vbs.iter()
+        .filter_map(|(o, v)| idx(o, col).map(|i| (i.to_string(), v.clone())))
+        .collect()
 }
 
 fn num(v: Option<&Value>) -> Option<f64> {
@@ -243,10 +413,14 @@ fn delta(new: u64, old: u64, wrap32: bool) -> Option<u64> {
 /// PtpClockTimeInterval (IEEE 1588: Integer64, Nanosekunden × 2^16) → µs.
 pub fn ptp_interval_us(v: &Value) -> Option<f64> {
     let bytes: Vec<u8> = match v {
-        Value::Hex(h) | Value::Opaque(h) => h.split(':').flat_map(|p| {
-            // "aa:bb" oder "aabb"
-            (0..p.len() / 2).filter_map(move |i| u8::from_str_radix(&p[i * 2..i * 2 + 2], 16).ok())
-        }).collect(),
+        Value::Hex(h) | Value::Opaque(h) => h
+            .split(':')
+            .flat_map(|p| {
+                // "aa:bb" oder "aabb"
+                (0..p.len() / 2)
+                    .filter_map(move |i| u8::from_str_radix(&p[i * 2..i * 2 + 2], 16).ok())
+            })
+            .collect(),
         Value::Str(s) if s.len() == 8 => s.as_bytes().to_vec(),
         Value::Str(s) => return s.trim().parse::<f64>().ok().map(|ns| ns / 1000.0),
         Value::Int(i) => return Some(*i as f64 / 1000.0),
@@ -272,20 +446,36 @@ struct Ctx<'a> {
 
 impl Ctx<'_> {
     async fn walk(&self, col: &str, max: usize) -> Vec<VarBind> {
-        snmp::walk_bulk(self.addr, self.creds, col, max, self.opts).await.unwrap_or_default()
+        snmp::walk_bulk(self.addr, self.creds, col, max, self.opts)
+            .await
+            .unwrap_or_default()
     }
 }
 
 /// Wertet eine Geräteabfrage aus: `uptime` aus der Systemgruppe (Neustart-Erkennung).
-pub async fn collect(addr: SocketAddr, creds: &Credentials, opts: &ClientOpts, st: &mut DevState, uptime: Option<u32>) -> Vec<MetricValue> {
+pub async fn collect(
+    addr: SocketAddr,
+    creds: &Credentials,
+    opts: &ClientOpts,
+    st: &mut DevState,
+    uptime: Option<u32>,
+) -> Vec<MetricValue> {
     let c = Ctx { addr, creds, opts };
     let now = Instant::now();
-    let dt = st.last.map(|t| now.duration_since(t).as_secs_f64()).filter(|d| *d >= 1.0);
+    let dt = st
+        .last
+        .map(|t| now.duration_since(t).as_secs_f64())
+        .filter(|d| *d >= 1.0);
     let mut out: Vec<MetricValue> = Vec::new();
     let mut groups: Vec<&'static str> = Vec::new();
     // Neustart: sysUpTime kleiner als zuvor → Zähler nicht vergleichbar
     let rebooted = matches!((st.uptime, uptime), (Some(old), Some(new)) if new < old);
-    out.push(MetricValue::new("reboot", "", "", if rebooted { 1.0 } else { 0.0 }));
+    out.push(MetricValue::new(
+        "reboot",
+        "",
+        "",
+        if rebooted { 1.0 } else { 0.0 },
+    ));
     if rebooted {
         st.counters.clear();
     }
@@ -301,7 +491,12 @@ pub async fn collect(addr: SocketAddr, creds: &Credentials, opts: &ClientOpts, s
             groups.push("HOST-RESOURCES-MIB");
             let loads: Vec<f64> = load.iter().filter_map(|(_, v)| v.as_f64()).collect();
             if !loads.is_empty() {
-                out.push(MetricValue::new("cpu", "", "", loads.iter().sum::<f64>() / loads.len() as f64));
+                out.push(MetricValue::new(
+                    "cpu",
+                    "",
+                    "",
+                    loads.iter().sum::<f64>() / loads.len() as f64,
+                ));
             }
             if !st_type.is_empty() {
                 let descr = col_map(&c.walk(HR_ST_DESCR, 128).await, HR_ST_DESCR);
@@ -310,9 +505,13 @@ pub async fn collect(addr: SocketAddr, creds: &Credentials, opts: &ClientOpts, s
                 let used = col_map(&c.walk(HR_ST_USED, 128).await, HR_ST_USED);
                 let mut ram_done = false;
                 for (oid, v) in &st_type {
-                    let Some(i) = idx(oid, HR_ST_TYPE) else { continue };
+                    let Some(i) = idx(oid, HR_ST_TYPE) else {
+                        continue;
+                    };
                     let Value::Oid(t) = v else { continue };
-                    let (Some(sz), Some(us)) = (num(size.get(i)), num(used.get(i))) else { continue };
+                    let (Some(sz), Some(us)) = (num(size.get(i)), num(used.get(i))) else {
+                        continue;
+                    };
                     if sz <= 0.0 {
                         continue;
                     }
@@ -322,7 +521,11 @@ pub async fn collect(addr: SocketAddr, creds: &Credentials, opts: &ClientOpts, s
                     if t == HR_ST_RAM && !ram_done {
                         out.push(MetricValue::new("mem", "", label, pct));
                         ram_done = true;
-                    } else if (t == HR_ST_DISK || t == HR_ST_FLASH) && !label.starts_with("/run") && !label.starts_with("/dev") && !label.starts_with("/sys") {
+                    } else if (t == HR_ST_DISK || t == HR_ST_FLASH)
+                        && !label.starts_with("/run")
+                        && !label.starts_with("/dev")
+                        && !label.starts_with("/sys")
+                    {
                         out.push(MetricValue::new("disk", i, label, pct));
                     }
                 }
@@ -332,20 +535,49 @@ pub async fn collect(addr: SocketAddr, creds: &Credentials, opts: &ClientOpts, s
     // --- UCD-SNMP (Linux): CPU/RAM, falls HOST-RESOURCES nichts liefert
     let has = |out: &Vec<MetricValue>, m: &str| out.iter().any(|v| v.metric == m);
     if (!has(&out, "cpu") || !has(&out, "mem")) && st.supported("ucd") {
-        match snmp::get_many(addr, creds, &[UCD_CPU_IDLE, UCD_MEM_TOTAL, UCD_MEM_AVAIL, UCD_MEM_BUFFER, UCD_MEM_CACHED], opts).await {
+        match snmp::get_many(
+            addr,
+            creds,
+            &[
+                UCD_CPU_IDLE,
+                UCD_MEM_TOTAL,
+                UCD_MEM_AVAIL,
+                UCD_MEM_BUFFER,
+                UCD_MEM_CACHED,
+            ],
+            opts,
+        )
+        .await
+        {
             Ok(vbs) if !vbs.is_empty() => {
                 groups.push("UCD-SNMP-MIB");
-                let m: HashMap<&str, f64> = vbs.iter().filter_map(|(o, v)| v.as_f64().map(|x| (o.as_str(), x))).collect();
+                let m: HashMap<&str, f64> = vbs
+                    .iter()
+                    .filter_map(|(o, v)| v.as_f64().map(|x| (o.as_str(), x)))
+                    .collect();
                 if !has(&out, "cpu") {
                     if let Some(idle) = m.get(UCD_CPU_IDLE) {
-                        out.push(MetricValue::new("cpu", "", "", (100.0 - idle).clamp(0.0, 100.0)));
+                        out.push(MetricValue::new(
+                            "cpu",
+                            "",
+                            "",
+                            (100.0 - idle).clamp(0.0, 100.0),
+                        ));
                     }
                 }
                 if !has(&out, "mem") {
-                    if let (Some(total), Some(avail)) = (m.get(UCD_MEM_TOTAL), m.get(UCD_MEM_AVAIL)) {
+                    if let (Some(total), Some(avail)) = (m.get(UCD_MEM_TOTAL), m.get(UCD_MEM_AVAIL))
+                    {
                         if *total > 0.0 {
-                            let free = avail + m.get(UCD_MEM_BUFFER).unwrap_or(&0.0) + m.get(UCD_MEM_CACHED).unwrap_or(&0.0);
-                            out.push(MetricValue::new("mem", "", "", ((total - free.min(*total)) * 100.0 / total).clamp(0.0, 100.0)));
+                            let free = avail
+                                + m.get(UCD_MEM_BUFFER).unwrap_or(&0.0)
+                                + m.get(UCD_MEM_CACHED).unwrap_or(&0.0);
+                            out.push(MetricValue::new(
+                                "mem",
+                                "",
+                                "",
+                                ((total - free.min(*total)) * 100.0 / total).clamp(0.0, 100.0),
+                            ));
                         }
                     }
                 }
@@ -379,7 +611,9 @@ pub async fn collect(addr: SocketAddr, creds: &Credentials, opts: &ClientOpts, s
             let status = col_map(&c.walk(ENT_SENS_STATUS, MAX_ROWS).await, ENT_SENS_STATUS);
             let names = col_map(&c.walk(ENT_PHYS_NAME, MAX_ROWS * 2).await, ENT_PHYS_NAME);
             for (oid, t) in &types {
-                let Some(i) = idx(oid, ENT_SENS_TYPE) else { continue };
+                let Some(i) = idx(oid, ENT_SENS_TYPE) else {
+                    continue;
+                };
                 let label = text(names.get(i)).unwrap_or_else(|| format!("Sensor {i}"));
                 let ok = num(status.get(i)).map(|s| s == 1.0).unwrap_or(true);
                 match t.as_f64() {
@@ -397,7 +631,12 @@ pub async fn collect(addr: SocketAddr, creds: &Credentials, opts: &ClientOpts, s
                     // rpm(10): Lüfter; nonoperational(3) = Fehler
                     Some(10.0) => {
                         let failed = num(status.get(i)) == Some(3.0);
-                        let mut mv = MetricValue::new("fan", format!("ent.{i}"), label, if failed { 1.0 } else { 0.0 });
+                        let mut mv = MetricValue::new(
+                            "fan",
+                            format!("ent.{i}"),
+                            label,
+                            if failed { 1.0 } else { 0.0 },
+                        );
                         mv.text = num(value.get(i)).map(|r| format!("{r:.0} RPM"));
                         out.push(mv);
                     }
@@ -415,11 +654,18 @@ pub async fn collect(addr: SocketAddr, creds: &Credentials, opts: &ClientOpts, s
             groups.push("LM-SENSORS-MIB");
             let names = col_map(&c.walk(LM_TEMP_DEV, 64).await, LM_TEMP_DEV);
             for (oid, v) in &vals {
-                let Some(i) = idx(oid, LM_TEMP_VAL) else { continue };
+                let Some(i) = idx(oid, LM_TEMP_VAL) else {
+                    continue;
+                };
                 if let Some(x) = v.as_f64() {
                     let t = x / 1000.0;
                     if t > -60.0 && t < 200.0 {
-                        out.push(MetricValue::new("temp", format!("lm.{i}"), text(names.get(i)).unwrap_or_else(|| format!("Sensor {i}")), t));
+                        out.push(MetricValue::new(
+                            "temp",
+                            format!("lm.{i}"),
+                            text(names.get(i)).unwrap_or_else(|| format!("Sensor {i}")),
+                            t,
+                        ));
                     }
                 }
             }
@@ -437,7 +683,12 @@ pub async fn collect(addr: SocketAddr, creds: &Credentials, opts: &ClientOpts, s
             for (oid, v) in &temps {
                 if let (Some(i), Some(t)) = (idx(oid, NG_TEMP), v.as_f64()) {
                     if t > -60.0 && t < 200.0 && t != 0.0 {
-                        out.push(MetricValue::new("temp", format!("ng.{i}"), format!("Temp {}", i.replace('.', "/")), t));
+                        out.push(MetricValue::new(
+                            "temp",
+                            format!("ng.{i}"),
+                            format!("Temp {}", i.replace('.', "/")),
+                            t,
+                        ));
                     }
                 }
             }
@@ -446,22 +697,36 @@ pub async fn collect(addr: SocketAddr, creds: &Credentials, opts: &ClientOpts, s
             // nopower(5), notpowering(6), incompatible(7)
             let bad = |s: f64| s == 3.0 || s >= 5.0;
             for (oid, v) in &fans {
-                let Some(i) = idx(oid, NG_FAN_STATE) else { continue };
+                let Some(i) = idx(oid, NG_FAN_STATE) else {
+                    continue;
+                };
                 let Some(s) = v.as_f64() else { continue };
                 if s == 1.0 {
                     continue;
                 }
-                let mut mv = MetricValue::new("fan", format!("ng.{i}"), format!("Fan {}", i.replace('.', "/")), if bad(s) { 1.0 } else { 0.0 });
+                let mut mv = MetricValue::new(
+                    "fan",
+                    format!("ng.{i}"),
+                    format!("Fan {}", i.replace('.', "/")),
+                    if bad(s) { 1.0 } else { 0.0 },
+                );
                 mv.text = text(speeds.get(i)).map(|r| format!("{r} RPM"));
                 out.push(mv);
             }
             for (oid, v) in &psus {
-                let Some(i) = idx(oid, NG_PSU_STATE) else { continue };
+                let Some(i) = idx(oid, NG_PSU_STATE) else {
+                    continue;
+                };
                 let Some(s) = v.as_f64() else { continue };
                 if s == 1.0 {
                     continue;
                 }
-                out.push(MetricValue::new("psu", format!("ng.{i}"), format!("PSU {}", i.replace('.', "/")), if bad(s) { 1.0 } else { 0.0 }));
+                out.push(MetricValue::new(
+                    "psu",
+                    format!("ng.{i}"),
+                    format!("PSU {}", i.replace('.', "/")),
+                    if bad(s) { 1.0 } else { 0.0 },
+                ));
             }
         }
     }
@@ -479,18 +744,33 @@ pub async fn collect(addr: SocketAddr, creds: &Credentials, opts: &ClientOpts, s
             let pd = col_map(&c.walk(CS_PSU_DESCR, 16).await, CS_PSU_DESCR);
             for (oid, v) in &temps {
                 if let (Some(i), Some(t)) = (idx(oid, CS_TEMP_VAL), v.as_f64()) {
-                    out.push(MetricValue::new("temp", format!("cs.{i}"), text(td.get(i)).unwrap_or_else(|| format!("Temp {i}")), t));
+                    out.push(MetricValue::new(
+                        "temp",
+                        format!("cs.{i}"),
+                        text(td.get(i)).unwrap_or_else(|| format!("Temp {i}")),
+                        t,
+                    ));
                 }
             }
             // normal(1), warning(2), critical(3), shutdown(4), notPresent(5), notFunctioning(6)
             let bad = |s: f64| s == 3.0 || s == 4.0 || s == 6.0;
-            for (list, col, names, metric) in [(&fans, CS_FAN_STATE, &fd, "fan"), (&psus, CS_PSU_STATE, &pd, "psu")] {
+            for (list, col, names, metric) in [
+                (&fans, CS_FAN_STATE, &fd, "fan"),
+                (&psus, CS_PSU_STATE, &pd, "psu"),
+            ] {
                 for (oid, v) in list.iter() {
-                    let (Some(i), Some(s)) = (idx(oid, col), v.as_f64()) else { continue };
+                    let (Some(i), Some(s)) = (idx(oid, col), v.as_f64()) else {
+                        continue;
+                    };
                     if s == 5.0 {
                         continue;
                     }
-                    out.push(MetricValue::new(metric, format!("cs.{i}"), text(names.get(i)).unwrap_or_else(|| format!("{metric} {i}")), if bad(s) { 1.0 } else { 0.0 }));
+                    out.push(MetricValue::new(
+                        metric,
+                        format!("cs.{i}"),
+                        text(names.get(i)).unwrap_or_else(|| format!("{metric} {i}")),
+                        if bad(s) { 1.0 } else { 0.0 },
+                    ));
                 }
             }
         }
@@ -500,39 +780,66 @@ pub async fn collect(addr: SocketAddr, creds: &Credentials, opts: &ClientOpts, s
     let oper = c.walk(IF_OPER, MAX_ROWS).await;
     if !oper.is_empty() {
         groups.push("IF-MIB");
-        if st.names_at.map(|t| t.elapsed() >= NAMES_REFRESH).unwrap_or(true) {
+        if st
+            .names_at
+            .map(|t| t.elapsed() >= NAMES_REFRESH)
+            .unwrap_or(true)
+        {
             let names = col_map(&c.walk(IF_NAME, MAX_ROWS).await, IF_NAME);
-            let descr = if names.is_empty() { col_map(&c.walk(IF_DESCR, MAX_ROWS).await, IF_DESCR) } else { HashMap::new() };
+            let descr = if names.is_empty() {
+                col_map(&c.walk(IF_DESCR, MAX_ROWS).await, IF_DESCR)
+            } else {
+                HashMap::new()
+            };
             let alias = col_map(&c.walk(IF_ALIAS, MAX_ROWS).await, IF_ALIAS);
             let types = col_map(&c.walk(IF_TYPE, MAX_ROWS).await, IF_TYPE);
             st.if_names.clear();
             for (oid, _) in &oper {
                 let Some(i) = idx(oid, IF_OPER) else { continue };
-                let base = text(names.get(i)).or_else(|| text(descr.get(i))).unwrap_or_else(|| format!("if{i}"));
+                let base = text(names.get(i))
+                    .or_else(|| text(descr.get(i)))
+                    .unwrap_or_else(|| format!("if{i}"));
                 let label = match text(alias.get(i)) {
                     Some(a) if a != base => format!("{base} ({a})"),
                     _ => base,
                 };
                 st.if_names.insert(i.to_string(), label);
             }
-            st.if_types = types.iter().filter_map(|(k, v)| v.as_f64().map(|t| (k.clone(), t as i64))).collect();
+            st.if_types = types
+                .iter()
+                .filter_map(|(k, v)| v.as_f64().map(|t| (k.clone(), t as i64)))
+                .collect();
             st.names_at = Some(now);
         }
         let admin = col_map(&c.walk(IF_ADMIN, MAX_ROWS).await, IF_ADMIN);
         let hc_in = col_map(&c.walk(IF_HC_IN_OCT, MAX_ROWS).await, IF_HC_IN_OCT);
         let hc = !hc_in.is_empty();
         let (in_oct, out_oct) = if hc {
-            (hc_in, col_map(&c.walk(IF_HC_OUT_OCT, MAX_ROWS).await, IF_HC_OUT_OCT))
+            (
+                hc_in,
+                col_map(&c.walk(IF_HC_OUT_OCT, MAX_ROWS).await, IF_HC_OUT_OCT),
+            )
         } else {
-            (col_map(&c.walk(IF_IN_OCT, MAX_ROWS).await, IF_IN_OCT), col_map(&c.walk(IF_OUT_OCT, MAX_ROWS).await, IF_OUT_OCT))
+            (
+                col_map(&c.walk(IF_IN_OCT, MAX_ROWS).await, IF_IN_OCT),
+                col_map(&c.walk(IF_OUT_OCT, MAX_ROWS).await, IF_OUT_OCT),
+            )
         };
         let high = col_map(&c.walk(IF_HIGH_SPEED, MAX_ROWS).await, IF_HIGH_SPEED);
-        let speed = if high.is_empty() { col_map(&c.walk(IF_SPEED, MAX_ROWS).await, IF_SPEED) } else { HashMap::new() };
+        let speed = if high.is_empty() {
+            col_map(&c.walk(IF_SPEED, MAX_ROWS).await, IF_SPEED)
+        } else {
+            HashMap::new()
+        };
         let in_err = col_map(&c.walk(IF_IN_ERR, MAX_ROWS).await, IF_IN_ERR);
         let out_err = col_map(&c.walk(IF_OUT_ERR, MAX_ROWS).await, IF_OUT_ERR);
         let in_disc = col_map(&c.walk(IF_IN_DISC, MAX_ROWS).await, IF_IN_DISC);
         let out_disc = col_map(&c.walk(IF_OUT_DISC, MAX_ROWS).await, IF_OUT_DISC);
-        let mcast = if hc { col_map(&c.walk(IF_HC_IN_MCAST, MAX_ROWS).await, IF_HC_IN_MCAST) } else { HashMap::new() };
+        let mcast = if hc {
+            col_map(&c.walk(IF_HC_IN_MCAST, MAX_ROWS).await, IF_HC_IN_MCAST)
+        } else {
+            HashMap::new()
+        };
         let mut counters = HashMap::new();
         for (oid, ov) in &oper {
             let Some(i) = idx(oid, IF_OPER) else { continue };
@@ -540,7 +847,11 @@ pub async fn collect(addr: SocketAddr, creds: &Credentials, opts: &ClientOpts, s
             if matches!(st.if_types.get(i), Some(24)) {
                 continue;
             }
-            let label = st.if_names.get(i).cloned().unwrap_or_else(|| format!("if{i}"));
+            let label = st
+                .if_names
+                .get(i)
+                .cloned()
+                .unwrap_or_else(|| format!("if{i}"));
             let up = ov.as_f64() == Some(1.0);
             let admin_up = num(admin.get(i)).map(|a| a == 1.0).unwrap_or(true);
             // Link-Verlust: war innerhalb von 24 h „up“, ist jetzt „down“ und administrativ an
@@ -554,7 +865,12 @@ pub async fn collect(addr: SocketAddr, creds: &Credentials, opts: &ClientOpts, s
             if st.seen_up.contains_key(i) || !up {
                 let lost = !up && admin_up && st.seen_up.contains_key(i);
                 if lost || st.seen_up.contains_key(i) {
-                    out.push(MetricValue::new("link_lost", i, label.clone(), if lost { 1.0 } else { 0.0 }));
+                    out.push(MetricValue::new(
+                        "link_lost",
+                        i,
+                        label.clone(),
+                        if lost { 1.0 } else { 0.0 },
+                    ));
                 }
             }
             let cur = IfCounters {
@@ -566,23 +882,49 @@ pub async fn collect(addr: SocketAddr, creds: &Credentials, opts: &ClientOpts, s
                 mcast: uint(mcast.get(i)),
             };
             if let (Some(dt), Some(prev)) = (dt, st.counters.get(i)) {
-                let bps_speed = num(high.get(i)).map(|m| m * 1e6).or_else(|| num(speed.get(i))).unwrap_or(0.0);
+                let bps_speed = num(high.get(i))
+                    .map(|m| m * 1e6)
+                    .or_else(|| num(speed.get(i)))
+                    .unwrap_or(0.0);
                 let w = !cur.hc;
                 if up && bps_speed > 0.0 {
-                    if let (Some(di), Some(do_)) = (delta(cur.in_oct, prev.in_oct, w), delta(cur.out_oct, prev.out_oct, w)) {
+                    if let (Some(di), Some(do_)) = (
+                        delta(cur.in_oct, prev.in_oct, w),
+                        delta(cur.out_oct, prev.out_oct, w),
+                    ) {
                         let util = (di.max(do_) as f64 * 8.0 / dt) * 100.0 / bps_speed;
-                        out.push(MetricValue::new("if_util", i, label.clone(), util.min(100.0)));
+                        out.push(MetricValue::new(
+                            "if_util",
+                            i,
+                            label.clone(),
+                            util.min(100.0),
+                        ));
                     }
                 }
                 if let Some(d) = delta(cur.errors, prev.errors, true) {
-                    out.push(MetricValue::new("if_errors", i, label.clone(), d as f64 * 60.0 / dt));
+                    out.push(MetricValue::new(
+                        "if_errors",
+                        i,
+                        label.clone(),
+                        d as f64 * 60.0 / dt,
+                    ));
                 }
                 if let Some(d) = delta(cur.discards, prev.discards, true) {
-                    out.push(MetricValue::new("if_discards", i, label.clone(), d as f64 * 60.0 / dt));
+                    out.push(MetricValue::new(
+                        "if_discards",
+                        i,
+                        label.clone(),
+                        d as f64 * 60.0 / dt,
+                    ));
                 }
                 if let (Some(n), Some(p)) = (cur.mcast, prev.mcast) {
                     if let Some(d) = delta(n, p, false) {
-                        out.push(MetricValue::new("if_mcast", i, label.clone(), d as f64 / dt));
+                        out.push(MetricValue::new(
+                            "if_mcast",
+                            i,
+                            label.clone(),
+                            d as f64 / dt,
+                        ));
                     }
                 }
             }
@@ -598,12 +940,18 @@ pub async fn collect(addr: SocketAddr, creds: &Credentials, opts: &ClientOpts, s
             st.unsupported.insert("poe", now);
         } else {
             groups.push("POWER-ETHERNET-MIB");
-            let cons = col_map(&c.walk(PETH_MAIN_CONSUMPTION, 16).await, PETH_MAIN_CONSUMPTION);
+            let cons = col_map(
+                &c.walk(PETH_MAIN_CONSUMPTION, 16).await,
+                PETH_MAIN_CONSUMPTION,
+            );
             for (oid, v) in &power {
-                let Some(i) = idx(oid, PETH_MAIN_POWER) else { continue };
+                let Some(i) = idx(oid, PETH_MAIN_POWER) else {
+                    continue;
+                };
                 if let (Some(p), Some(u)) = (v.as_f64(), num(cons.get(i))) {
                     if p > 0.0 {
-                        let mut mv = MetricValue::new("poe_budget", i, format!("PSE {i}"), u * 100.0 / p);
+                        let mut mv =
+                            MetricValue::new("poe_budget", i, format!("PSE {i}"), u * 100.0 / p);
                         mv.text = Some(format!("{u:.0} / {p:.0} W"));
                         out.push(mv);
                     }
@@ -611,12 +959,24 @@ pub async fn collect(addr: SocketAddr, creds: &Credentials, opts: &ClientOpts, s
             }
             // fault(4), otherFault(6)
             for (oid, v) in &c.walk(PETH_PORT_DETECT, MAX_ROWS).await {
-                let Some(i) = idx(oid, PETH_PORT_DETECT) else { continue };
+                let Some(i) = idx(oid, PETH_PORT_DETECT) else {
+                    continue;
+                };
                 let s = v.as_f64().unwrap_or(0.0);
                 if s == 4.0 || s == 6.0 {
-                    out.push(MetricValue::new("poe_fault", i, format!("PoE-Port {}", i.replace('.', "/")), 1.0));
+                    out.push(MetricValue::new(
+                        "poe_fault",
+                        i,
+                        format!("PoE-Port {}", i.replace('.', "/")),
+                        1.0,
+                    ));
                 } else if s == 3.0 {
-                    out.push(MetricValue::new("poe_fault", i, format!("PoE-Port {}", i.replace('.', "/")), 0.0));
+                    out.push(MetricValue::new(
+                        "poe_fault",
+                        i,
+                        format!("PoE-Port {}", i.replace('.', "/")),
+                        0.0,
+                    ));
                 }
             }
         }
@@ -630,7 +990,9 @@ pub async fn collect(addr: SocketAddr, creds: &Credentials, opts: &ClientOpts, s
             groups.push("IGMP-STD-MIB");
             let querier = col_map(&c.walk(IGMP_IF_QUERIER, 256).await, IGMP_IF_QUERIER);
             for (oid, v) in &status {
-                let Some(i) = idx(oid, IGMP_IF_STATUS) else { continue };
+                let Some(i) = idx(oid, IGMP_IF_STATUS) else {
+                    continue;
+                };
                 if v.as_f64() != Some(1.0) {
                     continue;
                 }
@@ -639,8 +1001,13 @@ pub async fn collect(addr: SocketAddr, creds: &Credentials, opts: &ClientOpts, s
                     _ => String::new(),
                 };
                 let none = q.is_empty() || q == "0.0.0.0";
-                let label = st.if_names.get(i).cloned().unwrap_or_else(|| format!("if{i}"));
-                let mut mv = MetricValue::new("igmp_querier", i, label, if none { 1.0 } else { 0.0 });
+                let label = st
+                    .if_names
+                    .get(i)
+                    .cloned()
+                    .unwrap_or_else(|| format!("if{i}"));
+                let mut mv =
+                    MetricValue::new("igmp_querier", i, label, if none { 1.0 } else { 0.0 });
                 mv.text = Some(if none { "–".into() } else { q });
                 out.push(mv);
             }
@@ -657,19 +1024,33 @@ pub async fn collect(addr: SocketAddr, creds: &Credentials, opts: &ClientOpts, s
         } else {
             groups.push("PTPBASE-MIB");
             for (oid, v) in &offs {
-                let Some(i) = idx(oid, PTP_OFFSET) else { continue };
+                let Some(i) = idx(oid, PTP_OFFSET) else {
+                    continue;
+                };
                 if let Some(us) = ptp_interval_us(v) {
-                    let mut mv = MetricValue::new("ptp_offset", i, format!("PTP {}", ptp_label(i)), us.abs());
+                    let mut mv = MetricValue::new(
+                        "ptp_offset",
+                        i,
+                        format!("PTP {}", ptp_label(i)),
+                        us.abs(),
+                    );
                     mv.text = Some(format!("{us:+.3} µs"));
                     out.push(mv);
                 }
             }
             for (oid, v) in &ports {
-                let Some(i) = idx(oid, PTP_PORT_STATE) else { continue };
+                let Some(i) = idx(oid, PTP_PORT_STATE) else {
+                    continue;
+                };
                 let s = v.as_f64().unwrap_or(0.0) as i64;
                 // faulty(2), listening(4) = kein Master gefunden, uncalibrated(8)
                 let fault = matches!(s, 2 | 4 | 8);
-                let mut mv = MetricValue::new("ptp_fault", i, format!("PTP-Port {}", ptp_label(i)), if fault { 1.0 } else { 0.0 });
+                let mut mv = MetricValue::new(
+                    "ptp_fault",
+                    i,
+                    format!("PTP-Port {}", ptp_label(i)),
+                    if fault { 1.0 } else { 0.0 },
+                );
                 mv.text = Some(ptp_state_name(s).into());
                 out.push(mv);
             }
@@ -731,7 +1112,11 @@ mod tests {
     #[test]
     fn counter_delta() {
         assert_eq!(delta(150, 100, true), Some(50));
-        assert_eq!(delta(10, u32::MAX as u64 - 9, true), Some(20), "Counter32-Überlauf");
+        assert_eq!(
+            delta(10, u32::MAX as u64 - 9, true),
+            Some(20),
+            "Counter32-Überlauf"
+        );
         assert_eq!(delta(10, 1000, false), None, "Counter64-Reset");
     }
 
@@ -742,7 +1127,11 @@ mod tests {
         assert!((ptp_interval_us(&v).unwrap() - 1.5).abs() < 1e-9);
         // negativ: -2000 ns
         let n = (-2000i64 * 65536).to_be_bytes();
-        let h = n.iter().map(|b| format!("{b:02x}")).collect::<Vec<_>>().join(":");
+        let h = n
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<Vec<_>>()
+            .join(":");
         assert!((ptp_interval_us(&Value::Hex(h)).unwrap() + 2.0).abs() < 1e-9);
         assert_eq!(ptp_label("0.1.0.3"), "D0/P3");
     }
@@ -752,7 +1141,10 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn interop_collect() {
-        let addr: SocketAddr = std::env::var("SNMP_IT_ADDR").unwrap_or("127.0.0.1:16161".into()).parse().unwrap();
+        let addr: SocketAddr = std::env::var("SNMP_IT_ADDR")
+            .unwrap_or("127.0.0.1:16161".into())
+            .parse()
+            .unwrap();
         let opts = ClientOpts::default();
         for creds in [
             Credentials::V2c("public".into()),
@@ -768,19 +1160,30 @@ mod tests {
         ] {
             // GETBULK-Walk liefert dasselbe wie GETNEXT
             let a = snmp::walk(addr, &creds, IF_DESCR, 64, &opts).await.unwrap();
-            let b = snmp::walk_bulk(addr, &creds, IF_DESCR, 64, &opts).await.unwrap();
+            let b = snmp::walk_bulk(addr, &creds, IF_DESCR, 64, &opts)
+                .await
+                .unwrap();
             assert_eq!(a, b);
             let mut st = DevState::default();
             let v1 = collect(addr, &creds, &opts, &mut st, Some(100)).await;
             // CPU fehlt bei Agenten ohne Prozessordaten (z. B. in Sandboxen) – nur RAM ist Pflicht
             assert!(v1.iter().any(|v| v.metric == "mem"), "{v1:?}");
-            assert!(st.groups.contains(&"IF-MIB") && st.groups.contains(&"HOST-RESOURCES-MIB"), "{:?}", st.groups);
+            assert!(
+                st.groups.contains(&"IF-MIB") && st.groups.contains(&"HOST-RESOURCES-MIB"),
+                "{:?}",
+                st.groups
+            );
             tokio::time::sleep(Duration::from_millis(1100)).await;
             let v2 = collect(addr, &creds, &opts, &mut st, Some(200)).await;
-            assert!(v2.iter().any(|v| v.metric == "if_errors"), "Raten ab der zweiten Abfrage: {v2:?}");
+            assert!(
+                v2.iter().any(|v| v.metric == "if_errors"),
+                "Raten ab der zweiten Abfrage: {v2:?}"
+            );
             // Neustart erkannt (sysUpTime kleiner)
             let v3 = collect(addr, &creds, &opts, &mut st, Some(50)).await;
-            assert!(v3.iter().any(|v| v.metric == "reboot" && v.value == Some(1.0)));
+            assert!(v3
+                .iter()
+                .any(|v| v.metric == "reboot" && v.value == Some(1.0)));
             eprintln!("{} Werte, Gruppen {:?}", v2.len(), st.groups);
         }
     }

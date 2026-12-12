@@ -18,6 +18,7 @@ pub struct AppState {
     /// Login-Verwaltung (Passwort/TOTP/Sessions)
     pub auth: Auth,
     /// Legacy: AVPILOT_TOKEN (früher SSHPILOT_TOKEN) (wird beim ersten Start als Passwort migriert)
+    #[allow(dead_code)] // nur beim ersten Start (Migration) gelesen
     pub token: Option<String>,
     /// OIDC/SSO: ausstehende Logins, Discovery-/JWKS-Cache
     pub oidc: crate::oidc::OidcState,
@@ -32,7 +33,9 @@ impl AppState {
         // Kaputte store.json nie still durch eine leere ersetzen (siehe fsutil)
         // Ohne Sicherung startet die App mit leerer Liste weiter (Überwachung läuft), die
         // kaputte Datei bleibt als store.json.defekt-<Zeit> erhalten.
-        let store = match crate::fsutil::load_json(&store_path, |t| serde_json::from_str::<Store>(t).map_err(|e| e.to_string())) {
+        let store = match crate::fsutil::load_json(&store_path, |t| {
+            serde_json::from_str::<Store>(t).map_err(|e| e.to_string())
+        }) {
             Ok(crate::fsutil::Loaded::Ok(s)) => s,
             Ok(crate::fsutil::Loaded::Missing) => Store::default(),
             Err(e) => {
@@ -58,8 +61,7 @@ impl AppState {
 
     pub fn save(&self) -> io::Result<()> {
         let store = self.store.rd();
-        let json = serde_json::to_string_pretty(&*store)
-            .map_err(|e| io::Error::new(io::ErrorKind::Other, e))?;
+        let json = serde_json::to_string_pretty(&*store).map_err(io::Error::other)?;
         drop(store);
         crate::fsutil::atomic_write(&self.data_dir.join("store.json"), json.as_bytes())?;
         Ok(())

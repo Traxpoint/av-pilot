@@ -16,7 +16,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 static SEQ: AtomicU64 = AtomicU64::new(0);
 
 fn now() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
@@ -53,10 +56,17 @@ fn sync_dir(dir: &Path) {
 
 /// Schreibt `data` atomar und dauerhaft nach `path` (Modus 0600).
 pub fn atomic_write(path: &Path, data: &[u8]) -> io::Result<()> {
-    let dir = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    let dir = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
     fs::create_dir_all(dir)?;
     let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("datei");
-    let tmp = dir.join(format!(".{name}.{}.{}.tmp", std::process::id(), SEQ.fetch_add(1, Ordering::Relaxed)));
+    let tmp = dir.join(format!(
+        ".{name}.{}.{}.tmp",
+        std::process::id(),
+        SEQ.fetch_add(1, Ordering::Relaxed)
+    ));
     let res = (|| {
         let mut f = create_private(&tmp)?;
         f.write_all(data)?;
@@ -85,7 +95,9 @@ pub fn keep_copy(path: &Path) -> Option<PathBuf> {
     let prefix = format!("{}.defekt-", path.file_name()?.to_string_lossy());
     if let Ok(rd) = fs::read_dir(dir) {
         for e in rd.flatten() {
-            if e.file_name().to_string_lossy().starts_with(&prefix) && fs::read(e.path()).ok().as_deref() == Some(&data[..]) {
+            if e.file_name().to_string_lossy().starts_with(&prefix)
+                && fs::read(e.path()).ok().as_deref() == Some(&data[..])
+            {
                 return Some(e.path());
             }
         }
@@ -102,7 +114,13 @@ pub fn quarantine(path: &Path) -> Option<PathBuf> {
 
 fn report(msg: &str) {
     tracing::error!("{msg}");
-    crate::applog::app(crate::applog::Level::Error, "system", "file.corrupt", msg, None);
+    crate::applog::app(
+        crate::applog::Level::Error,
+        "system",
+        "file.corrupt",
+        msg,
+        None,
+    );
 }
 
 /// Ergebnis von [`load_json`].
@@ -116,7 +134,10 @@ pub enum Loaded<T> {
 /// Liest eine JSON-Datei mit `parse`. Kaputte Datei → beiseitelegen, Sicherung
 /// versuchen; ist auch die unbrauchbar, Fehler (der Aufrufer darf dann NICHT mit
 /// Standardwerten weitermachen und die Datei überschreiben).
-pub fn load_json<T>(path: &Path, parse: impl Fn(&str) -> Result<T, String>) -> io::Result<Loaded<T>> {
+pub fn load_json<T>(
+    path: &Path,
+    parse: impl Fn(&str) -> Result<T, String>,
+) -> io::Result<Loaded<T>> {
     let bak = backup_path(path);
     let primary = match fs::read_to_string(path) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => None,
@@ -139,7 +160,9 @@ pub fn load_json<T>(path: &Path, parse: impl Fn(&str) -> Result<T, String>) -> i
             report(&format!(
                 "{} ist unlesbar oder beschädigt ({e}) – Kopie gesichert als {}",
                 path.display(),
-                moved.map(|p| p.display().to_string()).unwrap_or_else(|| "(Verschieben fehlgeschlagen)".into())
+                moved
+                    .map(|p| p.display().to_string())
+                    .unwrap_or_else(|| "(Verschieben fehlgeschlagen)".into())
             ));
         }
         None => {}
@@ -149,17 +172,33 @@ pub fn load_json<T>(path: &Path, parse: impl Fn(&str) -> Result<T, String>) -> i
             if !had_primary {
                 Ok(Loaded::Missing)
             } else {
-                Err(io::Error::new(io::ErrorKind::InvalidData, format!("{} beschädigt und keine Sicherung vorhanden", path.display())))
+                Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!(
+                        "{} beschädigt und keine Sicherung vorhanden",
+                        path.display()
+                    ),
+                ))
             }
         }
-        Err(e) => Err(io::Error::new(io::ErrorKind::InvalidData, format!("Sicherung {}: {e}", bak.display()))),
+        Err(e) => Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("Sicherung {}: {e}", bak.display()),
+        )),
         Ok(text) => match parse(&text) {
             Ok(v) => {
-                report(&format!("{} aus der Sicherung {} wiederhergestellt", path.display(), bak.display()));
+                report(&format!(
+                    "{} aus der Sicherung {} wiederhergestellt",
+                    path.display(),
+                    bak.display()
+                ));
                 atomic_write(path, text.as_bytes())?;
                 Ok(Loaded::Ok(v))
             }
-            Err(e) => Err(io::Error::new(io::ErrorKind::InvalidData, format!("{} und Sicherung beschädigt: {e}", path.display()))),
+            Err(e) => Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("{} und Sicherung beschädigt: {e}", path.display()),
+            )),
         },
     }
 }
@@ -188,9 +227,16 @@ mod tests {
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            assert_eq!(fs::metadata(&p).unwrap().permissions().mode() & 0o777, 0o600);
+            assert_eq!(
+                fs::metadata(&p).unwrap().permissions().mode() & 0o777,
+                0o600
+            );
         }
-        let left: Vec<_> = fs::read_dir(&d).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().ends_with(".tmp")).collect();
+        let left: Vec<_> = fs::read_dir(&d)
+            .unwrap()
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().ends_with(".tmp"))
+            .collect();
         assert!(left.is_empty());
         let _ = fs::remove_dir_all(&d);
     }
@@ -206,7 +252,10 @@ mod tests {
         assert!(matches!(load_json(&p, parse).unwrap(), Loaded::Ok(v) if v == vec![1, 2]));
         // Original wiederhergestellt, kaputte Fassung beiseitegelegt
         assert_eq!(fs::read_to_string(&p).unwrap(), "[1,2]");
-        assert!(fs::read_dir(&d).unwrap().flatten().any(|e| e.file_name().to_string_lossy().contains(".defekt-")));
+        assert!(fs::read_dir(&d)
+            .unwrap()
+            .flatten()
+            .any(|e| e.file_name().to_string_lossy().contains(".defekt-")));
         let _ = fs::remove_dir_all(&d);
     }
 
@@ -219,7 +268,11 @@ mod tests {
         // bleibt liegen, damit der nächste Start nicht „fehlt“ annimmt; Kopie nur einmal
         assert!(load_json(&p, parse).is_err());
         assert_eq!(fs::read_to_string(&p).unwrap(), "{kaputt");
-        let copies = fs::read_dir(&d).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().contains(".defekt-")).count();
+        let copies = fs::read_dir(&d)
+            .unwrap()
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().contains(".defekt-"))
+            .count();
         assert_eq!(copies, 1);
         let _ = fs::remove_dir_all(&d);
     }

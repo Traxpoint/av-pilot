@@ -35,7 +35,7 @@ Voraussetzung: gebaute App (`cargo build --locked`), Node.js 22. Keine Container
 | API-START-01 | Start mit leerem Datenverzeichnis | App starten, `GET /healthz` | 200, `status: ok`, Version = `Cargo.toml`, Prüfungen poller, inventory_db, monitoring_db, disk, tasks vorhanden |
 | API-START-02 | Anlage des Datenverzeichnisses | Dateien nach dem Start ansehen | `auth.json` mit Rechten 0600, `monitoring.db`, `devices/inventory.db` existieren |
 | API-START-03 | Auslieferung der Oberfläche | `GET /`, `app.js`, `i18n.js`, `style.css`, `icons.js`, `desktop.js`, `vendor/xterm.min.js`, `icon.svg` | 200, HTML mit Titel „AV Pilot“ |
-| API-START-04 | Sicherheits-Header | `/`, `/api/auth/status`, `/healthz` abrufen | `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: no-referrer`, CSP mit `default-src 'self'` und `frame-ancestors 'none'` |
+| API-START-04 | Sicherheits-Header | `/`, `/api/auth/status`, `/healthz` abrufen | `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: no-referrer`, CSP mit `default-src 'self'` und `frame-ancestors 'none'`, WebSockets nur zum eigenen Host |
 | API-START-05 | Anmeldepflicht | geschützte Endpunkte ohne bzw. mit falschem Token | 401 für `/api/state`, `/api/devices`, `/api/users`, `/api/logs`, `/api/audit`, `/api/health`, `/api/netifs` |
 | API-START-06 | Öffentlicher Status | `GET /api/auth/status` ohne Anmeldung | `authenticated: false`, kein Benutzername, `open_access: false` |
 | API-START-07 | Pfad-Tricks | `/../../etc/passwd`, `/%2e%2e/Cargo.toml`, Verzeichnis `/vendor/` | kein Dateiinhalt außerhalb von `static/`, App läuft weiter |

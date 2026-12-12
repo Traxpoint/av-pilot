@@ -158,18 +158,27 @@ mod tests {
         let d = tmpdir("rdp");
         let k1 = b"server-key-1";
         let k2 = b"server-key-2";
-        assert!(matches!(check_rdp(&d, "Win01", 3389, k1).unwrap(), RdpCheck::Learned(_)));
+        assert!(matches!(
+            check_rdp(&d, "Win01", 3389, k1).unwrap(),
+            RdpCheck::Learned(_)
+        ));
         // Groß/Kleinschreibung des Hosts egal
         assert_eq!(check_rdp(&d, "win01", 3389, k1).unwrap(), RdpCheck::Match);
         // Anderer Schlüssel → Abbruch
         let err = check_rdp(&d, "win01", 3389, k2).unwrap_err().to_string();
         assert!(err.contains("GEÄNDERT"), "{err}");
         // Anderer Port = eigener Eintrag
-        assert!(matches!(check_rdp(&d, "win01", 3390, k2).unwrap(), RdpCheck::Learned(_)));
+        assert!(matches!(
+            check_rdp(&d, "win01", 3390, k2).unwrap(),
+            RdpCheck::Learned(_)
+        ));
         assert_eq!(rdp_fingerprint(&d, "win01", 3389), Some(fingerprint(k1)));
         assert!(forget_rdp(&d, "win01", 3389).unwrap());
         assert!(!forget_rdp(&d, "win01", 3389).unwrap());
-        assert!(matches!(check_rdp(&d, "win01", 3389, k2).unwrap(), RdpCheck::Learned(_)));
+        assert!(matches!(
+            check_rdp(&d, "win01", 3389, k2).unwrap(),
+            RdpCheck::Learned(_)
+        ));
         let _ = std::fs::remove_dir_all(&d);
     }
 

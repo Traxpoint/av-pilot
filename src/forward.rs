@@ -3,7 +3,7 @@ use crate::sync::{LockExt, RwLockExt};
 use std::collections::VecDeque;
 use std::io::{Read, Write};
 use std::net::{IpAddr, TcpListener, TcpStream, ToSocketAddrs};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::thread;
@@ -83,12 +83,16 @@ pub fn parse_bind_addr(addr: &str) -> Result<IpAddr> {
     a.trim_start_matches('[')
         .trim_end_matches(']')
         .parse::<IpAddr>()
-        .map_err(|_| anyhow::anyhow!("Ungültige Bind-Adresse \"{a}\" (erlaubt: IP-Adresse oder localhost)"))
+        .map_err(|_| {
+            anyhow::anyhow!("Ungültige Bind-Adresse \"{a}\" (erlaubt: IP-Adresse oder localhost)")
+        })
 }
 
 /// Lauscht der Listener nur lokal auf dem Gerät (127.0.0.0/8, ::1)?
 pub fn is_loopback_bind(addr: &str) -> bool {
-    parse_bind_addr(addr).map(|ip| ip.is_loopback()).unwrap_or(false)
+    parse_bind_addr(addr)
+        .map(|ip| ip.is_loopback())
+        .unwrap_or(false)
 }
 
 /// Braucht diese Regel einen lokalen Listener (L/D)? Remote (-R) lauscht auf dem Server.
@@ -105,7 +109,10 @@ pub fn parse_cidr_list(raw: &str) -> Vec<(IpAddr, u8)> {
                 return None;
             }
             let (base, prefix) = match s.split_once('/') {
-                Some((b, p)) => (b.trim().parse::<IpAddr>().ok()?, p.trim().parse::<u8>().ok()?),
+                Some((b, p)) => (
+                    b.trim().parse::<IpAddr>().ok()?,
+                    p.trim().parse::<u8>().ok()?,
+                ),
                 None => {
                     let ip = s.parse::<IpAddr>().ok()?;
                     (ip, if ip.is_ipv4() { 32 } else { 128 })
@@ -149,11 +156,17 @@ fn check_rule_with(rule: &ForwardRule, owner_admin: bool, policy: PublicPolicy) 
     if !has_local_listener(rule) {
         return Ok(());
     }
-    if rule.ftype == ForwardType::Local && (rule.target_host.trim().is_empty() || rule.target_port == 0) {
+    if rule.ftype == ForwardType::Local
+        && (rule.target_host.trim().is_empty() || rule.target_port == 0)
+    {
         bail!("Weiterleitung: Zielhost und Zielport angeben");
     }
     let ip = parse_bind_addr(&rule.bind_addr)?;
-    let has_socks_auth = rule.socks_user.as_deref().map(|u| !u.trim().is_empty()).unwrap_or(false)
+    let has_socks_auth = rule
+        .socks_user
+        .as_deref()
+        .map(|u| !u.trim().is_empty())
+        .unwrap_or(false)
         && rule.socks_pass_hash.is_some();
     if !ip.is_loopback() {
         if !public_bind_allowed(policy, owner_admin) {
@@ -176,14 +189,17 @@ fn check_rule_with(rule: &ForwardRule, owner_admin: bool, policy: PublicPolicy) 
 
 /// `actor_admin`: der startende Benutzer hat Admin-Rechte (beim Autostart:
 /// der Besitzer der Verbindung bzw. true bei geteilten Legacy-Verbindungen).
-pub fn start_forward(state: &Arc<AppState>, conn: &Connection, rule_id: &str, actor_admin: bool) -> Result<()> {
+pub fn start_forward(
+    state: &Arc<AppState>,
+    conn: &Connection,
+    rule_id: &str,
+    actor_admin: bool,
+) -> Result<()> {
     let key = rule_key(&conn.id, rule_id);
     {
         let map = state.forwards.lk();
         if let Some(h) = map.get(&key) {
-            if h.status.rd().state == "running"
-                || h.status.rd().state == "starting"
-            {
+            if h.status.rd().state == "running" || h.status.rd().state == "starting" {
                 bail!("Weiterleitung läuft bereits");
             }
         }
@@ -367,13 +383,18 @@ fn run_forward(data_dir: PathBuf, conn: Connection, rule: ForwardRule, handle: A
 // ---------------------------------------------------------------------------
 
 fn run_listener(
-    data_dir: &PathBuf,
+    data_dir: &Path,
     conn: &Connection,
     rule: &ForwardRule,
     handle: &Arc<ForwardHandle>,
 ) -> Result<()> {
-    let listener = TcpListener::bind((rule.bind_addr.as_str(), rule.bind_port))
-        .with_context(|| format!("Bind an {}:{} fehlgeschlagen", rule.bind_addr, rule.bind_port))?;
+    let listener =
+        TcpListener::bind((rule.bind_addr.as_str(), rule.bind_port)).with_context(|| {
+            format!(
+                "Bind an {}:{} fehlgeschlagen",
+                rule.bind_addr, rule.bind_port
+            )
+        })?;
     listener.set_nonblocking(true)?;
     let desc = match rule.ftype {
         ForwardType::Dynamic => format!("SOCKS5 auf {}:{}", rule.bind_addr, rule.bind_port),
@@ -407,7 +428,7 @@ fn run_listener(
                         continue;
                     }
                 }
-                let dd = data_dir.clone();
+                let dd = data_dir.to_path_buf();
                 let c = conn.clone();
                 let r = rule.clone();
                 let cache = auth_cache.clone();
@@ -416,7 +437,9 @@ fn run_listener(
                         if let Err(e) = socks5_tunnel(&dd, &c, &r, &cache, sock) {
                             tracing::debug!("SOCKS5-Tunnel beendet: {e:#}");
                         }
-                    } else if let Err(e) = direct_tunnel(&dd, &c, &r.target_host, r.target_port, sock) {
+                    } else if let Err(e) =
+                        direct_tunnel(&dd, &c, &r.target_host, r.target_port, sock)
+                    {
                         tracing::debug!("Tunnel beendet: {e:#}");
                     }
                 });
@@ -432,7 +455,7 @@ fn run_listener(
 
 /// Öffnet eine neue SSH-Session und einen direct-tcpip-Kanal, dann Pump-Loop.
 fn direct_tunnel(
-    data_dir: &PathBuf,
+    data_dir: &Path,
     conn: &Connection,
     target_host: &str,
     target_port: u16,
@@ -463,7 +486,9 @@ fn socks_credentials_ok(
     user: &str,
     pass: &str,
 ) -> bool {
-    let (Some(exp_user), Some(hash)) = (rule.socks_user.as_deref(), rule.socks_pass_hash.as_deref()) else {
+    let (Some(exp_user), Some(hash)) =
+        (rule.socks_user.as_deref(), rule.socks_pass_hash.as_deref())
+    else {
         return false;
     };
     if user != exp_user {
@@ -499,7 +524,11 @@ fn socks5_handshake<S: Read + Write>(
     }
     let mut methods = vec![0u8; hdr[1] as usize];
     sock.read_exact(&mut methods)?;
-    let need_auth = rule.socks_user.as_deref().map(|u| !u.is_empty()).unwrap_or(false)
+    let need_auth = rule
+        .socks_user
+        .as_deref()
+        .map(|u| !u.is_empty())
+        .unwrap_or(false)
         || rule.socks_pass_hash.is_some()
         || !is_loopback_bind(&rule.bind_addr);
     if !need_auth {
@@ -541,7 +570,7 @@ fn socks5_handshake<S: Read + Write>(
 }
 
 fn socks5_tunnel(
-    data_dir: &PathBuf,
+    data_dir: &Path,
     conn: &Connection,
     rule: &ForwardRule,
     cache: &Mutex<Option<[u8; 32]>>,
@@ -627,7 +656,7 @@ struct RemoteConn {
 }
 
 fn run_remote(
-    data_dir: &PathBuf,
+    data_dir: &Path,
     conn: &Connection,
     rule: &ForwardRule,
     handle: &Arc<ForwardHandle>,
@@ -677,10 +706,17 @@ fn run_remote(
                         });
                     }
                     Some(Err(e)) => {
-                        tracing::warn!("Remote-Forward: Ziel {}:{} nicht erreichbar: {e}", rule.target_host, rule.target_port);
+                        tracing::warn!(
+                            "Remote-Forward: Ziel {}:{} nicht erreichbar: {e}",
+                            rule.target_host,
+                            rule.target_port
+                        );
                     }
                     None => {
-                        tracing::warn!("Remote-Forward: Ziel {} kann nicht aufgelöst werden", rule.target_host);
+                        tracing::warn!(
+                            "Remote-Forward: Ziel {} kann nicht aufgelöst werden",
+                            rule.target_host
+                        );
                     }
                 },
                 Err(e) => {
@@ -699,11 +735,19 @@ fn run_remote(
         }
 
         // Bestehende Verbindungen pumpen
-        conns.retain_mut(|c| pump_step(&mut c.chan, &mut c.sock, &mut c.to_chan, &mut c.to_sock, &mut c.sock_eof));
+        conns.retain_mut(|c| {
+            pump_step(
+                &mut c.chan,
+                &mut c.sock,
+                &mut c.to_chan,
+                &mut c.to_sock,
+                &mut c.sock_eof,
+            )
+        });
 
         // Keepalive ~ alle 15 s prüfen, ob die Session noch lebt
         ticks += 1;
-        if ticks % 1800 == 0 {
+        if ticks.is_multiple_of(1800) {
             let alive = sess.keepalive_send().is_ok();
             if !alive && conns.is_empty() {
                 bail!("SSH-Session für Remote-Weiterleitung ist tot");
@@ -723,7 +767,13 @@ fn pump(chan: Channel, mut sock: TcpStream) {
     let mut to_chan: VecDeque<u8> = VecDeque::new();
     let mut to_sock: VecDeque<u8> = VecDeque::new();
     let mut sock_eof = false;
-    while pump_step(&mut chan, &mut sock, &mut to_chan, &mut to_sock, &mut sock_eof) {
+    while pump_step(
+        &mut chan,
+        &mut sock,
+        &mut to_chan,
+        &mut to_sock,
+        &mut sock_eof,
+    ) {
         thread::sleep(Duration::from_millis(5));
     }
 }
@@ -832,22 +882,62 @@ mod tests {
     #[test]
     fn rule_checks() {
         // Loopback geht immer, auch für Normalbenutzer, auch SOCKS ohne Auth
-        assert!(check_rule_with(&rule(ForwardType::Local, "127.0.0.1"), false, PublicPolicy::Admin).is_ok());
-        assert!(check_rule_with(&rule(ForwardType::Dynamic, "127.0.0.1"), false, PublicPolicy::Off).is_ok());
+        assert!(check_rule_with(
+            &rule(ForwardType::Local, "127.0.0.1"),
+            false,
+            PublicPolicy::Admin
+        )
+        .is_ok());
+        assert!(check_rule_with(
+            &rule(ForwardType::Dynamic, "127.0.0.1"),
+            false,
+            PublicPolicy::Off
+        )
+        .is_ok());
         // LAN-Adresse: nur Admin
-        assert!(check_rule_with(&rule(ForwardType::Local, "0.0.0.0"), false, PublicPolicy::Admin).is_err());
-        assert!(check_rule_with(&rule(ForwardType::Local, "0.0.0.0"), true, PublicPolicy::Admin).is_ok());
-        assert!(check_rule_with(&rule(ForwardType::Local, "0.0.0.0"), true, PublicPolicy::Off).is_err());
+        assert!(check_rule_with(
+            &rule(ForwardType::Local, "0.0.0.0"),
+            false,
+            PublicPolicy::Admin
+        )
+        .is_err());
+        assert!(check_rule_with(
+            &rule(ForwardType::Local, "0.0.0.0"),
+            true,
+            PublicPolicy::Admin
+        )
+        .is_ok());
+        assert!(check_rule_with(
+            &rule(ForwardType::Local, "0.0.0.0"),
+            true,
+            PublicPolicy::Off
+        )
+        .is_err());
         // SOCKS auf LAN ohne Zugangsdaten: auch für Admin abgelehnt
-        assert!(check_rule_with(&rule(ForwardType::Dynamic, "0.0.0.0"), true, PublicPolicy::All).is_err());
+        assert!(check_rule_with(
+            &rule(ForwardType::Dynamic, "0.0.0.0"),
+            true,
+            PublicPolicy::All
+        )
+        .is_err());
         let mut r = rule(ForwardType::Dynamic, "0.0.0.0");
         r.socks_user = Some("u".into());
         r.socks_pass_hash = Some(crate::auth::hash_password("pw"));
         assert!(check_rule_with(&r, true, PublicPolicy::Admin).is_ok());
         // Hostname als Bind-Adresse abgelehnt
-        assert!(check_rule_with(&rule(ForwardType::Local, "foo.local"), true, PublicPolicy::All).is_err());
+        assert!(check_rule_with(
+            &rule(ForwardType::Local, "foo.local"),
+            true,
+            PublicPolicy::All
+        )
+        .is_err());
         // Remote (-R) hat keinen lokalen Listener
-        assert!(check_rule_with(&rule(ForwardType::Remote, "0.0.0.0"), false, PublicPolicy::Off).is_ok());
+        assert!(check_rule_with(
+            &rule(ForwardType::Remote, "0.0.0.0"),
+            false,
+            PublicPolicy::Off
+        )
+        .is_ok());
     }
 
     #[test]
@@ -885,7 +975,10 @@ mod tests {
         }
     }
     fn mock(bytes: &[u8]) -> Mock {
-        Mock { input: Cursor::new(bytes.to_vec()), output: Vec::new() }
+        Mock {
+            input: Cursor::new(bytes.to_vec()),
+            output: Vec::new(),
+        }
     }
     fn auth_msg(user: &str, pass: &str) -> Vec<u8> {
         let mut v = vec![0x05, 0x01, 0x02, 0x01, user.len() as u8];

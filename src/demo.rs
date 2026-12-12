@@ -190,7 +190,9 @@ impl EventSpec {
         if self.every <= 0.0 {
             return true;
         }
-        self.last_start(t).map(|s| t - s < self.len()).unwrap_or(false)
+        self.last_start(t)
+            .map(|s| t - s < self.len())
+            .unwrap_or(false)
     }
     /// Beginn- und Endzeitpunkte im Zeitraum (from, to]
     fn edges(&self, from: i64, to: i64) -> Vec<(i64, bool)> {
@@ -199,7 +201,9 @@ impl EventSpec {
         if p <= 0 || to <= from {
             return out;
         }
-        let Some(mut s) = self.last_start(to) else { return out };
+        let Some(mut s) = self.last_start(to) else {
+            return out;
+        };
         // auch Auftreten, die vor `from` begonnen haben und darin enden
         while s + self.len() > from {
             if s > from && s <= to {
@@ -273,7 +277,8 @@ fn custom_prefix(sc: &Scenario) -> String {
 
 /// Platzhalter {n}/{nn} ersetzen
 fn fill(s: &str, n: u32) -> String {
-    s.replace("{nn}", &format!("{n:02}")).replace("{n}", &n.to_string())
+    s.replace("{nn}", &format!("{n:02}"))
+        .replace("{n}", &n.to_string())
 }
 
 /// IPv4-Host um n-1 weiterzählen (letztes Oktett)
@@ -327,7 +332,9 @@ pub fn load_factor(pattern: &str, t: i64) -> f64 {
         // Leitstelle: rund um die Uhr, Tagschicht etwas lebhafter
         "24x7" => 0.55 + 0.25 * bell(h, 14.0, 5.0) - 0.1 * bell(h, 3.5, 2.0),
         // Rundfunk: Mittagsmagazin, Vorabend und Hauptnachrichten
-        "broadcast" => 0.55 + 0.15 * bell(h, 12.5, 1.2) + 0.35 * bell(h, 19.5, 1.5) + 0.2 * bell(h, 22.0, 1.0),
+        "broadcast" => {
+            0.55 + 0.15 * bell(h, 12.5, 1.2) + 0.35 * bell(h, 19.5, 1.5) + 0.2 * bell(h, 22.0, 1.0)
+        }
         // Büro/Konferenz: werktags 8–18 Uhr
         "office" | "campus" => {
             let end = if pattern == "campus" { 20.0 } else { 18.5 };
@@ -373,7 +380,13 @@ pub fn load_factor(pattern: &str, t: i64) -> f64 {
             }
         }
         // Hotel: Tagungen werktags, Bankette/Bar abends
-        "hotel" => 0.25 + if wd < 5 { 0.45 * bell(h, 11.0, 2.5) } else { 0.0 } + 0.4 * bell(h, 21.0, 1.8),
+        "hotel" => {
+            0.25 + if wd < 5 {
+                0.45 * bell(h, 11.0, 2.5)
+            } else {
+                0.0
+            } + 0.4 * bell(h, 21.0, 1.8)
+        }
         // Schiff: Tagesprogramm, Shows am Abend
         "ship" => 0.35 + 0.2 * bell(h, 11.0, 2.5) + 0.55 * bell(h, 21.0, 1.5),
         _ => 0.5,
@@ -400,7 +413,12 @@ pub fn simulate(dev: &Device, t: i64) -> Option<SimResult> {
     let Some(&(si, di, n)) = INDEX.get(&dev.id) else {
         // Szenario-Datei geändert/entfernt: Gerät bleibt sichtbar, gilt als erreichbar
         return Some(SimResult {
-            status: DeviceStatus { state: "up".into(), checked_at: t, snmp_ok: Some(true), ..Default::default() },
+            status: DeviceStatus {
+                state: "up".into(),
+                checked_at: t,
+                snmp_ok: Some(true),
+                ..Default::default()
+            },
             values: Vec::new(),
             rtt_ms: Some(2.0),
         });
@@ -409,10 +427,25 @@ pub fn simulate(dev: &Device, t: i64) -> Option<SimResult> {
     let spec = &sc.devices[di];
     let s = &spec.sim;
     let id = dev.id.as_str();
-    let l = if s.flat { 0.5 + 0.05 * smooth(id, "flat", t) } else { load_factor(&sc.pattern, t) };
-    let ev: Vec<&EventSpec> = spec.events.iter().filter(|e| e.n.map(|x| x == n).unwrap_or(true) && e.active(t)).collect();
-    let ev_val = |m: &str| ev.iter().find(|e| e.m == m).map(|e| e.v * (1.0 + 0.02 * noise(id, m, t)));
-    let mut st = DeviceStatus { checked_at: t, ..Default::default() };
+    let l = if s.flat {
+        0.5 + 0.05 * smooth(id, "flat", t)
+    } else {
+        load_factor(&sc.pattern, t)
+    };
+    let ev: Vec<&EventSpec> = spec
+        .events
+        .iter()
+        .filter(|e| e.n.map(|x| x == n).unwrap_or(true) && e.active(t))
+        .collect();
+    let ev_val = |m: &str| {
+        ev.iter()
+            .find(|e| e.m == m)
+            .map(|e| e.v * (1.0 + 0.02 * noise(id, m, t)))
+    };
+    let mut st = DeviceStatus {
+        checked_at: t,
+        ..Default::default()
+    };
     if ev.iter().any(|e| e.m == "down") {
         st.state = "down".into();
         st.snmp_ok = Some(false);
@@ -423,7 +456,11 @@ pub fn simulate(dev: &Device, t: i64) -> Option<SimResult> {
             st.api_ok = Some(false);
         }
         st.error = Some("Keine Antwort (Demo-Simulation)".into());
-        return Some(SimResult { status: st, values: Vec::new(), rtt_ms: None });
+        return Some(SimResult {
+            status: st,
+            values: Vec::new(),
+            rtt_ms: None,
+        });
     }
     st.state = "up".into();
     st.snmp_ok = Some(true);
@@ -439,7 +476,9 @@ pub fn simulate(dev: &Device, t: i64) -> Option<SimResult> {
         .filter(|b| *b <= t)
         .max()
         .unwrap_or(t - 40 * 86_400 - (noise(id, "boot", 0).abs() * 20.0 * 86_400.0) as i64);
-    st.uptime = Some(crate::snmp::format_ticks((((t - boot).max(0) as u64 * 100).min(u32::MAX as u64)) as u32));
+    st.uptime = Some(crate::snmp::format_ticks(
+        (((t - boot).max(0) as u64 * 100).min(u32::MAX as u64)) as u32,
+    ));
     let mut values = Vec::new();
     let r = |salt: &str, amp: f64| 1.0 + amp * smooth(id, salt, t);
     if let Some(b) = s.cpu {
@@ -451,7 +490,12 @@ pub fn simulate(dev: &Device, t: i64) -> Option<SimResult> {
         values.push(mv("mem", "", "", v.clamp(1.0, 100.0)));
     }
     if let Some(b) = s.disk {
-        values.push(mv("disk", "", "", ev_val("disk").unwrap_or(b + 0.3 * smooth(id, "disk", t))));
+        values.push(mv(
+            "disk",
+            "",
+            "",
+            ev_val("disk").unwrap_or(b + 0.3 * smooth(id, "disk", t)),
+        ));
     }
     if let Some(b) = s.temp {
         let v = ev_val("temp").unwrap_or(b + 7.0 * l + 1.2 * smooth(id, "temp", t));
@@ -480,7 +524,12 @@ pub fn simulate(dev: &Device, t: i64) -> Option<SimResult> {
     if s.api {
         let down = ev_val("api_down").is_some();
         st.api_ok = Some(!down);
-        values.push(mv("api_down", "", "Hersteller-API", if down { 1.0 } else { 0.0 }));
+        values.push(mv(
+            "api_down",
+            "",
+            "Hersteller-API",
+            if down { 1.0 } else { 0.0 },
+        ));
         if down {
             st.error = Some("Hersteller-API antwortet nicht (Demo-Simulation)".into());
         }
@@ -506,16 +555,28 @@ pub fn simulate(dev: &Device, t: i64) -> Option<SimResult> {
         st.ifs_up = Some(up.saturating_sub(lost));
         st.ifs_down = Some(down + lost);
     }
-    let rtt = ev_val("rtt").unwrap_or(s.rtt.unwrap_or(2.0) * (1.0 + 0.4 * l) * r("rtt", 0.25)).max(0.2);
-    Some(SimResult { status: st, values, rtt_ms: Some((rtt * 10.0).round() / 10.0) })
+    let rtt = ev_val("rtt")
+        .unwrap_or(s.rtt.unwrap_or(2.0) * (1.0 + 0.4 * l) * r("rtt", 0.25))
+        .max(0.2);
+    Some(SimResult {
+        status: st,
+        values,
+        rtt_ms: Some((rtt * 10.0).round() / 10.0),
+    })
 }
 
 /// Traps, die ein Demo-Gerät im Zeitraum (from, to] „gesendet“ hätte.
 pub fn traps_between(dev: &Device, from: i64, to: i64) -> Vec<TrapRecord> {
-    let Some(&(si, di, n)) = INDEX.get(&dev.id) else { return Vec::new() };
+    let Some(&(si, di, n)) = INDEX.get(&dev.id) else {
+        return Vec::new();
+    };
     let spec = &SCENARIOS[si].devices[di];
     let mut out = Vec::new();
-    for e in spec.events.iter().filter(|e| e.n.map(|x| x == n).unwrap_or(true)) {
+    for e in spec
+        .events
+        .iter()
+        .filter(|e| e.n.map(|x| x == n).unwrap_or(true))
+    {
         for (ts, start) in e.edges(from, to) {
             let name = match (e.m.as_str(), start) {
                 ("down", false) => Some("coldStart"),
@@ -537,11 +598,18 @@ fn trap(dev: &Device, ts: i64, name: &str) -> TrapRecord {
         "coldStart" => ("1.3.6.1.6.3.1.1.5.1", vec![]),
         "warmStart" => ("1.3.6.1.6.3.1.1.5.2", vec![]),
         "linkDown" | "linkUp" => (
-            if name == "linkDown" { "1.3.6.1.6.3.1.1.5.3" } else { "1.3.6.1.6.3.1.1.5.4" },
+            if name == "linkDown" {
+                "1.3.6.1.6.3.1.1.5.3"
+            } else {
+                "1.3.6.1.6.3.1.1.5.4"
+            },
             vec![
                 ("1.3.6.1.2.1.2.2.1.1.1".into(), "1".into()),
                 ("1.3.6.1.2.1.2.2.1.7.1".into(), "1".into()),
-                ("1.3.6.1.2.1.2.2.1.8.1".into(), if name == "linkDown" { "2" } else { "1" }.into()),
+                (
+                    "1.3.6.1.2.1.2.2.1.8.1".into(),
+                    if name == "linkDown" { "2" } else { "1" }.into(),
+                ),
             ],
         ),
         "authenticationFailure" => ("1.3.6.1.6.3.1.1.5.5", vec![]),
@@ -576,14 +644,25 @@ fn build_devices(sc: &Scenario, now: i64) -> Vec<Device> {
                 id: device_id(sc, d, n),
                 name: fill(&d.name, n),
                 host: host_n(&d.host, n),
-                group: if d.group.is_empty() { sc.group.clone() } else { format!("{}/{}", sc.group, fill(&d.group, n)) },
+                group: if d.group.is_empty() {
+                    sc.group.clone()
+                } else {
+                    format!("{}/{}", sc.group, fill(&d.group, n))
+                },
                 mac: d.mac.as_deref().map(|m| fill(m, n)),
                 vendor: d.vendor.clone(),
                 model: d.model.clone(),
                 location: d.location.as_deref().map(|l| fill(l, n)),
                 notes: fill(&d.notes, n),
                 kind: d.kind.clone(),
-                services: d.services.iter().map(|(port, banner)| crate::devices::ServiceHit { port: *port, banner: banner.clone() }).collect(),
+                services: d
+                    .services
+                    .iter()
+                    .map(|(port, banner)| crate::devices::ServiceHit {
+                        port: *port,
+                        banner: banner.clone(),
+                    })
+                    .collect(),
                 mdns_names: d.mdns.iter().map(|m| fill(m, n)).collect(),
                 sap_sessions: d.sap.iter().map(|m| fill(m, n)).collect(),
                 lighting: d.lighting.iter().map(|m| fill(m, n)).collect(),
@@ -604,10 +683,19 @@ fn build_devices(sc: &Scenario, now: i64) -> Vec<Device> {
             dev.evidence = d
                 .evidence
                 .iter()
-                .filter_map(|(k, src)| AvStandard::from_key(&custom_key(sc, k)).map(|s| Evidence { standard: s, source: src.clone() }))
+                .filter_map(|(k, src)| {
+                    AvStandard::from_key(&custom_key(sc, k)).map(|s| Evidence {
+                        standard: s,
+                        source: src.clone(),
+                    })
+                })
                 .collect();
             dev.evidence.sort();
-            dev.standards_manual = d.manual.iter().filter_map(|k| AvStandard::from_key(&custom_key(sc, k))).collect();
+            dev.standards_manual = d
+                .manual
+                .iter()
+                .filter_map(|k| AvStandard::from_key(&custom_key(sc, k)))
+                .collect();
             dev.snmp.enabled = true;
             dev.snmp.poll_inherit = true;
             dev.monitor.tcp_port = d.tcp_port;
@@ -629,12 +717,20 @@ fn custom_key(sc: &Scenario, k: &str) -> String {
     }
 }
 
-fn build_connections(sc: &Scenario, owner: Option<String>) -> (Vec<crate::models::Group>, Vec<crate::models::Connection>) {
+fn build_connections(
+    sc: &Scenario,
+    owner: Option<String>,
+) -> (Vec<crate::models::Group>, Vec<crate::models::Connection>) {
     let p = id_prefix(sc);
     let groups: Vec<crate::models::Group> = sc
         .conn_groups
         .iter()
-        .map(|g| crate::models::Group { id: format!("{p}g-{}", g.key), name: g.name.clone(), color: g.color.clone(), owner: None })
+        .map(|g| crate::models::Group {
+            id: format!("{p}g-{}", g.key),
+            name: g.name.clone(),
+            color: g.color.clone(),
+            owner: None,
+        })
         .collect();
     let conns = sc
         .connections
@@ -698,7 +794,11 @@ pub fn remove(state: &AppState, sc: &Scenario) -> std::io::Result<usize> {
     let cp = custom_prefix(sc);
     let list = state.devices.settings().custom_standards;
     if list.iter().any(|c| c.id.starts_with(&cp)) {
-        state.devices.set_custom_standards(list.into_iter().filter(|c| !c.id.starts_with(&cp)).collect())?;
+        state.devices.set_custom_standards(
+            list.into_iter()
+                .filter(|c| !c.id.starts_with(&cp))
+                .collect(),
+        )?;
     }
     let mut a = state.devices.settings().alerts;
     let before = a.group_intervals.len();
@@ -721,7 +821,12 @@ pub struct LoadSummary {
 
 /// Lädt ein Szenario (vorher vorhandene Daten desselben Szenarios werden ersetzt) und erzeugt
 /// `days` Tage Verlauf mit Alarmen und Traps.
-pub fn load_scenario(state: &AppState, sc: &Scenario, days: i64, owner: Option<String>) -> anyhow::Result<LoadSummary> {
+pub fn load_scenario(
+    state: &AppState,
+    sc: &Scenario,
+    days: i64,
+    owner: Option<String>,
+) -> anyhow::Result<LoadSummary> {
     remove(state, sc)?;
     let now = crate::models::now_epoch();
     let mut sum = LoadSummary::default();
@@ -740,19 +845,28 @@ pub fn load_scenario(state: &AppState, sc: &Scenario, days: i64, owner: Option<S
         let mut list = state.devices.settings().custom_standards;
         // gleichnamige eigene Standards des Admins haben Vorrang
         let names: Vec<String> = list.iter().map(|c| c.name.to_lowercase()).collect();
-        list.extend(customs.into_iter().filter(|c| !names.contains(&c.name.to_lowercase())));
+        list.extend(
+            customs
+                .into_iter()
+                .filter(|c| !names.contains(&c.name.to_lowercase())),
+        );
         state.devices.set_custom_standards(list)?;
     }
     // Abfrageintervall für die Szenario-Gruppe
     if sc.interval > 0 {
         let mut a = state.devices.settings().alerts;
         a.group_intervals.retain(|g| g.group != sc.group);
-        a.group_intervals.push(crate::alerts::GroupInterval { group: sc.group.clone(), interval: sc.interval });
+        a.group_intervals.push(crate::alerts::GroupInterval {
+            group: sc.group.clone(),
+            interval: sc.interval,
+        });
         state.devices.set_alert_settings(a)?;
     }
     let devices = build_devices(sc, now);
     sum.devices = devices.len();
-    state.devices.demo_replace(&id_prefix(sc), devices.clone())?;
+    state
+        .devices
+        .demo_replace(&id_prefix(sc), devices.clone())?;
     // Verlauf, Alarme und Traps nachträglich erzeugen
     let bf = backfill(state, &devices, now, days.clamp(1, 31));
     sum.samples = bf.samples.len();
@@ -760,7 +874,12 @@ pub fn load_scenario(state: &AppState, sc: &Scenario, days: i64, owner: Option<S
     sum.open_alerts = bf.alerts.iter().filter(|a| a.ended.is_none()).count();
     sum.traps = bf.traps.len();
     state.devices.db.demo_insert(&bf)?;
-    let open: Vec<Alert> = bf.alerts.iter().filter(|a| a.ended.is_none()).cloned().collect();
+    let open: Vec<Alert> = bf
+        .alerts
+        .iter()
+        .filter(|a| a.ended.is_none())
+        .cloned()
+        .collect();
     state.devices.alerts.lk().restore(&open);
     state.devices.demo_status(bf.last_status);
     Ok(sum)
@@ -772,7 +891,19 @@ pub struct Backfill {
     /// (Gerät, Status, Antwortzeit)
     pub samples: Vec<(String, DeviceStatus, Option<u32>)>,
     /// (Gerät, Stunde, n, n_up, n_down, ifs_up_avg, ifs_down_avg, ifs_down_max, rtt_avg, rtt_max)
-    pub samples_hourly: Vec<(String, i64, i64, i64, i64, Option<f64>, Option<f64>, Option<i64>, Option<f64>, Option<i64>)>,
+    #[allow(clippy::type_complexity)] // Zeile der Tabelle samples_hourly, wie gespeichert
+    pub samples_hourly: Vec<(
+        String,
+        i64,
+        i64,
+        i64,
+        i64,
+        Option<f64>,
+        Option<f64>,
+        Option<i64>,
+        Option<f64>,
+        Option<i64>,
+    )>,
     /// (Gerät, Zeit, Messgröße, Wert)
     pub metrics: Vec<(String, i64, String, f64)>,
     /// (Gerät, Stunde, Messgröße, n, avg, max)
@@ -817,14 +948,21 @@ pub fn backfill(state: &AppState, devices: &[Device], now: i64, days: i64) -> Ba
             let down = sim.status.state == "down";
             let rtt = sim.rtt_ms.map(|r| r.round() as u32);
             let mut values = sim.values;
-            values.push(MetricValue::new("down", "", "", if down { 1.0 } else { 0.0 }));
+            values.push(MetricValue::new(
+                "down",
+                "",
+                "",
+                if down { 1.0 } else { 0.0 },
+            ));
             if let Some(r) = sim.rtt_ms {
                 values.push(MetricValue::new("rtt", "", "", r));
             }
             // Verlauf wie alerts::process: je Messgröße Maximum bzw. Summe
             let mut agg: Vec<(String, f64)> = Vec::new();
             for v in &values {
-                let (Some(x), Some(info)) = (v.value, crate::metrics::info(&v.metric)) else { continue };
+                let (Some(x), Some(info)) = (v.value, crate::metrics::info(&v.metric)) else {
+                    continue;
+                };
                 match agg.iter_mut().find(|(m, _)| *m == v.metric) {
                     Some((_, a)) => *a = if info.agg_max { a.max(x) } else { *a + x },
                     None => agg.push((v.metric.clone(), x)),
@@ -906,9 +1044,21 @@ pub fn backfill(state: &AppState, devices: &[Device], now: i64, days: i64) -> Ba
                 continue;
             }
             let avg = |(s, n): (f64, i64)| (n > 0).then(|| s / n as f64);
-            out.samples_hourly.push((dev.id.clone(), hour, h.n, h.up, h.down, avg(h.ifs_up), avg(h.ifs_down), h.ifs_down_max, avg(h.rtt), h.rtt_max));
+            out.samples_hourly.push((
+                dev.id.clone(),
+                hour,
+                h.n,
+                h.up,
+                h.down,
+                avg(h.ifs_up),
+                avg(h.ifs_down),
+                h.ifs_down_max,
+                avg(h.rtt),
+                h.rtt_max,
+            ));
             for (m, (n, s, mx)) in h.metrics {
-                out.metrics_hourly.push((dev.id.clone(), hour, m, n, s / n as f64, mx));
+                out.metrics_hourly
+                    .push((dev.id.clone(), hour, m, n, s / n as f64, mx));
             }
         }
         out.traps.extend(traps_between(dev, start, now));
@@ -929,7 +1079,10 @@ fn text(t: &Text) -> serde_json::Value {
 }
 
 /// GET /api/demo – Szenarien mit Umfang und Ladezustand
-pub async fn list(State(state): State<Arc<AppState>>, headers: axum::http::HeaderMap) -> Result<Json<serde_json::Value>, ApiError> {
+pub async fn list(
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+) -> Result<Json<serde_json::Value>, ApiError> {
     crate::api::require_admin_pub(&state, &headers)?;
     let loaded: HashMap<String, usize> = {
         let mut m = HashMap::new();
@@ -940,7 +1093,14 @@ pub async fn list(State(state): State<Arc<AppState>>, headers: axum::http::Heade
         }
         m
     };
-    let conns: Vec<String> = state.store.rd().connections.iter().filter(|c| is_demo(&c.id)).map(|c| c.id.clone()).collect();
+    let conns: Vec<String> = state
+        .store
+        .rd()
+        .connections
+        .iter()
+        .filter(|c| is_demo(&c.id))
+        .map(|c| c.id.clone())
+        .collect();
     let items: Vec<serde_json::Value> = SCENARIOS
         .iter()
         .map(|sc| {
@@ -994,8 +1154,25 @@ pub async fn load(
         .await
         .map_err(|e| ApiError::internal(anyhow::anyhow!(e)))?
         .map_err(ApiError::internal)?;
-    crate::api::audit_pub(&state, &headers, "demo.load", &format!("{} ({} Geräte, {} Verbindungen, {days} Tage)", sc.id, sum.devices, sum.connections));
-    crate::applog::app(crate::applog::Level::Info, "device", "demo.load", &format!("Demo-Szenario „{}“ geladen: {} Geräte, {} Alarme", sc.title.de, sum.devices, sum.alerts), None);
+    crate::api::audit_pub(
+        &state,
+        &headers,
+        "demo.load",
+        &format!(
+            "{} ({} Geräte, {} Verbindungen, {days} Tage)",
+            sc.id, sum.devices, sum.connections
+        ),
+    );
+    crate::applog::app(
+        crate::applog::Level::Info,
+        "device",
+        "demo.load",
+        &format!(
+            "Demo-Szenario „{}“ geladen: {} Geräte, {} Alarme",
+            sc.title.de, sum.devices, sum.alerts
+        ),
+        None,
+    );
     Ok(Json(json!({"ok": true, "summary": sum})))
 }
 
@@ -1022,7 +1199,12 @@ pub async fn remove_api(
     .await
     .map_err(|e| ApiError::internal(anyhow::anyhow!(e)))?
     .map_err(|e| ApiError::internal(e.into()))?;
-    crate::api::audit_pub(&state, &headers, "demo.remove", &format!("{id} ({n} Geräte)"));
+    crate::api::audit_pub(
+        &state,
+        &headers,
+        "demo.remove",
+        &format!("{id} ({n} Geräte)"),
+    );
     Ok(Json(json!({"ok": true, "devices": n})))
 }
 
@@ -1032,11 +1214,27 @@ mod tests {
 
     #[test]
     fn all_scenarios_parse_and_are_consistent() {
-        assert_eq!(SCENARIOS.len(), FILES.len(), "jede Szenario-Datei muss sich lesen lassen");
+        assert_eq!(
+            SCENARIOS.len(),
+            FILES.len(),
+            "jede Szenario-Datei muss sich lesen lassen"
+        );
         let mut hosts = std::collections::HashSet::new();
         for sc in SCENARIOS.iter() {
-            assert!(!sc.id.is_empty() && sc.id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit()), "{}", sc.id);
-            assert!(!sc.title.de.is_empty() && !sc.title.en.is_empty() && !sc.title.fr.is_empty(), "{}", sc.id);
+            assert!(
+                !sc.id.is_empty()
+                    && sc
+                        .id
+                        .bytes()
+                        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit()),
+                "{}",
+                sc.id
+            );
+            assert!(
+                !sc.title.de.is_empty() && !sc.title.en.is_empty() && !sc.title.fr.is_empty(),
+                "{}",
+                sc.id
+            );
             assert!(sc.group.starts_with("Demo "), "{}", sc.group);
             let devs = build_devices(sc, 1_700_000_000);
             assert!(devs.len() >= 10, "{}: zu wenige Geräte", sc.id);
@@ -1048,16 +1246,29 @@ mod tests {
                 for (k, _) in &spec.evidence {
                     let key = custom_key(sc, k);
                     if !k.starts_with(crate::av::CUSTOM_PREFIX) {
-                        assert!(AvStandard::from_key(&key).is_some(), "{}: unbekannter Standard {k}", sc.id);
+                        assert!(
+                            AvStandard::from_key(&key).is_some(),
+                            "{}: unbekannter Standard {k}",
+                            sc.id
+                        );
                     }
                 }
             }
             let (groups, conns) = build_connections(sc, Some("admin".into()));
-            assert_eq!(conns.len(), sc.connections.len(), "{}: Verbindung nicht lesbar", sc.id);
+            assert_eq!(
+                conns.len(),
+                sc.connections.len(),
+                "{}: Verbindung nicht lesbar",
+                sc.id
+            );
             for c in &conns {
                 assert!(crate::models::is_safe_id(&c.id));
                 if let Some(g) = &c.group_id {
-                    assert!(groups.iter().any(|x| &x.id == g), "{}: Gruppe {g} fehlt", sc.id);
+                    assert!(
+                        groups.iter().any(|x| &x.id == g),
+                        "{}: Gruppe {g} fehlt",
+                        sc.id
+                    );
                 }
             }
             for c in build_custom(sc, 0) {
@@ -1069,7 +1280,14 @@ mod tests {
     #[test]
     fn events_follow_schedule() {
         // täglich um 14 Uhr Ortszeit für 30 Minuten
-        let e = EventSpec { m: "temp".into(), v: 70.0, every: 24.0, at: 14.0, dur: 30.0, ..Default::default() };
+        let e = EventSpec {
+            m: "temp".into(),
+            v: 70.0,
+            every: 24.0,
+            at: 14.0,
+            dur: 30.0,
+            ..Default::default()
+        };
         let day = 20_000 * 86_400; // Mitternacht UTC
         let t14 = day + 14 * 3600 - TZ_OFFSET;
         assert!(!e.active(t14 - 60));
@@ -1080,13 +1298,28 @@ mod tests {
         let edges = e.edges(t14 - 3600, t14 + 3600);
         assert_eq!(edges, vec![(t14, true), (t14 + 1800, false)]);
         // dauerhaft
-        let p = EventSpec { m: "poe_budget".into(), v: 85.0, ..Default::default() };
+        let p = EventSpec {
+            m: "poe_budget".into(),
+            v: 85.0,
+            ..Default::default()
+        };
         assert!(p.active(0) && p.edges(0, 1000).is_empty());
     }
 
     #[test]
     fn load_patterns_stay_in_range() {
-        for p in ["24x7", "broadcast", "office", "campus", "event", "museum", "worship", "hotel", "ship", "x"] {
+        for p in [
+            "24x7",
+            "broadcast",
+            "office",
+            "campus",
+            "event",
+            "museum",
+            "worship",
+            "hotel",
+            "ship",
+            "x",
+        ] {
             for k in 0..(7 * 96) {
                 let v = load_factor(p, 1_700_000_000 + k * 900);
                 assert!((0.0..=1.0).contains(&v), "{p}: {v}");
@@ -1116,7 +1349,14 @@ mod tests {
             }
         }
         // echte Geräte werden nie simuliert
-        assert!(simulate(&Device { id: "1234".into(), ..Default::default() }, 0).is_none());
+        assert!(simulate(
+            &Device {
+                id: "1234".into(),
+                ..Default::default()
+            },
+            0
+        )
+        .is_none());
     }
 
     #[test]
