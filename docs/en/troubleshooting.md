@@ -4,7 +4,7 @@
 
 | Problem | Cause and solution |
 |---|---|
-| Browser warns about the certificate | Expected with the self-signed certificate. Accept it once or provide your own via `TLS_CERT`/`TLS_KEY`. |
+| Browser warns about the certificate | Expected with the self-signed certificate. Accept it once, provide your own via `TLS_CERT`/`TLS_KEY` or use the own certificate authority and distribute its root certificate ([guide 21](guides/21-certificate-authority.md)). |
 | Garbled characters instead of the interface | `http://` on the HTTPS port with `HTTPS_REDIRECT=off`. Use `https://` or enable the redirect. |
 | Page not reachable | Check the port mapping (`-p 8080:8080`), `WEB_ALLOW` and `WEB_LISTEN_ADDRS`. The container log (`docker logs av-pilot`) lists the bound addresses. |
 | Devices cannot reach TFTP/SFTP | Is the server enabled? In bridge mode use `--network host` or set `PUBLIC_HOSTS` and publish the ports. For TFTP add the client IP to `TFTP_ALLOW`. |

@@ -5781,6 +5781,303 @@ async function importKey() {
 }
 
 // ---------------------------------------------------------------------------
+// Zertifizierungsstelle (X.509, seit v1.50)
+// ---------------------------------------------------------------------------
+const CA = { st: null, devs: [] };
+
+function showKeysTab(tab) {
+  document.querySelectorAll("#modal-keys [data-keys-tab]").forEach((b) => {
+    const on = b.dataset.keysTab === tab;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-selected", on ? "true" : "false");
+  });
+  $("#keys-pane-keys").classList.toggle("hidden", tab !== "keys");
+  $("#keys-pane-ca").classList.toggle("hidden", tab !== "ca");
+  localStorage.setItem("avpilot_keys_tab", tab);
+  if (tab === "ca") loadCa();
+}
+
+function openKeysModal(tab) {
+  renderKeys();
+  $("#modal-keys").classList.remove("hidden");
+  resetPwEyes($("#modal-keys"));
+  showKeysTab(tab || localStorage.getItem("avpilot_keys_tab") || "keys");
+}
+
+function caDate(ts) {
+  if (!ts) return "";
+  return new Date(ts * 1000).toLocaleDateString(LANG === "de" ? "de-DE" : LANG === "fr" ? "fr-FR" : "en-US");
+}
+
+function caDaysLeft(ts) { return Math.floor((ts * 1000 - Date.now()) / 86400000); }
+
+function caLeftCls(ts, warn = 30) {
+  const d = caDaysLeft(ts);
+  return d < 0 ? "ca-expired" : d < warn ? "ca-soon" : "";
+}
+
+async function loadCa() {
+  try {
+    CA.st = await api("/api/ca");
+  } catch (err) { toast(err.message, "error"); return; }
+  renderCa();
+  if (CA.st.admin && CA.st.exists) loadCaDevices();
+}
+
+async function loadCaDevices() {
+  try {
+    const r = await api("/api/devices");
+    CA.devs = (r.devices || []).filter((d) => d.host).sort((a, b) => a.name.localeCompare(b.name));
+  } catch (_) { CA.devs = []; }
+  const sel = $("#ca-dev");
+  sel.innerHTML = "";
+  sel.appendChild(new Option(t("ca.from.dev.none"), ""));
+  for (const d of CA.devs) sel.appendChild(new Option(`${d.name} (${d.host})`, d.id));
+}
+
+function renderCa() {
+  const c = CA.st;
+  const admin = !!c.admin;
+  document.querySelectorAll("#keys-pane-ca .ca-only-new").forEach((n) => n.classList.toggle("hidden", c.exists || !admin));
+  document.querySelectorAll("#keys-pane-ca .ca-only-exists").forEach((n) => n.classList.toggle("hidden", !c.exists || !admin));
+  const box = $("#ca-status");
+  box.innerHTML = "";
+  if (!c.exists) {
+    box.appendChild(el("div", "empty-hint", t(admin ? "ca.none.admin" : "ca.none")));
+    if (admin && !$("#ca-constraints").value.trim()) $("#ca-constraints").value = (c.defaults || []).join("\n");
+    return;
+  }
+  const card = el("div", "ca-card");
+  const row = (label, value, cls) => {
+    const r = el("div", "ca-kv");
+    r.append(el("span", "ca-k", label));
+    const v = el("span", "ca-v" + (cls ? " " + cls : ""), value);
+    r.append(v);
+    return r;
+  };
+  card.append(el("div", "ca-title", c.name));
+  card.append(row(t("ca.root"), c.root.subject));
+  card.append(row(t("ca.fp"), c.root.fingerprint, "mono"));
+  card.append(row(t("ca.valid.root"), caDate(c.root.not_after), caLeftCls(c.root.not_after, 60)));
+  card.append(row(t("ca.valid.int"), caDate(c.intermediate.not_after), caLeftCls(c.intermediate.not_after, 60)));
+  if (admin) {
+    card.append(row(t("ca.constraints.short"), (c.constraints || []).length ? c.constraints.join(", ") : t("ca.constraints.none")));
+    card.append(row(t("ca.app.short"), c.tls_env ? t("ca.app.env") : c.app_cert ? (c.app_error ? t("ca.app.error", { err: c.app_error }) : t("ca.app.on")) : t("ca.app.off"), c.app_cert && c.app_error ? "ca-expired" : ""));
+  }
+  const btns = el("div", "btn-row");
+  const a1 = el("a", "btn small with-icon"); a1.href = "/ca.crt"; a1.download = ""; a1.innerHTML = icon("download", 14) + " " + esc(t("ca.dl.crt"));
+  const a2 = el("a", "btn small with-icon"); a2.href = "/ca.der"; a2.download = ""; a2.innerHTML = icon("download", 14) + " " + esc(t("ca.dl.der"));
+  btns.append(a1, a2);
+  card.append(btns);
+  const how = el("details", "ca-howto");
+  how.append(el("summary", "", t("ca.howto")));
+  const hb = el("div", "ca-howto-body");
+  hb.innerHTML = t("ca.howto.html", { url: esc(location.origin + "/ca.crt"), fp: esc(c.root.fingerprint) });
+  how.append(hb);
+  card.append(how);
+  box.append(card);
+  if (!admin) return;
+  $("#ca-app").checked = !!c.app_cert;
+  $("#ca-app-hint").textContent = c.tls_env ? t("ca.app.env.hint") : t("ca.app.hint");
+  $("#ca-days").max = c.max_days || 825;
+  renderCaList();
+}
+
+function renderCaList() {
+  const wrap = $("#ca-list");
+  wrap.innerHTML = "";
+  const list = (CA.st.issued || []).slice().sort((a, b) => a.not_after - b.not_after);
+  if (!list.length) { wrap.appendChild(el("div", "empty-hint", t("ca.list.empty"))); return; }
+  for (const i of list) {
+    const r = el("div", "key-row ca-row");
+    const meta = el("div", "kmeta");
+    const src = t("ca.src." + i.source);
+    meta.innerHTML = `<div class="kname">${esc(i.common_name)} <span class="kfp">${esc(t("ca.usage." + i.usage))} · ${esc(src)}</span></div>`
+      + `<div class="kfp">${esc((i.sans || []).join(", "))}</div>`
+      + `<div class="kfp ${caLeftCls(i.not_after)}">${esc(t("ca.valid.until", { date: caDate(i.not_after), days: caDaysLeft(i.not_after) }))}</div>`;
+    meta.title = t("ca.serial") + " " + i.serial + "\n" + t("ca.fp") + " " + i.fingerprint + "\n" + t("ca.by", { user: i.created_by, date: fmtTime(i.created_at) });
+    r.appendChild(meta);
+    const bDl = iconEl("button", "btn small", "download");
+    bDl.title = t("ca.dl.cert");
+    bDl.onclick = () => download(`/api/ca/issued/${encodeURIComponent(i.serial)}`);
+    r.appendChild(bDl);
+    if (i.source !== "app") {
+      const bDel = iconEl("button", "btn small danger", "trash-2");
+      bDel.title = t("ca.remove");
+      bDel.onclick = async () => {
+        if (!confirm(t("ca.remove.confirm", { name: i.common_name }))) return;
+        try { CA.st = await api(`/api/ca/issued/${encodeURIComponent(i.serial)}`, { method: "DELETE" }); renderCa(); }
+        catch (err) { toast(err.message, "error"); }
+      };
+      r.appendChild(bDel);
+    }
+    wrap.appendChild(r);
+  }
+}
+
+function caLines(v) {
+  return v.split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean);
+}
+
+function caMode() { return $("#ca-mode-csr").checked ? "csr" : "form"; }
+
+function caSyncForm() {
+  const csr = caMode() === "csr";
+  $("#ca-form-wrap").classList.toggle("hidden", csr);
+  $("#ca-csr-wrap").classList.toggle("hidden", !csr);
+  document.querySelectorAll("#ca-issue-details .ca-form-only").forEach((n) => n.classList.toggle("hidden", csr));
+  $("#ca-p12pw-wrap").classList.toggle("hidden", csr || !$("#ca-format").value.startsWith("p12"));
+  $("#ca-sans-label").textContent = t(csr ? "ca.sans.extra" : "ca.sans");
+}
+
+function caFromDevice() {
+  const d = CA.devs.find((x) => x.id === $("#ca-dev").value);
+  if (!d) return;
+  $("#ca-cn").value = d.name.slice(0, 64);
+  const names = [d.host];
+  for (const n of d.mdns_names || []) if (/^[A-Za-z0-9.-]+$/.test(n)) names.push(n.replace(/\.$/, ""));
+  $("#ca-sans").value = [...new Set(names)].join("\n");
+}
+
+function caSaveFile(f) {
+  let blob;
+  if (f.b64) {
+    const bin = atob(f.b64);
+    const u8 = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    blob = new Blob([u8], { type: f.mime });
+  } else {
+    blob = new Blob([f.text], { type: f.mime });
+  }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = f.name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+
+function caShowResult(r) {
+  let box = $("#ca-result");
+  if (!box) {
+    box = el("div", "ca-result");
+    box.id = "ca-result";
+    $("#btn-ca-issue").after(box);
+  }
+  box.innerHTML = "";
+  box.append(el("div", "ca-title", t("ca.result", { name: r.common_name, date: caDate(r.not_after) })));
+  const hasKey = r.files.some((f) => f.name.endsWith(".key") || f.name.endsWith(".pfx"));
+  if (hasKey) box.append(el("div", "form-hint ca-soon", t("ca.result.key")));
+  const btns = el("div", "btn-row");
+  for (const f of r.files) {
+    const b = el("button", "btn small with-icon");
+    b.innerHTML = icon("download", 14) + " " + esc(f.name);
+    b.onclick = () => caSaveFile(f);
+    btns.append(b);
+  }
+  box.append(btns);
+  if (r.files.length) caSaveFile(r.files[0]);
+}
+
+async function caCreate() {
+  const pass = $("#ca-pass").value;
+  if (pass.length < 12) { toast(t("ca.err.pass"), "error"); return; }
+  if (pass !== $("#ca-pass2").value) { toast(t("ca.err.pass2"), "error"); return; }
+  const constraints = caLines($("#ca-constraints").value);
+  if (!constraints.length && !confirm(t("ca.constraints.empty.confirm"))) return;
+  const body = { name: $("#ca-name").value.trim() || "AV Pilot", passphrase: pass, constraints, app_cert: $("#ca-app-new").checked };
+  const btn = $("#btn-ca-create");
+  btn.disabled = true;
+  try {
+    CA.st = await api("/api/ca", { method: "POST", json: body });
+    $("#ca-pass").value = ""; $("#ca-pass2").value = "";
+    toast(t("ca.created"));
+    renderCa();
+    loadCaDevices();
+  } catch (err) { toast(err.message, "error"); }
+  finally { btn.disabled = false; }
+}
+
+async function caIssue() {
+  const csr = caMode() === "csr";
+  const body = {
+    usage: $("#ca-usage").value,
+    days: parseInt($("#ca-days").value, 10) || 397,
+    sans: caLines($("#ca-sans").value),
+  };
+  if (csr) {
+    body.csr = $("#ca-csr").value;
+    if (!body.csr.trim()) { toast(t("ca.err.csr"), "error"); return; }
+  } else {
+    body.common_name = $("#ca-cn").value.trim();
+    body.format = $("#ca-format").value;
+    body.p12_password = $("#ca-p12pw").value;
+    if (!body.sans.length) { toast(t("ca.err.sans"), "error"); return; }
+    if (body.format.startsWith("p12") && body.p12_password.length < 8) { toast(t("ca.err.p12pw"), "error"); return; }
+  }
+  const btn = $("#btn-ca-issue");
+  btn.disabled = true;
+  try {
+    const r = await api(csr ? "/api/ca/sign" : "/api/ca/issue", { method: "POST", json: body });
+    caShowResult(r);
+    toast(t("ca.issued"));
+    $("#ca-p12pw").value = "";
+    CA.st = await api("/api/ca");
+    renderCaList();
+  } catch (err) { toast(err.message, "error"); }
+  finally { btn.disabled = false; }
+}
+
+async function caSetApp() {
+  const on = $("#ca-app").checked;
+  try {
+    CA.st = await api("/api/ca/settings", { method: "PUT", json: { app_cert: on } });
+    renderCa();
+    toast(t(on ? "ca.app.toast.on" : "ca.app.toast.off"));
+  } catch (err) { $("#ca-app").checked = !on; toast(err.message, "error"); }
+}
+
+async function caRenew() {
+  const pass = $("#ca-pass-cur").value;
+  if (!pass) { toast(t("ca.err.pass.cur"), "error"); return; }
+  if (!confirm(t("ca.renew.confirm"))) return;
+  try {
+    CA.st = await api("/api/ca/intermediate", { method: "POST", json: { passphrase: pass } });
+    $("#ca-pass-cur").value = "";
+    renderCa();
+    toast(t("ca.renewed"));
+  } catch (err) { toast(err.message, "error"); }
+}
+
+async function caDelete() {
+  const pass = $("#ca-pass-cur").value;
+  if (!pass) { toast(t("ca.err.pass.cur"), "error"); return; }
+  if (!confirm(t("ca.delete.confirm"))) return;
+  try {
+    CA.st = await api("/api/ca", { method: "DELETE", json: { passphrase: pass } });
+    $("#ca-pass-cur").value = "";
+    const r = $("#ca-result"); if (r) r.remove();
+    renderCa();
+    toast(t("ca.deleted"));
+  } catch (err) { toast(err.message, "error"); }
+}
+
+function setupCa() {
+  document.querySelectorAll("#modal-keys [data-keys-tab]").forEach((b) => { b.onclick = () => showKeysTab(b.dataset.keysTab); });
+  $("#btn-ca-create").onclick = caCreate;
+  $("#btn-ca-issue").onclick = caIssue;
+  $("#ca-mode-form").onchange = caSyncForm;
+  $("#ca-mode-csr").onchange = caSyncForm;
+  $("#ca-format").onchange = caSyncForm;
+  $("#ca-dev").onchange = caFromDevice;
+  $("#ca-app").onchange = caSetApp;
+  $("#btn-ca-renew").onclick = caRenew;
+  $("#btn-ca-delete").onclick = caDelete;
+  caSyncForm();
+}
+
+// ---------------------------------------------------------------------------
 // Archiv / Export / Import
 // ---------------------------------------------------------------------------
 function openArchiveModal() {
@@ -5979,6 +6276,7 @@ const HELP_GUIDES = [
   { id: "logs", icon: "scroll-text", admin: true, steps: ["logs", "logs-archive"] },
   { id: "users", icon: "users", admin: true, steps: ["users", "newuser", "readonly"] },
   { id: "pw", icon: "key-round", steps: ["pw"] },
+  { id: "ca", icon: "shield-check", admin: true, steps: ["ca-create", "ca-status", "ca-issue"] },
   // Einrichtung per Umgebungsvariablen (Schaubilder aus scripts/doku-screenshots/f_env.js,
   // Systemzustand-Fotos aus g_env.js)
   { id: "envbase", icon: "sliders-horizontal", admin: true, steps: ["env-where", "env-format", "env-check"] },
@@ -6694,7 +6992,8 @@ function init() {
   });
   $("#help-lightbox").onclick = closeHelpLightbox;
   $("#btn-new-conn").onclick = () => openConnModal(null);
-  $("#btn-keys").onclick = () => { renderKeys(); $("#modal-keys").classList.remove("hidden"); };
+  $("#btn-keys").onclick = () => openKeysModal();
+  setupCa();
   $("#btn-archive").onclick = openArchiveModal;
   $("#btn-security").onclick = openSecurityModal;
   $("#btn-audit-refresh").onclick = renderAudit;

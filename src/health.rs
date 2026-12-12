@@ -564,6 +564,10 @@ pub fn evaluate(state: &AppState) -> Vec<Check> {
             format!("{used} von {max_mb} MB belegt"),
         ));
     }
+    // Eigene Zertifizierungsstelle: Ablauf (seit v1.50.0)
+    if let Some((level, detail)) = crate::ca::health(&state.data_dir) {
+        out.push(check("certs", level, detail));
+    }
     // Partner (Active-Active, seit v1.40.0)
     if let Some((level, detail)) = crate::peer::health_check() {
         out.push(check("peer", level, detail));

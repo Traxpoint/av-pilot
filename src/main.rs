@@ -4,6 +4,7 @@ mod applog;
 mod audit;
 mod auth;
 mod av;
+mod ca;
 mod customstd;
 mod demo;
 mod desktop;
@@ -199,6 +200,7 @@ async fn main() -> anyhow::Result<()> {
         }
     }
     health::spawn(state.clone());
+    ca::spawn_renewal(state.clone());
     notify::spawn(state.clone());
     peer::init(&state);
     peer::spawn(state.clone());
@@ -359,15 +361,34 @@ fn listen_addrs(var: &str) -> Vec<std::net::IpAddr> {
     }
 }
 
-/// Zertifikat laden (TLS_CERT/TLS_KEY) oder selbstsigniertes erzeugen.
+/// Zertifikat laden (TLS_CERT/TLS_KEY) oder selbstsigniertes erzeugen. Die Konfiguration
+/// wird gemerkt, damit ein Zertifikat der eigenen CA ohne Neustart nachgeladen werden kann.
 async fn tls_config(state: &AppState) -> anyhow::Result<axum_server::tls_rustls::RustlsConfig> {
+    let (cert, key) = tls_material(state).await?;
+    let cfg = axum_server::tls_rustls::RustlsConfig::from_pem(cert, key).await?;
+    ca::remember_tls(cfg.clone());
+    Ok(cfg)
+}
+
+/// Zertifikat + Schlüssel der Weboberfläche: TLS_CERT/TLS_KEY, sonst eigene CA (wenn
+/// eingeschaltet), sonst selbstsigniert.
+pub(crate) async fn tls_material(state: &AppState) -> anyhow::Result<(Vec<u8>, Vec<u8>)> {
     let cert_env = std::env::var("TLS_CERT").ok().filter(|s| !s.is_empty());
     let key_env = std::env::var("TLS_KEY").ok().filter(|s| !s.is_empty());
-    let (cert, key) = match (cert_env, key_env) {
-        (Some(c), Some(k)) => (tokio::fs::read(c).await?, tokio::fs::read(k).await?),
-        _ => self_signed(state).await?,
-    };
-    Ok(axum_server::tls_rustls::RustlsConfig::from_pem(cert, key).await?)
+    if let (Some(c), Some(k)) = (cert_env, key_env) {
+        return Ok((tokio::fs::read(c).await?, tokio::fs::read(k).await?));
+    }
+    let dd = state.data_dir.clone();
+    let from_ca =
+        tokio::task::spawn_blocking(move || ca::app_material(&dd, &self_signed_names())).await?;
+    match from_ca {
+        Ok(Some(m)) => return Ok(m),
+        Ok(None) => {}
+        Err(e) => tracing::warn!(
+            "Zertifikat der eigenen CA nicht verfügbar, nutze selbstsigniertes: {e:#}"
+        ),
+    }
+    self_signed(state).await
 }
 
 /// Namen für das selbstsignierte Zertifikat (sortiert, ohne Doppelte).
@@ -550,6 +571,22 @@ fn build_router(state: Arc<AppState>) -> Router {
             post(api::import_key).layer(DefaultBodyLimit::max(1024 * 1024)),
         )
         .route("/api/keys/{id}", delete(api::delete_key))
+        .route(
+            "/api/ca",
+            get(ca::api_status)
+                .post(ca::api_create)
+                .delete(ca::api_delete),
+        )
+        .route("/api/ca/intermediate", post(ca::api_renew))
+        .route("/api/ca/settings", put(ca::api_settings))
+        .route("/api/ca/issue", post(ca::api_issue))
+        .route("/api/ca/sign", post(ca::api_sign))
+        .route(
+            "/api/ca/issued/{serial}",
+            get(ca::api_issued_download).delete(ca::api_issued_remove),
+        )
+        .route("/ca.crt", get(ca::public_root))
+        .route("/ca.der", get(ca::public_root))
         .route("/api/export", get(api::export_connections))
         .route(
             "/api/import/archive",

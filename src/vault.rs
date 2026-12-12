@@ -52,7 +52,7 @@ pub fn vault_path(data_dir: &Path, username: &str) -> PathBuf {
 /// 12-Byte-Nonce aus einem (vorher auf Länge geprüften) Slice. `from_slice` ist in
 /// aes-gcm 0.11 als veraltet markiert, aber korrekt; an einer Stelle gebündelt.
 #[allow(deprecated)]
-fn nonce_of(b: &[u8]) -> &Nonce<aes_gcm::aead::consts::U12> {
+pub(crate) fn nonce_of(b: &[u8]) -> &Nonce<aes_gcm::aead::consts::U12> {
     Nonce::from_slice(b)
 }
 

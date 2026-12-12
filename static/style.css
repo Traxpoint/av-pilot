@@ -1161,3 +1161,26 @@ details.dev-how[open] > summary { margin-bottom: 4px; }
 .devview-kv dd { margin: 0; overflow-wrap: anywhere; }
 @media (max-width: 640px) { .devview { padding: 12px; } .devview-kv { grid-template-columns: 1fr; } }
 .devview .met-table, .devview .alert-table { width: 100%; }
+
+/* Zertifizierungsstelle (Schlüsselverwaltung, seit v1.50) */
+#modal-keys .keys-tabs { margin: 0 0 4px; }
+.btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; align-items: center; }
+a.btn.with-icon, button.btn.with-icon { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+.ca-card { border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; margin-bottom: 12px; }
+.ca-title { font-weight: 600; margin-bottom: 6px; }
+.ca-kv { display: flex; gap: 10px; font-size: 13px; padding: 2px 0; }
+.ca-k { color: var(--muted); min-width: 170px; flex-shrink: 0; }
+.ca-v { min-width: 0; overflow-wrap: anywhere; }
+.ca-v.mono { font-family: ui-monospace, monospace; font-size: 11px; }
+.ca-expired { color: var(--red); }
+.ca-soon { color: var(--orange); }
+.ca-howto summary { cursor: pointer; font-size: 13px; color: var(--accent); }
+.ca-howto-body { font-size: 13px; padding: 6px 0 0; }
+.ca-howto-body li { margin: 3px 0; }
+.ca-howto-body code { font-size: 12px; }
+.ca-mode { display: flex; gap: 18px; flex-wrap: wrap; margin-bottom: 8px; }
+.ca-result { border: 1px dashed var(--accent); border-radius: var(--radius); padding: 10px 12px; margin-top: 10px; }
+#ca-constraints, #ca-csr, #ca-sans { font-family: ui-monospace, monospace; font-size: 12px; }
+@media (max-width: 600px) { .ca-kv { flex-direction: column; gap: 0; } }
+#modal-keys .keys-tabs .help-tab { display: inline-flex; align-items: center; gap: 6px; }
+.ca-howto-body code { overflow-wrap: anywhere; }

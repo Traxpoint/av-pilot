@@ -29,6 +29,7 @@ eintragen; die Nummern entsprechen den Schritten im Text.
 | 18 | [Eigene AV-Standards anlegen](anleitungen/18-eigene-av-standards.md) | Admins |
 | 19 | [Demo-Szenarien laden](anleitungen/19-demo-szenarien.md) | Admins |
 | 20 | [Gerätedaten im Hauptfenster: Werte und Verfügbarkeit](anleitungen/20-geraeteansicht.md) | alle |
+| 21 | [Eigene Zertifizierungsstelle (CA) für TLS-Zertifikate](anleitungen/21-zertifizierungsstelle.md) | Admins |
 
 **Einrichtung per Umgebungsvariablen** (am Align Controller in der App-Verwaltung):
 
