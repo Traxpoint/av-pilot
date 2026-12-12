@@ -51,7 +51,7 @@ Voraussetzung: gebaute App (`cargo build --locked`), Node.js 22. Keine Container
 | API-AUTH-03 | Keine Benutzer-Aufzählung | falsches Passwort für `admin` und für unbekannten Namen | beide 401 mit derselben Fehlermeldung |
 | API-AUTH-04 | Abmelden | Login, Logout, erneuter Zugriff | Token danach ungültig (401) |
 | API-AUTH-05 | Login-Bremse je Benutzer | 10 Fehlversuche, dann richtiges Passwort | kein Token, Fehler `too_many_attempts` (60 s Sperre) |
-| API-AUTH-06 | Zwei-Faktor (TOTP) | TOTP starten, falschen Code, richtigen Code (RFC 6238 im Test berechnet) | `otpauth://`-URL; falscher Code abgelehnt; danach Login nur mit Code |
+| API-AUTH-06 | Zwei-Faktor (TOTP) | TOTP starten, falschen Code, richtigen Code (RFC 6238 im Test berechnet) | `otpauth://`-URL; falscher Code abgelehnt; danach Login nur mit Code; derselbe Code ein zweites Mal abgelehnt |
 | API-AUTH-07 | WebSocket-Tickets | Ticket ohne Anmeldung; WebSocket ohne Ticket; Ticket mit Anmeldung | 401; WebSocket abgewiesen; Ticket 64 Hex-Zeichen, 60 s gültig |
 | API-AUTH-08 | Benutzer sperren | Benutzer anlegen und anmelden, dann sperren | neuer Login 401, laufende Sitzung sofort ungültig |
 | API-AUTH-09 | Login-Bremse je IP-Adresse | eigene Instanz: 20 Fehlversuche mit wechselnden Namen, dann Admin-Login | Admin-Login gesperrt (`too_many_attempts`), bestehende Sitzungen gelten weiter |
@@ -89,6 +89,7 @@ Testbenutzer: Admin, `bob` (Gruppe „Team-Bob“), `carol` (ohne Gruppe).
 | API-CONN-11 | Verschlüsseltes Archiv | Archiv mit Passphrase anlegen, Verbindung löschen, mit falscher und richtiger Passphrase wiederherstellen | Archivdatei ohne Klartext; falsche Passphrase abgelehnt; Verbindung wieder da |
 | API-CONN-12 | Archiv-Pfade | Wiederherstellen mit `../auth.json` u. Ä. | abgelehnt, `auth.json` unverändert |
 | API-CONN-13 | Ordner löschen | anlegen und löschen | Ordner weg |
+| API-CONN-14 | Ordner-Rechte | Admin-Ordner von Benutzer ändern/löschen; eigener Ordner mit Verbindung eines anderen Benutzers | fremder Ordner 403; eigener änderbar, mit fremder Verbindung nicht löschbar (403); Admin darf |
 
 ### 1.5 Geräte, eigene Standards, Monitoring – [`05-devices.test.mjs`](../../test/integration/05-devices.test.mjs)
 

@@ -364,25 +364,59 @@ async fn tls_config(state: &AppState) -> anyhow::Result<axum_server::tls_rustls:
     Ok(axum_server::tls_rustls::RustlsConfig::from_pem(cert, key).await?)
 }
 
-/// Erzeugt einmalig ein selbstsigniertes Zertifikat in DATA_DIR/tls/.
+/// Namen für das selbstsignierte Zertifikat (sortiert, ohne Doppelte).
+fn self_signed_names() -> Vec<String> {
+    let mut v: Vec<String> = vec!["av-pilot".into(), "localhost".into(), "127.0.0.1".into(), "::1".into()];
+    if let Ok(h) = std::fs::read_to_string("/etc/hostname") {
+        v.push(h.trim().to_string());
+    }
+    for n in netif::list() {
+        if let Ok(ip) = n.addr.parse::<std::net::IpAddr>() {
+            let link_local = matches!(ip, std::net::IpAddr::V6(v6) if (v6.segments()[0] & 0xffc0) == 0xfe80);
+            if !ip.is_loopback() && !ip.is_unspecified() && !link_local {
+                v.push(ip.to_string());
+            }
+        }
+    }
+    v.extend(std::env::var("PUBLIC_HOSTS").unwrap_or_default().split(',').map(|s| s.trim().to_string()));
+    // IP-Adressen oder Hostnamen (PUBLIC_HOSTS mit Port, z. B. host:8080, nur ohne Port)
+    let v: Vec<String> = v.into_iter().map(|s| if s.parse::<std::net::IpAddr>().is_err() { s.split(':').next().unwrap_or("").to_string() } else { s }).collect();
+    let mut v: Vec<String> = v.into_iter().filter(|s| !s.is_empty() && s.len() <= 253 && s.chars().all(|c| c.is_ascii_alphanumeric() || ".-:".contains(c))).collect();
+    v.sort();
+    v.dedup();
+    v
+}
+
+/// Erzeugt ein selbstsigniertes Zertifikat in DATA_DIR/tls/ (neu, wenn sich die Namen ändern).
 async fn self_signed(state: &AppState) -> anyhow::Result<(Vec<u8>, Vec<u8>)> {
     let dir = state.data_dir.join("tls");
     tokio::fs::create_dir_all(&dir).await?;
     let crt_path = dir.join("selfsigned.crt");
     let key_path = dir.join("selfsigned.key");
-    if !crt_path.exists() || !key_path.exists() {
-        tracing::info!("Erzeuge selbstsigniertes TLS-Zertifikat in {}", dir.display());
-        let mut params = rcgen::CertificateParams::new(vec![
-            "av-pilot".to_string(),
-            "localhost".to_string(),
-        ])?;
-        params
-            .subject_alt_names
-            .extend([rcgen::SanType::IpAddress("127.0.0.1".parse()?), rcgen::SanType::IpAddress("::1".parse()?)]);
+    let sans_path = dir.join("selfsigned.sans");
+    // Namen/Adressen, unter denen die Oberfläche erreichbar ist: neben localhost auch die
+    // LAN-Adressen der Schnittstellen und PUBLIC_HOSTS (sonst meldet der Browser zusätzlich
+    // „falscher Name“). Ändern sie sich (DHCP, neue Schnittstelle), wird neu erzeugt.
+    let sans = self_signed_names();
+    let sans_text = sans.join("\n");
+    let stale = std::fs::read_to_string(&sans_path).map(|t| t != sans_text).unwrap_or(true);
+    if !crt_path.exists() || !key_path.exists() || stale {
+        tracing::info!("Erzeuge selbstsigniertes TLS-Zertifikat in {} für {}", dir.display(), sans.join(", "));
+        let mut params = rcgen::CertificateParams::new(Vec::<String>::new())?;
+        for n in &sans {
+            match n.parse::<std::net::IpAddr>() {
+                Ok(ip) => params.subject_alt_names.push(rcgen::SanType::IpAddress(ip)),
+                Err(_) => match n.as_str().try_into() {
+                    Ok(dns) => params.subject_alt_names.push(rcgen::SanType::DnsName(dns)),
+                    Err(e) => tracing::warn!("Name {n} nicht ins Zertifikat übernommen: {e}"),
+                },
+            }
+        }
         let key_pair = rcgen::KeyPair::generate()?;
         let cert = params.self_signed(&key_pair)?;
         crate::fsutil::atomic_write(&key_path, key_pair.serialize_pem().as_bytes())?;
         crate::fsutil::atomic_write(&crt_path, cert.pem().as_bytes())?;
+        crate::fsutil::atomic_write(&sans_path, sans_text.as_bytes())?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -580,19 +614,27 @@ async fn security_headers(req: Request, next: Next) -> Response {
     let hsts = std::env::var("TLS_MODE")
         .map(|m| !m.eq_ignore_ascii_case("off"))
         .unwrap_or(true);
+    // WebSockets nur zum eigenen Host (vorher ws:/wss: zu beliebigen Zielen erlaubt)
+    let ws_src = req
+        .headers()
+        .get(axum::http::header::HOST)
+        .and_then(|v| v.to_str().ok())
+        .filter(|h| !h.is_empty() && h.len() <= 255 && h.chars().all(|c| c.is_ascii_alphanumeric() || ".-:[]".contains(c)))
+        .map(|h| format!("ws://{h} wss://{h}"))
+        .unwrap_or_default();
     let mut resp = next.run(req).await;
     let h = resp.headers_mut();
     h.insert("x-content-type-options", HeaderValue::from_static("nosniff"));
     h.insert("x-frame-options", HeaderValue::from_static("DENY"));
     h.insert("referrer-policy", HeaderValue::from_static("no-referrer"));
-    h.insert(
-        "content-security-policy",
-        HeaderValue::from_static(
-            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; \
-             img-src 'self' data:; connect-src 'self' ws: wss:; font-src 'self' data:; \
-             object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'",
-        ),
+    let csp = format!(
+        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; \
+         img-src 'self' data:; connect-src 'self' {ws_src}; font-src 'self' data:; \
+         object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
     );
+    if let Ok(v) = HeaderValue::from_str(&csp) {
+        h.insert("content-security-policy", v);
+    }
     if hsts {
         h.insert(
             "strict-transport-security",

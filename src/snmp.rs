@@ -1599,4 +1599,65 @@ mod tests {
         }
         assert!(localize_key(AuthProto::None, "x", &eid).is_empty());
     }
+
+    /// Robustheit gegen beliebige Pakete (Trap-Port ist aus dem LAN erreichbar): gültige
+    /// Traps werden zufällig verändert, gekürzt und verlängert; der Parser darf nie
+    /// abstürzen oder hängen, nur Fehler liefern. Fester Startwert = reproduzierbar.
+    #[test]
+    fn parser_survives_mutated_packets() {
+        let mut seed: u64 = 0x5eed_a1b2_c3d4_e5f6;
+        let mut rnd = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+        let v3 = V3Creds {
+            user: "mon".into(),
+            auth: AuthProto::Sha1,
+            auth_pass: "authpass123".into(),
+            privp: PrivProto::Aes,
+            priv_pass: "privpass123".into(),
+            context: String::new(),
+        };
+        let lookup = move |u: &str| (u == "mon").then(|| v3.clone());
+        let seeds = [
+            build_v2c_trap("public", "1.3.6.1.6.3.1.1.5.3", false),
+            build_v2c_trap("public", "1.3.6.1.6.3.1.1.5.1", true),
+        ];
+        for base in &seeds {
+            for i in 0..4000 {
+                let mut p = base.clone();
+                match i % 4 {
+                    0 => {
+                        let n = 1 + (rnd() % 4) as usize;
+                        for _ in 0..n {
+                            let at = (rnd() as usize) % p.len();
+                            p[at] = rnd() as u8;
+                        }
+                    }
+                    1 => {
+                        let n = (rnd() as usize) % p.len();
+                        p.truncate(n)
+                    }
+                    2 => {
+                        let at = (rnd() as usize) % p.len();
+                        p.insert(at, rnd() as u8);
+                    }
+                    _ => {
+                        // Längenfeld aufblähen
+                        let at = (rnd() as usize) % p.len();
+                        p[at] = 0x84;
+                        p.extend((0..(rnd() % 8)).map(|_| rnd() as u8));
+                    }
+                }
+                let _ = parse_trap(&p, &lookup);
+            }
+        }
+        for _ in 0..2000 {
+            let len = (rnd() % 300) as usize;
+            let p: Vec<u8> = (0..len).map(|_| rnd() as u8).collect();
+            let _ = parse_trap(&p, &lookup);
+        }
+    }
 }

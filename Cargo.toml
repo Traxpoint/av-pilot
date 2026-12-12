@@ -1,6 +1,6 @@
 [package]
 name = "av-pilot"
-version = "1.49.1"
+version = "1.49.2"
 edition = "2021"
 license = "GPL-3.0-or-later"
 description = "AV-Geräte Verbindungsmanager und Überwachung für den NETGEAR Align Controller"
@@ -63,3 +63,8 @@ lettre = { version = "0.11.25", default-features = false, features = ["builder",
 strip = true
 lto = true
 codegen-units = 1
+
+# Abhängigkeiten auch im Debug-Build optimieren: Krypto (PBKDF2, SNMPv3, TLS) wäre
+# sonst in Tests und lokalen Läufen um ein Vielfaches langsamer.
+[profile.dev.package."*"]
+opt-level = 2

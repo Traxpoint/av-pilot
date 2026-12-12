@@ -46,6 +46,7 @@ test("API-START-04 Sicherheits-Header an jeder Antwort", async () => {
     assert.equal(r.headers.get("referrer-policy"), "no-referrer", p);
     assert.match(r.headers.get("content-security-policy") || "", /default-src 'self'/, p);
     assert.match(r.headers.get("content-security-policy") || "", /frame-ancestors 'none'/, p);
+    assert.doesNotMatch(r.headers.get("content-security-policy") || "", /connect-src[^;]*\swss?:(\s|;)/, `${p}: WebSockets zu beliebigen Hosts erlaubt`);
   }
 });
 

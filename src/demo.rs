@@ -634,7 +634,7 @@ fn build_connections(sc: &Scenario, owner: Option<String>) -> (Vec<crate::models
     let groups: Vec<crate::models::Group> = sc
         .conn_groups
         .iter()
-        .map(|g| crate::models::Group { id: format!("{p}g-{}", g.key), name: g.name.clone(), color: g.color.clone() })
+        .map(|g| crate::models::Group { id: format!("{p}g-{}", g.key), name: g.name.clone(), color: g.color.clone(), owner: None })
         .collect();
     let conns = sc
         .connections

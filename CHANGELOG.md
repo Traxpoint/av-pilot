@@ -6,6 +6,25 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.49.2](https://github.com/Traxpoint/av-pilot/releases/tag/v1.49.2) – 2026-12-12
+
+Security hardening / Sicherheit nachgeschärft
+
+- **Ordner-Rechte**: Verbindungsordner dürfen nur noch Admins oder ihr Ersteller umbenennen und löschen, der Ersteller nur, solange keine Verbindungen anderer Benutzer darin liegen (bisher durfte jeder angemeldete Benutzer jeden Ordner ändern). Anlegen, Ändern und Löschen stehen im Audit-Log.
+- **TOTP-Codes nur einmal gültig**: Ein mitgelesener Zwei-Faktor-Code kann innerhalb seines Gültigkeitsfensters nicht erneut verwendet werden.
+- **Passwort-Hashes mit 600 000 PBKDF2-Runden** (bisher 100 000); vorhandene Passwörter werden bei der nächsten Anmeldung automatisch umgestellt.
+- **Content-Security-Policy**: WebSockets nur noch zum eigenen Host (bisher zu beliebigen Zielen erlaubt).
+- **Selbstsigniertes Zertifikat enthält die LAN-Adressen** der Schnittstellen, den Hostnamen und `PUBLIC_HOSTS`; ändern sie sich, wird es neu erzeugt (der Browser fragt dann einmal erneut).
+- **Docker**: Basis-Images per Digest festgelegt, Standard-Version des Image-Labels nicht mehr veraltet.
+- Robustheitstest für den SNMP-Trap-Parser (zufällig veränderte Pakete).
+- **Folder permissions**: connection folders can only be renamed or deleted by admins or their creator, the creator only while no other user's connections are in them (previously any signed-in user could change any folder). Creating, changing and deleting are audited.
+- **TOTP codes valid only once**: an intercepted two-factor code can no longer be reused within its validity window.
+- **Password hashes with 600,000 PBKDF2 rounds** (previously 100,000); existing passwords are upgraded automatically at the next sign-in.
+- **Content Security Policy**: WebSockets only to the own host (previously to any destination).
+- **Self-signed certificate includes the LAN addresses** of the interfaces, the host name and `PUBLIC_HOSTS`; if they change it is regenerated (the browser asks once more).
+- **Docker**: base images pinned by digest, the image label's default version is no longer outdated.
+- Robustness test for the SNMP trap parser (randomly mutated packets).
+
 ## [1.49.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.49.1) – 2026-12-12
 
 Faster with many devices / Schneller bei vielen Geräten

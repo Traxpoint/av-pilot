@@ -7,7 +7,7 @@ Die Unit-Tests stehen direkt im Quelltext (`#[cfg(test)] mod tests` am Ende jede
 Sie laufen ohne Netz und ohne externe Dienste mit `cargo test --locked` (Stufe `unit`).
 Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Test im jeweiligen Modul.
 
-**Anzahl:** 181 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
+**Anzahl:** 183 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
 
 | Modul | Bereich | Tests |
 |---|---|---|
@@ -15,7 +15,7 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`api`](#api) | API-Hilfen: Eingabeprüfung, Rechte, Import-IDs, Client-IP, Weiterleitungsregeln | 9 |
 | [`applog`](#applog) | App-Log: Rotation, Filter, Grenzen, Archiv, Pseudonymisierung | 5 |
 | [`audit`](#audit) | Audit-Log: Rotation, Aufbewahrung, Pseudonymisierung | 5 |
-| [`auth`](#auth) | Anmeldung, Passwort-Hashing, TOTP, Sitzungen, Login-Bremse, Gruppenrechte | 22 |
+| [`auth`](#auth) | Anmeldung, Passwort-Hashing, TOTP, Sitzungen, Login-Bremse, Gruppenrechte | 23 |
 | [`av`](#av) | AV-/Licht-Erkennung aus mDNS, SAP/SDP, QDP, Ports, OUI, sysDescr, sACN/Art-Net | 13 |
 | [`crypto_tests`](#cryptotests) | TLS-Krypto-Provider (main.rs) | 1 |
 | [`customstd`](#customstd) | Eigene AV-Standards: Prüfung, Grenzen, Merkmalsabgleich | 6 |
@@ -37,7 +37,7 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`peer`](#peer) | Active-Active: Signatur, Verschlüsselung, Zuständigkeit, Konfig-Abgleich | 7 |
 | [`platforms`](#platforms) | Hersteller-Plattformen: Crestron, AMX/SVSI, Lightware, Matrox | 6 |
 | [`siem`](#siem) | SIEM-Export (Syslog/Webhook) | 2 |
-| [`snmp`](#snmp) | SNMP-Client v1/v2c/v3: BER, USM, RFC-3414-Testvektoren, Traps | 12 |
+| [`snmp`](#snmp) | SNMP-Client v1/v2c/v3: BER, USM, RFC-3414-Testvektoren, Traps | 13 |
 | [`sync`](#sync) | Sperren ohne Vergiftung (lk/rd/wr) | 1 |
 | [`tftp`](#tftp) | TFTP-Server: Anfragen, Pfade, Sitzungsgrenzen | 5 |
 | [`trapmail`](#trapmail) | Trap-Mails: Filter, Drosselung | 5 |
@@ -122,9 +122,10 @@ Datei: [`src/auth.rs`](../../src/auth.rs) – Anmeldung, Passwort-Hashing, TOTP,
 | `oidc_disabled_account_stays_disabled` | Gesperrtes OIDC-Konto bleibt gesperrt |
 | `oidc_maps_by_subject_not_by_name` | OIDC ordnet über issuer|sub zu, nie über den Namen |
 | `oidc_never_takes_over_local_accounts` | OIDC übernimmt nie lokale Konten mit gleichem Namen |
-| `password_roundtrip` | Passwort-Hash (PBKDF2) prüft richtiges und falsches Passwort |
+| `password_roundtrip` | Passwort-Hash (PBKDF2, 600 000 Runden) prüft richtiges und falsches Passwort; alte Hashes mit 100 000 Runden gelten weiter und werden als erneuerungsbedürftig erkannt |
 | `session_restricted_until_password_changed` | Sitzung bleibt bis zum Passwortwechsel eingeschränkt |
 | `sftp_password_rules` | SFTP-Login: nur Konten mit Passwort, ohne TOTP und ohne Standardpasswort |
+| `totp_code_only_once_per_user` | TOTP: ein Code gilt je Benutzer nur einmal (kein Wiederverwenden mitgelesener Codes), unabhängig von Groß-/Kleinschreibung |
 | `totp_rfc6238_vector` | TOTP stimmt mit dem Testvektor aus RFC 6238 überein |
 | `ws_ticket_expires` | WebSocket-Ticket läuft nach 60 s ab |
 | `ws_ticket_single_use` | WebSocket-Ticket gilt nur einmal |
@@ -391,6 +392,7 @@ Datei: [`src/snmp.rs`](../../src/snmp.rs) – SNMP-Client v1/v2c/v3: BER, USM, R
 | `interop_net_snmp` *(Interop, ignoriert)* | SNMP v1/v2c/v3 (MD5/SHA/SHA-256/SHA-512, DES/AES) gegen echten net-snmp-Agenten – Stufe proto |
 | `key_localization_rfc3414_vectors` | Schlüssel-Lokalisierung nach RFC-3414-Testvektoren |
 | `localize_key_cache_matches_direct_derivation` | SNMPv3: zwischengespeicherte lokalisierte Schlüssel sind identisch mit der direkten Ableitung und hängen von Passwort und Engine-ID ab |
+| `parser_survives_mutated_packets` | Robustheit: zufällig veränderte, gekürzte und verlängerte Trap-Pakete führen nie zum Absturz des Parsers |
 | `v1_trap_generic_mapping` | SNMPv1-Traps werden auf v2-Trap-OIDs abgebildet |
 | `v2c_get_against_fake_agent` | SNMPv2c-GET gegen simulierten Agenten |
 | `v2c_trap_and_inform` | SNMPv2c-Trap und -Inform werden gelesen, Inform bestätigt |
