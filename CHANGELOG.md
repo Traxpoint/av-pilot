@@ -6,6 +6,19 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.48.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.48.0) – 2026-12-12
+
+Device data in the main window / Gerätedaten im Hauptfenster
+
+- **Geräteansicht im Hauptfenster**: Der Aktivitäts-Knopf beim Gerät im Seitenleisten-Reiter „Geräte“ (oder Strg+I) öffnet einen Tab im Hauptfenster mit Zustand und „seit wann“, den aktuellen Werten (letzte Prüfung, Prüfungen, Intervall, Fehler, Laufzeit, Schnittstellen, Systemdaten) und den Messwerten, Schwellen und Alarmen des Geräts. Knöpfe für Verbindung/Weboberfläche, „Jetzt abfragen“ (Admins) und „In Geräte & Überwachung öffnen“; Aktualisierung alle 30 s, solange der Tab sichtbar ist.
+- **Auswertung der Verfügbarkeit**: Verfügbarkeit, Zahl der Ausfälle und Ausfallzeit für 24 h, 7, 30 und 90 Tage (farbig bewertet), längster Ausfall, MTTR und MTBF, 24-Stunden-Streifen in 15-Minuten-Blöcken, 30 Tage je Kalendertag und Liste der Ausfälle mit Beginn, Ende, Dauer und Ursache (ältere als die Rohwert-Frist stundengenau).
+- Ein Klick auf ein Gerät verbindet weiterhin; nur Geräte ohne Verbindungsmöglichkeit öffnen per Klick die neue Ansicht statt des Fensters. Das Fenster Geräte & Überwachung und sein Reiter Discovery sind unverändert.
+- Neue Endpunkte `GET /api/devices/{id}` und `GET /api/devices/{id}/availability` (alle Angemeldeten, für Nicht-Admins ohne Geheimnis-Kennzeichen). Hilfe (F1, de/en/fr), Anleitung 20 (de/en), Unit-Tests, API-DEV-17 und Browser-Test UI-16 ergänzt.
+- **Device view in the main window**: the activity button next to a device in the sidebar “Devices” tab (or Ctrl+I) opens a tab in the main window with the state and “since when”, the current values (last check, checks, interval, error, uptime, interfaces, system data) and the device's measurements, thresholds and alerts. Buttons for connection/web interface, “Poll now” (admins) and “Open in Devices & monitoring”; refreshes every 30 s while the tab is visible.
+- **Availability evaluation**: availability, number of outages and downtime for 24 h, 7, 30 and 90 days (colour-rated), longest outage, MTTR and MTBF, 24-hour strip in 15-minute blocks, 30 days per calendar day and a list of outages with start, end, duration and cause (older than the raw-value retention accurate to the hour).
+- Clicking a device still connects; only devices without any connection option now open the new view instead of the window. The Devices & monitoring window and its Discovery tab are unchanged.
+- New endpoints `GET /api/devices/{id}` and `GET /api/devices/{id}/availability` (every signed-in user, without secret flags for non-admins). Help (F1, de/en/fr), guide 20 (de/en), unit tests, API-DEV-17 and browser test UI-16 added.
+
 ## [1.47.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.47.0) – 2026-12-12
 
 Devices window with discovery and availability dots / Geräte-Fenster mit Discovery und Verfügbarkeitspunkten

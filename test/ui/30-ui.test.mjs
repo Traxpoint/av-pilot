@@ -310,6 +310,54 @@ describe("Weboberfläche im Browser", opt, () => {
     await page.context().close();
   });
 
+  test("UI-16 Geräteansicht im Hauptfenster: Werte, Verfügbarkeit und Auswertung, Klick verbindet weiter", async () => {
+    const admin = await setupAdminApi();
+    await admin.post("/api/devices", { name: "UI-Ansicht", host: "127.0.0.1", group: "Ansicht" });
+    const page = await newPage();
+    await uiLogin(page);
+    await page.click("#side-tab-devs");
+    const row = page.locator('#side-dev-tree .dev-row:has-text("UI-Ansicht")');
+    await row.waitFor();
+    // Aktivitäts-Knopf öffnet einen Tab im Hauptfenster, das Fenster Geräte & Überwachung bleibt zu
+    await row.hover();
+    await row.locator(".actions .btn").last().click();
+    await page.waitForSelector('#tabbar .tab.active:has-text("UI-Ansicht")');
+    await page.waitForSelector(".pane.active .devview .avail-grid, .pane.active .devview .dev-placeholder");
+    assert.equal(await page.isVisible("#win-devices"), false, "Fenster Geräte & Überwachung geöffnet");
+    await page.waitForSelector('#side-dev-tree .dev-row.active:has-text("UI-Ansicht")');
+    // Admin: Jetzt abfragen → Zustand, Kennzahlen für 4 Zeiträume, Werte-Abschnitt
+    await page.locator(".pane.active .devview-actions .btn", { hasText: "Jetzt abfragen" }).click();
+    await page.waitForSelector(".pane.active .devview .avail-tile >> nth=3", { timeout: 15000 });
+    assert.equal(await page.locator(".pane.active .devview .avail-tile").count(), 4);
+    await page.waitForSelector(".pane.active .devview .devview-state.up");
+    await page.waitForSelector(".pane.active .devview .devview-kv");
+    await page.waitForSelector(".pane.active .devview .dev-metrics");
+    // Strg+I auf der Zeile öffnet keinen zweiten Tab
+    await row.focus();
+    await page.keyboard.press("Control+i");
+    await page.waitForTimeout(300);
+    assert.equal(await page.locator('#tabbar .tab:has-text("UI-Ansicht")').count(), 1);
+    // Tab schließen → Startseite
+    await page.locator('#tabbar .tab:has-text("UI-Ansicht") .close').click();
+    assert.equal(await page.locator('#tabbar .tab:has-text("UI-Ansicht")').count(), 0);
+    // Gerät ohne Verbindungsmöglichkeit: Klick zeigt die Ansicht; mit Verbindung verbindet der Klick (UI-14)
+    await row.click();
+    await page.waitForSelector('#tabbar .tab.active:has-text("UI-Ansicht")');
+    await page.context().close();
+    // Betrachter: Ansicht ohne Abfrage-Knopf
+    await createUser(admin, "ui-ansicht", "Ui-Ansicht-2026").catch(() => {});
+    const vp = await newPage();
+    await uiLogin(vp, "ui-ansicht", "Ui-Ansicht-2026");
+    await vp.click("#side-tab-devs");
+    const vrow = vp.locator('#side-dev-tree .dev-row:has-text("UI-Ansicht")');
+    await vrow.waitFor();
+    await vrow.focus();
+    await vp.keyboard.press("Control+i");
+    await vp.waitForSelector(".pane.active .devview .devview-actions");
+    assert.equal(await vp.locator(".pane.active .devview-actions .btn", { hasText: "Jetzt abfragen" }).count(), 0, "Abfrage-Knopf für Betrachter");
+    await vp.context().close();
+  });
+
   test("UI-13 Keine JavaScript-Fehler über alle Browser-Tests", () => {
     assert.deepEqual(errors, []);
   });

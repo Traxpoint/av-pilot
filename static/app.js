@@ -1272,7 +1272,7 @@ function sideDevAction(d) {
   const web = webUrlOf(d);
   if (web) return { kind: "web", url: web, title: t("side.dev.act.web") };
   if (["ssh", "telnet", "rdp", "vnc"].includes((d.access || {}).protocol)) return { kind: "new", title: t("side.dev.act.new") };
-  return { kind: "details", title: t("side.dev.act.details") };
+  return { kind: "view", title: t("side.dev.act.view") };
 }
 
 function runSideDevAction(d) {
@@ -1280,12 +1280,13 @@ function runSideDevAction(d) {
   if (a.kind === "conn") openConnFor(a.conn);
   else if (a.kind === "web") window.open(a.url, "_blank", "noopener,noreferrer");
   else if (a.kind === "new") newConnForDevice(d);
-  else openDeviceDetails(d);
+  else openDeviceView(d);
 }
 
 function sideDevRow(d, depth) {
   const row = el("div", "dev-row side-dev-row");
   row.dataset.host = (d.host || "").toLowerCase();
+  row.dataset.id = d.id;
   row.setAttribute("role", "treeitem");
   row.tabIndex = 0;
   row.style.paddingLeft = `${6 + depth * 12}px`;
@@ -1315,15 +1316,15 @@ function sideDevRow(d, depth) {
   bNew.setAttribute("aria-label", bNew.title);
   bNew.onclick = (e) => { e.stopPropagation(); newConnForDevice(d); };
   const bInfo = iconEl("button", "btn icon", "activity");
-  bInfo.title = t("side.dev.act.details");
-  bInfo.setAttribute("aria-label", bInfo.title);
-  bInfo.onclick = (e) => { e.stopPropagation(); openDeviceDetails(d); };
+  bInfo.title = t("side.dev.act.view.tip");
+  bInfo.setAttribute("aria-label", t("side.dev.act.view"));
+  bInfo.onclick = (e) => { e.stopPropagation(); openDeviceView(d); };
   acts.append(bNew, bInfo);
   row.appendChild(acts);
   row.onclick = () => runSideDevAction(d);
   row.onkeydown = (e) => {
     if (e.key === "Enter") { e.preventDefault(); runSideDevAction(d); }
-    else if (e.key.toLowerCase() === "i" && e.ctrlKey) { e.preventDefault(); openDeviceDetails(d); }
+    else if (e.key.toLowerCase() === "i" && e.ctrlKey) { e.preventDefault(); openDeviceView(d); }
   };
   return row;
 }
@@ -1333,7 +1334,338 @@ function markActiveSideDevice() {
   const active = S.tabs.find((tb) => tb.id === S.activeTab);
   const c = active && active.connId ? connById(active.connId) : null;
   const host = c ? (c.host || "").toLowerCase() : "";
-  document.querySelectorAll("#side-dev-tree .side-dev-row").forEach((n) => n.classList.toggle("active", !!host && n.dataset.host === host));
+  const devId = active && active.devId;
+  document.querySelectorAll("#side-dev-tree .side-dev-row").forEach((n) => n.classList.toggle("active", devId ? n.dataset.id === devId : !!host && n.dataset.host === host));
+}
+
+// ---------------------------------------------------------------------------
+// Geräteansicht im Hauptfenster (Tab „dev“): Werte, Erreichbarkeit und Auswertung der
+// Verfügbarkeit. Öffnet sich über den Aktivitäts-Knopf/Strg+I in der Seitenleiste (der Klick
+// auf ein Gerät verbindet weiter). Das Fenster „Geräte & Überwachung“ bleibt unverändert.
+// ---------------------------------------------------------------------------
+const DEVVIEW_REFRESH_MS = 30000;
+
+// Dauer kompakt: 45 s, 12 min, 3 h 5 min, 2 d 4 h
+function fmtDur(s) {
+  s = Math.max(0, Math.round(s || 0));
+  if (s < 60) return `${s} s`;
+  if (s < 3600) return `${Math.round(s / 60)} min`;
+  if (s < 86400) {
+    const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60);
+    return m ? `${h} h ${m} min` : `${h} h`;
+  }
+  const d = Math.floor(s / 86400), h = Math.round((s % 86400) / 3600);
+  return h ? `${d} d ${h} h` : `${d} d`;
+}
+
+function fmtPct(v) {
+  if (v == null) return "–";
+  return `${v >= 99.995 ? "100" : v >= 99 ? v.toFixed(2) : v.toFixed(1)} %`;
+}
+
+function openDeviceView(d) {
+  const open = S.tabs.find((tb) => tb.type === "dev" && tb.devId === d.id);
+  if (open) {
+    activateTab(open.id);
+    open.reload();
+    return open;
+  }
+  const pane = el("div", "pane devview-pane");
+  const root = el("div", "devview");
+  pane.appendChild(root);
+  let timer = null;
+  const entry = addTab("dev", d.name, pane, () => clearInterval(timer));
+  entry.devId = d.id;
+  entry.reload = () => renderDeviceView(entry, root);
+  pane.dataset.devId = d.id;
+  renderDeviceView(entry, root, d);
+  // Live-Aktualisierung nur, solange der Tab sichtbar ist
+  timer = setInterval(() => {
+    if (S.activeTab === entry.id && !document.hidden) renderDeviceView(entry, root);
+  }, DEVVIEW_REFRESH_MS);
+  setTimeout(markActiveSideDevice, 0);
+  return entry;
+}
+
+async function renderDeviceView(entry, root, initial) {
+  if (entry.busy) return;
+  entry.busy = true;
+  try {
+    if (!root.firstChild) {
+      if (initial) drawDevViewHead(root, initial, true);
+      root.appendChild(el("div", "muted small devview-loading", t("common.loading")));
+    }
+    const enc = encodeURIComponent(entry.devId);
+    let r, a, h24, h30;
+    try {
+      [r, a, h24, h30] = await Promise.all([
+        api(`/api/devices/${enc}`),
+        api(`/api/devices/${enc}/availability`),
+        api(`/api/devices/${enc}/history?hours=24`),
+        api(`/api/devices/${enc}/history?hours=720`),
+      ]);
+    } catch (e) {
+      root.innerHTML = "";
+      root.appendChild(el("div", "err devview-err", e.message));
+      return;
+    }
+    const d = r.device;
+    entry.title = d.name;
+    const lbl = entry.tabEl.querySelector(".tab-label");
+    if (lbl && lbl.lastChild) lbl.lastChild.textContent = d.name;
+    entry.tabEl.title = `${d.name} – ${d.host}`;
+    const scroll = root.scrollTop;
+    root.innerHTML = "";
+    drawDevViewHead(root, d, false, r.read_only, entry);
+    root.appendChild(devViewAvailability(a, h24, h30));
+    root.appendChild(devViewValues(d));
+    // Messwerte, Schwellen und Alarme wie im Überwachungs-Reiter (nur lesend für Nicht-Admins)
+    const met = devMetricsBlock(d);
+    met.classList.add("devview-card");
+    root.appendChild(met);
+    root.scrollTop = scroll;
+  } finally {
+    entry.busy = false;
+  }
+}
+
+function drawDevViewHead(root, d, loading, ro, entry) {
+  const head = el("div", "devview-head");
+  const big = el("div", "devview-icon");
+  const first = primaryStd(d.standards);
+  big.innerHTML = first ? `<span class="av-dot ${avCls(first)}">${icon(AV_BY_KEY[first].icon, 22)}</span>` : icon("server", 26);
+  head.appendChild(big);
+  const txt = el("div", "devview-head-text");
+  const name = el("div", "devview-name");
+  const dot = el("span", devDotCls(d));
+  dot.setAttribute("role", "img");
+  dot.setAttribute("aria-label", t(`dev.status.${devStatus(d)}`));
+  name.append(dot, document.createTextNode(d.name));
+  if (d.demo) name.appendChild(el("span", "demo-badge", t("demo.badge")));
+  txt.appendChild(name);
+  txt.appendChild(el("div", "muted", [d.host, d.group, d.kind_effective ? t("kind." + d.kind_effective) : ""].filter(Boolean).join(" · ")));
+  if ((d.standards || []).length) txt.appendChild(avBadges(d.standards, d.evidence));
+  head.appendChild(txt);
+  if (!loading) {
+    const acts = el("div", "devview-actions");
+    for (const c of connsForDevice(d).slice(0, 2)) {
+      const proto = c.protocol || "ssh";
+      const b = iconButton("btn with-icon", proto === "rdp" ? "monitor" : proto === "vnc" ? "screen-share" : "square-terminal", t("side.dev.act.conn", { name: `${c.name} (${proto.toUpperCase()})` }), proto.toUpperCase());
+      b.onclick = () => openConnFor(c);
+      acts.appendChild(b);
+    }
+    const web = webUrlOf(d);
+    if (web) {
+      const b = iconButton("btn with-icon", "external-link", `${t("side.dev.act.web")}\n${web}`, t("devview.web"));
+      b.onclick = () => window.open(web, "_blank", "noopener,noreferrer");
+      acts.appendChild(b);
+    }
+    if (!ro) {
+      const bPoll = iconButton("btn with-icon", "refresh-cw", t("dev.poll.title"), t("dev.poll"));
+      bPoll.onclick = async () => {
+        bPoll.disabled = true;
+        try {
+          const nd = await api(`/api/devices/${encodeURIComponent(d.id)}/poll`, { method: "POST" });
+          const st = nd.status || {};
+          toast(st.state === "up" ? t("dev.poll.ok") : (st.error || t("dev.status." + (st.state || "unknown"))), st.state === "up" ? "ok" : "error");
+          if (entry) entry.reload();
+          loadSideDevices(false);
+        } catch (e) {
+          toast(e.message, "error");
+        } finally {
+          bPoll.disabled = false;
+        }
+      };
+      acts.appendChild(bPoll);
+    }
+    const bWin = iconButton("btn icon", "maximize", t("side.dev.act.details"));
+    bWin.onclick = () => openDeviceDetails(d);
+    acts.appendChild(bWin);
+    head.appendChild(acts);
+  }
+  root.appendChild(head);
+}
+
+// Abschnitt Verfügbarkeit: Zustand seit, Kennzahlen je Zeitraum, 24-h-Streifen, 30 Tage, Ausfälle
+function devViewAvailability(a, h24, h30) {
+  const card = el("section", "devview-card devview-avail");
+  card.appendChild(el("h3", "devview-title", t("devview.avail.title")));
+  // Zustand jetzt
+  const now = el("div", `devview-state ${a.state}`);
+  const since = a.since ? (a.since_exact ? t("devview.since", { t: fmtTime(a.since), d: fmtDur(a.now - a.since) }) : t("devview.since.min", { d: fmtDur(a.now - a.since) })) : "";
+  now.innerHTML = `<span class="status-dot ${a.state}"></span><b>${esc(t("dev.status." + a.state))}</b>${since ? ` <span class="muted">${esc(since)}</span>` : ""}`;
+  card.appendChild(now);
+  if (!a.first) {
+    card.appendChild(el("div", "muted dev-placeholder", t("devview.avail.empty")));
+    return card;
+  }
+  // Kennzahlen je Zeitraum
+  const grid = el("div", "avail-grid");
+  for (const p of a.periods) {
+    const tl = el("div", "avail-tile" + (p.availability == null ? " none" : p.availability < 99 ? " bad" : p.availability < 99.9 ? " warn" : " good"));
+    tl.appendChild(el("div", "avail-range muted small", t("devview.range." + p.days)));
+    tl.appendChild(el("div", "avail-pct", fmtPct(p.availability)));
+    const lines = [
+      t("devview.outages", { n: p.outages }),
+      p.downtime ? t("devview.downtime", { d: fmtDur(p.downtime) }) : t("devview.nodowntime"),
+    ];
+    tl.appendChild(el("div", "muted small", lines.join(" · ")));
+    if (p.covered_from) tl.appendChild(el("div", "muted small avail-cover", t("devview.covered", { t: fmtTime(p.covered_from) })));
+    tl.title = [
+      t("devview.tip.polls", { n: p.polls, d: p.polls_down }),
+      p.longest ? t("devview.tip.longest", { d: fmtDur(p.longest) }) : "",
+      p.mttr != null ? t("devview.tip.mttr", { d: fmtDur(p.mttr) }) : "",
+      p.mtbf != null ? t("devview.tip.mtbf", { d: fmtDur(p.mtbf) }) : "",
+    ].filter(Boolean).join("\n");
+    grid.appendChild(tl);
+  }
+  card.appendChild(grid);
+  // Kennzahlen 30 Tage als Zeile (MTTR/MTBF erklärt im Tooltip)
+  const p30 = a.periods.find((p) => p.days === 30);
+  if (p30 && p30.outages) {
+    const kv = el("div", "avail-kpis small");
+    const add = (label, val, tip) => {
+      const s = el("span", "", "");
+      s.innerHTML = `<span class="muted">${esc(label)}</span> <b>${esc(val)}</b>`;
+      if (tip) s.title = tip;
+      kv.appendChild(s);
+    };
+    add(t("devview.kpi.longest"), fmtDur(p30.longest));
+    if (p30.mttr != null) add("MTTR", fmtDur(p30.mttr), t("devview.kpi.mttr.tip"));
+    if (p30.mtbf != null) add("MTBF", fmtDur(p30.mtbf), t("devview.kpi.mtbf.tip"));
+    card.appendChild(kv);
+  }
+  // 24 Stunden als Streifen (15-min-Fenster)
+  card.appendChild(el("div", "devview-sub", t("devview.last24")));
+  card.appendChild(availStrip(h24, 96));
+  // 30 Tage je Kalendertag (lokale Zeit)
+  card.appendChild(el("div", "devview-sub", t("devview.last30")));
+  card.appendChild(availDays(h30, 30));
+  const legend = el("div", "hist-legend muted small");
+  legend.innerHTML = ["up", "mixed", "down", "none"].map((k) => `<span><i class="hist-cell ${k}"></i>${esc(t("hist.leg." + k))}</span>`).join("");
+  card.appendChild(legend);
+  // Ausfälle
+  card.appendChild(el("div", "devview-sub", t("devview.outlist", { n: a.outages_total })));
+  if (!a.outages.length) {
+    card.appendChild(el("div", "muted small", t("devview.nooutages")));
+  } else {
+    const table = el("table", "sftp-table audit-table outage-table");
+    table.innerHTML = `<thead><tr><th>${esc(t("devview.col.start"))}</th><th>${esc(t("devview.col.end"))}</th><th class="num">${esc(t("devview.col.dur"))}</th><th>${esc(t("devview.col.cause"))}</th></tr></thead>`;
+    const tb = el("tbody");
+    const LIMIT = 10;
+    a.outages.forEach((o, i) => {
+      const row = el("tr", (o.end ? "" : "outage-open") + (i >= LIMIT ? " out-more hidden" : ""));
+      const end = o.end ? fmtTime(o.end) : t("devview.ongoing");
+      row.innerHTML = `<td>${esc(fmtTime(o.start))}</td><td>${esc(end)}</td><td class="num">${o.approx ? "≈ " : ""}${esc(fmtDur(o.secs))}</td>` +
+        `<td>${o.error ? esc(o.error) : `<span class="muted">${esc(o.approx ? t("devview.approx") : "–")}</span>`}</td>`;
+      if (o.approx) row.title = t("devview.approx.tip");
+      tb.appendChild(row);
+    });
+    table.appendChild(tb);
+    card.appendChild(table);
+    if (a.outages.length > LIMIT) {
+      const b = el("button", "btn small link", t("met.more", { n: a.outages.length - LIMIT }));
+      b.title = t("devview.more.tip");
+      b.onclick = () => {
+        const open = b.dataset.open === "1";
+        tb.querySelectorAll("tr.out-more").forEach((r) => r.classList.toggle("hidden", open));
+        b.dataset.open = open ? "0" : "1";
+        b.textContent = open ? t("met.more", { n: a.outages.length - LIMIT }) : t("met.less");
+      };
+      card.appendChild(b);
+    }
+  }
+  return card;
+}
+
+function availCellCls(b) {
+  return b.n === 0 ? "none" : b.down === 0 ? "up" : b.up === 0 ? "down" : "mixed";
+}
+
+function availStrip(h, n) {
+  const box = el("div", "");
+  const strip = el("div", "hist-strip");
+  strip.setAttribute("role", "img");
+  strip.setAttribute("aria-label", t("hist.strip.aria", { a: h.availability == null ? "–" : h.availability.toFixed(2) }));
+  for (const b of histBins(h, n)) {
+    const cell = el("span", "hist-cell " + availCellCls(b));
+    cell.title = `${fmtTime(Math.round(b.from))} – ${fmtTime(Math.round(b.to))}\n` + (b.n ? t("hist.cell", { u: b.up, d: b.down }) : t("hist.nodata"));
+    strip.appendChild(cell);
+  }
+  box.appendChild(strip);
+  const axis = el("div", "hist-axis muted small");
+  axis.append(el("span", "", fmtTime(h.from)), el("span", "", fmtTime(h.to)));
+  box.appendChild(axis);
+  return box;
+}
+
+// Tagesbalken: Höhe = Verfügbarkeit des Tages, Farbe wie im Streifen
+function availDays(h, days) {
+  const box = el("div", "avail-days");
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const bins = [];
+  for (let i = days - 1; i >= 0; i--) {
+    const from = new Date(today);
+    from.setDate(today.getDate() - i);
+    const to = new Date(from);
+    to.setDate(from.getDate() + 1);
+    bins.push({ from: from.getTime() / 1000, to: to.getTime() / 1000, up: 0, down: 0, n: 0, day: from });
+  }
+  for (const p of h.points) {
+    const b = bins.find((x) => p.ts >= x.from && p.ts < x.to);
+    if (b) { b.up += p.up; b.down += p.down; b.n += p.n; }
+  }
+  for (const b of bins) {
+    const pct = b.up + b.down ? (b.up * 100) / (b.up + b.down) : null;
+    const col = el("div", "avail-day");
+    const bar = el("span", "hist-cell " + availCellCls(b));
+    // auch 90 % sollen sichtbar niedriger sein: Skala 90..100 %
+    bar.style.height = pct == null ? "100%" : `${Math.max(8, Math.min(100, (pct - 90) * 10))}%`;
+    col.appendChild(bar);
+    col.title = `${b.day.toLocaleDateString()}\n` + (pct == null ? t("hist.nodata") : `${fmtPct(pct)} · ${t("hist.cell", { u: b.up, d: b.down })}`);
+    box.appendChild(col);
+  }
+  const wrap = el("div", "");
+  wrap.appendChild(box);
+  const axis = el("div", "hist-axis muted small");
+  axis.append(el("span", "", bins[0].day.toLocaleDateString()), el("span", "", t("devview.dayscale")), el("span", "", bins[bins.length - 1].day.toLocaleDateString()));
+  wrap.appendChild(axis);
+  return wrap;
+}
+
+// Abschnitt Werte: letzte Abfrage, Antwortzeit, Schnittstellen, Systemdaten
+function devViewValues(d) {
+  const card = el("section", "devview-card");
+  card.appendChild(el("h3", "devview-title", t("devview.values.title")));
+  const s = d.status || {};
+  const rows = [];
+  const add = (k, v) => { if (v != null && v !== "") rows.push([k, v]); };
+  add(t("devview.v.checked"), s.checked_at ? `${fmtTime(s.checked_at)}${devStale(d) ? ` (${t("dev.status.stale")})` : ""}` : t("dev.status.unknown"));
+  const how = [];
+  if (s.snmp_ok != null) how.push(`SNMP ${s.snmp_ok ? "✓" : "✗"}`);
+  if (s.tcp_ok != null) how.push(`TCP ${s.tcp_ok ? "✓" : "✗"}`);
+  if (s.api_ok != null) how.push(`API ${s.api_ok ? "✓" : "✗"}`);
+  if (s.reach_ok != null) how.push(`${t("dev.status.how.reach")} ${s.reach_ok ? "✓" : "✗"}`);
+  add(t("devview.v.checks"), how.join(" · "));
+  add(t("devview.v.interval"), d.check_interval ? ivLabel(d.check_interval) : d.demo ? "" : t("dev.status.off"));
+  if (s.error && devStatus(d) !== "up") add(t("devview.v.error"), s.error);
+  add(t("devview.v.uptime"), s.uptime);
+  if (s.ifs_up != null || s.ifs_down != null) add(t("devview.v.ifs"), t("devview.v.ifs.val", { u: s.ifs_up ?? 0, d: s.ifs_down ?? 0 }));
+  add(t("dev.f.vendor"), [d.vendor, d.model].filter(Boolean).join(" "));
+  if (d.platform) add(t("devview.v.platform"), [d.platform.model, d.platform.firmware ? `FW ${d.platform.firmware}` : "", d.platform.role].filter(Boolean).join(" · "));
+  add(t("dev.f.location"), d.location);
+  add(t("dev.f.mac"), d.mac);
+  add("sysName", d.sys_name);
+  add("sysDescr", d.sys_descr);
+  add(t("devview.v.monitored"), d.monitored ? t("devview.v.monitored.yes") : t("devview.v.monitored.no"));
+  const dl = el("dl", "devview-kv");
+  for (const [k, v] of rows) {
+    dl.appendChild(el("dt", "muted", k));
+    dl.appendChild(el("dd", "", String(v)));
+  }
+  card.appendChild(dl);
+  return card;
 }
 
 // ---------------------------------------------------------------------------
@@ -1342,7 +1674,7 @@ function markActiveSideDevice() {
 function addTab(type, title, pane, onClose) {
   const id = "tab-" + Math.random().toString(36).slice(2);
   const tab = el("div", "tab");
-  const tabIcon = type === "term" ? "square-terminal" : type === "sftp" ? "folder" : "monitor";
+  const tabIcon = type === "term" ? "square-terminal" : type === "sftp" ? "folder" : type === "dev" ? "activity" : "monitor";
   const tabLabel = el("span", "tab-label");
   tabLabel.innerHTML = inlineIcon(tabIcon);
   tabLabel.appendChild(document.createTextNode(title));
@@ -5636,6 +5968,7 @@ function buildHelp() {
 const HELP_GUIDES = [
   { id: "start", icon: "log-in", steps: ["login", "pwchange", "main"] },
   { id: "conn", icon: "plus", steps: ["conn"] },
+  { id: "devview", icon: "activity", steps: ["devview", "devview2"] },
   { id: "device", icon: "network-tree", admin: true, steps: ["dev-new", "tree", "access"] },
   { id: "disc", icon: "radar", admin: true, steps: ["disc", "disc2", "disc-light", "disc-plat"] },
   { id: "cstd", icon: "star", admin: true, steps: ["cstd", "cstd-test", "cstd-disc"] },

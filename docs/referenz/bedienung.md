@@ -31,9 +31,11 @@ Oben in der Seitenleiste wechseln zwei Reiter die Ansicht:
 
 Ein **Klick auf ein Gerät** öffnet die gespeicherte Verbindung mit derselben Adresse (bei mehreren zuerst die mit
 dem im Reiter *Zugang* gewählten Protokoll). Gibt es keine, öffnet sich die Weboberfläche des Geräts, sonst eine aus
-den Zugangsdaten vorbelegte neue Verbindung, sonst das Gerät in *Geräte & Überwachung*. Der Tooltip der Zeile
+den Zugangsdaten vorbelegte neue Verbindung, sonst die Geräteansicht im Hauptfenster. Der Tooltip der Zeile
 nennt die Aktion. Beim Überfahren erscheinen Schaltflächen für Verbindung, Weboberfläche, neue Verbindung und
-Details. Das Gerät der aktiven Verbindung ist markiert.
+**Gerätedaten im Hauptfenster** (Aktivitäts-Symbol, Strg+I): ein Tab mit Werten, Erreichbarkeit und Auswertung
+der Verfügbarkeit (24 h, 7/30/90 Tage, Ausfälle), siehe [Anleitung 20](../anleitungen/20-geraeteansicht.md).
+Das Gerät der aktiven Verbindung bzw. Geräteansicht ist markiert.
 
 ![Seitenleiste mit Reiter Geräte](../bilder/46-seitenleiste-geraete.png)
 
@@ -47,7 +49,7 @@ Details. Das Gerät der aktiven Verbindung ist markiert.
 | Alt+N / Alt+G | Neue Verbindung / neue Gruppe |
 | ↑ ↓, Enter | Verbindung in der Seitenleiste wählen und öffnen |
 | Strg+E / Entf | Gewählte Verbindung bearbeiten / löschen |
-| Enter / Strg+I | Reiter Geräte: Gerät verbinden / Details anzeigen |
+| Enter / Strg+I | Reiter Geräte: Gerät verbinden / Gerätedaten im Hauptfenster anzeigen |
 | Alt+1 … 9 | Tab direkt anspringen |
 | Strg+Bild↑ / Bild↓ | Vorheriger / nächster Tab |
 

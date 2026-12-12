@@ -1126,3 +1126,38 @@ details.dev-how[open] > summary { margin-bottom: 4px; }
 .demo-card-actions { display: flex; gap: 6px; margin-top: auto; padding-top: 4px; }
 .demo-badge { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 10px; background: #d97706; color: #fff; margin-left: 6px; vertical-align: middle; }
 .dev-head-text .demo-badge { align-self: flex-start; margin: 4px 0 0; }
+
+/* Geräteansicht im Hauptfenster (Tab „dev“) */
+.devview-pane { background: var(--bg); }
+.devview { flex: 1; overflow: auto; padding: 18px 22px 28px; display: flex; flex-direction: column; gap: 14px; max-width: 1280px; width: 100%; box-sizing: border-box; }
+.devview-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.devview-icon { width: 46px; height: 46px; display: grid; place-items: center; background: var(--bg3); border-radius: 12px; flex: none; }
+.devview-head-text { flex: 1; min-width: 220px; display: flex; flex-direction: column; gap: 3px; }
+.devview-name { font-size: 20px; font-weight: 600; display: flex; align-items: center; gap: 9px; }
+.devview-name .status-dot { width: 12px; height: 12px; }
+.devview-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.devview-card { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; margin: 0; }
+.devview-card.dev-metrics { border-top: 1px solid var(--border); }
+.devview-title { margin: 0 0 10px; font-size: 15px; font-weight: 600; }
+.devview-sub { font-weight: 600; font-size: 13px; margin: 16px 0 6px; }
+.devview-state { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; font-size: 14px; }
+.devview-state .status-dot { width: 11px; height: 11px; }
+.avail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.avail-tile { background: var(--bg3); border-radius: var(--radius); padding: 10px 12px; border-left: 4px solid var(--muted); }
+.avail-tile.good { border-left-color: var(--green); }
+.avail-tile.warn { border-left-color: var(--orange); }
+.avail-tile.bad { border-left-color: var(--red); }
+.avail-pct { font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; margin: 2px 0; }
+.avail-cover { margin-top: 2px; font-style: italic; }
+.avail-kpis { display: flex; flex-wrap: wrap; gap: 18px; margin-top: 10px; }
+.avail-days { display: flex; align-items: flex-end; gap: 3px; height: 56px; }
+.avail-day { flex: 1 1 0; height: 100%; display: flex; align-items: flex-end; min-width: 4px; }
+.avail-day .hist-cell { width: 100%; border-radius: 2px 2px 0 0; }
+.avail-day:hover .hist-cell { filter: brightness(1.2); outline: 2px solid var(--fg); outline-offset: -2px; }
+.outage-table td, .outage-table th { padding: 5px 8px; text-align: left; }
+.outage-table .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.outage-table tr.outage-open td { color: var(--red); font-weight: 600; }
+.devview-kv { display: grid; grid-template-columns: max-content 1fr; gap: 5px 18px; margin: 0; font-size: 13px; }
+.devview-kv dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 640px) { .devview { padding: 12px; } .devview-kv { grid-template-columns: 1fr; } }
+.devview .met-table, .devview .alert-table { width: 100%; }

@@ -36,7 +36,7 @@ Rust, it works completely offline.
 |---|---|
 | **Connections** | SSH terminal (Dropbear too), Telnet with auto-login, RDP and VNC as remote desktop in a browser tab; groups, filter, connection test, bastion/ProxyJump, host key checks |
 | **Working on devices** | split terminals with broadcast, command snippets, post-login commands, multi-exec on up to 20 devices, SFTP file manager, SSH keys, port forwarding |
-| **Device inventory** | device tree with groups and subfolders; detection of NDI, Dante, AES67, RAVENNA, ST 2110, NMOS, IPMX, SDVoE, AVB/Milan, Q-SYS and AirPlay plus lighting control (sACN, Art-Net, RDM/RDMnet, OSC, KiNET, MA-Net) and the codecs/control systems of Crestron NVX, AMX SVSI, Matrox and Lightware with own icon and description; **own standards** with name and detection features (ports, mDNS, MAC prefix, keywords, sysObjectID, HTTP); device tree also as **Devices** tab in the sidebar, one click connects; Devices & monitoring as its own movable, resizable window (minimize, maximize) next to which the app stays usable |
+| **Device inventory** | device tree with groups and subfolders; detection of NDI, Dante, AES67, RAVENNA, ST 2110, NMOS, IPMX, SDVoE, AVB/Milan, Q-SYS and AirPlay plus lighting control (sACN, Art-Net, RDM/RDMnet, OSC, KiNET, MA-Net) and the codecs/control systems of Crestron NVX, AMX SVSI, Matrox and Lightware with own icon and description; **own standards** with name and detection features (ports, mDNS, MAC prefix, keywords, sysObjectID, HTTP); device tree also as **Devices** tab in the sidebar, one click connects; **device data in the main window** as a tab: values, reachability and availability evaluation (24 h/7/30/90 days, outages, MTTR/MTBF); Devices & monitoring as its own movable, resizable window (minimize, maximize) next to which the app stays usable |
 | **Discovery** | tab in the Devices & monitoring window: subnet scan with banner detection, SNMP v1/v2c/v3, mDNS/DNS-SD, SAP/SDP and Q-SYS discovery; over LAN and Wi-Fi at once; add hits to the inventory with one click |
 | **Monitoring** | periodic SNMP and TCP checks, reachability check for every device (green/red dot in the tree), availability, outages and response time for 24 h to 90 days in an embedded SQLite database with a maintenance view |
 | **Logging** | all app activities in a log viewer (admins only): filter by category, level, event type, user and text, "only entries of the same kind" with one click, live view, CSV/JSONL export; at most 30 days or 1 GB, older logs gzip-compressed to a USB drive or additional SSD |
@@ -179,6 +179,7 @@ click or what to enter. The same illustrated guides are built into the app: pres
 | 17 | [Storage, archive, SIEM](docs/en/guides/17-storage-archive-siem.md) | archive drive `/archive`, retention, size limits, SIEM |
 | 18 | [Own AV standards](docs/en/guides/18-own-av-standards.md) | name, detection features (ports, mDNS, MAC, keywords, sysObjectID, HTTP), test |
 | 19 | [Demo scenarios](docs/en/guides/19-demo-scenarios.md) | control room, TV broadcaster, conference, arena and more with simulated devices, history and alerts |
+| 20 | [Device data in the main window](docs/en/guides/20-device-view.md) | values, reachability, availability over 24 h/7/30/90 days, outages, MTTR/MTBF |
 
 <table>
 <tr>

@@ -25,6 +25,7 @@ app: press **F1** and open the **Guides** tab.
 | 11 | [Thresholds and alerts: monitor and report measured values](guides/11-thresholds-and-alerts.md) | admins |
 | 18 | [Create own AV standards](guides/18-own-av-standards.md) | admins |
 | 19 | [Load demo scenarios](guides/19-demo-scenarios.md) | admins |
+| 20 | [Device data in the main window: values and availability](guides/20-device-view.md) | everyone |
 
 **Setup with environment variables** (on the Align Controller in the app management):
 
