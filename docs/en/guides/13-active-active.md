@@ -50,6 +50,9 @@ Messages (shown in German) and what to do:
 - *Partner … nie erreicht* (never reached): check IP address, port, firewall and `WEB_ALLOW`; `PEER_URL` must point to the **other** node.
 - *Signatur falsch – PEER_KEY auf beiden Knoten gleich setzen* (signature wrong): the keys differ.
 - Logging error `peer.config` (*PEER_KEY fehlt oder ist kürzer als 32 Zeichen* = key missing or shorter than 32 characters, or *PEER_URL muss mit https:// beginnen*): redundancy is off until the value is fixed.
+- *Konfigurationsabgleich angehalten: Partner läuft mit v…* (sync paused, other version): bring both nodes to the same version. Until then both keep monitoring; only changes to devices and settings are not synced.
+- *Konfigurationsabgleich angehalten: beide Knoten haben eigene Geräte* (both nodes have their own devices): both nodes were filled before pairing. On the node whose devices may be discarded, set `PEER_ADOPT=on` and restart; set it back to `off` after the first sync.
+- *Antwort des Partners ohne gültige Signatur* (partner reply not signed): the partner runs a version before 1.49.0 or the connection is redirected. Update both nodes; until then the partner counts as down and this node notifies alone.
 - *Partner hat dieselbe Knoten-ID* (same node ID): the data directory was copied. Reinstall node B new and empty (or delete `data/peer-node.id` there) and restart.
 
 If a node fails, the other one sends a warning mail after 90 s and takes over all notifications. An orderly restart (update) counts as maintenance for 10 min without an alarm.

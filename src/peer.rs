@@ -117,6 +117,10 @@ pub struct PeerStatus {
     pub traps_relayed: u64,
     /// beide Knoten haben dieselbe Knoten-ID (Datenverzeichnis kopiert)
     pub duplicate_node: bool,
+    /// Abgleich angehalten (beide Knoten befüllt, verschiedene Versionen …)
+    pub sync_blocked: Option<String>,
+    /// Partner meldet hängende Benachrichtigungen: dieser Knoten stellt alles zu
+    pub peer_notify_problem: bool,
 }
 
 pub struct Peer {
@@ -154,8 +158,10 @@ pub fn init(state: &AppState) {
     };
     let cfg = if url.is_empty() {
         None
-    } else if !(url.starts_with("https://") || url.starts_with("http://")) {
-        warn_cfg(&format!("PEER_URL muss mit https:// beginnen ({url}) – Redundanz abgeschaltet"));
+    } else if !(url.starts_with("https://") || (url.starts_with("http://") && env_on("PEER_ALLOW_HTTP"))) {
+        warn_cfg(&format!(
+            "PEER_URL muss mit https:// beginnen ({url}; http:// nur mit PEER_ALLOW_HTTP=on) – Redundanz abgeschaltet"
+        ));
         None
     } else if key.trim().len() < KEY_MIN {
         warn_cfg(&format!("PEER_KEY fehlt oder ist kürzer als {KEY_MIN} Zeichen – Redundanz abgeschaltet"));
@@ -205,6 +211,16 @@ pub fn init(state: &AppState) {
         leaving: AtomicBool::new(false),
         client: OnceLock::new(),
     });
+}
+
+fn env_on(name: &str) -> bool {
+    std::env::var(name).map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "on" | "1" | "true" | "ja")).unwrap_or(false)
+}
+
+/// Haupt- und Nebenversion („1.48“): Konfiguration wird nur zwischen gleichen
+/// Ständen abgeglichen, sonst verwirft der ältere Knoten unbekannte Felder.
+fn minor_of(v: &str) -> String {
+    v.split('.').take(2).collect::<Vec<_>>().join(".")
 }
 
 fn warn_cfg(msg: &str) {
@@ -274,6 +290,10 @@ fn owner_of<'a>(key: &str, a: &'a str, b: &'a str) -> &'a str {
 pub fn is_owner(key: &str) -> bool {
     let Some(p) = get().filter(|p| p.cfg.is_some()) else { return true };
     let st = p.status.lk();
+    if st.peer_notify_problem {
+        // Partner kann nicht zustellen: lieber doppelt als gar nicht melden
+        return true;
+    }
     match peer_active(&st, now()) {
         Some(other) => owner_of(key, &p.node, &other) == p.node,
         None => true,
@@ -302,6 +322,9 @@ pub fn health_check() -> Option<(&'static str, String)> {
             return Some(("ok", format!("Partner {} geordnet beendet (Wartung) – dieser Knoten übernimmt alle Benachrichtigungen", st.peer_host)));
         }
         return Some(("warn", format!("Partner {} seit {} min abgemeldet – dieser Knoten arbeitet allein", st.peer_host, (t - since) / 60)));
+    }
+    if let Some(m) = &st.sync_blocked {
+        return Some(("warn", m.clone()));
     }
     if let Some(n) = peer_active(&st, t) {
         let mut d = format!("Partner {} aktiv (v{}, {})", st.peer_host, st.peer_version.clone().unwrap_or_default(), st.peer_health.clone().unwrap_or_default());
@@ -347,7 +370,7 @@ fn unhex(s: &str) -> Option<Vec<u8>> {
 }
 
 /// Prüft eine eingehende Anfrage; liefert die Knoten-ID des Absenders.
-fn verify(p: &Peer, method: &str, path: &str, headers: &HeaderMap, body: &[u8]) -> Result<String, Response> {
+fn verify(p: &Peer, method: &str, path: &str, headers: &HeaderMap, body: &[u8]) -> Result<(String, String), Response> {
     let deny = |why: &str| (StatusCode::UNAUTHORIZED, Json(json!({"error": why}))).into_response();
     let Some(cfg) = &p.cfg else {
         return Err((StatusCode::NOT_FOUND, Json(json!({"error": "Redundanz nicht eingerichtet"}))).into_response());
@@ -372,11 +395,36 @@ fn verify(p: &Peer, method: &str, path: &str, headers: &HeaderMap, body: &[u8]) 
     {
         let mut seen = p.seen.lk();
         seen.retain(|_, at| t - *at <= SIG_WINDOW);
-        if seen.insert(sig, t).is_some() {
+        if seen.insert(sig.clone(), t).is_some() {
             return Err(deny("Anfrage wiederholt"));
         }
     }
-    Ok(node)
+    Ok((node, sig))
+}
+
+/// Signatur einer Antwort: bindet Status und Inhalt an die Signatur der Anfrage, damit
+/// niemand auf dem Weg eine Antwort (z. B. „Partner lebt“) fälschen oder wiederverwenden kann.
+fn sign_resp(key: &[u8], req_sig: &str, status: u16, body: &[u8]) -> Vec<u8> {
+    let digest = Sha256::digest(body);
+    let mut mac = <Hmac<Sha256> as hmac::digest::KeyInit>::new_from_slice(key).expect("HMAC");
+    mac.update(format!("RESP\n{req_sig}\n{status}\n{}", hex(&digest)).as_bytes());
+    mac.finalize().into_bytes().to_vec()
+}
+
+fn verify_resp(key: &[u8], req_sig: &str, status: u16, sig: Option<&str>, body: &[u8]) -> bool {
+    let Some(sig_b) = sig.and_then(|s| unhex(s.trim())) else { return false };
+    let digest = Sha256::digest(body);
+    let mut mac = <Hmac<Sha256> as hmac::digest::KeyInit>::new_from_slice(key).expect("HMAC");
+    mac.update(format!("RESP\n{req_sig}\n{status}\n{}", hex(&digest)).as_bytes());
+    mac.verify_slice(&sig_b).is_ok()
+}
+
+/// Signierte JSON-Antwort an den Partner.
+fn signed(p: &Peer, req_sig: &str, status: StatusCode, v: &impl Serialize) -> Response {
+    let Some(cfg) = &p.cfg else { return StatusCode::NOT_FOUND.into_response() };
+    let body = serde_json::to_vec(v).unwrap_or_default();
+    let sig = hex(&sign_resp(&cfg.key, req_sig, status.as_u16(), &body));
+    (status, [("content-type", "application/json".to_string()), (H_SIG, sig)], body).into_response()
 }
 
 #[allow(deprecated)]
@@ -415,27 +463,32 @@ fn client(p: &Peer) -> &reqwest::Client {
 }
 
 /// Signierte Anfrage an den Partner.
-async fn call(p: &Peer, method: reqwest::Method, path: &str, body: Vec<u8>) -> anyhow::Result<reqwest::Response> {
+async fn call(p: &Peer, method: reqwest::Method, path: &str, body: Vec<u8>) -> anyhow::Result<Vec<u8>> {
     let cfg = p.cfg.as_ref().ok_or_else(|| anyhow::anyhow!("Redundanz nicht eingerichtet"))?;
     let ts = now();
-    let sig = sign(&cfg.key, method.as_str(), path, ts, &p.node, &body);
+    let sig = hex(&sign(&cfg.key, method.as_str(), path, ts, &p.node, &body));
     let resp = client(p)
         .request(method, format!("{}{path}", cfg.url))
         .header(H_NODE, &p.node)
         .header(H_TS, ts.to_string())
-        .header(H_SIG, hex(&sig))
+        .header(H_SIG, &sig)
         .header("content-type", "application/json")
         .body(body)
         .send()
         .await
         .map_err(|e| anyhow::anyhow!("{}", e.without_url()))?;
-    if !resp.status().is_success() {
-        let code = resp.status();
-        let txt = resp.text().await.unwrap_or_default();
+    let code = resp.status();
+    let rsig = resp.headers().get(H_SIG).and_then(|v| v.to_str().ok()).map(String::from);
+    let bytes = resp.bytes().await.map_err(|e| anyhow::anyhow!("Antwort nicht lesbar: {}", e.without_url()))?;
+    if !code.is_success() {
+        let txt = String::from_utf8_lossy(&bytes).to_string();
         let msg = serde_json::from_str::<serde_json::Value>(&txt).ok().and_then(|v| v["error"].as_str().map(String::from)).unwrap_or(txt);
         anyhow::bail!("HTTP {}: {}", code.as_u16(), msg.chars().take(200).collect::<String>());
     }
-    Ok(resp)
+    if !verify_resp(&cfg.key, &sig, code.as_u16(), rsig.as_deref(), &bytes) {
+        anyhow::bail!("Antwort des Partners ohne gültige Signatur (gleiche Version und PEER_KEY auf beiden Knoten? Sonst: Verbindung umgeleitet)");
+    }
+    Ok(bytes.to_vec())
 }
 
 // ---------------------------------------------------------------------------
@@ -476,6 +529,12 @@ struct Beat {
     origin: String,
     leaving: bool,
     time: i64,
+    /// Stand des letzten übernommenen Partner-Abgleichs (0 = nie abgeglichen)
+    base: u64,
+    /// Zahl der Geräte im Inventar
+    devices: usize,
+    /// Benachrichtigungen hängen (älteste wartet > 10 min): Partner soll mit zustellen
+    notify_problem: bool,
 }
 
 fn my_beat(state: &AppState, p: &Peer) -> Beat {
@@ -488,7 +547,25 @@ fn my_beat(state: &AppState, p: &Peer) -> Beat {
         origin: p.origin.lk().clone(),
         leaving: p.leaving.load(Ordering::SeqCst) || crate::health::shutting_down(),
         time: now(),
+        base: p.base.load(Ordering::SeqCst),
+        devices: state.devices.export_config().0.len(),
+        notify_problem: state.devices.db.outbox_stats().oldest_pending.map(|t| now() - t > 600).unwrap_or(false),
     }
+}
+
+/// Grund, den Abgleich anzuhalten (None = übernehmen erlaubt).
+fn sync_block_reason(mine: &str, theirs: &str, my_base: u64, my_devices: usize, their_base: u64, their_devices: usize, adopt: bool) -> Option<String> {
+    if minor_of(mine) != minor_of(theirs) {
+        return Some(format!(
+            "Konfigurationsabgleich angehalten: Partner läuft mit v{theirs}, dieser Knoten mit v{mine}. Beide Knoten auf dieselbe Version bringen; bis dahin arbeitet jeder mit seiner eigenen Konfiguration."
+        ));
+    }
+    if !adopt && my_base == 0 && their_base == 0 && my_devices > 0 && their_devices > 0 {
+        return Some(format!(
+            "Konfigurationsabgleich angehalten: beide Knoten haben eigene Geräte ({my_devices} hier, {their_devices} beim Partner) und wurden noch nie abgeglichen. Auf dem Knoten, dessen Geräte samt Verlauf verworfen werden dürfen, PEER_ADOPT=on setzen (oder dort alle Geräte löschen)."
+        ));
+    }
+    None
 }
 
 /// Verarbeitet die Angaben des Partners (aus seinem Heartbeat oder der Antwort darauf).
@@ -501,6 +578,7 @@ fn note_peer(p: &Peer, b: &Beat) {
     st.peer_version = Some(b.version.clone());
     st.peer_health = Some(b.health.clone());
     st.peer_rev = Some(b.rev);
+    st.peer_notify_problem = b.notify_problem;
     st.clock_offset_s = Some(b.time - t);
     if b.leaving {
         if st.leaving_since.is_none() {
@@ -553,7 +631,7 @@ async fn beat_once(state: &Arc<AppState>, p: &'static Peer) -> bool {
     let mine = my_beat(state, p);
     let body = serde_json::to_vec(&mine).unwrap_or_default();
     let reply = match call(p, reqwest::Method::POST, "/api/peer/heartbeat", body).await {
-        Ok(r) => r.json::<Beat>().await.map_err(|e| anyhow::anyhow!("Antwort nicht lesbar: {}", e.without_url())),
+        Ok(b) => serde_json::from_slice::<Beat>(&b).map_err(|e| anyhow::anyhow!("Antwort nicht lesbar: {e}")),
         Err(e) => Err(e),
     };
     let theirs = match reply {
@@ -569,7 +647,33 @@ async fn beat_once(state: &Arc<AppState>, p: &'static Peer) -> bool {
     }
     // Konfigurationsabgleich: älterer Stand holt sich den neueren
     let local = (p.rev.load(Ordering::SeqCst), p.origin.lk().clone());
-    if newer((theirs.rev, &theirs.origin), (local.0, &local.1)) {
+    let adopt = env_on("PEER_ADOPT");
+    let want = newer((theirs.rev, &theirs.origin), (local.0, &local.1))
+        || (adopt && p.base.load(Ordering::SeqCst) == 0 && theirs.rev > 0 && (theirs.rev, &theirs.origin) != (local.0, &local.1));
+    let blocked = if !want {
+        None
+    } else {
+        sync_block_reason(
+            env!("CARGO_PKG_VERSION"),
+            &theirs.version,
+            p.base.load(Ordering::SeqCst),
+            state.devices.export_config().0.len(),
+            theirs.base,
+            theirs.devices,
+            adopt,
+        )
+    };
+    {
+        let mut st = p.status.lk();
+        if st.sync_blocked != blocked {
+            if let Some(m) = &blocked {
+                tracing::warn!("{m}");
+                crate::applog::app(crate::applog::Level::Warn, "system", "peer.sync_blocked", m, None);
+            }
+        }
+        st.sync_blocked = blocked.clone();
+    }
+    if want && blocked.is_none() {
         if let Err(e) = pull_config(state, p).await {
             let msg = format!("Konfigurationsabgleich fehlgeschlagen: {e}");
             tracing::warn!("{msg}");
@@ -638,7 +742,7 @@ fn build_config(state: &AppState, p: &Peer, cfg: &Cfg) -> anyhow::Result<ConfigE
 async fn pull_config(state: &Arc<AppState>, p: &'static Peer) -> anyhow::Result<()> {
     let cfg = p.cfg.as_ref().ok_or_else(|| anyhow::anyhow!("Redundanz nicht eingerichtet"))?;
     let resp = call(p, reqwest::Method::GET, "/api/peer/config", Vec::new()).await?;
-    let env: ConfigEnvelope = resp.json().await.map_err(|e| anyhow::anyhow!("Antwort nicht lesbar: {}", e.without_url()))?;
+    let env: ConfigEnvelope = serde_json::from_slice(&resp).map_err(|e| anyhow::anyhow!("Antwort nicht lesbar: {e}"))?;
     let local = (p.rev.load(Ordering::SeqCst), p.origin.lk().clone());
     if !newer((env.rev, &env.origin), (local.0, &local.1)) {
         return Ok(());
@@ -751,14 +855,15 @@ pub async fn api_heartbeat(State(state): State<Arc<AppState>>, headers: HeaderMa
         Ok(p) => p,
         Err(r) => return r,
     };
-    if let Err(r) = verify(p, "POST", "/api/peer/heartbeat", &headers, &body) {
-        return r;
-    }
+    let rsig = match verify(p, "POST", "/api/peer/heartbeat", &headers, &body) {
+        Ok((_, sig)) => sig,
+        Err(r) => return r,
+    };
     let Ok(b) = serde_json::from_slice::<Beat>(&body) else {
         return (StatusCode::BAD_REQUEST, Json(json!({"error": "Inhalt ungültig"}))).into_response();
     };
     note_peer(p, &b);
-    Json(my_beat(&state, p)).into_response()
+    signed(p, &rsig, StatusCode::OK, &my_beat(&state, p))
 }
 
 /// `GET /api/peer/config`
@@ -767,12 +872,13 @@ pub async fn api_config(State(state): State<Arc<AppState>>, headers: HeaderMap, 
         Ok(p) => p,
         Err(r) => return r,
     };
-    if let Err(r) = verify(p, "GET", "/api/peer/config", &headers, &body) {
-        return r;
-    }
+    let rsig = match verify(p, "GET", "/api/peer/config", &headers, &body) {
+        Ok((_, sig)) => sig,
+        Err(r) => return r,
+    };
     let Some(cfg) = &p.cfg else { return StatusCode::NOT_FOUND.into_response() };
     match build_config(&state, p, cfg) {
-        Ok(env) => Json(env).into_response(),
+        Ok(env) => signed(p, &rsig, StatusCode::OK, &env),
         Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"error": e.to_string()}))).into_response(),
     }
 }
@@ -783,9 +889,10 @@ pub async fn api_ack(State(state): State<Arc<AppState>>, headers: HeaderMap, bod
         Ok(p) => p,
         Err(r) => return r,
     };
-    if let Err(r) = verify(p, "POST", "/api/peer/ack", &headers, &body) {
-        return r;
-    }
+    let rsig = match verify(p, "POST", "/api/peer/ack", &headers, &body) {
+        Ok((_, sig)) => sig,
+        Err(r) => return r,
+    };
     let Ok(m) = serde_json::from_slice::<AckMsg>(&body) else {
         return (StatusCode::BAD_REQUEST, Json(json!({"error": "Inhalt ungültig"}))).into_response();
     };
@@ -797,7 +904,7 @@ pub async fn api_ack(State(state): State<Arc<AppState>>, headers: HeaderMap, bod
     if ok {
         crate::applog::app(crate::applog::Level::Info, "monitoring", "alert.ack", &format!("Alarm {akey} vom Partner quittiert ({user})"), Some(&user));
     }
-    Json(json!({"ok": true, "acked": ok})).into_response()
+    signed(p, &rsig, StatusCode::OK, &json!({"ok": true, "acked": ok}))
 }
 
 /// `POST /api/peer/trap`
@@ -806,9 +913,10 @@ pub async fn api_trap(State(state): State<Arc<AppState>>, headers: HeaderMap, bo
         Ok(p) => p,
         Err(r) => return r,
     };
-    if let Err(r) = verify(p, "POST", "/api/peer/trap", &headers, &body) {
-        return r;
-    }
+    let rsig = match verify(p, "POST", "/api/peer/trap", &headers, &body) {
+        Ok((_, sig)) => sig,
+        Err(r) => return r,
+    };
     let Some((src, pkt)) = serde_json::from_slice::<TrapMsg>(&body).ok().and_then(|m| Some((m.src.parse::<IpAddr>().ok()?, unhex(&m.pkt)?))) else {
         return (StatusCode::BAD_REQUEST, Json(json!({"error": "Inhalt ungültig"}))).into_response();
     };
@@ -817,7 +925,7 @@ pub async fn api_trap(State(state): State<Arc<AppState>>, headers: HeaderMap, bo
     }
     // weitergereichte Traps werden nicht erneut weitergereicht
     let _ = crate::devices::handle_trap(&state, &pkt, src);
-    Json(json!({"ok": true})).into_response()
+    signed(p, &rsig, StatusCode::OK, &json!({"ok": true}))
 }
 
 #[cfg(test)]
@@ -890,7 +998,7 @@ mod tests {
         let t = now();
         let body = br#"{"x":1}"#;
         let sig = sign(key.as_bytes(), "POST", "/api/peer/ack", t, "other", body);
-        assert_eq!(verify(&p, "POST", "/api/peer/ack", &headers("other", t, &sig), body).ok().as_deref(), Some("other"));
+        assert_eq!(verify(&p, "POST", "/api/peer/ack", &headers("other", t, &sig), body).ok().map(|x| x.0).as_deref(), Some("other"));
         // Wiederholung abgewiesen
         assert!(verify(&p, "POST", "/api/peer/ack", &headers("other", t, &sig), body).is_err());
         // anderer Pfad, anderer Inhalt, falscher Schlüssel, alte Zeit
@@ -921,5 +1029,32 @@ mod tests {
         st.leaving_since = None;
         st.duplicate_node = true;
         assert!(peer_active(&st, t).is_none());
+    }
+
+    #[test]
+    fn response_signature_checks() {
+        let key = b"0123456789abcdef0123456789abcdef";
+        let body = br#"{"ok":true}"#;
+        let sig = hex(&sign_resp(key, "reqsig", 200, body));
+        assert!(verify_resp(key, "reqsig", 200, Some(&sig), body));
+        // fehlende Signatur, andere Anfrage, anderer Status, veränderter Inhalt, falscher Schlüssel
+        assert!(!verify_resp(key, "reqsig", 200, None, body));
+        assert!(!verify_resp(key, "andere", 200, Some(&sig), body));
+        assert!(!verify_resp(key, "reqsig", 500, Some(&sig), body));
+        assert!(!verify_resp(key, "reqsig", 200, Some(&sig), br#"{"ok":false}"#));
+        assert!(!verify_resp(b"falscher-schluessel-falscher-schluessel", "reqsig", 200, Some(&sig), body));
+    }
+
+    #[test]
+    fn sync_guard_blocks_risky_merges() {
+        // gleiche Version, einer leer → Abgleich erlaubt
+        assert!(sync_block_reason("1.48.2", "1.48.1", 0, 5, 0, 0, false).is_none());
+        // andere Minor-Version → angehalten
+        assert!(sync_block_reason("1.49.0", "1.48.1", 3, 5, 3, 5, false).unwrap().contains("v1.48.1"));
+        // beide befüllt, nie abgeglichen → angehalten, außer PEER_ADOPT
+        assert!(sync_block_reason("1.49.0", "1.49.0", 0, 5, 0, 7, false).unwrap().contains("PEER_ADOPT"));
+        assert!(sync_block_reason("1.49.0", "1.49.0", 0, 5, 0, 7, true).is_none());
+        // schon einmal abgeglichen → normaler Abgleich
+        assert!(sync_block_reason("1.49.0", "1.49.0", 4, 5, 4, 7, false).is_none());
     }
 }
