@@ -17,7 +17,7 @@ Alle Funktionen von AV Pilot im Detail. Schritt-für-Schritt-Anleitungen stehen 
 - **Suche** im Terminalverlauf und **Export** des Verlaufs als Textdatei; Schriftgröße, Vollbild und Öffnen in eigenem Browser-Tab (Solo-Ansicht).
 - **Befehls-Snippets:** eigene Bibliothek mit Kategorien und Platzhaltern `{host}`, `{username}`, `{port}`.
 - **Post-Login-Befehle:** pro Verbindung hinterlegte Befehle, die nach dem Login automatisch laufen.
-- **Multi-Exec:** Befehle parallel auf bis zu 20 SSH-Geräten ausführen, mit Ergebnis pro Gerät.
+- **Multi-Exec:** Befehle parallel auf bis zu 20 SSH-Geräten ausführen, mit Ergebnis pro Gerät. Die Geräteauswahl ist nach Verbindungsgruppe (Standort) gegliedert, lässt sich filtern und gruppenweise an- oder abwählen.
 
 ## Dateien, Schlüssel, Netzwerk
 - **SFTP-Dateimanager:** Browsen, Hoch- und Herunterladen, Umbenennen, Löschen, Ordner anlegen.

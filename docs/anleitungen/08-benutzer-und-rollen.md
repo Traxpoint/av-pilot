@@ -15,8 +15,8 @@ Rechts unter **Benutzergruppen** stehen alle Gruppen mit Mitgliederzahl. Die Gru
 2. Für eine neue Gruppe den **Gruppennamen** eingeben, bei Bedarf **Admin-Gruppe** anhaken und
    **Gruppe anlegen** klicken.
 
-Mit **Admin +** bzw. **Admin −** schalten Sie das Admin-Recht einer bestehenden Gruppe ein oder aus,
-der Papierkorb löscht die Gruppe. Den letzten aktiven Admin schützt die App vor dem Aussperren.
+Mit **Admin-Rechte geben** bzw. **Admin-Rechte entziehen** schalten Sie das Admin-Recht einer bestehenden
+Gruppe ein oder aus, der Papierkorb oben rechts in der Karte löscht die Gruppe. Den letzten aktiven Admin schützt die App vor dem Aussperren.
 
 ## Benutzer anlegen
 

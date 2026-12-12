@@ -6,6 +6,17 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.51.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.51.1) – 2026-12-13
+
+Readable user/group cards and device lists / Lesbare Benutzer-/Gruppenkarten und Gerätelisten
+
+- **Sicherheit → Benutzer & Gruppen**: Karten neu aufgebaut, nichts überlappt mehr. Kopf mit Name und Abzeichen, Löschen abgesetzt oben rechts; darunter Status, Gruppen-Chips in voller Länge (umbrechend, größere ×-Schaltfläche mit Tooltip) und eine eigene Aktionszeile. Gruppenknopf heißt jetzt „Admin-Rechte geben/entziehen“ statt „Admin +/−“. Spalten stapeln sich, wenn der Dialog schmal ist.
+- **Multi-Exec**: Geräteauswahl als Liste nach Verbindungsgruppe (Standort), Spalten Name und Ziel (`user@host:port`, Monospace), Filterfeld, Gruppen-Checkbox (alle/teilweise/keine), Zähler „n von m ausgewählt“, scrollbar mit festem Gruppenkopf. „Alle“/„Keine“ wirken auf die sichtbaren Geräte.
+- Allgemein: Listenzeilen (Schlüssel, Archive, Firmware, Zertifikate) brechen Text um statt abzuschneiden, Buttons rutschen geschlossen in eine eigene Zeile; Checkbox-Listen (Gruppen bei Benutzer, Sichtbarkeit, LDAP) in bündigen Spalten.
+- **Security → Users & groups**: cards rebuilt so nothing overlaps. Header with name and badges, delete set apart at the top right; below it status, full-length group chips (wrapping, larger × with tooltip) and a separate action row. The group button now reads “Grant/Revoke admin rights” instead of “Admin +/−”. Columns stack when the dialog is narrow.
+- **Multi-Exec**: device selection as a list grouped by connection group (site), columns name and target (`user@host:port`, monospace), filter field, group checkbox (all/some/none), “n of m selected” counter, scrollable with sticky group headers. “All”/“None” apply to the visible devices.
+- General: list rows (keys, archives, firmware, certificates) wrap text instead of clipping it, buttons move together to their own line; checkbox lists (user groups, visibility, LDAP) in aligned columns.
+
 ## [1.51.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.51.0) – 2026-12-12
 
 Start TFTP/SFTP from the firmware dialog / TFTP/SFTP im Firmware-Dialog starten

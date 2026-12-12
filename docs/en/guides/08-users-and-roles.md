@@ -14,8 +14,8 @@ group exists from the start.
 1. **+ User** opens the dialog for a new user (see below).
 2. For a new group, enter the **group name**, tick **admin group** if needed and click **Create group**.
 
-**Admin +** / **Admin −** switches the admin right of an existing group on or off; the bin deletes the
-group. The app protects the last active admin from being locked out.
+**Grant admin rights** / **Revoke admin rights** switches the admin right of an existing group on or off;
+the bin at the top right of the card deletes the group. The app protects the last active admin from being locked out.
 
 ## Create a user
 

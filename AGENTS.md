@@ -102,6 +102,9 @@ Repo: https://github.com/Traxpoint/av-pilot Deployment als Docker-Image / .app-D
 - DnD Benutzer→Gruppe: .user-row (draggable, grip-vertical-Griff) → .group-row (drop);
   während dragstart hat #dnd-groups-panel Klasse dnd-active (Drop-Zonen-Styling
   mit data-drop-label). Anlegen-Dialog: #modal-user (#btn-new-user Topbar, Admin).
+  Karten (seit v1.51.1): .ucard mit .ucard-head (Name/Abzeichen + Löschen rechts), Status, .ucard-groups
+  (Chips umbrechend), .ucard-actions; Spalten stapeln per @container unter 560 px. Multi-Exec-Auswahl:
+  #multi-conn-list.dev-pick (Gruppen nach Verbindungsgruppe, Filter #multi-filter, updateMultiCount()).
 - Fenster „Geräte & Überwachung“ (seit v1.47): NICHT modal, `#win-devices.app-window` (z-index 60, Modals 100) mit
   makeAppWindow() in app.js (Titelleiste ziehen, .win-rs-Griffe an Rändern/Ecken, minimieren → #win-taskbar,
   maximieren/Doppelklick, schließen; localStorage avpilot_win_devices/_tab; unter 760 px immer maximiert).
