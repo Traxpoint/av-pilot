@@ -574,12 +574,34 @@ fn p2k<D: Digest>(pass: &[u8], engine: &[u8]) -> Vec<u8> {
     h2.finalize().to_vec()
 }
 
+/// Bereits berechnete lokalisierte Schlüssel. Die Ableitung hasht 1 MB je Passwort;
+/// ohne Zwischenspeicher passiert das bei jeder v3-Abfrage und jedem v3-Trap zweimal.
+/// Schlüssel des Speichers: Verfahren, SHA-256 des Passworts (kein Klartext), Engine-ID.
+type KeyCacheMap = std::collections::HashMap<(u8, [u8; 32], Vec<u8>), Vec<u8>>;
+static KEY_CACHE: std::sync::Mutex<Option<KeyCacheMap>> = std::sync::Mutex::new(None);
+const KEY_CACHE_MAX: usize = 4096;
+
 /// Passwort → lokalisierter Schlüssel (RFC 3414 / RFC 7860).
 pub fn localize_key(proto: AuthProto, pass: &str, engine: &[u8]) -> Vec<u8> {
     let p = pass.as_bytes();
-    if p.is_empty() {
+    if p.is_empty() || proto == AuthProto::None {
         return Vec::new();
     }
+    let ck = (proto as u8, <[u8; 32]>::from(sha2::Sha256::digest(p)), engine.to_vec());
+    if let Some(k) = KEY_CACHE.lock().unwrap_or_else(std::sync::PoisonError::into_inner).as_ref().and_then(|m| m.get(&ck)) {
+        return k.clone();
+    }
+    let k = localize_key_uncached(proto, p, engine);
+    let mut g = KEY_CACHE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let m = g.get_or_insert_with(Default::default);
+    if m.len() >= KEY_CACHE_MAX {
+        m.clear();
+    }
+    m.insert(ck, k.clone());
+    k
+}
+
+fn localize_key_uncached(proto: AuthProto, p: &[u8], engine: &[u8]) -> Vec<u8> {
     match proto {
         AuthProto::None => Vec::new(),
         AuthProto::Md5 => p2k::<md5::Md5>(p, engine),
@@ -1561,5 +1583,20 @@ mod tests {
         assert!(get_sysinfo(addr, &bad, &ClientOpts { timeout: Duration::from_millis(500), retries: 0, iface: None }).await.is_err());
         let ifs = walk(addr, &Credentials::V2c("public".into()), OID_IF_OPER_STATUS, 64, &opts).await.unwrap();
         assert!(!ifs.is_empty());
+    }
+
+    #[test]
+    fn localize_key_cache_matches_direct_derivation() {
+        let eid = [0x80, 0, 0x1f, 0x88, 0x80, 1, 2, 3, 4, 5, 6, 7];
+        for proto in [AuthProto::Md5, AuthProto::Sha1, AuthProto::Sha256] {
+            let direct = localize_key_uncached(proto, b"cache-pass-1", &eid);
+            assert_eq!(localize_key(proto, "cache-pass-1", &eid), direct);
+            // zweiter Aufruf aus dem Zwischenspeicher, identisches Ergebnis
+            assert_eq!(localize_key(proto, "cache-pass-1", &eid), direct);
+            // anderes Passwort / andere Engine-ID: anderer Schlüssel
+            assert_ne!(localize_key(proto, "cache-pass-2", &eid), direct);
+            assert_ne!(localize_key(proto, "cache-pass-1", &eid[..11]), direct);
+        }
+        assert!(localize_key(AuthProto::None, "x", &eid).is_empty());
     }
 }

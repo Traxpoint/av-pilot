@@ -359,10 +359,37 @@ fn device_secrets_path(data_dir: &Path) -> PathBuf {
     data_dir.join("devices").join("secrets.json")
 }
 
+/// Zuletzt gelesene secrets.json (Pfad, Änderungszeit + Größe, Inhalt). Die Geräteliste
+/// fragt die Geheimnisse jedes Geräts ab; ohne Zwischenspeicher würde die ganze Datei
+/// bei 500 Geräten 500-mal gelesen und geparst.
+type DevCache = Option<(PathBuf, Option<(std::time::SystemTime, u64)>, std::sync::Arc<VaultFile>)>;
+static DEV_CACHE: std::sync::Mutex<DevCache> = std::sync::Mutex::new(None);
+
+fn file_stamp(path: &Path) -> Option<(std::time::SystemTime, u64)> {
+    fs::metadata(path).ok().and_then(|m| Some((m.modified().ok()?, m.len())))
+}
+
+fn device_file(path: &Path) -> std::sync::Arc<VaultFile> {
+    let stamp = file_stamp(path);
+    let mut c = DEV_CACHE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some((p, st, f)) = c.as_ref() {
+        if p == path && *st == stamp && stamp.is_some() {
+            return f.clone();
+        }
+    }
+    let f = std::sync::Arc::new(read_file(path));
+    *c = Some((path.to_path_buf(), stamp, f.clone()));
+    f
+}
+
+fn device_cache_clear() {
+    *DEV_CACHE.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+}
+
 /// Geheimnis-Blob (JSON) eines Geräts lesen.
 pub fn device_secret_get(data_dir: &Path, id: &str) -> Option<String> {
     let key = team_key(data_dir).ok()?;
-    let f = read_file(&device_secrets_path(data_dir));
+    let f = device_file(&device_secrets_path(data_dir));
     let enc = f.entries.get(id)?;
     let nonce_bytes = hex_decode(&enc.nonce)?;
     let ct = hex_decode(&enc.ct)?;
@@ -396,7 +423,9 @@ pub fn device_secret_set(data_dir: &Path, id: &str, plain: Option<&str>) -> io::
             f.entries.insert(id.to_string(), EntryEnc { nonce: hex_encode(&nonce_bytes), ct: hex_encode(&ct) });
         }
     }
-    write_file(&path, &f)
+    let r = write_file(&path, &f);
+    device_cache_clear();
+    r
 }
 
 /// Gesamten Tresor mit neuem Schlüssel neu verschlüsseln (Passwortänderung).

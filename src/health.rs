@@ -423,7 +423,8 @@ pub fn evaluate(state: &AppState) -> Vec<Check> {
         out.push(check("tasks", "warn", format!("neu gestartet: {}", recent.join("; "))));
     }
     // Benachrichtigungs-Warteschlange
-    let ob = state.devices.db.outbox_stats();
+    // ohne Warten auf die Datenbank (VACUUM/Wartung blockiert sonst /healthz und den Partner-Heartbeat)
+    let (ob, used_bytes) = state.devices.db.quick_stats();
     match ob.oldest_pending {
         Some(oldest) if t - oldest > 900 => out.push(check(
             "notify",
@@ -436,7 +437,7 @@ pub fn evaluate(state: &AppState) -> Vec<Check> {
     // Größengrenze der Monitoring-Datenbank
     let max_mb = state.devices.retention.max_mb;
     if max_mb > 0 {
-        let used = state.devices.db.used_bytes() / 1_048_576;
+        let used = used_bytes / 1_048_576;
         let level = if used * 100 >= max_mb * 95 { "warn" } else { "ok" };
         out.push(check("db_size", level, format!("{used} von {max_mb} MB belegt")));
     }

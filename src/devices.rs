@@ -16,7 +16,7 @@
 
 #[allow(unused_imports)]
 use crate::sync::{LockExt, RwLockExt};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
@@ -1017,6 +1017,27 @@ pub fn spawn_poller(state: Arc<AppState>) {
     });
 }
 
+/// Geräte, deren Abfrage gerade läuft oder in der Warteschlange steht. Ein Gerät wird
+/// erst wieder eingeplant, wenn seine vorige Abfrage beendet ist (sonst wächst bei
+/// langsamen Geräten die Warteschlange, und eine manuelle Abfrage läuft parallel zur
+/// automatischen und verfälscht die Messwert-Zustände).
+static IN_FLIGHT: std::sync::Mutex<Option<HashSet<String>>> = std::sync::Mutex::new(None);
+
+struct PollClaim(String);
+
+impl Drop for PollClaim {
+    fn drop(&mut self) {
+        if let Some(s) = IN_FLIGHT.lock().unwrap_or_else(std::sync::PoisonError::into_inner).as_mut() {
+            s.remove(&self.0);
+        }
+    }
+}
+
+fn claim_poll(id: &str) -> Option<PollClaim> {
+    let mut g = IN_FLIGHT.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    g.get_or_insert_with(HashSet::new).insert(id.to_string()).then(|| PollClaim(id.to_string()))
+}
+
 async fn poller_loop(state: Arc<AppState>) {
     {
         let sem = Arc::new(tokio::sync::Semaphore::new(POLL_CONCURRENCY));
@@ -1043,11 +1064,13 @@ async fn poller_loop(state: Arc<AppState>) {
                     .collect()
             };
             for id in due {
+                // läuft noch (oder wartet auf einen freien Platz): nicht erneut einplanen
+                let Some(claim) = claim_poll(&id) else { continue };
                 let st = state.clone();
                 let sem = sem.clone();
-                // als „in Arbeit“ markieren, damit langsame Geräte nicht doppelt laufen
                 state.devices.last_poll.lk().insert(id.clone(), Instant::now());
                 tokio::spawn(async move {
+                    let _claim = claim;
                     let _p = sem.acquire().await;
                     // Obergrenze je Abfrage: ein hängendes Gerät blockiert keinen Platz dauerhaft
                     if tokio::time::timeout(POLL_MAX, poll_device(&st, &id)).await.is_err() {
@@ -1114,12 +1137,43 @@ pub async fn serve_traps(state: Arc<AppState>, addr: SocketAddr) -> anyhow::Resu
                 continue;
             }
         };
-        if let Some(resp) = handle_trap(&state, &buf[..n], from.ip()) {
+        // Auswertung (Entschlüsselung, Datenbank) nicht auf dem Async-Thread des Empfängers;
+        // Reihenfolge bleibt erhalten, weil auf das Ergebnis gewartet wird
+        let (st, pkt, ip) = (state.clone(), buf[..n].to_vec(), from.ip());
+        if let Ok(Some(resp)) = tokio::task::spawn_blocking(move || handle_trap(&st, &pkt, ip)).await {
             let _ = sock.send_to(&resp, from).await;
         }
         // Active-Active: Trap an den Partner weiterreichen (PEER_TRAPS=relay)
         crate::peer::relay_trap(&buf[..n], from.ip());
     }
+}
+
+/// Abgewiesene Traps höchstens einmal je Quelle und Art in 10 Minuten protokollieren
+/// (ein falsch eingestelltes Gerät oder ein Angreifer füllt sonst das App-Log und
+/// verdrängt durch die Größengrenze ältere Einträge). Liefert den Zusatztext mit der
+/// Zahl der seitdem nicht protokollierten Pakete oder `None` (diesmal nicht loggen).
+fn reject_log_due(kind: &str, src: &str) -> Option<String> {
+    type Seen = HashMap<(String, String), (Instant, u64)>;
+    static SEEN: std::sync::Mutex<Option<Seen>> = std::sync::Mutex::new(None);
+    const EVERY: Duration = Duration::from_secs(600);
+    let mut g = SEEN.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let m = g.get_or_insert_with(HashMap::new);
+    let key = (kind.to_string(), src.to_string());
+    if let Some((last, skipped)) = m.get_mut(&key) {
+        if last.elapsed() < EVERY {
+            *skipped += 1;
+            return None;
+        }
+        let more = if *skipped > 0 { format!(" (dazu {} weitere seit der letzten Meldung)", skipped) } else { String::new() };
+        *last = Instant::now();
+        *skipped = 0;
+        return Some(more);
+    }
+    if m.len() >= 4096 {
+        m.retain(|_, (t, _)| t.elapsed() < EVERY);
+    }
+    m.insert(key, (Instant::now(), 0));
+    Some(String::new())
 }
 
 /// Verarbeitet ein Trap-Paket; liefert ggf. die Inform-Bestätigung.
@@ -1149,7 +1203,9 @@ pub(crate) fn handle_trap(state: &Arc<AppState>, pkt: &[u8], src: IpAddr) -> Opt
     let parsed = match snmp::parse_trap(pkt, &lookup) {
         Ok(p) => p,
         Err(_) => {
-            crate::applog::record(crate::applog::Level::Warn, "snmp", "trap.reject", &format!("Ungültiger/unbekannter Trap von {src_s}"), None, Some(&src_s), Some("app"));
+            if let Some(more) = reject_log_due("reject", &src_s) {
+                crate::applog::record(crate::applog::Level::Warn, "snmp", "trap.reject", &format!("Ungültiger/unbekannter Trap von {src_s}{more}"), None, Some(&src_s), Some("app"));
+            }
             let mut log = devs.traps.lk();
             log.rejected += 1;
             log.last_dropped_source = Some(src_s);
@@ -1164,7 +1220,9 @@ pub(crate) fn handle_trap(state: &Arc<AppState>, pkt: &[u8], src: IpAddr) -> Opt
         parsed.v3_verified
     };
     if !verified && !devs.settings().accept_unverified_traps {
-        crate::applog::record(crate::applog::Level::Warn, "snmp", "trap.unverified", &format!("Nicht verifizierter Trap von {src_s} verworfen"), None, Some(&src_s), Some("app"));
+        if let Some(more) = reject_log_due("unverified", &src_s) {
+            crate::applog::record(crate::applog::Level::Warn, "snmp", "trap.unverified", &format!("Nicht verifizierter Trap von {src_s} verworfen{more}"), None, Some(&src_s), Some("app"));
+        }
         let mut log = devs.traps.lk();
         log.dropped_unverified += 1;
         log.last_dropped_source = Some(src_s);
@@ -1819,6 +1877,17 @@ pub async fn poll_device_now(
     AxPath(id): AxPath<String>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     crate::api::require_admin_pub(&state, &headers)?;
+    // auf eine laufende automatische Abfrage warten, statt parallel abzufragen
+    let deadline = Instant::now() + POLL_MAX;
+    let _claim = loop {
+        if let Some(c) = claim_poll(&id) {
+            break c;
+        }
+        if Instant::now() >= deadline {
+            return Err(ApiError::bad_request("Gerät wird gerade abgefragt – bitte später erneut versuchen"));
+        }
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    };
     let st = poll_device(&state, &id).await?;
     let d = state.devices.get(&id).ok_or_else(|| ApiError::not_found("Gerät nicht gefunden"))?;
     let mut v = device_json(&state, &d);
@@ -2417,5 +2486,25 @@ mod tests {
         let snmp = SnmpSettings { enabled: true, version: SnmpVersion::V3, v3_user: "mon".into(), ..Default::default() };
         let r = apply_input(&mut d, DeviceInput { snmp: Some(snmp), auth_pass: Some("kurz".into()), priv_pass: Some("auchkurz".into()), ..Default::default() }, &mut s);
         assert!(r.is_err());
+    }
+
+    #[test]
+    fn rejected_trap_log_is_throttled_per_source() {
+        assert_eq!(reject_log_due("test-reject", "198.51.100.7").as_deref(), Some(""));
+        for _ in 0..50 {
+            assert!(reject_log_due("test-reject", "198.51.100.7").is_none());
+        }
+        // andere Quelle bzw. andere Art: eigene Meldung
+        assert!(reject_log_due("test-reject", "198.51.100.8").is_some());
+        assert!(reject_log_due("test-unverified", "198.51.100.7").is_some());
+    }
+
+    #[test]
+    fn poll_claim_is_exclusive_until_dropped() {
+        let c = claim_poll("test-claim-1").expect("erste Abfrage");
+        assert!(claim_poll("test-claim-1").is_none(), "zweite Abfrage parallel eingeplant");
+        assert!(claim_poll("test-claim-2").is_some());
+        drop(c);
+        assert!(claim_poll("test-claim-1").is_some(), "nach Ende wieder frei");
     }
 }

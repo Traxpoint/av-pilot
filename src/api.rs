@@ -1145,6 +1145,12 @@ pub async fn get_state(
     }))
 }
 
+/// Nur der Zustand der Port-Weiterleitungen (für die Aktualisierung alle paar Sekunden;
+/// `/api/state` liefert dagegen alle Verbindungen samt eigener Zugangsdaten).
+pub async fn get_forwards(State(state): State<Arc<AppState>>) -> Json<serde_json::Value> {
+    Json(json!({ "forwards": forward::statuses(&state) }))
+}
+
 // ---------------------------------------------------------------------------
 // Gruppen
 // ---------------------------------------------------------------------------
@@ -2366,13 +2372,40 @@ pub struct FirmwareUploadQuery {
     pub notes: Option<String>,
 }
 
+/// Anfrage-Inhalt stückweise in eine Datei schreiben (mit fsync); liefert Größe und SHA-256.
+async fn stream_to_file(body: axum::body::Body, path: &std::path::Path, max: u64) -> Result<(u64, String), ApiError> {
+    use futures_util::StreamExt;
+    use tokio::io::AsyncWriteExt;
+    let mut f = tokio::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(path)
+        .await
+        .map_err(|e| ApiError::internal(e.into()))?;
+    let mut hasher = sha2::Sha256::new();
+    let mut size: u64 = 0;
+    let mut stream = body.into_data_stream();
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|e| ApiError::bad_request(format!("Upload abgebrochen: {e}")))?;
+        size += chunk.len() as u64;
+        if size > max {
+            return Err(ApiError::bad_request(format!("Datei zu groß (max. {} MB)", max / 1_048_576)));
+        }
+        hasher.update(&chunk);
+        f.write_all(&chunk).await.map_err(|e| ApiError::internal(e.into()))?;
+    }
+    f.sync_all().await.map_err(|e| ApiError::internal(e.into()))?;
+    Ok((size, hasher.finalize().iter().map(|b| format!("{b:02x}")).collect()))
+}
+
 /// PUT /api/firmware – Upload (nur Admins, Binärbody). SHA-256 wird berechnet;
 /// gleiche Typ/Version/Datei-Kombination wird aktualisiert statt dupliziert.
 pub async fn upload_firmware(
     State(state): State<Arc<AppState>>,
     headers: axum::http::HeaderMap,
     axum::extract::Query(q): axum::extract::Query<FirmwareUploadQuery>,
-    body: axum::body::Bytes,
+    body: axum::body::Body,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     require_admin(&state, &headers)?;
     let (Some(device_type), Some(version), Some(filename)) = (
@@ -2382,17 +2415,28 @@ pub async fn upload_firmware(
     ) else {
         return Err(ApiError::bad_request("Ungültiger Gerätetyp, Version oder Dateiname"));
     };
-    if body.is_empty() {
+    let user = session_user(&state, &headers).unwrap_or_else(|| "admin".to_string());
+    // Firmware direkt auf die Platte schreiben (nicht bis 512 MB im Arbeitsspeicher puffern)
+    let dir = state.data_dir.join("firmware").join(&device_type).join(&version);
+    std::fs::create_dir_all(&dir).map_err(|e| ApiError::internal(e.into()))?;
+    let tmp = dir.join(format!(".upload-{}.tmp", uuid::Uuid::new_v4().simple()));
+    let (size, sha) = match stream_to_file(body, &tmp, crate::FIRMWARE_MAX_BYTES).await {
+        Ok(x) => x,
+        Err(e) => {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(e);
+        }
+    };
+    if size == 0 {
+        let _ = std::fs::remove_file(&tmp);
         return Err(ApiError::bad_request("Leere Datei"));
     }
-    let user = session_user(&state, &headers).unwrap_or_else(|| "admin".to_string());
-    let sha = sha2::Sha256::digest(&body).iter().map(|b| format!("{b:02x}")).collect::<String>();
     let rec = FirmwareFile {
         id: new_id(),
         device_type: device_type.clone(),
         version: version.clone(),
         filename: filename.clone(),
-        size: body.len() as u64,
+        size,
         sha256: sha,
         notes: q.notes.unwrap_or_default().chars().take(300).collect(),
         allowed_groups: Vec::new(),
@@ -2401,10 +2445,10 @@ pub async fn upload_firmware(
         is_current: false,
     };
     let path = firmware_path(&state, &rec);
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| ApiError::internal(e.into()))?;
+    if let Err(e) = std::fs::rename(&tmp, &path) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(ApiError::internal(e.into()));
     }
-    std::fs::write(&path, &body).map_err(|e| ApiError::internal(e.into()))?;
     let mut store = state.store.wr();
     // Bestehende Datei gleicher Adresse ersetzen (ID stabil halten)
     let existing = store

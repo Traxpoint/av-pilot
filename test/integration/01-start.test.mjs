@@ -51,7 +51,7 @@ test("API-START-04 Sicherheits-Header an jeder Antwort", async () => {
 
 test("API-START-05 Geschützte Endpunkte ohne Anmeldung: 401", async () => {
   const c = client(app.base);
-  for (const p of ["/api/state", "/api/devices", "/api/users", "/api/logs", "/api/audit", "/api/health", "/api/netifs"]) {
+  for (const p of ["/api/state", "/api/forwards", "/api/devices", "/api/users", "/api/logs", "/api/audit", "/api/health", "/api/netifs"]) {
     const r = await c.get(p);
     assert.equal(r.status, 401, `${p} → ${r.status}`);
   }

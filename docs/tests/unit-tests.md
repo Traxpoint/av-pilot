@@ -7,7 +7,7 @@ Die Unit-Tests stehen direkt im Quelltext (`#[cfg(test)] mod tests` am Ende jede
 Sie laufen ohne Netz und ohne externe Dienste mit `cargo test --locked` (Stufe `unit`).
 Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Test im jeweiligen Modul.
 
-**Anzahl:** 177 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
+**Anzahl:** 181 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
 
 | Modul | Bereich | Tests |
 |---|---|---|
@@ -20,7 +20,7 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`crypto_tests`](#cryptotests) | TLS-Krypto-Provider (main.rs) | 1 |
 | [`customstd`](#customstd) | Eigene AV-Standards: Prüfung, Grenzen, Merkmalsabgleich | 6 |
 | [`demo`](#demo) |  | 5 |
-| [`devices`](#devices) | Geräte-Inventar, Eingaben, Rechte für Betrachter, Trap-Verarbeitung | 9 |
+| [`devices`](#devices) | Geräte-Inventar, Eingaben, Rechte für Betrachter, Trap-Verarbeitung | 11 |
 | [`discovery`](#discovery) | Discovery: Ziel-Parser, Grenzen, Schnittstellenprüfung | 6 |
 | [`forward`](#forward) | Port-Weiterleitungen: CIDR-Listen, Bind-Regeln, SOCKS5 | 5 |
 | [`fsutil`](#fsutil) |  | 3 |
@@ -30,14 +30,14 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`inventory`](#inventory) | SQLite-Inventar: Migration, Diff-Speichern | 2 |
 | [`metrics`](#metrics) | SNMP-Messwerte: Katalog, Raten, MIB-Gruppen | 4 |
 | [`models`](#models) | Datenmodell: sichere IDs | 2 |
-| [`monitoring`](#monitoring) | Monitoring-Datenbank: Verdichtung, Aufbewahrung, Größengrenze | 8 |
+| [`monitoring`](#monitoring) | Monitoring-Datenbank: Verdichtung, Aufbewahrung, Größengrenze | 9 |
 | [`netif`](#netif) | Netzwerkschnittstellen: Art (LAN/WLAN/virtuell), Subnetz-Zuordnung | 3 |
 | [`notify`](#notify) | Benachrichtigungs-Warteschlange (Mail/Webhook/Syslog), Backoff | 2 |
 | [`oidc`](#oidc) | OpenID Connect: PKCE, Token-Prüfung | 1 |
 | [`peer`](#peer) | Active-Active: Signatur, Verschlüsselung, Zuständigkeit, Konfig-Abgleich | 7 |
 | [`platforms`](#platforms) | Hersteller-Plattformen: Crestron, AMX/SVSI, Lightware, Matrox | 6 |
 | [`siem`](#siem) | SIEM-Export (Syslog/Webhook) | 2 |
-| [`snmp`](#snmp) | SNMP-Client v1/v2c/v3: BER, USM, RFC-3414-Testvektoren, Traps | 11 |
+| [`snmp`](#snmp) | SNMP-Client v1/v2c/v3: BER, USM, RFC-3414-Testvektoren, Traps | 12 |
 | [`sync`](#sync) | Sperren ohne Vergiftung (lk/rd/wr) | 1 |
 | [`tftp`](#tftp) | TFTP-Server: Anfragen, Pfade, Sitzungsgrenzen | 5 |
 | [`trapmail`](#trapmail) | Trap-Mails: Filter, Drosselung | 5 |
@@ -192,8 +192,10 @@ Datei: [`src/devices.rs`](../../src/devices.rs) – Geräte-Inventar, Eingaben, 
 | `input_validation` | Geräte-Eingaben werden geprüft und gekürzt |
 | `migrates_devices_json_once` | devices.json wird einmalig nach inventory.db migriert |
 | `monitored_vs_reach_only` | Gerät ohne SNMP/TCP-Port gilt als nicht überwacht (nur Erreichbarkeit), mit SNMP oder TCP-Port als überwacht |
+| `poll_claim_is_exclusive_until_dropped` | Ein Gerät wird erst wieder abgefragt, wenn seine vorige Abfrage beendet ist |
 | `reach_check_open_and_refused_count_as_reachable` | Erreichbarkeitsprüfung: offener und abgelehnter Port zählen als erreichbar, leere Adresse und nicht auflösbarer Name als Fehler |
 | `reach_ports_order_and_limit` | Erreichbarkeitsprüfung: Reihenfolge der Ports (Zugangsport, Discovery-Dienste, 80/443/22/23), ohne Doppelte, höchstens 6 |
+| `rejected_trap_log_is_throttled_per_source` | Abgewiesene Traps werden je Quelle und Art höchstens einmal in 10 Minuten protokolliert |
 | `standards_manual_and_excluded` | Manuell gesetzte und ausgeschlossene AV-Standards wirken |
 | `trap_verification_and_storage` | Traps: Community-Prüfung, Zuordnung zum Gerät, Speicherung |
 | `viewer_redaction` | Betrachter sehen keine Geheimnis-Flags, v3-Benutzer oder Login-Namen |
@@ -305,6 +307,7 @@ Datei: [`src/monitoring.rs`](../../src/monitoring.rs) – Monitoring-Datenbank: 
 | `availability_ongoing_outage_and_db` | Verfügbarkeit: andauernder Ausfall, Zustand seit, Gerät ohne Ausfälle und ohne Werte |
 | `availability_outages_and_periods` | Verfügbarkeit: Ausfälle aus Roh- und Stundenwerten, Kennzahlen je Zeitraum (Ausfallzeit, MTTR, Abdeckung) |
 | `outbox_retry_and_delivery` | Benachrichtigungs-Warteschlange: Wiederholung und Zustellung |
+| `quick_stats_never_wait_for_a_busy_db` | Zustandsprüfung wartet nie auf eine belegte Monitoring-Datenbank (liefert die letzten Werte) |
 | `retention_env_defaults` | Aufbewahrungsfristen aus Umgebungsvariablen |
 | `size_limit_deletes_oldest_raw_values_first` | Größengrenze löscht zuerst die ältesten Rohwerte |
 | `stats_vacuum_integrity_purge` | Statistik, VACUUM, Integritätsprüfung und Verlauf löschen |
@@ -387,6 +390,7 @@ Datei: [`src/snmp.rs`](../../src/snmp.rs) – SNMP-Client v1/v2c/v3: BER, USM, R
 | `garbage_is_rejected` | Kaputte SNMP-Pakete werden abgelehnt, ohne Absturz |
 | `interop_net_snmp` *(Interop, ignoriert)* | SNMP v1/v2c/v3 (MD5/SHA/SHA-256/SHA-512, DES/AES) gegen echten net-snmp-Agenten – Stufe proto |
 | `key_localization_rfc3414_vectors` | Schlüssel-Lokalisierung nach RFC-3414-Testvektoren |
+| `localize_key_cache_matches_direct_derivation` | SNMPv3: zwischengespeicherte lokalisierte Schlüssel sind identisch mit der direkten Ableitung und hängen von Passwort und Engine-ID ab |
 | `v1_trap_generic_mapping` | SNMPv1-Traps werden auf v2-Trap-OIDs abgebildet |
 | `v2c_get_against_fake_agent` | SNMPv2c-GET gegen simulierten Agenten |
 | `v2c_trap_and_inform` | SNMPv2c-Trap und -Inform werden gelesen, Inform bestätigt |
