@@ -127,7 +127,10 @@ impl MailState {
 }
 
 fn list(s: &str) -> Vec<String> {
-    s.split(',').map(|p| p.trim().to_lowercase()).filter(|p| !p.is_empty()).collect()
+    s.split(',')
+        .map(|p| p.trim().to_lowercase())
+        .filter(|p| !p.is_empty())
+        .collect()
 }
 
 /// Passt der Trap zu den Filtern?
@@ -135,11 +138,25 @@ pub fn matches(cfg: &MailSettings, rec: &TrapRecord) -> bool {
     if cfg.only_verified && !rec.verified {
         return false;
     }
-    if !cfg.devices.is_empty() && !rec.device_id.as_ref().map(|d| cfg.devices.contains(d)).unwrap_or(false) {
+    if !cfg.devices.is_empty()
+        && !rec
+            .device_id
+            .as_ref()
+            .map(|d| cfg.devices.contains(d))
+            .unwrap_or(false)
+    {
         return false;
     }
-    let hay = format!("{} {}", rec.trap_name.as_deref().unwrap_or(""), rec.trap_oid).to_lowercase();
-    if list(&cfg.exclude_traps).iter().any(|p| hay.contains(p.as_str())) {
+    let hay = format!(
+        "{} {}",
+        rec.trap_name.as_deref().unwrap_or(""),
+        rec.trap_oid
+    )
+    .to_lowercase();
+    if list(&cfg.exclude_traps)
+        .iter()
+        .any(|p| hay.contains(p.as_str()))
+    {
         return false;
     }
     let inc = list(&cfg.match_traps);
@@ -148,12 +165,20 @@ pub fn matches(cfg: &MailSettings, rec: &TrapRecord) -> bool {
 
 /// Drosselung: Some(Anzahl zuvor unterdrückter Traps) = senden, None = unterdrücken.
 pub fn admit(cfg: &MailSettings, st: &mut MailState, key: &str, now: Instant) -> Option<u32> {
-    if st.hour_start.map(|h| now.duration_since(h) >= Duration::from_secs(3600)).unwrap_or(true) {
+    if st
+        .hour_start
+        .map(|h| now.duration_since(h) >= Duration::from_secs(3600))
+        .unwrap_or(true)
+    {
         st.hour_start = Some(now);
         st.hour_count = 0;
     }
     let throttled = cfg.throttle_minutes > 0
-        && st.last.get(key).map(|t| now.duration_since(*t) < Duration::from_secs(cfg.throttle_minutes as u64 * 60)).unwrap_or(false);
+        && st
+            .last
+            .get(key)
+            .map(|t| now.duration_since(*t) < Duration::from_secs(cfg.throttle_minutes as u64 * 60))
+            .unwrap_or(false);
     let over = cfg.max_per_hour > 0 && st.hour_count >= cfg.max_per_hour;
     if throttled || over {
         *st.suppressed.entry(key.to_string()).or_insert(0) += 1;
@@ -177,29 +202,45 @@ fn clean_header(s: &str, n: usize) -> String {
 fn fmt_time(ts: i64) -> String {
     time::OffsetDateTime::from_unix_timestamp(ts)
         .ok()
-        .and_then(|t| t.format(&time::format_description::well_known::Rfc3339).ok())
+        .and_then(|t| {
+            t.format(&time::format_description::well_known::Rfc3339)
+                .ok()
+        })
         .unwrap_or_else(|| ts.to_string())
 }
 
 /// Betreff und Text einer Trap-Mail
 pub fn compose(rec: &TrapRecord, suppressed: u32) -> (String, String) {
-    let name = rec.trap_name.clone().unwrap_or_else(|| rec.trap_oid.clone());
+    let name = rec
+        .trap_name
+        .clone()
+        .unwrap_or_else(|| rec.trap_oid.clone());
     let who = match &rec.device_name {
         Some(n) => format!("{n} ({})", rec.source),
         None => rec.source.clone(),
     };
     let subject = clean_header(&format!("[AV Pilot] Trap {name} - {who}"), 200);
     let mut body = String::new();
-    body.push_str(&format!("SNMP-Trap empfangen / SNMP trap received\n\n"));
+    body.push_str("SNMP-Trap empfangen / SNMP trap received\n\n");
     body.push_str(&format!("Zeit / Time:        {}\n", fmt_time(rec.ts)));
-    body.push_str(&format!("Gerät / Device:     {}\n", rec.device_name.as_deref().unwrap_or("–")));
+    body.push_str(&format!(
+        "Gerät / Device:     {}\n",
+        rec.device_name.as_deref().unwrap_or("–")
+    ));
     body.push_str(&format!("Quelle / Source:    {}\n", rec.source));
     body.push_str(&format!("Trap:               {name}\n"));
     body.push_str(&format!("OID:                {}\n", rec.trap_oid));
-    body.push_str(&format!("Version:            {} {}\n", rec.version, rec.kind));
+    body.push_str(&format!(
+        "Version:            {} {}\n",
+        rec.version, rec.kind
+    ));
     body.push_str(&format!(
         "Verifiziert / Verified: {}\n",
-        if rec.verified { "ja / yes" } else { "nein / no" }
+        if rec.verified {
+            "ja / yes"
+        } else {
+            "nein / no"
+        }
     ));
     if let Some(u) = &rec.uptime {
         body.push_str(&format!("Uptime:             {u}\n"));
@@ -229,15 +270,27 @@ pub fn validate(cfg: &MailSettings) -> Result<(), String> {
         return Err(format!("Höchstens {MAX_RECIPIENTS} Empfänger"));
     }
     for r in &cfg.recipients {
-        r.parse::<Mailbox>().map_err(|_| format!("Ungültige Empfängeradresse: {r}"))?;
+        r.parse::<Mailbox>()
+            .map_err(|_| format!("Ungültige Empfängeradresse: {r}"))?;
     }
     if !cfg.from.is_empty() {
-        cfg.from.parse::<Mailbox>().map_err(|_| "Ungültige Absenderadresse".to_string())?;
+        cfg.from
+            .parse::<Mailbox>()
+            .map_err(|_| "Ungültige Absenderadresse".to_string())?;
     }
-    if cfg.host.len() > 253 || cfg.host.chars().any(|c| c.is_whitespace() || c.is_control()) {
+    if cfg.host.len() > 253
+        || cfg
+            .host
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control())
+    {
         return Err("Ungültiger SMTP-Server".into());
     }
-    if cfg.username.len() > 256 || cfg.match_traps.len() > 500 || cfg.exclude_traps.len() > 500 || cfg.devices.len() > 4096 {
+    if cfg.username.len() > 256
+        || cfg.match_traps.len() > 500
+        || cfg.exclude_traps.len() > 500
+        || cfg.devices.len() > 4096
+    {
         return Err("Eingabe zu lang".into());
     }
     if cfg.enabled {
@@ -252,14 +305,29 @@ pub fn validate(cfg: &MailSettings) -> Result<(), String> {
 }
 
 /// Versendet eine Mail an alle Empfänger.
-pub async fn send(cfg: &MailSettings, password: Option<String>, subject: &str, body: String) -> anyhow::Result<()> {
-    let from: Mailbox = cfg.from.parse().map_err(|e| anyhow::anyhow!("Absender: {e}"))?;
-    let mut b = Message::builder().from(from).subject(subject).header(ContentType::TEXT_PLAIN);
+pub async fn send(
+    cfg: &MailSettings,
+    password: Option<String>,
+    subject: &str,
+    body: String,
+) -> anyhow::Result<()> {
+    let from: Mailbox = cfg
+        .from
+        .parse()
+        .map_err(|e| anyhow::anyhow!("Absender: {e}"))?;
+    let mut b = Message::builder()
+        .from(from)
+        .subject(subject)
+        .header(ContentType::TEXT_PLAIN);
     for r in &cfg.recipients {
-        b = b.to(r.parse().map_err(|e| anyhow::anyhow!("Empfänger {r}: {e}"))?);
+        b = b.to(r
+            .parse()
+            .map_err(|e| anyhow::anyhow!("Empfänger {r}: {e}"))?);
     }
     let msg = b.body(body)?;
-    let tls = TlsParameters::builder(cfg.host.clone()).dangerous_accept_invalid_certs(cfg.tls_insecure).build()?;
+    let tls = TlsParameters::builder(cfg.host.clone())
+        .dangerous_accept_invalid_certs(cfg.tls_insecure)
+        .build()?;
     let mut t = AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(cfg.host.as_str())
         .port(cfg.port)
         .timeout(Some(Duration::from_secs(20)))
@@ -269,7 +337,10 @@ pub async fn send(cfg: &MailSettings, password: Option<String>, subject: &str, b
             SmtpSecurity::None => Tls::None,
         });
     if !cfg.username.is_empty() {
-        t = t.credentials(Credentials::new(cfg.username.clone(), password.unwrap_or_default()));
+        t = t.credentials(Credentials::new(
+            cfg.username.clone(),
+            password.unwrap_or_default(),
+        ));
     }
     t.build().send(msg).await?;
     Ok(())
@@ -294,7 +365,11 @@ pub fn on_trap(state: &Arc<AppState>, rec: &TrapRecord) {
     }
     let (subject, body) = compose(rec, suppressed);
     if cfg.enabled && crate::notify::mail(state, "trap", &cfg.recipients, &subject, &body) {
-        let msg = format!("Trap-Benachrichtigung an {} Empfänger eingereiht: {}", cfg.recipients.len(), clean_header(&subject, 200));
+        let msg = format!(
+            "Trap-Benachrichtigung an {} Empfänger eingereiht: {}",
+            cfg.recipients.len(),
+            clean_header(&subject, 200)
+        );
         crate::applog::app(crate::applog::Level::Info, "snmp", "trap.mail", &msg, None);
     }
     if channels {
@@ -303,7 +378,10 @@ pub fn on_trap(state: &Arc<AppState>, rec: &TrapRecord) {
 }
 
 pub fn record_result(mail: &Mutex<MailState>, res: anyhow::Result<()>) {
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
     let mut m = mail.lk();
     match res {
         Ok(()) => {
@@ -343,7 +421,10 @@ mod tests {
 
     #[test]
     fn filters() {
-        let mut c = MailSettings { enabled: true, ..Default::default() };
+        let mut c = MailSettings {
+            enabled: true,
+            ..Default::default()
+        };
         assert!(matches(&c, &rec()));
         let mut r = rec();
         r.verified = false;
@@ -364,19 +445,32 @@ mod tests {
 
     #[test]
     fn throttling() {
-        let c = MailSettings { throttle_minutes: 5, max_per_hour: 3, ..Default::default() };
+        let c = MailSettings {
+            throttle_minutes: 5,
+            max_per_hour: 3,
+            ..Default::default()
+        };
         let mut st = MailState::default();
         let t0 = Instant::now();
         assert_eq!(admit(&c, &mut st, "a", t0), Some(0));
         assert_eq!(admit(&c, &mut st, "a", t0 + Duration::from_secs(60)), None);
         assert_eq!(admit(&c, &mut st, "a", t0 + Duration::from_secs(120)), None);
         // nach Ablauf: senden und unterdrückte mitzählen
-        assert_eq!(admit(&c, &mut st, "a", t0 + Duration::from_secs(301)), Some(2));
-        assert_eq!(admit(&c, &mut st, "b", t0 + Duration::from_secs(302)), Some(0));
+        assert_eq!(
+            admit(&c, &mut st, "a", t0 + Duration::from_secs(301)),
+            Some(2)
+        );
+        assert_eq!(
+            admit(&c, &mut st, "b", t0 + Duration::from_secs(302)),
+            Some(0)
+        );
         // Stundenlimit (3) erreicht
         assert_eq!(admit(&c, &mut st, "c", t0 + Duration::from_secs(303)), None);
         // neue Stunde
-        assert_eq!(admit(&c, &mut st, "c", t0 + Duration::from_secs(3700)), Some(1));
+        assert_eq!(
+            admit(&c, &mut st, "c", t0 + Duration::from_secs(3700)),
+            Some(1)
+        );
         assert_eq!(st.suppressed_total, 3);
     }
 
@@ -387,8 +481,14 @@ mod tests {
         assert!(b.contains("1.3.6.1.6.3.1.1.5.3") && b.contains("4 gleiche Traps"));
         let mut r = rec();
         r.device_name = Some("Evil\r\nBcc: x@y".into());
-        assert!(!compose(&r, 0).0.contains('\n'), "keine Header-Injection im Betreff");
-        let mut c = MailSettings { enabled: true, ..Default::default() };
+        assert!(
+            !compose(&r, 0).0.contains('\n'),
+            "keine Header-Injection im Betreff"
+        );
+        let mut c = MailSettings {
+            enabled: true,
+            ..Default::default()
+        };
         assert!(validate(&c).is_err());
         c.host = "smtp.example.org".into();
         c.from = "AV Pilot <avpilot@example.org>".into();
@@ -428,7 +528,9 @@ mod tests {
                 }
                 let up = line.to_uppercase();
                 if up.starts_with("EHLO") {
-                    w.write_all(b"250-test\r\n250 AUTH PLAIN\r\n").await.unwrap();
+                    w.write_all(b"250-test\r\n250 AUTH PLAIN\r\n")
+                        .await
+                        .unwrap();
                 } else if up.starts_with("AUTH PLAIN") {
                     data.push_str(&line);
                     w.write_all(b"235 ok\r\n").await.unwrap();
@@ -475,7 +577,11 @@ mod tests {
             w.write_all(b"220 test ESMTP\r\n").await.unwrap();
             let mut line = String::new();
             while r.read_line(&mut line).await.unwrap_or(0) > 0 {
-                let reply: &[u8] = if line.to_uppercase().starts_with("EHLO") { b"250 test\r\n" } else { b"250 ok\r\n" };
+                let reply: &[u8] = if line.to_uppercase().starts_with("EHLO") {
+                    b"250 test\r\n"
+                } else {
+                    b"250 ok\r\n"
+                };
                 let _ = w.write_all(reply).await;
                 line.clear();
             }

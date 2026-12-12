@@ -7,7 +7,7 @@
 //! - `samples_hourly` Stundenwerte (Verdichtung der Rohwerte)
 //! - `traps`          empfangene SNMP-Traps/Informs (ohne Community)
 //! - `metric_samples` Messwerte für Schwellwerte (je Gerät und Messgröße das Maximum
-//!                    bzw. die Summe über alle Instanzen, siehe `metrics.rs`)
+//!   bzw. die Summe über alle Instanzen, siehe `metrics.rs`)
 //! - `metric_hourly`  Stundenwerte der Messwerte (Mittel, Maximum)
 //! - `alerts`         Alarme (Schwellwertverletzungen) mit Beginn, Ende, Quittierung
 //! - `meta`           Schema-Version und Verdichtungsstand
@@ -51,22 +51,39 @@ pub struct Retention {
 
 impl Default for Retention {
     fn default() -> Self {
-        Self { raw_days: 7, hourly_days: 365, trap_days: 90, alert_days: 365, max_mb: 5120 }
+        Self {
+            raw_days: 7,
+            hourly_days: 365,
+            trap_days: 90,
+            alert_days: 365,
+            max_mb: 5120,
+        }
     }
 }
 
 impl Retention {
     pub fn from_env() -> Self {
-        let num = |k: &str| std::env::var(k).ok().and_then(|v| v.trim().parse::<i64>().ok()).filter(|v| *v >= 0);
+        let num = |k: &str| {
+            std::env::var(k)
+                .ok()
+                .and_then(|v| v.trim().parse::<i64>().ok())
+                .filter(|v| *v >= 0)
+        };
         let d = Self::default();
         Self {
             // Rohwerte mindestens 1 Tag, sonst gibt es nichts zu verdichten
-            raw_days: num("MONITORING_RAW_DAYS").map(|v| v.max(1)).unwrap_or(d.raw_days),
+            raw_days: num("MONITORING_RAW_DAYS")
+                .map(|v| v.max(1))
+                .unwrap_or(d.raw_days),
             hourly_days: num("MONITORING_RETENTION_DAYS").unwrap_or(d.hourly_days),
-            trap_days: num("TRAP_RETENTION_DAYS").or_else(|| num("AUDIT_RETENTION_DAYS")).unwrap_or(d.trap_days),
+            trap_days: num("TRAP_RETENTION_DAYS")
+                .or_else(|| num("AUDIT_RETENTION_DAYS"))
+                .unwrap_or(d.trap_days),
             alert_days: num("ALERT_RETENTION_DAYS").unwrap_or(d.alert_days),
             // 0 = keine Grenze, sonst mindestens 100 MB
-            max_mb: num("MONITORING_MAX_MB").map(|v| if v == 0 { 0 } else { v.max(100) }).unwrap_or(d.max_mb),
+            max_mb: num("MONITORING_MAX_MB")
+                .map(|v| if v == 0 { 0 } else { v.max(100) })
+                .unwrap_or(d.max_mb),
         }
     }
 }
@@ -82,6 +99,7 @@ pub struct OutboxItem {
     pub body: String,
     pub target: String,
     pub attempts: i64,
+    #[allow(dead_code)] // aus der Datenbank gelesen, für spätere Anzeige
     pub last_error: Option<String>,
 }
 
@@ -95,7 +113,10 @@ pub struct OutboxStats {
 }
 
 fn now_ts() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
 }
 
 /// Ein Punkt der Verlaufskurve (roh oder Stundenwert)
@@ -194,7 +215,10 @@ fn used_bytes_on(c: &Connection) -> rusqlite::Result<i64> {
 }
 
 fn outbox_stats_on(c: &Connection) -> rusqlite::Result<OutboxStats> {
-    let one = |q: &str| c.query_row(q, [], |r| r.get::<_, Option<i64>>(0)).map(|v| v.unwrap_or(0));
+    let one = |q: &str| {
+        c.query_row(q, [], |r| r.get::<_, Option<i64>>(0))
+            .map(|v| v.unwrap_or(0))
+    };
     Ok(OutboxStats {
         pending: one("SELECT COUNT(*) FROM outbox WHERE sent_at IS NULL AND failed_at IS NULL")?,
         oldest_pending: c.query_row("SELECT MIN(created) FROM outbox WHERE sent_at IS NULL AND failed_at IS NULL", [], |r| r.get(0))?,
@@ -218,7 +242,10 @@ impl MonitorDb {
             Ok(c) => c,
             Err(e) => {
                 in_memory = true;
-                tracing::error!("Monitoring-Datenbank {} nicht nutzbar ({e}) – verwende In-Memory-Datenbank", path.display());
+                tracing::error!(
+                    "Monitoring-Datenbank {} nicht nutzbar ({e}) – verwende In-Memory-Datenbank",
+                    path.display()
+                );
                 let c = Connection::open_in_memory().expect("SQLite in-memory");
                 init(&c).expect("SQLite-Schema");
                 c
@@ -227,13 +254,22 @@ impl MonitorDb {
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            for p in [path.clone(), data_dir.join("monitoring.db-wal"), data_dir.join("monitoring.db-shm")] {
+            for p in [
+                path.clone(),
+                data_dir.join("monitoring.db-wal"),
+                data_dir.join("monitoring.db-shm"),
+            ] {
                 if p.exists() {
                     let _ = std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o600));
                 }
             }
         }
-        let db = Self { conn: Mutex::new(conn), path, in_memory, quick: Mutex::new((OutboxStats::default(), 0)) };
+        let db = Self {
+            conn: Mutex::new(conn),
+            path,
+            in_memory,
+            quick: Mutex::new((OutboxStats::default(), 0)),
+        };
         db.migrate_trap_jsonl(&data_dir.join("devices").join("traps.jsonl"));
         db
     }
@@ -318,7 +354,13 @@ impl MonitorDb {
 
     /// Verlauf eines Geräts für die letzten `hours` Stunden. Innerhalb der
     /// Rohdaten-Frist (und bis 48 h) Rohwerte, sonst Stundenwerte.
-    pub fn history(&self, device_id: &str, hours: i64, now: i64, raw_days: i64) -> rusqlite::Result<History> {
+    pub fn history(
+        &self,
+        device_id: &str,
+        hours: i64,
+        now: i64,
+        raw_days: i64,
+    ) -> rusqlite::Result<History> {
         let hours = hours.clamp(1, 24 * 366);
         let from = now - hours * HOUR;
         let use_raw = hours <= 48 && hours <= raw_days.max(1) * 24;
@@ -487,9 +529,18 @@ impl MonitorDb {
     pub fn delete_device(&self, device_id: &str) {
         let _ = self.with(|c| {
             c.execute("DELETE FROM samples WHERE device_id = ?1", [device_id])?;
-            c.execute("DELETE FROM samples_hourly WHERE device_id = ?1", [device_id])?;
-            c.execute("DELETE FROM metric_samples WHERE device_id = ?1", [device_id])?;
-            c.execute("DELETE FROM metric_hourly WHERE device_id = ?1", [device_id])?;
+            c.execute(
+                "DELETE FROM samples_hourly WHERE device_id = ?1",
+                [device_id],
+            )?;
+            c.execute(
+                "DELETE FROM metric_samples WHERE device_id = ?1",
+                [device_id],
+            )?;
+            c.execute(
+                "DELETE FROM metric_hourly WHERE device_id = ?1",
+                [device_id],
+            )?;
             c.execute("DELETE FROM alerts WHERE device_id = ?1", [device_id])?;
             Ok(())
         });
@@ -570,8 +621,13 @@ impl MonitorDb {
 
     /// Einmalige Übernahme des alten Trap-Logs (JSON Lines) in die Datenbank.
     fn migrate_trap_jsonl(&self, path: &Path) {
-        let Ok(text) = std::fs::read_to_string(path) else { return };
-        let recs: Vec<TrapRecord> = text.lines().filter_map(|l| serde_json::from_str(l).ok()).collect();
+        let Ok(text) = std::fs::read_to_string(path) else {
+            return;
+        };
+        let recs: Vec<TrapRecord> = text
+            .lines()
+            .filter_map(|l| serde_json::from_str(l).ok())
+            .collect();
         let r = self.with(|c| {
             c.execute_batch("BEGIN")?;
             let res = (|| {
@@ -608,7 +664,11 @@ impl MonitorDb {
         match r {
             Ok(()) => {
                 let _ = std::fs::remove_file(path);
-                tracing::info!("{} Traps aus {} in die Monitoring-Datenbank übernommen", recs.len(), path.display());
+                tracing::info!(
+                    "{} Traps aus {} in die Monitoring-Datenbank übernommen",
+                    recs.len(),
+                    path.display()
+                );
             }
             Err(e) => tracing::error!("Übernahme von {} fehlgeschlagen: {e}", path.display()),
         }
@@ -648,7 +708,13 @@ impl MonitorDb {
 
     /// Verlauf der Messwerte eines Geräts: (metric → [(ts, wert)]); Rohwerte bis 48 h
     /// (innerhalb der Rohdaten-Frist), sonst Stundenmaxima.
-    pub fn metric_series(&self, device_id: &str, hours: i64, now: i64, raw_days: i64) -> rusqlite::Result<std::collections::BTreeMap<String, Vec<(i64, f64)>>> {
+    pub fn metric_series(
+        &self,
+        device_id: &str,
+        hours: i64,
+        now: i64,
+        raw_days: i64,
+    ) -> rusqlite::Result<std::collections::BTreeMap<String, Vec<(i64, f64)>>> {
         let hours = hours.clamp(1, 24 * 366);
         let from = now - hours * HOUR;
         let use_raw = hours <= 48 && hours <= raw_days.max(1) * 24;
@@ -691,11 +757,20 @@ impl MonitorDb {
             )?;
             Ok(c.last_insert_rowid())
         });
-        r.map_err(|e| tracing::warn!("Alarm speichern fehlgeschlagen: {e}")).ok()
+        r.map_err(|e| tracing::warn!("Alarm speichern fehlgeschlagen: {e}"))
+            .ok()
     }
 
     /// Schweregrad/Wert eines offenen Alarms aktualisieren.
-    pub fn alert_update(&self, akey: &str, severity: u8, value: Option<f64>, text: Option<&str>, threshold: Option<f64>, ts: i64) {
+    pub fn alert_update(
+        &self,
+        akey: &str,
+        severity: u8,
+        value: Option<f64>,
+        text: Option<&str>,
+        threshold: Option<f64>,
+        ts: i64,
+    ) {
         let _ = self.with(|c| {
             c.execute(
                 "UPDATE alerts SET severity = ?2, peak = MAX(peak, ?2), value = ?3, text = ?4, threshold = ?5, updated = ?6
@@ -716,14 +791,24 @@ impl MonitorDb {
 
     /// Quittiert einen Alarm; false, wenn er nicht existiert.
     pub fn alert_ack(&self, id: i64, user: &str, ts: i64) -> bool {
-        self.with(|c| c.execute("UPDATE alerts SET acked_by = ?2, acked_at = ?3 WHERE id = ?1 AND acked_at IS NULL", params![id, user, ts]))
-            .map(|n| n > 0)
-            .unwrap_or(false)
+        self.with(|c| {
+            c.execute(
+                "UPDATE alerts SET acked_by = ?2, acked_at = ?3 WHERE id = ?1 AND acked_at IS NULL",
+                params![id, user, ts],
+            )
+        })
+        .map(|n| n > 0)
+        .unwrap_or(false)
     }
 
     /// Schlüssel (Gerät|Regel|Instanz) eines Alarms.
     pub fn alert_akey(&self, id: i64) -> Option<String> {
-        self.with(|c| c.query_row("SELECT akey FROM alerts WHERE id = ?1", [id], |r| r.get::<_, String>(0))).ok()
+        self.with(|c| {
+            c.query_row("SELECT akey FROM alerts WHERE id = ?1", [id], |r| {
+                r.get::<_, String>(0)
+            })
+        })
+        .ok()
     }
 
     /// Quittiert den offenen Alarm mit diesem Schlüssel (vom Partner weitergegeben).
@@ -734,7 +819,12 @@ impl MonitorDb {
     }
 
     /// Alarme, neueste zuerst; `active` = nur offene.
-    pub fn list_alerts(&self, active: bool, device: Option<&str>, limit: usize) -> Vec<crate::alerts::Alert> {
+    pub fn list_alerts(
+        &self,
+        active: bool,
+        device: Option<&str>,
+        limit: usize,
+    ) -> Vec<crate::alerts::Alert> {
         self.with(|c| {
             let mut stmt = c.prepare(
                 "SELECT id, akey, device_id, device_name, rule_id, metric, instance, label, severity, peak, value, text, threshold, unit,
@@ -876,13 +966,17 @@ impl MonitorDb {
                 if self.used_bytes() <= target {
                     break;
                 }
-                let oldest: Option<i64> = self.with(|c| c.query_row(&format!("SELECT MIN({col}) FROM {table}"), [], |r| r.get(0)))?;
+                let oldest: Option<i64> = self.with(|c| {
+                    c.query_row(&format!("SELECT MIN({col}) FROM {table}"), [], |r| r.get(0))
+                })?;
                 let Some(oldest) = oldest else { break };
                 let cut = (oldest - oldest.rem_euclid(DAY) + DAY).min(floor);
                 if cut <= oldest {
                     break;
                 }
-                let n = self.with(|c| c.execute(&format!("DELETE FROM {table} WHERE {col} < ?1"), [cut]))? as i64;
+                let n = self
+                    .with(|c| c.execute(&format!("DELETE FROM {table} WHERE {col} < ?1"), [cut]))?
+                    as i64;
                 deleted += n;
                 if n == 0 {
                     break;
@@ -896,7 +990,13 @@ impl MonitorDb {
             })?;
             let msg = format!("Größengrenze der Monitoring-Datenbank ({max_mb} MB) erreicht: {deleted} alte Einträge gelöscht");
             tracing::warn!("{msg}");
-            crate::applog::app(crate::applog::Level::Warn, "monitoring", "monitoring.size_trim", &msg, None);
+            crate::applog::app(
+                crate::applog::Level::Warn,
+                "monitoring",
+                "monitoring.size_trim",
+                &msg,
+                None,
+            );
         }
         Ok(deleted)
     }
@@ -940,7 +1040,12 @@ impl MonitorDb {
     }
 
     /// Ergebnis eines Zustellversuchs: zugestellt, neuer Versuch ab `next_try` oder endgültig gescheitert.
-    pub fn outbox_result(&self, id: i64, now: i64, result: Result<(), (&str, Option<i64>)>) -> rusqlite::Result<()> {
+    pub fn outbox_result(
+        &self,
+        id: i64,
+        now: i64,
+        result: Result<(), (&str, Option<i64>)>,
+    ) -> rusqlite::Result<()> {
         self.with(|c| {
             match result {
                 Ok(()) => c.execute("UPDATE outbox SET attempts = attempts + 1, sent_at = ?2, last_error = NULL WHERE id = ?1", params![id, now])?,
@@ -952,7 +1057,7 @@ impl MonitorDb {
     }
 
     pub fn outbox_stats(&self) -> OutboxStats {
-        let s = self.with(|c| outbox_stats_on(c)).unwrap_or_default();
+        let s = self.with(outbox_stats_on).unwrap_or_default();
         self.quick.lock().unwrap_or_else(|e| e.into_inner()).0 = s.clone();
         s
     }
@@ -961,7 +1066,10 @@ impl MonitorDb {
     /// belegt (VACUUM, Wartung, große Abfrage), kommen die zuletzt gelesenen Werte.
     pub fn quick_stats(&self) -> (OutboxStats, i64) {
         if let Ok(c) = self.conn.try_lock() {
-            let fresh = (outbox_stats_on(&c).unwrap_or_default(), used_bytes_on(&c).unwrap_or(0));
+            let fresh = (
+                outbox_stats_on(&c).unwrap_or_default(),
+                used_bytes_on(&c).unwrap_or(0),
+            );
             drop(c);
             *self.quick.lock().unwrap_or_else(|e| e.into_inner()) = fresh.clone();
             return fresh;
@@ -999,7 +1107,9 @@ impl MonitorDb {
     pub fn integrity_check(&self, now: i64) -> rusqlite::Result<(bool, Vec<String>)> {
         self.with(|c| {
             let mut stmt = c.prepare("PRAGMA integrity_check(50)")?;
-            let msgs: Vec<String> = stmt.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+            let msgs: Vec<String> = stmt
+                .query_map([], |r| r.get(0))?
+                .collect::<rusqlite::Result<_>>()?;
             let ok = msgs.len() == 1 && msgs[0] == "ok";
             set_meta(c, "last_integrity_check", now)?;
             set_meta(c, "last_integrity_ok", ok as i64)?;
@@ -1102,11 +1212,18 @@ pub(crate) fn disk_space(_dir: &Path) -> Option<(u64, u64)> {
 }
 
 fn get_meta(c: &Connection, key: &str) -> rusqlite::Result<Option<i64>> {
-    c.query_row("SELECT value FROM meta WHERE key = ?1", [key], |r| r.get::<_, i64>(0)).optional()
+    c.query_row("SELECT value FROM meta WHERE key = ?1", [key], |r| {
+        r.get::<_, i64>(0)
+    })
+    .optional()
 }
 
 fn set_meta(c: &Connection, key: &str, value: i64) -> rusqlite::Result<()> {
-    c.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?1, ?2)", params![key, value]).map(|_| ())
+    c.execute(
+        "INSERT OR REPLACE INTO meta (key, value) VALUES (?1, ?2)",
+        params![key, value],
+    )
+    .map(|_| ())
 }
 
 fn init(c: &Connection) -> rusqlite::Result<()> {
@@ -1291,12 +1408,20 @@ pub struct Availability {
 
 /// Reine Berechnung (testbar): `raw` aufsteigend, `hourly` = (Stunde, n_up, n_down) aufsteigend
 /// und vollständig vor dem ersten Rohwert.
-pub fn compute_availability(raw: &[RawState], hourly: &[(i64, i64, i64)], now: i64) -> Availability {
+pub fn compute_availability(
+    raw: &[RawState],
+    hourly: &[(i64, i64, i64)],
+    now: i64,
+) -> Availability {
     let mut outages: Vec<Outage> = Vec::new();
     // 1) Stundenwerte: zusammenhängende Stunden mit „down“ → ein Ausfall (geschätzte Dauer)
     let mut cur: Option<Outage> = None;
     for &(hour, up, down) in hourly {
-        let est = if up + down > 0 { down * HOUR / (up + down) } else { 0 };
+        let est = if up + down > 0 {
+            down * HOUR / (up + down)
+        } else {
+            0
+        };
         if down > 0 {
             match cur.as_mut() {
                 Some(o) if o.end == Some(hour) => {
@@ -1307,7 +1432,13 @@ pub fn compute_availability(raw: &[RawState], hourly: &[(i64, i64, i64)], now: i
                     if let Some(o) = cur.take() {
                         outages.push(o);
                     }
-                    cur = Some(Outage { start: hour, end: Some(hour + HOUR), secs: est.max(1), error: None, approx: true });
+                    cur = Some(Outage {
+                        start: hour,
+                        end: Some(hour + HOUR),
+                        secs: est.max(1),
+                        error: None,
+                        approx: true,
+                    });
                 }
             }
         } else if let Some(o) = cur.take() {
@@ -1323,7 +1454,7 @@ pub fn compute_availability(raw: &[RawState], hourly: &[(i64, i64, i64)], now: i
             if open.is_none() {
                 // nahtlos an einen Stunden-Ausfall anschließen
                 match cur.take() {
-                    Some(mut o) if o.end.map_or(false, |e| *ts - e <= HOUR) => {
+                    Some(mut o) if o.end.is_some_and(|e| *ts - e <= HOUR) => {
                         merge_end = o.end.take().unwrap_or(*ts);
                         open = Some(o);
                     }
@@ -1331,7 +1462,13 @@ pub fn compute_availability(raw: &[RawState], hourly: &[(i64, i64, i64)], now: i
                         if let Some(o) = other {
                             outages.push(o);
                         }
-                        open = Some(Outage { start: *ts, end: None, secs: 0, error: err.clone(), approx: false });
+                        open = Some(Outage {
+                            start: *ts,
+                            end: None,
+                            secs: 0,
+                            error: err.clone(),
+                            approx: false,
+                        });
                     }
                 }
             }
@@ -1341,7 +1478,11 @@ pub fn compute_availability(raw: &[RawState], hourly: &[(i64, i64, i64)], now: i
             }
             if let Some(mut o) = open.take() {
                 o.end = Some(*ts);
-                o.secs = if o.approx { o.secs + (*ts - merge_end).max(0) } else { *ts - o.start };
+                o.secs = if o.approx {
+                    o.secs + (*ts - merge_end).max(0)
+                } else {
+                    *ts - o.start
+                };
                 outages.push(o);
             }
         }
@@ -1350,7 +1491,11 @@ pub fn compute_availability(raw: &[RawState], hourly: &[(i64, i64, i64)], now: i
         outages.push(o);
     }
     if let Some(mut o) = open.take() {
-        o.secs = if o.approx { o.secs + (now - merge_end).max(0) } else { (now - o.start).max(0) };
+        o.secs = if o.approx {
+            o.secs + (now - merge_end).max(0)
+        } else {
+            (now - o.start).max(0)
+        };
         outages.push(o);
     }
 
@@ -1410,7 +1555,11 @@ pub fn compute_availability(raw: &[RawState], hourly: &[(i64, i64, i64)], now: i
                 // Anteil im Zeitraum (geschätzte Dauern proportional kürzen)
                 let span = (end - o.start).max(1);
                 let inside = end - o.start.max(from);
-                downtime += if o.approx { o.secs * inside / span } else { inside };
+                downtime += if o.approx {
+                    o.secs * inside / span
+                } else {
+                    inside
+                };
                 longest = longest.max(o.secs);
                 if o.end.is_some() {
                     closed += 1;
@@ -1421,14 +1570,26 @@ pub fn compute_availability(raw: &[RawState], hourly: &[(i64, i64, i64)], now: i
             let observed = (now - covered).max(0);
             AvailPeriod {
                 days,
-                availability: if up + down > 0 { Some(up as f64 * 100.0 / (up + down) as f64) } else { None },
+                availability: if up + down > 0 {
+                    Some(up as f64 * 100.0 / (up + down) as f64)
+                } else {
+                    None
+                },
                 polls: up + down,
                 polls_down: down,
                 outages: n,
                 downtime,
                 longest,
-                mttr: if closed > 0 { Some(closed_secs / closed) } else { None },
-                mtbf: if n > 0 { Some((observed - downtime).max(0) / n) } else { None },
+                mttr: if closed > 0 {
+                    Some(closed_secs / closed)
+                } else {
+                    None
+                },
+                mtbf: if n > 0 {
+                    Some((observed - downtime).max(0) / n)
+                } else {
+                    None
+                },
                 covered_from: first.filter(|f| *f > from),
             }
         })
@@ -1437,7 +1598,16 @@ pub fn compute_availability(raw: &[RawState], hourly: &[(i64, i64, i64)], now: i
     let outages_total = outages.len();
     outages.reverse();
     outages.truncate(MAX_OUTAGES);
-    Availability { now, state, since, since_exact, first, periods, outages, outages_total }
+    Availability {
+        now,
+        state,
+        since,
+        since_exact,
+        first,
+        periods,
+        outages,
+        outages_total,
+    }
 }
 
 #[cfg(test)]
@@ -1463,8 +1633,15 @@ mod tests {
             .collect();
         // Stundenwerte davor: 3 Tage alles erreichbar, eine Stunde mit 30 von 60 Abfragen „down“
         let start = now - 2 * HOUR - 3 * DAY;
-        let hourly: Vec<(i64, i64, i64)> =
-            (0..72).map(|h| (start + h * HOUR, if h == 10 { 30 } else { 60 }, if h == 10 { 30 } else { 0 })).collect();
+        let hourly: Vec<(i64, i64, i64)> = (0..72)
+            .map(|h| {
+                (
+                    start + h * HOUR,
+                    if h == 10 { 30 } else { 60 },
+                    if h == 10 { 30 } else { 0 },
+                )
+            })
+            .collect();
         let a = compute_availability(&raw, &hourly, now);
         assert_eq!(a.state, "up");
         assert_eq!(a.outages_total, 2);
@@ -1491,7 +1668,12 @@ mod tests {
         assert_eq!(p7.longest, 30 * 60);
         assert_eq!(p7.mttr, Some(30 * 60));
         assert!(p7.covered_from.is_some());
-        assert!((p7.availability.unwrap() - 100.0 * (72.0 * 60.0 - 30.0 + 90.0) / (72.0 * 60.0 + 120.0)).abs() < 1e-9);
+        assert!(
+            (p7.availability.unwrap()
+                - 100.0 * (72.0 * 60.0 - 30.0 + 90.0) / (72.0 * 60.0 + 120.0))
+                .abs()
+                < 1e-9
+        );
     }
 
     #[test]
@@ -1499,7 +1681,12 @@ mod tests {
         let d = tmp();
         let db = MonitorDb::open(&d);
         let now = 50 * DAY;
-        let st = |state: &str, ts: i64| DeviceStatus { state: state.into(), checked_at: ts, error: (state == "down").then(|| "weg".into()), ..Default::default() };
+        let st = |state: &str, ts: i64| DeviceStatus {
+            state: state.into(),
+            checked_at: ts,
+            error: (state == "down").then(|| "weg".into()),
+            ..Default::default()
+        };
         db.insert_sample("g1", &st("up", now - 600), Some(3));
         db.insert_sample("g1", &st("down", now - 300), None);
         db.insert_sample("g1", &st("down", now - 60), None);
@@ -1525,10 +1712,18 @@ mod tests {
     fn outbox_retry_and_delivery() {
         let d = tmp();
         let db = MonitorDb::open(&d);
-        let item = OutboxItem { channel: "mail".into(), source: "alert".into(), subject: "S".into(), body: "B".into(), target: "[\"a@b.c\"]".into(), ..Default::default() };
+        let item = OutboxItem {
+            channel: "mail".into(),
+            source: "alert".into(),
+            subject: "S".into(),
+            body: "B".into(),
+            target: "[\"a@b.c\"]".into(),
+            ..Default::default()
+        };
         let id = db.outbox_add(&item, 1000).unwrap();
         assert_eq!(db.outbox_due(1000, 10).unwrap().len(), 1);
-        db.outbox_result(id, 1000, Err(("SMTP weg", Some(1030)))).unwrap();
+        db.outbox_result(id, 1000, Err(("SMTP weg", Some(1030))))
+            .unwrap();
         assert!(db.outbox_due(1010, 10).unwrap().is_empty());
         let due = db.outbox_due(1030, 10).unwrap();
         assert_eq!(due[0].attempts, 1);
@@ -1536,7 +1731,8 @@ mod tests {
         db.outbox_result(id, 1030, Ok(())).unwrap();
         assert!(db.outbox_due(9999, 10).unwrap().is_empty());
         let id2 = db.outbox_add(&item, 2000).unwrap();
-        db.outbox_result(id2, 2000, Err(("endgültig", None))).unwrap();
+        db.outbox_result(id2, 2000, Err(("endgültig", None)))
+            .unwrap();
         assert!(db.outbox_due(99999, 10).unwrap().is_empty());
         assert_eq!(db.outbox_list(10).unwrap().len(), 2);
         let _ = std::fs::remove_dir_all(&d);
@@ -1548,7 +1744,9 @@ mod tests {
         let db = MonitorDb::open(&d);
         let now = 100 * DAY;
         // 20 Tage Messwerte, je Tag viele Zeilen (~ einige MB insgesamt)
-        let vals: Vec<(String, f64)> = (0..50).map(|i| (format!("metric_{i:02}_mit_langem_namen"), i as f64)).collect();
+        let vals: Vec<(String, f64)> = (0..50)
+            .map(|i| (format!("metric_{i:02}_mit_langem_namen"), i as f64))
+            .collect();
         for day in 0..20 {
             for k in 0..60 {
                 db.insert_metrics(&format!("geraet-{k}"), now - (20 - day) * DAY + k, &vals);
@@ -1561,33 +1759,56 @@ mod tests {
         assert!(n > 0);
         assert!(db.used_bytes() <= limit_mb * 1_048_576);
         // die jüngsten Werte bleiben
-        let newest: i64 = db.with(|c| c.query_row("SELECT MAX(ts) FROM metric_samples", [], |r| r.get(0))).unwrap();
+        let newest: i64 = db
+            .with(|c| c.query_row("SELECT MAX(ts) FROM metric_samples", [], |r| r.get(0)))
+            .unwrap();
         assert!(newest >= now - DAY);
-        let oldest: i64 = db.with(|c| c.query_row("SELECT MIN(ts) FROM metric_samples", [], |r| r.get(0))).unwrap();
+        let oldest: i64 = db
+            .with(|c| c.query_row("SELECT MIN(ts) FROM metric_samples", [], |r| r.get(0)))
+            .unwrap();
         assert!(oldest > now - 20 * DAY);
         let _ = std::fs::remove_dir_all(&d);
     }
 
     fn st(state: &str, ts: i64) -> DeviceStatus {
-        DeviceStatus { state: state.into(), checked_at: ts, ifs_up: Some(4), ifs_down: Some(1), snmp_ok: Some(state == "up"), ..Default::default() }
+        DeviceStatus {
+            state: state.into(),
+            checked_at: ts,
+            ifs_up: Some(4),
+            ifs_down: Some(1),
+            snmp_ok: Some(state == "up"),
+            ..Default::default()
+        }
     }
 
     #[test]
     fn wal_samples_downsampling_and_retention() {
         let dir = tmp();
         let db = MonitorDb::open(&dir);
-        let mode: String = db.with(|c| c.query_row("PRAGMA journal_mode", [], |r| r.get(0))).unwrap();
+        let mode: String = db
+            .with(|c| c.query_row("PRAGMA journal_mode", [], |r| r.get(0)))
+            .unwrap();
         assert_eq!(mode, "wal");
         let base = 1_000_000 * HOUR; // volle Stunde
-        // 3 Stunden à 6 Werte, jeweils 1 x down
+                                     // 3 Stunden à 6 Werte, jeweils 1 x down
         for h in 0..3 {
             for i in 0..6 {
                 let ts = base + h * HOUR + i * 600;
-                db.insert_sample("d1", &st(if i == 0 { "down" } else { "up" }, ts), Some(10 + i as u32));
+                db.insert_sample(
+                    "d1",
+                    &st(if i == 0 { "down" } else { "up" }, ts),
+                    Some(10 + i as u32),
+                );
             }
         }
         let now = base + 3 * HOUR + 60;
-        let ret = Retention { raw_days: 1, hourly_days: 30, trap_days: 7, alert_days: 30, max_mb: 0 };
+        let ret = Retention {
+            raw_days: 1,
+            hourly_days: 30,
+            trap_days: 7,
+            alert_days: 30,
+            max_mb: 0,
+        };
         db.maintain(now, &ret).unwrap();
         let s = db.stats();
         assert_eq!(s.hourly, 3);
@@ -1651,10 +1872,22 @@ mod tests {
     fn traps_migration_query_and_retention() {
         let dir = tmp();
         std::fs::create_dir_all(dir.join("devices")).unwrap();
-        let old: String = (1..=3).map(|i| serde_json::to_string(&TrapRecord { id: i, ..trap(1000 + i as i64, Some("a")) }).unwrap() + "\n").collect();
+        let old: String = (1..=3)
+            .map(|i| {
+                serde_json::to_string(&TrapRecord {
+                    id: i,
+                    ..trap(1000 + i as i64, Some("a"))
+                })
+                .unwrap()
+                    + "\n"
+            })
+            .collect();
         std::fs::write(dir.join("devices").join("traps.jsonl"), old).unwrap();
         let db = MonitorDb::open(&dir);
-        assert!(!dir.join("devices").join("traps.jsonl").exists(), "altes Log wird nach Übernahme gelöscht");
+        assert!(
+            !dir.join("devices").join("traps.jsonl").exists(),
+            "altes Log wird nach Übernahme gelöscht"
+        );
         assert_eq!(db.list_traps(None, 100).len(), 3);
         let id = db.insert_trap(&trap(5 * DAY, Some("b"))).unwrap();
         assert_eq!(id, 4);
@@ -1663,7 +1896,17 @@ mod tests {
         assert_eq!(l[0].id, 4, "neueste zuerst");
         assert_eq!(l[0].varbinds.len(), 1);
         assert_eq!(db.list_traps(Some("b"), 100).len(), 1);
-        db.maintain(5 * DAY + 10, &Retention { raw_days: 1, hourly_days: 0, trap_days: 1, alert_days: 0, max_mb: 0 }).unwrap();
+        db.maintain(
+            5 * DAY + 10,
+            &Retention {
+                raw_days: 1,
+                hourly_days: 0,
+                trap_days: 1,
+                alert_days: 0,
+                max_mb: 0,
+            },
+        )
+        .unwrap();
         assert_eq!(db.list_traps(None, 100).len(), 1, "alte Traps gelöscht");
         db.clear_traps();
         assert!(db.list_traps(None, 100).is_empty());
@@ -1681,33 +1924,58 @@ mod tests {
         let dir = tmp();
         let db = MonitorDb::open(&dir);
         for i in 0..2000 {
-            db.insert_sample(if i % 2 == 0 { "a" } else { "b" }, &st("up", 1000 + i), Some(3));
+            db.insert_sample(
+                if i % 2 == 0 { "a" } else { "b" },
+                &st("up", 1000 + i),
+                Some(3),
+            );
         }
         let s = db.stats();
         assert_eq!(s.journal_mode, "wal");
         assert_eq!(s.tables.len(), 6);
         assert_eq!(s.tables[0].rows, 2000);
         assert_eq!(s.tables[0].devices, Some(2));
-        assert_eq!((s.tables[0].oldest, s.tables[0].newest), (Some(1000), Some(2999)));
-        assert!(s.tables[0].bytes.unwrap_or(0) > 0, "dbstat liefert Belegung");
+        assert_eq!(
+            (s.tables[0].oldest, s.tables[0].newest),
+            (Some(1000), Some(2999))
+        );
+        assert!(
+            s.tables[0].bytes.unwrap_or(0) > 0,
+            "dbstat liefert Belegung"
+        );
         assert!(s.page_count > 0 && s.page_size > 0);
         assert!(s.size_bytes > 0);
         let (ok, msgs) = db.integrity_check(5).unwrap();
         assert!(ok, "{msgs:?}");
         db.purge_history().unwrap();
-        assert!(db.stats().free_pages > 0, "gelöschte Zeilen hinterlassen freie Seiten");
+        assert!(
+            db.stats().free_pages > 0,
+            "gelöschte Zeilen hinterlassen freie Seiten"
+        );
         db.vacuum(6).unwrap();
         let s = db.stats();
         assert_eq!(s.free_pages, 0);
         assert_eq!(s.samples, 0);
-        assert_eq!((s.last_vacuum, s.last_integrity_check, s.last_integrity_ok), (Some(6), Some(5), Some(true)));
+        assert_eq!(
+            (s.last_vacuum, s.last_integrity_check, s.last_integrity_ok),
+            (Some(6), Some(5), Some(true))
+        );
         drop(db);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn retention_env_defaults() {
-        assert_eq!(Retention::default(), Retention { raw_days: 7, hourly_days: 365, trap_days: 90, alert_days: 365, max_mb: 5120 });
+        assert_eq!(
+            Retention::default(),
+            Retention {
+                raw_days: 7,
+                hourly_days: 365,
+                trap_days: 90,
+                alert_days: 365,
+                max_mb: 5120
+            }
+        );
     }
 
     #[test]

@@ -6,6 +6,15 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.49.3](https://github.com/Traxpoint/av-pilot/releases/tag/v1.49.3) – 2026-12-12
+
+Code quality / Codequalität
+
+- Quelltext einheitlich mit `cargo fmt` formatiert und alle Clippy-Hinweise bereinigt; neuer CI-Job „Format + Clippy“ prüft beides bei jedem Push (keine Funktionsänderung).
+- Uhrprüfung: `CLOCK_NTP_SERVER` mit einer IPv6-Adresse ohne eckige Klammern (z. B. `fe80::1`) oder `[IPv6]` ohne Port wird jetzt richtig angesprochen.
+- Source code formatted consistently with `cargo fmt` and all Clippy findings fixed; a new CI job “Format + Clippy” checks both on every push (no functional change).
+- Clock check: `CLOCK_NTP_SERVER` with an IPv6 address without square brackets (e.g. `fe80::1`) or `[IPv6]` without a port is now addressed correctly.
+
 ## [1.49.2](https://github.com/Traxpoint/av-pilot/releases/tag/v1.49.2) – 2026-12-12
 
 Security hardening / Sicherheit nachgeschärft

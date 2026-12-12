@@ -14,10 +14,13 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 
 use anyhow::{Context, Result};
-use russh::server::{Auth, ChannelOpenHandle, Handler, Msg, Server as _, Session, VerifiedPublicKey};
+use russh::server::{
+    Auth, ChannelOpenHandle, Handler, Msg, Server as _, Session, VerifiedPublicKey,
+};
 use russh::{Channel, ChannelId};
 use russh_sftp::protocol::{
-    Attrs, Data, File, FileAttributes, Handle, Name, OpenFlags, SftpHandle, Status, StatusCode, Version,
+    Attrs, Data, File, FileAttributes, Handle, Name, OpenFlags, SftpHandle, Status, StatusCode,
+    Version,
 };
 use russh_sftp::server::Handler as SftpHandler;
 use tokio::sync::Mutex;
@@ -89,14 +92,30 @@ impl Handler for SshSession {
     type Error = anyhow::Error;
 
     async fn auth_password(&mut self, user: &str, password: &str) -> Result<Auth, Self::Error> {
-        match self.state.auth.verify_sftp_password(user, password, &self.peer_ip) {
+        match self
+            .state
+            .auth
+            .verify_sftp_password(user, password, &self.peer_ip)
+        {
             Ok(name) => {
-                crate::audit::log(&self.state.data_dir, &name, "sftp.login.ok", "Passwort", Some(&self.peer_ip));
+                crate::audit::log(
+                    &self.state.data_dir,
+                    &name,
+                    "sftp.login.ok",
+                    "Passwort",
+                    Some(&self.peer_ip),
+                );
                 self.username = Some(name);
                 Ok(Auth::Accept)
             }
             Err(e) => {
-                crate::audit::log(&self.state.data_dir, user, "sftp.login.fail", e, Some(&self.peer_ip));
+                crate::audit::log(
+                    &self.state.data_dir,
+                    user,
+                    "sftp.login.fail",
+                    e,
+                    Some(&self.peer_ip),
+                );
                 Ok(Auth::reject())
             }
         }
@@ -119,11 +138,20 @@ impl Handler for SshSession {
             let store = self.state.store.rd();
             store.keys.iter().any(|k| {
                 k.public_key.trim() == presented.trim()
-                    && k.owner.as_deref().map(|o| o.eq_ignore_ascii_case(&name)).unwrap_or(false)
+                    && k.owner
+                        .as_deref()
+                        .map(|o| o.eq_ignore_ascii_case(&name))
+                        .unwrap_or(false)
             })
         };
         if key_ok {
-            crate::audit::log(&self.state.data_dir, &name, "sftp.login.ok", "Schlüssel", Some(&self.peer_ip));
+            crate::audit::log(
+                &self.state.data_dir,
+                &name,
+                "sftp.login.ok",
+                "Schlüssel",
+                Some(&self.peer_ip),
+            );
             self.username = Some(name);
             return Ok(Auth::Accept);
         }
@@ -141,7 +169,11 @@ impl Handler for SshSession {
         Ok(())
     }
 
-    async fn channel_eof(&mut self, channel: ChannelId, session: &mut Session) -> Result<(), Self::Error> {
+    async fn channel_eof(
+        &mut self,
+        channel: ChannelId,
+        session: &mut Session,
+    ) -> Result<(), Self::Error> {
         session.close(channel)?;
         Ok(())
     }
@@ -157,7 +189,10 @@ impl Handler for SshSession {
                 session.channel_failure(channel_id)?;
                 return Ok(());
             };
-            let vfs = Vfs::new(self.state.clone(), self.username.clone().unwrap_or_default());
+            let vfs = Vfs::new(
+                self.state.clone(),
+                self.username.clone().unwrap_or_default(),
+            );
             session.channel_success(channel_id)?;
             russh_sftp::server::run(channel.into_stream(), vfs).await;
         } else {
@@ -275,7 +310,10 @@ impl Vfs {
             types.dedup();
             return Ok(types
                 .into_iter()
-                .map(|name| DirEntry { name, attrs: Self::dir_attrs() })
+                .map(|name| DirEntry {
+                    name,
+                    attrs: Self::dir_attrs(),
+                })
                 .collect());
         }
         let parts: Vec<&str> = path.split('/').collect();
@@ -287,7 +325,10 @@ impl Vfs {
                     .filter(|f| f.device_type == typ)
                     .map(|f| f.version.clone())
                     .collect();
-                if firmware.iter().any(|f| f.device_type == typ && f.is_current) {
+                if firmware
+                    .iter()
+                    .any(|f| f.device_type == typ && f.is_current)
+                {
                     versions.push("current".to_string());
                 }
                 versions.sort();
@@ -297,7 +338,10 @@ impl Vfs {
                 }
                 Ok(versions
                     .into_iter()
-                    .map(|name| DirEntry { name, attrs: Self::dir_attrs() })
+                    .map(|name| DirEntry {
+                        name,
+                        attrs: Self::dir_attrs(),
+                    })
                     .collect())
             }
             2 => {
@@ -305,7 +349,8 @@ impl Vfs {
                 let files: Vec<DirEntry> = firmware
                     .iter()
                     .filter(|f| {
-                        f.device_type == typ && (f.version == version || (version == "current" && f.is_current))
+                        f.device_type == typ
+                            && (f.version == version || (version == "current" && f.is_current))
                     })
                     .map(|f| DirEntry {
                         name: f.filename.clone(),
@@ -323,7 +368,8 @@ impl Vfs {
 
     fn resolve(&self, path: &str) -> Result<(Vec<u8>, String), StatusCode> {
         let clean = path.trim_start_matches('/');
-        let (rec, fs_path) = crate::tftp::resolve_firmware(&self.state, clean).ok_or(StatusCode::NoSuchFile)?;
+        let (rec, fs_path) =
+            crate::tftp::resolve_firmware(&self.state, clean).ok_or(StatusCode::NoSuchFile)?;
         if !self.visible().iter().any(|f| f.id == rec.id) {
             return Err(StatusCode::NoSuchFile);
         }
@@ -331,7 +377,10 @@ impl Vfs {
         if data.len() > MAX_FILE_BYTES {
             return Err(StatusCode::Failure);
         }
-        Ok((data, format!("{}/{}: {}", rec.device_type, rec.version, rec.filename)))
+        Ok((
+            data,
+            format!("{}/{}: {}", rec.device_type, rec.version, rec.filename),
+        ))
     }
 }
 
@@ -342,7 +391,11 @@ impl SftpHandler for Vfs {
         StatusCode::OpUnsupported
     }
 
-    async fn init(&mut self, _version: u32, _extensions: HashMap<String, String>) -> Result<Version, Self::Error> {
+    async fn init(
+        &mut self,
+        _version: u32,
+        _extensions: HashMap<String, String>,
+    ) -> Result<Version, Self::Error> {
         Ok(Version::new())
     }
 
@@ -375,10 +428,19 @@ impl SftpHandler for Vfs {
         );
         let handle = self.handle();
         self.files.insert(handle.clone(), (data, filename));
-        Ok(Handle { id, handle: handle.into() })
+        Ok(Handle {
+            id,
+            handle: handle.into(),
+        })
     }
 
-    async fn read(&mut self, id: u32, handle: SftpHandle, offset: u64, len: u32) -> Result<Data, Self::Error> {
+    async fn read(
+        &mut self,
+        id: u32,
+        handle: SftpHandle,
+        offset: u64,
+        len: u32,
+    ) -> Result<Data, Self::Error> {
         let handle = handle_key(&handle);
         let (data, _) = self.files.get(&handle).ok_or(StatusCode::NoSuchFile)?;
         // Dateiende: mit Eof-Status antworten (nicht mit leerem DATA-Paket)
@@ -410,7 +472,8 @@ impl SftpHandler for Vfs {
                 attrs: Self::dir_attrs(),
             });
         }
-        let (rec, fs_path) = crate::tftp::resolve_firmware(&self.state, &clean).ok_or(StatusCode::NoSuchFile)?;
+        let (rec, fs_path) =
+            crate::tftp::resolve_firmware(&self.state, &clean).ok_or(StatusCode::NoSuchFile)?;
         if !self.visible().iter().any(|f| f.id == rec.id) {
             return Err(StatusCode::NoSuchFile);
         }
@@ -429,7 +492,10 @@ impl SftpHandler for Vfs {
         let entries = self.list_dir(&path)?;
         let handle = self.handle();
         self.dirs.insert(handle.clone(), (entries, 0));
-        Ok(Handle { id, handle: handle.into() })
+        Ok(Handle {
+            id,
+            handle: handle.into(),
+        })
     }
 
     async fn readdir(&mut self, id: u32, handle: SftpHandle) -> Result<Name, Self::Error> {

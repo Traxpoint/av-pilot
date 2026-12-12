@@ -48,12 +48,29 @@ pub const MAX_HTTP_HOSTS: usize = 256;
 
 /// Auswählbare Icons (Lucide, in static/icons.js vorhanden)
 pub const ICONS: &[&str] = &[
-    "radio-tower", "monitor", "server", "network-tree", "zap", "activity", "star", "hard-drive",
-    "usb", "gauge", "screen-share", "sliders-horizontal", "wrench", "thermometer", "bell",
-    "square-terminal", "database", "link",
+    "radio-tower",
+    "monitor",
+    "server",
+    "network-tree",
+    "zap",
+    "activity",
+    "star",
+    "hard-drive",
+    "usb",
+    "gauge",
+    "screen-share",
+    "sliders-horizontal",
+    "wrench",
+    "thermometer",
+    "bell",
+    "square-terminal",
+    "database",
+    "link",
 ];
 /// Auswählbare Farben (CSS-Klassen .av-col-<name>)
-pub const COLORS: &[&str] = &["blue", "teal", "green", "lime", "amber", "orange", "red", "pink", "purple", "slate"];
+pub const COLORS: &[&str] = &[
+    "blue", "teal", "green", "lime", "amber", "orange", "red", "pink", "purple", "slate",
+];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(default)]
@@ -173,7 +190,9 @@ fn active() -> Vec<CustomStandard> {
 /// Zählt ein eigener Standard angesichts dieser Hinweise? (existiert, aktiv, Merkmale erfüllt)
 pub fn accepted(id: CustomId, ev: &[Evidence]) -> bool {
     let list = all();
-    let Some(c) = list.iter().find(|c| c.id == id.as_str()) else { return false };
+    let Some(c) = list.iter().find(|c| c.id == id.as_str()) else {
+        return false;
+    };
     accepted_in(c, ev)
 }
 
@@ -182,7 +201,11 @@ fn accepted_in(c: &CustomStandard, ev: &[Evidence]) -> bool {
         return false;
     }
     let me = c.std();
-    let found: BTreeSet<Cat> = ev.iter().filter(|e| Some(e.standard) == me).map(|e| cat_of(&e.source)).collect();
+    let found: BTreeSet<Cat> = ev
+        .iter()
+        .filter(|e| Some(e.standard) == me)
+        .map(|e| cat_of(&e.source))
+        .collect();
     if found.is_empty() {
         return false;
     }
@@ -213,7 +236,10 @@ fn text_matches_in(list: &[CustomStandard], low: &str, source: &str) -> Vec<Evid
         let Some(std) = c.std() else { continue };
         for kw in &c.keywords {
             if crate::av::contains_word(low, kw) {
-                out.push(Evidence { standard: std, source: format!("{source}: „{kw}“") });
+                out.push(Evidence {
+                    standard: std,
+                    source: format!("{source}: „{kw}“"),
+                });
             }
         }
     }
@@ -231,8 +257,13 @@ fn oid_matches_in(list: &[CustomStandard], oid: &str) -> Vec<Evidence> {
     for c in list {
         let Some(std) = c.std() else { continue };
         for p in &c.sys_object_ids {
-            if oid == p || (oid.starts_with(p.as_str()) && oid.as_bytes().get(p.len()) == Some(&b'.')) {
-                out.push(Evidence { standard: std, source: format!("sysObjectID {p}") });
+            if oid == p
+                || (oid.starts_with(p.as_str()) && oid.as_bytes().get(p.len()) == Some(&b'.'))
+            {
+                out.push(Evidence {
+                    standard: std,
+                    source: format!("sysObjectID {p}"),
+                });
             }
         }
     }
@@ -251,7 +282,10 @@ fn oui_matches_in(list: &[CustomStandard], mac: &str) -> Vec<Evidence> {
         let Some(std) = c.std() else { continue };
         for p in &c.mac_ouis {
             if m.starts_with(p.as_str()) {
-                out.push(Evidence { standard: std, source: format!("MAC-OUI {p}") });
+                out.push(Evidence {
+                    standard: std,
+                    source: format!("MAC-OUI {p}"),
+                });
             }
         }
     }
@@ -269,7 +303,10 @@ fn port_matches_in(list: &[CustomStandard], open: &[u16]) -> Vec<Evidence> {
         let Some(std) = c.std() else { continue };
         for p in &c.tcp_ports {
             if open.contains(p) {
-                out.push(Evidence { standard: std, source: format!("TCP {p}") });
+                out.push(Evidence {
+                    standard: std,
+                    source: format!("TCP {p}"),
+                });
             }
         }
     }
@@ -299,7 +336,11 @@ pub fn mdns_services() -> Vec<String> {
 }
 
 pub fn mdns_lookup(svc: &str) -> Vec<AvStandard> {
-    active().iter().filter(|c| c.mdns_services.iter().any(|s| s == svc)).filter_map(|c| c.std()).collect()
+    active()
+        .iter()
+        .filter(|c| c.mdns_services.iter().any(|s| s == svc))
+        .filter_map(|c| c.std())
+        .collect()
 }
 
 /// Hinweise aus gespeicherten Gerätedaten (ohne neue Abfrage): Ports, Banner, MAC,
@@ -311,7 +352,11 @@ pub fn offline_evidence(d: &crate::devices::Device, only: &[CustomStandard]) -> 
     out.extend(port_matches_in(&list, &ports));
     for s in &d.services {
         if let Some(b) = &s.banner {
-            out.extend(text_matches_in(&list, &b.to_ascii_lowercase(), &format!("Banner Port {}", s.port)));
+            out.extend(text_matches_in(
+                &list,
+                &b.to_ascii_lowercase(),
+                &format!("Banner Port {}", s.port),
+            ));
         }
     }
     if let Some(m) = &d.mac {
@@ -321,7 +366,11 @@ pub fn offline_evidence(d: &crate::devices::Device, only: &[CustomStandard]) -> 
         out.extend(text_matches_in(&list, &t.to_ascii_lowercase(), "sysDescr"));
     }
     if let Some(o) = &d.sys_object_id {
-        out.extend(text_matches_in(&list, &o.to_ascii_lowercase(), "sysObjectID"));
+        out.extend(text_matches_in(
+            &list,
+            &o.to_ascii_lowercase(),
+            "sysObjectID",
+        ));
         out.extend(oid_matches_in(&list, o));
     }
     for n in &d.mdns_names {
@@ -366,7 +415,9 @@ fn host_url(ip: IpAddr, r: &HttpRule) -> String {
 
 /// Liest höchstens 256 KiB der Antwort und sucht die Kennung in Kopf und Inhalt.
 async fn http_check(client: &reqwest::Client, ip: IpAddr, r: &HttpRule) -> bool {
-    let Ok(mut resp) = client.get(host_url(ip, r)).send().await else { return false };
+    let Ok(mut resp) = client.get(host_url(ip, r)).send().await else {
+        return false;
+    };
     let mut text = String::new();
     for (k, v) in resp.headers() {
         text.push_str(k.as_str());
@@ -382,23 +433,40 @@ async fn http_check(client: &reqwest::Client, ip: IpAddr, r: &HttpRule) -> bool 
         }
     }
     text.push_str(&String::from_utf8_lossy(&body));
-    text.to_ascii_lowercase().contains(&r.marker.to_ascii_lowercase())
+    text.to_ascii_lowercase()
+        .contains(&r.marker.to_ascii_lowercase())
 }
 
 fn http_source(r: &HttpRule) -> String {
-    format!("{} {}{} „{}“", if r.tls { "HTTPS" } else { "HTTP" }, r.port, r.path, r.marker)
+    format!(
+        "{} {}{} „{}“",
+        if r.tls { "HTTPS" } else { "HTTP" },
+        r.port,
+        r.path,
+        r.marker
+    )
 }
 
 /// HTTP-Regeln aktiver Standards (oder der übergebenen Liste) gegen Hosts prüfen.
-pub async fn http_probe(hosts: Vec<IpAddr>, iface: Option<String>, list: Option<Vec<CustomStandard>>) -> HashMap<IpAddr, Vec<Evidence>> {
+pub async fn http_probe(
+    hosts: Vec<IpAddr>,
+    iface: Option<String>,
+    list: Option<Vec<CustomStandard>>,
+) -> HashMap<IpAddr, Vec<Evidence>> {
     let list = list.unwrap_or_else(active);
-    let rules: Vec<(AvStandard, HttpRule)> =
-        list.iter().filter(|c| c.enabled).filter_map(|c| Some((c.std()?, c.http.clone()))).flat_map(|(s, rs)| rs.into_iter().map(move |r| (s, r))).collect();
+    let rules: Vec<(AvStandard, HttpRule)> = list
+        .iter()
+        .filter(|c| c.enabled)
+        .filter_map(|c| Some((c.std()?, c.http.clone())))
+        .flat_map(|(s, rs)| rs.into_iter().map(move |r| (s, r)))
+        .collect();
     let mut out: HashMap<IpAddr, Vec<Evidence>> = HashMap::new();
     if rules.is_empty() || hosts.is_empty() {
         return out;
     }
-    let Some(client) = http_client(iface.as_deref()) else { return out };
+    let Some(client) = http_client(iface.as_deref()) else {
+        return out;
+    };
     let rules = Arc::new(rules);
     let sem = Arc::new(tokio::sync::Semaphore::new(32));
     let mut tasks = Vec::new();
@@ -409,7 +477,10 @@ pub async fn http_probe(hosts: Vec<IpAddr>, iface: Option<String>, list: Option<
             let mut ev = Vec::new();
             for (std, r) in rules.iter() {
                 if http_check(&client, ip, r).await {
-                    ev.push(Evidence { standard: *std, source: http_source(r) });
+                    ev.push(Evidence {
+                        standard: *std,
+                        source: http_source(r),
+                    });
                 }
             }
             Some((ip, ev))
@@ -427,7 +498,11 @@ pub async fn http_probe(hosts: Vec<IpAddr>, iface: Option<String>, list: Option<
 
 /// Prüft einen (noch nicht gespeicherten) Standard gegen einen Host: TCP-Ports (mit Banner),
 /// HTTP-Regeln, MAC aus der ARP-Tabelle. mDNS und SNMP werden hier nicht abgefragt.
-pub async fn test_host(c: &CustomStandard, ip: IpAddr, iface: Option<String>) -> (Vec<Evidence>, bool) {
+pub async fn test_host(
+    c: &CustomStandard,
+    ip: IpAddr,
+    iface: Option<String>,
+) -> (Vec<Evidence>, bool) {
     let mut c = c.clone();
     c.enabled = true;
     if c.id.is_empty() {
@@ -439,7 +514,11 @@ pub async fn test_host(c: &CustomStandard, ip: IpAddr, iface: Option<String>) ->
     let mut ev = port_matches_in(&list, &open);
     for h in &hits {
         if let Some(b) = &h.banner {
-            ev.extend(text_matches_in(&list, &b.to_ascii_lowercase(), &format!("Banner Port {}", h.port)));
+            ev.extend(text_matches_in(
+                &list,
+                &b.to_ascii_lowercase(),
+                &format!("Banner Port {}", h.port),
+            ));
         }
     }
     if let Some(mac) = crate::av::arp_table().get(&ip) {
@@ -463,7 +542,13 @@ fn printable_ascii(s: &str) -> bool {
 }
 
 fn clean_text(s: &str, max: usize) -> String {
-    s.chars().filter(|c| !c.is_control()).collect::<String>().trim().chars().take(max).collect()
+    s.chars()
+        .filter(|c| !c.is_control())
+        .collect::<String>()
+        .trim()
+        .chars()
+        .take(max)
+        .collect()
 }
 
 /// Kennung aus dem Namen ableiten (eindeutig gegenüber `taken`)
@@ -480,10 +565,18 @@ pub fn slug_for(name: &str, taken: &[String]) -> String {
         };
         base.push_str(&c);
     }
-    let mut base: String = base.split('_').filter(|p| !p.is_empty()).collect::<Vec<_>>().join("_");
+    let mut base: String = base
+        .split('_')
+        .filter(|p| !p.is_empty())
+        .collect::<Vec<_>>()
+        .join("_");
     base.truncate(16);
     let base = base.trim_end_matches('_').to_string();
-    let base = if base.is_empty() { "std".to_string() } else { base };
+    let base = if base.is_empty() {
+        "std".to_string()
+    } else {
+        base
+    };
     if !taken.contains(&base) {
         return base;
     }
@@ -500,26 +593,57 @@ fn norm_mdns(s: &str) -> Result<String> {
     let s = s.trim().trim_end_matches('.').to_ascii_lowercase();
     let s = s.strip_suffix(".local").unwrap_or(&s).to_string();
     let labels: Vec<&str> = s.split('.').collect();
-    let ok_label = |l: &str| l.len() >= 2 && l.len() <= 40 && l.starts_with('_') && l[1..].bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
+    let ok_label = |l: &str| {
+        l.len() >= 2
+            && l.len() <= 40
+            && l.starts_with('_')
+            && l[1..]
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    };
     let proto = labels.last().copied().unwrap_or("");
-    if !(2..=4).contains(&labels.len()) || !labels.iter().all(|l| ok_label(l)) || !(proto == "_tcp" || proto == "_udp") {
+    if !(2..=4).contains(&labels.len())
+        || !labels.iter().all(|l| ok_label(l))
+        || !(proto == "_tcp" || proto == "_udp")
+    {
         bail!("Ungültiger mDNS-Diensttyp „{s}“ (Beispiel: _meingeraet._tcp)");
     }
     Ok(format!("{s}.local"))
 }
 
 fn norm_oui(s: &str) -> Result<String> {
-    let hex: String = s.trim().chars().filter(|c| !matches!(c, ':' | '-' | '.' | ' ')).collect::<String>().to_ascii_lowercase();
-    if hex.len() % 2 != 0 || !(6..=12).contains(&hex.len()) || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
-        bail!("Ungültiger MAC-Präfix „{}“ (3 bis 6 Bytes, z. B. 00:1d:c1)", s.trim());
+    let hex: String = s
+        .trim()
+        .chars()
+        .filter(|c| !matches!(c, ':' | '-' | '.' | ' '))
+        .collect::<String>()
+        .to_ascii_lowercase();
+    if !hex.len().is_multiple_of(2)
+        || !(6..=12).contains(&hex.len())
+        || !hex.bytes().all(|b| b.is_ascii_hexdigit())
+    {
+        bail!(
+            "Ungültiger MAC-Präfix „{}“ (3 bis 6 Bytes, z. B. 00:1d:c1)",
+            s.trim()
+        );
     }
-    Ok(hex.as_bytes().chunks(2).map(|c| String::from_utf8_lossy(c).to_string()).collect::<Vec<_>>().join(":"))
+    Ok(hex
+        .as_bytes()
+        .chunks(2)
+        .map(|c| String::from_utf8_lossy(c).to_string())
+        .collect::<Vec<_>>()
+        .join(":"))
 }
 
 fn norm_oid(s: &str) -> Result<String> {
     let s = s.trim().trim_start_matches('.').to_string();
     let parts: Vec<&str> = s.split('.').collect();
-    if s.len() > 128 || parts.len() < 4 || !parts.iter().all(|p| !p.is_empty() && p.len() <= 10 && p.bytes().all(|b| b.is_ascii_digit())) {
+    if s.len() > 128
+        || parts.len() < 4
+        || !parts
+            .iter()
+            .all(|p| !p.is_empty() && p.len() <= 10 && p.bytes().all(|b| b.is_ascii_digit()))
+    {
         bail!("Ungültige sysObjectID „{s}“ (z. B. 1.3.6.1.4.1.12345)");
     }
     Ok(s)
@@ -528,7 +652,10 @@ fn norm_oid(s: &str) -> Result<String> {
 fn norm_keyword(s: &str) -> Result<String> {
     let k = s.trim().to_ascii_lowercase();
     if k.len() < 3 || k.len() > 48 || !printable_ascii(&k) {
-        bail!("Ungültiges Stichwort „{}“ (3–48 Zeichen, nur ASCII ohne Umlaute)", s.trim());
+        bail!(
+            "Ungültiges Stichwort „{}“ (3–48 Zeichen, nur ASCII ohne Umlaute)",
+            s.trim()
+        );
     }
     Ok(k)
 }
@@ -539,14 +666,23 @@ fn norm_http(r: &HttpRule) -> Result<HttpRule> {
     }
     let path = r.path.trim();
     let path = if path.is_empty() { "/" } else { path };
-    if !path.starts_with('/') || path.len() > 128 || !path.bytes().all(|b| (0x21..0x7f).contains(&b)) || path.contains('#') {
+    if !path.starts_with('/')
+        || path.len() > 128
+        || !path.bytes().all(|b| (0x21..0x7f).contains(&b))
+        || path.contains('#')
+    {
         bail!("HTTP-Abfrage: ungültiger Pfad „{path}“ (beginnt mit /, ohne Leerzeichen, max. 128 Zeichen)");
     }
     let marker = r.marker.trim();
     if marker.len() < 3 || marker.len() > 64 || !printable_ascii(marker) {
         bail!("HTTP-Abfrage: Kennung muss 3–64 ASCII-Zeichen lang sein");
     }
-    Ok(HttpRule { port: r.port, tls: r.tls, path: path.to_string(), marker: marker.to_string() })
+    Ok(HttpRule {
+        port: r.port,
+        tls: r.tls,
+        path: path.to_string(),
+        marker: marker.to_string(),
+    })
 }
 
 fn dedup<T: PartialEq>(v: Vec<T>) -> Vec<T> {
@@ -572,9 +708,21 @@ pub fn validate(inp: &CustomStandard) -> Result<CustomStandard> {
     if builtin_clash {
         bail!("„{name}“ ist bereits ein eingebauter Standard");
     }
-    let icon = if ICONS.contains(&inp.icon.as_str()) { inp.icon.clone() } else { "radio-tower".into() };
-    let color = if COLORS.contains(&inp.color.as_str()) { inp.color.clone() } else { "slate".into() };
-    let kind = if inp.kind.is_empty() || crate::alerts::KINDS.contains(&inp.kind.as_str()) { inp.kind.clone() } else { bail!("Unbekannter Gerätetyp „{}“", inp.kind) };
+    let icon = if ICONS.contains(&inp.icon.as_str()) {
+        inp.icon.clone()
+    } else {
+        "radio-tower".into()
+    };
+    let color = if COLORS.contains(&inp.color.as_str()) {
+        inp.color.clone()
+    } else {
+        "slate".into()
+    };
+    let kind = if inp.kind.is_empty() || crate::alerts::KINDS.contains(&inp.kind.as_str()) {
+        inp.kind.clone()
+    } else {
+        bail!("Unbekannter Gerätetyp „{}“", inp.kind)
+    };
     if inp.tcp_ports.len() > MAX_PORTS || inp.tcp_ports.contains(&0) {
         bail!("Höchstens {MAX_PORTS} TCP-Ports (1–65535)");
     }
@@ -603,10 +751,34 @@ pub fn validate(inp: &CustomStandard) -> Result<CustomStandard> {
         enabled: inp.enabled,
         match_all: inp.match_all,
         tcp_ports: dedup(inp.tcp_ports.clone()),
-        mdns_services: dedup(inp.mdns_services.iter().filter(|s| !s.trim().is_empty()).map(|s| norm_mdns(s)).collect::<Result<Vec<_>>>()?),
-        mac_ouis: dedup(inp.mac_ouis.iter().filter(|s| !s.trim().is_empty()).map(|s| norm_oui(s)).collect::<Result<Vec<_>>>()?),
-        keywords: dedup(inp.keywords.iter().filter(|s| !s.trim().is_empty()).map(|s| norm_keyword(s)).collect::<Result<Vec<_>>>()?),
-        sys_object_ids: dedup(inp.sys_object_ids.iter().filter(|s| !s.trim().is_empty()).map(|s| norm_oid(s)).collect::<Result<Vec<_>>>()?),
+        mdns_services: dedup(
+            inp.mdns_services
+                .iter()
+                .filter(|s| !s.trim().is_empty())
+                .map(|s| norm_mdns(s))
+                .collect::<Result<Vec<_>>>()?,
+        ),
+        mac_ouis: dedup(
+            inp.mac_ouis
+                .iter()
+                .filter(|s| !s.trim().is_empty())
+                .map(|s| norm_oui(s))
+                .collect::<Result<Vec<_>>>()?,
+        ),
+        keywords: dedup(
+            inp.keywords
+                .iter()
+                .filter(|s| !s.trim().is_empty())
+                .map(|s| norm_keyword(s))
+                .collect::<Result<Vec<_>>>()?,
+        ),
+        sys_object_ids: dedup(
+            inp.sys_object_ids
+                .iter()
+                .filter(|s| !s.trim().is_empty())
+                .map(|s| norm_oid(s))
+                .collect::<Result<Vec<_>>>()?,
+        ),
         http: dedup(inp.http.iter().map(norm_http).collect::<Result<Vec<_>>>()?),
         created: inp.created,
         updated: inp.updated,
@@ -629,11 +801,19 @@ pub fn validate_list(list: &[CustomStandard]) -> Result<()> {
             bail!("Name „{}“ ist doppelt vergeben", c.name);
         }
     }
-    let ports: BTreeSet<u16> = list.iter().filter(|c| c.enabled).flat_map(|c| c.tcp_ports.iter().copied()).collect();
+    let ports: BTreeSet<u16> = list
+        .iter()
+        .filter(|c| c.enabled)
+        .flat_map(|c| c.tcp_ports.iter().copied())
+        .collect();
     if ports.len() > MAX_PORTS_TOTAL {
         bail!("Alle aktiven eigenen Standards zusammen dürfen höchstens {MAX_PORTS_TOTAL} verschiedene TCP-Ports nutzen (jetzt {})", ports.len());
     }
-    let mdns: BTreeSet<&String> = list.iter().filter(|c| c.enabled).flat_map(|c| c.mdns_services.iter()).collect();
+    let mdns: BTreeSet<&String> = list
+        .iter()
+        .filter(|c| c.enabled)
+        .flat_map(|c| c.mdns_services.iter())
+        .collect();
     if mdns.len() > MAX_MDNS_TOTAL {
         bail!("Alle aktiven eigenen Standards zusammen dürfen höchstens {MAX_MDNS_TOTAL} mDNS-Diensttypen nutzen (jetzt {})", mdns.len());
     }
@@ -674,20 +854,81 @@ mod tests {
         assert_eq!(v.icon, "radio-tower");
 
         for bad in [
-            CustomStandard { name: "".into(), ..sample() },
-            CustomStandard { name: "Dante".into(), ..sample() },
-            CustomStandard { tcp_ports: vec![0], ..sample() },
-            CustomStandard { keywords: vec!["ab".into()], ..sample() },
-            CustomStandard { keywords: vec!["grüße".into()], ..sample() },
-            CustomStandard { mac_ouis: vec!["00:11".into()], ..sample() },
-            CustomStandard { mdns_services: vec!["vwx._tcp".into()], ..sample() },
-            CustomStandard { mdns_services: vec!["_vwx._sctp".into()], ..sample() },
-            CustomStandard { sys_object_ids: vec!["1.3.x".into()], ..sample() },
-            CustomStandard { http: vec![HttpRule { port: 80, tls: false, path: "/a b".into(), marker: "abc".into() }], ..sample() },
-            CustomStandard { http: vec![HttpRule { port: 80, tls: false, path: "/a\r\nX: y".into(), marker: "abc".into() }], ..sample() },
-            CustomStandard { http: vec![HttpRule { port: 80, tls: false, path: "/".into(), marker: "a".into() }], ..sample() },
-            CustomStandard { tcp_ports: vec![], keywords: vec![], mac_ouis: vec![], sys_object_ids: vec![], mdns_services: vec![], ..sample() },
-            CustomStandard { kind: "toaster".into(), ..sample() },
+            CustomStandard {
+                name: "".into(),
+                ..sample()
+            },
+            CustomStandard {
+                name: "Dante".into(),
+                ..sample()
+            },
+            CustomStandard {
+                tcp_ports: vec![0],
+                ..sample()
+            },
+            CustomStandard {
+                keywords: vec!["ab".into()],
+                ..sample()
+            },
+            CustomStandard {
+                keywords: vec!["grüße".into()],
+                ..sample()
+            },
+            CustomStandard {
+                mac_ouis: vec!["00:11".into()],
+                ..sample()
+            },
+            CustomStandard {
+                mdns_services: vec!["vwx._tcp".into()],
+                ..sample()
+            },
+            CustomStandard {
+                mdns_services: vec!["_vwx._sctp".into()],
+                ..sample()
+            },
+            CustomStandard {
+                sys_object_ids: vec!["1.3.x".into()],
+                ..sample()
+            },
+            CustomStandard {
+                http: vec![HttpRule {
+                    port: 80,
+                    tls: false,
+                    path: "/a b".into(),
+                    marker: "abc".into(),
+                }],
+                ..sample()
+            },
+            CustomStandard {
+                http: vec![HttpRule {
+                    port: 80,
+                    tls: false,
+                    path: "/a\r\nX: y".into(),
+                    marker: "abc".into(),
+                }],
+                ..sample()
+            },
+            CustomStandard {
+                http: vec![HttpRule {
+                    port: 80,
+                    tls: false,
+                    path: "/".into(),
+                    marker: "a".into(),
+                }],
+                ..sample()
+            },
+            CustomStandard {
+                tcp_ports: vec![],
+                keywords: vec![],
+                mac_ouis: vec![],
+                sys_object_ids: vec![],
+                mdns_services: vec![],
+                ..sample()
+            },
+            CustomStandard {
+                kind: "toaster".into(),
+                ..sample()
+            },
         ] {
             assert!(validate(&bad).is_err(), "{bad:?}");
         }
@@ -696,7 +937,11 @@ mod tests {
     #[test]
     fn list_limits() {
         let mut many: Vec<CustomStandard> = (0..3)
-            .map(|i| CustomStandard { name: format!("S{i}"), tcp_ports: (0..8).map(|p| 7000 + i * 8 + p).collect(), ..sample() })
+            .map(|i| CustomStandard {
+                name: format!("S{i}"),
+                tcp_ports: (0..8).map(|p| 7000 + i * 8 + p).collect(),
+                ..sample()
+            })
             .collect();
         assert!(validate_list(&many).is_err()); // 24 Ports > 16
         many[2].enabled = false;
@@ -708,7 +953,10 @@ mod tests {
     #[test]
     fn slugs_unique() {
         assert_eq!(slug_for("Mein Gerät 1", &[]), "mein_geraet_1");
-        assert_eq!(slug_for("Mein Gerät 1", &["mein_geraet_1".into()]), "mein_geraet_1_2");
+        assert_eq!(
+            slug_for("Mein Gerät 1", &["mein_geraet_1".into()]),
+            "mein_geraet_1_2"
+        );
         assert_eq!(slug_for("***", &[]), "std");
         assert!(CustomId::new(&slug_for("Ein sehr langer Name für einen Standard", &[])).is_some());
     }
@@ -719,7 +967,10 @@ mod tests {
         let list = vec![c.clone()];
         let std = c.std().unwrap();
         assert_eq!(port_matches_in(&list, &[22, 7000]).len(), 1);
-        assert_eq!(text_matches_in(&list, "firmware vwx 2.1", "sysDescr")[0].source, "sysDescr: „vwx“");
+        assert_eq!(
+            text_matches_in(&list, "firmware vwx 2.1", "sysDescr")[0].source,
+            "sysDescr: „vwx“"
+        );
         assert!(text_matches_in(&list, "vwxtra", "sysDescr").is_empty()); // Wortgrenze
         assert_eq!(oui_matches_in(&list, "00-11-22-33-44-55").len(), 1);
         assert_eq!(oid_matches_in(&list, ".1.3.6.1.4.1.99999.1.2").len(), 1);
@@ -727,15 +978,24 @@ mod tests {
 
         let ev = port_matches_in(&list, &[7000]);
         assert!(accepted_in(&c, &ev));
-        let all = CustomStandard { match_all: true, ..c.clone() };
+        let all = CustomStandard {
+            match_all: true,
+            ..c.clone()
+        };
         assert!(!accepted_in(&all, &ev));
         let mut full = ev.clone();
         full.extend(text_matches_in(&list, "vwx", "Banner Port 7000"));
         full.extend(oui_matches_in(&list, "00:11:22:00:00:01"));
         full.extend(oid_matches_in(&list, "1.3.6.1.4.1.99999"));
-        full.push(Evidence { standard: std, source: "mDNS _vwx._tcp".into() });
+        full.push(Evidence {
+            standard: std,
+            source: "mDNS _vwx._tcp".into(),
+        });
         assert!(accepted_in(&all, &full));
-        let off = CustomStandard { enabled: false, ..c };
+        let off = CustomStandard {
+            enabled: false,
+            ..c
+        };
         assert!(!accepted_in(&off, &full));
     }
 
@@ -745,7 +1005,10 @@ mod tests {
         let j = serde_json::to_string(&s).unwrap();
         assert_eq!(j, "\"c_videowall\"");
         assert_eq!(serde_json::from_str::<AvStandard>(&j).unwrap(), s);
-        assert_eq!(serde_json::from_str::<AvStandard>("\"st2110\"").unwrap(), AvStandard::St2110);
+        assert_eq!(
+            serde_json::from_str::<AvStandard>("\"st2110\"").unwrap(),
+            AvStandard::St2110
+        );
         assert!(serde_json::from_str::<AvStandard>("\"c_Böse\"").is_err());
         assert!(serde_json::from_str::<AvStandard>("\"gibtsnicht\"").is_err());
         for s in AvStandard::ALL {
@@ -764,16 +1027,39 @@ mod tests {
                 let mut b = [0u8; 1024];
                 let n = s.read(&mut b).await.unwrap();
                 let req = String::from_utf8_lossy(&b[..n]).to_string();
-                let body = if req.starts_with("GET /info ") { "{\"product\":\"VideoWall X\"}" } else { "nope" };
+                let body = if req.starts_with("GET /info ") {
+                    "{\"product\":\"VideoWall X\"}"
+                } else {
+                    "nope"
+                };
                 let _ = s.write_all(format!("HTTP/1.1 200 OK\r\nServer: vwx-httpd\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).as_bytes()).await;
             }
         });
-        let c = CustomStandard { http: vec![HttpRule { port, tls: false, path: "/info".into(), marker: "videowall x".into() }], ..sample() };
+        let c = CustomStandard {
+            http: vec![HttpRule {
+                port,
+                tls: false,
+                path: "/info".into(),
+                marker: "videowall x".into(),
+            }],
+            ..sample()
+        };
         let ip: IpAddr = "127.0.0.1".parse().unwrap();
         let r = http_probe(vec![ip], None, Some(vec![c.clone()])).await;
         assert_eq!(r.get(&ip).map(|v| v.len()), Some(1));
-        let c2 = CustomStandard { http: vec![HttpRule { port, tls: false, path: "/x".into(), marker: "vwx-httpd".into() }], ..sample() };
+        let c2 = CustomStandard {
+            http: vec![HttpRule {
+                port,
+                tls: false,
+                path: "/x".into(),
+                marker: "vwx-httpd".into(),
+            }],
+            ..sample()
+        };
         let r = http_probe(vec![ip], None, Some(vec![c2])).await;
-        assert_eq!(r.get(&ip).map(|v| v[0].source.clone()), Some(format!("HTTP {port}/x „vwx-httpd“")));
+        assert_eq!(
+            r.get(&ip).map(|v| v[0].source.clone()),
+            Some(format!("HTTP {port}/x „vwx-httpd“"))
+        );
     }
 }

@@ -3,32 +3,31 @@ mod api;
 mod applog;
 mod audit;
 mod auth;
-mod desktop;
-mod discovery;
-mod snmp;
 mod av;
 mod customstd;
 mod demo;
-mod platforms;
+mod desktop;
 mod devices;
-mod https_redirect;
-mod vault;
+mod discovery;
 mod forward;
 mod fsutil;
 mod health;
 mod hostkeys;
+mod https_redirect;
 mod inventory;
-mod models;
 mod metrics;
+mod models;
 mod monitoring;
 mod netif;
 mod notify;
-mod peer;
 mod oidc;
+mod peer;
+mod platforms;
 mod rdp;
 mod sftp_ops;
 mod sftp_server;
 mod siem;
+mod snmp;
 mod ssh_client;
 mod state;
 mod sync;
@@ -36,6 +35,7 @@ mod telnet;
 mod terminal;
 mod tftp;
 mod trapmail;
+mod vault;
 mod vnc;
 mod ws_desktop;
 
@@ -67,19 +67,6 @@ fn install_crypto_provider() {
     let _ = rustls::crypto::ring::default_provider().install_default();
 }
 
-#[cfg(test)]
-mod crypto_tests {
-    #[test]
-    fn default_provider_is_available_for_tls_clients() {
-        super::install_crypto_provider();
-        assert!(rustls::crypto::CryptoProvider::get_default().is_some());
-        // Würde ohne installierten Provider paniken (wie beim RDP-Aufbau)
-        let _ = rustls::ClientConfig::builder()
-            .with_root_certificates(rustls::RootCertStore::empty())
-            .with_no_client_auth();
-    }
-}
-
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     install_crypto_provider();
@@ -90,11 +77,9 @@ async fn main() -> anyhow::Result<()> {
         // Konsole wie bisher (RUST_LOG); zusätzlich App-Log (eigener Filter:
         // App-Module ab debug, Bibliotheken ab warn – Feinfilter im Layer)
         tracing_subscriber::registry()
-            .with(
-                tracing_subscriber::fmt::layer().with_filter(
-                    EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
-                ),
-            )
+            .with(tracing_subscriber::fmt::layer().with_filter(
+                EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
+            ))
             .with(applog::TracingLayer.with_filter(EnvFilter::new("warn,av_pilot=debug")))
             .init();
     }
@@ -118,7 +103,9 @@ async fn main() -> anyhow::Result<()> {
     if state.auth.open_access() {
         tracing::warn!("Kein Benutzer konfiguriert – offener Zugriff (nur zur Ersteinrichtung; Standardnutzer admin/password wird angelegt)");
     } else {
-        tracing::info!("Anmeldung erforderlich (Standardnutzer admin/password oder eingerichtete Benutzer)");
+        tracing::info!(
+            "Anmeldung erforderlich (Standardnutzer admin/password oder eingerichtete Benutzer)"
+        );
     }
 
     // Legacy-Verbindungen (Klartext, ohne Besitzer) absichern
@@ -139,7 +126,10 @@ async fn main() -> anyhow::Result<()> {
                 loop {
                     tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
                     let dir = st.data_dir.clone();
-                    let _ = tokio::task::spawn_blocking(move || audit::purge_older_than(&dir, retention_days)).await;
+                    let _ = tokio::task::spawn_blocking(move || {
+                        audit::purge_older_than(&dir, retention_days)
+                    })
+                    .await;
                 }
             }
         });
@@ -203,7 +193,9 @@ async fn main() -> anyhow::Result<()> {
             let st = state.clone();
             // Supervisor: Neustart nach Panic; serve_traps versucht ein gescheitertes
             // Binden selbst alle 30 s erneut (z. B. Schnittstelle nach dem Booten noch nicht da)
-            health::supervise("trap-receiver", None, move || devices::serve_traps(st.clone(), (ip, trap_port).into()));
+            health::supervise("trap-receiver", None, move || {
+                devices::serve_traps(st.clone(), (ip, trap_port).into())
+            });
         }
     }
     health::spawn(state.clone());
@@ -230,7 +222,9 @@ async fn main() -> anyhow::Result<()> {
                 for ip in addrs {
                     match tokio::net::TcpListener::bind((ip, port)).await {
                         Ok(listener) => {
-                            tracing::info!("AV Pilot läuft auf http://{ip}:{port} (TLS deaktiviert)");
+                            tracing::info!(
+                                "AV Pilot läuft auf http://{ip}:{port} (TLS deaktiviert)"
+                            );
                             let app_http = app.clone();
                             handles.push(tokio::spawn(async move {
                                 let _ = axum::serve(
@@ -245,8 +239,14 @@ async fn main() -> anyhow::Result<()> {
                 }
                 if handles.is_empty() {
                     let listener = tokio::net::TcpListener::bind(("0.0.0.0", port)).await?;
-                    tracing::warn!("Keine konfigurierte Adresse nutzbar – Fallback auf 0.0.0.0:{port}");
-                    axum::serve(listener, app.into_make_service_with_connect_info::<std::net::SocketAddr>()).await?;
+                    tracing::warn!(
+                        "Keine konfigurierte Adresse nutzbar – Fallback auf 0.0.0.0:{port}"
+                    );
+                    axum::serve(
+                        listener,
+                        app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+                    )
+                    .await?;
                 } else {
                     let _ = futures_util::future::join_all(handles).await;
                 }
@@ -281,7 +281,10 @@ async fn main() -> anyhow::Result<()> {
                     let cfg = config.clone();
                     handles.push(tokio::spawn(async move {
                         let _ = tls_server(addr, cfg)
-                            .serve(app_https.into_make_service_with_connect_info::<std::net::SocketAddr>())
+                            .serve(
+                                app_https
+                                    .into_make_service_with_connect_info::<std::net::SocketAddr>(),
+                            )
                             .await;
                     }));
                 }
@@ -297,7 +300,10 @@ async fn main() -> anyhow::Result<()> {
                     let cfg = config.clone();
                     handles.push(tokio::spawn(async move {
                         let _ = tls_server(addr, cfg)
-                            .serve(app_https.into_make_service_with_connect_info::<std::net::SocketAddr>())
+                            .serve(
+                                app_https
+                                    .into_make_service_with_connect_info::<std::net::SocketAddr>(),
+                            )
                             .await;
                     }));
                 }
@@ -366,22 +372,50 @@ async fn tls_config(state: &AppState) -> anyhow::Result<axum_server::tls_rustls:
 
 /// Namen für das selbstsignierte Zertifikat (sortiert, ohne Doppelte).
 fn self_signed_names() -> Vec<String> {
-    let mut v: Vec<String> = vec!["av-pilot".into(), "localhost".into(), "127.0.0.1".into(), "::1".into()];
+    let mut v: Vec<String> = vec![
+        "av-pilot".into(),
+        "localhost".into(),
+        "127.0.0.1".into(),
+        "::1".into(),
+    ];
     if let Ok(h) = std::fs::read_to_string("/etc/hostname") {
         v.push(h.trim().to_string());
     }
     for n in netif::list() {
         if let Ok(ip) = n.addr.parse::<std::net::IpAddr>() {
-            let link_local = matches!(ip, std::net::IpAddr::V6(v6) if (v6.segments()[0] & 0xffc0) == 0xfe80);
+            let link_local =
+                matches!(ip, std::net::IpAddr::V6(v6) if (v6.segments()[0] & 0xffc0) == 0xfe80);
             if !ip.is_loopback() && !ip.is_unspecified() && !link_local {
                 v.push(ip.to_string());
             }
         }
     }
-    v.extend(std::env::var("PUBLIC_HOSTS").unwrap_or_default().split(',').map(|s| s.trim().to_string()));
+    v.extend(
+        std::env::var("PUBLIC_HOSTS")
+            .unwrap_or_default()
+            .split(',')
+            .map(|s| s.trim().to_string()),
+    );
     // IP-Adressen oder Hostnamen (PUBLIC_HOSTS mit Port, z. B. host:8080, nur ohne Port)
-    let v: Vec<String> = v.into_iter().map(|s| if s.parse::<std::net::IpAddr>().is_err() { s.split(':').next().unwrap_or("").to_string() } else { s }).collect();
-    let mut v: Vec<String> = v.into_iter().filter(|s| !s.is_empty() && s.len() <= 253 && s.chars().all(|c| c.is_ascii_alphanumeric() || ".-:".contains(c))).collect();
+    let v: Vec<String> = v
+        .into_iter()
+        .map(|s| {
+            if s.parse::<std::net::IpAddr>().is_err() {
+                s.split(':').next().unwrap_or("").to_string()
+            } else {
+                s
+            }
+        })
+        .collect();
+    let mut v: Vec<String> = v
+        .into_iter()
+        .filter(|s| {
+            !s.is_empty()
+                && s.len() <= 253
+                && s.chars()
+                    .all(|c| c.is_ascii_alphanumeric() || ".-:".contains(c))
+        })
+        .collect();
     v.sort();
     v.dedup();
     v
@@ -399,9 +433,15 @@ async fn self_signed(state: &AppState) -> anyhow::Result<(Vec<u8>, Vec<u8>)> {
     // „falscher Name“). Ändern sie sich (DHCP, neue Schnittstelle), wird neu erzeugt.
     let sans = self_signed_names();
     let sans_text = sans.join("\n");
-    let stale = std::fs::read_to_string(&sans_path).map(|t| t != sans_text).unwrap_or(true);
+    let stale = std::fs::read_to_string(&sans_path)
+        .map(|t| t != sans_text)
+        .unwrap_or(true);
     if !crt_path.exists() || !key_path.exists() || stale {
-        tracing::info!("Erzeuge selbstsigniertes TLS-Zertifikat in {} für {}", dir.display(), sans.join(", "));
+        tracing::info!(
+            "Erzeuge selbstsigniertes TLS-Zertifikat in {} für {}",
+            dir.display(),
+            sans.join(", ")
+        );
         let mut params = rcgen::CertificateParams::new(Vec::<String>::new())?;
         for n in &sans {
             match n.parse::<std::net::IpAddr>() {
@@ -423,7 +463,10 @@ async fn self_signed(state: &AppState) -> anyhow::Result<(Vec<u8>, Vec<u8>)> {
             let _ = std::fs::set_permissions(&key_path, std::fs::Permissions::from_mode(0o600));
         }
     }
-    Ok((tokio::fs::read(crt_path).await?, tokio::fs::read(key_path).await?))
+    Ok((
+        tokio::fs::read(crt_path).await?,
+        tokio::fs::read(key_path).await?,
+    ))
 }
 
 /// Standard-Body-Limit für alle Routen (JSON-API, auch der öffentliche Login):
@@ -450,8 +493,14 @@ fn build_router(state: Arc<AppState>) -> Router {
             put(api::update_user).delete(api::delete_user),
         )
         .route("/api/users/{id}/password", post(api::admin_set_password))
-        .route("/api/users/{id}/password/delete", post(api::admin_delete_password))
-        .route("/api/users/{id}/totp/disable", post(api::admin_disable_totp))
+        .route(
+            "/api/users/{id}/password/delete",
+            post(api::admin_delete_password),
+        )
+        .route(
+            "/api/users/{id}/totp/disable",
+            post(api::admin_disable_totp),
+        )
         .route(
             "/api/user-groups",
             get(api::list_user_groups).post(api::create_user_group),
@@ -468,7 +517,10 @@ fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/state", get(api::get_state))
         .route("/api/forwards", get(api::get_forwards))
         .route("/api/groups", post(api::create_group))
-        .route("/api/groups/{id}", put(api::update_group).delete(api::delete_group))
+        .route(
+            "/api/groups/{id}",
+            put(api::update_group).delete(api::delete_group),
+        )
         .route("/api/connections", post(api::create_connection))
         .route(
             "/api/connections/{id}",
@@ -503,7 +555,10 @@ fn build_router(state: Arc<AppState>) -> Router {
             "/api/import/archive",
             post(api::import_archive).layer(DefaultBodyLimit::max(10 * 1024 * 1024)),
         )
-        .route("/api/archives", get(api::list_archives).post(api::create_archive))
+        .route(
+            "/api/archives",
+            get(api::list_archives).post(api::create_archive),
+        )
         .route(
             "/api/archives/{name}",
             get(api::download_archive).delete(api::delete_archive),
@@ -519,7 +574,10 @@ fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/sftp/{id}/mkdir", post(sftp_ops::sftp_mkdir))
         .route("/api/sftp/{id}/rename", post(sftp_ops::sftp_rename))
         .route("/api/sftp/{id}/delete", delete(sftp_ops::sftp_delete))
-        .route("/api/snippets", get(api::list_snippets).post(api::create_snippet))
+        .route(
+            "/api/snippets",
+            get(api::list_snippets).post(api::create_snippet),
+        )
         .route(
             "/api/snippets/{id}",
             put(api::update_snippet).delete(api::delete_snippet),
@@ -532,10 +590,7 @@ fn build_router(state: Arc<AppState>) -> Router {
                 .layer(DefaultBodyLimit::max(UPLOAD_BODY_LIMIT)),
         )
         .route("/api/firmware/servers", get(api::firmware_servers))
-        .route(
-            "/api/firmware/{id}/download",
-            get(api::download_firmware),
-        )
+        .route("/api/firmware/{id}/download", get(api::download_firmware))
         .route(
             "/api/firmware/{id}/current",
             post(api::set_firmware_current),
@@ -544,31 +599,63 @@ fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/multiexec", post(api::multiexec))
         .route("/api/netifs", get(api::list_netifs))
         .route("/api/discovery/scan", post(api::discovery_scan))
-        .route("/api/devices", get(devices::list_devices).post(devices::create_device))
-        .route("/api/av/custom", get(devices::list_custom_standards).post(devices::create_custom_standard))
+        .route(
+            "/api/devices",
+            get(devices::list_devices).post(devices::create_device),
+        )
+        .route(
+            "/api/av/custom",
+            get(devices::list_custom_standards).post(devices::create_custom_standard),
+        )
         .route("/api/av/custom/test", post(devices::test_custom_standard))
-        .route("/api/av/custom/{id}", put(devices::update_custom_standard).delete(devices::delete_custom_standard))
+        .route(
+            "/api/av/custom/{id}",
+            put(devices::update_custom_standard).delete(devices::delete_custom_standard),
+        )
         .route("/api/devices/import", post(devices::import_devices))
         .route("/api/demo", get(demo::list))
         .route("/api/demo/{id}/load", post(demo::load))
         .route("/api/demo/{id}/remove", post(demo::remove_api))
-        .route("/api/devices/{id}", get(devices::get_device).put(devices::update_device).delete(devices::delete_device))
+        .route(
+            "/api/devices/{id}",
+            get(devices::get_device)
+                .put(devices::update_device)
+                .delete(devices::delete_device),
+        )
         .route("/api/devices/{id}/poll", post(devices::poll_device_now))
         .route("/api/devices/{id}/history", get(devices::device_history))
-        .route("/api/devices/{id}/availability", get(devices::device_availability))
+        .route(
+            "/api/devices/{id}/availability",
+            get(devices::device_availability),
+        )
         .route("/api/monitoring", get(devices::monitoring_stats))
-        .route("/api/monitoring/maintain", post(devices::monitoring_maintain))
-        .route("/api/snmp/traps", get(devices::list_traps).delete(devices::clear_traps))
+        .route(
+            "/api/monitoring/maintain",
+            post(devices::monitoring_maintain),
+        )
+        .route(
+            "/api/snmp/traps",
+            get(devices::list_traps).delete(devices::clear_traps),
+        )
         .route("/api/snmp/settings", put(devices::update_settings))
         .route("/api/snmp/mail/test", post(devices::test_mail))
         .route("/api/alerts", get(alerts::list_alerts))
         .route("/api/alerts/summary", get(alerts::alert_summary))
-        .route("/api/alerts/config", get(alerts::get_config).put(alerts::put_config))
+        .route(
+            "/api/alerts/config",
+            get(alerts::get_config).put(alerts::put_config),
+        )
         .route("/api/alerts/{id}/ack", post(alerts::ack_alert))
         .route("/api/devices/{id}/metrics", get(alerts::device_metrics))
-        .route("/api/mail/smtp", get(devices::get_smtp).put(devices::update_smtp))
+        .route(
+            "/api/mail/smtp",
+            get(devices::get_smtp).put(devices::update_smtp),
+        )
         .route("/api/mail/test", post(devices::test_mail))
-        .route("/api/notify", get(notify::get_settings).put(notify::put_settings))
+        .route(
+            "/api/notify",
+            get(notify::get_settings).put(notify::put_settings),
+        )
         .route("/api/notify/test", post(notify::test))
         .route("/api/notify/outbox", get(notify::outbox))
         // Active-Active-Partner: ohne Sitzung, Handler prüfen die HMAC-Signatur selbst
@@ -578,7 +665,10 @@ fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/peer/trap", post(peer::api_trap))
         .route("/api/auth/oidc/login", get(api::oidc_login_start))
         .route("/api/auth/oidc/callback", get(api::oidc_callback))
-        .route("/api/oidc", get(api::get_oidc_config).put(api::set_oidc_config))
+        .route(
+            "/api/oidc",
+            get(api::get_oidc_config).put(api::set_oidc_config),
+        )
         .route("/api/audit", get(api::audit_list))
         .route("/api/logs", get(applog::api_list))
         .route("/api/logs/status", get(applog::api_status))
@@ -586,8 +676,14 @@ fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/logs/maintain", post(applog::api_maintain))
         .route("/api/logs/archive", post(applog::api_archive))
         .route("/api/logs/export", get(applog::api_export))
-        .route("/api/logs/archives", get(applog::api_archives).delete(applog::api_archive_delete))
-        .route("/api/logs/archives/download", get(applog::api_archive_download))
+        .route(
+            "/api/logs/archives",
+            get(applog::api_archives).delete(applog::api_archive_delete),
+        )
+        .route(
+            "/api/logs/archives/download",
+            get(applog::api_archive_download),
+        )
         .route("/api/ws/ticket", post(api::ws_ticket))
         .route("/ws/terminal", get(terminal::ws_terminal))
         .route("/ws/telnet", get(telnet::ws_telnet))
@@ -597,7 +693,10 @@ fn build_router(state: Arc<AppState>) -> Router {
         .route("/", get(index))
         .route("/{*path}", get(serve_static))
         .layer(DefaultBodyLimit::max(DEFAULT_BODY_LIMIT))
-        .layer(middleware::from_fn_with_state(state.clone(), auth_middleware))
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            auth_middleware,
+        ))
         .layer(middleware::from_fn(security_headers))
         .with_state(state)
 }
@@ -619,12 +718,20 @@ async fn security_headers(req: Request, next: Next) -> Response {
         .headers()
         .get(axum::http::header::HOST)
         .and_then(|v| v.to_str().ok())
-        .filter(|h| !h.is_empty() && h.len() <= 255 && h.chars().all(|c| c.is_ascii_alphanumeric() || ".-:[]".contains(c)))
+        .filter(|h| {
+            !h.is_empty()
+                && h.len() <= 255
+                && h.chars()
+                    .all(|c| c.is_ascii_alphanumeric() || ".-:[]".contains(c))
+        })
         .map(|h| format!("ws://{h} wss://{h}"))
         .unwrap_or_default();
     let mut resp = next.run(req).await;
     let h = resp.headers_mut();
-    h.insert("x-content-type-options", HeaderValue::from_static("nosniff"));
+    h.insert(
+        "x-content-type-options",
+        HeaderValue::from_static("nosniff"),
+    );
     h.insert("x-frame-options", HeaderValue::from_static("DENY"));
     h.insert("referrer-policy", HeaderValue::from_static("no-referrer"));
     let csp = format!(
@@ -653,7 +760,10 @@ async fn auth_middleware(
 ) -> Response {
     let path = req.uri().path();
     // Optionale IP-Allowlist für die gesamte Web-UI (WEB_ALLOW, CIDR-Liste).
-    if let Some(peer) = req.extensions().get::<axum::extract::ConnectInfo<std::net::SocketAddr>>() {
+    if let Some(peer) = req
+        .extensions()
+        .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
+    {
         let list = web_allowlist();
         // Docker-HEALTHCHECK aus dem Container selbst nie an WEB_ALLOW scheitern lassen
         let local_health = path == "/healthz" && peer.0.ip().is_loopback();
@@ -759,11 +869,28 @@ fn serve_embedded(path: &str) -> Response {
                 .header(header::CONTENT_TYPE, mime)
                 .header(
                     header::CACHE_CONTROL,
-                    if no_cache { "no-cache, no-store, must-revalidate" } else { "public, max-age=3600" },
+                    if no_cache {
+                        "no-cache, no-store, must-revalidate"
+                    } else {
+                        "public, max-age=3600"
+                    },
                 )
                 .body(Body::from(f.contents()))
                 .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
         }
         None => (StatusCode::NOT_FOUND, "Nicht gefunden").into_response(),
+    }
+}
+
+#[cfg(test)]
+mod crypto_tests {
+    #[test]
+    fn default_provider_is_available_for_tls_clients() {
+        super::install_crypto_provider();
+        assert!(rustls::crypto::CryptoProvider::get_default().is_some());
+        // Würde ohne installierten Provider paniken (wie beim RDP-Aufbau)
+        let _ = rustls::ClientConfig::builder()
+            .with_root_certificates(rustls::RootCertStore::empty())
+            .with_no_client_auth();
     }
 }

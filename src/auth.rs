@@ -261,7 +261,8 @@ impl Auth {
                         groups: vec![gid],
                         enabled: true,
                         created_at: now_epoch(),
-                        ldap: false, vault_secret: None,
+                        ldap: false,
+                        vault_secret: None,
                         must_change_password: false,
                         oidc_subject: None,
                     });
@@ -284,7 +285,8 @@ impl Auth {
                 groups: vec![gid],
                 enabled: true,
                 created_at: now_epoch(),
-                ldap: false, vault_secret: None,
+                ldap: false,
+                vault_secret: None,
                 must_change_password: true,
                 oidc_subject: None,
             });
@@ -345,9 +347,7 @@ impl Auth {
 
     /// Vault nach Login entsperren (Passwort neu eingeben).
     pub fn unlock_vault(&self, token: &str, password: &str) -> Result<(), &'static str> {
-        let username = self
-            .session_username(token)
-            .ok_or("not_authorized")?;
+        let username = self.session_username(token).ok_or("not_authorized")?;
         let user_has_pw = {
             let file = self.file.rd();
             file.users
@@ -419,7 +419,8 @@ impl Auth {
                 groups: vec![gid],
                 enabled: true,
                 created_at: now_epoch(),
-                ldap: false, vault_secret: None,
+                ldap: false,
+                vault_secret: None,
                 must_change_password: false,
                 oidc_subject: None,
             });
@@ -612,11 +613,18 @@ impl Auth {
     /// Kurzlebiges Einmal-Ticket für eine WebSocket-URL ausstellen.
     /// Das eigentliche Session-Token bleibt dabei aus URLs und Logs heraus.
     pub fn issue_ws_ticket(&self, session_token: &str) -> String {
-        let ticket = format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple());
+        let ticket = format!(
+            "{}{}",
+            uuid::Uuid::new_v4().simple(),
+            uuid::Uuid::new_v4().simple()
+        );
         let now = now_epoch();
         let mut m = self.ws_tickets.lk();
         m.retain(|_, (_, exp)| *exp > now);
-        m.insert(ticket.clone(), (session_token.to_string(), now + WS_TICKET_SECS));
+        m.insert(
+            ticket.clone(),
+            (session_token.to_string(), now + WS_TICKET_SECS),
+        );
         ticket
     }
 
@@ -641,7 +649,7 @@ impl Auth {
             Local,
             Invalid,
             LdapNotEnabled,
-            Ldap(LdapConfig, String),
+            Ldap(Box<LdapConfig>, String),
         }
         // Erster Schritt: nur lesen; der Guard endet hier GARANTIERT vor jedem await.
         let first_step = {
@@ -682,7 +690,7 @@ impl Auth {
                                 // "unauthenticated bind" und wird von vielen
                                 // Servern (u. a. AD) als Erfolg gemeldet.
                                 Some(pw) if !pw.is_empty() => FirstStep::Ldap(
-                                    file.ldap.clone().unwrap_or_default(),
+                                    Box::new(file.ldap.clone().unwrap_or_default()),
                                     pw.to_string(),
                                 ),
                                 _ => FirstStep::Invalid,
@@ -704,22 +712,24 @@ impl Auth {
             FirstStep::Ldap(cfg, pw) => {
                 // ldap3-Futures sind !Send → in spawn_blocking mit
                 // eigener current_thread-Runtime ausführen
-                let cfg2 = cfg.clone();
+                let cfg2 = (*cfg).clone();
                 let u = username.to_string();
-                ldap_member_of = Some(match tokio::task::spawn_blocking(move || {
-                    let rt = tokio::runtime::Builder::new_current_thread()
-                        .enable_all()
-                        .build();
-                    match rt {
-                        Ok(rt) => rt.block_on(ldap_bind_and_groups(&cfg2, &u, &pw)),
-                        Err(e) => Err(anyhow::anyhow!("Runtime: {e}")),
-                    }
-                })
-                .await
-                {
-                    Ok(r) => r.map_err(|_| "invalid_credentials")?,
-                    Err(_) => return Err("invalid_credentials"),
-                });
+                ldap_member_of = Some(
+                    match tokio::task::spawn_blocking(move || {
+                        let rt = tokio::runtime::Builder::new_current_thread()
+                            .enable_all()
+                            .build();
+                        match rt {
+                            Ok(rt) => rt.block_on(ldap_bind_and_groups(&cfg2, &u, &pw)),
+                            Err(e) => Err(anyhow::anyhow!("Runtime: {e}")),
+                        }
+                    })
+                    .await
+                    {
+                        Ok(r) => r.map_err(|_| "invalid_credentials")?,
+                        Err(_) => return Err("invalid_credentials"),
+                    },
+                );
             }
         }
         // LDAP: Benutzer anlegen/Gruppen synchronisieren
@@ -750,8 +760,15 @@ impl Auth {
             let mut upgraded = false;
             {
                 let mut file = self.file.wr();
-                if let Some(u) = file.users.iter_mut().find(|u| u.username.eq_ignore_ascii_case(username) && !u.ldap) {
-                    if u.password_hash.as_deref().is_some_and(|h| hash_needs_upgrade(h) && verify_password(pw, h)) {
+                if let Some(u) = file
+                    .users
+                    .iter_mut()
+                    .find(|u| u.username.eq_ignore_ascii_case(username) && !u.ldap)
+                {
+                    if u.password_hash
+                        .as_deref()
+                        .is_some_and(|h| hash_needs_upgrade(h) && verify_password(pw, h))
+                    {
                         u.password_hash = Some(hash_password(pw));
                         upgraded = true;
                     }
@@ -761,7 +778,11 @@ impl Auth {
                 self.persist();
             }
         }
-        let token = format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple());
+        let token = format!(
+            "{}{}",
+            uuid::Uuid::new_v4().simple(),
+            uuid::Uuid::new_v4().simple()
+        );
         let exp = now_epoch() + SESSION_TTL_SECS;
         let mut file = self.file.wr();
         let uname = file
@@ -788,7 +809,11 @@ impl Auth {
     }
 
     /// LDAP-Benutzer anlegen (Auto-Provisionierung) bzw. Gruppen synchronisieren.
-    fn provision_ldap_user(&self, username: &str, member_of: &[String]) -> Result<(), &'static str> {
+    fn provision_ldap_user(
+        &self,
+        username: &str,
+        member_of: &[String],
+    ) -> Result<(), &'static str> {
         let mut file = self.file.wr();
         let cfg = file.ldap.clone().unwrap_or_default();
         if !cfg.auto_provision
@@ -808,7 +833,9 @@ impl Auth {
             .collect();
         for (ldap_dn, local_id) in &cfg.group_mapping {
             let needle = ldap_dn.to_lowercase();
-            if member_of.iter().any(|dn| dn.to_lowercase().contains(&needle))
+            if member_of
+                .iter()
+                .any(|dn| dn.to_lowercase().contains(&needle))
                 && file.groups.iter().any(|g| &g.id == local_id)
                 && !groups.contains(local_id)
             {
@@ -835,7 +862,8 @@ impl Auth {
                 groups,
                 enabled: true,
                 created_at: now_epoch(),
-                ldap: true, vault_secret: None,
+                ldap: true,
+                vault_secret: None,
                 must_change_password: false,
                 oidc_subject: None,
             });
@@ -865,17 +893,32 @@ impl Auth {
     /// Passwortwechsel (z. B. admin/password) und Konten mit TOTP – SFTP kann
     /// keinen zweiten Faktor abfragen, diese Benutzer nutzen einen Schlüssel.
     /// Ok = kanonischer Benutzername.
-    pub fn verify_sftp_password(&self, username: &str, password: &str, ip: &str) -> Result<String, &'static str> {
+    pub fn verify_sftp_password(
+        &self,
+        username: &str,
+        password: &str,
+        ip: &str,
+    ) -> Result<String, &'static str> {
         let username = username.trim();
         let ukey = username.to_lowercase();
         let now = now_epoch();
-        if self.login_fails.lk().get(&ukey).map(|(_, until)| *until > now).unwrap_or(false) {
+        if self
+            .login_fails
+            .lk()
+            .get(&ukey)
+            .map(|(_, until)| *until > now)
+            .unwrap_or(false)
+        {
             return Err("too_many_attempts");
         }
         self.ip_rate_check(ip)?;
         let result = {
             let file = self.file.rd();
-            match file.users.iter().find(|u| u.username.eq_ignore_ascii_case(username)) {
+            match file
+                .users
+                .iter()
+                .find(|u| u.username.eq_ignore_ascii_case(username))
+            {
                 Some(u) if u.enabled && !u.ldap => match &u.password_hash {
                     Some(h) if verify_password(password, h) => {
                         if u.must_change_password {
@@ -948,14 +991,6 @@ impl Auth {
             .map(|u| u.username.clone())
     }
 
-    /// Ist der Benutzer aktiviert? (für SFTP-Publickey-Auth)
-    pub fn user_enabled(&self, username: &str) -> bool {
-        let file = self.file.rd();
-        file.users
-            .iter()
-            .any(|u| u.username.eq_ignore_ascii_case(username) && u.enabled)
-    }
-
     // -----------------------------------------------------------------------
     // OIDC / SSO
     // -----------------------------------------------------------------------
@@ -979,7 +1014,11 @@ impl Auth {
     /// Session für extern authentifizierte Benutzer (OIDC-Callback).
     /// Vault-Schlüssel kommt aus dem stabilen vault_secret (kein Passwort nötig).
     pub fn login_external(&self, username: &str) -> Result<(String, i64, bool), &'static str> {
-        let token = format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple());
+        let token = format!(
+            "{}{}",
+            uuid::Uuid::new_v4().simple(),
+            uuid::Uuid::new_v4().simple()
+        );
         let exp = now_epoch() + SESSION_TTL_SECS;
         let mut file = self.file.wr();
         let user = file
@@ -1023,7 +1062,10 @@ impl Auth {
             return Err("oidc_disabled");
         };
         let username = username.trim();
-        if username.is_empty() || username.chars().count() > 128 || username.chars().any(|c| c.is_control()) {
+        if username.is_empty()
+            || username.chars().count() > 128
+            || username.chars().any(|c| c.is_control())
+        {
             return Err("invalid_credentials");
         }
         let mut work = self.file.rd().clone();
@@ -1134,9 +1176,7 @@ impl Auth {
                 .find(|u| u.username == username)
                 .ok_or("user_not_found")?;
             if let Some(hash) = &user.password_hash {
-                let ok = current
-                    .map(|pw| verify_password(pw, hash))
-                    .unwrap_or(false);
+                let ok = current.map(|pw| verify_password(pw, hash)).unwrap_or(false);
                 if !ok {
                     return Err("invalid_credentials");
                 }
@@ -1149,7 +1189,9 @@ impl Auth {
             user.must_change_password = false;
         }
         // Tresor mit neuem Schlüssel neu verschlüsseln
-        if let (Some(old_key), Some(new_key)) = (old_key, self.derive_vault_key(username, Some(new))) {
+        if let (Some(old_key), Some(new_key)) =
+            (old_key, self.derive_vault_key(username, Some(new)))
+        {
             let _ = crate::vault::reencrypt(self.data_dir(), username, &old_key, &new_key);
             // RAM-Schlüssel aller Sessions dieses Benutzers austauschen
             let sessions: Vec<String> = {
@@ -1181,10 +1223,10 @@ impl Auth {
         let url = format!(
             "otpauth://totp/AV%20Pilot:{username}?secret={secret}&issuer=AV%20Pilot&algorithm=SHA1&digits=6&period={TOTP_STEP_SECS}"
         );
-        self.pending_totp
-            .lock()
-            .unwrap()
-            .insert(username.to_string(), (secret.clone(), now_epoch() + TOTP_PENDING_TTL_SECS));
+        self.pending_totp.lock().unwrap().insert(
+            username.to_string(),
+            (secret.clone(), now_epoch() + TOTP_PENDING_TTL_SECS),
+        );
         (secret, url)
     }
 
@@ -1283,7 +1325,8 @@ impl Auth {
                 groups,
                 enabled: true,
                 created_at: now_epoch(),
-                ldap: false, vault_secret: None,
+                ldap: false,
+                vault_secret: None,
                 must_change_password: false,
                 oidc_subject: None,
             };
@@ -1304,7 +1347,11 @@ impl Auth {
     ) -> Result<User, &'static str> {
         // Auf Klon anwenden, validieren, dann committen (kein halber Zustand bei Fehlern)
         let mut work = self.file.rd().clone();
-        let idx = work.users.iter().position(|u| u.id == id).ok_or("user_not_found")?;
+        let idx = work
+            .users
+            .iter()
+            .position(|u| u.id == id)
+            .ok_or("user_not_found")?;
         let is_self = work.users[idx].username.eq_ignore_ascii_case(actor);
         if is_self && enabled == Some(false) {
             return Err("self_lockout");
@@ -1365,7 +1412,11 @@ impl Auth {
 
     pub fn delete_user(&self, id: &str, actor: &str) -> Result<(), &'static str> {
         let mut work = self.file.rd().clone();
-        let idx = work.users.iter().position(|u| u.id == id).ok_or("user_not_found")?;
+        let idx = work
+            .users
+            .iter()
+            .position(|u| u.id == id)
+            .ok_or("user_not_found")?;
         if work.users[idx].username.eq_ignore_ascii_case(actor) {
             return Err("self_lockout");
         }
@@ -1453,7 +1504,11 @@ impl Auth {
         }
         let group = {
             let mut file = self.file.wr();
-            if file.groups.iter().any(|g| g.name.eq_ignore_ascii_case(name)) {
+            if file
+                .groups
+                .iter()
+                .any(|g| g.name.eq_ignore_ascii_case(name))
+            {
                 return Err("group_name_taken");
             }
             let group = UserGroup {
@@ -1475,7 +1530,11 @@ impl Auth {
         admin: Option<bool>,
     ) -> Result<UserGroup, &'static str> {
         let mut work = self.file.rd().clone();
-        let idx = work.groups.iter().position(|g| g.id == id).ok_or("group_not_found")?;
+        let idx = work
+            .groups
+            .iter()
+            .position(|g| g.id == id)
+            .ok_or("group_not_found")?;
         if let Some(n) = name {
             let n = n.trim();
             if n.is_empty() {
@@ -1564,7 +1623,8 @@ pub(crate) async fn ldap_bind_and_groups(
     let bind_dn = if cfg.bind_dn_template.trim().is_empty() {
         username.to_string()
     } else {
-        cfg.bind_dn_template.replace("{username}", &ldap_dn_escape(username))
+        cfg.bind_dn_template
+            .replace("{username}", &ldap_dn_escape(username))
     };
     ldap.simple_bind(&bind_dn, password).await?.success()?;
 
@@ -1671,7 +1731,11 @@ pub(crate) fn hash_password(pw: &str) -> String {
 
 /// Hash mit weniger Runden als aktuell vorgesehen (wird beim Login erneuert)?
 fn hash_needs_upgrade(stored: &str) -> bool {
-    stored.split('$').nth(1).and_then(|p| p.parse::<u32>().ok()).is_some_and(|i| i < PASSWORD_ITERATIONS)
+    stored
+        .split('$')
+        .nth(1)
+        .and_then(|p| p.parse::<u32>().ok())
+        .is_some_and(|i| i < PASSWORD_ITERATIONS)
 }
 
 pub(crate) fn verify_password(pw: &str, stored: &str) -> bool {
@@ -1683,7 +1747,9 @@ pub(crate) fn verify_password(pw: &str, stored: &str) -> bool {
     let salt = parts.next().and_then(hex_decode);
     let expect = parts.next().and_then(hex_decode);
     match (iters, salt, expect) {
-        (i, Some(s), Some(e)) if i > 0 && e.len() == 32 => pbkdf2_sha256(pw.as_bytes(), &s, i)[..] == e[..],
+        (i, Some(s), Some(e)) if i > 0 && e.len() == 32 => {
+            pbkdf2_sha256(pw.as_bytes(), &s, i)[..] == e[..]
+        }
         _ => false,
     }
 }
@@ -1704,7 +1770,9 @@ fn totp_step(secret_b32: &str, code: &str) -> Option<u64> {
         return None;
     }
     let now = (now_epoch().max(0) as u64) / TOTP_STEP_SECS;
-    [now.wrapping_sub(1), now, now.wrapping_add(1)].into_iter().find(|&step| totp_code(&secret, step) == code)
+    [now.wrapping_sub(1), now, now.wrapping_add(1)]
+        .into_iter()
+        .find(|&step| totp_code(&secret, step) == code)
 }
 
 /// Wie `verify_totp`, aber jeder Code gilt je Benutzer nur einmal: ein mitgelesener
@@ -1712,8 +1780,12 @@ fn totp_step(secret_b32: &str, code: &str) -> Option<u64> {
 /// werden (RFC 6238, Abschnitt 5.2). Gemerkt wird der zuletzt verbrauchte Zeitschritt.
 fn verify_totp_once(username: &str, secret_b32: &str, code: &str) -> bool {
     static USED: std::sync::Mutex<Option<HashMap<String, u64>>> = std::sync::Mutex::new(None);
-    let Some(step) = totp_step(secret_b32, code) else { return false };
-    let mut g = USED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let Some(step) = totp_step(secret_b32, code) else {
+        return false;
+    };
+    let mut g = USED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let m = g.get_or_insert_with(HashMap::new);
     let key = username.to_ascii_lowercase();
     if m.get(&key).is_some_and(|&last| step <= last) {
@@ -1744,7 +1816,7 @@ fn hex_encode(bytes: &[u8]) -> String {
 }
 
 fn hex_decode(s: &str) -> Option<Vec<u8>> {
-    if s.len() % 2 != 0 {
+    if !s.len().is_multiple_of(2) {
         return None;
     }
     (0..s.len() / 2)
@@ -1835,8 +1907,14 @@ mod tests {
         let secret = base32_encode(raw);
         let code = totp_code(raw, (now_epoch() as u64) / TOTP_STEP_SECS);
         assert!(verify_totp_once("replay-a", &secret, &code));
-        assert!(!verify_totp_once("replay-a", &secret, &code), "Code zweimal angenommen");
-        assert!(!verify_totp_once("REPLAY-A", &secret, &code), "Groß-/Kleinschreibung umgeht den Schutz");
+        assert!(
+            !verify_totp_once("replay-a", &secret, &code),
+            "Code zweimal angenommen"
+        );
+        assert!(
+            !verify_totp_once("REPLAY-A", &secret, &code),
+            "Groß-/Kleinschreibung umgeht den Schutz"
+        );
         // anderer Benutzer mit demselben Geheimnis: eigener Zähler
         assert!(verify_totp_once("replay-b", &secret, &code));
     }
@@ -1856,7 +1934,11 @@ mod tests {
         assert!(!hash_needs_upgrade(&h));
         // alter Hash (100 000 Runden) gilt weiter, wird aber als erneuerungsbedürftig erkannt
         let salt = [7u8; 16];
-        let old = format!("pbkdf2$100000${}${}", hex_encode(&salt), hex_encode(&pbkdf2_sha256(b"geheim123", &salt, 100_000)));
+        let old = format!(
+            "pbkdf2$100000${}${}",
+            hex_encode(&salt),
+            hex_encode(&pbkdf2_sha256(b"geheim123", &salt, 100_000))
+        );
         assert!(verify_password("geheim123", &old));
         assert!(hash_needs_upgrade(&old));
     }
@@ -1885,7 +1967,8 @@ mod tests {
     struct TempDir(PathBuf);
     impl TempDir {
         fn new() -> Self {
-            let p = std::env::temp_dir().join(format!("avpilot-test-{}", uuid::Uuid::new_v4().simple()));
+            let p = std::env::temp_dir()
+                .join(format!("avpilot-test-{}", uuid::Uuid::new_v4().simple()));
             std::fs::create_dir_all(&p).unwrap();
             Self(p)
         }
@@ -1913,7 +1996,8 @@ mod tests {
             groups: Vec::new(),
             enabled: true,
             created_at: 0,
-            ldap: false, vault_secret: None,
+            ldap: false,
+            vault_secret: None,
             must_change_password: false,
             oidc_subject: None,
         }
@@ -1929,12 +2013,18 @@ mod tests {
         // auch der nächste Start legt kein Standardkonto an
         assert!(Auth::load(&dir.0).is_err());
         assert!(path.exists());
-        assert!(std::fs::read_dir(&dir.0).unwrap().flatten().any(|e| e.file_name().to_string_lossy().starts_with("auth.json.defekt-")));
+        assert!(std::fs::read_dir(&dir.0).unwrap().flatten().any(|e| e
+            .file_name()
+            .to_string_lossy()
+            .starts_with("auth.json.defekt-")));
         // mit Sicherung: letzte gute Fassung wird verwendet
         let dir2 = TempDir::new();
         {
             let auth = Auth::load(&dir2.0).unwrap();
-            auth.file.wr().users.push(local_user("carol", "Geheim-Passwort-1"));
+            auth.file
+                .wr()
+                .users
+                .push(local_user("carol", "Geheim-Passwort-1"));
             auth.persist();
         }
         Auth::load(&dir2.0).unwrap(); // legt auth.json.bak an
@@ -1984,7 +2074,11 @@ mod tests {
         let dir = TempDir::new();
         let auth = Auth::load(&dir.0).unwrap();
         assert_eq!(
-            auth.change_own_password("admin", Some(DEFAULT_ADMIN_PASSWORD), DEFAULT_ADMIN_PASSWORD),
+            auth.change_own_password(
+                "admin",
+                Some(DEFAULT_ADMIN_PASSWORD),
+                DEFAULT_ADMIN_PASSWORD
+            ),
             Err("password_default")
         );
         auth.change_own_password("admin", Some(DEFAULT_ADMIN_PASSWORD), "geheim-123")
@@ -2031,17 +2125,32 @@ mod tests {
         assert!(!f.users[0].must_change_password);
         // false wird nicht geschrieben, true schon
         let mut u = local_user("bob", "geheim-123");
-        assert!(!serde_json::to_string(&u).unwrap().contains("must_change_password"));
+        assert!(!serde_json::to_string(&u)
+            .unwrap()
+            .contains("must_change_password"));
         u.must_change_password = true;
-        assert!(serde_json::to_string(&u).unwrap().contains("\"must_change_password\":true"));
+        assert!(serde_json::to_string(&u)
+            .unwrap()
+            .contains("\"must_change_password\":true"));
     }
 
     #[test]
     fn allowed_paths_while_password_change_required() {
-        for p in ["/api/auth/status", "/api/auth/login", "/api/auth/logout", "/api/auth/password"] {
+        for p in [
+            "/api/auth/status",
+            "/api/auth/login",
+            "/api/auth/logout",
+            "/api/auth/password",
+        ] {
             assert!(allowed_while_password_change_required(p), "{p}");
         }
-        for p in ["/api/state", "/api/users", "/api/auth/unlock", "/api/auth/totp/begin", "/ws/terminal"] {
+        for p in [
+            "/api/state",
+            "/api/users",
+            "/api/auth/unlock",
+            "/api/auth/totp/begin",
+            "/ws/terminal",
+        ] {
             assert!(!allowed_while_password_change_required(p), "{p}");
         }
     }
@@ -2053,7 +2162,10 @@ mod tests {
         let ticket = auth.issue_ws_ticket("session-token-123");
         assert!(ticket.len() >= 32);
         // Erster Konsum liefert das Session-Token, zweiter schlägt fehl (Einmal-Ticket)
-        assert_eq!(auth.consume_ws_ticket(&ticket).as_deref(), Some("session-token-123"));
+        assert_eq!(
+            auth.consume_ws_ticket(&ticket).as_deref(),
+            Some("session-token-123")
+        );
         assert!(auth.consume_ws_ticket(&ticket).is_none());
         // Unbekannte Tickets werden abgelehnt
         assert!(auth.consume_ws_ticket("unbekannt").is_none());
@@ -2089,7 +2201,8 @@ mod tests {
 
     fn auth_with_oidc(dir: &TempDir) -> Auth {
         let auth = Auth::load(&dir.0).unwrap();
-        auth.change_own_password("admin", Some(DEFAULT_ADMIN_PASSWORD), "neues-geheimnis").unwrap();
+        auth.change_own_password("admin", Some(DEFAULT_ADMIN_PASSWORD), "neues-geheimnis")
+            .unwrap();
         auth.set_oidc_config(OidcConfig {
             enabled: true,
             issuer: "https://idp.example".into(),
@@ -2118,9 +2231,17 @@ mod tests {
     fn oidc_maps_by_subject_not_by_name() {
         let dir = TempDir::new();
         let auth = auth_with_oidc(&dir);
-        assert_eq!(auth.provision_oidc_user("anna", "https://idp.example|1", &[]).unwrap(), "anna");
+        assert_eq!(
+            auth.provision_oidc_user("anna", "https://idp.example|1", &[])
+                .unwrap(),
+            "anna"
+        );
         // Umbenennung beim IdP: gleiches Konto
-        assert_eq!(auth.provision_oidc_user("anna.neu", "https://idp.example|1", &[]).unwrap(), "anna");
+        assert_eq!(
+            auth.provision_oidc_user("anna.neu", "https://idp.example|1", &[])
+                .unwrap(),
+            "anna"
+        );
         // Anderes IdP-Konto mit gleichem Namen: abgelehnt
         assert_eq!(
             auth.provision_oidc_user("anna", "https://idp.example|2", &[]),
@@ -2133,11 +2254,28 @@ mod tests {
     fn oidc_disabled_account_stays_disabled() {
         let dir = TempDir::new();
         let auth = auth_with_oidc(&dir);
-        auth.provision_oidc_user("anna", "https://idp.example|1", &[]).unwrap();
-        let id = auth.list_users().iter().find(|u| u.username == "anna").unwrap().id.clone();
-        auth.update_user(&id, None, None, Some(false), "admin").unwrap();
-        assert!(auth.provision_oidc_user("anna", "https://idp.example|1", &[]).is_err());
-        assert!(!auth.list_users().iter().find(|u| u.username == "anna").unwrap().enabled);
+        auth.provision_oidc_user("anna", "https://idp.example|1", &[])
+            .unwrap();
+        let id = auth
+            .list_users()
+            .iter()
+            .find(|u| u.username == "anna")
+            .unwrap()
+            .id
+            .clone();
+        auth.update_user(&id, None, None, Some(false), "admin")
+            .unwrap();
+        assert!(auth
+            .provision_oidc_user("anna", "https://idp.example|1", &[])
+            .is_err());
+        assert!(
+            !auth
+                .list_users()
+                .iter()
+                .find(|u| u.username == "anna")
+                .unwrap()
+                .enabled
+        );
     }
 
     #[test]
@@ -2152,16 +2290,26 @@ mod tests {
             u.vault_secret = Some("v".into());
             f.users.push(u);
         }
-        assert_eq!(auth.provision_oidc_user("bert", "https://idp.example|b", &[]).unwrap(), "bert");
+        assert_eq!(
+            auth.provision_oidc_user("bert", "https://idp.example|b", &[])
+                .unwrap(),
+            "bert"
+        );
         // Danach fest gebunden: ein anderes Subject mit dem Namen kommt nicht mehr rein
-        assert!(auth.provision_oidc_user("bert", "https://idp.example|x", &[]).is_err());
+        assert!(auth
+            .provision_oidc_user("bert", "https://idp.example|x", &[])
+            .is_err());
     }
 
     #[test]
     fn ldap_provision_never_takes_over_or_reenables() {
         let dir = TempDir::new();
         let auth = Auth::load(&dir.0).unwrap();
-        auth.set_ldap_config(LdapConfig { enabled: true, auto_provision: true, ..Default::default() });
+        auth.set_ldap_config(LdapConfig {
+            enabled: true,
+            auto_provision: true,
+            ..Default::default()
+        });
         {
             let mut f = auth.file.wr();
             f.users.push(local_user("carl", "geheimnis1"));
@@ -2172,11 +2320,28 @@ mod tests {
             f.users.push(d);
         }
         assert!(auth.provision_ldap_user("carl", &[]).is_err());
-        assert!(!auth.list_users().iter().find(|u| u.username == "carl").unwrap().ldap);
+        assert!(
+            !auth
+                .list_users()
+                .iter()
+                .find(|u| u.username == "carl")
+                .unwrap()
+                .ldap
+        );
         assert!(auth.provision_ldap_user("dora", &[]).is_err());
-        assert!(!auth.list_users().iter().find(|u| u.username == "dora").unwrap().enabled);
+        assert!(
+            !auth
+                .list_users()
+                .iter()
+                .find(|u| u.username == "dora")
+                .unwrap()
+                .enabled
+        );
         // Gesperrter Benutzer: Login scheitert, ohne LDAP zu fragen
-        assert_eq!(block_on(auth.login("dora", Some("pw"), None)), Err("invalid_credentials"));
+        assert_eq!(
+            block_on(auth.login("dora", Some("pw"), None)),
+            Err("invalid_credentials")
+        );
         // Neuer LDAP-Benutzer wird weiterhin angelegt
         assert!(auth.provision_ldap_user("emil", &[]).is_ok());
     }
@@ -2190,8 +2355,13 @@ mod tests {
             auth.verify_sftp_password("admin", DEFAULT_ADMIN_PASSWORD, "192.0.2.1"),
             Err("password_change_required")
         );
-        auth.change_own_password("admin", Some(DEFAULT_ADMIN_PASSWORD), "neues-geheimnis").unwrap();
-        assert_eq!(auth.verify_sftp_password("ADMIN", "neues-geheimnis", "192.0.2.1").unwrap(), "admin");
+        auth.change_own_password("admin", Some(DEFAULT_ADMIN_PASSWORD), "neues-geheimnis")
+            .unwrap();
+        assert_eq!(
+            auth.verify_sftp_password("ADMIN", "neues-geheimnis", "192.0.2.1")
+                .unwrap(),
+            "admin"
+        );
         // Mit TOTP: Passwort allein reicht nicht
         auth.file.wr().users[0].totp_secret = Some(base32_encode(b"12345678901234567890"));
         assert_eq!(

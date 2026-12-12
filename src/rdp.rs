@@ -12,8 +12,8 @@ use ironrdp_connector::sspi::NetworkRequest;
 use ironrdp_connector::{
     ClientConnector, Config, ConnectionOutcome, Credentials, DesktopSize, ServerName,
 };
-use ironrdp_input::{Database, MouseButton, MousePosition, Operation, Scancode, WheelRotations};
 use ironrdp_graphics::image_processing::PixelFormat;
+use ironrdp_input::{Database, MouseButton, MousePosition, Operation, Scancode, WheelRotations};
 use ironrdp_pdu::geometry::InclusiveRectangle;
 use ironrdp_pdu::{gcc, rdp};
 use ironrdp_session::image::DecodedImage;
@@ -135,10 +135,12 @@ async fn run_inner(
         .await?
         .next()
         .context("Hostname kann nicht aufgelöst werden")?;
-    let stream = socket
-        .connect(addr)
-        .await
-        .with_context(|| format!("TCP-Verbindung zu {}:{} fehlgeschlagen", conn.host, conn.port))?;
+    let stream = socket.connect(addr).await.with_context(|| {
+        format!(
+            "TCP-Verbindung zu {}:{} fehlgeschlagen",
+            conn.host, conn.port
+        )
+    })?;
     let _ = stream.set_nodelay(true);
     let client_addr = stream.local_addr()?;
 
@@ -213,8 +215,16 @@ async fn run_inner(
     match crate::hostkeys::check_rdp(&state.data_dir, &conn.host, conn.port, &server_public_key)? {
         crate::hostkeys::RdpCheck::Match => {}
         crate::hostkeys::RdpCheck::Learned(fp) => {
-            tracing::info!("RDP {}:{}: neuer Server-Schlüssel gespeichert ({fp})", conn.host, conn.port);
-            send_status(out, "info", format!("Neuer Server-Schlüssel gespeichert: {fp}"));
+            tracing::info!(
+                "RDP {}:{}: neuer Server-Schlüssel gespeichert ({fp})",
+                conn.host,
+                conn.port
+            );
+            send_status(
+                out,
+                "info",
+                format!("Neuer Server-Schlüssel gespeichert: {fp}"),
+            );
         }
     }
     let mut framed: RdpFramed = ironrdp_async::Framed::new(tls_stream);
@@ -252,7 +262,11 @@ async fn run_inner(
 
     let (w, h) = (result.desktop_size.width, result.desktop_size.height);
     let mut image = DecodedImage::new(PixelFormat::RgbA32, w, h);
-    send_status(out, "info", format!("Verbunden mit {}:{}", conn.host, conn.port));
+    send_status(
+        out,
+        "info",
+        format!("Verbunden mit {}:{}", conn.host, conn.port),
+    );
     send_resize(out, w, h);
 
     let mut dirty = DirtyRegion::default();
@@ -438,11 +452,32 @@ fn scancode_for_code(code: &str) -> Option<Scancode> {
         "F12" => 0x58,
         c if c.starts_with("Key") && c.len() == 4 => {
             const LETTERS: &[(&str, u16)] = &[
-                ("Q", 0x10), ("W", 0x11), ("E", 0x12), ("R", 0x13), ("T", 0x14), ("Y", 0x15),
-                ("U", 0x16), ("I", 0x17), ("O", 0x18), ("P", 0x19), ("A", 0x1E), ("S", 0x1F),
-                ("D", 0x20), ("F", 0x21), ("G", 0x22), ("H", 0x23), ("J", 0x24), ("K", 0x25),
-                ("L", 0x26), ("Z", 0x2C), ("X", 0x2D), ("C", 0x2E), ("V", 0x2F), ("B", 0x30),
-                ("N", 0x31), ("M", 0x32),
+                ("Q", 0x10),
+                ("W", 0x11),
+                ("E", 0x12),
+                ("R", 0x13),
+                ("T", 0x14),
+                ("Y", 0x15),
+                ("U", 0x16),
+                ("I", 0x17),
+                ("O", 0x18),
+                ("P", 0x19),
+                ("A", 0x1E),
+                ("S", 0x1F),
+                ("D", 0x20),
+                ("F", 0x21),
+                ("G", 0x22),
+                ("H", 0x23),
+                ("J", 0x24),
+                ("K", 0x25),
+                ("L", 0x26),
+                ("Z", 0x2C),
+                ("X", 0x2D),
+                ("C", 0x2E),
+                ("V", 0x2F),
+                ("B", 0x30),
+                ("N", 0x31),
+                ("M", 0x32),
             ];
             LETTERS
                 .iter()

@@ -103,10 +103,8 @@ impl PlatformInfo {
                 *a = b;
             }
         }
-        if self.role.is_empty() || self.role == "other" {
-            if !o.role.is_empty() {
-                self.role = o.role;
-            }
+        if (self.role.is_empty() || self.role == "other") && !o.role.is_empty() {
+            self.role = o.role;
         }
         for d in o.detail {
             if !self.detail.contains(&d) && self.detail.len() < 8 {
@@ -116,7 +114,9 @@ impl PlatformInfo {
     }
 }
 
-pub const ROLES: &[&str] = &["encoder", "decoder", "codec", "switcher", "recorder", "control", "other"];
+pub const ROLES: &[&str] = &[
+    "encoder", "decoder", "codec", "switcher", "recorder", "control", "other",
+];
 
 // ---------------------------------------------------------------------------
 // Rollen-Erkennung aus Modellbezeichnungen
@@ -136,12 +136,43 @@ pub fn role_from_model(platform: Option<AvStandard>, model: &str) -> Option<&'st
     let is = |p: AvStandard| platform == Some(p);
     // ohne bekannte Plattform nur eindeutige Herstellerbegriffe auswerten
     let crestron = (is(AvStandard::Crestron) || platform.is_none())
-        && (has("NVX") || starts_any(&m, &["CP3", "CP4", "MC3", "MC4", "PRO3", "PRO4", "RMC3", "RMC4", "VC-4", "DIN-AP", "DMPS"]) || (is(AvStandard::Crestron) && starts_any(&m, &["AV3", "AV4", "CP2", "MC2", "VC4"])));
+        && (has("NVX")
+            || starts_any(
+                &m,
+                &[
+                    "CP3", "CP4", "MC3", "MC4", "PRO3", "PRO4", "RMC3", "RMC4", "VC-4", "DIN-AP",
+                    "DMPS",
+                ],
+            )
+            || (is(AvStandard::Crestron) && starts_any(&m, &["AV3", "AV4", "CP2", "MC2", "VC4"])));
     let amx = (is(AvStandard::Amx) || platform.is_none())
-        && (has("SVSI") || has("NMX-") || has("NETLINX") || (is(AvStandard::Amx) && starts_any(&m, &["NX-", "NI-", "DVX-", "NX ", "MCP-", "N1", "N2", "N3", "N4", "N5", "N6", "N7", "N8", "N9"])));
+        && (has("SVSI")
+            || has("NMX-")
+            || has("NETLINX")
+            || (is(AvStandard::Amx)
+                && starts_any(
+                    &m,
+                    &[
+                        "NX-", "NI-", "DVX-", "NX ", "MCP-", "N1", "N2", "N3", "N4", "N5", "N6",
+                        "N7", "N8", "N9",
+                    ],
+                )));
     let lightware = (is(AvStandard::Lightware) || platform.is_none())
-        && (has("LIGHTWARE") || has("UBEX") || has("VINX") || has("TAURUS") || (is(AvStandard::Lightware) && (has("TPN") || has("TPX") || has("TPS") || has("UCX") || has("MMX") || has("MX2") || has("HDMI") || has("DP-"))));
-    let matrox = (is(AvStandard::Matrox) || platform.is_none()) && (has("MATROX") || has("MAEVEX") || has("CONVERTIP") || has("MONARCH") || has("MTXCIP"));
+        && (has("LIGHTWARE")
+            || has("UBEX")
+            || has("VINX")
+            || has("TAURUS")
+            || (is(AvStandard::Lightware)
+                && (has("TPN")
+                    || has("TPX")
+                    || has("TPS")
+                    || has("UCX")
+                    || has("MMX")
+                    || has("MX2")
+                    || has("HDMI")
+                    || has("DP-"))));
+    let matrox = (is(AvStandard::Matrox) || platform.is_none())
+        && (has("MATROX") || has("MAEVEX") || has("CONVERTIP") || has("MONARCH") || has("MTXCIP"));
     if crestron {
         if has("NVX") {
             // DM-NVX-E30/E760/E20 = Encoder, D30/D80/D20/D200 = Decoder, 35x/36x/38x = wahlweise
@@ -199,7 +230,7 @@ pub fn role_from_model(platform: Option<AvStandard>, model: &str) -> Option<&'st
             return Some("encoder");
         }
         // ConvertIP: SRH/SRS/SRST = Sender, DRH/DRS = Empfänger, DSH = beides
-        let tail = m.rsplit(|c: char| c == ' ' || c == '-').next().unwrap_or("");
+        let tail = m.rsplit([' ', '-']).next().unwrap_or("");
         return if tail.starts_with('S') && tail.len() <= 4 {
             Some("encoder")
         } else if tail.starts_with("DR") {
@@ -228,7 +259,11 @@ pub fn kind_of_role(role: &str) -> &'static str {
 /// (mit Nullen auf 256 Byte aufgefüllt).
 pub fn crestron_query(hostname: &str) -> Vec<u8> {
     let mut q = vec![0x14, 0x00, 0x00, 0x00, 0x01, 0x04, 0x00, 0x03, 0x00, 0x00];
-    let h: Vec<u8> = hostname.bytes().filter(|b| b.is_ascii_graphic()).take(255).collect();
+    let h: Vec<u8> = hostname
+        .bytes()
+        .filter(|b| b.is_ascii_graphic())
+        .take(255)
+        .collect();
     q.extend_from_slice(&h);
     q.resize(10 + 256, 0);
     q
@@ -236,7 +271,12 @@ pub fn crestron_query(hostname: &str) -> Vec<u8> {
 
 fn cstr(b: &[u8]) -> String {
     let end = b.iter().position(|c| *c == 0).unwrap_or(b.len());
-    String::from_utf8_lossy(&b[..end]).chars().filter(|c| !c.is_control()).collect::<String>().trim().to_string()
+    String::from_utf8_lossy(&b[..end])
+        .chars()
+        .filter(|c| !c.is_control())
+        .collect::<String>()
+        .trim()
+        .to_string()
 }
 
 /// Antwort (erstes Byte 0x15): Hostname ab Byte 10, ab Byte 266 ein Text wie
@@ -258,18 +298,29 @@ pub fn parse_crestron_reply(buf: &[u8]) -> Option<PlatformInfo> {
         Some((model, rest)) => {
             p.model = model.trim().to_string();
             if let Some(v) = rest.strip_prefix('v') {
-                p.firmware = v.split(|c: char| c == ' ' || c == ',' || c == ']').next().unwrap_or("").to_string();
+                p.firmware = v.split([' ', ',', ']']).next().unwrap_or("").to_string();
             }
             if let Some(i) = rest.find("@E-") {
-                let hex: String = rest[i + 3..].chars().take_while(|c| c.is_ascii_hexdigit()).take(12).collect();
+                let hex: String = rest[i + 3..]
+                    .chars()
+                    .take_while(|c| c.is_ascii_hexdigit())
+                    .take(12)
+                    .collect();
                 if hex.len() == 12 {
-                    p.mac = hex.as_bytes().chunks(2).map(|c| String::from_utf8_lossy(c).to_ascii_lowercase()).collect::<Vec<_>>().join(":");
+                    p.mac = hex
+                        .as_bytes()
+                        .chunks(2)
+                        .map(|c| String::from_utf8_lossy(c).to_ascii_lowercase())
+                        .collect::<Vec<_>>()
+                        .join(":");
                 }
             }
         }
         None => p.model = data.split_whitespace().next().unwrap_or("").to_string(),
     }
-    p.role = role_from_model(Some(AvStandard::Crestron), &p.model).unwrap_or("other").into();
+    p.role = role_from_model(Some(AvStandard::Crestron), &p.model)
+        .unwrap_or("other")
+        .into();
     Some(p.clipped())
 }
 
@@ -281,7 +332,9 @@ pub fn parse_crestron_reply(buf: &[u8]) -> Option<PlatformInfo> {
 /// Auch Fremdgeräte (Projektoren, Gateways) senden AMX-Beacons: dann ohne Plattform.
 pub fn parse_amx_beacon(buf: &[u8]) -> Option<PlatformInfo> {
     let s = String::from_utf8_lossy(buf);
-    let body = s.trim_matches(|c: char| c.is_control() || c == ' ').strip_prefix("AMXB")?;
+    let body = s
+        .trim_matches(|c: char| c.is_control() || c == ' ')
+        .strip_prefix("AMXB")?;
     let mut kv: HashMap<String, String> = HashMap::new();
     for part in body.split('<').skip(1) {
         let part = part.trim_end_matches(|c: char| c == '>' || c.is_whitespace() || c.is_control());
@@ -296,13 +349,22 @@ pub fn parse_amx_beacon(buf: &[u8]) -> Option<PlatformInfo> {
     let model = kv.get("model").cloned().unwrap_or_default();
     let class = kv.get("sdkclass").cloned().unwrap_or_default();
     let low = make.to_ascii_lowercase();
-    let platform = (low.contains("amx") || low.contains("svsi") || low.contains("harman")).then_some(AvStandard::Amx);
+    let platform = (low.contains("amx") || low.contains("svsi") || low.contains("harman"))
+        .then_some(AvStandard::Amx);
     let mut p = PlatformInfo {
         platform,
-        make: if make.is_empty() { "AMX-Beacon".into() } else { make },
+        make: if make.is_empty() {
+            "AMX-Beacon".into()
+        } else {
+            make
+        },
         model,
         firmware: kv.get("revision").cloned().unwrap_or_default(),
-        name: kv.get("config-name").or_else(|| kv.get("uuid")).cloned().unwrap_or_default(),
+        name: kv
+            .get("config-name")
+            .or_else(|| kv.get("uuid"))
+            .cloned()
+            .unwrap_or_default(),
         source: "AMX Device Discovery (UDP 9131)".into(),
         ..Default::default()
     };
@@ -325,8 +387,10 @@ pub fn parse_amx_beacon(buf: &[u8]) -> Option<PlatformInfo> {
 pub fn parse_svsi_status(text: &str) -> Option<PlatformInfo> {
     let mut kind = None;
     let mut kv: Vec<(String, String)> = Vec::new();
-    for line in text.split(|c| c == '\r' || c == '\n') {
-        let Some((k, v)) = line.trim().split_once(':') else { continue };
+    for line in text.split(['\r', '\n']) {
+        let Some((k, v)) = line.trim().split_once(':') else {
+            continue;
+        };
         let (k, v) = (k.trim(), v.trim());
         if kind.is_none() && k.starts_with("SVSI_") {
             kind = Some((k.to_string(), v.to_string()));
@@ -337,7 +401,12 @@ pub fn parse_svsi_status(text: &str) -> Option<PlatformInfo> {
         }
     }
     let (kkey, kval) = kind?;
-    let get = |key: &str| kv.iter().find(|(k, _)| k.eq_ignore_ascii_case(key)).map(|(_, v)| v.clone()).unwrap_or_default();
+    let get = |key: &str| {
+        kv.iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(key))
+            .map(|(_, v)| v.clone())
+            .unwrap_or_default()
+    };
     // SVSI_TXGEN2 → Encoder, SVSI_RXGEN2 → Decoder, SVSI_DVRGEN2 → Recorder …
     let t = kkey.trim_start_matches("SVSI_").to_ascii_uppercase();
     let role = if t.starts_with("TX") || t.starts_with("ENC") {
@@ -356,12 +425,20 @@ pub fn parse_svsi_status(text: &str) -> Option<PlatformInfo> {
         make: "AMX SVSI".into(),
         model: {
             let m = get("MODEL");
-            if m.is_empty() { format!("N-Series ({t})") } else { m }
+            if m.is_empty() {
+                format!("N-Series ({t})")
+            } else {
+                m
+            }
         },
         name: get("NAME"),
         firmware: {
             let r = get("rel");
-            if r.is_empty() { get("SWVER") } else { r }
+            if r.is_empty() {
+                get("SWVER")
+            } else {
+                r
+            }
         },
         serial: kval,
         mac: get("MAC").to_ascii_lowercase(),
@@ -369,7 +446,12 @@ pub fn parse_svsi_status(text: &str) -> Option<PlatformInfo> {
         source: "SVSI-API getStatus (TCP 50002)".into(),
         ..Default::default()
     };
-    for (key, label) in [("STREAM", "Stream"), ("STREAMAUDIO", "Audio-Stream"), ("MODE", "Modus"), ("DVIINPUT", "Eingang")] {
+    for (key, label) in [
+        ("STREAM", "Stream"),
+        ("STREAMAUDIO", "Audio-Stream"),
+        ("MODE", "Modus"),
+        ("DVIINPUT", "Eingang"),
+    ] {
         let v = get(key);
         if !v.is_empty() {
             p.detail.push(format!("{label} {v}"));
@@ -395,10 +477,19 @@ pub fn parse_lw3(text: &str) -> Option<(PlatformInfo, Option<f64>)> {
     };
     let mut temp = None;
     let mut any = false;
-    for line in text.split(|c| c == '\r' || c == '\n') {
-        let line = line.trim().trim_start_matches(|c: char| c == '{' || c == '}' || c.is_ascii_digit() || c == '#');
-        let Some(rest) = line.strip_prefix("pr ").or_else(|| line.strip_prefix("pw ")) else { continue };
-        let Some((path, val)) = rest.split_once('=') else { continue };
+    for line in text.split(['\r', '\n']) {
+        let line = line
+            .trim()
+            .trim_start_matches(|c: char| c == '{' || c == '}' || c.is_ascii_digit() || c == '#');
+        let Some(rest) = line
+            .strip_prefix("pr ")
+            .or_else(|| line.strip_prefix("pw "))
+        else {
+            continue;
+        };
+        let Some((path, val)) = rest.split_once('=') else {
+            continue;
+        };
         let val = val.trim().to_string();
         let prop = path.rsplit('.').next().unwrap_or("");
         match prop {
@@ -408,7 +499,10 @@ pub fn parse_lw3(text: &str) -> Option<(PlatformInfo, Option<f64>)> {
             "MacAddress" => p.mac = val.to_ascii_lowercase().replace('-', ":"),
             "CpuTemperature" => {
                 // „42 C; 0;75; 0;7“ → 42
-                temp = val.split(|c: char| !(c.is_ascii_digit() || c == '.' || c == '-')).find(|s| !s.is_empty()).and_then(|s| s.parse::<f64>().ok());
+                temp = val
+                    .split(|c: char| !(c.is_ascii_digit() || c == '.' || c == '-'))
+                    .find(|s| !s.is_empty())
+                    .and_then(|s| s.parse::<f64>().ok());
             }
             _ => continue,
         }
@@ -417,7 +511,9 @@ pub fn parse_lw3(text: &str) -> Option<(PlatformInfo, Option<f64>)> {
     if !any {
         return None;
     }
-    p.role = role_from_model(Some(AvStandard::Lightware), &p.model).unwrap_or("other").into();
+    p.role = role_from_model(Some(AvStandard::Lightware), &p.model)
+        .unwrap_or("other")
+        .into();
     Some((p.clipped(), temp.filter(|t| (-40.0..=150.0).contains(t))))
 }
 
@@ -435,8 +531,15 @@ async fn tcp_connect(ip: IpAddr, port: u16, iface: Option<&str>) -> Option<tokio
         sock.bind_device(Some(dev.as_bytes())).ok()?;
     }
     // über WLAN länger warten (Funk-Latenz, Energiesparmodus der Geräte)
-    let wait = if crate::netif::via_wireless(ip, iface, &crate::netif::v4_nets()) { CONNECT_TIMEOUT * 3 } else { CONNECT_TIMEOUT };
-    tokio::time::timeout(wait, sock.connect(SocketAddr::new(ip, port))).await.ok()?.ok()
+    let wait = if crate::netif::via_wireless(ip, iface, &crate::netif::v4_nets()) {
+        CONNECT_TIMEOUT * 3
+    } else {
+        CONNECT_TIMEOUT
+    };
+    tokio::time::timeout(wait, sock.connect(SocketAddr::new(ip, port)))
+        .await
+        .ok()?
+        .ok()
 }
 
 pub async fn tcp_open(ip: IpAddr, port: u16, iface: Option<&str>) -> bool {
@@ -445,7 +548,13 @@ pub async fn tcp_open(ip: IpAddr, port: u16, iface: Option<&str>) -> bool {
 
 /// Sendet `req` und liest, bis `done` erfüllt ist, die Gegenseite schließt oder der
 /// Lese-Timeout greift. `None`, wenn keine Verbindung zustande kam.
-async fn tcp_query(ip: IpAddr, port: u16, iface: Option<&str>, req: &[u8], done: impl Fn(&str) -> bool) -> Option<String> {
+async fn tcp_query(
+    ip: IpAddr,
+    port: u16,
+    iface: Option<&str>,
+    req: &[u8],
+    done: impl Fn(&str) -> bool,
+) -> Option<String> {
     let mut s = tcp_connect(ip, port, iface).await?;
     let _ = tokio::time::timeout(READ_TIMEOUT, s.write_all(req)).await;
     let mut buf = Vec::new();
@@ -470,18 +579,30 @@ async fn tcp_query(ip: IpAddr, port: u16, iface: Option<&str>, req: &[u8], done:
 }
 
 pub async fn query_svsi(ip: IpAddr, iface: Option<&str>) -> Option<PlatformInfo> {
-    let txt = tcp_query(ip, SVSI_PORT, iface, b"getStatus\r", |t| t.contains("SVSI_") && t.matches('\r').count() > 6).await?;
+    let txt = tcp_query(ip, SVSI_PORT, iface, b"getStatus\r", |t| {
+        t.contains("SVSI_") && t.matches('\r').count() > 6
+    })
+    .await?;
     parse_svsi_status(&txt)
 }
 
 pub async fn query_lw3(ip: IpAddr, iface: Option<&str>) -> Option<(PlatformInfo, Option<f64>)> {
-    let txt = tcp_query(ip, LW3_PORT, iface, LW3_QUERY.as_bytes(), |t| t.lines().filter(|l| l.trim_start().starts_with('p')).count() >= 4).await?;
+    let txt = tcp_query(ip, LW3_PORT, iface, LW3_QUERY.as_bytes(), |t| {
+        t.lines()
+            .filter(|l| l.trim_start().starts_with('p'))
+            .count()
+            >= 4
+    })
+    .await?;
     parse_lw3(&txt)
 }
 
 /// UDP-Socket für die Crestron-Autodiscovery. Crestron-Geräte antworten an den
 /// Quellport, manche Firmwares nur an 41794 – daher zuerst dieser Port, sonst beliebig.
-pub fn crestron_socket(iface: Option<&str>, fixed_port: bool) -> anyhow::Result<tokio::net::UdpSocket> {
+pub fn crestron_socket(
+    iface: Option<&str>,
+    fixed_port: bool,
+) -> anyhow::Result<tokio::net::UdpSocket> {
     use socket2::{Domain, Protocol, Socket, Type};
     let s = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP))?;
     s.set_reuse_address(true)?;
@@ -506,7 +627,9 @@ pub async fn query_crestron(ip: Ipv4Addr, iface: Option<&str>) -> Option<Platfor
     let mut buf = vec![0u8; 2048];
     for _ in 0..2 {
         let _ = s.send_to(&q, SocketAddr::from((ip, CRESTRON_PORT))).await;
-        if let Ok(Ok((n, from))) = tokio::time::timeout(Duration::from_millis(600), s.recv_from(&mut buf)).await {
+        if let Ok(Ok((n, from))) =
+            tokio::time::timeout(Duration::from_millis(600), s.recv_from(&mut buf)).await
+        {
             if from.ip() == IpAddr::V4(ip) {
                 if let Some(p) = parse_crestron_reply(&buf[..n]) {
                     return Some(p);
@@ -529,7 +652,10 @@ pub struct HostProbe {
 
 /// Fragt je Host die Hersteller-Schnittstellen ab (LW3, SVSI-API) und prüft die
 /// Steuerports von Crestron (CIP) und AMX (ICSP). Max. 128 Hosts parallel.
-pub async fn active_probe(targets: Vec<IpAddr>, iface: Option<String>) -> HashMap<IpAddr, HostProbe> {
+pub async fn active_probe(
+    targets: Vec<IpAddr>,
+    iface: Option<String>,
+) -> HashMap<IpAddr, HostProbe> {
     let sem = Arc::new(tokio::sync::Semaphore::new(128));
     let mut tasks = Vec::new();
     for ip in targets.into_iter().take(1024) {
@@ -546,24 +672,39 @@ pub async fn active_probe(targets: Vec<IpAddr>, iface: Option<String>) -> HashMa
             );
             let mut hp = HostProbe::default();
             if let Some((p, _)) = lw3 {
-                hp.evidence.push(Evidence { standard: AvStandard::Lightware, source: "LW3-Antwort (TCP 6107)".into() });
+                hp.evidence.push(Evidence {
+                    standard: AvStandard::Lightware,
+                    source: "LW3-Antwort (TCP 6107)".into(),
+                });
                 hp.info = Some(p);
             }
             if let Some(p) = svsi {
-                hp.evidence.push(Evidence { standard: AvStandard::Amx, source: "SVSI-API getStatus (TCP 50002)".into() });
+                hp.evidence.push(Evidence {
+                    standard: AvStandard::Amx,
+                    source: "SVSI-API getStatus (TCP 50002)".into(),
+                });
                 match &mut hp.info {
                     Some(i) => i.merge(p),
                     None => hp.info = Some(p),
                 }
             }
             if cip {
-                hp.evidence.push(Evidence { standard: AvStandard::Crestron, source: "TCP 41794 (Crestron CIP)".into() });
+                hp.evidence.push(Evidence {
+                    standard: AvStandard::Crestron,
+                    source: "TCP 41794 (Crestron CIP)".into(),
+                });
             }
             if cips {
-                hp.evidence.push(Evidence { standard: AvStandard::Crestron, source: "TCP 41796 (Crestron Secure CIP)".into() });
+                hp.evidence.push(Evidence {
+                    standard: AvStandard::Crestron,
+                    source: "TCP 41796 (Crestron Secure CIP)".into(),
+                });
             }
             if icsp {
-                hp.evidence.push(Evidence { standard: AvStandard::Amx, source: "TCP 1319 (AMX ICSP/NetLinx)".into() });
+                hp.evidence.push(Evidence {
+                    standard: AvStandard::Amx,
+                    source: "TCP 1319 (AMX ICSP/NetLinx)".into(),
+                });
             }
             if hp.info.is_none() && hp.evidence.is_empty() {
                 return None;
@@ -601,23 +742,43 @@ pub fn poll_api(platform: AvStandard, info: Option<&PlatformInfo>) -> Option<&'s
         AvStandard::Crestron => Some("Crestron CIP (TCP 41794/41796)"),
         AvStandard::Lightware => Some("Lightware LW3 (TCP 6107)"),
         AvStandard::Amx => {
-            let svsi = info.map(|i| i.source.contains("SVSI") || i.make.contains("SVSI") || i.model.to_ascii_uppercase().contains("SVSI")).unwrap_or(false);
+            let svsi = info
+                .map(|i| {
+                    i.source.contains("SVSI")
+                        || i.make.contains("SVSI")
+                        || i.model.to_ascii_uppercase().contains("SVSI")
+                })
+                .unwrap_or(false);
             let ctrl = info.map(|i| i.role == "control").unwrap_or(false);
-            Some(if ctrl && !svsi { "AMX ICSP (TCP 1319)" } else { "SVSI-API (TCP 50002)" })
+            Some(if ctrl && !svsi {
+                "AMX ICSP (TCP 1319)"
+            } else {
+                "SVSI-API (TCP 50002)"
+            })
         }
         _ => None,
     }
 }
 
-pub async fn poll(ip: IpAddr, platform: AvStandard, info: Option<&PlatformInfo>, iface: Option<&str>) -> Option<PollResult> {
+pub async fn poll(
+    ip: IpAddr,
+    platform: AvStandard,
+    info: Option<&PlatformInfo>,
+    iface: Option<&str>,
+) -> Option<PollResult> {
     let api = poll_api(platform, info)?;
-    let mut r = PollResult { api, ..Default::default() };
+    let mut r = PollResult {
+        api,
+        ..Default::default()
+    };
     match platform {
         AvStandard::Crestron => {
             if let IpAddr::V4(v4) = ip {
                 r.info = query_crestron(v4, iface).await;
             }
-            r.ok = r.info.is_some() || tcp_open(ip, CRESTRON_PORT, iface).await || tcp_open(ip, CRESTRON_SECURE_PORT, iface).await;
+            r.ok = r.info.is_some()
+                || tcp_open(ip, CRESTRON_PORT, iface).await
+                || tcp_open(ip, CRESTRON_SECURE_PORT, iface).await;
         }
         AvStandard::Lightware => {
             if let Some((p, t)) = query_lw3(ip, iface).await {
@@ -662,7 +823,10 @@ mod tests {
         assert_eq!(q.len(), 266);
         assert_eq!(&q[..10], &[0x14, 0, 0, 0, 1, 4, 0, 3, 0, 0]);
         assert_eq!(&q[10..17], b"avpilot");
-        let r = crestron_reply("NVX-ENC-HALL1", "DM-NVX-E30 [v7.1.5023.00025 (Mar 03 2025), #4B0C1F2A] @E-00107f1a2b3c");
+        let r = crestron_reply(
+            "NVX-ENC-HALL1",
+            "DM-NVX-E30 [v7.1.5023.00025 (Mar 03 2025), #4B0C1F2A] @E-00107f1a2b3c",
+        );
         let p = parse_crestron_reply(&r).unwrap();
         assert_eq!(p.platform, Some(AvStandard::Crestron));
         assert_eq!(p.name, "NVX-ENC-HALL1");
@@ -670,7 +834,11 @@ mod tests {
         assert_eq!(p.firmware, "7.1.5023.00025");
         assert_eq!(p.mac, "00:10:7f:1a:2b:3c");
         assert_eq!(p.role, "encoder");
-        let cp4 = parse_crestron_reply(&crestron_reply("CP4-ROOM", "CP4 Cntrl Eng [v2.8000.00028 (Jan 10 2025), #0042]")).unwrap();
+        let cp4 = parse_crestron_reply(&crestron_reply(
+            "CP4-ROOM",
+            "CP4 Cntrl Eng [v2.8000.00028 (Jan 10 2025), #0042]",
+        ))
+        .unwrap();
         assert_eq!(cp4.role, "control");
         let nvx = parse_crestron_reply(&crestron_reply("x", "DM-NVX-360 [v7.0]")).unwrap();
         assert_eq!(nvx.role, "codec");
@@ -735,9 +903,18 @@ mod tests {
         assert_eq!(role_from_model(None, "MC4-R"), Some("control"));
         assert_eq!(role_from_model(None, "NMX-ENC-N2312"), Some("encoder"));
         assert_eq!(role_from_model(None, "NMX-DEC-N2322"), Some("decoder"));
-        assert_eq!(role_from_model(Some(AvStandard::Amx), "NX-4200"), Some("control"));
-        assert_eq!(role_from_model(None, "Matrox ConvertIP DRH"), Some("decoder"));
-        assert_eq!(role_from_model(None, "Matrox ConvertIP SRH"), Some("encoder"));
+        assert_eq!(
+            role_from_model(Some(AvStandard::Amx), "NX-4200"),
+            Some("control")
+        );
+        assert_eq!(
+            role_from_model(None, "Matrox ConvertIP DRH"),
+            Some("decoder")
+        );
+        assert_eq!(
+            role_from_model(None, "Matrox ConvertIP SRH"),
+            Some("encoder")
+        );
         assert_eq!(role_from_model(None, "Matrox Maevex 6100"), Some("encoder"));
         assert_eq!(role_from_model(None, "Generic Linux box"), None);
         assert_eq!(kind_of_role("control"), "control");
@@ -751,7 +928,10 @@ mod tests {
         // simulierte SVSI-API und LW3-Gegenstelle auf Loopback-Ports
         let svsi = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let lw3 = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let (sp, lp) = (svsi.local_addr().unwrap().port(), lw3.local_addr().unwrap().port());
+        let (sp, lp) = (
+            svsi.local_addr().unwrap().port(),
+            lw3.local_addr().unwrap().port(),
+        );
         tokio::spawn(async move {
             let (mut s, _) = svsi.accept().await.unwrap();
             let mut b = [0u8; 64];
@@ -766,10 +946,16 @@ mod tests {
             s.write_all(b"pr /.ProductName=VINX-120-HDMI-ENC\r\npr /.FirmwareVersion=2.4.1\r\npr /.SerialNumber=7B0001\r\npr /MANAGEMENT/STATUS.CpuTemperature=51 C; 0;80; 0;5\r\n").await.unwrap();
         });
         let ip: IpAddr = "127.0.0.1".parse().unwrap();
-        let t = tcp_query(ip, sp, None, b"getStatus\r", |t| t.contains("IP:")).await.unwrap();
+        let t = tcp_query(ip, sp, None, b"getStatus\r", |t| t.contains("IP:"))
+            .await
+            .unwrap();
         let p = parse_svsi_status(&t).unwrap();
         assert_eq!((p.role.as_str(), p.name.as_str()), ("decoder", "Decoder 1"));
-        let t = tcp_query(ip, lp, None, LW3_QUERY.as_bytes(), |t| t.matches("pr ").count() >= 4).await.unwrap();
+        let t = tcp_query(ip, lp, None, LW3_QUERY.as_bytes(), |t| {
+            t.matches("pr ").count() >= 4
+        })
+        .await
+        .unwrap();
         let (p, temp) = parse_lw3(&t).unwrap();
         assert_eq!(p.role, "encoder");
         assert_eq!(temp, Some(51.0));

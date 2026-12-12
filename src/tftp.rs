@@ -65,7 +65,11 @@ pub fn ip_in_cidr(ip: IpAddr, base: IpAddr, prefix: u8) -> bool {
                 return false;
             }
             let host_bits = 32 - prefix;
-            let mask = if prefix == 0 { 0 } else { u32::MAX << host_bits };
+            let mask = if prefix == 0 {
+                0
+            } else {
+                u32::MAX << host_bits
+            };
             (u32::from(ip) & mask) == (u32::from(base) & mask)
         }
         (IpAddr::V6(ip), IpAddr::V6(base)) => {
@@ -73,7 +77,11 @@ pub fn ip_in_cidr(ip: IpAddr, base: IpAddr, prefix: u8) -> bool {
                 return false;
             }
             let host_bits = 128 - prefix;
-            let mask = if prefix == 0 { 0 } else { u128::MAX << host_bits };
+            let mask = if prefix == 0 {
+                0
+            } else {
+                u128::MAX << host_bits
+            };
             (u128::from(ip) & mask) == (u128::from(base) & mask)
         }
         _ => false,
@@ -93,7 +101,8 @@ fn allowlist() -> Vec<(IpAddr, u8)> {
 }
 
 fn allowed(ip: IpAddr, list: &[(IpAddr, u8)]) -> bool {
-    list.iter().any(|(base, prefix)| ip_in_cidr(ip, *base, *prefix))
+    list.iter()
+        .any(|(base, prefix)| ip_in_cidr(ip, *base, *prefix))
 }
 
 /// Dateiname im RRQ validieren (gleiche Regeln wie im Repository).
@@ -102,11 +111,15 @@ fn valid_part(s: &str) -> bool {
         && s.len() <= 64
         && !s.starts_with('.')
         && !s.contains("..")
-        && s.chars().all(|c| c.is_ascii_alphanumeric() || "-_.() ".contains(c))
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || "-_.() ".contains(c))
 }
 
 /// Repository-Pfad auflösen: <typ>/<version|current>/<datei>.
-pub fn resolve_firmware(state: &AppState, path: &str) -> Option<(FirmwareFile, std::path::PathBuf)> {
+pub fn resolve_firmware(
+    state: &AppState,
+    path: &str,
+) -> Option<(FirmwareFile, std::path::PathBuf)> {
     let mut parts = path.split('/');
     let (Some(typ), Some(version), Some(filename), None) =
         (parts.next(), parts.next(), parts.next(), parts.next())
@@ -118,7 +131,10 @@ pub fn resolve_firmware(state: &AppState, path: &str) -> Option<(FirmwareFile, s
     }
     let store = state.store.rd();
     let rec = if version == "current" {
-        store.firmware.iter().find(|f| f.device_type == typ && f.is_current && f.filename == filename)
+        store
+            .firmware
+            .iter()
+            .find(|f| f.device_type == typ && f.is_current && f.filename == filename)
     } else {
         store
             .firmware
@@ -135,13 +151,18 @@ pub fn resolve_firmware(state: &AppState, path: &str) -> Option<(FirmwareFile, s
 }
 
 /// RRQ-Paket zerlegen: Dateiname, Modus, Optionen (blksize, tsize).
-pub fn parse_rrq(data: &[u8]) -> Option<(String, String, Vec<(String, String)>)> {
+/// Leseanfrage: Dateiname, Modus, Optionen (Name, Wert).
+type Rrq = (String, String, Vec<(String, String)>);
+
+pub fn parse_rrq(data: &[u8]) -> Option<Rrq> {
     if data.len() < 4 || data[0] != 0 || data[1] != 1 {
         return None;
     }
     let mut parts = data[2..].split(|b| *b == 0).filter(|p| !p.is_empty());
     let filename = String::from_utf8(parts.next()?.to_vec()).ok()?;
-    let mode = String::from_utf8(parts.next()?.to_vec()).ok()?.to_lowercase();
+    let mode = String::from_utf8(parts.next()?.to_vec())
+        .ok()?
+        .to_lowercase();
     let mut options = Vec::new();
     while let (Some(k), Some(v)) = (parts.next(), parts.next()) {
         options.push((
@@ -187,7 +208,9 @@ pub async fn serve(state: Arc<AppState>, addr: std::net::SocketAddr) -> anyhow::
         let data = &buf[..n];
         // WRQ und alles andere außer RRQ ablehnen
         if data.len() >= 2 && data[0] == 0 && data[1] == 2 {
-            let _ = sock.send_to(&error_packet(4, "write not allowed"), peer).await;
+            let _ = sock
+                .send_to(&error_packet(4, "write not allowed"), peer)
+                .await;
             continue;
         }
         let Some((filename, mode, options)) = parse_rrq(data) else {
@@ -198,11 +221,15 @@ pub async fn serve(state: Arc<AppState>, addr: std::net::SocketAddr) -> anyhow::
             continue;
         }
         if mode != "octet" {
-            let _ = sock.send_to(&error_packet(4, "only octet mode"), peer).await;
+            let _ = sock
+                .send_to(&error_packet(4, "only octet mode"), peer)
+                .await;
             continue;
         }
         let Some(slot) = SessionSlot::acquire(peer.ip()) else {
-            let _ = sock.send_to(&error_packet(0, "too many transfers"), peer).await;
+            let _ = sock
+                .send_to(&error_packet(0, "too many transfers"), peer)
+                .await;
             continue;
         };
         let state = state.clone();
@@ -215,24 +242,32 @@ pub async fn serve(state: Arc<AppState>, addr: std::net::SocketAddr) -> anyhow::
     }
 }
 
-async fn handle_rrq(state: Arc<AppState>, peer: SocketAddr, filename: String, options: Vec<(String, String)>) -> anyhow::Result<()> {
+async fn handle_rrq(
+    state: Arc<AppState>,
+    peer: SocketAddr,
+    filename: String,
+    options: Vec<(String, String)>,
+) -> anyhow::Result<()> {
     let sock = UdpSocket::bind(("0.0.0.0", 0)).await?;
     let Some((rec, path)) = resolve_firmware(&state, &filename) else {
-        sock.send_to(&error_packet(1, "file not found"), peer).await?;
+        sock.send_to(&error_packet(1, "file not found"), peer)
+            .await?;
         return Ok(());
     };
     // Datei blockweise lesen statt komplett in den Speicher
     let file = match std::fs::File::open(&path) {
         Ok(f) => f,
         Err(_) => {
-            sock.send_to(&error_packet(3, "file unreadable"), peer).await?;
+            sock.send_to(&error_packet(3, "file unreadable"), peer)
+                .await?;
             return Ok(());
         }
     };
     let total = match file.metadata() {
         Ok(m) if m.len() as usize <= MAX_FILE_BYTES => m.len() as usize,
         _ => {
-            sock.send_to(&error_packet(3, "file unreadable"), peer).await?;
+            sock.send_to(&error_packet(3, "file unreadable"), peer)
+                .await?;
             return Ok(());
         }
     };
@@ -264,7 +299,6 @@ async fn handle_rrq(state: Arc<AppState>, peer: SocketAddr, filename: String, op
         Some(&peer.ip().to_string()),
     );
     // OACK senden (falls Optionen), dann DATA-Blöcke; mit Retransmits
-    let mut block: u16 = 0;
     if oack {
         let mut pkt = vec![0, 6];
         for (k, v) in &oack_opts {
@@ -277,7 +311,7 @@ async fn handle_rrq(state: Arc<AppState>, peer: SocketAddr, filename: String, op
     }
     let mut offset = 0usize;
     let mut chunk = vec![0u8; blksize];
-    block = 1;
+    let mut block: u16 = 1;
     loop {
         let len = blksize.min(total - offset);
         read_exact_at(&file, &mut chunk[..len], offset as u64)?;
@@ -303,17 +337,22 @@ fn read_exact_at(file: &std::fs::File, buf: &mut [u8], offset: u64) -> std::io::
 }
 
 /// Paket senden und auf passende ACK warten (Timeout + Retransmits).
-async fn send_reliable(sock: &UdpSocket, peer: SocketAddr, pkt: &[u8], expected_ack: u16) -> anyhow::Result<()> {
+async fn send_reliable(
+    sock: &UdpSocket,
+    peer: SocketAddr,
+    pkt: &[u8],
+    expected_ack: u16,
+) -> anyhow::Result<()> {
     for _ in 0..MAX_RETRIES {
         sock.send_to(pkt, peer).await?;
         let mut buf = [0u8; 2048];
-        match tokio::time::timeout(Duration::from_millis(TIMEOUT_MS), sock.recv_from(&mut buf)).await {
-            Ok(Ok((_, from))) if from == peer => {
-                if ack_block(&buf[..4]) == Some(expected_ack) {
-                    return Ok(());
-                }
-                // Anderes Paket (z. B. alter DATA-Duplikat): ignorieren und weiter warten
+        match tokio::time::timeout(Duration::from_millis(TIMEOUT_MS), sock.recv_from(&mut buf))
+            .await
+        {
+            Ok(Ok((_, from))) if from == peer && ack_block(&buf[..4]) == Some(expected_ack) => {
+                return Ok(());
             }
+            // Anderes Paket (z. B. alter DATA-Duplikat): ignorieren und weiter warten
             _ => {}
         }
     }
@@ -329,14 +368,24 @@ mod tests {
         let base: IpAddr = "192.168.1.0".parse().unwrap();
         assert!(ip_in_cidr("192.168.1.77".parse().unwrap(), base, 24));
         assert!(!ip_in_cidr("192.168.2.1".parse().unwrap(), base, 24));
-        assert!(ip_in_cidr("10.9.8.7".parse().unwrap(), "10.0.0.0".parse().unwrap(), 8));
-        assert!(!ip_in_cidr("11.0.0.1".parse().unwrap(), "10.0.0.0".parse().unwrap(), 8));
+        assert!(ip_in_cidr(
+            "10.9.8.7".parse().unwrap(),
+            "10.0.0.0".parse().unwrap(),
+            8
+        ));
+        assert!(!ip_in_cidr(
+            "11.0.0.1".parse().unwrap(),
+            "10.0.0.0".parse().unwrap(),
+            8
+        ));
     }
 
     #[test]
     fn rrq_parsing() {
         let mut pkt = vec![0, 1];
-        pkt.extend_from_slice(b"decoder-x100/current/decoder.bin\0octet\0blksize\0512\0tsize\00\0");
+        pkt.extend_from_slice(
+            b"decoder-x100/current/decoder.bin\0octet\0blksize\x00512\x00tsize\x000\x00",
+        );
         let (file, mode, opts) = parse_rrq(&pkt).unwrap();
         assert_eq!(file, "decoder-x100/current/decoder.bin");
         assert_eq!(mode, "octet");
@@ -358,7 +407,11 @@ mod tests {
         assert!(valid_part("1.4.2"));
         // Hersteller-Dateinamen mit Klammern (TP-Link "(UN)" etc.)
         assert!(valid_part("TL-SG116E(UN)"));
-        assert!(valid_part("TL-SG116E(UN) 2.20_20230220_up.bin".replace(' ', "_").as_str()));
+        assert!(valid_part(
+            "TL-SG116E(UN) 2.20_20230220_up.bin"
+                .replace(' ', "_")
+                .as_str()
+        ));
         assert!(!valid_part(".."));
         assert!(!valid_part(".hidden"));
         assert!(!valid_part("a/b"));
@@ -368,7 +421,9 @@ mod tests {
     #[test]
     fn session_slots_are_limited_and_released() {
         let ip: IpAddr = "198.51.100.7".parse().unwrap();
-        let slots: Vec<_> = (0..MAX_SESSIONS_PER_IP).map(|_| SessionSlot::acquire(ip).unwrap()).collect();
+        let slots: Vec<_> = (0..MAX_SESSIONS_PER_IP)
+            .map(|_| SessionSlot::acquire(ip).unwrap())
+            .collect();
         assert!(SessionSlot::acquire(ip).is_none());
         drop(slots);
         assert!(SessionSlot::acquire(ip).is_some());

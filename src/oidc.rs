@@ -72,7 +72,13 @@ async fn discovery(auth: &Auth, state: &OidcState) -> Result<OidcDiscovery> {
         "{}/.well-known/openid-configuration",
         cfg.issuer.trim_end_matches('/')
     );
-    let doc: OidcDiscovery = client().get(&url).send().await?.error_for_status()?.json().await?;
+    let doc: OidcDiscovery = client()
+        .get(&url)
+        .send()
+        .await?
+        .error_for_status()?
+        .json()
+        .await?;
     state
         .discovery
         .lock()
@@ -88,8 +94,17 @@ async fn jwks(auth: &Auth, state: &OidcState) -> Result<jsonwebtoken::jwk::JwkSe
         }
     }
     let doc = discovery(auth, state).await?;
-    let keys: jsonwebtoken::jwk::JwkSet = client().get(&doc.jwks_uri).send().await?.error_for_status()?.json().await?;
-    state.jwks.lk().replace((crate::models::now_epoch(), keys.clone()));
+    let keys: jsonwebtoken::jwk::JwkSet = client()
+        .get(&doc.jwks_uri)
+        .send()
+        .await?
+        .error_for_status()?
+        .json()
+        .await?;
+    state
+        .jwks
+        .lk()
+        .replace((crate::models::now_epoch(), keys.clone()));
     Ok(keys)
 }
 
@@ -112,11 +127,19 @@ pub async fn begin(auth: &Auth, state: &OidcState, redirect_uri: &str) -> Result
     };
     state.pending.lk().insert(
         state_id.clone(),
-        (verifier, nonce.clone(), redirect_uri.to_string(), crate::models::now_epoch()),
+        (
+            verifier,
+            nonce.clone(),
+            redirect_uri.to_string(),
+            crate::models::now_epoch(),
+        ),
     );
     // Abgelaufene States aufräumen (10 Minuten)
     let now = crate::models::now_epoch();
-    state.pending.lk().retain(|_, (_, _, _, ts)| now - *ts < 600);
+    state
+        .pending
+        .lk()
+        .retain(|_, (_, _, _, ts)| now - *ts < 600);
     let url = format!(
         "{}?response_type=code&client_id={}&redirect_uri={}&scope={}&state={}&nonce={}&code_challenge={}&code_challenge_method=S256",
         doc.authorization_endpoint,
@@ -141,7 +164,12 @@ pub struct OidcIdentity {
     pub groups: Vec<String>,
 }
 
-pub async fn finish(auth: &Auth, state: &OidcState, code: &str, state_id: &str) -> Result<OidcIdentity> {
+pub async fn finish(
+    auth: &Auth,
+    state: &OidcState,
+    code: &str,
+    state_id: &str,
+) -> Result<OidcIdentity> {
     let cfg = auth.get_oidc_config().context("oidc_disabled")?;
     let (verifier, expected_nonce, redirect_uri, created) = state
         .pending
@@ -163,7 +191,11 @@ pub async fn finish(auth: &Auth, state: &OidcState, code: &str, state_id: &str) 
     if let Some(secret) = &cfg.client_secret {
         form.push(("client_secret", secret.clone()));
     }
-    let resp = client().post(&doc.token_endpoint).form(&form).send().await?;
+    let resp = client()
+        .post(&doc.token_endpoint)
+        .form(&form)
+        .send()
+        .await?;
     if !resp.status().is_success() {
         let status = resp.status();
         let text = resp.text().await.unwrap_or_default();
@@ -173,7 +205,9 @@ pub async fn finish(auth: &Auth, state: &OidcState, code: &str, state_id: &str) 
     let header = decode_header(&tokens.id_token)?;
     let keys = jwks(auth, state).await?;
     let jwk = match header.kid.as_deref() {
-        Some(kid) => keys.find(kid).context("Passender JWKS-Schlüssel nicht gefunden")?,
+        Some(kid) => keys
+            .find(kid)
+            .context("Passender JWKS-Schlüssel nicht gefunden")?,
         None => keys.keys.first().context("JWKS leer")?,
     };
     let alg = match header.alg {
@@ -186,7 +220,7 @@ pub async fn finish(auth: &Auth, state: &OidcState, code: &str, state_id: &str) 
     };
     let mut validation = Validation::new(alg);
     validation.set_issuer(&[cfg.issuer.trim_end_matches('/')]);
-    validation.set_audience(&[cfg.client_id.clone()]);
+    validation.set_audience(std::slice::from_ref(&cfg.client_id));
     let key = DecodingKey::from_jwk(jwk)?;
     let data = decode::<IdpClaims>(&tokens.id_token, &key, &validation)?;
     let claims = data.claims;
@@ -205,14 +239,30 @@ pub async fn finish(auth: &Auth, state: &OidcState, code: &str, state_id: &str) 
         .filter(|s| !s.trim().is_empty())
         .context("ID-Token ohne sub")?;
     let subject = format!("{}|{}", cfg.issuer.trim_end_matches('/'), sub);
-    let username = pick_username(claims.preferred_username, claims.email, &claims.email_verified, &sub);
+    let username = pick_username(
+        claims.preferred_username,
+        claims.email,
+        &claims.email_verified,
+        &sub,
+    );
     // Gruppen: Array oder kommagetrennter String
     let groups: Vec<String> = match &claims.groups {
-        serde_json::Value::Array(arr) => arr.iter().filter_map(|g| g.as_str().map(|s| s.to_string())).collect(),
-        serde_json::Value::String(s) => s.split([',', ' ']).filter(|x| !x.is_empty()).map(|x| x.to_string()).collect(),
+        serde_json::Value::Array(arr) => arr
+            .iter()
+            .filter_map(|g| g.as_str().map(|s| s.to_string()))
+            .collect(),
+        serde_json::Value::String(s) => s
+            .split([',', ' '])
+            .filter(|x| !x.is_empty())
+            .map(|x| x.to_string())
+            .collect(),
         _ => Vec::new(),
     };
-    Ok(OidcIdentity { username, subject, groups })
+    Ok(OidcIdentity {
+        username,
+        subject,
+        groups,
+    })
 }
 
 /// Benutzername-Vorschlag: preferred_username, sonst verifizierte E-Mail, sonst sub.
@@ -233,6 +283,21 @@ fn pick_username(
         .unwrap_or_else(|| sub.to_string())
 }
 
+fn urlenc(s: &str) -> String {
+    s.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                (b as char).to_string()
+            }
+            b' ' => "%20".to_string(),
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
+}
+
+// sha2-Import für PKCE (S256)
+use sha2::Digest;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -242,23 +307,19 @@ mod tests {
         let v = serde_json::Value::Null;
         assert_eq!(pick_username(None, Some("a@b.de".into()), &v, "s1"), "s1");
         let t = serde_json::Value::Bool(true);
-        assert_eq!(pick_username(None, Some("a@b.de".into()), &t, "s1"), "a@b.de");
+        assert_eq!(
+            pick_username(None, Some("a@b.de".into()), &t, "s1"),
+            "a@b.de"
+        );
         let ts = serde_json::Value::String("true".into());
-        assert_eq!(pick_username(None, Some("a@b.de".into()), &ts, "s1"), "a@b.de");
-        assert_eq!(pick_username(Some("anna".into()), Some("a@b.de".into()), &t, "s1"), "anna");
+        assert_eq!(
+            pick_username(None, Some("a@b.de".into()), &ts, "s1"),
+            "a@b.de"
+        );
+        assert_eq!(
+            pick_username(Some("anna".into()), Some("a@b.de".into()), &t, "s1"),
+            "anna"
+        );
         assert_eq!(pick_username(Some(" ".into()), None, &t, "s1"), "s1");
     }
 }
-
-fn urlenc(s: &str) -> String {
-    s.bytes()
-        .map(|b| match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),
-            b' ' => "%20".to_string(),
-            _ => format!("%{b:02X}"),
-        })
-        .collect()
-}
-
-// sha2-Import für PKCE (S256)
-use sha2::Digest;

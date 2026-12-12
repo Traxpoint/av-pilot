@@ -38,9 +38,22 @@ struct EntryEnc {
 pub fn vault_path(data_dir: &Path, username: &str) -> PathBuf {
     let safe: String = username
         .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || "-_.".contains(c) { c } else { '_' })
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || "-_.".contains(c) {
+                c
+            } else {
+                '_'
+            }
+        })
         .collect();
     data_dir.join("vaults").join(format!("{safe}.json"))
+}
+
+/// 12-Byte-Nonce aus einem (vorher auf Länge geprüften) Slice. `from_slice` ist in
+/// aes-gcm 0.11 als veraltet markiert, aber korrekt; an einer Stelle gebündelt.
+#[allow(deprecated)]
+fn nonce_of(b: &[u8]) -> &Nonce<aes_gcm::aead::consts::U12> {
+    Nonce::from_slice(b)
 }
 
 /// Serialisiert alle Lese-Ändere-Schreib-Vorgänge auf Tresordateien (sonst können
@@ -48,14 +61,18 @@ pub fn vault_path(data_dir: &Path, username: &str) -> PathBuf {
 static WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 fn write_guard() -> std::sync::MutexGuard<'static, ()> {
-    WRITE.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    WRITE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 fn parse_file(path: &Path) -> io::Result<VaultFile> {
     match fs::read_to_string(path) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(VaultFile::default()),
         Err(e) => Err(e),
-        Ok(text) => serde_json::from_str(&text).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e)),
+        Ok(text) => {
+            serde_json::from_str(&text).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
+        }
     }
 }
 
@@ -80,7 +97,13 @@ fn read_file_for_update(path: &Path) -> io::Result<VaultFile> {
                 moved.map(|p| p.display().to_string()).unwrap_or_else(|| "(Verschieben fehlgeschlagen)".into())
             );
             tracing::error!("{msg}");
-            crate::applog::app(crate::applog::Level::Error, "system", "file.corrupt", &msg, None);
+            crate::applog::app(
+                crate::applog::Level::Error,
+                "system",
+                "file.corrupt",
+                &msg,
+                None,
+            );
             Err(io::Error::new(io::ErrorKind::InvalidData, msg))
         }
     }
@@ -99,10 +122,7 @@ pub fn salt(data_dir: &Path, username: &str) -> [u8; 16] {
 
 fn salt_locked(data_dir: &Path, username: &str) -> [u8; 16] {
     let path = vault_path(data_dir, username);
-    let mut f = match read_file_for_update(&path) {
-        Ok(f) => f,
-        Err(_) => VaultFile::default(),
-    };
+    let mut f = read_file_for_update(&path).unwrap_or_default();
     if f.salt.len() == 32 {
         if let Some(s) = hex_decode(&f.salt) {
             if s.len() == 16 {
@@ -131,15 +151,29 @@ pub fn get(data_dir: &Path, username: &str, key: &[u8; 32], conn_id: &str) -> Op
     }
     let cipher = Aes256Gcm::new(key.into());
     let plain = cipher
-        .decrypt(Nonce::from_slice(&nonce_bytes), Payload { msg: &ct, aad: conn_id.as_bytes() })
+        .decrypt(
+            nonce_of(&nonce_bytes),
+            Payload {
+                msg: &ct,
+                aad: conn_id.as_bytes(),
+            },
+        )
         .ok()?;
     let text = String::from_utf8(plain).ok()?;
     let mut parts = text.splitn(2, '\u{1}');
     let password = parts.next().unwrap_or("").to_string();
     let key_passphrase = parts.next().unwrap_or("").to_string();
     Some(VaultEntry {
-        password: if password.is_empty() { None } else { Some(password) },
-        key_passphrase: if key_passphrase.is_empty() { None } else { Some(key_passphrase) },
+        password: if password.is_empty() {
+            None
+        } else {
+            Some(password)
+        },
+        key_passphrase: if key_passphrase.is_empty() {
+            None
+        } else {
+            Some(key_passphrase)
+        },
     })
 }
 
@@ -172,8 +206,11 @@ pub fn set(
         let cipher = Aes256Gcm::new(key.into());
         let ct = cipher
             .encrypt(
-                Nonce::from_slice(&nonce_bytes),
-                Payload { msg: plain.as_bytes(), aad: conn_id.as_bytes() },
+                nonce_of(&nonce_bytes),
+                Payload {
+                    msg: plain.as_bytes(),
+                    aad: conn_id.as_bytes(),
+                },
             )
             .map_err(|e| io::Error::other(format!("{e}")))?;
         f.entries.insert(
@@ -201,7 +238,9 @@ pub fn delete_vault(data_dir: &Path, username: &str) {
 
 pub fn is_empty(data_dir: &Path, username: &str) -> bool {
     !vault_path(data_dir, username).exists()
-        || read_file(&vault_path(data_dir, username)).entries.is_empty()
+        || read_file(&vault_path(data_dir, username))
+            .entries
+            .is_empty()
 }
 
 // ---------------------------------------------------------------------------
@@ -228,8 +267,11 @@ pub fn encrypt_export(plain: &str, passphrase: &str) -> serde_json::Value {
     let cipher = Aes256Gcm::new(&key.into());
     let ct = cipher
         .encrypt(
-            Nonce::from_slice(&nonce_bytes),
-            Payload { msg: plain.as_bytes(), aad: ENC_FORMAT.as_bytes() },
+            nonce_of(&nonce_bytes),
+            Payload {
+                msg: plain.as_bytes(),
+                aad: ENC_FORMAT.as_bytes(),
+            },
         )
         .expect("AES-256-GCM");
     serde_json::json!({
@@ -244,9 +286,9 @@ pub fn encrypt_export(plain: &str, passphrase: &str) -> serde_json::Value {
 /// Verschlüsselten Export entschlüsseln (falsche Passphrase → Fehler).
 pub fn decrypt_export(v: &serde_json::Value, passphrase: &str) -> Result<String, String> {
     let get = |k: &str| v.get(k).and_then(|x| x.as_str()).map(|s| s.to_string());
-    let format = get("format").filter(|f| is_enc_format(f)).ok_or_else(|| {
-        "Kein verschlüsseltes Backup (avpilot-enc-v1)".to_string()
-    })?;
+    let format = get("format")
+        .filter(|f| is_enc_format(f))
+        .ok_or_else(|| "Kein verschlüsseltes Backup (avpilot-enc-v1)".to_string())?;
     let salt = hex_decode(&get("salt").ok_or("salt fehlt")?).ok_or("salt ungültig")?;
     let nonce_bytes = hex_decode(&get("nonce").ok_or("nonce fehlt")?).ok_or("nonce ungültig")?;
     let ct = hex_decode(&get("ct").ok_or("ct fehlt")?).ok_or("ct ungültig")?;
@@ -257,8 +299,11 @@ pub fn decrypt_export(v: &serde_json::Value, passphrase: &str) -> Result<String,
     let cipher = Aes256Gcm::new(&key.into());
     let plain = cipher
         .decrypt(
-            Nonce::from_slice(&nonce_bytes),
-            Payload { msg: &ct, aad: format.as_bytes() },
+            nonce_of(&nonce_bytes),
+            Payload {
+                msg: &ct,
+                aad: format.as_bytes(),
+            },
         )
         .map_err(|_| "Falsche Passphrase oder beschädigte Datei".to_string())?;
     String::from_utf8(plain).map_err(|_| "Ungültiges Format".to_string())
@@ -297,7 +342,13 @@ fn team_key(data_dir: &Path) -> io::Result<[u8; 32]> {
                     raw.len()
                 );
                 tracing::error!("{msg}");
-                crate::applog::app(crate::applog::Level::Error, "system", "file.corrupt", &msg, None);
+                crate::applog::app(
+                    crate::applog::Level::Error,
+                    "system",
+                    "file.corrupt",
+                    &msg,
+                    None,
+                );
                 return Err(io::Error::new(io::ErrorKind::InvalidData, msg));
             }
             Err(e) if e.kind() == io::ErrorKind::NotFound => {}
@@ -327,7 +378,9 @@ fn team_key(data_dir: &Path) -> io::Result<[u8; 32]> {
             }
         }
     }
-    Err(io::Error::other("Team-Schlüssel konnte nicht angelegt werden"))
+    Err(io::Error::other(
+        "Team-Schlüssel konnte nicht angelegt werden",
+    ))
 }
 
 /// Team-Eintrag lesen (nur serverseitig verwenden, nie an die API ausliefern).
@@ -362,16 +415,24 @@ fn device_secrets_path(data_dir: &Path) -> PathBuf {
 /// Zuletzt gelesene secrets.json (Pfad, Änderungszeit + Größe, Inhalt). Die Geräteliste
 /// fragt die Geheimnisse jedes Geräts ab; ohne Zwischenspeicher würde die ganze Datei
 /// bei 500 Geräten 500-mal gelesen und geparst.
-type DevCache = Option<(PathBuf, Option<(std::time::SystemTime, u64)>, std::sync::Arc<VaultFile>)>;
+type DevCache = Option<(
+    PathBuf,
+    Option<(std::time::SystemTime, u64)>,
+    std::sync::Arc<VaultFile>,
+)>;
 static DEV_CACHE: std::sync::Mutex<DevCache> = std::sync::Mutex::new(None);
 
 fn file_stamp(path: &Path) -> Option<(std::time::SystemTime, u64)> {
-    fs::metadata(path).ok().and_then(|m| Some((m.modified().ok()?, m.len())))
+    fs::metadata(path)
+        .ok()
+        .and_then(|m| Some((m.modified().ok()?, m.len())))
 }
 
 fn device_file(path: &Path) -> std::sync::Arc<VaultFile> {
     let stamp = file_stamp(path);
-    let mut c = DEV_CACHE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut c = DEV_CACHE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     if let Some((p, st, f)) = c.as_ref() {
         if p == path && *st == stamp && stamp.is_some() {
             return f.clone();
@@ -383,7 +444,9 @@ fn device_file(path: &Path) -> std::sync::Arc<VaultFile> {
 }
 
 fn device_cache_clear() {
-    *DEV_CACHE.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+    *DEV_CACHE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
 }
 
 /// Geheimnis-Blob (JSON) eines Geräts lesen.
@@ -398,7 +461,13 @@ pub fn device_secret_get(data_dir: &Path, id: &str) -> Option<String> {
     }
     let aad = format!("device:{id}");
     let plain = Aes256Gcm::new((&key).into())
-        .decrypt(Nonce::from_slice(&nonce_bytes), Payload { msg: &ct, aad: aad.as_bytes() })
+        .decrypt(
+            nonce_of(&nonce_bytes),
+            Payload {
+                msg: &ct,
+                aad: aad.as_bytes(),
+            },
+        )
         .ok()?;
     String::from_utf8(plain).ok()
 }
@@ -418,9 +487,21 @@ pub fn device_secret_set(data_dir: &Path, id: &str, plain: Option<&str>) -> io::
             OsRng.fill_bytes(&mut nonce_bytes);
             let aad = format!("device:{id}");
             let ct = Aes256Gcm::new((&key).into())
-                .encrypt(Nonce::from_slice(&nonce_bytes), Payload { msg: text.as_bytes(), aad: aad.as_bytes() })
+                .encrypt(
+                    nonce_of(&nonce_bytes),
+                    Payload {
+                        msg: text.as_bytes(),
+                        aad: aad.as_bytes(),
+                    },
+                )
                 .map_err(|e| io::Error::other(format!("{e}")))?;
-            f.entries.insert(id.to_string(), EntryEnc { nonce: hex_encode(&nonce_bytes), ct: hex_encode(&ct) });
+            f.entries.insert(
+                id.to_string(),
+                EntryEnc {
+                    nonce: hex_encode(&nonce_bytes),
+                    ct: hex_encode(&ct),
+                },
+            );
         }
     }
     let r = write_file(&path, &f);
@@ -452,7 +533,7 @@ fn hex_encode(bytes: &[u8]) -> String {
 }
 
 fn hex_decode(s: &str) -> Option<Vec<u8>> {
-    if s.len() % 2 != 0 {
+    if !s.len().is_multiple_of(2) {
         return None;
     }
     (0..s.len() / 2)
@@ -479,7 +560,13 @@ mod tests {
         OsRng.fill_bytes(&mut nonce);
         let key = crate::auth::pbkdf2_sha256(b"pw", &salt, 100_000);
         let ct = Aes256Gcm::new(&key.into())
-            .encrypt(Nonce::from_slice(&nonce), Payload { msg: b"alt", aad: LEGACY_ENC_FORMAT.as_bytes() })
+            .encrypt(
+                nonce_of(&nonce),
+                Payload {
+                    msg: b"alt",
+                    aad: LEGACY_ENC_FORMAT.as_bytes(),
+                },
+            )
             .unwrap();
         let legacy = serde_json::json!({
             "format": LEGACY_ENC_FORMAT, "kdf": "pbkdf2-sha256-100000",
@@ -493,7 +580,9 @@ mod tests {
     fn device_secrets_encrypted() {
         let dir = std::env::temp_dir().join(format!("vault-dev-{}", uuid::Uuid::new_v4()));
         device_secret_set(&dir, "d1", Some("{\"community\":\"sehrgeheim\"}")).unwrap();
-        assert!(device_secret_get(&dir, "d1").unwrap().contains("sehrgeheim"));
+        assert!(device_secret_get(&dir, "d1")
+            .unwrap()
+            .contains("sehrgeheim"));
         let raw = std::fs::read_to_string(dir.join("devices").join("secrets.json")).unwrap();
         assert!(!raw.contains("sehrgeheim"));
         // AAD bindet an die ID: umkopierter Eintrag ist nicht lesbar
@@ -523,10 +612,14 @@ mod tests {
         std::fs::write(&sp, "{kaputt").unwrap();
         assert!(device_secret_get(&dir, "d1").is_none());
         assert!(device_secret_set(&dir, "d2", Some("zwei")).is_err());
-        let kept = std::fs::read_dir(dir.join("devices")).unwrap().flatten().any(|e| {
-            let n = e.file_name().to_string_lossy().to_string();
-            n.starts_with("secrets.json.defekt-") && std::fs::read_to_string(e.path()).unwrap() == "{kaputt"
-        });
+        let kept = std::fs::read_dir(dir.join("devices"))
+            .unwrap()
+            .flatten()
+            .any(|e| {
+                let n = e.file_name().to_string_lossy().to_string();
+                n.starts_with("secrets.json.defekt-")
+                    && std::fs::read_to_string(e.path()).unwrap() == "{kaputt"
+            });
         assert!(kept);
         // danach geht es mit neuer Datei weiter
         device_secret_set(&dir, "d2", Some("zwei")).unwrap();
@@ -538,11 +631,16 @@ mod tests {
     fn team_key_is_created_once_under_contention() {
         let dir = std::env::temp_dir().join(format!("vault-key-{}", uuid::Uuid::new_v4()));
         let keys: Vec<[u8; 32]> = std::thread::scope(|s| {
-            let hs: Vec<_> = (0..8).map(|_| s.spawn(|| team_key(&dir).unwrap())).collect();
+            let hs: Vec<_> = (0..8)
+                .map(|_| s.spawn(|| team_key(&dir).unwrap()))
+                .collect();
             hs.into_iter().map(|h| h.join().unwrap()).collect()
         });
         assert!(keys.iter().all(|k| *k == keys[0]));
-        assert_eq!(std::fs::read(dir.join("vaults").join("_team.key")).unwrap(), keys[0]);
+        assert_eq!(
+            std::fs::read(dir.join("vaults").join("_team.key")).unwrap(),
+            keys[0]
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -569,7 +667,10 @@ mod tests {
         let n = reencrypt(&dir, "alice", &key, &new_key).unwrap();
         assert_eq!(n, 1);
         assert_eq!(
-            get(&dir, "alice", &new_key, "c1").unwrap().password.as_deref(),
+            get(&dir, "alice", &new_key, "c1")
+                .unwrap()
+                .password
+                .as_deref(),
             Some("geheim123")
         );
         let _ = std::fs::remove_dir_all(&dir);

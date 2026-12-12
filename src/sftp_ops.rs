@@ -40,7 +40,9 @@ fn get_conn(
 ) -> Result<Connection, ApiError> {
     let conn = crate::api::visible_conn_for_use(state, headers, id)?;
     if conn.protocol != crate::models::Protocol::Ssh {
-        return Err(ApiError::bad_request("SFTP ist nur für SSH-Verbindungen verfügbar"));
+        return Err(ApiError::bad_request(
+            "SFTP ist nur für SSH-Verbindungen verfügbar",
+        ));
     }
     Ok(conn)
 }
@@ -67,8 +69,14 @@ pub async fn sftp_list(
         let sess = open_session(&conn, &data_dir)?;
         let sftp = sess.sftp()?;
         // Home-Verzeichnis auflösen, wenn kein Pfad angegeben
-        let path = if path.is_empty() { "/".to_string() } else { path };
-        let real = sftp.realpath(PathBuf::from(&path).as_path()).unwrap_or(PathBuf::from(&path));
+        let path = if path.is_empty() {
+            "/".to_string()
+        } else {
+            path
+        };
+        let real = sftp
+            .realpath(PathBuf::from(&path).as_path())
+            .unwrap_or(PathBuf::from(&path));
         let list = sftp.readdir(&real)?;
         let mut entries: Vec<FileEntry> = list
             .into_iter()
@@ -137,7 +145,13 @@ pub async fn sftp_download(
 
     let ascii_fallback: String = fname
         .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || "._- ".contains(c) { c } else { '_' })
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || "._- ".contains(c) {
+                c
+            } else {
+                '_'
+            }
+        })
         .collect();
     let encoded: String = fname
         .bytes()
@@ -153,8 +167,14 @@ pub async fn sftp_download(
     Ok((
         StatusCode::OK,
         [
-            (header::CONTENT_TYPE, HeaderValue::from_static("application/octet-stream")),
-            (header::CONTENT_DISPOSITION, HeaderValue::from_str(&cd).unwrap_or(HeaderValue::from_static("attachment"))),
+            (
+                header::CONTENT_TYPE,
+                HeaderValue::from_static("application/octet-stream"),
+            ),
+            (
+                header::CONTENT_DISPOSITION,
+                HeaderValue::from_str(&cd).unwrap_or(HeaderValue::from_static("attachment")),
+            ),
         ],
         data,
     )
@@ -172,7 +192,11 @@ pub async fn sftp_upload(
     let conn = get_conn(&state, &headers, &id)?;
     let data_dir = state.data_dir.clone();
     let path = q.path.ok_or_else(|| ApiError::bad_request("path fehlt"))?;
-    if let Some(len) = headers.get(header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()).and_then(|v| v.parse::<u64>().ok()) {
+    if let Some(len) = headers
+        .get(header::CONTENT_LENGTH)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.parse::<u64>().ok())
+    {
         if len > MAX_TRANSFER {
             return Err(ApiError::bad_request("Datei zu groß (max. 512 MB)"));
         }
@@ -209,7 +233,9 @@ pub async fn sftp_upload(
         }
     }
     drop(tx);
-    let res = writer.await.map_err(|e| ApiError::internal(anyhow::anyhow!(e)))?;
+    let res = writer
+        .await
+        .map_err(|e| ApiError::internal(anyhow::anyhow!(e)))?;
     if let Some(e) = fail {
         return Err(e);
     }

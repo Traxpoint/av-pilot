@@ -40,7 +40,10 @@ pub const MIN_INTERVAL: u32 = 15;
 const MAX_INTERVAL: u32 = 86_400;
 
 fn now() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
 }
 
 // ---------------------------------------------------------------------------
@@ -176,7 +179,10 @@ pub struct GroupInterval {
 
 impl Default for GroupInterval {
     fn default() -> Self {
-        Self { group: String::new(), interval: 300 }
+        Self {
+            group: String::new(),
+            interval: 300,
+        }
     }
 }
 
@@ -256,10 +262,14 @@ pub struct Alert {
 // Gerätetyp und Vorlagen
 // ---------------------------------------------------------------------------
 
-pub const KINDS: &[&str] = &["switch", "audio", "video", "dsp", "control", "lighting", "server", "other"];
+pub const KINDS: &[&str] = &[
+    "switch", "audio", "video", "dsp", "control", "lighting", "server", "other",
+];
 
 /// Vorlagen bis v1.40 (für die einmalige Ergänzung neuer Vorlagen bei Updates).
-const TEMPLATES_V140: &[&str] = &["base", "switch", "audio", "video", "dsp", "lighting", "server"];
+const TEMPLATES_V140: &[&str] = &[
+    "base", "switch", "audio", "video", "dsp", "lighting", "server",
+];
 
 /// Gerätetyp: manuell gesetzt oder aus sysObjectID/sysDescr/AV-Standards erkannt.
 pub fn device_kind(d: &Device) -> String {
@@ -273,9 +283,21 @@ pub fn auto_kind(d: &Device) -> &'static str {
     let descr = d.sys_descr.as_deref().unwrap_or("").to_lowercase();
     let oid = d.sys_object_id.as_deref().unwrap_or("");
     let model = d.model.as_deref().unwrap_or("").to_lowercase();
-    let switch_oid = ["1.3.6.1.4.1.4526.", "1.3.6.1.4.1.9.1.", "1.3.6.1.4.1.11.2.3.7.11.", "1.3.6.1.4.1.2636.", "1.3.6.1.4.1.30065.", "1.3.6.1.4.1.6486."];
+    let switch_oid = [
+        "1.3.6.1.4.1.4526.",
+        "1.3.6.1.4.1.9.1.",
+        "1.3.6.1.4.1.11.2.3.7.11.",
+        "1.3.6.1.4.1.2636.",
+        "1.3.6.1.4.1.30065.",
+        "1.3.6.1.4.1.6486.",
+    ];
     if switch_oid.iter().any(|p| oid.starts_with(p))
-        || ["switch", "m4250", "m4300", "m4350", "m4500", "gsm4", "catalyst", "procurve", "aruba", "arista"].iter().any(|k| descr.contains(k) || model.contains(k))
+        || [
+            "switch", "m4250", "m4300", "m4350", "m4500", "gsm4", "catalyst", "procurve", "aruba",
+            "arista",
+        ]
+        .iter()
+        .any(|k| descr.contains(k) || model.contains(k))
     {
         return "switch";
     }
@@ -288,11 +310,16 @@ pub fn auto_kind(d: &Device) -> &'static str {
             .map(|p| p.role.clone())
             .filter(|r| !r.is_empty() && r != "other")
             .or_else(|| {
-                [d.model.as_deref(), d.platform.as_ref().map(|p| p.model.as_str()), d.sys_descr.as_deref(), Some(d.name.as_str())]
-                    .into_iter()
-                    .flatten()
-                    .find_map(|t| crate::platforms::role_from_model(Some(pl), t))
-                    .map(|r| r.to_string())
+                [
+                    d.model.as_deref(),
+                    d.platform.as_ref().map(|p| p.model.as_str()),
+                    d.sys_descr.as_deref(),
+                    Some(d.name.as_str()),
+                ]
+                .into_iter()
+                .flatten()
+                .find_map(|t| crate::platforms::role_from_model(Some(pl), t))
+                .map(|r| r.to_string())
             });
         match role.as_deref().map(crate::platforms::kind_of_role) {
             Some("control") => return "control",
@@ -307,16 +334,33 @@ pub fn auto_kind(d: &Device) -> &'static str {
     if st.contains(&AvStandard::Qsys) {
         return "dsp";
     }
-    if st.iter().any(|s| matches!(s, AvStandard::Ipmx | AvStandard::Sdvoe | AvStandard::St2110 | AvStandard::Ndi | AvStandard::Nmos) || s.is_platform()) {
+    if st.iter().any(|s| {
+        matches!(
+            s,
+            AvStandard::Ipmx
+                | AvStandard::Sdvoe
+                | AvStandard::St2110
+                | AvStandard::Ndi
+                | AvStandard::Nmos
+        ) || s.is_platform()
+    }) {
         return "video";
     }
-    if st.iter().any(|s| matches!(s, AvStandard::Dante | AvStandard::Aes67 | AvStandard::Ravenna | AvStandard::Avb)) {
+    if st.iter().any(|s| {
+        matches!(
+            s,
+            AvStandard::Dante | AvStandard::Aes67 | AvStandard::Ravenna | AvStandard::Avb
+        )
+    }) {
         return "audio";
     }
     if st.iter().any(|s| s.is_lighting()) {
         return "lighting";
     }
-    if ["linux", "windows", "freebsd", "darwin"].iter().any(|k| descr.contains(k)) {
+    if ["linux", "windows", "freebsd", "darwin"]
+        .iter()
+        .any(|k| descr.contains(k))
+    {
         return "server";
     }
     "other"
@@ -329,8 +373,24 @@ pub struct Template {
     pub rules: Vec<AlertRule>,
 }
 
-fn r(tpl: &str, metric: &str, op: Op, warn: Option<f64>, crit: Option<f64>, polls: u32) -> AlertRule {
-    AlertRule { id: format!("tpl-{tpl}-{metric}"), metric: metric.into(), op, warn, crit, polls, template: tpl.into(), ..Default::default() }
+fn r(
+    tpl: &str,
+    metric: &str,
+    op: Op,
+    warn: Option<f64>,
+    crit: Option<f64>,
+    polls: u32,
+) -> AlertRule {
+    AlertRule {
+        id: format!("tpl-{tpl}-{metric}"),
+        metric: metric.into(),
+        op,
+        warn,
+        crit,
+        polls,
+        template: tpl.into(),
+        ..Default::default()
+    }
 }
 
 /// Vorlagen je Gerätetyp. Schwellen sind konservative Praxiswerte und gedacht als
@@ -345,7 +405,10 @@ pub fn templates() -> Vec<Template> {
             rules: all(vec![
                 r("base", "down", Gt, None, Some(0.0), 2),
                 r("base", "rtt", Gt, Some(250.0), Some(1000.0), 3),
-                AlertRule { polls: 1, ..r("base", "reboot", Gt, Some(0.0), None, 1) },
+                AlertRule {
+                    polls: 1,
+                    ..r("base", "reboot", Gt, Some(0.0), None, 1)
+                },
                 r("base", "cpu", Gt, Some(85.0), Some(95.0), 3),
                 r("base", "mem", Gt, Some(90.0), Some(97.0), 3),
                 r("base", "disk", Gt, Some(85.0), Some(95.0), 2),
@@ -363,21 +426,30 @@ pub fn templates() -> Vec<Template> {
         },
         Template {
             key: "switch",
-            scope: Scope { kind: ScopeKind::Kind, value: "switch".into() },
+            scope: Scope {
+                kind: ScopeKind::Kind,
+                value: "switch".into(),
+            },
             rules: vec![
                 // Switches: Umgebungs-/Gehäusetemperatur, Uplinks, Multicast-Fluten
                 r("switch", "temp", Gt, Some(55.0), Some(65.0), 2),
                 r("switch", "if_util", Gt, Some(80.0), Some(95.0), 3),
                 r("switch", "if_discards", Gt, Some(50.0), Some(500.0), 2),
                 r("switch", "igmp_querier", Gt, Some(0.0), None, 3),
-                AlertRule { enabled: false, ..r("switch", "igmp_groups", Lt, Some(1.0), None, 3) },
+                AlertRule {
+                    enabled: false,
+                    ..r("switch", "igmp_groups", Lt, Some(1.0), None, 3)
+                },
                 r("switch", "poe_budget", Gt, Some(80.0), Some(92.0), 2),
                 r("switch", "cpu", Gt, Some(80.0), Some(95.0), 3),
             ],
         },
         Template {
             key: "audio",
-            scope: Scope { kind: ScopeKind::Kind, value: "audio".into() },
+            scope: Scope {
+                kind: ScopeKind::Kind,
+                value: "audio".into(),
+            },
             rules: vec![
                 // Audio-Netze (Dante/AES67/RAVENNA): Taktsynchronität und Paketverluste
                 r("audio", "ptp_offset", Gt, Some(1.0), Some(10.0), 3),
@@ -390,7 +462,10 @@ pub fn templates() -> Vec<Template> {
         },
         Template {
             key: "video",
-            scope: Scope { kind: ScopeKind::Kind, value: "video".into() },
+            scope: Scope {
+                kind: ScopeKind::Kind,
+                value: "video".into(),
+            },
             rules: vec![
                 // Encoder/Decoder (IPMX, SDVoE, ST 2110, NDI): hohe Grundlast, warme Geräte
                 r("video", "temp", Gt, Some(65.0), Some(75.0), 2),
@@ -402,7 +477,10 @@ pub fn templates() -> Vec<Template> {
         },
         Template {
             key: "dsp",
-            scope: Scope { kind: ScopeKind::Kind, value: "dsp".into() },
+            scope: Scope {
+                kind: ScopeKind::Kind,
+                value: "dsp".into(),
+            },
             rules: vec![
                 // DSP-/Steuer-Cores (Q-SYS u. ä.): Prozessorlast, Temperatur, Lüfter
                 r("dsp", "cpu", Gt, Some(75.0), Some(90.0), 3),
@@ -413,7 +491,10 @@ pub fn templates() -> Vec<Template> {
         },
         Template {
             key: "control",
-            scope: Scope { kind: ScopeKind::Kind, value: "control".into() },
+            scope: Scope {
+                kind: ScopeKind::Kind,
+                value: "control".into(),
+            },
             rules: vec![
                 // Mediensteuerungen (Crestron CP4/MC4/VC-4, AMX NetLinx): fallen sie aus,
                 // reagieren Touchpanels und Raumautomatik nicht mehr
@@ -435,7 +516,10 @@ pub fn templates() -> Vec<Template> {
         },
         Template {
             key: "lighting",
-            scope: Scope { kind: ScopeKind::Kind, value: "lighting".into() },
+            scope: Scope {
+                kind: ScopeKind::Kind,
+                value: "lighting".into(),
+            },
             rules: vec![
                 // Licht-Nodes/Gateways (sACN, Art-Net): Erreichbarkeit, Paketverlust
                 // (Flackern/Ausfälle), Multicast-Last durch viele sACN-Universen
@@ -447,7 +531,10 @@ pub fn templates() -> Vec<Template> {
         },
         Template {
             key: "server",
-            scope: Scope { kind: ScopeKind::Kind, value: "server".into() },
+            scope: Scope {
+                kind: ScopeKind::Kind,
+                value: "server".into(),
+            },
             rules: vec![
                 r("server", "cpu", Gt, Some(90.0), Some(98.0), 5),
                 r("server", "mem", Gt, Some(90.0), Some(97.0), 3),
@@ -512,7 +599,9 @@ pub fn effective_interval(d: &Device, s: &AlertSettings) -> u32 {
 pub fn group_interval(group: &str, s: &AlertSettings) -> Option<u32> {
     s.group_intervals
         .iter()
-        .filter(|g| !g.group.is_empty() && (group == g.group || group.starts_with(&format!("{}/", g.group))))
+        .filter(|g| {
+            !g.group.is_empty() && (group == g.group || group.starts_with(&format!("{}/", g.group)))
+        })
         .max_by_key(|g| g.group.len())
         .map(|g| g.interval)
 }
@@ -526,8 +615,19 @@ fn specificity(scope: &Scope, d: &Device, kind: &str) -> Option<usize> {
     match scope.kind {
         ScopeKind::All => Some(1),
         ScopeKind::Kind => (v == kind).then_some(2),
-        ScopeKind::Standard => d.standards().iter().any(|s| serde_json::to_value(s).ok().and_then(|x| x.as_str().map(|x| x == v)).unwrap_or(false)).then_some(3),
-        ScopeKind::Group => (!v.is_empty() && (d.group == v || d.group.starts_with(&format!("{v}/")))).then(|| 10 + v.split('/').count()),
+        ScopeKind::Standard => d
+            .standards()
+            .iter()
+            .any(|s| {
+                serde_json::to_value(s)
+                    .ok()
+                    .and_then(|x| x.as_str().map(|x| x == v))
+                    .unwrap_or(false)
+            })
+            .then_some(3),
+        ScopeKind::Group => (!v.is_empty()
+            && (d.group == v || d.group.starts_with(&format!("{v}/"))))
+        .then(|| 10 + v.split('/').count()),
         ScopeKind::Device => (d.id == v).then_some(100),
     }
 }
@@ -535,7 +635,13 @@ fn specificity(scope: &Scope, d: &Device, kind: &str) -> Option<usize> {
 /// Regeln, die für ein Gerät gelten (spezifischster Geltungsbereich je Messgröße).
 pub fn applicable<'a>(rules: &'a [AlertRule], d: &Device, kind: &str) -> Vec<&'a AlertRule> {
     let mut best: HashMap<String, usize> = HashMap::new();
-    let slot = |r: &AlertRule| if r.metric == "custom" { format!("custom|{}", r.oid) } else { r.metric.clone() };
+    let slot = |r: &AlertRule| {
+        if r.metric == "custom" {
+            format!("custom|{}", r.oid)
+        } else {
+            r.metric.clone()
+        }
+    };
     for r in rules {
         if let Some(sp) = specificity(&r.scope, d, kind) {
             let e = best.entry(slot(r)).or_insert(0);
@@ -544,27 +650,48 @@ pub fn applicable<'a>(rules: &'a [AlertRule], d: &Device, kind: &str) -> Vec<&'a
     }
     rules
         .iter()
-        .filter(|r| r.enabled && specificity(&r.scope, d, kind).map(|sp| best.get(&slot(r)) == Some(&sp)).unwrap_or(false))
+        .filter(|r| {
+            r.enabled
+                && specificity(&r.scope, d, kind)
+                    .map(|sp| best.get(&slot(r)) == Some(&sp))
+                    .unwrap_or(false)
+        })
         .collect()
 }
 
 fn hysteresis(rule: &AlertRule) -> f64 {
-    rule.hysteresis.or_else(|| metrics::info(&rule.metric).map(|m| m.hysteresis)).unwrap_or(0.0).max(0.0)
+    rule.hysteresis
+        .or_else(|| metrics::info(&rule.metric).map(|m| m.hysteresis))
+        .unwrap_or(0.0)
+        .max(0.0)
 }
 
 /// Schweregrad eines Werts; die Hysterese gilt nur für bereits erreichte Stufen.
 pub fn level(rule: &AlertRule, v: &MetricValue, current: Severity) -> Severity {
     if rule.metric == "custom" && rule.oid_mode == OidMode::Text {
-        let t = v.text.clone().or_else(|| v.value.map(|x| x.to_string())).unwrap_or_default();
+        let t = v
+            .text
+            .clone()
+            .or_else(|| v.value.map(|x| x.to_string()))
+            .unwrap_or_default();
         let hit = match rule.op {
             Op::Ne => t.trim() != rule.text.trim(),
             _ => t.trim() == rule.text.trim(),
         };
-        return if hit { rule.severity.max(Severity::Warning) } else { Severity::Ok };
+        return if hit {
+            rule.severity.max(Severity::Warning)
+        } else {
+            Severity::Ok
+        };
     }
-    let Some(x) = v.value else { return Severity::Ok };
+    let Some(x) = v.value else {
+        return Severity::Ok;
+    };
     let h = hysteresis(rule);
-    for (sev, thr) in [(Severity::Critical, rule.crit), (Severity::Warning, rule.warn)] {
+    for (sev, thr) in [
+        (Severity::Critical, rule.crit),
+        (Severity::Warning, rule.warn),
+    ] {
         let Some(t) = thr else { continue };
         let hh = if current >= sev { h } else { 0.0 };
         let hit = match rule.op {
@@ -625,7 +752,14 @@ impl Engine {
     /// Offene Alarme aus der Datenbank übernehmen (nach einem Neustart).
     pub fn restore(&mut self, open: &[Alert]) {
         for a in open {
-            self.states.insert(a.akey.clone(), KeyState { level: Severity::from_code(a.severity), pending: None, started: a.started });
+            self.states.insert(
+                a.akey.clone(),
+                KeyState {
+                    level: Severity::from_code(a.severity),
+                    pending: None,
+                    started: a.started,
+                },
+            );
             self.mailed_open.insert(a.akey.clone());
         }
     }
@@ -638,16 +772,30 @@ impl Engine {
     }
 
     /// Wandelt Rohwerte eigener OIDs in Messwerte (Rate aus Zählerdifferenz).
-    pub fn custom_values(&mut self, device_id: &str, rules: &[&AlertRule], raw: &HashMap<String, Value>) -> Vec<MetricValue> {
+    pub fn custom_values(
+        &mut self,
+        device_id: &str,
+        rules: &[&AlertRule],
+        raw: &HashMap<String, Value>,
+    ) -> Vec<MetricValue> {
         let mut out = Vec::new();
         let mut seen = HashSet::new();
         let now = Instant::now();
-        for r in rules.iter().filter(|r| r.metric == "custom" && !r.oid.is_empty()) {
+        for r in rules
+            .iter()
+            .filter(|r| r.metric == "custom" && !r.oid.is_empty())
+        {
             if !seen.insert((r.oid.clone(), r.oid_mode)) {
                 continue;
             }
             let Some(v) = raw.get(&r.oid) else { continue };
-            let mut mv = MetricValue { metric: "custom".into(), instance: r.oid.clone(), label: r.oid.clone(), value: None, text: None };
+            let mut mv = MetricValue {
+                metric: "custom".into(),
+                instance: r.oid.clone(),
+                label: r.oid.clone(),
+                value: None,
+                text: None,
+            };
             match r.oid_mode {
                 OidMode::Text => mv.text = Some(v.to_text()),
                 OidMode::Gauge => mv.value = v.as_f64(),
@@ -673,7 +821,15 @@ impl Engine {
 
     /// Wertet die Messwerte eines Geräts aus. `reachable` = Abfrage erfolgreich
     /// (sonst werden nur Erreichbarkeitsregeln ausgewertet, alles andere bleibt).
-    pub fn evaluate(&mut self, s: &AlertSettings, d: &Device, kind: &str, values: &[MetricValue], reachable: bool, ts: i64) -> Vec<Event> {
+    pub fn evaluate(
+        &mut self,
+        s: &AlertSettings,
+        d: &Device,
+        kind: &str,
+        values: &[MetricValue],
+        reachable: bool,
+        ts: i64,
+    ) -> Vec<Event> {
         let rules = applicable(&s.rules, d, kind);
         let mut events = Vec::new();
         let mut touched: HashSet<String> = HashSet::new();
@@ -689,7 +845,9 @@ impl Engine {
             let matching = values.iter().filter(|v| {
                 v.metric == rule.metric
                     && (rule.metric != "custom" || v.instance == rule.oid)
-                    && (inst_filter.is_empty() || v.label.to_lowercase().contains(&inst_filter) || v.instance.to_lowercase() == inst_filter)
+                    && (inst_filter.is_empty()
+                        || v.label.to_lowercase().contains(&inst_filter)
+                        || v.instance.to_lowercase() == inst_filter)
             });
             for v in matching {
                 let key = format!("{}|{}|{}", d.id, rule.id, v.instance);
@@ -701,7 +859,12 @@ impl Engine {
             }
             // Instanzen ohne aktuellen Wert gelten als „ok“ (entprellt)
             let p = format!("{}|{}|", d.id, rule.id);
-            let missing: Vec<String> = self.states.keys().filter(|k| k.starts_with(&p) && !present.contains(*k)).cloned().collect();
+            let missing: Vec<String> = self
+                .states
+                .keys()
+                .filter(|k| k.starts_with(&p) && !present.contains(*k))
+                .cloned()
+                .collect();
             for key in missing {
                 touched.insert(key.clone());
                 if let Some(ev) = self.step(rule, d, &key, None, ts) {
@@ -711,18 +874,43 @@ impl Engine {
         }
         // Zustände von Regeln, die nicht mehr gelten (gelöscht, abgeschaltet, Bereich geändert)
         let p = format!("{}|", d.id);
-        let stale: Vec<String> = self.states.keys().filter(|k| k.starts_with(&p) && !touched.contains(*k)).cloned().collect();
+        let stale: Vec<String> = self
+            .states
+            .keys()
+            .filter(|k| k.starts_with(&p) && !touched.contains(*k))
+            .cloned()
+            .collect();
         for key in stale {
             if let Some(st) = self.states.remove(&key) {
                 if st.level > Severity::Ok {
-                    events.push(Event { kind: EventKind::Clear, prev: st.level, rule_mail: false, alert: Alert { akey: key, device_id: d.id.clone(), device_name: d.name.clone(), started: st.started, updated: ts, ended: Some(ts), ..Default::default() } });
+                    events.push(Event {
+                        kind: EventKind::Clear,
+                        prev: st.level,
+                        rule_mail: false,
+                        alert: Alert {
+                            akey: key,
+                            device_id: d.id.clone(),
+                            device_name: d.name.clone(),
+                            started: st.started,
+                            updated: ts,
+                            ended: Some(ts),
+                            ..Default::default()
+                        },
+                    });
                 }
             }
         }
         events
     }
 
-    fn step(&mut self, rule: &AlertRule, d: &Device, key: &str, v: Option<&MetricValue>, ts: i64) -> Option<Event> {
+    fn step(
+        &mut self,
+        rule: &AlertRule,
+        d: &Device,
+        key: &str,
+        v: Option<&MetricValue>,
+        ts: i64,
+    ) -> Option<Event> {
         let st = self.states.entry(key.to_string()).or_default();
         let raw = v.map(|v| level(rule, v, st.level)).unwrap_or(Severity::Ok);
         if raw == st.level {
@@ -753,7 +941,13 @@ impl Engine {
         };
         let started = st.started;
         let instance = key.rsplit('|').next().unwrap_or("").to_string();
-        let unit = if rule.metric == "custom" { rule.unit.clone() } else { metrics::info(&rule.metric).map(|m| m.unit.to_string()).unwrap_or_default() };
+        let unit = if rule.metric == "custom" {
+            rule.unit.clone()
+        } else {
+            metrics::info(&rule.metric)
+                .map(|m| m.unit.to_string())
+                .unwrap_or_default()
+        };
         let threshold = match raw.max(prev) {
             Severity::Critical => rule.crit,
             _ => rule.warn,
@@ -764,8 +958,15 @@ impl Engine {
             device_id: d.id.clone(),
             device_name: d.name.clone(),
             rule_id: rule.id.clone(),
-            metric: if rule.metric == "custom" && !rule.name.is_empty() { format!("custom:{}", rule.name) } else { rule.metric.clone() },
-            label: v.map(|v| v.label.clone()).filter(|l| !l.is_empty()).unwrap_or(instance.clone()),
+            metric: if rule.metric == "custom" && !rule.name.is_empty() {
+                format!("custom:{}", rule.name)
+            } else {
+                rule.metric.clone()
+            },
+            label: v
+                .map(|v| v.label.clone())
+                .filter(|l| !l.is_empty())
+                .unwrap_or(instance.clone()),
             instance,
             severity: raw.code(),
             peak: raw.max(prev).code(),
@@ -781,20 +982,40 @@ impl Engine {
         if raw == Severity::Ok {
             self.states.remove(key);
         }
-        Some(Event { kind, prev, alert, rule_mail: rule.mail })
+        Some(Event {
+            kind,
+            prev,
+            alert,
+            rule_mail: rule.mail,
+        })
     }
 
     /// Wählt die Ereignisse für eine E-Mail aus (Schweregrad, Drosselung, Stundenlimit).
     #[cfg(test)]
-    pub fn mail_select(&mut self, s: &AlertSettings, events: &[Event], now: Instant) -> (Vec<Event>, u32) {
+    pub fn mail_select(
+        &mut self,
+        s: &AlertSettings,
+        events: &[Event],
+        now: Instant,
+    ) -> (Vec<Event>, u32) {
         self.mail_select_as(s, events, now, true)
     }
 
     /// Wie `mail_select`; `owner = false` (Active-Active, Partner ist zuständig): Zustand
     /// für eine spätere Übernahme mitführen (Drosselung, offene gemeldete Alarme), aber
     /// weder das Stundenkontingent verbrauchen noch Meldungen liefern.
-    pub fn mail_select_as(&mut self, s: &AlertSettings, events: &[Event], now: Instant, owner: bool) -> (Vec<Event>, u32) {
-        if self.hour_start.map(|h| now.duration_since(h) >= Duration::from_secs(3600)).unwrap_or(true) {
+    pub fn mail_select_as(
+        &mut self,
+        s: &AlertSettings,
+        events: &[Event],
+        now: Instant,
+        owner: bool,
+    ) -> (Vec<Event>, u32) {
+        if self
+            .hour_start
+            .map(|h| now.duration_since(h) >= Duration::from_secs(3600))
+            .unwrap_or(true)
+        {
             self.hour_start = Some(now);
             self.hour_count = 0;
         }
@@ -812,7 +1033,13 @@ impl Engine {
             }
             let throttled = ev.kind != EventKind::Clear
                 && s.throttle_minutes > 0
-                && self.mail_last.get(&ev.alert.akey).map(|t| now.duration_since(*t) < Duration::from_secs(s.throttle_minutes as u64 * 60)).unwrap_or(false);
+                && self
+                    .mail_last
+                    .get(&ev.alert.akey)
+                    .map(|t| {
+                        now.duration_since(*t) < Duration::from_secs(s.throttle_minutes as u64 * 60)
+                    })
+                    .unwrap_or(false);
             if throttled {
                 self.mail_suppressed += 1;
                 self.mail_suppressed_total += 1;
@@ -821,7 +1048,11 @@ impl Engine {
             picked.push(ev.clone());
         }
         // beendete Alarme vergessen (auch wenn keine Ende-Mail verschickt wird)
-        let cleared: Vec<String> = events.iter().filter(|e| e.kind == EventKind::Clear).map(|e| e.alert.akey.clone()).collect();
+        let cleared: Vec<String> = events
+            .iter()
+            .filter(|e| e.kind == EventKind::Clear)
+            .map(|e| e.alert.akey.clone())
+            .collect();
         if picked.is_empty() {
             cleared.iter().for_each(|k| {
                 self.mailed_open.remove(k);
@@ -849,7 +1080,8 @@ impl Engine {
             self.mailed_open.remove(k);
         });
         if self.mail_last.len() > 8192 {
-            self.mail_last.retain(|_, t| now.duration_since(*t) < Duration::from_secs(24 * 3600));
+            self.mail_last
+                .retain(|_, t| now.duration_since(*t) < Duration::from_secs(24 * 3600));
         }
         if !owner {
             return (Vec::new(), 0);
@@ -861,7 +1093,11 @@ impl Engine {
     /// Aktueller Zustand je Regel/Instanz eines Geräts (für die Anzeige).
     pub fn device_states(&self, device_id: &str) -> HashMap<String, Severity> {
         let p = format!("{device_id}|");
-        self.states.iter().filter(|(k, _)| k.starts_with(&p)).map(|(k, s)| (k[p.len()..].to_string(), s.level)).collect()
+        self.states
+            .iter()
+            .filter(|(k, _)| k.starts_with(&p))
+            .map(|(k, s)| (k[p.len()..].to_string(), s.level))
+            .collect()
     }
 }
 
@@ -899,7 +1135,11 @@ fn fmt_val(a: &Alert) -> String {
     match (a.value, &a.text) {
         (_, Some(t)) if !t.is_empty() => t.clone(),
         (Some(v), _) => {
-            let s = if v.abs() >= 100.0 || v.fract() == 0.0 { format!("{v:.0}") } else { format!("{v:.2}") };
+            let s = if v.abs() >= 100.0 || v.fract() == 0.0 {
+                format!("{v:.0}")
+            } else {
+                format!("{v:.2}")
+            };
             format!("{s} {}", a.unit).trim().to_string()
         }
         _ => "–".into(),
@@ -924,14 +1164,31 @@ pub fn compose(dev: &Device, events: &[Event], suppressed: u32) -> (String, Stri
     let subject = if events.len() == 1 {
         let e = &events[0];
         let (de, _) = metric_name(e.alert.metric.split(':').next().unwrap_or(""));
-        let state = if e.kind == EventKind::Clear { "OK".to_string() } else { sev_text(e.alert.severity).split(" / ").next().unwrap_or("").to_string() };
+        let state = if e.kind == EventKind::Clear {
+            "OK".to_string()
+        } else {
+            sev_text(e.alert.severity)
+                .split(" / ")
+                .next()
+                .unwrap_or("")
+                .to_string()
+        };
         format!("[AV Pilot] {state}: {de} {} - {who}", fmt_val(&e.alert))
     } else {
-        let crit = events.iter().filter(|e| e.kind != EventKind::Clear && e.alert.severity == 2).count();
-        format!("[AV Pilot] {} Alarmmeldungen ({crit} kritisch) - {who}", events.len())
+        let crit = events
+            .iter()
+            .filter(|e| e.kind != EventKind::Clear && e.alert.severity == 2)
+            .count();
+        format!(
+            "[AV Pilot] {} Alarmmeldungen ({crit} kritisch) - {who}",
+            events.len()
+        )
     };
     let mut body = String::from("Schwellwert-Alarm / Threshold alert\n\n");
-    body.push_str(&format!("Gerät / Device:  {}\nAdresse / Host:  {}\n", dev.name, dev.host));
+    body.push_str(&format!(
+        "Gerät / Device:  {}\nAdresse / Host:  {}\n",
+        dev.name, dev.host
+    ));
     if !dev.group.is_empty() {
         body.push_str(&format!("Gruppe / Group:  {}\n", dev.group));
     }
@@ -939,7 +1196,12 @@ pub fn compose(dev: &Device, events: &[Event], suppressed: u32) -> (String, Stri
     for e in events {
         let base = e.alert.metric.split(':').next().unwrap_or("");
         let (de, en) = metric_name(base);
-        let custom = e.alert.metric.strip_prefix("custom:").map(|n| format!(" \"{n}\"")).unwrap_or_default();
+        let custom = e
+            .alert
+            .metric
+            .strip_prefix("custom:")
+            .map(|n| format!(" \"{n}\""))
+            .unwrap_or_default();
         let what = match e.kind {
             EventKind::Clear => "BEENDET / CLEARED".to_string(),
             _ => sev_text(e.alert.severity).to_string(),
@@ -970,7 +1232,10 @@ pub fn compose(dev: &Device, events: &[Event], suppressed: u32) -> (String, Stri
 fn fmt_time(ts: i64) -> String {
     time::OffsetDateTime::from_unix_timestamp(ts)
         .ok()
-        .and_then(|t| t.format(&time::format_description::well_known::Rfc3339).ok())
+        .and_then(|t| {
+            t.format(&time::format_description::well_known::Rfc3339)
+                .ok()
+        })
         .unwrap_or_else(|| ts.to_string())
 }
 
@@ -979,14 +1244,21 @@ fn fmt_time(ts: i64) -> String {
 // ---------------------------------------------------------------------------
 
 /// Speichert Messwerte, wertet Regeln aus, schreibt Alarme und verschickt Mails.
-pub async fn process(state: &Arc<AppState>, dev: &Device, values: Vec<MetricValue>, reachable: bool) {
+pub async fn process(
+    state: &Arc<AppState>,
+    dev: &Device,
+    values: Vec<MetricValue>,
+    reachable: bool,
+) {
     let ts = now();
     let settings = state.devices.settings();
     let s = settings.alerts.clone();
     // Verlauf: je Messgröße Maximum bzw. Summe über Instanzen
     let mut agg: Vec<(String, f64)> = Vec::new();
     for v in &values {
-        let (Some(x), Some(info)) = (v.value, metrics::info(&v.metric)) else { continue };
+        let (Some(x), Some(info)) = (v.value, metrics::info(&v.metric)) else {
+            continue;
+        };
         if v.metric == "custom" {
             continue;
         }
@@ -997,7 +1269,8 @@ pub async fn process(state: &Arc<AppState>, dev: &Device, values: Vec<MetricValu
     }
     {
         let (st, id) = (state.clone(), dev.id.clone());
-        let _ = tokio::task::spawn_blocking(move || st.devices.db.insert_metrics(&id, ts, &agg)).await;
+        let _ =
+            tokio::task::spawn_blocking(move || st.devices.db.insert_metrics(&id, ts, &agg)).await;
     }
     if !s.enabled || dev.monitor.mute_until.map(|m| m > ts).unwrap_or(false) {
         return;
@@ -1013,18 +1286,46 @@ pub async fn process(state: &Arc<AppState>, dev: &Device, values: Vec<MetricValu
     for e in &events {
         let (de, _) = metric_name(e.alert.metric.split(':').next().unwrap_or(""));
         // ins App-Log (Kategorie „monitoring“, Logviewer filterbar nach alert.*)
-        let what = if e.alert.label.is_empty() { de.to_string() } else { format!("{de} {}", e.alert.label) };
+        let what = if e.alert.label.is_empty() {
+            de.to_string()
+        } else {
+            format!("{de} {}", e.alert.label)
+        };
         let (lvl, ev, msg) = match e.kind {
-            EventKind::Clear => (crate::applog::Level::Info, "alert.clear", format!("Alarm beendet: {} ({}) – {what}", dev.name, dev.host)),
+            EventKind::Clear => (
+                crate::applog::Level::Info,
+                "alert.clear",
+                format!("Alarm beendet: {} ({}) – {what}", dev.name, dev.host),
+            ),
             EventKind::Raise => (
-                if e.alert.severity >= 2 { crate::applog::Level::Error } else { crate::applog::Level::Warn },
+                if e.alert.severity >= 2 {
+                    crate::applog::Level::Error
+                } else {
+                    crate::applog::Level::Warn
+                },
                 "alert.raise",
-                format!("Alarm {}: {} ({}) – {what} = {}", sev_text(e.alert.severity), dev.name, dev.host, fmt_val(&e.alert)),
+                format!(
+                    "Alarm {}: {} ({}) – {what} = {}",
+                    sev_text(e.alert.severity),
+                    dev.name,
+                    dev.host,
+                    fmt_val(&e.alert)
+                ),
             ),
             EventKind::Change => (
-                if e.alert.severity >= 2 { crate::applog::Level::Error } else { crate::applog::Level::Warn },
+                if e.alert.severity >= 2 {
+                    crate::applog::Level::Error
+                } else {
+                    crate::applog::Level::Warn
+                },
                 "alert.change",
-                format!("Alarm jetzt {}: {} ({}) – {what} = {}", sev_text(e.alert.severity), dev.name, dev.host, fmt_val(&e.alert)),
+                format!(
+                    "Alarm jetzt {}: {} ({}) – {what} = {}",
+                    sev_text(e.alert.severity),
+                    dev.name,
+                    dev.host,
+                    fmt_val(&e.alert)
+                ),
             ),
         };
         crate::applog::app(lvl, "monitoring", ev, &msg, None);
@@ -1038,8 +1339,17 @@ pub async fn process(state: &Arc<AppState>, dev: &Device, values: Vec<MetricValu
                     EventKind::Raise => {
                         db.alert_open(&e.alert);
                     }
-                    EventKind::Change => db.alert_update(&e.alert.akey, e.alert.severity, e.alert.value, e.alert.text.as_deref(), e.alert.threshold, e.alert.updated),
-                    EventKind::Clear => db.alert_close(&e.alert.akey, e.alert.value, e.alert.updated),
+                    EventKind::Change => db.alert_update(
+                        &e.alert.akey,
+                        e.alert.severity,
+                        e.alert.value,
+                        e.alert.text.as_deref(),
+                        e.alert.threshold,
+                        e.alert.updated,
+                    ),
+                    EventKind::Clear => {
+                        db.alert_close(&e.alert.akey, e.alert.value, e.alert.updated)
+                    }
                 }
             }
         })
@@ -1052,8 +1362,13 @@ pub async fn process(state: &Arc<AppState>, dev: &Device, values: Vec<MetricValu
     // Zustellung über die Warteschlange (notify.rs): Mail und ggf. zusätzlicher Kanal,
     // mit Wiederholung bei Störungen; Drosselung wie bisher über mail_select
     let mail_cfg = settings.mail.clone();
-    let recipients = if s.recipients.is_empty() { mail_cfg.recipients.clone() } else { s.recipients.clone() };
-    let mail_on = s.mail && !mail_cfg.host.is_empty() && !mail_cfg.from.is_empty() && !recipients.is_empty();
+    let recipients = if s.recipients.is_empty() {
+        mail_cfg.recipients.clone()
+    } else {
+        s.recipients.clone()
+    };
+    let mail_on =
+        s.mail && !mail_cfg.host.is_empty() && !mail_cfg.from.is_empty() && !recipients.is_empty();
     let channels = crate::notify::channels_wanted(state, "alert");
     if !mail_on && !channels {
         return;
@@ -1061,7 +1376,12 @@ pub async fn process(state: &Arc<AppState>, dev: &Device, values: Vec<MetricValu
     // Active-Active: nur der zuständige Knoten benachrichtigt. Der andere führt den
     // Zustand mit (für eine nahtlose Übernahme), ohne sein Stundenkontingent zu verbrauchen.
     let owner = crate::peer::is_owner(&dev.id);
-    let (picked, suppressed) = state.devices.alerts.lk().mail_select_as(&s, &events, Instant::now(), owner);
+    let (picked, suppressed) =
+        state
+            .devices
+            .alerts
+            .lk()
+            .mail_select_as(&s, &events, Instant::now(), owner);
     if picked.is_empty() {
         return;
     }
@@ -1079,12 +1399,20 @@ pub async fn process(state: &Arc<AppState>, dev: &Device, values: Vec<MetricValu
 // ---------------------------------------------------------------------------
 
 fn clip(s: &str, n: usize) -> String {
-    s.chars().filter(|c| !c.is_control()).take(n).collect::<String>().trim().to_string()
+    s.chars()
+        .filter(|c| !c.is_control())
+        .take(n)
+        .collect::<String>()
+        .trim()
+        .to_string()
 }
 
 fn valid_oid(o: &str) -> bool {
     let o = o.trim_start_matches('.');
-    o.len() <= 128 && o.split('.').count() >= 2 && o.split('.').all(|p| !p.is_empty() && p.len() <= 10 && p.chars().all(|c| c.is_ascii_digit()))
+    o.len() <= 128
+        && o.split('.').count() >= 2
+        && o.split('.')
+            .all(|p| !p.is_empty() && p.len() <= 10 && p.chars().all(|c| c.is_ascii_digit()))
 }
 
 fn valid_interval(v: u32) -> bool {
@@ -1092,7 +1420,12 @@ fn valid_interval(v: u32) -> bool {
 }
 
 pub fn normalize_group(g: &str) -> String {
-    g.split('/').map(|p| clip(p, 60)).filter(|p| !p.is_empty()).take(8).collect::<Vec<_>>().join("/")
+    g.split('/')
+        .map(|p| clip(p, 60))
+        .filter(|p| !p.is_empty())
+        .take(8)
+        .collect::<Vec<_>>()
+        .join("/")
 }
 
 /// Prüft und normalisiert die Einstellungen (beim Speichern).
@@ -1104,7 +1437,9 @@ pub fn validate(s: &mut AlertSettings) -> Result<(), String> {
         return Err("Zu viele Gruppen-Intervalle".into());
     }
     if !valid_interval(s.poll_default) {
-        return Err(format!("Abfrageintervall: 0 (aus) oder {MIN_INTERVAL}–{MAX_INTERVAL} Sekunden"));
+        return Err(format!(
+            "Abfrageintervall: 0 (aus) oder {MIN_INTERVAL}–{MAX_INTERVAL} Sekunden"
+        ));
     }
     for g in &mut s.group_intervals {
         g.group = normalize_group(&g.group);
@@ -1112,7 +1447,10 @@ pub fn validate(s: &mut AlertSettings) -> Result<(), String> {
             return Err("Gruppen-Intervall ohne Gruppe".into());
         }
         if !valid_interval(g.interval) {
-            return Err(format!("Abfrageintervall für {}: 0 (aus) oder {MIN_INTERVAL}–{MAX_INTERVAL} Sekunden", g.group));
+            return Err(format!(
+                "Abfrageintervall für {}: 0 (aus) oder {MIN_INTERVAL}–{MAX_INTERVAL} Sekunden",
+                g.group
+            ));
         }
     }
     let mut ids = HashSet::new();
@@ -1162,17 +1500,30 @@ pub fn validate(s: &mut AlertSettings) -> Result<(), String> {
                 }
             }
             if r.warn.is_none() && r.crit.is_none() {
-                return Err(format!("Regel {} ohne Schwellwert", if r.name.is_empty() { &r.metric } else { &r.name }));
+                return Err(format!(
+                    "Regel {} ohne Schwellwert",
+                    if r.name.is_empty() {
+                        &r.metric
+                    } else {
+                        &r.name
+                    }
+                ));
             }
         }
         r.polls = r.polls.clamp(1, 20);
     }
-    s.recipients = s.recipients.iter().map(|r| r.trim().to_string()).filter(|r| !r.is_empty()).collect();
+    s.recipients = s
+        .recipients
+        .iter()
+        .map(|r| r.trim().to_string())
+        .filter(|r| !r.is_empty())
+        .collect();
     if s.recipients.len() > 10 {
         return Err("Höchstens 10 Empfänger".into());
     }
     for r in &s.recipients {
-        r.parse::<lettre::message::Mailbox>().map_err(|_| format!("Ungültige Empfängeradresse: {r}"))?;
+        r.parse::<lettre::message::Mailbox>()
+            .map_err(|_| format!("Ungültige Empfängeradresse: {r}"))?;
     }
     s.throttle_minutes = s.throttle_minutes.min(1440);
     s.max_per_hour = s.max_per_hour.min(1000);
@@ -1204,14 +1555,20 @@ pub async fn list_alerts(
     let active = q.active.unwrap_or(1) != 0;
     let limit = q.limit.unwrap_or(300).min(2000);
     let st = state.clone();
-    let alerts = tokio::task::spawn_blocking(move || st.devices.db.list_alerts(active, q.device.as_deref(), limit))
-        .await
-        .map_err(|e| ApiError::internal(e.into()))?;
+    let alerts = tokio::task::spawn_blocking(move || {
+        st.devices
+            .db
+            .list_alerts(active, q.device.as_deref(), limit)
+    })
+    .await
+    .map_err(|e| ApiError::internal(e.into()))?;
     let open: Vec<&Alert> = alerts.iter().filter(|a| a.ended.is_none()).collect();
     let crit = open.iter().filter(|a| a.severity == 2).count();
     let warn = open.iter().filter(|a| a.severity == 1).count();
     let unacked = open.iter().filter(|a| a.acked_at.is_none()).count();
-    Ok(Json(json!({ "alerts": alerts, "critical": crit, "warning": warn, "unacked": unacked, "read_only": !admin })))
+    Ok(Json(
+        json!({ "alerts": alerts, "critical": crit, "warning": warn, "unacked": unacked, "read_only": !admin }),
+    ))
 }
 
 /// Anzahl offener Alarme (für das Symbol in der Kopfzeile).
@@ -1221,12 +1578,16 @@ pub async fn alert_summary(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     crate::devices::require_viewer(&state, &headers)?;
     let st = state.clone();
-    let open = tokio::task::spawn_blocking(move || st.devices.db.list_alerts(true, None, 2000)).await.map_err(|e| ApiError::internal(e.into()))?;
+    let open = tokio::task::spawn_blocking(move || st.devices.db.list_alerts(true, None, 2000))
+        .await
+        .map_err(|e| ApiError::internal(e.into()))?;
     let crit = open.iter().filter(|a| a.severity == 2).count();
     let warn = open.iter().filter(|a| a.severity == 1).count();
     let unacked = open.iter().filter(|a| a.acked_at.is_none()).count();
     let newest = open.iter().map(|a| a.updated).max();
-    Ok(Json(json!({ "critical": crit, "warning": warn, "unacked": unacked, "newest": newest })))
+    Ok(Json(
+        json!({ "critical": crit, "warning": warn, "unacked": unacked, "newest": newest }),
+    ))
 }
 
 pub async fn ack_alert(
@@ -1237,14 +1598,20 @@ pub async fn ack_alert(
     let user = crate::api::require_admin_pub(&state, &headers)?;
     let st = state.clone();
     let u = user.clone();
-    let ok = tokio::task::spawn_blocking(move || st.devices.db.alert_ack(id, &u, now())).await.map_err(|e| ApiError::internal(e.into()))?;
+    let ok = tokio::task::spawn_blocking(move || st.devices.db.alert_ack(id, &u, now()))
+        .await
+        .map_err(|e| ApiError::internal(e.into()))?;
     if !ok {
-        return Err(ApiError::not_found("Alarm nicht gefunden oder bereits quittiert"));
+        return Err(ApiError::not_found(
+            "Alarm nicht gefunden oder bereits quittiert",
+        ));
     }
     crate::api::audit_pub(&state, &headers, "alert.ack", &format!("Alarm {id}"));
     if crate::peer::enabled() {
         let st = state.clone();
-        if let Ok(Some(akey)) = tokio::task::spawn_blocking(move || st.devices.db.alert_akey(id)).await {
+        if let Ok(Some(akey)) =
+            tokio::task::spawn_blocking(move || st.devices.db.alert_akey(id)).await
+        {
             crate::peer::forward_ack(akey, user.clone());
         }
     }
@@ -1301,15 +1668,21 @@ pub async fn put_config(
         if inp.mail { "an" } else { "aus" }
     );
     let enabled = inp.enabled;
-    state.devices.set_alert_settings(inp).map_err(|e| ApiError::internal(e.into()))?;
+    state
+        .devices
+        .set_alert_settings(inp)
+        .map_err(|e| ApiError::internal(e.into()))?;
     if was_enabled && !enabled {
         // abgeschaltet: offene Alarme beenden
         state.devices.alerts.lk().states.clear();
         let st = state.clone();
-        let _ = tokio::task::spawn_blocking(move || st.devices.db.alert_close_where(None, now())).await;
+        let _ =
+            tokio::task::spawn_blocking(move || st.devices.db.alert_close_where(None, now())).await;
     }
     crate::api::audit_pub(&state, &headers, "alert.config", &detail);
-    Ok(Json(json!({"ok": true, "settings": state.devices.settings().alerts})))
+    Ok(Json(
+        json!({"ok": true, "settings": state.devices.settings().alerts}),
+    ))
 }
 
 #[derive(Deserialize)]
@@ -1325,10 +1698,16 @@ pub async fn device_metrics(
     Query(q): Query<MetricsQuery>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     crate::devices::require_viewer(&state, &headers)?;
-    let dev = state.devices.device(&id).ok_or_else(|| ApiError::not_found("Gerät nicht gefunden"))?;
+    let dev = state
+        .devices
+        .device(&id)
+        .ok_or_else(|| ApiError::not_found("Gerät nicht gefunden"))?;
     let gs = state.devices.settings();
     let kind = device_kind(&dev);
-    let rules: Vec<AlertRule> = applicable(&gs.alerts.rules, &dev, &kind).into_iter().cloned().collect();
+    let rules: Vec<AlertRule> = applicable(&gs.alerts.rules, &dev, &kind)
+        .into_iter()
+        .cloned()
+        .collect();
     let (current, at, groups) = state.devices.current_metrics(&id);
     let states = state.devices.alerts.lk().device_states(&id);
     // Zustand je Messwert: Regel + Stufe
@@ -1345,10 +1724,12 @@ pub async fn device_metrics(
     let hours = q.hours.unwrap_or(24);
     let raw_days = state.devices.retention.raw_days;
     let st = state.clone();
-    let series = tokio::task::spawn_blocking(move || st.devices.db.metric_series(&id, hours, now(), raw_days))
-        .await
-        .map_err(|e| ApiError::internal(e.into()))?
-        .map_err(|e| ApiError::internal(e.into()))?;
+    let series = tokio::task::spawn_blocking(move || {
+        st.devices.db.metric_series(&id, hours, now(), raw_days)
+    })
+    .await
+    .map_err(|e| ApiError::internal(e.into()))?
+    .map_err(|e| ApiError::internal(e.into()))?;
     Ok(Json(json!({
         "kind": kind,
         "kind_auto": auto_kind(&dev),
@@ -1368,7 +1749,13 @@ mod tests {
     use super::*;
 
     fn dev() -> Device {
-        Device { id: "d1".into(), name: "Switch FOH".into(), host: "10.0.0.2".into(), group: "Halle 1/FOH".into(), ..Default::default() }
+        Device {
+            id: "d1".into(),
+            name: "Switch FOH".into(),
+            host: "10.0.0.2".into(),
+            group: "Halle 1/FOH".into(),
+            ..Default::default()
+        }
     }
 
     fn mv(metric: &str, inst: &str, v: f64) -> MetricValue {
@@ -1376,30 +1763,54 @@ mod tests {
     }
 
     fn settings(rules: Vec<AlertRule>) -> AlertSettings {
-        AlertSettings { rules, initialized: true, ..Default::default() }
+        AlertSettings {
+            rules,
+            initialized: true,
+            ..Default::default()
+        }
     }
 
     #[test]
     fn hysteresis_and_debounce() {
-        let rule = AlertRule { id: "t".into(), metric: "temp".into(), warn: Some(60.0), crit: Some(70.0), polls: 2, ..Default::default() };
+        let rule = AlertRule {
+            id: "t".into(),
+            metric: "temp".into(),
+            warn: Some(60.0),
+            crit: Some(70.0),
+            polls: 2,
+            ..Default::default()
+        };
         let s = settings(vec![rule]);
         let d = dev();
         let mut e = Engine::default();
         // 1 Abfrage über der Schwelle: noch kein Alarm (Entprellung)
-        assert!(e.evaluate(&s, &d, "switch", &[mv("temp", "1", 65.0)], true, 1).is_empty());
+        assert!(e
+            .evaluate(&s, &d, "switch", &[mv("temp", "1", 65.0)], true, 1)
+            .is_empty());
         let ev = e.evaluate(&s, &d, "switch", &[mv("temp", "1", 66.0)], true, 2);
         assert_eq!(ev.len(), 1);
         assert_eq!((ev[0].kind, ev[0].alert.severity), (EventKind::Raise, 1));
         // knapp unter der Schwelle (Hysterese 3 °C): bleibt Warnung
-        assert!(e.evaluate(&s, &d, "switch", &[mv("temp", "1", 58.0)], true, 3).is_empty());
-        assert!(e.evaluate(&s, &d, "switch", &[mv("temp", "1", 58.0)], true, 4).is_empty());
+        assert!(e
+            .evaluate(&s, &d, "switch", &[mv("temp", "1", 58.0)], true, 3)
+            .is_empty());
+        assert!(e
+            .evaluate(&s, &d, "switch", &[mv("temp", "1", 58.0)], true, 4)
+            .is_empty());
         // Verschärfung auf kritisch
         e.evaluate(&s, &d, "switch", &[mv("temp", "1", 75.0)], true, 5);
         let ev = e.evaluate(&s, &d, "switch", &[mv("temp", "1", 75.0)], true, 6);
-        assert_eq!((ev[0].kind, ev[0].alert.severity, ev[0].prev), (EventKind::Change, 2, Severity::Warning));
+        assert_eq!(
+            (ev[0].kind, ev[0].alert.severity, ev[0].prev),
+            (EventKind::Change, 2, Severity::Warning)
+        );
         // ein einzelner Ausreißer nach unten hebt nichts auf
-        assert!(e.evaluate(&s, &d, "switch", &[mv("temp", "1", 40.0)], true, 7).is_empty());
-        assert!(e.evaluate(&s, &d, "switch", &[mv("temp", "1", 75.0)], true, 8).is_empty());
+        assert!(e
+            .evaluate(&s, &d, "switch", &[mv("temp", "1", 40.0)], true, 7)
+            .is_empty());
+        assert!(e
+            .evaluate(&s, &d, "switch", &[mv("temp", "1", 75.0)], true, 8)
+            .is_empty());
         // zweimal unter Schwelle − Hysterese → beendet
         e.evaluate(&s, &d, "switch", &[mv("temp", "1", 50.0)], true, 9);
         let ev = e.evaluate(&s, &d, "switch", &[mv("temp", "1", 50.0)], true, 10);
@@ -1411,12 +1822,35 @@ mod tests {
     #[test]
     fn unreachable_device_keeps_other_alerts() {
         let s = settings(vec![
-            AlertRule { id: "c".into(), metric: "cpu".into(), warn: Some(80.0), polls: 1, ..Default::default() },
-            AlertRule { id: "dn".into(), metric: "down".into(), crit: Some(0.0), polls: 1, ..Default::default() },
+            AlertRule {
+                id: "c".into(),
+                metric: "cpu".into(),
+                warn: Some(80.0),
+                polls: 1,
+                ..Default::default()
+            },
+            AlertRule {
+                id: "dn".into(),
+                metric: "down".into(),
+                crit: Some(0.0),
+                polls: 1,
+                ..Default::default()
+            },
         ]);
         let d = dev();
         let mut e = Engine::default();
-        assert_eq!(e.evaluate(&s, &d, "other", &[mv("cpu", "", 90.0), mv("down", "", 0.0)], true, 1).len(), 1);
+        assert_eq!(
+            e.evaluate(
+                &s,
+                &d,
+                "other",
+                &[mv("cpu", "", 90.0), mv("down", "", 0.0)],
+                true,
+                1
+            )
+            .len(),
+            1
+        );
         // nicht erreichbar: nur „down“ wird gemeldet, CPU-Alarm bleibt bestehen
         let ev = e.evaluate(&s, &d, "other", &[mv("down", "", 1.0)], false, 2);
         assert_eq!(ev.len(), 1);
@@ -1428,34 +1862,103 @@ mod tests {
     fn scope_override_and_disable() {
         let mut d = dev();
         d.kind = "switch".into();
-        let all = AlertRule { id: "a".into(), metric: "temp".into(), warn: Some(60.0), ..Default::default() };
-        let sw = AlertRule { id: "s".into(), metric: "temp".into(), warn: Some(55.0), scope: Scope { kind: ScopeKind::Kind, value: "switch".into() }, ..Default::default() };
-        let grp = AlertRule { id: "g".into(), metric: "temp".into(), warn: Some(50.0), scope: Scope { kind: ScopeKind::Group, value: "Halle 1".into() }, ..Default::default() };
+        let all = AlertRule {
+            id: "a".into(),
+            metric: "temp".into(),
+            warn: Some(60.0),
+            ..Default::default()
+        };
+        let sw = AlertRule {
+            id: "s".into(),
+            metric: "temp".into(),
+            warn: Some(55.0),
+            scope: Scope {
+                kind: ScopeKind::Kind,
+                value: "switch".into(),
+            },
+            ..Default::default()
+        };
+        let grp = AlertRule {
+            id: "g".into(),
+            metric: "temp".into(),
+            warn: Some(50.0),
+            scope: Scope {
+                kind: ScopeKind::Group,
+                value: "Halle 1".into(),
+            },
+            ..Default::default()
+        };
         let rules = vec![all.clone(), sw.clone(), grp.clone()];
         let ids = |v: Vec<&AlertRule>| v.iter().map(|r| r.id.clone()).collect::<Vec<_>>();
         assert_eq!(ids(applicable(&rules, &d, "switch")), vec!["g"]);
         assert_eq!(ids(applicable(&rules[..2], &d, "switch")), vec!["s"]);
         assert_eq!(ids(applicable(&rules[..2], &d, "audio")), vec!["a"]);
         // deaktivierte Geräte-Regel schaltet die Messgröße ab
-        let off = AlertRule { id: "x".into(), enabled: false, metric: "temp".into(), warn: Some(1.0), scope: Scope { kind: ScopeKind::Device, value: "d1".into() }, ..Default::default() };
+        let off = AlertRule {
+            id: "x".into(),
+            enabled: false,
+            metric: "temp".into(),
+            warn: Some(1.0),
+            scope: Scope {
+                kind: ScopeKind::Device,
+                value: "d1".into(),
+            },
+            ..Default::default()
+        };
         let mut r2 = rules.clone();
         r2.push(off);
         assert!(applicable(&r2, &d, "switch").is_empty());
         // Regel gelöscht → offener Alarm wird beendet
         let mut e = Engine::default();
         let s = settings(vec![AlertRule { polls: 1, ..all }]);
-        assert_eq!(e.evaluate(&s, &d, "switch", &[mv("temp", "1", 70.0)], true, 1).len(), 1);
-        let ev = e.evaluate(&settings(vec![]), &d, "switch", &[mv("temp", "1", 70.0)], true, 2);
+        assert_eq!(
+            e.evaluate(&s, &d, "switch", &[mv("temp", "1", 70.0)], true, 1)
+                .len(),
+            1
+        );
+        let ev = e.evaluate(
+            &settings(vec![]),
+            &d,
+            "switch",
+            &[mv("temp", "1", 70.0)],
+            true,
+            2,
+        );
         assert_eq!(ev[0].kind, EventKind::Clear);
     }
 
     #[test]
     fn lower_bound_and_text_rules() {
-        let lt = AlertRule { metric: "igmp_groups".into(), op: Op::Lt, warn: Some(1.0), hysteresis: Some(0.0), ..Default::default() };
-        assert_eq!(level(&lt, &mv("igmp_groups", "", 0.0), Severity::Ok), Severity::Warning);
-        assert_eq!(level(&lt, &mv("igmp_groups", "", 3.0), Severity::Ok), Severity::Ok);
-        let txt = AlertRule { metric: "custom".into(), oid_mode: OidMode::Text, op: Op::Ne, text: "locked".into(), severity: Severity::Critical, ..Default::default() };
-        let mut v = MetricValue { metric: "custom".into(), instance: "1.3.6.1.4.1.1".into(), label: String::new(), value: None, text: Some("locked".into()) };
+        let lt = AlertRule {
+            metric: "igmp_groups".into(),
+            op: Op::Lt,
+            warn: Some(1.0),
+            hysteresis: Some(0.0),
+            ..Default::default()
+        };
+        assert_eq!(
+            level(&lt, &mv("igmp_groups", "", 0.0), Severity::Ok),
+            Severity::Warning
+        );
+        assert_eq!(
+            level(&lt, &mv("igmp_groups", "", 3.0), Severity::Ok),
+            Severity::Ok
+        );
+        let txt = AlertRule {
+            metric: "custom".into(),
+            oid_mode: OidMode::Text,
+            op: Op::Ne,
+            text: "locked".into(),
+            severity: Severity::Critical,
+            ..Default::default()
+        };
+        let mut v = MetricValue {
+            metric: "custom".into(),
+            instance: "1.3.6.1.4.1.1".into(),
+            label: String::new(),
+            value: None,
+            text: Some("locked".into()),
+        };
         assert_eq!(level(&txt, &v, Severity::Ok), Severity::Ok);
         v.text = Some("unlocked".into());
         assert_eq!(level(&txt, &v, Severity::Ok), Severity::Critical);
@@ -1463,21 +1966,57 @@ mod tests {
 
     #[test]
     fn mail_throttling_and_digest() {
-        let s = AlertSettings { mail: true, throttle_minutes: 10, max_per_hour: 2, ..settings(vec![AlertRule { id: "t".into(), metric: "temp".into(), warn: Some(60.0), polls: 1, ..Default::default() }]) };
+        let s = AlertSettings {
+            mail: true,
+            throttle_minutes: 10,
+            max_per_hour: 2,
+            ..settings(vec![AlertRule {
+                id: "t".into(),
+                metric: "temp".into(),
+                warn: Some(60.0),
+                polls: 1,
+                ..Default::default()
+            }])
+        };
         let d = dev();
         let mut e = Engine::default();
         let t0 = Instant::now();
-        let ev = e.evaluate(&s, &d, "x", &[mv("temp", "1", 70.0), mv("temp", "2", 70.0)], true, 1);
+        let ev = e.evaluate(
+            &s,
+            &d,
+            "x",
+            &[mv("temp", "1", 70.0), mv("temp", "2", 70.0)],
+            true,
+            1,
+        );
         let (p, sup) = e.mail_select(&s, &ev, t0);
         assert_eq!((p.len(), sup), (2, 0), "beide Instanzen in einer Mail");
         let (subj, body) = compose(&d, &p, 0);
-        assert!(subj.contains("2 Alarmmeldungen") && body.contains("temp-1") && body.contains("Temperatur"));
+        assert!(
+            subj.contains("2 Alarmmeldungen")
+                && body.contains("temp-1")
+                && body.contains("Temperatur")
+        );
         // Ende wird gemeldet
-        let ev = e.evaluate(&s, &d, "x", &[mv("temp", "1", 40.0), mv("temp", "2", 70.0)], true, 2);
+        let ev = e.evaluate(
+            &s,
+            &d,
+            "x",
+            &[mv("temp", "1", 40.0), mv("temp", "2", 70.0)],
+            true,
+            2,
+        );
         let (p, _) = e.mail_select(&s, &ev, t0 + Duration::from_secs(5));
         assert_eq!(p[0].kind, EventKind::Clear);
         // erneutes Auslösen innerhalb der Drosselzeit → unterdrückt
-        let ev = e.evaluate(&s, &d, "x", &[mv("temp", "1", 70.0), mv("temp", "2", 70.0)], true, 3);
+        let ev = e.evaluate(
+            &s,
+            &d,
+            "x",
+            &[mv("temp", "1", 70.0), mv("temp", "2", 70.0)],
+            true,
+            3,
+        );
         assert_eq!(ev.len(), 1);
         let (p, _) = e.mail_select(&s, &ev, t0 + Duration::from_secs(60));
         assert!(p.is_empty());
@@ -1486,7 +2025,18 @@ mod tests {
 
     #[test]
     fn non_owner_keeps_state_but_sends_nothing() {
-        let s = AlertSettings { mail: true, throttle_minutes: 10, max_per_hour: 1, ..settings(vec![AlertRule { id: "t".into(), metric: "temp".into(), warn: Some(60.0), polls: 1, ..Default::default() }]) };
+        let s = AlertSettings {
+            mail: true,
+            throttle_minutes: 10,
+            max_per_hour: 1,
+            ..settings(vec![AlertRule {
+                id: "t".into(),
+                metric: "temp".into(),
+                warn: Some(60.0),
+                polls: 1,
+                ..Default::default()
+            }])
+        };
         let d = dev();
         let mut e = Engine::default();
         let t0 = Instant::now();
@@ -1510,7 +2060,12 @@ mod tests {
         assert!(validate(&mut s).is_ok(), "{:?}", validate(&mut s.clone()));
         assert!(!ensure_defaults(&mut s));
         let mut bad = s.clone();
-        bad.rules.push(AlertRule { metric: "custom".into(), oid: "1.3.x".into(), warn: Some(1.0), ..Default::default() });
+        bad.rules.push(AlertRule {
+            metric: "custom".into(),
+            oid: "1.3.x".into(),
+            warn: Some(1.0),
+            ..Default::default()
+        });
         assert!(validate(&mut bad).is_err());
         let mut bad = s.clone();
         bad.poll_default = 5;
@@ -1531,7 +2086,10 @@ mod tests {
         c.model = Some("DM-NVX-D30".into());
         assert_eq!(auto_kind(&c), "video");
         c.model = None;
-        c.platform = Some(crate::platforms::PlatformInfo { role: "control".into(), ..Default::default() });
+        c.platform = Some(crate::platforms::PlatformInfo {
+            role: "control".into(),
+            ..Default::default()
+        });
         assert_eq!(auto_kind(&c), "control");
         let mut m = dev();
         m.standards_manual = vec![AvStandard::Matrox];
@@ -1541,12 +2099,22 @@ mod tests {
     #[test]
     fn new_templates_added_once() {
         // Installation von v1.40: Vorlagen ohne „control“/„platform“, „server“ gelöscht
-        let mut s = AlertSettings { initialized: true, ..Default::default() };
-        s.rules = templates().into_iter().filter(|t| !["control", "platform", "server"].contains(&t.key)).flat_map(|t| t.rules).collect();
+        let mut s = AlertSettings {
+            initialized: true,
+            ..Default::default()
+        };
+        s.rules = templates()
+            .into_iter()
+            .filter(|t| !["control", "platform", "server"].contains(&t.key))
+            .flat_map(|t| t.rules)
+            .collect();
         assert!(add_new_templates(&mut s));
         assert!(s.rules.iter().any(|r| r.template == "control"));
         assert!(s.rules.iter().any(|r| r.template == "platform"));
-        assert!(!s.rules.iter().any(|r| r.template == "server"), "gelöschte Vorlage bleibt gelöscht");
+        assert!(
+            !s.rules.iter().any(|r| r.template == "server"),
+            "gelöschte Vorlage bleibt gelöscht"
+        );
         let n = s.rules.len();
         assert!(!add_new_templates(&mut s));
         assert_eq!(s.rules.len(), n);
@@ -1560,7 +2128,16 @@ mod tests {
     fn intervals() {
         let s = AlertSettings {
             poll_default: 300,
-            group_intervals: vec![GroupInterval { group: "Halle 1".into(), interval: 60 }, GroupInterval { group: "Halle 1/FOH".into(), interval: 30 }],
+            group_intervals: vec![
+                GroupInterval {
+                    group: "Halle 1".into(),
+                    interval: 60,
+                },
+                GroupInterval {
+                    group: "Halle 1/FOH".into(),
+                    interval: 30,
+                },
+            ],
             ..Default::default()
         };
         let mut d = dev();

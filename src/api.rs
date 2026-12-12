@@ -12,9 +12,9 @@ use serde_json::json;
 
 use crate::forward;
 use crate::models::*;
-use sha2::Digest;
 use crate::ssh_client;
 use crate::state::AppState;
+use sha2::Digest;
 
 pub struct ApiError {
     pub status: StatusCode,
@@ -96,23 +96,39 @@ fn audit(state: &AppState, headers: &axum::http::HeaderMap, action: &str, detail
 
 /// Audit-Ereignis beim Öffnen einer Terminal-/Desktop-Sitzung.
 /// Liefert den Benutzernamen (für das Sitzungsende im App-Log).
-pub fn audit_session(state: &AppState, headers: &axum::http::HeaderMap, action: &str, conn: &Connection) -> String {
+pub fn audit_session(
+    state: &AppState,
+    headers: &axum::http::HeaderMap,
+    action: &str,
+    conn: &Connection,
+) -> String {
     audit(
         state,
         headers,
         action,
-        &format!("{} ({}@{}:{})", conn.name, conn.username, conn.host, conn.port),
+        &format!(
+            "{} ({}@{}:{})",
+            conn.name, conn.username, conn.host, conn.port
+        ),
     );
     session_user(state, headers).unwrap_or_else(|| "-".to_string())
 }
 
 /// Für andere Module (devices.rs): Admin-Rechte verlangen.
-pub(crate) fn require_admin_pub(state: &AppState, headers: &axum::http::HeaderMap) -> Result<String, ApiError> {
+pub(crate) fn require_admin_pub(
+    state: &AppState,
+    headers: &axum::http::HeaderMap,
+) -> Result<String, ApiError> {
     require_admin(state, headers)
 }
 
 /// Für andere Module (devices.rs): Audit-Ereignis protokollieren.
-pub(crate) fn audit_pub(state: &AppState, headers: &axum::http::HeaderMap, action: &str, detail: &str) {
+pub(crate) fn audit_pub(
+    state: &AppState,
+    headers: &axum::http::HeaderMap,
+    action: &str,
+    detail: &str,
+) {
     audit(state, headers, action, detail)
 }
 
@@ -121,7 +137,8 @@ fn require_admin(state: &AppState, headers: &axum::http::HeaderMap) -> Result<St
     if state.auth.open_access() {
         return Ok(String::new());
     }
-    let user = session_user(state, headers).ok_or_else(|| ApiError::unauthorized("not_authorized"))?;
+    let user =
+        session_user(state, headers).ok_or_else(|| ApiError::unauthorized("not_authorized"))?;
     let admin = bearer_token(headers)
         .and_then(|t| state.auth.is_authenticated(Some(&t)))
         .map(|a| a.is_admin)
@@ -164,13 +181,23 @@ fn key_is_own(au: &crate::auth::AuthUser, k: &KeyRecord) -> bool {
 
 /// Bastion-Referenz prüfen: existiert, SSH, sichtbar, nicht die Verbindung
 /// selbst, und keine Ketten (die Bastion darf selbst keine Bastion haben).
-fn validate_jump(state: &AppState, au: &crate::auth::AuthUser, body: &Connection) -> Result<(), ApiError> {
-    let Some(jid) = &body.jump_id else { return Ok(()) };
+fn validate_jump(
+    state: &AppState,
+    au: &crate::auth::AuthUser,
+    body: &Connection,
+) -> Result<(), ApiError> {
+    let Some(jid) = &body.jump_id else {
+        return Ok(());
+    };
     if body.protocol != Protocol::Ssh {
-        return Err(ApiError::bad_request("Bastion/ProxyJump ist nur bei SSH-Verbindungen möglich"));
+        return Err(ApiError::bad_request(
+            "Bastion/ProxyJump ist nur bei SSH-Verbindungen möglich",
+        ));
     }
     if !body.id.is_empty() && jid == &body.id {
-        return Err(ApiError::bad_request("Die Verbindung kann nicht ihre eigene Bastion sein"));
+        return Err(ApiError::bad_request(
+            "Die Verbindung kann nicht ihre eigene Bastion sein",
+        ));
     }
     let store = state.store.rd();
     let jc = store
@@ -179,10 +206,14 @@ fn validate_jump(state: &AppState, au: &crate::auth::AuthUser, body: &Connection
         .find(|c| &c.id == jid && can_see(au, c))
         .ok_or_else(|| ApiError::not_found("Bastion-Verbindung nicht gefunden"))?;
     if jc.protocol != Protocol::Ssh {
-        return Err(ApiError::bad_request("Die Bastion muss eine SSH-Verbindung sein"));
+        return Err(ApiError::bad_request(
+            "Die Bastion muss eine SSH-Verbindung sein",
+        ));
     }
     if jc.jump_id.is_some() {
-        return Err(ApiError::bad_request("Nur eine Bastion-Ebene (keine Ketten) erlaubt"));
+        return Err(ApiError::bad_request(
+            "Nur eine Bastion-Ebene (keine Ketten) erlaubt",
+        ));
     }
     Ok(())
 }
@@ -342,7 +373,10 @@ pub fn migrate_legacy_connections(state: &AppState) -> usize {
                     key_passphrase: c.key_passphrase.clone(),
                 };
                 if let Err(e) = crate::vault::team_set(&data_dir, &c.id, &entry) {
-                    tracing::warn!("Legacy-Verbindung {}: Team-Tresor nicht schreibbar: {e}", c.name);
+                    tracing::warn!(
+                        "Legacy-Verbindung {}: Team-Tresor nicht schreibbar: {e}",
+                        c.name
+                    );
                     continue; // Klartext bleibt, lieber als Zugangsdaten zu verlieren
                 }
                 c.password = None;
@@ -358,7 +392,13 @@ pub fn migrate_legacy_connections(state: &AppState) -> usize {
             tracing::error!("Migration der Legacy-Verbindungen nicht gespeichert: {e}");
         } else {
             tracing::info!("{migrated} Legacy-Verbindung(en) an {admin} übergeben (Team-Tresor)");
-            crate::audit::log(&state.data_dir, "-", "conn.migrate", &format!("{migrated} Legacy-Verbindungen → {admin}"), None);
+            crate::audit::log(
+                &state.data_dir,
+                "-",
+                "conn.migrate",
+                &format!("{migrated} Legacy-Verbindungen → {admin}"),
+                None,
+            );
         }
     }
     migrated
@@ -373,10 +413,15 @@ fn require_key_for_use(
     au: &crate::auth::AuthUser,
     conn: &Connection,
 ) -> Result<(), ApiError> {
-    if conn.protocol != Protocol::Ssh || conn.auth_method != AuthMethod::Key || conn.share_credentials {
+    if conn.protocol != Protocol::Ssh
+        || conn.auth_method != AuthMethod::Key
+        || conn.share_credentials
+    {
         return Ok(());
     }
-    let Some(kid) = conn.key_id.as_deref() else { return Ok(()) };
+    let Some(kid) = conn.key_id.as_deref() else {
+        return Ok(());
+    };
     let store = state.store.rd();
     match store.keys.iter().find(|k| k.id == kid) {
         Some(k) if key_usable(au, k) => Ok(()),
@@ -416,7 +461,10 @@ pub async fn auth_status(
 ) -> Json<serde_json::Value> {
     let open = state.auth.open_access();
     let au = bearer_token(&headers).and_then(|t| state.auth.is_authenticated(Some(&t)));
-    let user = au.as_ref().and_then(|a| a.username.clone()).or_else(|| session_user(&state, &headers));
+    let user = au
+        .as_ref()
+        .and_then(|a| a.username.clone())
+        .or_else(|| session_user(&state, &headers));
     let is_admin = au.as_ref().map(|a| a.is_admin).unwrap_or(open);
     let groups = au.as_ref().map(|a| a.groups.clone()).unwrap_or_default();
     let must_change_password = au.as_ref().map(|a| a.must_change_password).unwrap_or(false);
@@ -526,14 +574,27 @@ pub async fn auth_login(
         return Err(ApiError::bad_request("username_too_long"));
     }
     let ip = client_ip(&headers, &peer);
-    state.auth.ip_rate_check(&ip).map_err(ApiError::unauthorized)?;
+    state
+        .auth
+        .ip_rate_check(&ip)
+        .map_err(ApiError::unauthorized)?;
     let result = state
         .auth
-        .login(&username, body.password.as_deref(), body.totp_code.as_deref())
+        .login(
+            &username,
+            body.password.as_deref(),
+            body.totp_code.as_deref(),
+        )
         .await;
     state.auth.ip_rate_note(&ip, result.is_ok());
     match &result {
-        Ok(_) => crate::audit::log(&state.data_dir, &username, "login.ok", "erfolgreich", Some(&ip)),
+        Ok(_) => crate::audit::log(
+            &state.data_dir,
+            &username,
+            "login.ok",
+            "erfolgreich",
+            Some(&ip),
+        ),
         Err(e) => crate::audit::log(&state.data_dir, &username, "login.fail", e, Some(&ip)),
     }
     let (token, exp, is_admin) = result.map_err(ApiError::unauthorized)?;
@@ -587,7 +648,11 @@ fn external_base(headers: &axum::http::HeaderMap) -> String {
         .map(|s| s.to_string())
         .unwrap_or_else(|| {
             let tls = std::env::var("TLS_MODE").unwrap_or_else(|_| "https".to_string());
-            if tls.eq_ignore_ascii_case("off") { "http".to_string() } else { "https".to_string() }
+            if tls.eq_ignore_ascii_case("off") {
+                "http".to_string()
+            } else {
+                "https".to_string()
+            }
         });
     format!("{proto}://{host}")
 }
@@ -603,7 +668,7 @@ pub async fn oidc_login_start(
     let redirect = format!("{}/api/auth/oidc/callback", external_base(&headers));
     let url = crate::oidc::begin(&state.auth, &state.oidc, &redirect)
         .await
-        .map_err(|e| ApiError::internal(e))?;
+        .map_err(ApiError::internal)?;
     Ok(axum::response::Redirect::temporary(&url).into_response())
 }
 
@@ -620,25 +685,37 @@ pub async fn oidc_callback(
     axum::extract::Query(q): axum::extract::Query<OidcCallbackQuery>,
 ) -> Result<axum::response::Response, ApiError> {
     let code = q.code.ok_or_else(|| ApiError::bad_request("code fehlt"))?;
-    let state_id = q.state.ok_or_else(|| ApiError::bad_request("state fehlt"))?;
+    let state_id = q
+        .state
+        .ok_or_else(|| ApiError::bad_request("state fehlt"))?;
     let ident = crate::oidc::finish(&state.auth, &state.oidc, &code, &state_id)
         .await
         .map_err(|e| {
             tracing::warn!("OIDC-Callback fehlgeschlagen: {e:#}");
             ApiError::unauthorized("oidc_failed")
         })?;
-    let username = match state.auth.provision_oidc_user(&ident.username, &ident.subject, &ident.groups) {
-        Ok(u) => u,
-        Err(e) => {
-            crate::audit::log(&state.data_dir, &ident.username, "login.oidc.fail", e, None);
-            return Err(ApiError::unauthorized(e));
-        }
-    };
+    let username =
+        match state
+            .auth
+            .provision_oidc_user(&ident.username, &ident.subject, &ident.groups)
+        {
+            Ok(u) => u,
+            Err(e) => {
+                crate::audit::log(&state.data_dir, &ident.username, "login.oidc.fail", e, None);
+                return Err(ApiError::unauthorized(e));
+            }
+        };
     let (token, _exp, _is_admin) = state
         .auth
         .login_external(&username)
         .map_err(ApiError::unauthorized)?;
-    crate::audit::log(&state.data_dir, &username, "login.oidc", "SSO erfolgreich", None);
+    crate::audit::log(
+        &state.data_dir,
+        &username,
+        "login.oidc",
+        "SSO erfolgreich",
+        None,
+    );
     let html = format!(
         "<!doctype html><html><head><meta charset=\"utf-8\"><title>SSO Login</title></head>\
          <body><p>Anmeldung erfolgreich – Weiterleitung …</p><script>\
@@ -646,7 +723,11 @@ pub async fn oidc_callback(
          </script></body></html>",
         token = token
     );
-    Ok(([(axum::http::header::CONTENT_TYPE, "text/html; charset=utf-8")], html).into_response())
+    Ok((
+        [(axum::http::header::CONTENT_TYPE, "text/html; charset=utf-8")],
+        html,
+    )
+        .into_response())
 }
 
 /// OIDC-Konfiguration lesen (Admin; Secret maskiert).
@@ -658,7 +739,14 @@ pub async fn get_oidc_config(
     let cfg = state.auth.get_oidc_config().unwrap_or_default();
     let mut v = serde_json::to_value(&cfg).map_err(|e| ApiError::internal(e.into()))?;
     if let Some(obj) = v.as_object_mut() {
-        obj.insert("has_secret".to_string(), json!(cfg.client_secret.as_deref().map(|s| !s.is_empty()).unwrap_or(false)));
+        obj.insert(
+            "has_secret".to_string(),
+            json!(cfg
+                .client_secret
+                .as_deref()
+                .map(|s| !s.is_empty())
+                .unwrap_or(false)),
+        );
         obj.insert("client_secret".to_string(), json!(null));
     }
     Ok(Json(v))
@@ -672,11 +760,25 @@ pub async fn set_oidc_config(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     require_admin(&state, &headers)?;
     let old = state.auth.get_oidc_config().unwrap_or_default();
-    if body.client_secret.as_deref().map(|s| s.is_empty()).unwrap_or(true) {
+    if body
+        .client_secret
+        .as_deref()
+        .map(|s| s.is_empty())
+        .unwrap_or(true)
+    {
         body.client_secret = old.client_secret.clone();
     }
     state.auth.set_oidc_config(body.clone());
-    audit(&state, &headers, "oidc.config", if body.enabled { "aktiviert" } else { "deaktiviert" });
+    audit(
+        &state,
+        &headers,
+        "oidc.config",
+        if body.enabled {
+            "aktiviert"
+        } else {
+            "deaktiviert"
+        },
+    );
     Ok(Json(json!({"ok": true})))
 }
 
@@ -727,8 +829,8 @@ pub async fn auth_change_password(
     headers: axum::http::HeaderMap,
     Json(body): Json<ChangePasswordBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let user = session_user(&state, &headers)
-        .ok_or_else(|| ApiError::unauthorized("not_authorized"))?;
+    let user =
+        session_user(&state, &headers).ok_or_else(|| ApiError::unauthorized("not_authorized"))?;
     state
         .auth
         .change_own_password(&user, body.current_password.as_deref(), &body.new_password)
@@ -741,8 +843,8 @@ pub async fn totp_begin(
     State(state): State<Arc<AppState>>,
     headers: axum::http::HeaderMap,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let user = session_user(&state, &headers)
-        .ok_or_else(|| ApiError::unauthorized("not_authorized"))?;
+    let user =
+        session_user(&state, &headers).ok_or_else(|| ApiError::unauthorized("not_authorized"))?;
     let (secret, url) = state.auth.totp_begin(&user);
     Ok(Json(json!({"ok": true, "secret": secret, "url": url})))
 }
@@ -757,8 +859,8 @@ pub async fn totp_enable(
     headers: axum::http::HeaderMap,
     Json(body): Json<TotpCodeBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let user = session_user(&state, &headers)
-        .ok_or_else(|| ApiError::unauthorized("not_authorized"))?;
+    let user =
+        session_user(&state, &headers).ok_or_else(|| ApiError::unauthorized("not_authorized"))?;
     state
         .auth
         .totp_enable_own(&user, &body.code)
@@ -771,8 +873,8 @@ pub async fn totp_disable(
     headers: axum::http::HeaderMap,
     Json(body): Json<TotpCodeBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let user = session_user(&state, &headers)
-        .ok_or_else(|| ApiError::unauthorized("not_authorized"))?;
+    let user =
+        session_user(&state, &headers).ok_or_else(|| ApiError::unauthorized("not_authorized"))?;
     state
         .auth
         .totp_disable_own(&user, &body.code)
@@ -845,7 +947,11 @@ pub async fn test_ldap_config(
         if let Ok(c) = serde_json::from_value::<crate::auth::LdapConfig>(c.clone()) {
             cfg = c;
             if cfg.service_password.is_empty() {
-                cfg.service_password = state.auth.get_ldap_config().map(|o| o.service_password).unwrap_or_default();
+                cfg.service_password = state
+                    .auth
+                    .get_ldap_config()
+                    .map(|o| o.service_password)
+                    .unwrap_or_default();
             }
         }
     }
@@ -882,7 +988,9 @@ async fn ldap_bind_test_service(cfg: &crate::auth::LdapConfig) -> anyhow::Result
     let (conn, mut ldap) = tokio::time::timeout(Duration::from_secs(10), LdapConnAsync::new(&url))
         .await
         .map_err(|_| anyhow::anyhow!("Timeout"))??;
-    tokio::spawn(async move { let _ = conn.drive().await; });
+    tokio::spawn(async move {
+        let _ = conn.drive().await;
+    });
     if !cfg.service_dn.trim().is_empty() {
         ldap.simple_bind(cfg.service_dn.trim(), &cfg.service_password)
             .await?
@@ -910,7 +1018,12 @@ pub async fn list_users(
     headers: axum::http::HeaderMap,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     require_admin(&state, &headers)?;
-    let users: Vec<_> = state.auth.list_users().iter().map(|u| user_json(&state, u)).collect();
+    let users: Vec<_> = state
+        .auth
+        .list_users()
+        .iter()
+        .map(|u| user_json(&state, u))
+        .collect();
     Ok(Json(json!(users)))
 }
 
@@ -929,7 +1042,11 @@ pub async fn create_user(
     require_admin(&state, &headers)?;
     let u = state
         .auth
-        .create_user(&body.username, &body.password, body.groups.unwrap_or_default())
+        .create_user(
+            &body.username,
+            &body.password,
+            body.groups.unwrap_or_default(),
+        )
         .map_err(ApiError::bad_request)?;
     audit(&state, &headers, "user.create", &u.username);
     Ok(Json(user_json(&state, &u)))
@@ -975,7 +1092,10 @@ pub async fn delete_user(
         .iter()
         .find(|u| u.id == id)
         .map(|u| u.username.clone());
-    state.auth.delete_user(&id, &actor).map_err(ApiError::bad_request)?;
+    state
+        .auth
+        .delete_user(&id, &actor)
+        .map_err(ApiError::bad_request)?;
     // DSGVO Art. 17: Audit-Einträge des gelöschten Benutzers pseudonymisieren
     if let Some(name) = username {
         crate::audit::anonymize_user(&state.data_dir, &name);
@@ -1025,7 +1145,10 @@ pub async fn admin_disable_totp(
     AxPath(id): AxPath<String>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     require_admin(&state, &headers)?;
-    state.auth.admin_disable_totp(&id).map_err(ApiError::bad_request)?;
+    state
+        .auth
+        .admin_disable_totp(&id)
+        .map_err(ApiError::bad_request)?;
     Ok(Json(json!({"ok": true})))
 }
 
@@ -1053,7 +1176,12 @@ pub async fn list_user_groups(
     headers: axum::http::HeaderMap,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     require_admin(&state, &headers)?;
-    let groups: Vec<_> = state.auth.list_groups().iter().map(|g| group_json(&state, g)).collect();
+    let groups: Vec<_> = state
+        .auth
+        .list_groups()
+        .iter()
+        .map(|g| group_json(&state, g))
+        .collect();
     Ok(Json(json!(groups)))
 }
 
@@ -1102,7 +1230,10 @@ pub async fn delete_user_group(
     AxPath(id): AxPath<String>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     require_admin(&state, &headers)?;
-    state.auth.delete_group(&id).map_err(ApiError::bad_request)?;
+    state
+        .auth
+        .delete_group(&id)
+        .map_err(ApiError::bad_request)?;
     Ok(Json(json!({"ok": true})))
 }
 
@@ -1127,12 +1258,27 @@ pub async fn get_state(
     let groups: Vec<_> = store
         .groups
         .iter()
-        .filter(|g| au.is_admin || connections.iter().any(|c| c.group_id.as_deref() == Some(&g.id)))
+        .filter(|g| {
+            au.is_admin
+                || connections
+                    .iter()
+                    .any(|c| c.group_id.as_deref() == Some(&g.id))
+        })
         .cloned()
         .collect();
     // Schlüssel: eigene + Legacy (Admin: alle) – fremde Schlüssel nicht auflisten
-    let keys: Vec<_> = store.keys.iter().filter(|k| key_usable(&au, k)).cloned().collect();
-    let snippets: Vec<_> = store.snippets.iter().filter(|s| snippet_visible(&au, s)).cloned().collect();
+    let keys: Vec<_> = store
+        .keys
+        .iter()
+        .filter(|k| key_usable(&au, k))
+        .cloned()
+        .collect();
+    let snippets: Vec<_> = store
+        .snippets
+        .iter()
+        .filter(|s| snippet_visible(&au, s))
+        .cloned()
+        .collect();
     Json(json!({
         "groups": groups,
         "connections": connections,
@@ -1168,9 +1314,14 @@ fn can_manage_group(au: &crate::auth::AuthUser, g: &Group, conns: &[Connection])
     if au.is_admin {
         return true;
     }
-    let Some(me) = au.username.as_deref() else { return false };
+    let Some(me) = au.username.as_deref() else {
+        return false;
+    };
     g.owner.as_deref() == Some(me)
-        && conns.iter().filter(|c| c.group_id.as_deref() == Some(&g.id)).all(|c| c.owner.as_deref() == Some(me))
+        && conns
+            .iter()
+            .filter(|c| c.group_id.as_deref() == Some(&g.id))
+            .all(|c| c.owner.as_deref() == Some(me))
 }
 
 pub async fn create_group(
@@ -1210,7 +1361,9 @@ pub async fn update_group(
         .find(|g| g.id == id)
         .ok_or_else(|| ApiError::not_found("Gruppe nicht gefunden"))?;
     if !can_manage_group(&au, g, &store.connections) {
-        return Err(ApiError::forbidden("Nur Admins oder der Ersteller dürfen diesen Ordner ändern"));
+        return Err(ApiError::forbidden(
+            "Nur Admins oder der Ersteller dürfen diesen Ordner ändern",
+        ));
     }
     if !body.name.trim().is_empty() {
         g.name = body.name.trim().to_string();
@@ -1230,9 +1383,15 @@ pub async fn delete_group(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let au = auth_user(&state, &headers);
     let mut store = state.store.wr();
-    let g = store.groups.iter().find(|g| g.id == id).ok_or_else(|| ApiError::not_found("Gruppe nicht gefunden"))?;
+    let g = store
+        .groups
+        .iter()
+        .find(|g| g.id == id)
+        .ok_or_else(|| ApiError::not_found("Gruppe nicht gefunden"))?;
     if !can_manage_group(&au, g, &store.connections) {
-        return Err(ApiError::forbidden("Nur Admins oder der Ersteller dürfen diesen Ordner löschen"));
+        return Err(ApiError::forbidden(
+            "Nur Admins oder der Ersteller dürfen diesen Ordner löschen",
+        ));
     }
     let name = g.name.clone();
     let before = store.groups.len();
@@ -1297,8 +1456,14 @@ fn prepare_forwards(
             .take()
             .map(|u| u.trim().to_string())
             .filter(|u| !u.is_empty());
-        if r.socks_user.as_deref().map(|u| u.len() > 255).unwrap_or(false) {
-            return Err(ApiError::bad_request("SOCKS5-Benutzername zu lang (max. 255)"));
+        if r.socks_user
+            .as_deref()
+            .map(|u| u.len() > 255)
+            .unwrap_or(false)
+        {
+            return Err(ApiError::bad_request(
+                "SOCKS5-Benutzername zu lang (max. 255)",
+            ));
         }
         let new_pass = r.socks_pass.take().filter(|p| !p.is_empty());
         r.socks_pass_set = false;
@@ -1408,7 +1573,12 @@ pub async fn create_connection(
     prepare_forwards(&state, &au, None, &mut body)?;
     let token = bearer_token(&headers);
     store_secrets(&state, token.as_deref(), &mut body)?;
-    audit(&state, &headers, "conn.create", &format!("{} ({}:{})", body.name, body.host, body.port));
+    audit(
+        &state,
+        &headers,
+        "conn.create",
+        &format!("{} ({}:{})", body.name, body.host, body.port),
+    );
     state.store.wr().connections.push(body.clone());
     state.save().map_err(|e| ApiError::internal(e.into()))?;
     Ok(Json(json!(public_conn(body))))
@@ -1461,7 +1631,12 @@ pub async fn update_connection(
         .ok_or_else(|| ApiError::not_found("Verbindung nicht gefunden"))?;
     store.connections[pos] = body.clone();
     drop(store);
-    audit(&state, &headers, "conn.update", &format!("{} ({}:{})", body.name, body.host, body.port));
+    audit(
+        &state,
+        &headers,
+        "conn.update",
+        &format!("{} ({}:{})", body.name, body.host, body.port),
+    );
     state.save().map_err(|e| ApiError::internal(e.into()))?;
     Ok(Json(json!(public_conn(body))))
 }
@@ -1501,7 +1676,11 @@ pub async fn test_connection(
     }
     let data_dir = state.data_dir.clone();
     let result = tokio::task::spawn_blocking(move || {
-        ssh_client::run_command(&conn, &data_dir, "echo AVPILOT_OK && uname -srmo 2>/dev/null || true")
+        ssh_client::run_command(
+            &conn,
+            &data_dir,
+            "echo AVPILOT_OK && uname -srmo 2>/dev/null || true",
+        )
     })
     .await
     .map_err(|e| ApiError::internal(anyhow!(e)))?;
@@ -1536,7 +1715,10 @@ pub async fn generate_key(
     if name.is_empty() {
         return Err(ApiError::bad_request("Schlüsselname darf nicht leer sein"));
     }
-    let kt = body.key_type.clone().unwrap_or_else(|| "ed25519".to_string());
+    let kt = body
+        .key_type
+        .clone()
+        .unwrap_or_else(|| "ed25519".to_string());
     let data_dir = state.data_dir.clone();
     let owner = session_user(&state, &headers);
     let rec = tokio::task::spawn_blocking(move || -> Result<KeyRecord> {
@@ -1550,7 +1732,11 @@ pub async fn generate_key(
         };
         let key = ssh_key::PrivateKey::random(&mut rng, algo)
             .map_err(|e| anyhow!("Schlüsselgenerierung fehlgeschlagen: {e}"))?;
-        let has_pp = body.passphrase.as_deref().map(|p| !p.is_empty()).unwrap_or(false);
+        let has_pp = body
+            .passphrase
+            .as_deref()
+            .map(|p| !p.is_empty())
+            .unwrap_or(false);
         let key = if let Some(pp) = body.passphrase.filter(|p| !p.is_empty()) {
             key.encrypt(&mut rng, pp.as_bytes())
                 .map_err(|e| anyhow!("Schlüsselverschlüsselung fehlgeschlagen: {e}"))?
@@ -1583,7 +1769,12 @@ pub async fn generate_key(
     .await
     .map_err(|e| ApiError::internal(anyhow!(e)))?
     .map_err(ApiError::internal)?;
-    audit(&state, &headers, "key.generate", &format!("{} ({})", rec.name, rec.key_type));
+    audit(
+        &state,
+        &headers,
+        "key.generate",
+        &format!("{} ({})", rec.name, rec.key_type),
+    );
     state.store.wr().keys.push(rec.clone());
     state.save().map_err(|e| ApiError::internal(e.into()))?;
     Ok(Json(json!(rec)))
@@ -1711,10 +1902,12 @@ pub async fn install_key(
             .clone()
     };
     let data_dir = state.data_dir.clone();
-    let msg = tokio::task::spawn_blocking(move || ssh_client::install_public_key(&conn, &data_dir, &pubkey))
-        .await
-        .map_err(|e| ApiError::internal(anyhow!(e)))?
-        .map_err(ApiError::internal)?;
+    let msg = tokio::task::spawn_blocking(move || {
+        ssh_client::install_public_key(&conn, &data_dir, &pubkey)
+    })
+    .await
+    .map_err(|e| ApiError::internal(anyhow!(e)))?
+    .map_err(ApiError::internal)?;
     Ok(Json(json!({"ok": true, "message": msg})))
 }
 
@@ -1741,7 +1934,12 @@ pub async fn list_snippets(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let au = auth_user(&state, &headers);
     let store = state.store.rd();
-    let out: Vec<_> = store.snippets.iter().filter(|s| snippet_visible(&au, s)).cloned().collect();
+    let out: Vec<_> = store
+        .snippets
+        .iter()
+        .filter(|s| snippet_visible(&au, s))
+        .cloned()
+        .collect();
     Ok(Json(json!(out)))
 }
 
@@ -1751,7 +1949,9 @@ pub async fn create_snippet(
     Json(mut body): Json<Snippet>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     if body.name.trim().is_empty() || body.commands.is_empty() {
-        return Err(ApiError::bad_request("Name und mindestens ein Befehl sind erforderlich"));
+        return Err(ApiError::bad_request(
+            "Name und mindestens ein Befehl sind erforderlich",
+        ));
     }
     let au = auth_user(&state, &headers);
     body.id = new_id();
@@ -1764,7 +1964,11 @@ pub async fn create_snippet(
 }
 
 /// Existierendes Snippet laden und Bearbeitungsrecht prüfen (404 ohne Leak).
-fn editable_snippet(state: &AppState, headers: &axum::http::HeaderMap, id: &str) -> Result<Snippet, ApiError> {
+fn editable_snippet(
+    state: &AppState,
+    headers: &axum::http::HeaderMap,
+    id: &str,
+) -> Result<Snippet, ApiError> {
     let au = auth_user(state, headers);
     let store = state.store.rd();
     let s = store
@@ -1790,7 +1994,9 @@ pub async fn update_snippet(
     body.owner = old.owner.clone();
     body.created_at = old.created_at;
     if body.name.trim().is_empty() || body.commands.is_empty() {
-        return Err(ApiError::bad_request("Name und mindestens ein Befehl sind erforderlich"));
+        return Err(ApiError::bad_request(
+            "Name und mindestens ein Befehl sind erforderlich",
+        ));
     }
     let mut store = state.store.wr();
     let pos = store
@@ -1818,9 +2024,7 @@ pub async fn delete_snippet(
 }
 
 /// Verbindungstest für RDP/VNC (TCP-Erreichbarkeit + Protokoll-Banner).
-async fn test_desktop_connection(
-    conn: &Connection,
-) -> Result<Json<serde_json::Value>, ApiError> {
+async fn test_desktop_connection(conn: &Connection) -> Result<Json<serde_json::Value>, ApiError> {
     use std::io::Read;
     use std::net::ToSocketAddrs;
     use std::time::Duration;
@@ -1847,10 +2051,7 @@ async fn test_desktop_connection(
         } else if protocol == Protocol::Telnet {
             // Banner lesen (sofern der Server eines sendet)
             let mut banner = [0u8; 256];
-            let n = match tcp.read(&mut banner) {
-                Ok(n) => n,
-                Err(_) => 0,
-            };
+            let n = tcp.read(&mut banner).unwrap_or_default();
             let text = String::from_utf8_lossy(&banner[..n]).trim().to_string();
             if text.is_empty() {
                 Ok((true, "Telnet-Port erreichbar".to_string()))
@@ -1894,11 +2095,7 @@ pub struct ExportFile {
     pub keys: Vec<ExportKey>,
 }
 
-fn build_export(
-    state: &AppState,
-    include_secrets: bool,
-    au: &crate::auth::AuthUser,
-) -> ExportFile {
+fn build_export(state: &AppState, include_secrets: bool, au: &crate::auth::AuthUser) -> ExportFile {
     let store = state.store.rd();
     // Schlüssel: nur nutzbare (eigene + Legacy; Admin: alle). Privates Material
     // nur für den Besitzer – Legacy-Schlüssel und fremde Bestände nur für Admins.
@@ -1907,8 +2104,7 @@ fn build_export(
         .iter()
         .filter(|k| key_usable(au, k))
         .map(|k| {
-            let may_read_private =
-                include_secrets && (au.is_admin || key_is_own(au, k));
+            let may_read_private = include_secrets && (au.is_admin || key_is_own(au, k));
             let private_key = if may_read_private {
                 std::fs::read_to_string(state.keys_dir().join(&k.id)).ok()
             } else {
@@ -1986,7 +2182,12 @@ pub async fn export_connections(
         .unwrap_or(false);
     let au = auth_user(&state, &headers);
     let ef = build_export(&state, secrets, &au);
-    audit(&state, &headers, if secrets { "export.secrets" } else { "export" }, "");
+    audit(
+        &state,
+        &headers,
+        if secrets { "export.secrets" } else { "export" },
+        "",
+    );
     export_response(&ef, &format!("avpilot-export-{}.json", now_epoch()))
 }
 
@@ -1999,7 +2200,10 @@ fn validate_import_ids(ef: &ExportFile) -> Result<()> {
         if crate::models::is_safe_id(id) {
             Ok(())
         } else {
-            anyhow::bail!("Ungültige {kind}-ID im Import: {:?}", id.chars().take(80).collect::<String>())
+            anyhow::bail!(
+                "Ungültige {kind}-ID im Import: {:?}",
+                id.chars().take(80).collect::<String>()
+            )
         }
     };
     for g in &ef.groups {
@@ -2010,7 +2214,11 @@ fn validate_import_ids(ef: &ExportFile) -> Result<()> {
     }
     for c in &ef.connections {
         check("Verbindungs", &c.id)?;
-        for (kind, r) in [("Gruppen", &c.group_id), ("Schlüssel", &c.key_id), ("Jump-Host", &c.jump_id)] {
+        for (kind, r) in [
+            ("Gruppen", &c.group_id),
+            ("Schlüssel", &c.key_id),
+            ("Jump-Host", &c.jump_id),
+        ] {
             if let Some(id) = r.as_deref().filter(|s| !s.is_empty()) {
                 check(kind, id)?;
             }
@@ -2039,7 +2247,11 @@ fn do_import(state: &AppState, ef: ExportFile, mode: &str) -> Result<(usize, usi
     let mut skipped = 0usize;
 
     for g in ef.groups {
-        if store.groups.iter().any(|x| x.id == g.id || x.name == g.name) {
+        if store
+            .groups
+            .iter()
+            .any(|x| x.id == g.id || x.name == g.name)
+        {
             skipped += 1;
         } else {
             store.groups.push(g);
@@ -2055,7 +2267,10 @@ fn do_import(state: &AppState, ef: ExportFile, mode: &str) -> Result<(usize, usi
             skipped += 1;
         } else {
             if let Some(pk) = &k.private_key {
-                ssh_client::write_private_file(state.keys_dir().join(&k.record.id).as_path(), pk.as_bytes())?;
+                ssh_client::write_private_file(
+                    state.keys_dir().join(&k.record.id).as_path(),
+                    pk.as_bytes(),
+                )?;
                 std::fs::write(
                     state.keys_dir().join(format!("{}.pub", k.record.id)),
                     &k.record.public_key,
@@ -2066,7 +2281,11 @@ fn do_import(state: &AppState, ef: ExportFile, mode: &str) -> Result<(usize, usi
         }
     }
     for c in ef.connections {
-        if store.connections.iter().any(|x| x.id == c.id || x.name == c.name) {
+        if store
+            .connections
+            .iter()
+            .any(|x| x.id == c.id || x.name == c.name)
+        {
             skipped += 1;
         } else {
             store.connections.push(c);
@@ -2102,9 +2321,15 @@ pub async fn import_archive(
             .passphrase
             .as_deref()
             .filter(|p| !p.is_empty())
-            .ok_or_else(|| ApiError::bad_request("Inhalt ist verschlüsselt – Passphrase erforderlich"))?;
-        crate::vault::decrypt_export(&serde_json::from_str(&body.content).map_err(|e| ApiError::bad_request(e.to_string()))?, pp)
-            .map_err(ApiError::bad_request)?
+            .ok_or_else(|| {
+                ApiError::bad_request("Inhalt ist verschlüsselt – Passphrase erforderlich")
+            })?;
+        crate::vault::decrypt_export(
+            &serde_json::from_str(&body.content)
+                .map_err(|e| ApiError::bad_request(e.to_string()))?,
+            pp,
+        )
+        .map_err(ApiError::bad_request)?
     } else {
         body.content.clone()
     };
@@ -2112,8 +2337,15 @@ pub async fn import_archive(
         .map_err(|e| ApiError::bad_request(format!("Ungültige Export-Datei: {e}")))?;
     let mode = body.mode.as_deref().unwrap_or("merge");
     let (imported, skipped) = do_import(&state, ef, mode).map_err(ApiError::internal)?;
-    audit(&state, &headers, "archive.import", &format!("modus={mode}, importiert={imported}, übersprungen={skipped}"));
-    Ok(Json(json!({"ok": true, "imported": imported, "skipped": skipped, "mode": mode})))
+    audit(
+        &state,
+        &headers,
+        "archive.import",
+        &format!("modus={mode}, importiert={imported}, übersprungen={skipped}"),
+    );
+    Ok(Json(
+        json!({"ok": true, "imported": imported, "skipped": skipped, "mode": mode}),
+    ))
 }
 
 // ---------------------------------------------------------------------------
@@ -2161,9 +2393,19 @@ pub async fn create_archive(
         .map(|s| {
             let base: String = s
                 .chars()
-                .map(|c| if c.is_ascii_alphanumeric() || "-_.".contains(c) { c } else { '-' })
+                .map(|c| {
+                    if c.is_ascii_alphanumeric() || "-_.".contains(c) {
+                        c
+                    } else {
+                        '-'
+                    }
+                })
                 .collect();
-            if base.ends_with(".json") { base } else { format!("{base}.json") }
+            if base.ends_with(".json") {
+                base
+            } else {
+                format!("{base}.json")
+            }
         })
         .unwrap_or_else(|| format!("archiv-{}.json", now_epoch()));
     let name = sanitize_archive_name(&name)?;
@@ -2179,7 +2421,8 @@ pub async fn create_archive(
             .map_err(|e| ApiError::internal(e.into()))?,
         None => json,
     };
-    crate::fsutil::atomic_write(&dir.join(&name), content.as_bytes()).map_err(|e| ApiError::internal(e.into()))?;
+    crate::fsutil::atomic_write(&dir.join(&name), content.as_bytes())
+        .map_err(|e| ApiError::internal(e.into()))?;
     audit(&state, &headers, "archive.create", &name);
     Ok(Json(json!({"ok": true, "name": name})))
 }
@@ -2220,8 +2463,8 @@ pub async fn download_archive(
     require_admin(&state, &headers)?;
     let name = sanitize_archive_name(&name)?;
     let path = archives_dir(&state).join(&name);
-    let content = std::fs::read_to_string(&path)
-        .map_err(|_| ApiError::not_found("Archiv nicht gefunden"))?;
+    let content =
+        std::fs::read_to_string(&path).map_err(|_| ApiError::not_found("Archiv nicht gefunden"))?;
     Ok((
         StatusCode::OK,
         [
@@ -2265,17 +2508,22 @@ pub async fn restore_archive(
     require_admin(&state, &headers)?;
     let name = sanitize_archive_name(&name)?;
     let path = archives_dir(&state).join(&name);
-    let content = std::fs::read_to_string(&path)
-        .map_err(|_| ApiError::not_found("Archiv nicht gefunden"))?;
+    let content =
+        std::fs::read_to_string(&path).map_err(|_| ApiError::not_found("Archiv nicht gefunden"))?;
     // Verschlüsselte Archive (avpilot-enc-v1) zuerst entschlüsseln
     let content = if crate::vault::is_encrypted_export(&content) {
         let pp = body
             .passphrase
             .as_deref()
             .filter(|p| !p.is_empty())
-            .ok_or_else(|| ApiError::bad_request("Archiv ist verschlüsselt – Passphrase erforderlich"))?;
-        crate::vault::decrypt_export(&serde_json::from_str(&content).map_err(|e| ApiError::bad_request(e.to_string()))?, pp)
-            .map_err(ApiError::bad_request)?
+            .ok_or_else(|| {
+                ApiError::bad_request("Archiv ist verschlüsselt – Passphrase erforderlich")
+            })?;
+        crate::vault::decrypt_export(
+            &serde_json::from_str(&content).map_err(|e| ApiError::bad_request(e.to_string()))?,
+            pp,
+        )
+        .map_err(ApiError::bad_request)?
     } else {
         content
     };
@@ -2283,8 +2531,15 @@ pub async fn restore_archive(
         .map_err(|e| ApiError::bad_request(format!("Archiv beschädigt: {e}")))?;
     let mode = body.mode.as_deref().unwrap_or("merge");
     let (imported, skipped) = do_import(&state, ef, mode).map_err(ApiError::internal)?;
-    audit(&state, &headers, "archive.restore", &format!("{name} (modus={mode})"));
-    Ok(Json(json!({"ok": true, "imported": imported, "skipped": skipped, "mode": mode})))
+    audit(
+        &state,
+        &headers,
+        "archive.restore",
+        &format!("{name} (modus={mode})"),
+    );
+    Ok(Json(
+        json!({"ok": true, "imported": imported, "skipped": skipped, "mode": mode}),
+    ))
 }
 
 // ---------------------------------------------------------------------------
@@ -2343,7 +2598,10 @@ pub async fn multiexec(
             results.push(r);
         }
     }
-    let ok_count = results.iter().filter(|r| r["ok"].as_bool().unwrap_or(false)).count();
+    let ok_count = results
+        .iter()
+        .filter(|r| r["ok"].as_bool().unwrap_or(false))
+        .count();
     audit(
         &state,
         &headers,
@@ -2364,14 +2622,19 @@ fn sanitize_fw_part(s: &str) -> Option<String> {
     if s.is_empty() || s.len() > 64 || s.starts_with('.') || s.contains("..") {
         return None;
     }
-    if !s.chars().all(|c| c.is_ascii_alphanumeric() || "-_.() ".contains(c)) {
+    if !s
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || "-_.() ".contains(c))
+    {
         return None;
     }
     Some(s.to_string())
 }
 
 pub fn firmware_visible(au: &crate::auth::AuthUser, f: &FirmwareFile) -> bool {
-    au.is_admin || f.allowed_groups.is_empty() || f.allowed_groups.iter().any(|g| au.groups.contains(g))
+    au.is_admin
+        || f.allowed_groups.is_empty()
+        || f.allowed_groups.iter().any(|g| au.groups.contains(g))
 }
 
 fn firmware_path(state: &AppState, f: &FirmwareFile) -> std::path::PathBuf {
@@ -2390,8 +2653,17 @@ pub async fn list_firmware(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let au = auth_user(&state, &headers);
     let store = state.store.rd();
-    let mut out: Vec<_> = store.firmware.iter().filter(|f| firmware_visible(&au, f)).cloned().collect();
-    out.sort_by(|a, b| a.device_type.cmp(&b.device_type).then(b.uploaded_at.cmp(&a.uploaded_at)));
+    let mut out: Vec<_> = store
+        .firmware
+        .iter()
+        .filter(|f| firmware_visible(&au, f))
+        .cloned()
+        .collect();
+    out.sort_by(|a, b| {
+        a.device_type
+            .cmp(&b.device_type)
+            .then(b.uploaded_at.cmp(&a.uploaded_at))
+    });
     Ok(Json(json!(out)))
 }
 
@@ -2404,7 +2676,11 @@ pub struct FirmwareUploadQuery {
 }
 
 /// Anfrage-Inhalt stückweise in eine Datei schreiben (mit fsync); liefert Größe und SHA-256.
-async fn stream_to_file(body: axum::body::Body, path: &std::path::Path, max: u64) -> Result<(u64, String), ApiError> {
+async fn stream_to_file(
+    body: axum::body::Body,
+    path: &std::path::Path,
+    max: u64,
+) -> Result<(u64, String), ApiError> {
     use futures_util::StreamExt;
     use tokio::io::AsyncWriteExt;
     let mut f = tokio::fs::OpenOptions::new()
@@ -2421,13 +2697,27 @@ async fn stream_to_file(body: axum::body::Body, path: &std::path::Path, max: u64
         let chunk = chunk.map_err(|e| ApiError::bad_request(format!("Upload abgebrochen: {e}")))?;
         size += chunk.len() as u64;
         if size > max {
-            return Err(ApiError::bad_request(format!("Datei zu groß (max. {} MB)", max / 1_048_576)));
+            return Err(ApiError::bad_request(format!(
+                "Datei zu groß (max. {} MB)",
+                max / 1_048_576
+            )));
         }
         hasher.update(&chunk);
-        f.write_all(&chunk).await.map_err(|e| ApiError::internal(e.into()))?;
+        f.write_all(&chunk)
+            .await
+            .map_err(|e| ApiError::internal(e.into()))?;
     }
-    f.sync_all().await.map_err(|e| ApiError::internal(e.into()))?;
-    Ok((size, hasher.finalize().iter().map(|b| format!("{b:02x}")).collect()))
+    f.sync_all()
+        .await
+        .map_err(|e| ApiError::internal(e.into()))?;
+    Ok((
+        size,
+        hasher
+            .finalize()
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect(),
+    ))
 }
 
 /// PUT /api/firmware – Upload (nur Admins, Binärbody). SHA-256 wird berechnet;
@@ -2444,11 +2734,17 @@ pub async fn upload_firmware(
         sanitize_fw_part(&q.version),
         sanitize_fw_part(&q.filename),
     ) else {
-        return Err(ApiError::bad_request("Ungültiger Gerätetyp, Version oder Dateiname"));
+        return Err(ApiError::bad_request(
+            "Ungültiger Gerätetyp, Version oder Dateiname",
+        ));
     };
     let user = session_user(&state, &headers).unwrap_or_else(|| "admin".to_string());
     // Firmware direkt auf die Platte schreiben (nicht bis 512 MB im Arbeitsspeicher puffern)
-    let dir = state.data_dir.join("firmware").join(&device_type).join(&version);
+    let dir = state
+        .data_dir
+        .join("firmware")
+        .join(&device_type)
+        .join(&version);
     std::fs::create_dir_all(&dir).map_err(|e| ApiError::internal(e.into()))?;
     let tmp = dir.join(format!(".upload-{}.tmp", uuid::Uuid::new_v4().simple()));
     let (size, sha) = match stream_to_file(body, &tmp, crate::FIRMWARE_MAX_BYTES).await {
@@ -2482,10 +2778,9 @@ pub async fn upload_firmware(
     }
     let mut store = state.store.wr();
     // Bestehende Datei gleicher Adresse ersetzen (ID stabil halten)
-    let existing = store
-        .firmware
-        .iter()
-        .position(|f| f.device_type == rec.device_type && f.version == rec.version && f.filename == rec.filename);
+    let existing = store.firmware.iter().position(|f| {
+        f.device_type == rec.device_type && f.version == rec.version && f.filename == rec.filename
+    });
     let mut rec = rec;
     if let Some(pos) = existing {
         rec.id = store.firmware[pos].id.clone();
@@ -2495,13 +2790,22 @@ pub async fn upload_firmware(
         store.firmware.push(rec.clone());
     }
     drop(store);
-    audit(&state, &headers, "firmware.upload", &format!("{}/{}: {}", device_type, version, filename));
+    audit(
+        &state,
+        &headers,
+        "firmware.upload",
+        &format!("{}/{}: {}", device_type, version, filename),
+    );
     state.save().map_err(|e| ApiError::internal(e.into()))?;
     Ok(Json(json!(rec)))
 }
 
 /// Sichtbare Firmware laden (404 ohne Existenz-Leak).
-fn visible_firmware(state: &AppState, headers: &axum::http::HeaderMap, id: &str) -> Result<FirmwareFile, ApiError> {
+fn visible_firmware(
+    state: &AppState,
+    headers: &axum::http::HeaderMap,
+    id: &str,
+) -> Result<FirmwareFile, ApiError> {
     let au = auth_user(state, headers);
     let store = state.store.rd();
     store
@@ -2521,11 +2825,19 @@ pub async fn download_firmware(
     let rec = visible_firmware(&state, &headers, &id)?;
     let path = firmware_path(&state, &rec);
     let data = std::fs::read(&path).map_err(|_| ApiError::not_found("Datei fehlt am Server"))?;
-    audit(&state, &headers, "firmware.download", &format!("{}/{}: {}", rec.device_type, rec.version, rec.filename));
+    audit(
+        &state,
+        &headers,
+        "firmware.download",
+        &format!("{}/{}: {}", rec.device_type, rec.version, rec.filename),
+    );
     Ok((
         [
             (header::CONTENT_TYPE, "application/octet-stream"),
-            (header::CONTENT_DISPOSITION, &format!("attachment; filename=\"{}\"", rec.filename)),
+            (
+                header::CONTENT_DISPOSITION,
+                &format!("attachment; filename=\"{}\"", rec.filename),
+            ),
         ],
         data,
     )
@@ -2543,7 +2855,12 @@ pub async fn delete_firmware(
     let path = firmware_path(&state, &rec);
     let _ = std::fs::remove_file(&path);
     state.store.wr().firmware.retain(|f| f.id != id);
-    audit(&state, &headers, "firmware.delete", &format!("{}/{}: {}", rec.device_type, rec.version, rec.filename));
+    audit(
+        &state,
+        &headers,
+        "firmware.delete",
+        &format!("{}/{}: {}", rec.device_type, rec.version, rec.filename),
+    );
     state.save().map_err(|e| ApiError::internal(e.into()))?;
     Ok(Json(json!({"ok": true})))
 }
@@ -2564,7 +2881,12 @@ pub async fn set_firmware_current(
         }
     }
     drop(store);
-    audit(&state, &headers, "firmware.current", &format!("{}/{}: {}", rec.device_type, rec.version, rec.filename));
+    audit(
+        &state,
+        &headers,
+        "firmware.current",
+        &format!("{}/{}: {}", rec.device_type, rec.version, rec.filename),
+    );
     state.save().map_err(|e| ApiError::internal(e.into()))?;
     Ok(Json(json!({"ok": true})))
 }
@@ -2583,9 +2905,10 @@ pub async fn user_export(
         .ok_or_else(|| ApiError::unauthorized("not_authorized"))?;
     let au = auth_user(&state, &headers);
     let uname = username.clone();
-    let log_entries = tokio::task::spawn_blocking(move || crate::applog::entries_for_user(&uname, 1000))
-        .await
-        .unwrap_or_default();
+    let log_entries =
+        tokio::task::spawn_blocking(move || crate::applog::entries_for_user(&uname, 1000))
+            .await
+            .unwrap_or_default();
     let store = state.store.rd();
     let connections: Vec<Connection> = store
         .connections
@@ -2599,9 +2922,24 @@ pub async fn user_export(
             c
         })
         .collect();
-    let snippets: Vec<_> = store.snippets.iter().filter(|s| snippet_visible(&au, s)).cloned().collect();
-    let keys: Vec<_> = store.keys.iter().filter(|k| key_usable(&au, k)).cloned().collect();
-    let user_info = state.auth.list_users().iter().find(|u| u.username.eq_ignore_ascii_case(&username)).cloned();
+    let snippets: Vec<_> = store
+        .snippets
+        .iter()
+        .filter(|s| snippet_visible(&au, s))
+        .cloned()
+        .collect();
+    let keys: Vec<_> = store
+        .keys
+        .iter()
+        .filter(|k| key_usable(&au, k))
+        .cloned()
+        .collect();
+    let user_info = state
+        .auth
+        .list_users()
+        .iter()
+        .find(|u| u.username.eq_ignore_ascii_case(&username))
+        .cloned();
     let events = crate::audit::events_for_user(&state.data_dir, &username, 1000);
     audit(&state, &headers, "user.export", "");
     Ok(Json(json!({
@@ -2633,7 +2971,10 @@ fn env_on(var: &str) -> bool {
 
 /// Port aus Env (Fallback auf Default).
 fn env_port(var: &str, default: u16) -> u16 {
-    std::env::var(var).ok().and_then(|p| p.parse().ok()).unwrap_or(default)
+    std::env::var(var)
+        .ok()
+        .and_then(|p| p.parse().ok())
+        .unwrap_or(default)
 }
 
 /// Konfigurierte Listen-Adressen eines Dienstes (leer = alle Adressen).
@@ -2650,9 +2991,7 @@ fn env_listen(var: &str) -> Vec<String> {
 /// können: Schnittstellen-IPs (DHCP-aktuell), aktive Dienste mit Port und die
 /// pro Adresse erreichbaren Dienste (unter Beachtung der *_LISTEN_ADDR).
 /// PUBLIC_HOSTS überschreibt die Adressen (z. B. im Docker-Bridge-Modus).
-pub async fn firmware_servers(
-    State(state): State<Arc<AppState>>,
-) -> Json<serde_json::Value> {
+pub async fn firmware_servers(State(state): State<Arc<AppState>>) -> Json<serde_json::Value> {
     let _ = state;
     let tftp_on = env_on("TFTP_SERVER");
     let sftp_on = env_on("SFTP_SERVER");
@@ -2672,7 +3011,9 @@ pub async fn firmware_servers(
     let mut addresses = Vec::new();
     if public.is_empty() {
         for nif in crate::netif::list() {
-            let Ok(ip) = nif.addr.parse::<std::net::IpAddr>() else { continue };
+            let Ok(ip) = nif.addr.parse::<std::net::IpAddr>() else {
+                continue;
+            };
             // Loopback und IPv6 (Link-Local etc.) sind für Geräte nicht relevant
             if ip.is_loopback() || ip.is_ipv6() {
                 continue;
@@ -2683,7 +3024,9 @@ pub async fn firmware_servers(
         }
     } else {
         for addr in &public {
-            addresses.push(json!({"name": "PUBLIC_HOSTS", "addr": addr, "tftp": tftp_on, "sftp": sftp_on}));
+            addresses.push(
+                json!({"name": "PUBLIC_HOSTS", "addr": addr, "tftp": tftp_on, "sftp": sftp_on}),
+            );
         }
     }
 
@@ -2710,9 +3053,7 @@ pub async fn firmware_servers(
 }
 
 /// GET /api/netifs – lokale Schnittstellen (Multi-LAN-Dropdown im Editor).
-pub async fn list_netifs(
-    State(state): State<Arc<AppState>>,
-) -> Json<serde_json::Value> {
+pub async fn list_netifs(State(state): State<Arc<AppState>>) -> Json<serde_json::Value> {
     let _ = state;
     Json(json!(crate::netif::list()))
 }
@@ -2761,26 +3102,44 @@ impl DiscoverySnmp {
         use crate::snmp::Credentials;
         let list: Vec<Credentials> = match self.version {
             SnmpVersion::V1 | SnmpVersion::V2c => {
-                let comms: Vec<&String> = self.communities.iter().filter(|c| !c.is_empty()).take(5).collect();
+                let comms: Vec<&String> = self
+                    .communities
+                    .iter()
+                    .filter(|c| !c.is_empty())
+                    .take(5)
+                    .collect();
                 if comms.is_empty() {
-                    return Err(ApiError::bad_request("Mindestens eine SNMP-Community angeben"));
+                    return Err(ApiError::bad_request(
+                        "Mindestens eine SNMP-Community angeben",
+                    ));
                 }
                 comms
                     .into_iter()
-                    .map(|c| if self.version == SnmpVersion::V1 { Credentials::V1(c.clone()) } else { Credentials::V2c(c.clone()) })
+                    .map(|c| {
+                        if self.version == SnmpVersion::V1 {
+                            Credentials::V1(c.clone())
+                        } else {
+                            Credentials::V2c(c.clone())
+                        }
+                    })
                     .collect()
             }
             SnmpVersion::V3 => vec![Credentials::V3(crate::snmp::V3Creds {
                 user: self.v3_user.trim().to_string(),
                 auth: self.auth,
                 auth_pass: self.auth_pass.clone(),
-                privp: if self.auth == crate::snmp::AuthProto::None { crate::snmp::PrivProto::None } else { self.privp },
+                privp: if self.auth == crate::snmp::AuthProto::None {
+                    crate::snmp::PrivProto::None
+                } else {
+                    self.privp
+                },
                 priv_pass: self.priv_pass.clone(),
                 context: String::new(),
             })],
         };
         for c in &list {
-            c.validate().map_err(|e| ApiError::bad_request(e.to_string()))?;
+            c.validate()
+                .map_err(|e| ApiError::bad_request(e.to_string()))?;
         }
         Ok(list)
     }
@@ -2801,7 +3160,11 @@ async fn discovery_snmp(
     for ip in targets.iter().copied() {
         let (sem, creds, iface) = (sem.clone(), creds.clone(), iface.clone());
         // über WLAN länger warten (Funk-Latenz, Energiesparmodus)
-        let wait = if crate::netif::via_wireless(ip, iface.as_deref(), nets) { 1600 } else { 800 };
+        let wait = if crate::netif::via_wireless(ip, iface.as_deref(), nets) {
+            1600
+        } else {
+            800
+        };
         tasks.push(tokio::spawn(async move {
             let _p = sem.acquire().await.ok()?;
             let opts = crate::snmp::ClientOpts {
@@ -2810,7 +3173,9 @@ async fn discovery_snmp(
                 iface,
             };
             for (i, c) in creds.iter().enumerate() {
-                if let Ok(si) = crate::snmp::get_sysinfo(std::net::SocketAddr::new(ip, port), c, &opts).await {
+                if let Ok(si) =
+                    crate::snmp::get_sysinfo(std::net::SocketAddr::new(ip, port), c, &opts).await
+                {
                     return Some((ip, i, si));
                 }
             }
@@ -2854,7 +3219,9 @@ pub async fn discovery_scan(
         .filter(|s| !s.is_empty());
     if let Some(name) = &iface {
         if !crate::netif::exists(name) {
-            return Err(ApiError::bad_request(format!("Unbekannte Schnittstelle: {name}")));
+            return Err(ApiError::bad_request(format!(
+                "Unbekannte Schnittstelle: {name}"
+            )));
         }
         if let Some(first) = targets.first() {
             crate::discovery::check_interface(name, *first)
@@ -2866,7 +3233,11 @@ pub async fn discovery_scan(
         Some(s) => Some(s.credentials()?),
         None => None,
     };
-    let snmp_port = snmp_cfg.as_ref().and_then(|s| s.port).filter(|p| *p > 0).unwrap_or(161);
+    let snmp_port = snmp_cfg
+        .as_ref()
+        .and_then(|s| s.port)
+        .filter(|p| *p > 0)
+        .unwrap_or(161);
     let av = body.av.unwrap_or(true);
     // ArtPoll nur in die gescannten Netze (bzw. Unicast an geroutete Ziele),
     // bei gewählter Schnittstelle ausschließlich über diese
@@ -2886,7 +3257,9 @@ pub async fn discovery_scan(
     // WLAN beteiligt? Dann länger lauschen (Multicast über Funk kommt oft
     // verzögert: DTIM-Intervall, Energiesparmodus der Clients)
     let nets = crate::netif::v4_nets();
-    let wlan_any = targets.iter().any(|ip| crate::netif::via_wireless(*ip, iface.as_deref(), &nets))
+    let wlan_any = targets
+        .iter()
+        .any(|ip| crate::netif::via_wireless(*ip, iface.as_deref(), &nets))
         || (iface.is_none() && nets.iter().any(|n| n.3 == crate::netif::IfKind::Wireless) && av);
     let passive_ms = if wlan_any { 5500 } else { 3500 };
 
@@ -2907,16 +3280,25 @@ pub async fn discovery_scan(
     };
     let passive_fut = async {
         if av || light_on || plat_on {
-            crate::av::passive_probe(iface.clone(), std::time::Duration::from_millis(passive_ms), av, light, plat).await
+            crate::av::passive_probe(
+                iface.clone(),
+                std::time::Duration::from_millis(passive_ms),
+                av,
+                light,
+                plat,
+            )
+            .await
         } else {
             Default::default()
         }
     };
-    let (hits, snmp_res, passive, mut plat_res) = tokio::join!(tcp, snmp_fut, passive_fut, plat_fut);
+    let (hits, snmp_res, passive, mut plat_res) =
+        tokio::join!(tcp, snmp_fut, passive_fut, plat_fut);
     let arp = crate::av::arp_table();
     let target_set: std::collections::HashSet<std::net::IpAddr> = targets.iter().copied().collect();
     if plat_on && !plat_all {
-        let mut alive: std::collections::BTreeSet<std::net::IpAddr> = hits.iter().filter_map(|h| h.host.parse().ok()).collect();
+        let mut alive: std::collections::BTreeSet<std::net::IpAddr> =
+            hits.iter().filter_map(|h| h.host.parse().ok()).collect();
         alive.extend(snmp_res.keys().copied());
         alive.extend(passive.keys().copied().filter(|ip| target_set.contains(ip)));
         alive.extend(arp.keys().copied().filter(|ip| target_set.contains(ip)));
@@ -2927,7 +3309,12 @@ pub async fn discovery_scan(
     let nmos_targets: Vec<(std::net::IpAddr, u16)> = passive
         .iter()
         .filter_map(|(ip, f)| {
-            let port = f.mdns.as_ref()?.ports.get("_nmos-node._tcp.local").copied()?;
+            let port = f
+                .mdns
+                .as_ref()?
+                .ports
+                .get("_nmos-node._tcp.local")
+                .copied()?;
             Some((*ip, port))
         })
         .take(64)
@@ -2936,7 +3323,9 @@ pub async fn discovery_scan(
         let mut tasks = Vec::new();
         for (ip, port) in nmos_targets {
             let iface = iface.clone();
-            tasks.push(tokio::spawn(async move { (ip, crate::av::probe_nmos_ipmx(ip, port, iface).await) }));
+            tasks.push(tokio::spawn(async move {
+                (ip, crate::av::probe_nmos_ipmx(ip, port, iface).await)
+            }));
         }
         let mut m = std::collections::HashMap::new();
         for t in tasks {
@@ -2950,7 +3339,8 @@ pub async fn discovery_scan(
     };
 
     // Pro Host zusammenführen und klassifizieren
-    let mut ips: std::collections::BTreeSet<std::net::IpAddr> = hits.iter().filter_map(|h| h.host.parse().ok()).collect();
+    let mut ips: std::collections::BTreeSet<std::net::IpAddr> =
+        hits.iter().filter_map(|h| h.host.parse().ok()).collect();
     ips.extend(snmp_res.keys().copied());
     ips.extend(passive.keys().copied().filter(|ip| target_set.contains(ip)));
     ips.extend(plat_res.keys().copied());
@@ -2967,11 +3357,15 @@ pub async fn discovery_scan(
     let mut hosts = Vec::new();
     for ip in &ips {
         let ip_s = ip.to_string();
-        let services: Vec<&crate::discovery::DiscoveryHit> = hits.iter().filter(|h| h.host == ip_s).collect();
+        let services: Vec<&crate::discovery::DiscoveryHit> =
+            hits.iter().filter(|h| h.host == ip_s).collect();
         let mut evidence: Vec<crate::av::Evidence> = Vec::new();
         for (port, std, label) in crate::av::PORT_HINTS {
             if services.iter().any(|h| h.port == *port) {
-                evidence.push(crate::av::Evidence { standard: *std, source: label.to_string() });
+                evidence.push(crate::av::Evidence {
+                    standard: *std,
+                    source: label.to_string(),
+                });
             }
         }
         let open: Vec<u16> = services.iter().map(|h| h.port).collect();
@@ -3001,24 +3395,39 @@ pub async fn discovery_scan(
             evidence.extend(h.evidence.iter().cloned());
         }
         if let Some(p) = &platform {
-            evidence.extend(crate::av::text_hints(&format!("{} {}", p.model, p.name), "Gerätename/Modell").into_iter().filter(|e| e.standard.is_platform()));
+            evidence.extend(
+                crate::av::text_hints(&format!("{} {}", p.model, p.name), "Gerätename/Modell")
+                    .into_iter()
+                    .filter(|e| e.standard.is_platform()),
+            );
         }
         // MAC aus der ARP-Tabelle, sonst aus der ArtPollReply bzw. den Herstellerdaten
         let mac = arp
             .get(ip)
             .cloned()
             .or_else(|| pf.and_then(|p| p.light.as_ref()?.artnet.as_ref()?.mac.clone()))
-            .or_else(|| platform.as_ref().map(|p| p.mac.clone()).filter(|m| !m.is_empty()));
+            .or_else(|| {
+                platform
+                    .as_ref()
+                    .map(|p| p.mac.clone())
+                    .filter(|m| !m.is_empty())
+            });
         let vendor = mac.as_deref().and_then(crate::av::oui_vendor);
         if let Some((v, Some(std))) = vendor {
-            evidence.push(crate::av::Evidence { standard: std, source: format!("MAC-OUI ({v})") });
+            evidence.push(crate::av::Evidence {
+                standard: std,
+                source: format!("MAC-OUI ({v})"),
+            });
         }
         if let Some(m) = &mac {
             evidence.extend(crate::customstd::oui_matches(m));
         }
         let snmp_hit = snmp_res.get(ip);
         if let Some((_, si)) = snmp_hit {
-            evidence.extend(crate::av::snmp_hints(si.descr.as_deref(), si.object_id.as_deref()));
+            evidence.extend(crate::av::snmp_hints(
+                si.descr.as_deref(),
+                si.object_id.as_deref(),
+            ));
         }
         if let Some(ev) = nmos_res.get(ip) {
             evidence.extend(ev.iter().cloned());
@@ -3054,16 +3463,35 @@ pub async fn discovery_scan(
             },
         }));
     }
-    let via = iface.as_deref().map(|n| format!(" über {n}")).unwrap_or_default();
+    let via = iface
+        .as_deref()
+        .map(|n| format!(" über {n}"))
+        .unwrap_or_default();
     let snmp_note = snmp_cfg
         .as_ref()
-        .map(|s| format!(", SNMP {}", match s.version { crate::devices::SnmpVersion::V1 => "v1", crate::devices::SnmpVersion::V2c => "v2c", crate::devices::SnmpVersion::V3 => "v3" }))
+        .map(|s| {
+            format!(
+                ", SNMP {}",
+                match s.version {
+                    crate::devices::SnmpVersion::V1 => "v1",
+                    crate::devices::SnmpVersion::V2c => "v2c",
+                    crate::devices::SnmpVersion::V3 => "v3",
+                }
+            )
+        })
         .unwrap_or_default();
     audit(
         &state,
         &headers,
         "discovery.scan",
-        &format!("{}{}{} ({} Treffer, {} Hosts)", body.target, via, snmp_note, hits.len(), hosts.len()),
+        &format!(
+            "{}{}{} ({} Treffer, {} Hosts)",
+            body.target,
+            via,
+            snmp_note,
+            hits.len(),
+            hosts.len()
+        ),
     );
     audit(
         &state,
@@ -3073,11 +3501,16 @@ pub async fn discovery_scan(
             "{} ({} Adressen{}): {} Hosts gefunden",
             body.target,
             targets.len(),
-            iface.as_deref().map(|i| format!(", Schnittstelle {i}")).unwrap_or_default(),
+            iface
+                .as_deref()
+                .map(|i| format!(", Schnittstelle {i}"))
+                .unwrap_or_default(),
             hosts.len()
         ),
     );
-    Ok(Json(json!({"hits": hits, "hosts": hosts, "ports": ports, "interface": iface})))
+    Ok(Json(
+        json!({"hits": hits, "hosts": hosts, "ports": ports, "interface": iface}),
+    ))
 }
 
 // ---------------------------------------------------------------------------
@@ -3097,7 +3530,10 @@ pub async fn audit_list(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     require_admin(&state, &headers)?;
     let limit = q.limit.unwrap_or(200).min(1000);
-    Ok(Json(json!(crate::audit::read_recent(&state.data_dir, limit))))
+    Ok(Json(json!(crate::audit::read_recent(
+        &state.data_dir,
+        limit
+    ))))
 }
 
 // ---------------------------------------------------------------------------
@@ -3226,7 +3662,11 @@ mod client_ip_tests {
     #[test]
     fn ignores_proxy_headers_from_untrusted_peer() {
         let trusted = crate::forward::parse_cidr_list("192.168.1.1");
-        let ip = client_ip_with(&headers("10.9.9.9"), "192.168.1.50".parse().unwrap(), &trusted);
+        let ip = client_ip_with(
+            &headers("10.9.9.9"),
+            "192.168.1.50".parse().unwrap(),
+            &trusted,
+        );
         assert_eq!(ip, "192.168.1.50");
     }
 
@@ -3244,13 +3684,23 @@ mod client_ip_tests {
         let trusted = crate::forward::parse_cidr_list("127.0.0.1");
         let mut h = HeaderMap::new();
         h.insert("x-real-ip", HeaderValue::from_static("192.168.5.5"));
-        assert_eq!(client_ip_with(&h, "127.0.0.1".parse().unwrap(), &trusted), "192.168.5.5");
-        assert_eq!(client_ip_with(&h, "192.168.1.9".parse().unwrap(), &trusted), "192.168.1.9");
+        assert_eq!(
+            client_ip_with(&h, "127.0.0.1".parse().unwrap(), &trusted),
+            "192.168.5.5"
+        );
+        assert_eq!(
+            client_ip_with(&h, "192.168.1.9".parse().unwrap(), &trusted),
+            "192.168.1.9"
+        );
     }
 
     #[test]
     fn mapped_ipv6_peer_is_canonical() {
-        let ip = client_ip_with(&HeaderMap::new(), "::ffff:192.168.1.50".parse().unwrap(), &[]);
+        let ip = client_ip_with(
+            &HeaderMap::new(),
+            "::ffff:192.168.1.50".parse().unwrap(),
+            &[],
+        );
         assert_eq!(ip, "192.168.1.50");
     }
 }
@@ -3260,7 +3710,8 @@ mod ownership_tests {
     use super::*;
 
     fn state() -> (Arc<AppState>, std::path::PathBuf) {
-        let dir = std::env::temp_dir().join(format!("avpilot-api-{}", uuid::Uuid::new_v4().simple()));
+        let dir =
+            std::env::temp_dir().join(format!("avpilot-api-{}", uuid::Uuid::new_v4().simple()));
         let st = AppState::load(dir.clone()).unwrap();
         (st, dir)
     }

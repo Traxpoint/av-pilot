@@ -20,12 +20,7 @@ use crate::state::AppState;
 
 const JPEG_QUALITY: u8 = 80;
 
-pub fn run(
-    state: Arc<AppState>,
-    conn: Connection,
-    in_rx: DesktopInRx,
-    out: DesktopOut,
-) {
+pub fn run(state: Arc<AppState>, conn: Connection, in_rx: DesktopInRx, out: DesktopOut) {
     if let Err(e) = run_inner(&state, &conn, in_rx, &out) {
         send_status(&out, "error", format!("VNC getrennt: {e:#}"));
     }
@@ -51,7 +46,10 @@ fn run_inner(
     let mut ver = [0u8; 12];
     sock.read_exact(&mut ver)?;
     if !ver.starts_with(b"RFB ") {
-        bail!("Kein VNC-Server (Antwort: {:?})", String::from_utf8_lossy(&ver));
+        bail!(
+            "Kein VNC-Server (Antwort: {:?})",
+            String::from_utf8_lossy(&ver)
+        );
     }
     sock.write_all(b"RFB 003.008\n")?;
 
@@ -123,7 +121,15 @@ fn run_inner(
 
     check_fb_size(fb_width, fb_height)?;
     let mut fb = vec![0u8; fb_width as usize * fb_height as usize * 4];
-    send_status(out, "info", format!("Verbunden mit {} ({})", conn.host, String::from_utf8_lossy(&name)));
+    send_status(
+        out,
+        "info",
+        format!(
+            "Verbunden mit {} ({})",
+            conn.host,
+            String::from_utf8_lossy(&name)
+        ),
+    );
     send_resize(out, fb_width, fb_height);
 
     let mut dirty = DirtyRegion::default();
@@ -157,7 +163,7 @@ fn run_inner(
                     DesktopIn::Wheel { x, y, delta } => {
                         // Button 4 = hoch, 5 = runter
                         let bit = if delta < 0 { 1u8 << 4 } else { 1u8 << 3 };
-                        let steps = (delta.unsigned_abs() / 120).max(1).min(10);
+                        let steps = (delta.unsigned_abs() / 120).clamp(1, 10);
                         for _ in 0..steps {
                             send_pointer(&mut sock, mouse_buttons | bit, x, y)?;
                             send_pointer(&mut sock, mouse_buttons, x, y)?;
@@ -200,7 +206,13 @@ fn run_inner(
                 tracing::debug!("VNC: Server-Nachricht Typ {}", t[0]);
                 sock.set_read_timeout(Some(Duration::from_secs(10)))?;
                 let r = handle_server_message(
-                    &mut sock, &mut fb, &mut fb_width, &mut fb_height, &mut dirty, t[0], out,
+                    &mut sock,
+                    &mut fb,
+                    &mut fb_width,
+                    &mut fb_height,
+                    &mut dirty,
+                    t[0],
+                    out,
                 );
                 sock.set_read_timeout(Some(Duration::from_millis(5)))?;
                 match r {
@@ -221,13 +233,8 @@ fn run_inner(
                 tracing::debug!("VNC: Flush Kachel {x},{y} {w}x{h}");
                 let stride = fb_width as usize * 4;
                 let offset = y as usize * stride + x as usize * 4;
-                let jpeg = crate::desktop::encode_jpeg_strided(
-                    &fb[offset..],
-                    stride,
-                    w,
-                    h,
-                    JPEG_QUALITY,
-                )?;
+                let jpeg =
+                    crate::desktop::encode_jpeg_strided(&fb[offset..], stride, w, h, JPEG_QUALITY)?;
                 send_tile(out, x, y, w, h, &jpeg);
                 last_flush = Instant::now();
             }
@@ -390,7 +397,9 @@ fn check_fb_size(w: u16, h: u16) -> Result<()> {
 /// Rechteck muss vollständig im Framebuffer liegen (sonst Panic/Überlauf).
 fn check_rect(fb_w: u16, fb_h: u16, x: u16, y: u16, w: u16, h: u16) -> Result<()> {
     if x as u32 + w as u32 > fb_w as u32 || y as u32 + h as u32 > fb_h as u32 {
-        bail!("VNC-Server sendet Rechteck außerhalb des Bildes ({x},{y} {w}x{h} bei {fb_w}x{fb_h})");
+        bail!(
+            "VNC-Server sendet Rechteck außerhalb des Bildes ({x},{y} {w}x{h} bei {fb_w}x{fb_h})"
+        );
     }
     Ok(())
 }
@@ -422,9 +431,27 @@ fn read_raw_rect(
     Ok(())
 }
 
-fn copy_rect(fb: &mut [u8], fb_width: u16, fb_height: u16, sx: u16, sy: u16, dx: u16, dy: u16, w: u16, h: u16) {
+#[allow(clippy::too_many_arguments)] // CopyRect: Puffer, Größe, Quelle, Ziel, Ausmaß
+fn copy_rect(
+    fb: &mut [u8],
+    fb_width: u16,
+    fb_height: u16,
+    sx: u16,
+    sy: u16,
+    dx: u16,
+    dy: u16,
+    w: u16,
+    h: u16,
+) {
     let fbw = fb_width as usize;
-    let (sx, sy, dx, dy, w, h) = (sx as usize, sy as usize, dx as usize, dy as usize, w as usize, h as usize);
+    let (sx, sy, dx, dy, w, h) = (
+        sx as usize,
+        sy as usize,
+        dx as usize,
+        dy as usize,
+        w as usize,
+        h as usize,
+    );
     if sy + h > fb_height as usize || dy + h > fb_height as usize {
         return;
     }
@@ -521,9 +548,7 @@ fn keysym_for_code(code: &str) -> Option<u32> {
         "NumpadDivide" => 0xFFAF,
         "NumpadDecimal" => 0xFFAE,
         "NumpadEnter" => 0xFF8D,
-        c if c.starts_with("Key") && c.len() == 4 => {
-            c.as_bytes()[3].to_ascii_lowercase() as u32
-        }
+        c if c.starts_with("Key") && c.len() == 4 => c.as_bytes()[3].to_ascii_lowercase() as u32,
         c if c.starts_with("Digit") && c.len() == 6 => c.as_bytes()[5] as u32,
         c if c.starts_with("Numpad") && c.len() == 7 => 0xFFB0 + (c.as_bytes()[6] - b'0') as u32,
         _ => return None,

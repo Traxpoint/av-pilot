@@ -18,33 +18,73 @@ pub const FLUSH_INTERVAL_MS: u64 = 66;
 /// Eingabe-Ereignisse vom Browser an das Protokoll-Backend.
 #[derive(Debug, Clone)]
 pub enum DesktopIn {
-    MouseMove { x: u16, y: u16 },
-    MouseButton { button: u8, down: bool, x: u16, y: u16 },
-    Wheel { x: u16, y: u16, delta: i32 },
+    MouseMove {
+        x: u16,
+        y: u16,
+    },
+    MouseButton {
+        button: u8,
+        down: bool,
+        x: u16,
+        y: u16,
+    },
+    Wheel {
+        x: u16,
+        y: u16,
+        delta: i32,
+    },
     /// Hardware-Tastencode (Browser `KeyboardEvent.code`), z. B. "KeyA"
-    Key { code: String, down: bool },
+    Key {
+        code: String,
+        down: bool,
+    },
     /// Unicode-Texteingabe (Fallback für Zeichen ohne Scancode)
-    Text { text: String },
-    Clipboard { text: String },
+    Text {
+        text: String,
+    },
+    Clipboard {
+        text: String,
+    },
     Close,
 }
 
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 enum RawMsg {
-    MouseMove { x: u16, y: u16 },
-    MouseButton { button: u8, down: bool, x: u16, y: u16 },
-    Wheel { x: u16, y: u16, delta: i32 },
-    Key { code: String, down: bool },
-    Text { text: String },
-    Clipboard { text: String },
+    MouseMove {
+        x: u16,
+        y: u16,
+    },
+    MouseButton {
+        button: u8,
+        down: bool,
+        x: u16,
+        y: u16,
+    },
+    Wheel {
+        x: u16,
+        y: u16,
+        delta: i32,
+    },
+    Key {
+        code: String,
+        down: bool,
+    },
+    Text {
+        text: String,
+    },
+    Clipboard {
+        text: String,
+    },
     Close {},
 }
 
 pub fn parse_client_msg(text: &str) -> Option<DesktopIn> {
     match serde_json::from_str::<RawMsg>(text).ok()? {
         RawMsg::MouseMove { x, y } => Some(DesktopIn::MouseMove { x, y }),
-        RawMsg::MouseButton { button, down, x, y } => Some(DesktopIn::MouseButton { button, down, x, y }),
+        RawMsg::MouseButton { button, down, x, y } => {
+            Some(DesktopIn::MouseButton { button, down, x, y })
+        }
         RawMsg::Wheel { x, y, delta } => Some(DesktopIn::Wheel { x, y, delta }),
         RawMsg::Key { code, down } => Some(DesktopIn::Key { code, down }),
         RawMsg::Text { text } => Some(DesktopIn::Text { text }),
@@ -151,7 +191,13 @@ impl DirtyRegion {
 }
 
 /// Kodiert einen RGBA-Bereich (mit Zeilen-Stride in Bytes) als JPEG.
-pub fn encode_jpeg_strided(rgba: &[u8], stride: usize, w: u16, h: u16, quality: u8) -> Result<Vec<u8>> {
+pub fn encode_jpeg_strided(
+    rgba: &[u8],
+    stride: usize,
+    w: u16,
+    h: u16,
+    quality: u8,
+) -> Result<Vec<u8>> {
     let w = w as usize;
     let h = h as usize;
     let mut packed = Vec::with_capacity(w * h * 4);
@@ -172,4 +218,3 @@ pub fn encode_jpeg_strided(rgba: &[u8], stride: usize, w: u16, h: u16, quality: 
         .context("JPEG-Kodierung fehlgeschlagen")?;
     Ok(out)
 }
-
