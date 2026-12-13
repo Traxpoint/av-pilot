@@ -540,14 +540,19 @@ async function renderUsers() {
       row.classList.remove("dragging");
       $("#dnd-groups-panel").classList.remove("dnd-active");
     });
-    const meta = el("div", "kmeta");
-    const ldapBadge = u.ldap ? ` <span class="badge-ldap">${t("sec.users.ldapbadge")}</span>` : "";
+    // Aufbau: Kopf (Name, Abzeichen, Löschen) · Status · Gruppen-Chips · Aktionen.
+    // Jede Zeile bricht für sich um, damit sich nichts überlappt (lange Namen,
+    // viele Gruppen, schmale Fenster, längere Texte in en/fr).
+    const meta = el("div", "kmeta ucard");
+    const ldapBadge = u.ldap ? `<span class="badge-ldap">${t("sec.users.ldapbadge")}</span>` : "";
     const chips = (u.groups || []).map((gid, i) => {
       const name = (u.group_names || [])[i] || gid;
-      return `<span class="group-chip" data-uid="${esc(u.id)}" data-gid="${esc(gid)}">${esc(name)}<button class="chip-x" title="${esc(t("common.delete"))}">${icon("x", 12)}</button></span>`;
-    }).join(" ");
-    meta.innerHTML = `<div class="kname">${inlineIcon("user")}${esc(u.username)}${u.totp_enabled ? inlineIcon("lock") : ""}${ldapBadge} <span class="kfp">${chips || "–"}</span></div>
-      <div class="kfp">${t("sec.users.col.totp")}: ${u.totp_enabled ? inlineIcon("check") : "–"} · ${t("sec.users.col.status")}: ${u.enabled ? t("sec.users.enabled") : t("sec.users.disabled")}</div>`;
+      const rm = t("sec.users.chip.remove", { name });
+      return `<span class="group-chip" data-uid="${esc(u.id)}" data-gid="${esc(gid)}" title="${esc(name)}"><span class="chip-label">${esc(name)}</span><button class="chip-x" title="${esc(rm)}" aria-label="${esc(rm)}">${icon("x", 12)}</button></span>`;
+    }).join("");
+    meta.innerHTML = `<div class="ucard-head"><div class="kname ucard-name">${inlineIcon("user")}<span class="ucard-uname">${esc(u.username)}</span>${u.totp_enabled ? inlineIcon("lock") : ""}${ldapBadge}</div></div>
+      <div class="kfp ucard-status">${t("sec.users.col.totp")}: ${u.totp_enabled ? inlineIcon("check") : "–"} · ${t("sec.users.col.status")}: ${u.enabled ? t("sec.users.enabled") : t("sec.users.disabled")}</div>
+      <div class="ucard-groups"><span class="ucard-label">${esc(t("sec.users.groups"))}:</span>${chips || `<span class="muted ucard-none">${esc(t("sec.users.nogroups"))}</span>`}</div>`;
     row.appendChild(meta);
     // Gruppen-Chip entfernen
     meta.querySelectorAll(".chip-x").forEach((btn) => {
@@ -564,9 +569,10 @@ async function renderUsers() {
         } catch (err) { toast(authErrorText(err.message), "error"); }
       };
     });
-    const bEdit = el("button", "btn small", t("sec.users.edit"));
+    const acts = el("div", "ucard-actions");
+    const bEdit = iconButton("btn small", "pencil", t("sec.users.edit.title"), t("sec.users.edit"), 14);
     bEdit.onclick = () => editUserDialog(u);
-    const bPw = el("button", "btn small", t("sec.users.resetpw"));
+    const bPw = iconButton("btn small", "key-round", t("sec.users.resetpw.title"), t("sec.users.resetpw"), 14);
     bPw.onclick = async () => {
       const pw = prompt(t("sec.users.resetpw.prompt", { name: u.username }));
       if (!pw) return;
@@ -581,7 +587,7 @@ async function renderUsers() {
         toast(t("sec.users.pwreset"));
       } catch (err) { toast(authErrorText(err.message), "error"); }
     };
-    row.append(bEdit, bPw);
+    acts.append(bEdit, bPw);
     if (u.has_password && u.totp_enabled) {
       const bOnlyTotp = el("button", "btn small", t("sec.users.onlytotp"));
       bOnlyTotp.title = t("sec.users.onlytotp.title");
@@ -593,10 +599,11 @@ async function renderUsers() {
           renderUsers();
         } catch (err) { toast(authErrorText(err.message), "error"); }
       };
-      row.appendChild(bOnlyTotp);
+      acts.appendChild(bOnlyTotp);
     }
     if (u.totp_enabled) {
       const bTotp = el("button", "btn small", t("sec.users.totpreset"));
+      bTotp.title = t("sec.users.totpreset.title");
       bTotp.onclick = async () => {
         try {
           await api(`/api/users/${u.id}/totp/disable`, { method: "POST", json: {} });
@@ -604,9 +611,13 @@ async function renderUsers() {
           renderUsers();
         } catch (err) { toast(authErrorText(err.message), "error"); }
       };
-      row.appendChild(bTotp);
+      acts.appendChild(bTotp);
     }
+    meta.appendChild(acts);
+    // Löschen bewusst abgesetzt oben rechts, weg von den häufigen Aktionen
     const bDel = iconEl("button", "btn small danger", "trash-2");
+    bDel.title = t("sec.users.delete.title");
+    bDel.setAttribute("aria-label", bDel.title);
     bDel.onclick = async () => {
       if (!confirm(t("sec.users.delete.confirm", { name: u.username }))) return;
       try {
@@ -615,7 +626,7 @@ async function renderUsers() {
         renderUsers(); renderUserGroups();
       } catch (err) { toast(authErrorText(err.message), "error"); }
     };
-    row.appendChild(bDel);
+    meta.querySelector(".ucard-head").appendChild(bDel);
     wrap.appendChild(row);
   }
 }
@@ -661,23 +672,29 @@ async function renderUserGroups() {
         renderUsers(); renderUserGroups();
       } catch (err) { toast(authErrorText(err.message), "error"); }
     });
-    const meta = el("div", "kmeta");
-    meta.innerHTML = `<div class="kname">${esc(g.name)}${g.admin ? ' <span class="badge-admin">Admin</span>' : ""}</div>
-      <div class="kfp">${t("sec.groups.col.members")}: ${g.members}</div>`;
+    const meta = el("div", "kmeta ucard");
+    meta.innerHTML = `<div class="ucard-head"><div class="kname ucard-name"><span class="ucard-uname" title="${esc(g.name)}">${esc(g.name)}</span>${g.admin ? '<span class="badge-admin">Admin</span>' : ""}</div></div>
+      <div class="kfp ucard-status">${t("sec.groups.col.members")}: ${g.members}</div>`;
     row.appendChild(meta);
-    const bToggle = el("button", "btn small", g.admin ? "Admin −" : "Admin +");
-    bToggle.title = t("sec.groups.admin");
+    const acts = el("div", "ucard-actions");
+    const bToggle = iconButton("btn small", g.admin ? "shield-off" : "shield-check",
+      t(g.admin ? "sec.groups.admin.revoke.title" : "sec.groups.admin.grant.title"),
+      t(g.admin ? "sec.groups.admin.revoke" : "sec.groups.admin.grant"), 14);
     bToggle.onclick = async () => {
       try { await api(`/api/user-groups/${g.id}`, { method: "PUT", json: { admin: !g.admin } }); renderUserGroups(); }
       catch (err) { toast(authErrorText(err.message), "error"); }
     };
+    acts.appendChild(bToggle);
+    meta.appendChild(acts);
     const bDel = iconEl("button", "btn small danger", "trash-2");
+    bDel.title = t("sec.groups.delete.title");
+    bDel.setAttribute("aria-label", bDel.title);
     bDel.onclick = async () => {
       if (!confirm(t("sec.groups.delete.confirm", { name: g.name }))) return;
       try { await api(`/api/user-groups/${g.id}`, { method: "DELETE" }); toast(t("sec.groups.deleted")); renderUserGroups(); renderUsers(); }
       catch (err) { toast(authErrorText(err.message), "error"); }
     };
-    row.append(bToggle, bDel);
+    meta.querySelector(".ucard-head").appendChild(bDel);
     wrap.appendChild(row);
   }
 }
@@ -2284,21 +2301,94 @@ async function uploadFirmware() {
 function openMultiExecModal() {
   const wrap = $("#multi-conn-list");
   wrap.innerHTML = "";
-  for (const c of S.connections.filter((x) => (x.protocol || "ssh") === "ssh")) {
-    const lbl = el("label", "radio group-check");
-    const cb = el("input");
-    cb.type = "checkbox";
-    cb.value = c.id;
-    lbl.append(cb, document.createTextNode(` ${c.name} (${c.username}@${c.host}:${c.port})`));
-    wrap.appendChild(lbl);
+  $("#multi-filter").value = "";
+  const conns = S.connections.filter((x) => (x.protocol || "ssh") === "ssh");
+  if (!conns.length) {
+    wrap.appendChild(el("div", "empty-hint", t("multi.empty")));
   }
+  // Nach Verbindungsgruppe (Standort) gruppieren, in der Reihenfolge der Seitenleiste;
+  // Geräte ohne Gruppe zuletzt.
+  const byGroup = new Map(S.groups.map((g) => [g.id, []]));
+  const rest = [];
+  for (const c of conns) (c.group_id && byGroup.has(c.group_id) ? byGroup.get(c.group_id) : rest).push(c);
+  const sections = S.groups.filter((g) => byGroup.get(g.id).length).map((g) => ({ g, list: byGroup.get(g.id) }));
+  if (rest.length) sections.push({ g: null, list: rest });
+  for (const { g, list } of sections) {
+    const sec = el("div", "dev-pick-group");
+    const gname = g ? g.name : t("dev.nogroup");
+    const head = el("label", "dev-pick-head");
+    head.title = t("multi.group.title");
+    const gcb = el("input");
+    gcb.type = "checkbox";
+    gcb.className = "dev-pick-gcb";
+    const dot = el("span", "grip");
+    if (g && g.color) dot.style.background = g.color;
+    head.append(gcb, dot, el("span", "dev-pick-gname", gname), el("span", "dev-pick-gcount", ""));
+    sec.appendChild(head);
+    gcb.onchange = () => {
+      sec.querySelectorAll(".dev-pick-row:not(.hidden) input").forEach((c) => (c.checked = gcb.checked));
+      updateMultiCount();
+    };
+    for (const c of list) {
+      const row = el("label", "dev-pick-row");
+      row.dataset.search = `${c.name} ${gname} ${c.username}@${c.host}:${c.port}`.toLowerCase();
+      const cb = el("input");
+      cb.type = "checkbox";
+      cb.value = c.id;
+      cb.onchange = updateMultiCount;
+      const target = el("span", "dev-pick-target", `${c.username}@${c.host}:${c.port}`);
+      row.append(cb, el("span", "dev-pick-name", c.name), target);
+      row.title = `${c.name} – ${c.username}@${c.host}:${c.port}`;
+      sec.appendChild(row);
+    }
+    wrap.appendChild(sec);
+  }
+  updateMultiCount();
   $("#multi-results").innerHTML = "";
   $("#multi-status").textContent = "";
   $("#modal-multiexec").classList.remove("hidden");
+  if (conns.length > 8) setTimeout(() => $("#multi-filter").focus(), 50);
+}
+
+// Filter anwenden: blendet Zeilen und leere Gruppen aus.
+function filterMultiExec() {
+  const q = $("#multi-filter").value.trim().toLowerCase();
+  const words = q.split(/\s+/).filter(Boolean);
+  let shown = 0;
+  document.querySelectorAll("#multi-conn-list .dev-pick-group").forEach((sec) => {
+    let n = 0;
+    sec.querySelectorAll(".dev-pick-row").forEach((r) => {
+      const hit = words.every((w) => r.dataset.search.includes(w));
+      r.classList.toggle("hidden", !hit);
+      if (hit) n++;
+    });
+    sec.classList.toggle("hidden", n === 0);
+    shown += n;
+  });
+  let none = $("#multi-conn-list .dev-pick-nomatch");
+  if (!shown && words.length) {
+    if (!none) { none = el("div", "empty-hint dev-pick-nomatch", t("multi.nomatch")); $("#multi-conn-list").appendChild(none); }
+  } else if (none) none.remove();
+  updateMultiCount();
+}
+
+// Zähler oben und Zustand der Gruppen-Checkboxen (alle/teilweise/keine) aktualisieren.
+function updateMultiCount() {
+  const all = [...document.querySelectorAll("#multi-conn-list .dev-pick-row input")];
+  const sel = all.filter((c) => c.checked).length;
+  $("#multi-count").textContent = all.length ? t("multi.selected", { n: sel, total: all.length }) : "";
+  document.querySelectorAll("#multi-conn-list .dev-pick-group").forEach((sec) => {
+    const cbs = [...sec.querySelectorAll(".dev-pick-row input")];
+    const k = cbs.filter((c) => c.checked).length;
+    const g = sec.querySelector(".dev-pick-gcb");
+    g.checked = k > 0 && k === cbs.length;
+    g.indeterminate = k > 0 && k < cbs.length;
+    sec.querySelector(".dev-pick-gcount").textContent = `${k}/${cbs.length}`;
+  });
 }
 
 async function runMultiExec() {
-  const ids = [...document.querySelectorAll("#multi-conn-list input:checked")].map((c) => c.value);
+  const ids = [...document.querySelectorAll("#multi-conn-list .dev-pick-row input:checked")].map((c) => c.value);
   const commands = $("#multi-cmds").value.split("\n").map((s) => s.trim()).filter(Boolean);
   if (!ids.length) { toast(t("multi.noconns"), "error"); return; }
   if (!commands.length) { toast(t("multi.nocmds"), "error"); return; }
@@ -7090,8 +7180,9 @@ function init() {
   $("#btn-firmware").onclick = openFirmwareModal;
   $("#btn-fw-upload").onclick = uploadFirmware;
   $("#btn-multi-run").onclick = runMultiExec;
-  $("#btn-multi-all").onclick = () => document.querySelectorAll("#multi-conn-list input").forEach((c) => (c.checked = true));
-  $("#btn-multi-none").onclick = () => document.querySelectorAll("#multi-conn-list input").forEach((c) => (c.checked = false));
+  $("#btn-multi-all").onclick = () => { document.querySelectorAll("#multi-conn-list .dev-pick-row:not(.hidden) input").forEach((c) => (c.checked = true)); updateMultiCount(); };
+  $("#btn-multi-none").onclick = () => { document.querySelectorAll("#multi-conn-list .dev-pick-row:not(.hidden) input").forEach((c) => (c.checked = false)); updateMultiCount(); };
+  $("#multi-filter").oninput = filterMultiExec;
   $("#btn-disc-start").onclick = runDiscoveryScan;
   $("#disc-iface").onchange = onDiscoveryIfaceChange;
   $("#disc-snmp").onchange = onDiscSnmpToggle;

@@ -544,13 +544,15 @@
   <div class="modal modal-wide">
     <div class="modal-title" data-i18n="multi.title">Multi-Exec (run commands on multiple devices)</div>
     <div class="modal-body">
-      <div class="dnd-col-title"><span data-i18n="multi.conns">Devices (SSH only)</span>
-        <span class="archive-actions">
-          <button class="btn small" id="btn-multi-all" data-i18n="multi.all">All</button>
-          <button class="btn small" id="btn-multi-none" data-i18n="multi.none">None</button>
-        </span>
+      <div class="dnd-col-title"><span id="multi-conns-lbl" data-i18n="multi.conns">Devices (SSH only)</span>
+        <span id="multi-count" class="multi-count"></span>
       </div>
-      <div id="multi-conn-list" class="group-picker"></div>
+      <div class="multi-toolbar">
+        <input id="multi-filter" type="search" autocomplete="off" data-i18n-ph="multi.filter" placeholder="Filter by name, group or address" data-i18n-title="multi.filter" title="Filter by name, group or address">
+        <button class="btn small" id="btn-multi-all" data-i18n="multi.all" data-i18n-title="multi.all.title" title="Select all visible devices">All</button>
+        <button class="btn small" id="btn-multi-none" data-i18n="multi.none" data-i18n-title="multi.none.title" title="Clear the selection of all visible devices">None</button>
+      </div>
+      <div id="multi-conn-list" class="dev-pick" role="group" aria-labelledby="multi-conns-lbl"></div>
       <label class="full"><span data-i18n="multi.commands">Commands (one per line)</span>
         <textarea id="multi-cmds" rows="4" placeholder="uptime"></textarea>
       </label>

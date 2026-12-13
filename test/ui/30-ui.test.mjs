@@ -358,6 +358,56 @@ describe("Weboberfläche im Browser", opt, () => {
     await vp.context().close();
   });
 
+  test("UI-17 Benutzer & Gruppen ohne Überlappung, Multi-Exec-Geräteliste mit Filter und Gruppen", async () => {
+    const admin = await setupAdminApi();
+    const long = (await admin.post("/api/user-groups", { name: "UI Veranstaltungstechnik Großer Saal und Foyer", admin: false })).json;
+    const second = (await admin.post("/api/user-groups", { name: "UI Leitstelle Nachtschicht", admin: false })).json;
+    const users = (await admin.get("/api/users")).json;
+    const me = users.find((u) => u.username === "admin");
+    await admin.put(`/api/users/${me.id}`, { groups: [...me.groups, long.id, second.id] });
+    const site = (await admin.post("/api/groups", { name: "UI-Standort", color: "#16a34a" })).json;
+    for (const [n, h] of [["UI-Switch A", "192.0.2.81"], ["UI-Switch B", "192.0.2.82"], ["UI-Encoder Saal", "192.0.2.83"]])
+      await admin.post("/api/connections", { id: "", name: n, protocol: "ssh", group_id: site.id, host: h, port: 22, username: "admin", auth_method: "password", password: "x", forwards: [], allowed_groups: [] });
+    for (const width of [1440, 1000]) {
+      const page = await newPage();
+      await page.setViewportSize({ width, height: 900 });
+      await uiLogin(page);
+      await page.click("#btn-security");
+      await page.waitForSelector('#users-list .user-row:has-text("UI Leitstelle Nachtschicht")');
+      // Keine Überlappung: Chips, Aktionen und Löschen der Admin-Karte schneiden sich nicht, Chip-Texte vollständig
+      const r = await page.evaluate(() => {
+        const card = [...document.querySelectorAll("#users-list .user-row")].find((x) => x.querySelector(".ucard-uname")?.textContent === "admin");
+        const boxes = [...card.querySelectorAll(".group-chip, .ucard-actions .btn, .ucard-head > .btn, .ucard-name, .ucard-status")].map((e) => e.getBoundingClientRect());
+        let overlaps = 0;
+        for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+          const a = boxes[i], b = boxes[j];
+          if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) overlaps++;
+        }
+        const clipped = [...card.querySelectorAll(".chip-label, .ucard-actions .btn")].filter((e) => e.scrollWidth > e.clientWidth + 1).length;
+        const outside = [...card.querySelectorAll(".group-chip, .btn")].filter((e) => e.getBoundingClientRect().right > card.getBoundingClientRect().right + 1).length;
+        return { overlaps, clipped, outside };
+      });
+      assert.deepEqual(r, { overlaps: 0, clipped: 0, outside: 0 }, `Benutzerkarte bei ${width} px`);
+      assert.ok(await page.locator('#user-groups-list .group-row .btn:has-text("Admin-Rechte")').count() >= 1, "Knopf Admin-Rechte geben/entziehen");
+      await page.context().close();
+    }
+    // Multi-Exec: Liste nach Standort, Filter, Gruppen-Checkbox, Zähler
+    const page = await newPage();
+    await uiLogin(page);
+    await page.click("#btn-multiexec");
+    await page.waitForSelector('#multi-conn-list .dev-pick-group:has-text("UI-Standort") .dev-pick-row:has-text("UI-Switch A")');
+    assert.equal(await page.locator('#multi-conn-list .dev-pick-row:has-text("UI-Switch A") .dev-pick-target').textContent(), "admin@192.0.2.81:22");
+    await page.fill("#multi-filter", "ui-switch");
+    await page.waitForSelector('#multi-conn-list .dev-pick-row:has-text("UI-Encoder Saal")', { state: "hidden" });
+    await page.click('#multi-conn-list .dev-pick-group:has-text("UI-Standort") .dev-pick-head');
+    assert.match(await page.textContent("#multi-count"), /^2 von \d+ ausgewählt$/);
+    assert.equal(await page.locator('#multi-conn-list .dev-pick-group:has-text("UI-Standort") .dev-pick-gcb').evaluate((e) => e.indeterminate), true);
+    await page.fill("#multi-filter", "");
+    await page.click("#btn-multi-none");
+    assert.match(await page.textContent("#multi-count"), /^0 von \d+ ausgewählt$/);
+    await page.context().close();
+  });
+
   test("UI-13 Keine JavaScript-Fehler über alle Browser-Tests", () => {
     assert.deepEqual(errors, []);
   });
