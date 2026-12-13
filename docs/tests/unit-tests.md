@@ -7,7 +7,7 @@ Die Unit-Tests stehen direkt im Quelltext (`#[cfg(test)] mod tests` am Ende jede
 Sie laufen ohne Netz und ohne externe Dienste mit `cargo test --locked` (Stufe `unit`).
 Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Test im jeweiligen Modul.
 
-**Anzahl:** 209 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
+**Anzahl:** 221 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
 
 | Modul | Bereich | Tests |
 |---|---|---|
@@ -22,6 +22,7 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`crypto_tests`](#cryptotests) | TLS-Krypto-Provider (main.rs) | 1 |
 | [`customstd`](#customstd) | Eigene AV-Standards: Prüfung, Grenzen, Merkmalsabgleich | 6 |
 | [`demo`](#demo) |  | 5 |
+| [`devapi`](#devapi) |  | 5 |
 | [`devices`](#devices) | Geräte-Inventar, Eingaben, Rechte für Betrachter, Trap-Verarbeitung | 11 |
 | [`discovery`](#discovery) | Discovery: Ziel-Parser, Grenzen, Schnittstellenprüfung | 6 |
 | [`forward`](#forward) | Port-Weiterleitungen: CIDR-Listen, Bind-Regeln, SOCKS5 | 5 |
@@ -32,6 +33,7 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`hostkeys`](#hostkeys) | Host-Key-Speicher (TOFU) | 3 |
 | [`https_redirect`](#httpsredirect) | HTTP→HTTPS-Umleitung auf demselben Port | 3 |
 | [`inventory`](#inventory) | SQLite-Inventar: Migration, Diff-Speichern | 2 |
+| [`macros`](#macros) |  | 7 |
 | [`metrics`](#metrics) | SNMP-Messwerte: Katalog, Raten, MIB-Gruppen | 4 |
 | [`models`](#models) | Datenmodell: sichere IDs | 2 |
 | [`monitoring`](#monitoring) | Monitoring-Datenbank: Verdichtung, Aufbewahrung, Größengrenze | 10 |
@@ -214,6 +216,18 @@ Datei: [`src/demo.rs`](../../src/demo.rs) –
 | `placeholders_and_hosts` | Platzhalter {n}/{nn} und fortlaufende IP-Adressen mehrfacher Demo-Geräte |
 | `simulation_is_deterministic_and_plausible` | Simulation der Demo-Geräte ist wiederholbar und liefert plausible Werte; echte Geräte werden nie simuliert |
 
+## devapi
+
+Datei: [`src/devapi.rs`](../../src/devapi.rs) – 
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `auto_profiles` | Geräte-API: Art aus der Plattform (Lightware → LW3, Crestron außer Steuerprozessor → REST, SVSI-Encoder → SVSI, NMOS → HTTP, Projektor mit AMX-Beacon → keine); eigene Einstellung und „aus“ gehen vor, Standard-Ports |
+| `cookies_and_encoding` | Crestron-Anmeldung: Set-Cookie-Werte übernehmen/ersetzen, Anmeldedaten URL-kodiert |
+| `http_messages` | HTTP-Nachrichten `METHODE /pfad [Inhalt]` zerlegen, ohne Methode = GET; absolute URLs und Text ohne / abgelehnt |
+| `lw3_reply_parsing` | LW3-Antwort zwischen den Signatur-Klammern auslesen; pE/nE-Zeilen gelten als Fehler, unvollständige Antwort wird erkannt |
+| `validate_settings` | Geräte-API-Einstellungen: Art normalisiert, unbekannte Art und TCP ohne Port abgelehnt |
+
 ## devices
 
 Datei: [`src/devices.rs`](../../src/devices.rs) – Geräte-Inventar, Eingaben, Rechte für Betrachter, Trap-Verarbeitung
@@ -335,6 +349,20 @@ Datei: [`src/inventory.rs`](../../src/inventory.rs) – SQLite-Inventar: Migrati
 |---|---|
 | `unreadable_rows_are_kept` | Unlesbare Zeilen im Inventar werden nie gelöscht |
 | `writes_only_changes_and_throttles_last_seen` | Nur geänderte Geräte werden geschrieben, last_seen gedrosselt |
+
+## macros
+
+Datei: [`src/macros.rs`](../../src/macros.rs) – 
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `export_roundtrip` | Export als .txt, .json und ohne Endung lässt sich verlustfrei wieder importieren; Ordner-Pakete mit relativen Pfaden, mehrere Einträge nur als .json |
+| `folder_normalize_and_rename` | Makro-Bibliothek: Ordnerpfade normalisieren (/ und \, Leerzeichen), .. und zu tiefe Pfade abgelehnt, Ordner umbenennen/verschieben |
+| `import_json_forms` | Import als .json: einzelner Eintrag, Liste und exportiertes Paket; Befehle als Liste oder Text, Variablen als Liste oder Objekt, Ordner unter dem Zielordner; kaputtes JSON abgelehnt |
+| `import_text_and_noext` | Import als Klartext (.txt, .sh, ohne Endung): Name aus dem Dateinamen (Versionsnummern bleiben), Kopfzeilen als Metadaten, #! macht ein Skript, JSON-Inhalt ohne Endung erkannt, leere Datei abgelehnt |
+| `script_command_uses_shebang` | Skripte mit Shebang laufen als Here-Document über den genannten Interpreter, ohne Shebang in der Login-Shell; unsichere Shebang-Zeilen und die reservierte Ende-Zeile abgelehnt |
+| `unique_names` | Gleiche Namen im selben Ordner bekommen beim Import „(2)“, „(3)“ … |
+| `validate_macro_and_script` | Makro-Bibliothek: Makros werden getrimmt und ohne Leerzeilen gespeichert, Skripte behalten Einrückung; ungültige Art, leerer Inhalt und eingebaute/ungültige Variablennamen abgelehnt |
 
 ## metrics
 

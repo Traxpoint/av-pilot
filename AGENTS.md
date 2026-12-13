@@ -268,6 +268,25 @@ Repo: https://github.com/Traxpoint/av-pilot Deployment als Docker-Image / .app-D
   Sicherheitskopie (pre-restore) → entpacken/prüfen → vormerken → `restart_soon()` (health::shutdown + exec, gleiche PID).
   API /api/backups* (require_admin), Download nur verschlüsselter Sicherungen, Upload ohne Body-Limit (max. 32 GB, gestreamt).
   UI: Bereich #bk-section oben im Archiv-Modal (renderBackups/createBackup/restoreBackup/waitForRestart). Bilder: j_backup.js.
+- `macros.rs` (seit v1.56): Makro-/Skript-Bibliothek = `Snippet` in store.json (kind macro|script, category = Ordnerpfad "A/B",
+  description, variables [{name, default, label}], shared + allowed_groups). validate() normalisiert (Makro: getrimmt ohne Leerzeilen,
+  Skript: Zeilen unverändert), script_command() = Shebang → `<interp> <<'__AVPILOT_SCRIPT_END__'`, parse_import() (.json = Objekt/Liste/
+  Paket {format:"avpilot-macros",macros}, sonst Klartext mit Kopfzeilen `# name:`/`# description:`/`# kind:`/`# var:`), export() txt|json|raw.
+  Sichtbar: Admin, Besitzer, Legacy (owner None), shared (+ Gruppe); ändern nur Besitzer/Admin, allowed_groups nur Admins.
+  API /api/snippets (+ editable), /import, /export (liefert {filename, content, mime}, Frontend speichert per Blob), /folders (rename|delete).
+  Multi-Exec: {kind:"script"} + Platzhalter {host}/{username}/{port} je Verbindung; eigene {NAME} ersetzt das Frontend (MX_VAR_RE, nicht ${…}).
+  UI: renderMacroLib(container, {mode: multi|manage}) in #mx-lib (Multi-Exec) und #snip-lib, Editor #modal-macro, Ordner #modal-macro-folder,
+  leere Ordner nur lokal (localStorage avpilot_macro_folders). Bilder: scripts/doku-screenshots/k_macros.js <lang>.
+- `devapi.rs` (seit v1.57): Hersteller-APIs als Multi-Exec-Ziel (nur Admins). `Device.api` = ApiSettings {kind ""=auto|off|lw3|svsi|crestron|http|tcp,
+  port, tls, configured}; profile() = wirksame Art/Port/TLS (auto_kind aus Plattform: Lightware→lw3, Crestron außer role control→crestron,
+  AMX nur mit SVSI-Hinweis bzw. Encoder/Decoder→svsi, Matrox/NMOS/IPMX→http). run(): LW3 mit Signatur `XXXX#cmd` + Antwort `{XXXX … }`,
+  SVSI/TCP zeilenweise (CR bzw. CR LF, Ende nach 400 ms Pause), HTTP `METHODE /pfad [Inhalt]`, Crestron-Login TRACKID → POST /userlogin.html
+  (Origin/Referer, Cookies, CREST-XSRF-TOKEN) → /logout. Fehler mit Code (connect|auth_disabled|auth_failed|no_credentials|busy|protocol|
+  bad_message) → Frontend-Hinweise devapi.err.*. Passwort = login_password der Gerätegeheimnisse (devices::login_password/set_device_api).
+  API: GET /api/devapi/targets, POST /api/devapi/exec (≤20 Geräte, ≤50 Nachrichten), PUT/POST test|setup|device-setup /api/devapi/{id}.
+  setup = nur App-seitig (Port/TLS suchen, speichern, prüfen); device-setup = Crestron AUTH ON über ssh_client::Console (PTY-Shell,
+  expect/send), SSH-Verbindung muss dieselbe Adresse haben, Frontend fragt per confirm(). Demo-Geräte: demo_reply() simuliert.
+  UI: DA-Block in app.js (mxSetTarget, renderApiList, runApiExec, #modal-devapi). Bilder: scripts/doku-screenshots/l_devapi.js <lang>.
 - Frontend-Eingaben: druckbare Zeichen → `text` (Unicode, layout-sicher);
   Tastenkombis/Steuertasten → `key` (Browser `code` → Scancode/Keysym).
 

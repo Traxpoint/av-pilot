@@ -9,6 +9,7 @@ mod ca;
 mod customstd;
 mod demo;
 mod desktop;
+mod devapi;
 mod devices;
 mod discovery;
 mod forward;
@@ -19,6 +20,7 @@ mod health;
 mod hostkeys;
 mod https_redirect;
 mod inventory;
+mod macros;
 mod metrics;
 mod models;
 mod monitoring;
@@ -615,6 +617,9 @@ fn build_router(state: Arc<AppState>) -> Router {
             "/api/snippets/{id}",
             put(api::update_snippet).delete(api::delete_snippet),
         )
+        .route("/api/snippets/import", post(api::import_snippets))
+        .route("/api/snippets/export", post(api::export_snippets))
+        .route("/api/snippets/folders", post(api::snippet_folders))
         .route("/api/user-export", get(api::user_export))
         .route(
             "/api/firmware",
@@ -665,6 +670,12 @@ fn build_router(state: Arc<AppState>) -> Router {
             put(devices::update_custom_standard).delete(devices::delete_custom_standard),
         )
         .route("/api/devices/import", post(devices::import_devices))
+        .route("/api/devapi/targets", get(devapi::list_targets))
+        .route("/api/devapi/exec", post(devapi::exec))
+        .route("/api/devapi/{id}", put(devapi::update))
+        .route("/api/devapi/{id}/test", post(devapi::test))
+        .route("/api/devapi/{id}/setup", post(devapi::setup))
+        .route("/api/devapi/{id}/device-setup", post(devapi::device_setup))
         .route("/api/demo", get(demo::list))
         .route("/api/demo/{id}/load", post(demo::load))
         .route("/api/demo/{id}/remove", post(demo::remove_api))

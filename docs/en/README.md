@@ -29,6 +29,8 @@ app: press **F1** and open the **Guides** tab.
 | 21 | [Own certificate authority (CA) for TLS certificates](guides/21-certificate-authority.md) | admins |
 | 22 | [Full backup, app update and moving to a new controller](guides/22-backup-and-update.md) | admins |
 | 23 | [Install firmware on devices (scheduled, LAN or Wi-Fi)](guides/23-firmware-installation.md) | admins |
+| 25 | [Macros and scripts in Multi-Exec](guides/25-macros-and-scripts.md) | everyone |
+| 26 | [Device APIs in Multi-Exec](guides/26-device-apis.md) | admins |
 
 **Setup with environment variables** (on the Align Controller in the app management):
 

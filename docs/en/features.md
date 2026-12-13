@@ -15,9 +15,10 @@ All features of AV Pilot in detail.
 ## Working in the terminal
 - **Split view** with up to four terminals per tab, **broadcast** input to all terminals.
 - **Search** the terminal history and **export** it as a text file; font size, full screen and opening in a separate browser tab (solo view).
-- **Command snippets:** your own library with categories and placeholders `{host}`, `{username}`, `{port}`.
+- **Macros & scripts:** library with folders and subfolders, search, rename/move by drag & drop, description, own variables `{NAME}` and placeholders `{host}`, `{username}`, `{port}`. Macros run line by line, scripts as a whole (`#!` picks the interpreter). Import and export as `.txt` (with header lines), `.json` (structured, also whole folders) or without extension (content only). Own entries are private and can be shared with everyone or (admins) with user groups – others may then run and copy them. Guide: [Macros & scripts](guides/25-macros-and-scripts.md).
+- **Device APIs in Multi-Exec (admins):** send messages to Lightware LW3 (TCP 6107), SVSI N-Series (TCP 50002), Crestron REST (CresNext, HTTPS with login), HTTP/REST or NMOS (optional Basic Auth) and simple TCP text interfaces and see the reply to each message; up to 20 devices and 50 messages at once. Type from the detected platform or by hand; hints what to set on the device; automatic setup (find port/TLS, store, test) without changing the device; for Crestron, optionally switch authentication on via the SSH console (with confirmation). Guide: [Device APIs](guides/26-device-apis.md).
 - **Post-login commands:** commands stored per connection that run automatically after login.
-- **Multi-exec:** run commands in parallel on up to 20 SSH devices, with results per device.
+- **Multi-exec:** run commands, macros or scripts from the library (left in the dialog) in parallel on up to 20 SSH devices, with results per device.
 
 ## Files, keys, network
 - **SFTP file manager:** browse, upload, download, rename, delete, create folders.

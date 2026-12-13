@@ -97,7 +97,7 @@ Values saved in the UI (`logs/settings.json`) take precedence. See [guide 10](gu
 
 | Path in `/data` | Contents |
 |---|---|
-| `store.json` | Connections, groups, snippets, key registry (without vault secrets) |
+| `store.json` | Connections, groups, macros & scripts (library), key registry (without vault secrets) |
 | `auth.json` | Users, groups, sessions, LDAP and OIDC configuration |
 | `vaults/` | Encrypted per-user vaults and the team vault |
 | `keys/` | Private SSH keys |

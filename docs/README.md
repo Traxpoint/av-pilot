@@ -32,6 +32,8 @@ eintragen; die Nummern entsprechen den Schritten im Text.
 | 21 | [Eigene Zertifizierungsstelle (CA) für TLS-Zertifikate](anleitungen/21-zertifizierungsstelle.md) | Admins |
 | 22 | [Komplett-Sicherung, App-Update und Umzug](anleitungen/22-sicherung-und-update.md) | Admins |
 | 23 | [Firmware auf Geräten installieren (geplant, LAN oder WLAN)](anleitungen/23-firmware-installation.md) | Admins |
+| 25 | [Makros und Skripte in Multi-Exec](anleitungen/25-makros-und-skripte.md) | alle |
+| 26 | [Geräte-APIs in Multi-Exec](anleitungen/26-geraete-apis.md) | Admins |
 
 **Einrichtung per Umgebungsvariablen** (am Align Controller in der App-Verwaltung):
 

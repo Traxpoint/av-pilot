@@ -161,6 +161,26 @@ Jeder Test startet eine eigene Instanz mit den genannten Umgebungsvariablen.
 | API-BACKUP-03 | Wiederherstellung | Verbindung nach der Sicherung anlegen, wiederherstellen | App startet per `exec` neu (gleiche PID), danach nur der gesicherte Stand; Sicherheitskopie „vor Wiederherstellung“; `last_restore` ok |
 | API-BACKUP-04 | Versionswechsel | App stoppen, `app-version.json` auf 1.52.3 setzen, starten; noch einmal starten | genau eine automatische (unverschlüsselte, nicht herunterladbare) Sicherung mit Notiz „vor Update 1.52.3 → …“; Datenstand = laufende Version; zweiter Start ohne neue Sicherung |
 
+### 1.10 Makro- und Skript-Bibliothek – [`10-macros.test.mjs`](../../test/integration/10-macros.test.mjs)
+
+| ID | Was wird geprüft | Ablauf | Erwartetes Ergebnis |
+|---|---|---|---|
+| API-MACRO-01 | Makro und Skript anlegen | Makro mit Ordner/Leerzeichen/Variablen, Skript mit Einrückung, ungültige Art/Variable/Ordner | Name/Ordner normalisiert, Makro ohne Leerzeilen, Skript behält Einrückung, Besitzer gesetzt, `editable`; Ungültiges 400; Eintrag in `store.json` (Komplett-Sicherung) |
+| API-MACRO-02 | Freigabe | privat, für alle, für eine Benutzergruppe; fremd ändern/löschen; Nicht-Admin setzt Gruppen | nur Freigegebenes sichtbar, Gruppen-Freigabe nur für Mitglieder; fremde Einträge `editable: false`, Ändern/Löschen 404; Gruppen eines Nicht-Admins ignoriert |
+| API-MACRO-03 | Import und Export | `.txt` mit CRLF, Skript ohne Endung, `.json`-Paket mit Unterordner und Variablen, gleicher Name, kaputtes JSON; Export txt/raw/Ordner | Einträge im Zielordner, `#!` → Skript, „(2)“ bei gleichem Namen, kaputtes JSON 400; txt mit Kopfzeilen und verlustfreier Rundreise, raw nur Inhalt ohne Endung, Ordner als Paket mit relativen Pfaden; nichts Fremdes im Export |
+| API-MACRO-04 | Ordner umbenennen und löschen | Ordner mit eigenen und fremden Einträgen umbenennen, in sich selbst verschieben, löschen | eigene Einträge samt Unterordnern verschoben/gelöscht, fremde übersprungen (gezählt), Verschieben in sich selbst 400 |
+
+### 1.11 Geräte-APIs in Multi-Exec – [`11-devapi.test.mjs`](../../test/integration/11-devapi.test.mjs)
+
+Simulierte Geräte auf `127.0.0.1` (Node-Server im Test): Lightware LW3, SVSI, Crestron-REST mit Anmeldung, HTTP mit Basic-Auth.
+
+| ID | Was wird geprüft | Ablauf | Erwartetes Ergebnis |
+|---|---|---|---|
+| API-DEVAPI-01 | Geräte-API-Ziele | Gerät mit Lightware-Standard, ungültige Art, TCP ohne Port, Art „aus“, Zugriff als Nicht-Admin | LW3 auf 6107 automatisch erkannt; 400 bei ungültiger Art bzw. TCP ohne Port; „aus“ = keine API; Nicht-Admin abgewiesen |
+| API-DEVAPI-02 | Senden und Empfangen LW3/SVSI | Simulierte LW3- und SVSI-Geräte, drei Nachrichten (eine fehlerhaft), Platzhalter `{port}`, belegter SVSI-Port, leere und zu viele Nachrichten | Antworten je Nachricht, pE-Zeile als Fehler; SVSI-Antwort mit Zeilenumbrüchen, `{port}` ersetzt; Code `busy` bei sofort geschlossener Verbindung; 400 bei leer bzw. > 50 Nachrichten |
+| API-DEVAPI-03 | Crestron REST | Simulierte CresNext-Anmeldung: ohne Zugangsdaten, falsches Passwort, richtiges Passwort mit Sonderzeichen; GET und POST | Codes `no_credentials`/`auth_failed`; Anmeldung mit TRACKID, Origin/Referer, URL-kodiertem Passwort; GET/POST in einer Sitzung mit XSRF-Token, danach /logout; Passwort nicht im Inventar |
+| API-DEVAPI-04 | Automatische Einrichtung | NMOS-Gerät mit Port-Vorgabe und Zugangsdaten, danach ohne Passwort; Gerät ohne bekannte API; geschlossener Port; Einrichtung am Gerät ohne Crestron | Port gefunden, gespeichert (Art bleibt automatisch), Prüfung mit Basic-Auth ok; `no_credentials` ohne Passwort; 400 ohne Art; `connect` bei geschlossenem Port; Einrichtung am Gerät 400; Audit `devapi.setup`/`devapi.exec` |
+
 ---
 
 ## 2. Protokolle (Stufe `proto`)
@@ -195,6 +215,7 @@ Zusätzlich laufen in dieser Stufe die beiden Rust-Interop-Tests
 | PROTO-FWD-02 | Dynamische Weiterleitung (-D) | SOCKS5 auf 127.0.0.1, HTTP-Abruf über eigenen SOCKS5-Client | Antwort `AVTEST-WEB-OK` |
 | PROTO-FWD-03 | Offener SOCKS-Proxy | dynamische Weiterleitung auf 0.0.0.0 ohne Anmeldung | abgelehnt |
 | PROTO-MULTI-01 | Mehrfachausführung | Befehl auf zwei Verbindungen gleichzeitig | zwei Ergebnisse mit `MULTI-` |
+| PROTO-MULTI-02 | Skript und Platzhalter | Skript mit `#!/bin/sh`, Schleife, Leerzeile, Here-Document und `{username}`/`{port}`; Makro mit `{port}` | Skript läuft als Ganzes über `/bin/sh`, Platzhalter je Verbindung ersetzt |
 
 ### 2.2 Telnet und Remote-Desktop – [`11-telnet-desktop.test.mjs`](../../test/protocols/11-telnet-desktop.test.mjs)
 
@@ -339,4 +360,6 @@ Datei: [`30-ui.test.mjs`](../../test/ui/30-ui.test.mjs)
 | UI-18 | Log-Dateien in der App | Logging öffnen, Reiter Speicher & Archiv, Zeile anklicken, nochmals anklicken | kein Kontrollkästchen im Tabellenkopf; Zeilenklick wählt die Datei und hebt die Zeile hervor, zweiter Klick hebt die Auswahl auf; Knöpfe der Aktionszeile gleich hoch auf einer Mittellinie |
 | UI-19 | Dateifeld Firmware hochladen | Firmware-Dialog öffnen, „Datei auswählen…“ anklicken, Datei wählen | Label „Firmware-Datei“ über dem Button in gleicher Schrift wie „Gerätetyp“; Button und Dateiname gleich groß mit ≥ 10 px Abstand; Klick öffnet die Dateiauswahl, danach Name + Größe statt „Keine Datei ausgewählt“ |
 | UI-20 | Firmware-Installation in der Oberfläche | Firmware-Dialog → Reiter Installation, „Geplant“, Beispiel „Hersteller-API“ einfügen, Reiter Installationsprotokoll | Reiter wechseln, „Automatisch“ als erste Schnittstelle, Zeitfeld mit Vorschlag, HTTP-Felder statt SSH-Befehl, Platzhalterliste, Filter und Export-Knöpfe CSV/JSONL/.log sichtbar |
+| UI-25 | Multi-Exec-Bibliothek | Makro aus Ordner laden, Text mit `${HOME}` und `{NEU}`, Speichern unter als Skript, Datei ohne Endung importieren, als .txt exportieren, per Drag & Drop verschieben, suchen | Befehle und Variablen-Vorgabe geladen, nur `{NEU}` als Variable; neuer Eintrag im Ordner und geladen; Import wird Skript im gewählten Ordner; Download `ui-reset.txt`; Eintrag im neuen Ordner; Suche findet über Ordner hinweg |
+| UI-26 | Multi-Exec über Geräte-APIs | Umschalter Geräte-APIs, simuliertes LW3-Gerät wählen und Nachricht senden, Einrichtungsdialog öffnen, Art Crestron wählen, Verbindung prüfen, zurück zu SSH | Makro/Skript-Auswahl ausgeblendet, Syntax-Hinweis LW3; Antwort `pr /.ProductName=UI-Matrix`; Hinweis nennt Port 6107; Einrichtung am Gerät ohne SSH-Verbindung gesperrt; Prüfung ok; SSH-Modus wieder vollständig |
 | UI-13 | Fehlerfreiheit | Sammelprüfung über alle Browser-Tests | keine `pageerror`-Ereignisse |

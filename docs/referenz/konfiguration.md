@@ -98,7 +98,7 @@ Die in der Oberfläche gespeicherten Werte (`logs/settings.json`) haben Vorrang.
 
 | Pfad in `/data` | Inhalt |
 |---|---|
-| `store.json` | Verbindungen, Gruppen, Snippets, Schlüsselregister (ohne Tresor-Geheimnisse) |
+| `store.json` | Verbindungen, Gruppen, Makros & Skripte (Bibliothek), Schlüsselregister (ohne Tresor-Geheimnisse) |
 | `auth.json` | Benutzer, Gruppen, Sitzungen, LDAP- und OIDC-Konfiguration |
 | `vaults/` | Verschlüsselte Tresore pro Benutzer und Team-Tresor |
 | `keys/` | Private SSH-Schlüssel |

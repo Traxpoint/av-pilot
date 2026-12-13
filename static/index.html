@@ -675,30 +675,81 @@
   </div>
 </div>
 
-<!-- Modal: Multi-Exec auf Gerätegruppen -->
+<!-- Modal: Multi-Exec auf Gerätegruppen (links Makro-/Skript-Bibliothek) -->
 <div class="modal-backdrop hidden" id="modal-multiexec">
-  <div class="modal modal-wide">
+  <div class="modal modal-xwide">
     <div class="modal-title" data-i18n="multi.title">Multi-Exec (run commands on multiple devices)</div>
-    <div class="modal-body">
-      <div class="dnd-col-title"><span id="multi-conns-lbl" data-i18n="multi.conns">Devices (SSH only)</span>
-        <span id="multi-count" class="multi-count"></span>
-      </div>
-      <div class="multi-toolbar">
-        <input id="multi-filter" type="search" autocomplete="off" data-i18n-ph="multi.filter" placeholder="Filter by name, group or address" data-i18n-title="multi.filter" title="Filter by name, group or address">
-        <button class="btn small" id="btn-multi-all" data-i18n="multi.all" data-i18n-title="multi.all.title" title="Select all visible devices">All</button>
-        <button class="btn small" id="btn-multi-none" data-i18n="multi.none" data-i18n-title="multi.none.title" title="Clear the selection of all visible devices">None</button>
-      </div>
-      <div id="multi-conn-list" class="dev-pick" role="group" aria-labelledby="multi-conns-lbl"></div>
-      <label class="full"><span data-i18n="multi.commands">Commands (one per line)</span>
-        <textarea id="multi-cmds" rows="4" placeholder="uptime"></textarea>
-      </label>
-      <div class="archive-actions">
-        <button class="btn primary" id="btn-multi-run" data-i18n="multi.run">Run on selected devices</button>
-        <span id="multi-status" class="muted"></span>
-      </div>
-      <div id="multi-results"></div>
+    <div class="modal-body mx-layout">
+      <aside class="mx-lib" id="mx-lib" aria-labelledby="mx-lib-lbl"></aside>
+      <section class="mx-main">
+        <div class="seg mx-target admin-only hidden" id="mx-target" role="tablist" data-i18n-title="mx.target.title" title="Choose where the commands go: SSH connections or the vendor APIs of the devices">
+          <button class="btn small active" id="mx-target-ssh" role="tab" data-icon="terminal" data-i18n-title="mx.target.ssh.title" title="Commands via SSH to the selected connections"><span data-i18n="mx.target.ssh">SSH connections</span></button>
+          <button class="btn small" id="mx-target-api" role="tab" data-icon="plug" data-i18n-title="mx.target.api.title" title="Send messages to the vendor API of the devices (LW3, SVSI, Crestron REST, HTTP) and show the replies"><span data-i18n="mx.target.api">Device APIs</span></button>
+        </div>
+        <div class="dnd-col-title"><span id="multi-conns-lbl" data-i18n="multi.conns">Devices (SSH only)</span>
+          <span id="multi-count" class="multi-count"></span>
+        </div>
+        <div class="multi-toolbar">
+          <input id="multi-filter" type="search" autocomplete="off" data-i18n-ph="multi.filter" placeholder="Filter by name, group or address" data-i18n-title="multi.filter" title="Filter by name, group or address">
+          <button class="btn small" id="btn-multi-all" data-i18n="multi.all" data-i18n-title="multi.all.title" title="Select all visible devices">All</button>
+          <button class="btn small" id="btn-multi-none" data-i18n="multi.none" data-i18n-title="multi.none.title" title="Clear the selection of all visible devices">None</button>
+          <label class="radio mx-api-only hidden" id="mx-api-allwrap" data-i18n-title="mx.api.all.title" title="Also list devices without a detected API, to set one up by hand"><input type="checkbox" id="mx-api-all"> <span data-i18n="mx.api.all">All devices</span></label>
+        </div>
+        <div id="multi-conn-list" class="dev-pick" role="group" aria-labelledby="multi-conns-lbl"></div>
+        <div class="mx-cmd-head">
+          <label for="multi-cmds" class="mx-cmd-lbl" id="mx-cmd-lbl" data-i18n="multi.commands">Commands (one per line)</label>
+          <span id="mx-current" class="mx-current hidden"></span>
+          <select id="mx-kind" class="mx-kind" data-i18n-title="mx.kind.title" title="Macro: line by line. Script: as a whole, with #! via the named interpreter.">
+            <option value="macro" data-i18n="mx.kind.macro">Macro</option>
+            <option value="script" data-i18n="mx.kind.script">Script</option>
+          </select>
+          <button class="btn small icon" id="btn-mx-clear" data-icon="file-plus" data-i18n-title="mx.clear.title" title="Start empty (new commands)"></button>
+          <button class="btn small" id="btn-mx-save" data-icon="save" data-i18n-title="mx.save.title" title="Save to the library"><span data-i18n="mx.save">Save</span></button>
+          <button class="btn small" id="btn-mx-saveas" data-i18n="mx.saveas" data-i18n-title="mx.saveas.title" title="Save as a new entry in the library">Save as …</button>
+        </div>
+        <textarea id="multi-cmds" class="mono" rows="6" placeholder="uptime" spellcheck="false"></textarea>
+        <span class="form-hint" id="mx-kind-hint"></span>
+        <div class="form-hint mx-api-only hidden" id="mx-api-syntax"></div>
+        <div id="mx-vars" class="mx-vars hidden"></div>
+        <div class="archive-actions">
+          <button class="btn primary" id="btn-multi-run" data-i18n="multi.run">Run on selected devices</button>
+          <span id="multi-status" class="muted"></span>
+        </div>
+        <div id="multi-results"></div>
+      </section>
     </div>
     <div class="modal-footer"><button class="btn" data-close data-i18n="common.close">Close</button></div>
+  </div>
+</div>
+
+<!-- Modal: Geräte-API einrichten (Art/Port/TLS/Zugang, Hinweise zur Gerätekonfiguration) -->
+<div class="modal-backdrop hidden" id="modal-devapi">
+  <div class="modal modal-wide devapi-modal">
+    <div class="modal-title" id="devapi-title" data-i18n="devapi.title">Set up device API</div>
+    <div class="modal-body">
+      <div class="devapi-dev" id="devapi-dev"></div>
+      <div class="form-grid devapi-grid">
+        <label for="devapi-kind" data-i18n="devapi.kind">API type</label>
+        <select id="devapi-kind" data-i18n-title="devapi.kind.title" title="Automatic = derived from the detected platform"></select>
+        <label for="devapi-port" data-i18n="devapi.port">Port</label>
+        <div class="devapi-port-row">
+          <input id="devapi-port" type="number" min="1" max="65535" data-i18n-title="devapi.port.title" title="Empty = default port of the API type">
+          <label class="radio" data-i18n-title="devapi.tls.title" title="Use HTTPS (only Crestron REST and HTTP)"><input type="checkbox" id="devapi-tls"> <span data-i18n="devapi.tls">HTTPS (TLS)</span></label>
+        </div>
+        <label for="devapi-user" data-i18n="devapi.user">User on the device</label>
+        <input id="devapi-user" type="text" autocomplete="off" data-i18n-title="devapi.user.title" title="Login name for the API (stored with the device)">
+        <label for="devapi-pass" data-i18n="devapi.pass">Password</label>
+        <input id="devapi-pass" type="password" autocomplete="new-password" data-i18n-title="devapi.pass.title" title="Stored encrypted with the device; empty = unchanged">
+      </div>
+      <div class="devapi-hint" id="devapi-hint"></div>
+      <div class="devapi-result hidden" id="devapi-result"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" id="btn-devapi-test" data-icon="activity" data-i18n-title="devapi.test.title" title="Send a harmless read request and show the reply"><span data-i18n="devapi.test">Test connection</span></button>
+      <button class="btn" id="btn-devapi-auto" data-icon="wand" data-i18n-title="devapi.auto.title" title="The app finds port and encryption, stores them and tests the connection. Nothing is changed on the device."><span data-i18n="devapi.auto">Set up automatically</span></button>
+      <button class="btn primary" id="btn-devapi-save" data-i18n="common.save" data-i18n-title="devapi.save.title" title="Store the settings">Save</button>
+      <button class="btn" data-close data-i18n="common.close">Close</button>
+    </div>
   </div>
 </div>
 
@@ -863,27 +914,68 @@
   </div>
 </div>
 
-<!-- Modal: Snippet-Bibliothek -->
+<!-- Modal: Makro-/Skript-Bibliothek (früher Snippets) -->
 <div class="modal-backdrop hidden" id="modal-snippets">
   <div class="modal modal-wide">
-    <div class="modal-title" data-i18n="snip.title">Command snippets</div>
-    <div class="modal-body">
-      <div id="snippets-list"></div>
-      <hr class="sec-hr">
-      <div class="form-grid">
-        <label><span data-i18n="snip.name">Name</span><input id="snip-name" type="text" autocomplete="off"></label>
-        <label><span data-i18n="snip.category">Category</span><input id="snip-cat" type="text" data-i18n-ph="conn.optional" placeholder="(optional)" autocomplete="off"></label>
-      </div>
-      <label class="full"><span data-i18n="snip.commands">Commands (one per line)</span>
-        <textarea id="snip-cmds" rows="4"></textarea>
-        <span class="form-hint" data-i18n="conn.postlogin.hint">Placeholders: {host}, {username}, {port}</span>
-      </label>
-      <div class="archive-actions">
-        <button class="btn" id="btn-snippet-new" data-i18n="snip.new">New snippet</button>
-        <button class="btn primary" id="btn-snippet-save" data-i18n="snip.save">Save snippet</button>
-      </div>
-    </div>
+    <div class="modal-title" data-i18n="snip.title">Macros &amp; scripts</div>
+    <div class="modal-body"><div class="mx-lib mx-lib-full" id="snip-lib"></div></div>
     <div class="modal-footer"><button class="btn" data-close data-i18n="common.close">Close</button></div>
+  </div>
+</div>
+
+<!-- Modal: Makro/Skript bearbeiten -->
+<div class="modal-backdrop hidden" id="modal-macro">
+  <div class="modal modal-wide">
+    <div class="modal-title" id="macro-title">Macro</div>
+    <div class="modal-body">
+      <div class="form-grid">
+        <label><span data-i18n="snip.name">Name</span><input id="macro-name" type="text" autocomplete="off" maxlength="100"></label>
+        <label><span data-i18n="mx.folder">Folder</span><input id="macro-folder" type="text" list="macro-folders" autocomplete="off" data-i18n-ph="mx.folder.ph" placeholder="e.g. Crestron/NVX (empty = top level)" data-i18n-title="mx.folder.title" title="Folder path, levels separated by /"></label>
+        <datalist id="macro-folders"></datalist>
+      </div>
+      <div class="form-grid">
+        <label><span data-i18n="mx.kind">Type</span>
+          <select id="macro-kind" data-i18n-title="mx.kind.title" title="Macro: line by line. Script: as a whole, with #! via the named interpreter.">
+            <option value="macro" data-i18n="mx.kind.macro">Macro</option>
+            <option value="script" data-i18n="mx.kind.script">Script</option>
+          </select>
+        </label>
+        <label><span data-i18n="mx.desc">Description</span><input id="macro-desc" type="text" autocomplete="off" maxlength="1000" data-i18n-ph="conn.optional" placeholder="(optional)"></label>
+      </div>
+      <label class="full"><span data-i18n="mx.content">Commands / script</span>
+        <textarea id="macro-cmds" class="mono" rows="9" spellcheck="false"></textarea>
+        <span class="form-hint" id="macro-kind-hint"></span>
+      </label>
+      <label class="full"><span data-i18n="mx.vars">Own variables (one per line: NAME=default)</span>
+        <textarea id="macro-vars" class="mono" rows="2" spellcheck="false" placeholder="LEVEL=50"></textarea>
+        <span class="form-hint" data-i18n="mx.vars.hint">Use {NAME} in the commands; before running, AV Pilot asks for the value. Always available: {host}, {username}, {port}.</span>
+      </label>
+      <label class="full radio mx-share" data-i18n-title="mx.shared.title" title="Other users can see and run it, but not change it"><input type="checkbox" id="macro-shared"> <span data-i18n="mx.shared">Share with other users (read and run only)</span></label>
+      <div id="macro-groups-wrap" class="hidden">
+        <span class="form-hint" data-i18n="mx.groups.hint">Only for these user groups (none ticked = all users):</span>
+        <div id="macro-groups" class="group-picker"></div>
+      </div>
+      <div id="macro-owner" class="form-hint"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" data-close data-i18n="common.cancel">Cancel</button>
+      <button class="btn primary" id="btn-macro-save" data-i18n="common.save">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Ordner anlegen/umbenennen (Makro-Bibliothek) -->
+<div class="modal-backdrop hidden" id="modal-macro-folder">
+  <div class="modal">
+    <div class="modal-title" id="macro-folder-title">Folder</div>
+    <div class="modal-body">
+      <label><span data-i18n="mx.folder.path">Folder path (levels separated by /)</span><input id="macro-folder-path" type="text" autocomplete="off" list="macro-folders"></label>
+      <span class="form-hint" id="macro-folder-hint"></span>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" data-close data-i18n="common.cancel">Cancel</button>
+      <button class="btn primary" id="btn-macro-folder-ok" data-i18n="common.save">Save</button>
+    </div>
   </div>
 </div>
 
@@ -891,7 +983,11 @@
 <div class="modal-backdrop hidden" id="modal-snip-pick">
   <div class="modal">
     <div class="modal-title" data-i18n="snip.pick.title">Run snippet</div>
-    <div class="modal-body"><div id="snip-pick-list"></div></div>
+    <div class="modal-body">
+      <input id="snip-pick-filter" type="search" autocomplete="off" data-i18n-ph="mx.search" placeholder="Search library" data-i18n-title="mx.search" title="Search library">
+      <div id="snip-pick-list" class="snip-pick-list"></div>
+      <div id="snip-pick-vars" class="mx-vars hidden"></div>
+    </div>
     <div class="modal-footer"><button class="btn" data-close data-i18n="common.cancel">Cancel</button></div>
   </div>
 </div>
