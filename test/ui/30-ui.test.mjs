@@ -611,6 +611,8 @@ describe("Weboberfläche im Browser", opt, () => {
     await page.waitForSelector("#fw-pane-install:not(.hidden) #fwi-fw");
     assert.ok(await page.isHidden("#fw-pane-repo"), "Ablage bleibt sichtbar");
     // Schnittstellen-Auswahl beginnt mit „Automatisch“ (LAN oder WLAN)
+    // Liste wird nach dem Öffnen asynchron gefüllt (auf langsamen CI-Runnern später)
+    await page.waitForFunction(() => document.querySelector("#fwi-iface")?.options.length > 0);
     assert.equal(await page.$eval("#fwi-iface", (s) => s.options[0].value), "");
     // Geplant → Zeitfeld erscheint mit Vorschlag
     await page.selectOption("#fwi-when-mode", "at");
