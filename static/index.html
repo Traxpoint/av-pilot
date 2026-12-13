@@ -536,9 +536,14 @@
 
 <!-- Modal: Firmware-Repository -->
 <div class="modal-backdrop hidden" id="modal-firmware">
-  <div class="modal modal-wide">
+  <div class="modal modal-wide modal-fw">
     <div class="modal-title" data-i18n="fw.title">Firmware repository</div>
-    <div class="modal-body">
+    <div class="help-tabs fw-tabs admin-only" role="tablist">
+      <button class="help-tab with-icon active" role="tab" aria-selected="true" data-fw-tab="repo" data-icon="hard-drive-download" data-icon-size="15" data-i18n-title="fwi.tab.repo.title" title="Stored firmware files, upload and download addresses"><span data-i18n="fwi.tab.repo">Repository</span></button>
+      <button class="help-tab with-icon" role="tab" aria-selected="false" data-fw-tab="install" data-icon="calendar-clock" data-icon-size="15" data-i18n-title="fwi.tab.install.title" title="Install firmware on devices now or at a planned time"><span data-i18n="fwi.tab.install">Installation</span></button>
+      <button class="help-tab with-icon" role="tab" aria-selected="false" data-fw-tab="log" data-icon="scroll-text" data-icon-size="15" data-i18n-title="fwi.tab.log.title" title="Log of every installation, with export"><span data-i18n="fwi.tab.log">Installation log</span></button>
+    </div>
+    <div class="modal-body" id="fw-pane-repo" role="tabpanel">
       <details class="key-details" id="fw-servers-details" open>
         <summary data-i18n="fw.servers">Download addresses for devices</summary>
         <div id="fw-servers"></div>
@@ -568,6 +573,103 @@
         </div>
       </details>
       <div id="firmware-list"></div>
+    </div>
+    <div class="modal-body hidden" id="fw-pane-install" role="tabpanel">
+      <p class="form-hint" data-i18n="fwi.intro">Choose a firmware version, the devices, a command template and the time. AV Pilot sends the command to each device; the device then fetches the file from the controller via TFTP, SFTP or HTTP – over LAN or Wi-Fi.</p>
+      <div class="form-grid">
+        <label><span data-i18n="fwi.fw">Firmware version</span><select id="fwi-fw" data-i18n-title="fwi.fw.title" title="Up to 5 versions per device type; the star marks the recommended one"></select></label>
+        <label><span data-i18n="fwi.tpl">Command template</span><select id="fwi-tpl" data-i18n-title="fwi.tpl.title" title="How the device fetches and installs the firmware (SSH command or HTTP API call)"></select></label>
+        <label><span data-i18n="fwi.iface">Controller interface for the download</span><select id="fwi-iface" data-i18n-title="fwi.iface.title" title="Automatic: the address over which the controller reaches the device (LAN or Wi-Fi)"></select></label>
+        <label><span data-i18n="fwi.when">Time</span>
+          <span class="fwi-when">
+            <select id="fwi-when-mode" data-i18n-title="fwi.when.title" title="Install now or at a planned time"><option value="now" data-i18n="fwi.when.now">Now</option><option value="at" data-i18n="fwi.when.at">Planned</option></select>
+            <input id="fwi-at" type="datetime-local" class="hidden" data-i18n-title="fwi.at.title" title="Start time (local time of this browser)">
+          </span>
+        </label>
+      </div>
+      <div id="fwi-fw-info" class="form-hint"></div>
+      <div class="dnd-col-title"><span id="fwi-devs-lbl" data-i18n="fwi.devs">Devices</span> <span id="fwi-count" class="multi-count"></span></div>
+      <div class="multi-toolbar">
+        <input id="fwi-filter" type="search" autocomplete="off" data-i18n-ph="fwi.filter" placeholder="Filter by name, group, address or model" data-i18n-title="fwi.filter" title="Filter by name, group, address or model">
+        <button class="btn small" id="btn-fwi-all" data-i18n="multi.all" data-i18n-title="multi.all.title" title="Select all visible devices">All</button>
+        <button class="btn small" id="btn-fwi-none" data-i18n="multi.none" data-i18n-title="multi.none.title" title="Clear the selection of all visible devices">None</button>
+      </div>
+      <div id="fwi-devs" class="dev-pick" role="group" aria-labelledby="fwi-devs-lbl"></div>
+      <div class="archive-actions">
+        <button class="btn primary with-icon" id="btn-fwi-plan" data-icon="calendar-clock" data-i18n-title="fwi.plan.title" title="Create one installation job per selected device"><span data-i18n="fwi.plan">Plan installation</span></button>
+        <span id="fwi-status" class="muted"></span>
+      </div>
+      <h4 class="fwi-h" data-i18n="fwi.queue">Planned and running installations</h4>
+      <div id="fwi-queue"></div>
+      <details class="key-details" id="fwi-tpl-details">
+        <summary data-i18n="fwi.tpls">Command templates</summary>
+        <p class="form-hint" data-i18n="fwi.tpls.hint">AV Pilot does not guess manufacturer commands. Enter the command from the device manual; placeholders are replaced at run time. SSH uses the user name and login password from the device access (device → Access).</p>
+        <div id="fwi-tpl-list"></div>
+        <div class="fwi-tpl-form" id="fwi-tpl-form">
+          <input type="hidden" id="fwt-id">
+          <div class="form-grid">
+            <label><span data-i18n="fwt.name">Name</span><input id="fwt-name" type="text" autocomplete="off" placeholder="Decoder X100 – TFTP update"></label>
+            <label><span data-i18n="fwt.method">Method</span><select id="fwt-method" data-i18n-title="fwt.method.title" title="SSH command on the device or HTTP call of a manufacturer API"><option value="ssh" data-i18n="fwt.method.ssh">SSH command</option><option value="http" data-i18n="fwt.method.http">HTTP API call</option></select></label>
+            <label><span data-i18n="fwt.transfer">Device fetches file via</span><select id="fwt-transfer" data-i18n-title="fwt.transfer.title" title="Which download address the placeholder {url} stands for"><option value="tftp">TFTP</option><option value="sftp">SFTP</option><option value="http">HTTP</option></select></label>
+            <label><span data-i18n="fwt.timeout">Time limit (s)</span><input id="fwt-timeout" type="number" min="10" max="3600" value="600"></label>
+          </div>
+          <label class="full fwt-ssh"><span data-i18n="fwt.command">Commands (one per line)</span><textarea id="fwt-command" rows="4" spellcheck="false" placeholder="update-firmware {url}"></textarea></label>
+          <div class="fwt-http hidden">
+            <div class="form-grid">
+              <label><span data-i18n="fwt.http.method">HTTP method</span><select id="fwt-http-method"><option>POST</option><option>PUT</option><option>GET</option><option>PATCH</option></select></label>
+              <label><span data-i18n="fwt.http.ctype">Content type</span><input id="fwt-http-ctype" type="text" placeholder="application/json"></label>
+            </div>
+            <label class="full"><span data-i18n="fwt.http.url">Address of the device API</span><input id="fwt-http-url" type="text" spellcheck="false" placeholder="https://{host}/api/firmware/update"></label>
+            <label class="full"><span data-i18n="fwt.http.body">Body (optional)</span><textarea id="fwt-http-body" rows="3" spellcheck="false" placeholder='{"url": "{url}", "version": "{version}"}'></textarea></label>
+            <div class="fw-serve">
+              <label class="switch" data-i18n-title="fwt.http.auth.title" title="Send the user name and login password of the device access as HTTP basic auth"><input type="checkbox" role="switch" id="fwt-http-auth"><span class="switch-track"></span><span class="switch-text" data-i18n="fwt.http.auth">Basic auth with device access</span></label>
+              <label class="switch" data-i18n-title="fwt.http.insecure.title" title="Accept self-signed certificates of the device"><input type="checkbox" role="switch" id="fwt-insecure"><span class="switch-track"></span><span class="switch-text" data-i18n="fwt.http.insecure">Accept self-signed certificate</span></label>
+            </div>
+          </div>
+          <div class="form-grid">
+            <label><span data-i18n="fwt.ok">Success only if output contains</span><input id="fwt-ok" type="text" data-i18n-ph="conn.optional" placeholder="(optional)"></label>
+            <label><span data-i18n="fwt.fail">Failure if output contains</span><input id="fwt-fail" type="text" data-i18n-ph="conn.optional" placeholder="(optional)"></label>
+          </div>
+          <label class="full"><span data-i18n="fw.notes">Notes (optional)</span><input id="fwt-notes" type="text" data-i18n-ph="conn.optional" placeholder="(optional)"></label>
+          <div class="form-hint" id="fwt-ph"></div>
+          <div class="archive-actions">
+            <button class="btn primary" id="btn-fwt-save" data-i18n="fwt.save">Save template</button>
+            <button class="btn" id="btn-fwt-new" data-i18n="fwt.new">New template</button>
+            <select id="fwt-example" data-i18n-title="fwt.example.title" title="Fill the form with an example as a starting point"></select>
+          </div>
+        </div>
+      </details>
+    </div>
+    <div class="modal-body hidden" id="fw-pane-log" role="tabpanel">
+      <div class="log-filters">
+        <div class="log-filter-fields">
+          <select id="fwl-range" data-i18n-title="log.f.range" title="Time range">
+            <option value="86400" data-i18n="log.range.24h">Last 24 hours</option>
+            <option value="604800" data-i18n="log.range.7d">Last 7 days</option>
+            <option value="2592000" selected data-i18n="fwl.range.30d">Last 30 days</option>
+            <option value="0" data-i18n="log.range.all">Everything</option>
+          </select>
+          <select id="fwl-status" data-i18n-title="fwl.status.title" title="Status">
+            <option value="" data-i18n="fwl.status.all">All states</option>
+            <option value="scheduled" data-i18n="fwi.st.scheduled">Planned</option>
+            <option value="running" data-i18n="fwi.st.running">Running</option>
+            <option value="ok" data-i18n="fwi.st.ok">Successful</option>
+            <option value="failed" data-i18n="fwi.st.failed">Failed</option>
+            <option value="cancelled" data-i18n="fwi.st.cancelled">Cancelled</option>
+            <option value="missed" data-i18n="fwi.st.missed">Missed</option>
+          </select>
+          <input id="fwl-q" type="search" data-i18n-ph="fwl.q" placeholder="Device, address, firmware, template …" autocomplete="off" data-i18n-title="fwl.q" title="Device, address, firmware, template …">
+        </div>
+        <div class="log-actions" role="toolbar">
+          <button class="btn small icon" id="btn-fwl-refresh" data-icon="refresh-cw" data-i18n-title="dev.refresh" title="Refresh"></button>
+          <button class="btn small icon" id="btn-fwl-reset" data-icon="x" data-i18n-title="log.reset" title="Reset filters"></button>
+          <button class="btn small icon with-icon" id="btn-fwl-csv" data-icon="file-down" data-i18n-title="fwl.export.csv.title" title="Export all log lines of the filtered installations as CSV"><span>CSV</span></button>
+          <button class="btn small icon with-icon" id="btn-fwl-jsonl" data-icon="file-down" data-i18n-title="fwl.export.jsonl.title" title="Export all log lines of the filtered installations as JSON Lines"><span>JSONL</span></button>
+          <button class="btn small icon with-icon" id="btn-fwl-log" data-icon="file-text" data-i18n-title="fwl.export.log.title" title="Export the filtered installations as a readable log file"><span>.log</span></button>
+        </div>
+      </div>
+      <div id="fwl-list"></div>
+      <div id="fwl-detail"></div>
     </div>
     <div class="modal-footer"><button class="btn" data-close data-i18n="common.close">Close</button></div>
   </div>

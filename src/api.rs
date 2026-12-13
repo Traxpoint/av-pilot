@@ -2754,6 +2754,29 @@ pub async fn upload_firmware(
         ));
     };
     let user = session_user(&state, &headers).unwrap_or_else(|| "admin".to_string());
+    // Höchstens 5 Versionen je Gerätetyp (eine vorhandene Version darf ersetzt werden)
+    {
+        let store = state.store.rd();
+        let mut versions: Vec<&str> = store
+            .firmware
+            .iter()
+            .filter(|f| f.device_type == device_type)
+            .map(|f| f.version.as_str())
+            .collect();
+        versions.sort();
+        versions.dedup();
+        let max = crate::fwjobs::MAX_VERSIONS_PER_TYPE;
+        if versions.len() >= max && !versions.contains(&version.as_str()) {
+            return Err(ApiError {
+                status: StatusCode::CONFLICT,
+                msg: format!(
+                    "Für Gerätetyp {device_type} sind bereits {max} Versionen abgelegt ({}). \
+                     Bitte zuerst eine Version löschen.",
+                    versions.join(", ")
+                ),
+            });
+        }
+    }
     // Firmware direkt auf die Platte schreiben (nicht bis 512 MB im Arbeitsspeicher puffern)
     let dir = state
         .data_dir
@@ -2899,6 +2922,16 @@ pub async fn delete_firmware(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     require_admin(&state, &headers)?;
     let rec = visible_firmware(&state, &headers, &id)?;
+    let in_use = crate::fwjobs::firmware_in_use(&id);
+    if in_use > 0 {
+        return Err(ApiError {
+            status: StatusCode::CONFLICT,
+            msg: format!(
+                "Firmware wird von {in_use} geplanten oder laufenden Installation(en) verwendet – \
+                 diese zuerst abbrechen oder abwarten"
+            ),
+        });
+    }
     let path = firmware_path(&state, &rec);
     let _ = std::fs::remove_file(&path);
     state.store.wr().firmware.retain(|f| f.id != id);

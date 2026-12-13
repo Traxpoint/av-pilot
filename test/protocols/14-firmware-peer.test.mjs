@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 import { rmSync } from "node:fs";
 import net from "node:net";
-import { startApp, setupAdmin, freePort, freeUdpPort, waitFor, login, client, ADMIN_PASSWORD } from "../lib/harness.mjs";
+import { startApp, setupAdmin, createUser, freePort, freeUdpPort, waitFor, login, client, ADMIN_PASSWORD } from "../lib/harness.mjs";
 import { tftpGet } from "../lib/sinks.mjs";
 
 test("PROTO-FW-01 Firmware hochladen, als aktuell markieren, per TFTP abrufen (auch über „current“)", async () => {
@@ -136,6 +136,94 @@ test("PROTO-FW-04 TFTP_SERVER=on: Dienst läuft fest und lässt sich in der Ober
     assert.match(off.json.error, /TFTP_SERVER=on/);
   } finally {
     await app.stop();
+  }
+});
+
+test("PROTO-FW-05 Firmware-Installation: 5 Versionen je Typ, geplanter Auftrag per Hersteller-API mit HTTP-Einmal-Link, Protokoll und Export", async () => {
+  // Simulierte Hersteller-API auf 127.0.0.1: prüft Basic-Auth, lädt {url} und meldet „accepted“
+  let apiHits = 0;
+  const api = createServer(async (req, res) => {
+    let body = "";
+    for await (const c of req) body += c;
+    apiHits++;
+    if (req.headers.authorization !== "Basic " + Buffer.from("fwuser:Geraet-2026").toString("base64")) {
+      res.writeHead(401); res.end("auth"); return;
+    }
+    const j = JSON.parse(body);
+    const r = await fetch(j.url);
+    const buf = Buffer.from(await r.arrayBuffer());
+    const ok = createHash("sha256").update(buf).digest("hex") === j.sha256;
+    res.writeHead(ok ? 202 : 422, { "content-type": "application/json" });
+    res.end(JSON.stringify({ result: ok ? "accepted" : "mismatch", bytes: buf.length }));
+  });
+  await new Promise((r) => api.listen(0, "127.0.0.1", r));
+  const apiPort = api.address().port;
+  const app = await startApp({ env: { FW_SERVICE_ALLOW_LO: "on" } });
+  try {
+    const admin = await setupAdmin(app);
+    const data = new Uint8Array(5000).map((_, i) => (i * 3) % 251);
+    for (const v of ["1.0", "1.1", "1.2", "1.3", "1.4"]) {
+      const up = await admin.call("PUT", `/api/firmware?device_type=dec&version=${v}&filename=fw.bin`, data, { headers: { "content-type": "application/octet-stream" } });
+      assert.equal(up.status, 200, up.text);
+    }
+    const sixth = await admin.call("PUT", "/api/firmware?device_type=dec&version=1.5&filename=fw.bin", data, { headers: { "content-type": "application/octet-stream" } });
+    assert.equal(sixth.status, 409, sixth.text);
+    assert.match(sixth.json.error, /5 Versionen/);
+    // gleiche Version erneut hochladen = ersetzen, kein Fehler
+    assert.equal((await admin.call("PUT", "/api/firmware?device_type=dec&version=1.4&filename=fw.bin", data, { headers: { "content-type": "application/octet-stream" } })).status, 200);
+    const fw = (await admin.get("/api/firmware")).json.find((f) => f.version === "1.4");
+    const dev = await admin.post("/api/devices", { name: "Decoder 1", host: "127.0.0.1", access: { username: "fwuser", protocol: "ssh" }, login_password: "Geraet-2026" });
+    assert.ok(dev.status < 300, dev.text);
+    const tpl = await admin.post("/api/firmware/templates", {
+      name: "Hersteller-API", method: "http", transfer: "http", http_method: "POST",
+      http_url: `http://{host}:${apiPort}/update`, http_body: '{"url": "{url}", "sha256": "{sha256}", "v": "{version}"}',
+      http_auth: true, ok_text: "accepted", timeout_s: 30,
+    });
+    assert.equal(tpl.status, 200, tpl.text);
+    // ungültige Vorlage
+    assert.equal((await admin.post("/api/firmware/templates", { name: "x", method: "ssh", command: "" })).status, 400);
+    // geplant in 3 s
+    const at = Math.floor(Date.now() / 1000) + 3;
+    const plan = await admin.post("/api/firmware/install", { firmware_id: fw.id, template_id: tpl.json.id, device_ids: [dev.json.id], at });
+    assert.equal(plan.status, 200, plan.text);
+    const jobId = plan.json.jobs[0].id;
+    assert.equal(plan.json.jobs[0].status, "scheduled");
+    // in Gebrauch: Löschen gesperrt
+    assert.equal((await admin.call("DELETE", `/api/firmware/${fw.id}`)).status, 409);
+    // zweiter Auftrag weit in der Zukunft → abbrechen
+    const later = await admin.post("/api/firmware/install", { firmware_id: fw.id, template_id: tpl.json.id, device_ids: [dev.json.id], at: at + 86400 });
+    assert.equal((await admin.post(`/api/firmware/install/${later.json.jobs[0].id}/cancel`, {})).status, 200);
+    const job = await waitFor(async () => {
+      const j = (await admin.get(`/api/firmware/install/${jobId}`)).json;
+      return ["ok", "failed"].includes(j.status) ? j : null;
+    }, { timeout: 30000, what: "Installation beendet" });
+    assert.equal(job.status, "ok", JSON.stringify(job.log, null, 1));
+    assert.ok(job.started >= at, "vor dem geplanten Zeitpunkt gestartet");
+    assert.equal(job.http_status, 202);
+    assert.equal(job.server_iface, "lo");
+    assert.equal(job.downloads, 1);
+    assert.ok(!("dl_token" in job), "Einmal-Link-Token darf nicht an die Oberfläche");
+    const text = job.log.map((l) => l.msg).join("\n");
+    assert.match(text, /lädt fw\.bin per HTTP/);
+    assert.ok(!text.includes("Geraet-2026"), "Passwort im Protokoll");
+    assert.equal(apiHits, 1);
+    // Export: .log je Auftrag, CSV/JSONL gefiltert
+    const one = await admin.call("GET", `/api/firmware/install/${jobId}/log`);
+    assert.equal(one.status, 200);
+    assert.match(one.text, /Status:\s+ok/);
+    const csv = await admin.call("GET", "/api/firmware/install/export?format=csv&status=ok");
+    assert.match(csv.text.split("\n")[0], /^time_utc;level;job;device/);
+    assert.ok(csv.text.includes(jobId) && !csv.text.includes(later.json.jobs[0].id));
+    const jsonl = await admin.call("GET", "/api/firmware/install/export?format=jsonl&status=cancelled");
+    assert.ok(jsonl.text.trim().split("\n").every((l) => JSON.parse(l).status === "cancelled"));
+    // Einmal-Link ist ohne gültiges Token nicht abrufbar
+    assert.equal((await fetch(`${app.base}/fwdl/${"0".repeat(32)}/fw.bin`)).status, 404);
+    // Nicht-Admins: kein Zugriff
+    const u = await createUser(admin, "viewer1", "Viewer-Pass-2026!");
+    assert.equal((await u.get("/api/firmware/install")).status, 401); // wie alle Admin-Endpunkte
+  } finally {
+    await app.stop();
+    api.close();
   }
 });
 

@@ -319,25 +319,49 @@ async fn handle_rrq(
         &format!("{}/{}: {}", rec.device_type, rec.version, rec.filename),
         Some(&peer.ip().to_string()),
     );
+    crate::fwjobs::note_download(peer.ip(), &rec, "TFTP", "start");
+    let res = send_file(&sock, peer, &file, total, blksize, oack, &oack_opts).await;
+    crate::fwjobs::note_download(
+        peer.ip(),
+        &rec,
+        "TFTP",
+        match &res {
+            Ok(()) => "done",
+            Err(_) => "abgebrochen (keine Bestätigung vom Gerät)",
+        },
+    );
+    res
+}
+
+/// OACK (falls Optionen) und DATA-Blöcke senden, mit Retransmits.
+async fn send_file(
+    sock: &UdpSocket,
+    peer: SocketAddr,
+    file: &std::fs::File,
+    total: usize,
+    blksize: usize,
+    oack: bool,
+    oack_opts: &[(String, String)],
+) -> anyhow::Result<()> {
     // OACK senden (falls Optionen), dann DATA-Blöcke; mit Retransmits
     if oack {
         let mut pkt = vec![0, 6];
-        for (k, v) in &oack_opts {
+        for (k, v) in oack_opts {
             pkt.extend_from_slice(k.as_bytes());
             pkt.push(0);
             pkt.extend_from_slice(v.as_bytes());
             pkt.push(0);
         }
-        send_reliable(&sock, peer, &pkt, 0).await?;
+        send_reliable(sock, peer, &pkt, 0).await?;
     }
     let mut offset = 0usize;
     let mut chunk = vec![0u8; blksize];
     let mut block: u16 = 1;
     loop {
         let len = blksize.min(total - offset);
-        read_exact_at(&file, &mut chunk[..len], offset as u64)?;
+        read_exact_at(file, &mut chunk[..len], offset as u64)?;
         let pkt = data_packet(block, &chunk[..len]);
-        send_reliable(&sock, peer, &pkt, block).await?;
+        send_reliable(sock, peer, &pkt, block).await?;
         offset += len;
         // Letzter Block ist kürzer als blksize (ggf. 0 Byte bei exakt passender Größe)
         if len < blksize {
