@@ -161,6 +161,14 @@ Jeder Test startet eine eigene Instanz mit den genannten Umgebungsvariablen.
 | API-BACKUP-03 | Wiederherstellung | Verbindung nach der Sicherung anlegen, wiederherstellen | App startet per `exec` neu (gleiche PID), danach nur der gesicherte Stand; Sicherheitskopie „vor Wiederherstellung“; `last_restore` ok |
 | API-BACKUP-04 | Versionswechsel | App stoppen, `app-version.json` auf 1.52.3 setzen, starten; noch einmal starten | genau eine automatische (unverschlüsselte, nicht herunterladbare) Sicherung mit Notiz „vor Update 1.52.3 → …“; Datenstand = laufende Version; zweiter Start ohne neue Sicherung |
 
+### 1.10 Handbücher & Datenblätter – [`10-manuals.test.mjs`](../../test/integration/10-manuals.test.mjs)
+
+| ID | Was wird geprüft | Ablauf | Erwartetes Ergebnis |
+|---|---|---|---|
+| API-MAN-01 | Einträge und Zuordnung | Betrachter liest/legt an, unzulässige Adressen (ftp, 127.0.0.1, localhost, Zugangsdaten, javascript:), ohne Hersteller, Link für alle Modelle + Eintrag für anderes Modell, Abfrage mit anderer Schreibweise, Hersteller Crestron | Betrachter liest ohne Speicher-/Download-Details und ohne „angelegt von“, legt nicht an; unzulässige Adressen 400; nur passende Einträge; Support-Seite für Crestron, Websuche-Adresse |
+| API-MAN-02 | Hochladen, Öffnen, Löschen, Einstellungen | HTML hochladen, PDF hochladen, als Betrachter öffnen/herunterladen/ohne Anmeldung, gleiche Datei zweimal, löschen, Einstellungen außerhalb der Grenzen, Datei über der Grenze | HTML 400; PDF `application/pdf`, `nosniff`, inline bzw. attachment; ohne Anmeldung 401; Datei nur einmal gespeichert und erst mit dem letzten Eintrag gelöscht; Einstellungen nur Admins, begrenzt; zu große Datei 400 |
+| API-MAN-03 | Komplett-Sicherung | Sicherung mit und ohne Handbücher, Dokument löschen, „ohne“ wiederherstellen, „mit“ wiederherstellen | `includes.manuals` richtig; nach „ohne“: Eintrag zurück, Status `missing`, Datei 404 (Verweis getrennt); nach „mit“: Status `ok`, Datei abrufbar |
+
 ---
 
 ## 2. Protokolle (Stufe `proto`)
@@ -337,4 +345,5 @@ Datei: [`30-ui.test.mjs`](../../test/ui/30-ui.test.mjs)
 | UI-17 | Benutzer & Gruppen, Multi-Exec-Liste | Admin in Gruppen mit langen Namen, Sicherheit bei 1440 und 1000 px öffnen; drei SSH-Verbindungen in einer Gruppe, Multi-Exec öffnen, filtern, Gruppen-Checkbox, „Keine“ | Chips, Status und Knöpfe der Benutzerkarte überlappen nicht, nichts abgeschnitten oder außerhalb der Karte; Knopf „Admin-Rechte …“; Geräteliste nach Gruppe mit Ziel `admin@host:22`, Filter blendet aus, Gruppen-Checkbox wählt nur sichtbare (2 von n, teilweise), „Keine“ setzt auf 0 |
 | UI-18 | Log-Dateien in der App | Logging öffnen, Reiter Speicher & Archiv, Zeile anklicken, nochmals anklicken | kein Kontrollkästchen im Tabellenkopf; Zeilenklick wählt die Datei und hebt die Zeile hervor, zweiter Klick hebt die Auswahl auf; Knöpfe der Aktionszeile gleich hoch auf einer Mittellinie |
 | UI-19 | Dateifeld Firmware hochladen | Firmware-Dialog öffnen, „Datei auswählen…“ anklicken, Datei wählen | Label „Firmware-Datei“ über dem Button in gleicher Schrift wie „Gerätetyp“; Button und Dateiname gleich groß mit ≥ 10 px Abstand; Klick öffnet die Dateiauswahl, danach Name + Größe statt „Keine Datei ausgewählt“ |
+| UI-20 | Reiter Handbücher | Gerät mit Hersteller/Modell und hochgeladenem PDF, Fenster Geräte & Überwachung, Reiter Handbücher, Link über das Formular hinzufügen; Komplett-Sicherung ohne/mit Antwort; als Betrachter öffnen | Reiter „Handbücher“ als letzter neben Traps mit Tooltip; Eintrag „Gespeichert“ mit Öffnen-Knopf, Statuszeile; Link erscheint; Sicherung startet erst nach Antwort auf die Handbuch-Frage (roter Rahmen); Betrachter ohne Formular, Einstellungen, Statuszeile und Löschen |
 | UI-13 | Fehlerfreiheit | Sammelprüfung über alle Browser-Tests | keine `pageerror`-Ereignisse |

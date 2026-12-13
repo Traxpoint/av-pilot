@@ -191,6 +191,7 @@ click or what to enter. The same illustrated guides are built into the app: pres
 | 20 | [Device data in the main window](docs/en/guides/20-device-view.md) | values, reachability, availability over 24 h/7/30/90 days, outages, MTTR/MTBF |
 | 21 | [Own certificate authority](docs/en/guides/21-certificate-authority.md) | TLS certificates for web interface and devices, distribute the root certificate, CSR, PKCS#12, expiry warning |
 | 22 | [Full backup and app update](docs/en/guides/22-backup-and-update.md) | back up all data encrypted, update without data loss, restore, move to a new controller |
+| 23 | [Manuals and datasheets](docs/en/guides/23-manuals.md) | datasheets/manuals per manufacturer and model, bandwidth-limited download, available offline |
 
 <table>
 <tr>

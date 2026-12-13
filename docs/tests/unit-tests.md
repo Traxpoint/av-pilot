@@ -7,7 +7,7 @@ Die Unit-Tests stehen direkt im Quelltext (`#[cfg(test)] mod tests` am Ende jede
 Sie laufen ohne Netz und ohne externe Dienste mit `cargo test --locked` (Stufe `unit`).
 Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Test im jeweiligen Modul.
 
-**Anzahl:** 204 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
+**Anzahl:** 217 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
 
 | Modul | Bereich | Tests |
 |---|---|---|
@@ -17,7 +17,7 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`audit`](#audit) | Audit-Log: Rotation, Aufbewahrung, Pseudonymisierung | 5 |
 | [`auth`](#auth) | Anmeldung, Passwort-Hashing, TOTP, Sitzungen, Login-Bremse, Gruppenrechte | 23 |
 | [`av`](#av) | AV-/Licht-Erkennung aus mDNS, SAP/SDP, QDP, Ports, OUI, sysDescr, sACN/Art-Net | 13 |
-| [`backup`](#backup) |  | 9 |
+| [`backup`](#backup) |  | 11 |
 | [`ca`](#ca) |  | 4 |
 | [`crypto_tests`](#cryptotests) | TLS-Krypto-Provider (main.rs) | 1 |
 | [`customstd`](#customstd) | Eigene AV-Standards: Prüfung, Grenzen, Merkmalsabgleich | 6 |
@@ -31,6 +31,7 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`hostkeys`](#hostkeys) | Host-Key-Speicher (TOFU) | 3 |
 | [`https_redirect`](#httpsredirect) | HTTP→HTTPS-Umleitung auf demselben Port | 3 |
 | [`inventory`](#inventory) | SQLite-Inventar: Migration, Diff-Speichern | 2 |
+| [`manuals`](#manuals) |  | 11 |
 | [`metrics`](#metrics) | SNMP-Messwerte: Katalog, Raten, MIB-Gruppen | 4 |
 | [`models`](#models) | Datenmodell: sichere IDs | 2 |
 | [`monitoring`](#monitoring) | Monitoring-Datenbank: Verdichtung, Aufbewahrung, Größengrenze | 10 |
@@ -159,10 +160,12 @@ Datei: [`src/backup.rs`](../../src/backup.rs) –
 
 | Test | Geprüftes Verhalten |
 |---|---|
+| `manuals_optional_and_links_detached` | Komplett-Sicherung ohne Handbücher: keine Dateien, Verweise getrennt, Original unverändert; mit Handbüchern vollständig; Wiederherstellung verknüpft vorhandene Dateien neu |
 | `names_validated` | Nur eigene Sicherungsnamen (.avpbak, ohne Pfad/Punkt am Anfang) werden angenommen |
 | `newer_backup_refused` | Sicherung mit Daten einer neueren App-Version wird nicht eingespielt; der von einer neueren App gesicherte ältere Datenstand (Rückweg nach misslungenem Update) schon |
 | `options_exclude_parts` | Optionen Verlauf/Firmware/Log wirken; Sicherungen landen nie in Sicherungen |
 | `path_traversal_rejected` | Sicherung mit ../-Pfad wird abgelehnt, nichts außerhalb des Zielverzeichnisses geschrieben |
+| `restore_of_old_backup_keeps_manuals_db` | Wiederherstellung einer Sicherung ohne manuals.db (vor 1.55) behält die vorhandenen Handbücher |
 | `restore_swaps_data_and_keeps_excluded_parts` | Wiederherstellung beim Start: Daten der Sicherung ersetzen den Stand, später angelegte Dateien verschwinden, nicht gesicherte Teile (Firmware, App-Log) und Sicherungen bleiben |
 | `roundtrip_encrypted_with_sqlite_snapshot` | Verschlüsselte Komplett-Sicherung lässt sich vollständig entpacken; kein Klartext in der Datei, SQLite-Momentaufnahme enthält auch WAL-Inhalte, App-Log und tmp-Dateien standardmäßig nicht enthalten |
 | `startup_snapshot_on_version_change_and_prune` | Beim Start mit anderer Datenversion automatische Sicherung, bei gleicher Version keine; nur die neuesten automatischen Stände bleiben, manuelle nie gelöscht |
@@ -322,6 +325,24 @@ Datei: [`src/inventory.rs`](../../src/inventory.rs) – SQLite-Inventar: Migrati
 |---|---|
 | `unreadable_rows_are_kept` | Unlesbare Zeilen im Inventar werden nie gelöscht |
 | `writes_only_changes_and_throttles_last_seen` | Nur geänderte Geräte werden geschrieben, last_seen gedrosselt |
+
+## manuals
+
+Datei: [`src/manuals.rs`](../../src/manuals.rs) – 
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `classify_types` | Dateiart aus den ersten Bytes (PDF, ZIP/DOCX, PNG, JPG, MIB, Text); Webseiten werden abgelehnt |
+| `dedupe_and_delete_keeps_shared_file` | Gleiche Datei wird nur einmal gespeichert und erst gelöscht, wenn kein Eintrag sie mehr nutzt |
+| `detach_then_relink_on_load` | Sicherung ohne Handbücher trennt die Datei-Verweise; beim Start wieder verknüpft, wenn die Datei noch da ist, sonst „nicht vorhanden“ |
+| `download_throttled_and_stored` | Download gegen lokalen Server: Bandbreite eingehalten, Datei gespeichert; Webseite und zu große Datei dauerhaft abgelehnt ohne Reste |
+| `filename_from_headers_and_url` | Dateiname aus Content-Disposition (ohne Pfad) oder der Adresse (dekodiert) |
+| `match_vendor_and_model` | Zuordnung nach Hersteller/Modell unabhängig von Groß-/Kleinschreibung und Leerzeichen; Modell-Einträge vor Herstellereinträgen |
+| `orphans_and_tmp_removed_on_load` | Verwaiste Dateien und abgebrochene Downloads werden beim Start entfernt |
+| `settings_clamped_and_persisted` | Download-Einstellungen werden begrenzt und gespeichert; Speichergrenze greift |
+| `throttle_math` | Bandbreitenbegrenzung: Wartezeit aus übertragenen Bytes und Rate |
+| `url_rules` | Handbuch-Adressen: nur http/https, keine Zugangsdaten, kein Loopback/Link-Local/Multicast/localhost |
+| `vendor_links_and_search` | Bekannte Hersteller-Support-Seiten nur bei ganzem Wort; Websuche-Adresse für den eigenen Browser |
 
 ## metrics
 

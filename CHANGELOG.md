@@ -6,6 +6,19 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.55.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.55.0) – 2026-12-13
+
+Manuals and datasheets per device / Handbücher und Datenblätter je Gerät
+
+- **Reiter „Handbücher“** in der Geräteansicht (Geräte & Überwachung, neben Traps): Datenblätter, Handbücher, Kurzanleitungen, Versionshinweise und weitere Dokumente je Hersteller und Modell; gespeicherte Dateien sind auch ohne Internet verfügbar. Alle Angemeldeten sehen und öffnen, Admins pflegen.
+- **Quellen**: Adresse eintragen (die App lädt die Datei im Hintergrund), nur als Link speichern oder Datei hochladen. Die App sucht nicht selbst im Internet; vorgeschlagen werden nur die Support-Seite bekannter Hersteller und eine Websuche im eigenen Browser.
+- **Regelbetrieb geht vor**: immer nur ein Download, bandbreitenbegrenzt (Standard 256 KiB/s, einstellbar), anhaltbar, Grenzen je Datei (200 MB) und insgesamt (2 GB), mindestens 1 GB bleibt frei; vorübergehende Fehler bis zu dreimal wiederholt.
+- **Komplett-Sicherung** fragt, ob Handbücher eingeschlossen werden. Bei Nein bleibt die Liste in der Sicherung, die Verweise auf die Dateien werden getrennt; nach dem Wiederherstellen verknüpft AV Pilot noch vorhandene Dateien automatisch, fehlende lassen sich neu laden.
+- **Manuals tab** in the device view (Devices & monitoring, next to Traps): datasheets, manuals, quick start guides, release notes and other documents per manufacturer and model; stored files are available without internet. All signed-in users can view and open, admins maintain.
+- **Sources**: enter an address (the app downloads the file in the background), save only as a link, or upload a file. The app does not search the internet by itself; it only suggests the support page of known manufacturers and a web search in your own browser.
+- **Normal operation first**: one download at a time, bandwidth-limited (default 256 KiB/s, adjustable), can be paused, limits per file (200 MB) and in total (2 GB), at least 1 GB stays free; temporary errors retried up to three times.
+- **Full backup** asks whether to include manuals. With No the list stays in the backup but the links to the files are removed; after a restore AV Pilot re-links files still present, missing ones can be downloaded again.
+
 ## [1.53.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.53.0) – 2026-12-13
 
 Full backup and safe app updates / Komplett-Sicherung und sichere App-Updates

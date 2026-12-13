@@ -18,6 +18,7 @@ mod health;
 mod hostkeys;
 mod https_redirect;
 mod inventory;
+mod manuals;
 mod metrics;
 mod models;
 mod monitoring;
@@ -181,6 +182,8 @@ async fn main() -> anyhow::Result<()> {
     health::spawn(state.clone());
     ca::spawn_renewal(state.clone());
     notify::spawn(state.clone());
+    // Handbücher: ein Download zur Zeit, bandbreitenbegrenzt, niedrige Priorität
+    manuals::spawn(state.clone());
     peer::init(&state);
     peer::spawn(state.clone());
 
@@ -594,6 +597,26 @@ fn build_router(state: Arc<AppState>) -> Router {
         )
         .route("/api/backups/{name}/copy", post(backup::api_copy))
         .route("/api/backups/{name}/restore", post(backup::api_restore))
+        // Handbücher & Datenblätter (seit v1.55)
+        .route(
+            "/api/manuals",
+            get(manuals::api_list).post(manuals::api_add),
+        )
+        .route(
+            "/api/manuals/upload",
+            axum::routing::put(manuals::api_upload).layer(DefaultBodyLimit::disable()),
+        )
+        .route(
+            "/api/manuals/settings",
+            get(manuals::api_get_settings).put(manuals::api_put_settings),
+        )
+        .route("/api/manuals/retry", post(manuals::api_retry_all))
+        .route(
+            "/api/manuals/{id}",
+            axum::routing::delete(manuals::api_delete),
+        )
+        .route("/api/manuals/{id}/retry", post(manuals::api_retry))
+        .route("/api/manuals/{id}/file", get(manuals::api_file))
         .route("/api/sftp/{id}/list", get(sftp_ops::sftp_list))
         .route("/api/sftp/{id}/download", get(sftp_ops::sftp_download))
         // Große Uploads nur hier (SFTP, Firmware); global gilt ein kleines Limit

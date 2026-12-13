@@ -289,6 +289,11 @@
             <label class="radio"><input type="checkbox" id="bk-inc-firmware" checked> <span data-i18n="bk.inc.firmware">Firmware files</span> <span class="muted" id="bk-sz-firmware"></span></label>
             <label class="radio"><input type="checkbox" id="bk-inc-logs"> <span data-i18n="bk.inc.logs">App log</span> <span class="muted" id="bk-sz-logs"></span></label>
           </div>
+          <div class="bk-man hidden" id="bk-man" role="radiogroup" aria-labelledby="bk-man-q">
+            <span class="bk-man-q" id="bk-man-q"><span data-i18n="bk.manuals.q">Include manuals and datasheets in this backup?</span> <span class="muted" id="bk-sz-manuals"></span></span>
+            <label class="radio" data-i18n-title="bk.manuals.yes.tip" title="Stored documents are included; the backup gets larger accordingly."><input type="radio" name="bk-man" id="bk-man-yes" value="yes"> <span data-i18n="bk.manuals.yes">Yes, include</span></label>
+            <label class="radio" data-i18n-title="bk.manuals.no.tip" title="The backup keeps the list of documents, but the links to the files are removed. After a restore they can be downloaded again."><input type="radio" name="bk-man" id="bk-man-no" value="no"> <span data-i18n="bk.manuals.no">No, remove links to the files</span></label>
+          </div>
           <div class="archive-actions bk-acts">
             <button class="btn primary with-icon" id="btn-bk-create" data-icon="database"><span data-i18n="bk.create">Create full backup</span></button>
             <span class="file-pick">

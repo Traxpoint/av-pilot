@@ -190,6 +190,7 @@ Markierungen zeigen, wo Sie klicken oder etwas eintragen.
 | 20 | [Gerätedaten im Hauptfenster](docs/anleitungen/20-geraeteansicht.md) | Werte, Erreichbarkeit, Verfügbarkeit über 24 h/7/30/90 Tage, Ausfälle, MTTR/MTBF |
 | 21 | [Eigene Zertifizierungsstelle](docs/anleitungen/21-zertifizierungsstelle.md) | TLS-Zertifikate für Weboberfläche und Geräte, Root-Zertifikat verteilen, CSR, PKCS#12, Ablaufwarnung |
 | 22 | [Komplett-Sicherung und App-Update](docs/anleitungen/22-sicherung-und-update.md) | alle Daten verschlüsselt sichern, Update ohne Datenverlust, Wiederherstellen, Umzug auf neuen Controller |
+| 23 | [Handbücher und Datenblätter](docs/anleitungen/23-handbuecher.md) | Datenblätter/Handbücher je Hersteller und Modell, Download bandbreitenbegrenzt, auch offline verfügbar |
 
 <table>
 <tr>

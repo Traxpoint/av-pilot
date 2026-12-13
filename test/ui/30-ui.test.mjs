@@ -458,6 +458,60 @@ describe("Weboberfläche im Browser", opt, () => {
     await page.context().close();
   });
 
+  test("UI-20 Reiter Handbücher: Dokumente je Hersteller/Modell, Link hinzufügen, Betrachter nur lesen, Sicherung fragt", async () => {
+    const admin = await setupAdminApi();
+    await admin.post("/api/devices", { name: "UI-Handbuch", host: "192.0.2.90", group: "Handbuch", vendor: "ACME Video", model: "X-100" });
+    const pdf = new Uint8Array(Buffer.from("%PDF-1.4\n% UI\n%%EOF\n"));
+    const up = await admin.call("PUT", "/api/manuals/upload?vendor=ACME%20Video&model=X-100&title=Datenblatt%20X-100&kind=datasheet&filename=x100.pdf", pdf, { headers: { "content-type": "application/octet-stream" } });
+    assert.equal(up.status, 200, up.text);
+    const page = await newPage();
+    await uiLogin(page);
+    await page.click("#btn-devices");
+    await page.waitForSelector("#win-devices:not(.hidden)");
+    await page.locator('#dev-tree .dev-row:has-text("UI-Handbuch")').click();
+    const tab = page.locator(".dev-tabs .help-tab", { hasText: "Handbücher" });
+    assert.equal(await tab.count(), 1, "Reiter neben Traps");
+    assert.equal(await page.locator(".dev-tabs .help-tab").last().textContent(), "Handbücher");
+    assert.ok((await tab.getAttribute("title")).length > 10, "Tooltip");
+    await tab.click();
+    await page.waitForSelector(".man-row-ok");
+    assert.match(await page.textContent(".man-row-ok .man-title"), /Datenblatt X-100/);
+    await page.waitForSelector(".man-row-ok .man-acts .btn:has-text('Öffnen')");
+    await page.waitForSelector(".man-status .man-status-line");
+    // Link über das Formular hinzufügen (zugeklappt, sobald Dokumente da sind)
+    await page.click(".man-add > summary");
+    await page.fill("#man-url", "https://support.example.com/acme");
+    await page.fill("#man-title", "ACME Support");
+    await page.selectOption("#man-mode", "link");
+    await page.selectOption("#man-scope", "vendor");
+    await page.locator(".man-add-acts .btn.primary").click();
+    await page.waitForSelector('.man-row-link:has-text("ACME Support")');
+    assert.equal(await page.locator(".man-row").count(), 2);
+    await page.click("#win-dev-close");
+    // Komplett-Sicherung: Frage erscheint, ohne Antwort kein Start
+    await page.click("#btn-archive");
+    await page.waitForSelector("#bk-man:not(.hidden)");
+    await page.fill("#bk-pass", "Sicherung-2026!");
+    await page.fill("#bk-pass2", "Sicherung-2026!");
+    await page.click("#btn-bk-create");
+    await page.waitForSelector("#bk-man.bk-man-need");
+    assert.equal(await page.locator("#bk-list .bk-row").count(), 0, "Sicherung ohne Antwort erstellt");
+    await page.check("#bk-man-no");
+    await page.click("#btn-bk-create");
+    await page.waitForSelector("#bk-list .bk-row", { timeout: 30000 });
+    await page.context().close();
+    // Betrachter: Reiter sichtbar, Öffnen ja, Pflege nein
+    await createUser(admin, "ui-handbuch", "Ui-Handbuch-2026").catch(() => {});
+    const vp = await newPage();
+    await uiLogin(vp, "ui-handbuch", "Ui-Handbuch-2026");
+    await vp.click("#btn-devices");
+    await vp.locator('#dev-tree .dev-row:has-text("UI-Handbuch")').click();
+    await vp.locator(".dev-tabs .help-tab", { hasText: "Handbücher" }).click();
+    await vp.waitForSelector(".man-row-ok .man-acts .btn");
+    assert.equal(await vp.locator(".man-add, .man-set, .man-status-line, .man-acts .danger").count(), 0, "Pflege für Betrachter");
+    await vp.context().close();
+  });
+
   test("UI-13 Keine JavaScript-Fehler über alle Browser-Tests", () => {
     assert.deepEqual(errors, []);
   });
