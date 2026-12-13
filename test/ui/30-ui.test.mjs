@@ -408,6 +408,26 @@ describe("Weboberfläche im Browser", opt, () => {
     await page.context().close();
   });
 
+  test("UI-18 Logging → Speicher & Archiv: Log-Dateien per Zeilenklick wählbar, Aktionszeile einheitlich", async () => {
+    const page = await newPage();
+    await uiLogin(page);
+    await page.click("#btn-logs");
+    await page.click('#modal-logs [data-log-tab="store"]');
+    await page.waitForSelector("#log-store .log-files tbody tr");
+    assert.equal(await page.locator("#log-store .log-files thead input").count(), 0, "kein Kontrollkästchen im Tabellenkopf");
+    const row = page.locator("#log-store .log-files tbody tr").first();
+    await row.locator("td").nth(2).click();
+    assert.equal(await row.locator("input").isChecked(), true, "Zeilenklick wählt die Datei");
+    assert.match((await row.getAttribute("class")) || "", /\bsel\b/);
+    await row.locator("td").nth(1).click();
+    assert.equal(await row.locator("input").isChecked(), false, "zweiter Klick hebt die Auswahl auf");
+    // Aktionszeile: Knöpfe gleich hoch und auf einer Mittellinie
+    const r = await page.evaluate(() => [...document.querySelectorAll(".log-arch-acts > .btn")].map((b) => { const x = b.getBoundingClientRect(); return [Math.round(x.height), Math.round(x.top + x.height / 2)]; }));
+    assert.ok(r.length >= 1);
+    for (const [h, mid] of r) { assert.equal(h, r[0][0]); assert.ok(Math.abs(mid - r[0][1]) <= 1); }
+    await page.context().close();
+  });
+
   test("UI-13 Keine JavaScript-Fehler über alle Browser-Tests", () => {
     assert.deepEqual(errors, []);
   });

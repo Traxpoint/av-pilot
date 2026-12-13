@@ -145,6 +145,8 @@ Repo: https://github.com/Traxpoint/av-pilot Deployment als Docker-Image / .app-D
   logs/settings.json, LOG_*-Env als Startwerte), Wartung stündlich + bei Wachstum; Archiv gzip nach
   <Ziel>/av-pilot-logs/, Ziele NUR aus LOG_ARCHIVE_DIRS (Standard /archive). API /api/logs* (require_admin).
   Keine Geheimnisse übergeben! Pseudonymisierung bei Benutzer-Löschung, Einträge im Benutzer-Export.
+  UI Speicher & Archiv (seit v1.51.2): Tabelle .log-files (Zeile klickbar → .sel, kein Alle-Kästchen), Aktionszeile
+  .log-arch-acts mit einheitlicher Höhe 34 px.
 - `audit.rs`/`siem.rs`: audit.jsonl (Rotation 5 MB, Retention, Pseudonymisierung),
   Export Syslog/Webhook. `discovery.rs`: Scan (max. 1024 Adressen, nur Admins, optional an eine Schnittstelle gebunden).
   `snmp.rs`: eigener SNMP-Client v1/v2c/v3 (BER, USM mit HMAC-MD5/SHA-1/SHA-2, DES/AES-128,

@@ -6969,17 +6969,22 @@ async function renderLogStore() {
   const usable = (s.targets || []).filter((x) => x.available && x.writable);
   // Lokale Log-Dateien
   pane.appendChild(el("h3", "log-h3", t("log.files")));
-  const table = el("table", "sftp-table audit-table db-table");
-  table.innerHTML = `<thead><tr><th><input type="checkbox" id="log-file-all" title="${esc(t("multi.all"))}"></th><th>${esc(t("log.files.day"))}</th><th>${esc(t("log.files.name"))}</th><th class="num">${esc(t("db.col.bytes"))}</th><th></th></tr></thead>`;
+  // Auswahl je Zeile (ganze Zeile klickbar); kein „Alle“-Kästchen im Kopf mehr.
+  const table = el("table", "log-files");
+  table.innerHTML = `<thead><tr><th class="log-files-cb"><span class="sr-only">${esc(t("log.files.sel"))}</span></th><th>${esc(t("log.files.day"))}</th><th>${esc(t("log.files.name"))}</th><th class="num">${esc(t("db.col.bytes"))}</th></tr></thead>`;
   const tb = el("tbody");
   for (const f of s.files || []) {
     const row = el("tr");
-    row.innerHTML = `<td><input type="checkbox" class="log-file-sel" value="${esc(f.name)}"></td><td>${esc(f.day)}</td><td><code>${esc(f.name)}</code>${f.active ? ` <span class="log-badge ok">${esc(t("log.files.active"))}</span>` : ""}</td><td class="num">${esc(fmtSize(f.bytes))}</td><td></td>`;
+    row.title = t("log.files.sel.title");
+    row.innerHTML = `<td class="log-files-cb"><input type="checkbox" class="log-file-sel" value="${esc(f.name)}" aria-label="${esc(f.name)}"></td><td class="log-files-day">${esc(f.day)}</td><td><span class="log-files-name"><code>${esc(f.name)}</code>${f.active ? `<span class="log-badge ok">${esc(t("log.files.active"))}</span>` : ""}</span></td><td class="num">${esc(fmtSize(f.bytes))}</td>`;
+    const cb = row.querySelector("input");
+    const mark = () => row.classList.toggle("sel", cb.checked);
+    cb.onchange = mark;
+    row.onclick = (ev) => { if (ev.target !== cb) { cb.checked = !cb.checked; mark(); } };
     tb.appendChild(row);
   }
   table.appendChild(tb);
   pane.appendChild(table);
-  table.querySelector("#log-file-all").onchange = (ev) => table.querySelectorAll(".log-file-sel").forEach((c) => (c.checked = ev.target.checked));
 
   const acts = el("div", "archive-actions log-arch-acts");
   const sel = el("select");
@@ -6991,8 +6996,9 @@ async function renderLogStore() {
     sel.appendChild(o);
   }
   if (s.settings.archive_target) sel.value = s.settings.archive_target;
-  const delLbl = el("label", "radio");
-  delLbl.innerHTML = `<input type="checkbox" id="log-arch-del"> <span>${esc(t("log.arch.delete"))}</span>`;
+  const delLbl = el("label", "log-arch-del");
+  delLbl.title = t("log.arch.delete.title");
+  delLbl.innerHTML = `<input type="checkbox" id="log-arch-del"><span>${esc(t("log.arch.delete"))}</span>`;
   const bArch = iconButton("btn primary with-icon", "archive", t("log.arch.btn.title"), t("log.arch.btn"));
   bArch.disabled = !usable.length;
   bArch.onclick = async () => {
@@ -7009,7 +7015,7 @@ async function renderLogStore() {
     }
     renderLogStore();
   };
-  const bMaint = iconButton("btn with-icon", "activity", t("log.maint.title"), t("log.maint"));
+  const bMaint = iconButton("btn with-icon log-maint", "activity", t("log.maint.title"), t("log.maint"));
   bMaint.onclick = async () => {
     bMaint.disabled = true;
     try {
