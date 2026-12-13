@@ -23,6 +23,17 @@ Firmware-Verzeichnis. Jeder Download erscheint mit Client-IP im Audit-Log. TFTP 
 nicht erreichen. Dann entweder `--network host` verwenden (empfohlen) oder die Controller-IPs
 in `PUBLIC_HOSTS` eintragen und die Ports veröffentlichen (`-p 1069:1069/udp -p 2222:2222`).
 
+## Firmware auf Geräten installieren (seit v1.54)
+
+- **Bis zu 5 Versionen je Gerätetyp**; eine 6. wird mit HTTP 409 abgelehnt. Firmware in geplanten oder laufenden Installationen ist gegen Löschen gesperrt.
+- **Reiter Installation** (Admins): Firmware-Version, Geräte, Befehlsvorlage, Controller-Schnittstelle (automatisch = Weg zum Gerät über LAN oder WLAN, oder fest) und Zeitpunkt (sofort/geplant). Je Gerät ein Auftrag, max. 4 parallel, je Gerät einer; über 60 min verpasste Aufträge laufen nicht („Verpasst“). Läuft TFTP/SFTP auf der gewählten Schnittstelle nicht, wird der Dienst dort gestartet.
+- **Befehlsvorlagen**: SSH-Befehl (Gerätezugang: Benutzer + Login-Passwort, Exit-Code 0 = Erfolg) oder HTTP-API-Aufruf (2xx = Erfolg, optional Basic-Auth und selbstsignierte Zertifikate). Platzhalter `{url}`, `{tftp_url}`, `{sftp_url}`, `{http_url}`, `{server}`, `{tftp_port}`, `{sftp_port}`, `{path}`, `{file}`, `{version}`, `{type}`, `{sha256}`, `{size}`, `{host}`, `{device}`, `{user}`. HTTP-Downloads über Einmal-Link `/fwdl/<token>/<datei>` (ohne Anmeldung, gültig bis 2 h nach Auftragsende).
+- **Installationsprotokoll**: jeder Schritt inkl. Geräteausgabe und Downloads durch das Gerät (TFTP/SFTP/HTTP); Export CSV/JSONL/.log, je Auftrag `.log`. Speicherort `data/firmware_install.json` (1000 Aufträge/365 Tage), App-Log-Kategorie *firmware*.
+- API (Admins): `GET/POST /api/firmware/install`, `GET /api/firmware/install/{id}`, `…/{id}/log`, `POST …/{id}/cancel`, `…/{id}/retry`, `GET /api/firmware/install/export?format=csv|jsonl|log&status=&q=&from=&to=`, `POST /api/firmware/templates`, `DELETE /api/firmware/templates/{id}`.
+- **Docker-Bridge-Modus**: „automatisch“ findet dann nur die Container-Adresse und bricht mit Hinweis ab; `--network host` verwenden.
+
+Schritt für Schritt: [Anleitung 23](../anleitungen/23-firmware-installation.md).
+
 ## Mehrere Netzwerke (Multi-LAN)
 
 Der Align Controller hat mehrere Netzwerkschnittstellen, die ihre Adressen meist per DHCP beziehen.

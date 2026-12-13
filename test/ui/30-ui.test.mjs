@@ -458,6 +458,33 @@ describe("Weboberfläche im Browser", opt, () => {
     await page.context().close();
   });
 
+  test("UI-20 Firmware: Reiter Installation und Installationsprotokoll (Formular, Vorlagen, Filter, Export)", async () => {
+    const page = await newPage();
+    await uiLogin(page);
+    await page.click("#btn-firmware");
+    await page.waitForSelector("#modal-firmware:not(.hidden) .fw-tabs:not(.hidden)");
+    await page.click('[data-fw-tab="install"]');
+    await page.waitForSelector("#fw-pane-install:not(.hidden) #fwi-fw");
+    assert.ok(await page.isHidden("#fw-pane-repo"), "Ablage bleibt sichtbar");
+    // Schnittstellen-Auswahl beginnt mit „Automatisch“ (LAN oder WLAN)
+    assert.equal(await page.$eval("#fwi-iface", (s) => s.options[0].value), "");
+    // Geplant → Zeitfeld erscheint mit Vorschlag
+    await page.selectOption("#fwi-when-mode", "at");
+    assert.ok(await page.isVisible("#fwi-at"));
+    assert.ok((await page.inputValue("#fwi-at")).length >= 16);
+    // Vorlage per Beispiel füllen: HTTP-Felder erscheinen, SSH-Feld verschwindet
+    await page.evaluate(() => (document.querySelector("#fwi-tpl-details").open = true));
+    await page.selectOption("#fwt-example", "api");
+    assert.ok(await page.isVisible("#fwt-http-url"));
+    assert.ok(await page.isHidden("#fwt-command"));
+    assert.match(await page.inputValue("#fwt-http-body"), /\{url\}/);
+    assert.match(await page.textContent("#fwt-ph"), /\{sha256\}/);
+    await page.click('[data-fw-tab="log"]');
+    await page.waitForSelector("#fw-pane-log:not(.hidden) #btn-fwl-csv");
+    for (const sel of ["#btn-fwl-csv", "#btn-fwl-jsonl", "#btn-fwl-log", "#fwl-status", "#fwl-q"]) assert.ok(await page.isVisible(sel), sel);
+    await page.context().close();
+  });
+
   test("UI-13 Keine JavaScript-Fehler über alle Browser-Tests", () => {
     assert.deepEqual(errors, []);
   });

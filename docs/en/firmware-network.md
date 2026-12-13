@@ -23,6 +23,17 @@ directory. Every download is recorded in the audit log with the client IP. TFTP 
 cannot reach. Either use `--network host` (recommended) or put the controller IPs in
 `PUBLIC_HOSTS` and publish the ports (`-p 1069:1069/udp -p 2222:2222`).
 
+## Install firmware on devices (since v1.54)
+
+- **Up to 5 versions per device type**; a 6th is refused with HTTP 409. Firmware used by planned or running installations cannot be deleted.
+- **Installation tab** (admins): firmware version, devices, command template, controller interface (automatic = route to the device over LAN or Wi-Fi, or fixed) and time (now/planned). One job per device, max. 4 in parallel, one per device; jobs missed by more than 60 min do not run (“Missed”). If TFTP/SFTP is not running on the chosen interface, it is started there.
+- **Command templates**: SSH command (device access: user + login password, exit code 0 = success) or HTTP API call (2xx = success, optional basic auth and self-signed certificates). Placeholders `{url}`, `{tftp_url}`, `{sftp_url}`, `{http_url}`, `{server}`, `{tftp_port}`, `{sftp_port}`, `{path}`, `{file}`, `{version}`, `{type}`, `{sha256}`, `{size}`, `{host}`, `{device}`, `{user}`. HTTP downloads via one-time link `/fwdl/<token>/<file>` (no sign-in, valid until 2 h after the job).
+- **Installation log**: every step including device output and downloads by the device (TFTP/SFTP/HTTP); export CSV/JSONL/.log, per job `.log`. Stored in `data/firmware_install.json` (1000 jobs/365 days), app log category *firmware*.
+- API (admins): `GET/POST /api/firmware/install`, `GET /api/firmware/install/{id}`, `…/{id}/log`, `POST …/{id}/cancel`, `…/{id}/retry`, `GET /api/firmware/install/export?format=csv|jsonl|log&status=&q=&from=&to=`, `POST /api/firmware/templates`, `DELETE /api/firmware/templates/{id}`.
+- **Docker bridge mode**: “automatic” only finds the container address and stops with a hint; use `--network host`.
+
+Step by step: [guide 23](guides/23-firmware-installation.md).
+
 ## Multiple networks (multi-LAN)
 
 The Align Controller has several network interfaces, which usually get their addresses via DHCP.
