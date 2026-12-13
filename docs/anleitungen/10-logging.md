@@ -59,7 +59,7 @@ Log-Dateien auf einen externen Speicher.
    wächst).
 2. **Log-Dateien:** eine Datei pro Tag (UTC), große Tage in mehreren Teilen zu je 16 MB. Die Datei
    „aktiv“ wird gerade beschrieben.
-3. Dateien auswählen, **Archivziel** wählen und **Auswahl archivieren**. Die Dateien werden
+3. Dateien auswählen (Zeile anklicken), **Archivziel** wählen und **Auswahl archivieren**. Die Dateien werden
    gzip-komprimiert (typisch auf 5–10 %) nach `<Ziel>/av-pilot-logs/` geschrieben; mit
    **danach lokal löschen** wird Platz frei. **Grenzen jetzt anwenden** löscht sofort, was außerhalb
    der Grenzen liegt.
