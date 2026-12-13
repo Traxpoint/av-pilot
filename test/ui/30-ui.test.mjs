@@ -124,6 +124,13 @@ describe("Weboberfläche im Browser", opt, () => {
     await page.keyboard.press("F1");
     await page.waitForSelector("#modal-help:not(.hidden)");
     assert.ok((await page.locator("#help-guides, #help-content").first().innerText()).length > 50, "Hilfe ist leer");
+    // Über-Tab: Versionsnummer verlinkt die Release Notes dieser Version auf GitHub
+    await page.click('#modal-help [data-help-tab="about"]');
+    const ver = page.locator("#help-about dd a", { hasText: /^\d+\.\d+\.\d+/ }).first();
+    const v = (await ver.innerText()).trim();
+    assert.equal(await ver.getAttribute("href"), `https://github.com/Traxpoint/av-pilot/releases/tag/v${v}`);
+    assert.equal(await ver.getAttribute("target"), "_blank");
+    assert.ok((await ver.getAttribute("title") || "").includes(v), "Tooltip fehlt");
     await page.keyboard.press("Escape");
     await page.waitForSelector("#modal-help", { state: "hidden" });
     await page.context().close();
