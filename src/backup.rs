@@ -56,7 +56,11 @@ pub const UPLOAD_MAX: u64 = 32 * 1024 * 1024 * 1024;
 const MIN_PASS: usize = 8;
 
 /// SQLite-Datenbanken, die als Momentaufnahme gesichert werden (relativ zu DATA_DIR).
-const SQLITE_DBS: &[&str] = &["monitoring.db", "devices/inventory.db"];
+const SQLITE_DBS: &[&str] = &[
+    "monitoring.db",
+    "devices/inventory.db",
+    crate::manuals::DB_FILE,
+];
 
 pub fn version() -> &'static str {
     env!("CARGO_PKG_VERSION")
@@ -103,6 +107,10 @@ pub struct Includes {
     pub firmware: bool,
     /// App-Log (logs/)
     pub logs: bool,
+    /// Handbücher/Datenblätter (manuals/). Ohne sie bleiben die Einträge in manuals.db,
+    /// die Verweise auf die Dateien werden in der Sicherung aber getrennt.
+    #[serde(default)]
+    pub manuals: bool,
 }
 
 impl Default for Includes {
@@ -111,6 +119,7 @@ impl Default for Includes {
             history: true,
             firmware: true,
             logs: false,
+            manuals: false,
         }
     }
 }
@@ -399,6 +408,7 @@ fn excluded_part(top: &str, inc: &Includes) -> bool {
     match top {
         "logs" => !inc.logs,
         "firmware" => !inc.firmware,
+        crate::manuals::DIR => !inc.manuals,
         "monitoring.db" | "monitoring.db-wal" | "monitoring.db-shm" => !inc.history,
         _ => false,
     }
@@ -498,6 +508,12 @@ pub fn free_space(p: &Path) -> Option<u64> {
     Some(st.f_bavail as u64 * st.f_frsize as u64)
 }
 
+/// Für Tests anderer Module.
+#[cfg(test)]
+pub fn sqlite_snapshot_pub(src: &Path, dst: &Path) -> anyhow::Result<()> {
+    sqlite_snapshot(src, dst)
+}
+
 /// Konsistente Kopie einer SQLite-Datenbank (auch während die App schreibt).
 fn sqlite_snapshot(src: &Path, dst: &Path) -> anyhow::Result<()> {
     let _ = fs::remove_file(dst);
@@ -593,6 +609,12 @@ fn create_inner(
         let dst = work.join(format!("db{i}.sqlite"));
         sqlite_snapshot(&data_dir.join(db), &dst)
             .map_err(|e| anyhow::anyhow!("Momentaufnahme von {db} fehlgeschlagen: {e}"))?;
+        // Ohne Handbücher: Verweise auf die nicht gesicherten Dateien trennen, damit die
+        // wiederhergestellten Daten stimmig bleiben (Einträge lassen sich neu laden)
+        if db == crate::manuals::DB_FILE && !inc.manuals {
+            crate::manuals::detach_files(&dst)
+                .map_err(|e| anyhow::anyhow!("Handbuch-Verweise nicht trennbar: {e}"))?;
+        }
         snaps.push((db.to_string(), dst));
     }
     // 2. Dateiliste
@@ -934,13 +956,19 @@ fn apply_pending(data_dir: &Path) -> Option<Result<String, String>> {
     };
     let old = data_dir.join(OLD);
     let _ = fs::remove_dir_all(&old);
+    // Sicherungen vor 1.58 enthalten keine manuals.db: die vorhandene behalten
+    let keep_mdb = !staging.join(crate::manuals::DB_FILE).exists();
+    let keep = |name: &str| {
+        keep_on_restore(name, &p.includes)
+            || (keep_mdb && name.starts_with(crate::manuals::DB_FILE))
+    };
     let res = (|| -> io::Result<()> {
         ensure_private_dir(&old)?;
         let mut moved: Vec<String> = Vec::new();
         let step = (|| -> io::Result<()> {
             for ent in fs::read_dir(data_dir)? {
                 let name = ent?.file_name().to_string_lossy().to_string();
-                if keep_on_restore(&name, &p.includes) {
+                if keep(&name) {
                     continue;
                 }
                 fs::rename(data_dir.join(&name), old.join(&name))?;
@@ -948,7 +976,7 @@ fn apply_pending(data_dir: &Path) -> Option<Result<String, String>> {
             }
             for ent in fs::read_dir(&staging)? {
                 let name = ent?.file_name().to_string_lossy().to_string();
-                if keep_on_restore(&name, &p.includes) {
+                if keep(&name) {
                     continue;
                 }
                 fs::rename(staging.join(&name), data_dir.join(&name))?;
@@ -1297,14 +1325,15 @@ pub async fn api_list(
             "auto": auto_enabled(),
             "keep": keep_count(),
             "free_bytes": free_space(&dd),
-            "data_bytes": estimate(&dd, &Includes { history: true, firmware: true, logs: false }),
+            "data_bytes": estimate(&dd, &Includes { history: true, firmware: true, logs: false, manuals: false }),
             "history_bytes": file_len(&dd.join("monitoring.db")) + file_len(&dd.join("monitoring.db-wal")),
-            "firmware_bytes": collect_files(&dd, &Includes { history: false, firmware: true, logs: false })
+            "firmware_bytes": collect_files(&dd, &Includes { history: false, firmware: true, logs: false, manuals: false })
                 .map(|f| f.iter().filter(|(r, _)| r.starts_with("firmware/")).map(|(_, s)| *s).sum::<u64>())
                 .unwrap_or(0),
-            "logs_bytes": collect_files(&dd, &Includes { history: false, firmware: false, logs: true })
+            "logs_bytes": collect_files(&dd, &Includes { history: false, firmware: false, logs: true, manuals: false })
                 .map(|f| f.iter().filter(|(r, _)| r.starts_with("logs/")).map(|(_, s)| *s).sum::<u64>())
                 .unwrap_or(0),
+            "manuals_bytes": crate::manuals::Manuals::dir_bytes(&dd),
             "targets": targets,
             "last_restore": last_restore,
         })
@@ -1325,6 +1354,9 @@ pub struct CreateBody {
     pub firmware: bool,
     #[serde(default)]
     pub logs: bool,
+    /// Handbücher einschließen (Nein = Verweise in der Sicherung trennen)
+    #[serde(default)]
+    pub manuals: bool,
 }
 
 fn yes() -> bool {
@@ -1343,6 +1375,7 @@ pub async fn api_create(
         history: body.history,
         firmware: body.firmware,
         logs: body.logs,
+        manuals: body.manuals,
     };
     let dd = state.data_dir.clone();
     let note = body.note.trim().to_string();
@@ -1358,12 +1391,13 @@ pub async fn api_create(
         &headers,
         "backup.create",
         &format!(
-            "{name} ({} Dateien, {} MB, Verlauf={}, Firmware={}, Log={})",
+            "{name} ({} Dateien, {} MB, Verlauf={}, Firmware={}, Log={}, Handbücher={})",
             h.files,
             size / 1_048_576,
             inc.history,
             inc.firmware,
-            inc.logs
+            inc.logs,
+            inc.manuals
         ),
     );
     Ok(Json(
@@ -1765,6 +1799,7 @@ mod tests {
             history: false,
             firmware: false,
             logs: true,
+            manuals: false,
         };
         let (name, _) = create(&d, "auto", "", inc, None).unwrap();
         let out = d.join("out");
@@ -1829,6 +1864,7 @@ mod tests {
             history: true,
             firmware: false,
             logs: false,
+            manuals: false,
         };
         let (name, _) = create(&d, "manual", "", inc, Some("geheim123")).unwrap();
         // Nach der Sicherung ändern sich Daten
@@ -1856,6 +1892,87 @@ mod tests {
         assert!(!d.join(STAGING).exists() && !d.join(OLD).exists() && !d.join(PENDING).exists());
         assert!(backups_dir(&d).join(&name).exists(), "Sicherungen bleiben");
         assert!(backups_dir(&d).join(LAST_RESTORE).exists());
+        fs::remove_dir_all(&d).ok();
+    }
+
+    #[test]
+    fn manuals_optional_and_links_detached() {
+        let d = tmpdir("manuals");
+        sample_data(&d);
+        // Handbuch-Ablage mit einer hochgeladenen Datei anlegen
+        let id = {
+            let m = crate::manuals::Manuals::load(&d);
+            m.add_test_file(b"%PDF-1.4 handbuch")
+        };
+        let files = d.join("manuals/files");
+        assert_eq!(fs::read_dir(&files).unwrap().count(), 1);
+        // Ohne Handbücher: Datei fehlt, DB-Verweis getrennt
+        let (name, h) = create(&d, "manual", "", Includes::default(), None).unwrap();
+        assert!(!h.includes.manuals);
+        let out = d.join("out1");
+        extract(&backups_dir(&d).join(&name), None, &out).unwrap();
+        assert!(!out.join("manuals").exists());
+        let c = rusqlite::Connection::open(out.join("manuals.db")).unwrap();
+        let (file, status): (Option<String>, String) = c
+            .query_row("SELECT file, status FROM docs WHERE id = ?1", [id], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .unwrap();
+        assert!(file.is_none(), "Verweis getrennt");
+        assert_eq!(status, "missing");
+        drop(c);
+        // Das Original bleibt unverändert verknüpft
+        let c = rusqlite::Connection::open(d.join("manuals.db")).unwrap();
+        let file: Option<String> = c
+            .query_row("SELECT file FROM docs WHERE id = ?1", [id], |r| r.get(0))
+            .unwrap();
+        assert!(file.is_some());
+        drop(c);
+        // Mit Handbüchern: Datei und Verweis enthalten
+        let inc = Includes {
+            manuals: true,
+            ..Includes::default()
+        };
+        let (name2, _) = create(&d, "manual", "mit", inc, None).unwrap();
+        let out2 = d.join("out2");
+        extract(&backups_dir(&d).join(&name2), None, &out2).unwrap();
+        assert_eq!(fs::read_dir(out2.join("manuals/files")).unwrap().count(), 1);
+        let c = rusqlite::Connection::open(out2.join("manuals.db")).unwrap();
+        let status: String = c
+            .query_row("SELECT status FROM docs WHERE id = ?1", [id], |r| r.get(0))
+            .unwrap();
+        assert_eq!(status, "ok");
+        drop(c);
+        // Wiederherstellen ohne Handbücher: Dateien bleiben, Eintrag wird beim Laden neu verknüpft
+        stage_restore(&d, &name, None, None).unwrap();
+        on_startup(&d);
+        assert_eq!(fs::read_dir(&files).unwrap().count(), 1, "Dateien bleiben");
+        let m = crate::manuals::Manuals::load(&d);
+        assert_eq!(m.get(id).unwrap().unwrap().status, "ok");
+        fs::remove_dir_all(&d).ok();
+    }
+
+    #[test]
+    fn restore_of_old_backup_keeps_manuals_db() {
+        let d = tmpdir("oldmanuals");
+        sample_data(&d);
+        let (name, _) = create(&d, "manual", "", Includes::default(), None).unwrap();
+        // Sicherung „vor 1.58“ simulieren: danach erst Handbücher anlegen
+        fs::remove_file(d.join("manuals.db")).ok();
+        let id = {
+            let m = crate::manuals::Manuals::load(&d);
+            m.add_test_file(b"%PDF-1.4 neu")
+        };
+        // manuals.db aus der Sicherung entfernen = alte Sicherung
+        stage_restore(&d, &name, None, None).unwrap();
+        fs::remove_file(d.join(STAGING).join("manuals.db")).ok();
+        on_startup(&d);
+        let m = crate::manuals::Manuals::load(&d);
+        assert_eq!(
+            m.get(id).unwrap().unwrap().status,
+            "ok",
+            "vorhandene Handbücher bleiben"
+        );
         fs::remove_dir_all(&d).ok();
     }
 

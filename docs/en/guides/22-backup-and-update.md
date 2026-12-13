@@ -32,7 +32,8 @@ downloaded. If the whole controller is lost they are gone too – that is what t
 3. Enter a **passphrase** (min. 8 characters) twice. It is not stored anywhere – keep it in a password
    manager. Without it the backup cannot be restored.
 4. **Also include**: monitoring history (values, traps, alerts) and firmware files are preselected,
-   the app log is not. Sizes are shown next to them.
+   the app log is not. Sizes are shown next to them. If manuals are stored, AV Pilot also asks
+   whether to include them ([guide 24](24-manuals.md)).
 5. **Create full backup**. With a large history this can take a few minutes; the app keeps running.
    SQLite databases are saved as a consistent snapshot.
 

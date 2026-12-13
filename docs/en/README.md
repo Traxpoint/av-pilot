@@ -31,6 +31,7 @@ app: press **F1** and open the **Guides** tab.
 | 23 | [Install firmware on devices (scheduled, LAN or Wi-Fi)](guides/23-firmware-installation.md) | admins |
 | 25 | [Macros and scripts in Multi-Exec](guides/25-macros-and-scripts.md) | everyone |
 | 26 | [Device APIs in Multi-Exec](guides/26-device-apis.md) | admins |
+| 24 | [Manuals and datasheets for devices](guides/24-manuals.md) | all (maintenance: admins) |
 
 **Setup with environment variables** (on the Align Controller in the app management):
 

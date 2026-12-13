@@ -24,6 +24,8 @@ pub struct AppState {
     pub oidc: crate::oidc::OidcState,
     /// Geräte-Inventar, SNMP-Status und Trap-Log
     pub devices: crate::devices::Devices,
+    /// Handbücher, Datenblätter und technische Dokumentation (manuals.db + manuals/)
+    pub manuals: crate::manuals::Manuals,
 }
 
 impl AppState {
@@ -48,6 +50,7 @@ impl AppState {
             .filter(|t| !t.is_empty());
         let auth = Auth::load(&data_dir)?;
         let devices = crate::devices::Devices::load(&data_dir);
+        let manuals = crate::manuals::Manuals::load(&data_dir);
         Ok(Arc::new(Self {
             data_dir,
             store: RwLock::new(store),
@@ -56,6 +59,7 @@ impl AppState {
             token,
             oidc: crate::oidc::OidcState::default(),
             devices,
+            manuals,
         }))
     }
 

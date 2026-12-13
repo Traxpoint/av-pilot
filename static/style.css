@@ -394,6 +394,11 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 .bk-form { border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; margin-bottom: 10px; background: var(--bg2); }
 .bk-opts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 6px 0 2px; font-size: 13px; }
 .bk-opts .muted { color: var(--muted); font-size: 11px; }
+.bk-man { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 6px 0 2px; padding: 6px 10px; font-size: 13px; border: 1px dashed var(--border); border-radius: var(--radius); }
+.bk-man .muted { color: var(--muted); font-size: 11px; }
+.bk-man .radio { display: inline-flex; align-items: center; gap: 6px; }
+.bk-man-q { font-weight: 600; flex-basis: 100%; }
+.bk-man.bk-man-need { border-color: var(--red); border-style: solid; }
 .bk-acts { flex-wrap: wrap; }
 .bk-acts .file-pick { flex: 0 1 auto; }
 .bk-row .kname { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
@@ -1371,6 +1376,46 @@ a.btn.with-icon, button.btn.with-icon { display: inline-flex; align-items: cente
 #modal-keys .keys-tabs .help-tab { display: inline-flex; align-items: center; gap: 6px; }
 .ca-howto-body code { overflow-wrap: anywhere; }
 
+/* Handbücher & Datenblätter (Geräteansicht, seit v1.58) */
+.man-pane { display: flex; flex-direction: column; gap: 10px; container-type: inline-size; }
+.man-intro { font-size: 13px; color: var(--muted); }
+.man-intro b { color: var(--fg); margin-left: 4px; }
+.man-novendor { display: flex; align-items: center; gap: 8px; }
+.man-status:empty { display: none; }
+.man-status { background: var(--bg3); border-radius: var(--radius); padding: 6px 10px; font-size: 12.5px; }
+.man-status-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.man-spacer { flex: 1; }
+.man-current { margin-top: 4px; font-size: 12px; }
+.man-list { display: flex; flex-direction: column; gap: 6px; }
+.man-row { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto auto; align-items: center; gap: 4px 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg2); }
+.man-ic { color: var(--accent); display: flex; justify-content: center; }
+.man-row-link .man-ic { color: var(--muted); }
+.man-meta { min-width: 0; }
+.man-title { font-weight: 600; font-size: 13.5px; overflow-wrap: anywhere; }
+.man-sub { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.man-err { font-size: 12px; color: var(--red); overflow-wrap: anywhere; }
+.man-acts { display: flex; gap: 4px; align-items: center; }
+.man-st { font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 10px; background: var(--bg3); color: var(--muted); white-space: nowrap; }
+.man-st-ok { color: var(--green); background: color-mix(in srgb, var(--green) 12%, transparent); }
+.man-st-queued, .man-st-downloading { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.man-st-error, .man-st-missing, .man-st-retry { color: var(--orange); background: color-mix(in srgb, var(--orange) 14%, transparent); }
+.man-st-error { color: var(--red); background: color-mix(in srgb, var(--red) 12%, transparent); }
+.man-st-paused { color: var(--orange); background: color-mix(in srgb, var(--orange) 14%, transparent); }
+.man-find { border: 1px dashed var(--border); border-radius: var(--radius); padding: 8px 10px; }
+.man-h { font-weight: 600; font-size: 13px; margin-bottom: 6px; }
+.man-find-links { display: flex; flex-wrap: wrap; gap: 6px; }
+.man-find-links a.btn { text-decoration: none; }
+.man-add, .man-set { border: 1px solid var(--border); border-radius: var(--radius); padding: 6px 10px; }
+.man-add > summary, .man-set > summary { cursor: pointer; font-weight: 600; font-size: 13px; display: flex; align-items: center; gap: 6px; padding: 2px 0; }
+.man-add[open] > summary, .man-set[open] > summary { margin-bottom: 8px; }
+.man-add .form-grid .full { grid-column: 1 / -1; }
+.man-add-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.man-add-acts .file-pick { flex: 1 1 220px; margin-top: 0; }
+.man-or { font-size: 12px; }
+@container (max-width: 560px) {
+  .man-row { grid-template-columns: 24px minmax(0, 1fr); }
+  .man-row .man-st, .man-row .man-acts { grid-column: 2; justify-self: start; }
+}
 /* ---------- Makro-/Skript-Bibliothek (Multi-Exec, seit v1.56) ---------- */
 .modal-xwide { width: 1080px; }
 .mx-layout { display: grid; grid-template-columns: minmax(240px, 300px) minmax(0, 1fr); gap: 16px; align-items: start; }

@@ -44,7 +44,8 @@ All features of AV Pilot in detail.
 - **Thresholds & alerts:** SNMP values (CPU, RAM, storage/flash, temperature, fans, power supplies, utilisation, errors, multicast, PoE, IGMP querier, PTP) with warning/critical thresholds, hysteresis and debouncing; templates per device type, own rules and OIDs; polling interval globally, per group or per device; alerts with acknowledgement in the app and as digest e-mail; maintenance mode per device ([guide 11](guides/11-thresholds-and-alerts.md)).
 - **GDPR features:** retention period, pseudonymisation, data export, encrypted backups.
 - **Export and archive** as JSON; archives optionally encrypted with a passphrase.
-- **Full backup** (admins only): all data (users, connections, vaults, keys, CA, device inventory, optionally monitoring history, firmware, app log) in one AES-256-GCM encrypted file; download, copy to USB/SSD, upload and restore with automatic restart. Before every app update AV Pilot backs up the old state automatically ([guide 22](guides/22-backup-and-update.md)).
+- **Full backup** (admins only): all data (users, connections, vaults, keys, CA, device inventory, optionally monitoring history, firmware, app log) in one AES-256-GCM encrypted file; download, copy to USB/SSD, upload and restore with automatic restart. Before every app update AV Pilot backs up the old state automatically ([guide 22](guides/22-backup-and-update.md)). Manuals are optional (with No, the links are removed in the backup).
+- **Manuals & datasheets** (device tab): documents per manufacturer/model by address (background download, one file at a time, bandwidth-limited, storage limits) or upload, links to support pages; the app does not search the internet by itself ([guide 23](guides/23-manuals.md)).
 
 ## Interface
 - Languages **German, English, French** (automatic, based on the browser language).

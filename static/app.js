@@ -4276,11 +4276,13 @@ function renderDevDetail() {
   }
   // Tabs
   const tabs = el("div", "help-tabs dev-tabs");
-  const TABS = ["general", "snmp", "access", "monitor", "traps"];
+  const TABS = ["general", "snmp", "access", "monitor", "traps", "manuals"];
+  if (!d.id && (DEV.tab === "traps" || DEV.tab === "manuals")) DEV.tab = "general";
   for (const tb of TABS) {
-    if (tb === "traps" && !d.id) continue;
+    if ((tb === "traps" || tb === "manuals") && !d.id) continue;
     if (tb === "snmp" && DEV.ro) continue;
     const b = el("button", "help-tab" + (DEV.tab === tb ? " active" : ""), t(`dev.tab.${tb}`));
+    if (tb === "manuals") b.title = t("dev.tab.manuals.title");
     b.onclick = () => { DEV.tab = tb; renderDevDetail(); };
     tabs.appendChild(b);
   }
@@ -4289,9 +4291,360 @@ function renderDevDetail() {
   pane.appendChild(body);
   if (DEV.tab === "traps" && d.id) {
     renderTrapList(body, d.id);
+  } else if (DEV.tab === "manuals" && d.id) {
+    renderManuals(body, d);
   } else {
     body.appendChild(devForm(d));
     if (DEV.ro) makeReadOnly(body);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Handbücher & Datenblätter (Reiter in der Geräteansicht, seit v1.58)
+// Die App sucht nicht selbst im Internet: Admins tragen Adressen ein (Download im
+// Hintergrund, bandbreitenbegrenzt) oder laden Dateien hoch; vorgeschlagen werden nur
+// die Support-Seite des Herstellers und eine Websuche im eigenen Browser.
+// ---------------------------------------------------------------------------
+const MAN = { timer: null };
+const MAN_KIND_ICON = { datasheet: "file-text", manual: "book-open", quickstart: "play", install: "wrench", release_notes: "scroll-text", api: "square-code", other: "file" };
+const MAN_INLINE = ["pdf", "png", "jpg", "jpeg", "txt", "md", "mib", "my", "csv"];
+const MAN_RATES = [64, 128, 256, 512, 1024, 2048, 4096, 10240];
+
+function manQuery(d) {
+  return `vendor=${encodeURIComponent(d.vendor || "")}&model=${encodeURIComponent(d.model || "")}`;
+}
+
+function manRate(kib) {
+  return kib >= 1024 ? `${(kib / 1024).toLocaleString(S.lang || undefined, { maximumFractionDigits: 1 })} MiB/s` : `${kib} KiB/s`;
+}
+
+async function manOpen(doc, forceDownload) {
+  const dl = forceDownload || !MAN_INLINE.includes(doc.ext);
+  // Fenster sofort öffnen (sonst blockiert der Popup-Blocker nach dem await)
+  const w = dl ? null : window.open("", "_blank");
+  try {
+    const url = await wsAuthedUrl(`/api/manuals/${doc.id}/file${dl ? "?download=1" : ""}`);
+    if (dl) {
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    } else if (w) {
+      w.opener = null;
+      w.location.href = url;
+    } else {
+      window.open(url, "_blank", "noopener");
+    }
+  } catch (err) {
+    if (w) w.close();
+    toast(err.message, "error");
+  }
+}
+
+function manStatusChip(doc) {
+  const st = doc.status;
+  let txt = t(`man.st.${st}`);
+  let cls = "man-st man-st-" + st;
+  if (st === "ok") txt = doc.size ? fmtSize(doc.size) : txt;
+  if (st === "downloading" && doc.progress) {
+    const [done, total] = doc.progress;
+    txt = total ? `${t("man.st.downloading")} ${Math.min(100, Math.floor((done * 100) / total))} %` : `${t("man.st.downloading")} ${fmtSize(done)}`;
+  }
+  if (st === "queued" && doc.error && doc.next_try > Date.now() / 1000) {
+    txt = t("man.st.retry", { time: fmtTime(doc.next_try) });
+    cls += " man-st-retry";
+  }
+  const chip = el("span", cls, txt);
+  if (doc.error) chip.title = doc.error;
+  else chip.title = t(`man.st.${st}.tip`);
+  return chip;
+}
+
+function manDocRow(doc, r, d, refresh) {
+  const row = el("div", "man-row man-row-" + doc.status);
+  const ic = iconEl("span", "man-ic", doc.source === "link" ? "link" : (MAN_KIND_ICON[doc.kind] || "file"), 18);
+  row.appendChild(ic);
+  const meta = el("div", "man-meta");
+  const title = el("div", "man-title", doc.title);
+  meta.appendChild(title);
+  const parts = [t(`man.kind.${doc.kind}`), doc.model ? t("man.scope.model.short", { model: doc.model }) : t("man.scope.vendor.short", { vendor: doc.vendor })];
+  if (doc.filename && doc.source !== "link") parts.push(doc.filename);
+  if (doc.source === "upload") parts.push(t("man.src.upload"));
+  meta.appendChild(el("div", "man-sub", parts.join(" · ")));
+  if (doc.error && (doc.status === "error" || doc.status === "queued")) meta.appendChild(el("div", "man-err", doc.error));
+  if (doc.status === "missing") meta.appendChild(el("div", "man-err", t(doc.source === "upload" ? "man.missing.upload" : "man.missing.url")));
+  row.appendChild(meta);
+  row.appendChild(manStatusChip(doc));
+  const acts = el("div", "man-acts");
+  if (doc.has_file) {
+    const bo = iconButton("btn small with-icon", MAN_INLINE.includes(doc.ext) ? "external-link" : "download", t("man.open.tip"), t("man.open"));
+    bo.dataset.roOk = "1";
+    bo.onclick = () => manOpen(doc, false);
+    acts.appendChild(bo);
+    if (MAN_INLINE.includes(doc.ext)) {
+      const bd = iconButton("btn small icon", "download", t("man.download.tip"));
+      bd.dataset.roOk = "1";
+      bd.onclick = () => manOpen(doc, true);
+      acts.appendChild(bd);
+    }
+  }
+  if (doc.url) {
+    const a = el("a", "btn small icon");
+    a.href = doc.url;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    a.innerHTML = icon(doc.source === "link" ? "external-link" : "link", 16);
+    a.title = (doc.source === "link" ? t("man.link.open") : t("man.source.tip")) + "\n" + doc.url;
+    a.setAttribute("aria-label", a.title);
+    acts.appendChild(a);
+  }
+  if (r.admin) {
+    if (doc.source === "url" && (doc.status === "error" || doc.status === "missing" || (doc.status === "queued" && doc.error))) {
+      const br = iconButton("btn small icon", "refresh-cw", t("man.retry.tip"));
+      br.onclick = async () => {
+        try { await api(`/api/manuals/${doc.id}/retry`, { method: "POST" }); refresh(); }
+        catch (err) { toast(err.message, "error"); }
+      };
+      acts.appendChild(br);
+    }
+    const bx = iconButton("btn small icon danger", "trash-2", t("man.delete.tip"));
+    bx.onclick = async () => {
+      if (!confirm(t("man.delete.confirm", { title: doc.title }))) return;
+      try { await api(`/api/manuals/${doc.id}`, { method: "DELETE" }); toast(t("man.deleted")); refresh(); }
+      catch (err) { toast(err.message, "error"); }
+    };
+    acts.appendChild(bx);
+  }
+  row.appendChild(acts);
+  return row;
+}
+
+function manStatusBar(box, st, refresh) {
+  box.innerHTML = "";
+  if (!st) return;
+  const s = st.settings;
+  const line = el("div", "man-status-line");
+  line.appendChild(iconEl("span", "", "hard-drive", 15));
+  line.appendChild(el("span", "", t("man.status.line", { used: fmtSize(st.used_bytes), max: fmtSize(st.max_total_bytes), n: st.count, q: st.queued, rate: manRate(s.rate_kib) })));
+  if (s.paused) line.appendChild(el("span", "man-st man-st-paused", t("man.paused")));
+  const sp = el("span", "man-spacer");
+  line.appendChild(sp);
+  const bp = iconButton("btn small with-icon", s.paused ? "play" : "pause", t(s.paused ? "man.resume.tip" : "man.pause.tip"), t(s.paused ? "man.resume" : "man.pause"));
+  bp.onclick = async () => {
+    try { await api("/api/manuals/settings", { method: "PUT", json: Object.assign({}, s, { paused: !s.paused }) }); refresh(); }
+    catch (err) { toast(err.message, "error"); }
+  };
+  line.appendChild(bp);
+  const bad = (st.errors || 0) + (st.missing || 0);
+  if (bad) {
+    const ba = iconButton("btn small with-icon", "refresh-cw", t("man.retryall.tip"), t("man.retryall", { n: bad }));
+    ba.onclick = async () => {
+      try { const r = await api("/api/manuals/retry", { method: "POST" }); toast(t("man.retryall.ok", { n: r.queued })); refresh(); }
+      catch (err) { toast(err.message, "error"); }
+    };
+    line.appendChild(ba);
+  }
+  box.appendChild(line);
+  if (st.current) {
+    const c = st.current;
+    const pct = c.total ? ` – ${Math.min(100, Math.floor((c.done * 100) / c.total))} %` : ` – ${fmtSize(c.done)}`;
+    box.appendChild(el("div", "man-current muted", t("man.status.current", { title: c.title }) + pct));
+  }
+}
+
+function manFindBox(r, d, refresh) {
+  const box = el("div", "man-find");
+  box.appendChild(el("div", "man-h", t("man.find.title")));
+  const links = el("div", "man-find-links");
+  if (r.vendor_link) {
+    const a = el("a", "btn small with-icon");
+    a.href = r.vendor_link.url;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    a.innerHTML = icon("external-link", 15);
+    a.appendChild(el("span", "", t("man.find.vendor", { name: r.vendor_link.name })));
+    a.title = t("man.find.vendor.tip") + "\n" + r.vendor_link.url;
+    links.appendChild(a);
+    const known = r.docs.some((x) => x.url === r.vendor_link.url);
+    if (r.admin && !known) {
+      const bs = iconButton("btn small with-icon", "link", t("man.find.savelink.tip"), t("man.find.savelink"));
+      bs.onclick = async () => {
+        try {
+          await api("/api/manuals", { method: "POST", json: { vendor: d.vendor, model: "", title: t("man.find.vendor", { name: r.vendor_link.name }), kind: "other", url: r.vendor_link.url, mode: "link" } });
+          toast(t("man.add.linkok"));
+          refresh();
+        } catch (err) { toast(err.message, "error"); }
+      };
+      links.appendChild(bs);
+    }
+  }
+  if (r.search_url) {
+    const a = el("a", "btn small with-icon");
+    a.href = r.search_url;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    a.innerHTML = icon("search", 15);
+    a.appendChild(el("span", "", t("man.find.search")));
+    a.title = t("man.find.search.tip");
+    links.appendChild(a);
+  }
+  box.appendChild(links);
+  box.appendChild(el("div", "form-hint", t(r.vendor_link ? "man.find.hint" : "man.find.hint.novendor")));
+  return box;
+}
+
+function manAddForm(r, d, refresh) {
+  const det = el("details", "man-add");
+  det.open = !r.docs.length;
+  const sum = el("summary");
+  sum.innerHTML = icon("plus", 15);
+  sum.appendChild(el("span", "", t("man.add.title")));
+  det.appendChild(sum);
+  const grid = el("div", "form-grid");
+  const fTitle = inp("man-title", "", "text", { placeholder: t("man.add.title.ph"), maxLength: 160 });
+  grid.appendChild(field(t("man.add.titlef"), fTitle, t("man.add.title.hint")));
+  const fKind = sel("man-kind", (r.kinds || []).map((k) => [k, t(`man.kind.${k}`)]), "datasheet");
+  grid.appendChild(field(t("man.add.kind"), fKind));
+  const scopeOpts = [["model", t("man.scope.model", { model: d.model || "?" })], ["vendor", t("man.scope.vendor", { vendor: d.vendor })]];
+  const fScope = sel("man-scope", scopeOpts, d.model ? "model" : "vendor");
+  if (!d.model) fScope.disabled = true;
+  grid.appendChild(field(t("man.add.scope"), fScope, t("man.add.scope.hint")));
+  const fMode = sel("man-mode", [["download", t("man.add.mode.download")], ["link", t("man.add.mode.link")]], "download");
+  grid.appendChild(field(t("man.add.mode"), fMode));
+  const fUrl = inp("man-url", "", "url", { placeholder: t("man.add.url.ph"), maxLength: 2048 });
+  const lUrl = field(t("man.add.url"), fUrl, t("man.add.url.hint"));
+  lUrl.classList.add("full");
+  grid.appendChild(lUrl);
+  det.appendChild(grid);
+  const meta = () => ({ vendor: d.vendor, model: fScope.value === "model" ? (d.model || "") : "", title: fTitle.value.trim(), kind: fKind.value });
+  const acts = el("div", "archive-actions man-add-acts");
+  const bAdd = iconButton("btn primary with-icon", "plus", t("man.add.btn.tip"), t("man.add.btn"));
+  bAdd.onclick = async () => {
+    if (!fUrl.value.trim()) { toast(t("man.add.url.missing"), "error"); fUrl.focus(); return; }
+    bAdd.disabled = true;
+    try {
+      await api("/api/manuals", { method: "POST", json: Object.assign(meta(), { url: fUrl.value.trim(), mode: fMode.value }) });
+      toast(t(fMode.value === "link" ? "man.add.linkok" : "man.add.ok"));
+      fUrl.value = ""; fTitle.value = "";
+      refresh();
+    } catch (err) { toast(err.message, "error"); } finally { bAdd.disabled = false; }
+  };
+  acts.appendChild(bAdd);
+  acts.appendChild(el("span", "muted man-or", t("man.upload.or")));
+  const pick = el("span", "file-pick");
+  const fFile = el("input", "file-input");
+  fFile.type = "file";
+  fFile.id = "man-file";
+  fFile.accept = ".pdf,.zip,.txt,.md,.png,.jpg,.jpeg,.doc,.docx,.xls,.xlsx,.csv,.mib,.my,.chm,.epub,.xml,.json";
+  const fBtn = el("span", "btn with-icon file-btn");
+  fBtn.innerHTML = icon("upload", 15);
+  fBtn.appendChild(el("span", "", t("file.choose")));
+  fBtn.title = t("file.choose.tip");
+  pick.append(fFile, fBtn, el("span", "file-name", t("file.none")));
+  pick.onclick = (e) => { if (e.target !== fFile) fFile.click(); };
+  acts.appendChild(pick);
+  const bUp = iconButton("btn with-icon", "upload", t("man.upload.tip"), t("man.upload.btn"));
+  bUp.onclick = async () => {
+    const file = fFile.files[0];
+    if (!file) { toast(t("man.upload.nofile"), "error"); return; }
+    bUp.disabled = true;
+    const m = meta();
+    const q = `vendor=${encodeURIComponent(m.vendor)}&model=${encodeURIComponent(m.model)}&title=${encodeURIComponent(m.title)}&kind=${encodeURIComponent(m.kind)}&filename=${encodeURIComponent(file.name)}`;
+    toast(t("man.uploading", { size: fmtSize(file.size) }));
+    try {
+      const res = await fetch(`/api/manuals/upload?${q}`, {
+        method: "PUT",
+        headers: { Authorization: "Bearer " + S.token, "Content-Type": "application/octet-stream" },
+        body: file,
+      });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(j.error || `HTTP ${res.status}`);
+      toast(t("man.upload.ok"));
+      resetFilePick(fFile);
+      fTitle.value = "";
+      refresh();
+    } catch (err) { toast(err.message, "error"); } finally { bUp.disabled = false; }
+  };
+  acts.appendChild(bUp);
+  det.appendChild(acts);
+  initFilePicks(det);
+  return det;
+}
+
+function manSettingsForm(st, refresh) {
+  const s = st.settings;
+  const det = el("details", "man-set");
+  const sum = el("summary");
+  sum.innerHTML = icon("sliders-horizontal", 15);
+  sum.appendChild(el("span", "", t("man.set.title")));
+  det.appendChild(sum);
+  const grid = el("div", "form-grid");
+  const rates = MAN_RATES.includes(s.rate_kib) ? MAN_RATES : [...MAN_RATES, s.rate_kib].sort((a, b) => a - b);
+  const fRate = sel("man-rate", rates.map((k) => [String(k), manRate(k)]), String(s.rate_kib));
+  grid.appendChild(field(t("man.set.rate"), fRate, t("man.set.rate.hint")));
+  const fFile = inp("man-maxfile", s.max_file_mb, "number", { min: 1, max: 2048 });
+  grid.appendChild(field(t("man.set.file"), fFile));
+  const fTotal = inp("man-maxtotal", s.max_total_mb, "number", { min: 16, max: 32768 });
+  const lTotal = field(t("man.set.total"), fTotal, t("man.set.total.hint", { free: st.free_bytes == null ? "?" : fmtSize(st.free_bytes) }));
+  grid.appendChild(lTotal);
+  det.appendChild(grid);
+  const acts = el("div", "dev-actions");
+  const bSave = iconButton("btn primary with-icon", "check", t("man.set.save.tip"), t("man.set.save"));
+  bSave.onclick = async () => {
+    try {
+      await api("/api/manuals/settings", { method: "PUT", json: { paused: s.paused, rate_kib: Number(fRate.value), max_file_mb: Number(fFile.value) || 200, max_total_mb: Number(fTotal.value) || 2048 } });
+      toast(t("man.set.saved"));
+      refresh();
+    } catch (err) { toast(err.message, "error"); }
+  };
+  acts.appendChild(bSave);
+  det.appendChild(acts);
+  return det;
+}
+
+async function renderManuals(body, d) {
+  clearTimeout(MAN.timer);
+  const wrap = el("div", "man-pane");
+  body.appendChild(wrap);
+  if (!(d.vendor || "").trim()) {
+    const hint = el("div", "empty-hint man-novendor");
+    hint.appendChild(iconEl("span", "", "book-open", 18));
+    hint.appendChild(el("span", "", t("man.novendor")));
+    wrap.appendChild(hint);
+    return;
+  }
+  const intro = el("div", "man-intro");
+  intro.appendChild(el("span", "", t("man.intro")));
+  intro.appendChild(el("b", "", [d.vendor, d.model].filter(Boolean).join(" ")));
+  wrap.appendChild(intro);
+  const statusBox = el("div", "man-status");
+  const listBox = el("div", "man-list");
+  wrap.append(statusBox, listBox);
+  let r;
+  const visible = () => wrap.isConnected && DEV.tab === "manuals" && DEV.sel === d.id;
+  const load = async () => {
+    try { r = await api(`/api/manuals?${manQuery(d)}`); }
+    catch (err) { listBox.innerHTML = ""; listBox.appendChild(el("div", "empty-hint", err.message)); return false; }
+    return true;
+  };
+  const paint = () => {
+    manStatusBar(statusBox, r.status, refresh);
+    listBox.innerHTML = "";
+    if (!r.docs.length) listBox.appendChild(el("div", "empty-hint", t(r.admin ? "man.empty" : "man.empty.viewer")));
+    for (const doc of r.docs) listBox.appendChild(manDocRow(doc, r, d, refresh));
+    clearTimeout(MAN.timer);
+    const busy = r.docs.some((x) => x.status === "queued" || x.status === "downloading") || (r.status && r.status.current);
+    if (busy) MAN.timer = setTimeout(async () => { if (visible() && await load() && visible()) paint(); }, 3000);
+  };
+  async function refresh() { if (await load() && visible()) paint(); }
+  if (!(await load()) || !wrap.isConnected) return;
+  paint();
+  wrap.appendChild(manFindBox(r, d, refresh));
+  if (r.admin && !DEV.ro) {
+    wrap.appendChild(manAddForm(r, d, refresh));
+    if (r.status) wrap.appendChild(manSettingsForm(r.status, refresh));
   }
 }
 
@@ -7742,6 +8095,11 @@ async function renderBackups() {
   $("#bk-sz-history").textContent = d.history_bytes ? `(${fmtSize(d.history_bytes)})` : "";
   $("#bk-sz-firmware").textContent = d.firmware_bytes ? `(${fmtSize(d.firmware_bytes)})` : "";
   $("#bk-sz-logs").textContent = d.logs_bytes ? `(${fmtSize(d.logs_bytes)})` : "";
+  // Handbücher: nur fragen, wenn Dateien vorhanden sind; keine Vorauswahl (bewusste Antwort)
+  $("#bk-man").classList.toggle("hidden", !d.manuals_bytes);
+  $("#bk-sz-manuals").textContent = d.manuals_bytes ? `(${fmtSize(d.manuals_bytes)})` : "";
+  $("#bk-man-yes").checked = false;
+  $("#bk-man-no").checked = false;
   list.innerHTML = "";
   if (!d.backups.length) { list.appendChild(el("div", "empty-hint", t("bk.empty"))); return; }
   const targets = (d.targets || []).filter((x) => x.available);
@@ -7761,6 +8119,7 @@ async function renderBackups() {
       if (b.includes.history) inc.push(t("bk.inc.history"));
       if (b.includes.firmware) inc.push(t("bk.inc.firmware"));
       if (b.includes.logs) inc.push(t("bk.inc.logs"));
+      if (b.includes.manuals) inc.push(t("bk.inc.manuals"));
       parts.push(inc.length ? "+ " + inc.join(", ") : t("bk.inc.none"));
     }
     meta.appendChild(el("div", "kfp", parts.filter(Boolean).join(" · ")));
@@ -7800,6 +8159,14 @@ async function createBackup() {
   const pass = $("#bk-pass").value;
   if (pass.length < 8) { toast(t("bk.pass.short"), "error"); $("#bk-pass").focus(); return; }
   if (pass !== $("#bk-pass2").value) { toast(t("bk.pass.mismatch"), "error"); $("#bk-pass2").focus(); return; }
+  const askMan = !$("#bk-man").classList.contains("hidden");
+  if (askMan && !$("#bk-man-yes").checked && !$("#bk-man-no").checked) {
+    toast(t("bk.manuals.ask"), "error");
+    $("#bk-man").classList.add("bk-man-need");
+    $("#bk-man-yes").focus();
+    return;
+  }
+  $("#bk-man").classList.remove("bk-man-need");
   const btn = $("#btn-bk-create");
   btn.disabled = true;
   $("#bk-status").textContent = t("bk.creating");
@@ -7812,6 +8179,7 @@ async function createBackup() {
         history: $("#bk-inc-history").checked,
         firmware: $("#bk-inc-firmware").checked,
         logs: $("#bk-inc-logs").checked,
+        manuals: askMan && $("#bk-man-yes").checked,
       },
     });
     $("#bk-status").textContent = t("bk.created", { name: r.name, size: fmtSize(r.size) });
@@ -8090,6 +8458,7 @@ const HELP_GUIDES = [
   { id: "macros", icon: "square-code", steps: ["mx-lib", "mx-edit", "mx-export"] },
   { id: "devapi", icon: "plug", steps: ["da-exec", "da-setup"] },
   { id: "fwinst", icon: "calendar-clock", admin: true, steps: ["fw-repo", "fw-install", "fw-template", "fw-log"] },
+  { id: "manuals", icon: "book-open", steps: ["manuals", "manuals-add", "manuals-backup"] },
   // Einrichtung per Umgebungsvariablen (Schaubilder aus scripts/doku-screenshots/f_env.js,
   // Systemzustand-Fotos aus g_env.js)
   { id: "envbase", icon: "sliders-horizontal", admin: true, steps: ["env-where", "env-format", "env-check"] },

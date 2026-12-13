@@ -194,6 +194,7 @@ click or what to enter. The same illustrated guides are built into the app: pres
 | 23 | [Install firmware on devices](docs/en/guides/23-firmware-installation.md) | up to 5 versions per device type, install command via SSH or manufacturer API now or scheduled, over LAN or Wi-Fi, installation log with export |
 | 25 | [Macros and scripts](docs/en/guides/25-macros-and-scripts.md) | keep command sequences and scripts in folders, import/export (.txt, .json, no extension), run them with Multi-Exec |
 | 26 | [Device APIs](docs/en/guides/26-device-apis.md) | send messages to vendor APIs (Lightware LW3, SVSI, Crestron REST, HTTP/NMOS) and see the replies; setup hints, automatic setup |
+| 24 | [Manuals and datasheets](docs/en/guides/24-manuals.md) | datasheets/manuals per manufacturer and model, bandwidth-limited download, available offline |
 
 <table>
 <tr>

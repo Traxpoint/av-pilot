@@ -19,7 +19,7 @@ Repo: https://github.com/Traxpoint/av-pilot Deployment als Docker-Image / .app-D
   statisch per data-icon; keine Emojis als UI-Icons verwenden),
   Icon: static/icon.svg (+ PNGs).
 - Persistenz: JSON in `$DATA_DIR` (Standard `./data`, im Container `/data`):
-  `store.json` (Verbindungen, Gruppen, Snippets) + `keys/` + `known_hosts` (TOFU)
+  `store.json` (Verbindungen, Gruppen, Snippets) + `manuals.db` + `manuals/` (Handbücher) + `keys/` + `known_hosts` (TOFU)
   + `archives/` + `backups/` (Komplett-Sicherungen, backup.rs) + `app-version.json` + `auth.json` (Login/LDAP/OIDC, 0600) + `vaults/` (Tresore,
   `_team.key`) + `firmware/` + `audit.jsonl` + `tls/` + `ca/` (eigene CA) + `ssh_host_ed25519`.
   Periodisch erfasste Daten (Geräteabfragen, Traps) in SQLite `monitoring.db`
@@ -268,6 +268,19 @@ Repo: https://github.com/Traxpoint/av-pilot Deployment als Docker-Image / .app-D
   Sicherheitskopie (pre-restore) → entpacken/prüfen → vormerken → `restart_soon()` (health::shutdown + exec, gleiche PID).
   API /api/backups* (require_admin), Download nur verschlüsselter Sicherungen, Upload ohne Body-Limit (max. 32 GB, gestreamt).
   UI: Bereich #bk-section oben im Archiv-Modal (renderBackups/createBackup/restoreBackup/waitForRestart). Bilder: j_backup.js.
+  Optionaler Teil `manuals` (Includes.manuals, serde default false; automatische/pre-restore-Sicherungen nie): manuals.db ist
+  immer dabei, ohne Handbücher trennt manuals::detach_files() in der Momentaufnahme die Datei-Verweise (status missing).
+  Sicherungen ohne manuals.db (vor 1.58) behalten beim Wiederherstellen die vorhandene manuals.db. UI: Pflichtfrage #bk-man.
+- `manuals.rs` (seit v1.58): Handbücher/Datenblätter je Hersteller (+ optional Modell, Schlüssel norm_key) in data/manuals.db
+  (docs, meta.settings) + data/manuals/files/<sha256>.<ext> (inhaltsadressiert, dedupliziert). Quellen url (Download) | link | upload.
+  KEINE automatische Suche/Scraping: nur feste Liste VENDORS (Support-Seiten) + DuckDuckGo-Link für den Browser des Benutzers.
+  Download-Task `manuals` (supervise): 30 s nach Start, genau eine Datei zur Zeit, throttle_wait (Settings.rate_kib, Std. 256),
+  5 s Pause, Pause-Schalter, check_space (max_file_mb 200, max_total_mb 2048, RESERVE 1 GiB frei), check_url (http/https, keine
+  Zugangsdaten, kein Loopback/Link-Local/Multicast, auch bei Weiterleitungen), HTML wird abgelehnt (classify), Temp-Fehler 3 Versuche.
+  load()/reconcile: downloading→queued, fehlende Dateien → missing, missing mit vorhandener <sha>.<ext> → ok, Verwaistes löschen.
+  API /api/manuals* (GET Liste + /file: Viewer; Rest Admin, Audit manuals.*); Datei-Auslieferung nur pdf/Bild/Text inline, sonst
+  attachment, nosniff. UI: Reiter „manuals“ in renderDevDetail → renderManuals() (MAN, Poll 3 s nur bei laufendem Download).
+  Bilder: scripts/doku-screenshots/k_manuals.js <lang>. Tests: Unit manuals::tests, API-MAN-01..03, UI-20.
 - `macros.rs` (seit v1.56): Makro-/Skript-Bibliothek = `Snippet` in store.json (kind macro|script, category = Ordnerpfad "A/B",
   description, variables [{name, default, label}], shared + allowed_groups). validate() normalisiert (Makro: getrimmt ohne Leerzeilen,
   Skript: Zeilen unverändert), script_command() = Shebang → `<interp> <<'__AVPILOT_SCRIPT_END__'`, parse_import() (.json = Objekt/Liste/
