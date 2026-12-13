@@ -2083,64 +2083,103 @@ function renderFirmwareServers() {
   wrap.innerHTML = "";
   const srv = S.fwServers;
   if (!srv) { wrap.textContent = t("fw.servers.error"); return; }
-  // Admins: Dienste direkt starten/stoppen (ohne Umgebungsvariable und Neustart)
-  if (S.isAdmin) wrap.appendChild(firmwareServiceSwitches(srv));
-  for (const [key, label] of [["tftp", "TFTP"], ["sftp", "SFTP"]]) {
-    if (srv[key].error) wrap.appendChild(el("div", "form-hint fw-svc-err", t("fw.svc.error", { svc: label, err: srv[key].error })));
-  }
   syncFirmwareServeChoice();
-  if (!srv.tftp.enabled && !srv.sftp.enabled) {
-    wrap.appendChild(el("div", "form-hint", t(S.isAdmin ? "fw.servers.none.admin" : "fw.servers.none")));
-    return;
+  if (srv.bridge_suspected) wrap.appendChild(el("div", "telnet-warn", t("fw.servers.bridge")));
+  const ifs = srv.interfaces || [];
+  const anyOn = srv.tftp.enabled || srv.sftp.enabled;
+  // Kopfzeile: Ports, Obergrenze, erzwungene Dienste
+  wrap.appendChild(el("div", "form-hint", t(S.isAdmin ? "fw.nic.intro.admin" : "fw.nic.intro", {
+    tftp: srv.tftp.port, sftp: srv.sftp.port, max: srv.tftp.max || 6 })));
+  for (const [key, label] of [["tftp", "TFTP"], ["sftp", "SFTP"]]) {
+    if (srv[key].forced) wrap.appendChild(el("div", "form-hint", t("fw.svc.forced.hint", { svc: label, env: srv[key].env || `${label}_SERVER`, listen: (srv[key].listen || []).join(", ") || "–" })));
   }
-  if (srv.bridge_suspected) {
-    wrap.appendChild(el("div", "telnet-warn", t("fw.servers.bridge")));
-  }
-  const svc = [];
-  if (srv.tftp.enabled) svc.push(`TFTP udp/${srv.tftp.port}`);
-  if (srv.sftp.enabled) svc.push(`SFTP tcp/${srv.sftp.port}`);
-  wrap.appendChild(el("div", "form-hint", t("fw.servers.active", { svc: svc.join(" · ") })));
-  if (!srv.addresses.length) { wrap.appendChild(el("div", "form-hint", t("fw.servers.noaddr"))); return; }
-  const table = el("table", "sftp-table audit-table");
-  table.innerHTML = `<thead><tr><th>${esc(t("fw.servers.iface"))}</th><th>${esc(t("fw.servers.ip"))}</th><th>TFTP</th><th>SFTP</th></tr></thead>`;
+  if (!ifs.length) { wrap.appendChild(el("div", "form-hint", t("fw.servers.noaddr"))); return; }
+  const table = el("table", "sftp-table audit-table fw-nic-table");
+  table.innerHTML = `<thead><tr><th>${esc(t("fw.servers.iface"))}</th><th>${esc(t("fw.servers.ip"))}</th>` +
+    `<th>TFTP <span class="muted">udp/${srv.tftp.port}</span></th><th>SFTP <span class="muted">tcp/${srv.sftp.port}</span></th></tr></thead>`;
   const tb = el("tbody");
-  for (const a of srv.addresses) {
+  for (const nic of ifs) {
     const tr = el("tr");
-    tr.innerHTML = `<td>${esc(a.name)}</td><td><code>${esc(a.addr)}</code></td>` +
-      `<td>${a.tftp ? inlineIcon("circle-check") : "–"}</td><td>${a.sftp ? inlineIcon("circle-check") : "–"}</td>`;
+    const tdName = el("td");
+    tdName.appendChild(el("span", "fw-nic-name", nic.name));
+    const kind = nic.kind === "wired" ? "LAN" : nic.kind === "wireless" ? t("fw.nic.wlan") : nic.kind === "virtual" ? t("fw.nic.virtual") : null;
+    if (kind) tdName.appendChild(el("span", "fw-nic-kind", kind));
+    const tdIp = el("td");
+    if (nic.ipv4.length) tdIp.innerHTML = nic.ipv4.map((a) => `<code>${esc(a)}</code>`).join("<br>");
+    else tdIp.appendChild(el("span", "muted", t("fw.nic.noaddr")));
+    tr.append(tdName, tdIp);
+    for (const [key, label] of [["tftp", "TFTP"], ["sftp", "SFTP"]]) {
+      tr.appendChild(firmwareNicCell(srv, nic, key, label));
+    }
     tb.appendChild(tr);
   }
   table.appendChild(tb);
   wrap.appendChild(table);
+  if (!anyOn) wrap.appendChild(el("div", "form-hint", t(S.isAdmin ? "fw.servers.none.admin" : "fw.servers.none")));
 }
 
-// Schalter "TFTP-Server / SFTP-Server aktiv" (nur Admins). Per Umgebungsvariable
-// erzwungene Dienste sind gesperrt (TFTP_SERVER/SFTP_SERVER=on).
-function firmwareServiceSwitches(srv) {
-  const row = el("div", "fw-svc-row");
-  for (const [key, label] of [["tftp", "TFTP"], ["sftp", "SFTP"]]) {
-    const info = srv[key];
-    const lab = el("label", "radio");
-    const cb = el("input");
-    cb.type = "checkbox";
-    cb.id = `fw-svc-${key}`;
-    cb.checked = !!info.running;
-    cb.disabled = !!info.forced;
-    lab.title = info.forced
-      ? t("fw.svc.forced", { svc: label, env: key === "tftp" ? "TFTP_SERVER" : "SFTP_SERVER" })
-      : t(info.running ? "fw.svc.stop.tip" : "fw.svc.start.tip", { svc: label, port: info.port });
-    cb.onchange = async () => {
-      cb.disabled = true;
-      try {
-        await api("/api/firmware/services", { method: "POST", json: { service: key, enabled: cb.checked } });
-        toast(t(cb.checked ? "fw.svc.started" : "fw.svc.stopped", { svc: label }));
-      } catch (e) { toast(e.message, "error"); }
-      loadFirmwareServers();
-    };
-    lab.append(cb, document.createTextNode(" " + t("fw.svc.label", { svc: label, port: info.port, proto: key === "tftp" ? "udp" : "tcp" })));
-    row.appendChild(lab);
+// Eine Zelle "Dienst auf Schnittstelle": Admins Schiebeschalter + Zustand,
+// sonst nur Häkchen. Erzwungene Dienste (TFTP_SERVER/SFTP_SERVER=on) sind gesperrt.
+function firmwareNicCell(srv, nic, key, label) {
+  const td = el("td", "fw-nic-cell");
+  const info = srv[key];
+  const st = nic[key] || {};
+  const serving = info.forced
+    ? (srv.addresses || []).some((a) => a.name === nic.name && a[key])
+    : !!st.running;
+  if (!S.isAdmin) {
+    td.innerHTML = serving ? inlineIcon("circle-check") : "–";
+    return td;
   }
-  return row;
+  const on = info.forced ? serving : !!st.on;
+  const full = !info.forced && !on && (info.ifaces || []).length >= (info.max || 6);
+  const sw = makeSwitch(`fw-svc-${key}-${nic.name}`, on, "");
+  sw.input.disabled = !!info.forced || full;
+  sw.input.setAttribute("aria-label", `${label} ${nic.name}`);
+  sw.label.title = info.forced
+    ? t("fw.svc.forced", { svc: label, env: info.env || `${label}_SERVER` })
+    : full ? t("fw.nic.full", { svc: label, max: info.max || 6 })
+    : t(on ? "fw.nic.stop.tip" : "fw.nic.start.tip", { svc: label, nic: nic.name, port: info.port });
+  sw.input.onchange = async () => {
+    sw.input.disabled = true;
+    const enabled = sw.input.checked;
+    try {
+      const r = await api("/api/firmware/services", { method: "POST", json: { service: key, iface: nic.name, enabled } });
+      const waiting = r.iface && r.iface.waiting;
+      toast(t(enabled ? (waiting ? "fw.nic.waiting.toast" : "fw.nic.started") : "fw.nic.stopped", { svc: label, nic: nic.name }));
+    } catch (e) { toast(e.message, "error"); }
+    loadFirmwareServers();
+  };
+  td.appendChild(sw.label);
+  // Zustand neben dem Schalter: läuft / wartet auf Adresse / Fehler
+  if (!info.forced && st.on) {
+    if (st.error) {
+      const e = el("span", "fw-nic-state err", "");
+      e.innerHTML = inlineIcon("triangle-alert") + " " + esc(t("fw.nic.error"));
+      e.title = st.error;
+      td.appendChild(e);
+    } else if (st.waiting) {
+      const w = el("span", "fw-nic-state wait", t("fw.nic.waiting"));
+      w.title = t("fw.nic.waiting.tip");
+      td.appendChild(w);
+    } else if (st.running) {
+      td.appendChild(el("span", "fw-nic-state ok", t("fw.nic.running")));
+    }
+  }
+  return td;
+}
+
+// Schiebeschalter (Checkbox mit role="switch"); liefert { label, input }.
+function makeSwitch(id, checked, text) {
+  const label = el("label", "switch");
+  const input = el("input");
+  input.type = "checkbox";
+  input.setAttribute("role", "switch");
+  if (id) input.id = id;
+  input.checked = !!checked;
+  label.append(input, el("span", "switch-track"));
+  if (text) label.appendChild(el("span", "switch-text", text));
+  return { label, input };
 }
 
 // Upload-Auswahl "Bereitstellen über": laufende Dienste sind vorausgewählt
@@ -2157,7 +2196,7 @@ function syncFirmwareServeChoice() {
     if (info && (info.running || info.forced)) {
       cb.checked = true;
       cb.disabled = true;
-      if (lab) lab.title = t("fw.serve.running", { svc: key.toUpperCase() });
+      if (lab) lab.title = t("fw.serve.running.nic", { svc: key.toUpperCase(), nic: (info.ifaces || []).join(", ") || info.listen.join(", ") });
     } else {
       cb.checked = !!last[key];
       cb.disabled = false;
@@ -2243,7 +2282,7 @@ async function renderFirmware() {
         if (!confirm(t("fw.delete.confirm", { name: f.filename }))) return;
         try {
           const r = await api(`/api/firmware/${f.id}`, { method: "DELETE" });
-          if (r && r.services_stopped && r.services_stopped.length) toast(t("fw.svc.emptystop", { svc: r.services_stopped.join(" + ") }));
+          if (r && r.services_stopped && r.services_stopped.length) toast(t("fw.svc.emptystop", { svc: r.services_stopped.join(", ") }));
           renderFirmware();
           loadFirmwareServers();
         } catch (e) { toast(e.message, "error"); }

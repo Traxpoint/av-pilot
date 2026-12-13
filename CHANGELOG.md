@@ -6,6 +6,19 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.52.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.52.0) – 2026-12-13
+
+TFTP/SFTP per network interface / TFTP/SFTP je Netzwerkschnittstelle
+
+- **Schiebeschalter statt Kontrollkästchen** im Firmware-Dialog, bei den Download-Adressen und unter „Bereitstellen für Geräte über“.
+- **Eine Instanz je Netzwerkschnittstelle**: Die Tabelle der Download-Adressen zeigt jede Schnittstelle (LAN, WLAN, VLAN) mit ihren Adressen und je einem Schalter für TFTP und SFTP. Bis zu 6 Instanzen je Dienst (`FW_SERVICE_MAX_IFACES`), z. B. auf allen 6 Ports des Align Controllers mit getrennten LANs. Jede Instanz bindet an die Adresse ihrer Schnittstelle und per `SO_BINDTODEVICE` an die Karte selbst; auch TFTP-Antworten verlassen nur diese Karte.
+- **DHCP**: Adresswechsel werden innerhalb von 10 s übernommen (neu binden); ohne Adresse zeigt die Zeile „wartet auf Adresse“ und die Instanz startet, sobald eine da ist.
+- Beim Hochladen starten die Schalter TFTP/SFTP auf allen LAN-/WLAN-Schnittstellen, falls der Dienst noch nirgends läuft. Ältere Einstellungen („an“) gelten als „auf allen LAN-/WLAN-Schnittstellen“. `TFTP_LISTEN_ADDR`/`SFTP_LISTEN_ADDR` gelten nur noch für `TFTP_SERVER=on`/`SFTP_SERVER=on`. Start/Stopp je Schnittstelle im Audit-Log (`TFTP@eth1`).
+- **Slide switches instead of checkboxes** in the firmware dialog, at the download addresses and under “Provide to devices via”.
+- **One instance per network interface**: the table of download addresses shows every interface (LAN, Wi-Fi, VLAN) with its addresses and one switch each for TFTP and SFTP. Up to 6 instances per service (`FW_SERVICE_MAX_IFACES`), e.g. on all 6 ports of the Align Controller with separate LANs. Each instance binds to the address of its interface and via `SO_BINDTODEVICE` to the port itself; TFTP replies also leave through that port only.
+- **DHCP**: address changes are picked up within 10 s (rebind); without an address the row shows “waiting for address” and the instance starts as soon as one is assigned.
+- When uploading, the TFTP/SFTP switches start the service on all LAN/Wi-Fi interfaces if it is not running anywhere yet. Older settings (“on”) count as “on all LAN/Wi-Fi interfaces”. `TFTP_LISTEN_ADDR`/`SFTP_LISTEN_ADDR` now only apply to `TFTP_SERVER=on`/`SFTP_SERVER=on`. Start/stop per interface is audited (`TFTP@eth1`).
+
 ## [1.51.2](https://github.com/Traxpoint/av-pilot/releases/tag/v1.51.2) – 2026-12-13
 
 Tidier log file list / Aufgeräumte Log-Dateiliste

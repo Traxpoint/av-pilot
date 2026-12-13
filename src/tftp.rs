@@ -197,9 +197,23 @@ fn ack_block(data: &[u8]) -> Option<u16> {
 /// TFTP-Server auf einem bereits gebundenen Socket betreiben (Task); läuft, bis
 /// der Task abgebrochen wird (Dienst in der Firmware-Ablage ausgeschaltet, siehe
 /// `fwsvc`). Laufende Übertragungen haben eigene Sockets und laufen zu Ende.
-pub async fn run(state: Arc<AppState>, sock: UdpSocket) -> anyhow::Result<()> {
+///
+/// `device`: Schnittstelle der Instanz; Übertragungs-Sockets binden an dieselbe
+/// Adresse und Schnittstelle, damit Antworten das richtige LAN verlassen.
+pub async fn run(
+    state: Arc<AppState>,
+    sock: UdpSocket,
+    device: Option<String>,
+) -> anyhow::Result<()> {
+    let local_ip = sock
+        .local_addr()
+        .map(|a| a.ip())
+        .unwrap_or(std::net::IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED));
     if let Ok(addr) = sock.local_addr() {
-        tracing::info!("TFTP-Server (read-only) läuft auf udp://{addr}");
+        match &device {
+            Some(d) => tracing::info!("TFTP-Server (read-only) läuft auf udp://{addr} ({d})"),
+            None => tracing::info!("TFTP-Server (read-only) läuft auf udp://{addr}"),
+        }
     }
     let list = allowlist();
     let mut buf = vec![0u8; 2048];
@@ -236,9 +250,10 @@ pub async fn run(state: Arc<AppState>, sock: UdpSocket) -> anyhow::Result<()> {
             continue;
         };
         let state = state.clone();
+        let device = device.clone();
         tokio::spawn(async move {
             let _slot = slot;
-            if let Err(e) = handle_rrq(state, peer, filename, options).await {
+            if let Err(e) = handle_rrq(state, peer, filename, options, local_ip, device).await {
                 tracing::debug!("TFTP-Session {peer}: {e}");
             }
         });
@@ -250,8 +265,11 @@ async fn handle_rrq(
     peer: SocketAddr,
     filename: String,
     options: Vec<(String, String)>,
+    local_ip: std::net::IpAddr,
+    device: Option<String>,
 ) -> anyhow::Result<()> {
-    let sock = UdpSocket::bind(("0.0.0.0", 0)).await?;
+    // Eigener Socket je Übertragung (TFTP-TID), an Adresse/Schnittstelle der Instanz
+    let sock = crate::fwsvc::bind_udp(SocketAddr::new(local_ip, 0), device.as_deref())?;
     let Some((rec, path)) = resolve_firmware(&state, &filename) else {
         sock.send_to(&error_packet(1, "file not found"), peer)
             .await?;

@@ -1,14 +1,14 @@
 {
   "name": "av-pilot",
   "displayName": "AV Pilot",
-  "version": "1.51.2",
+  "version": "1.52.0",
   "description": "AV-Geräte Verbindungsmanager und Überwachung für den NETGEAR Align Controller.",
   "license": "GPL-3.0-or-later",
   "homepage": "https://github.com/Traxpoint/av-pilot",
   "architectures": [
     "amd64"
   ],
-  "image": "av-pilot:1.51.2",
+  "image": "av-pilot:1.52.0",
   "ports": [
     {
       "container": 8080,
@@ -140,12 +140,17 @@
     {
       "name": "SFTP_LISTEN_ADDR",
       "default": "0.0.0.0",
-      "description": "Adressliste für den SFTP-Server (wie WEB_LISTEN_ADDRS)"
+      "description": "Adressliste für den SFTP-Server bei SFTP_SERVER=on (in der App je Schnittstelle geschaltete Instanzen binden an ihre Schnittstelle)"
     },
     {
       "name": "TFTP_LISTEN_ADDR",
       "default": "0.0.0.0",
-      "description": "Adressliste für den TFTP-Server (wie WEB_LISTEN_ADDRS)"
+      "description": "Adressliste für den TFTP-Server bei TFTP_SERVER=on (in der App je Schnittstelle geschaltete Instanzen binden an ihre Schnittstelle)"
+    },
+    {
+      "name": "FW_SERVICE_MAX_IFACES",
+      "default": "6",
+      "description": "Höchstzahl der Netzwerkschnittstellen, auf denen TFTP bzw. SFTP gleichzeitig laufen (je Schnittstelle eine Instanz, 1–64)"
     },
     {
       "name": "PUBLIC_HOSTS",

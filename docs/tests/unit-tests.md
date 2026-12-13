@@ -7,7 +7,7 @@ Die Unit-Tests stehen direkt im Quelltext (`#[cfg(test)] mod tests` am Ende jede
 Sie laufen ohne Netz und ohne externe Dienste mit `cargo test --locked` (Stufe `unit`).
 Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Test im jeweiligen Modul.
 
-**Anzahl:** 189 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
+**Anzahl:** 194 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
 
 | Modul | Bereich | Tests |
 |---|---|---|
@@ -25,7 +25,7 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`discovery`](#discovery) | Discovery: Ziel-Parser, Grenzen, Schnittstellenprüfung | 6 |
 | [`forward`](#forward) | Port-Weiterleitungen: CIDR-Listen, Bind-Regeln, SOCKS5 | 5 |
 | [`fsutil`](#fsutil) |  | 3 |
-| [`fwsvc`](#fwsvc) |  | 2 |
+| [`fwsvc`](#fwsvc) |  | 7 |
 | [`health`](#health) | Selbstüberwachung: Prüfungen, Herzschlag, Uhr, Pausen-Erkennung | 7 |
 | [`hostkeys`](#hostkeys) | Host-Key-Speicher (TOFU) | 3 |
 | [`https_redirect`](#httpsredirect) | HTTP→HTTPS-Umleitung auf demselben Port | 3 |
@@ -255,8 +255,13 @@ Datei: [`src/fwsvc.rs`](../../src/fwsvc.rs) –
 
 | Test | Geprüftes Verhalten |
 |---|---|
-| `choice_roundtrip` | Firmware-Dienste: gespeicherte Auswahl TFTP/SFTP bleibt beim Speichern/Laden erhalten, leere Datei = alles aus |
+| `choice_drops_bad_names_and_duplicates` | Firmware-Dienste: ungültige oder doppelte Schnittstellennamen in der Datei werden verworfen |
+| `choice_migrates_old_bools` | Firmware-Dienste: alte Einstellung {"tftp": true} wird zu "auf allen LAN-/WLAN-Schnittstellen" |
+| `choice_roundtrip` | Firmware-Dienste: gespeicherte Schnittstellenwahl je Dienst bleibt beim Speichern/Laden erhalten, leere Datei = alles aus |
+| `hidden_ifaces` | Firmware-Dienste: Docker-/veth-Brücken erscheinen nicht in der Schnittstellenliste |
+| `iface_names` | Firmware-Dienste: Schnittstellennamen (eth0, eth0.10 …) gültig, Pfadteile und zu lange Namen abgewiesen |
 | `svc_parse` | Firmware-Dienste: Namen tftp/sftp werden erkannt (Groß-/Kleinschreibung egal), andere abgewiesen |
+| `two_instances_same_port_different_ips` | Firmware-Dienste: TFTP und SFTP binden denselben Port auf zwei Adressen (eine Instanz je Netzwerkkarte) |
 
 ## health
 
