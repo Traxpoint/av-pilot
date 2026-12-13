@@ -36,6 +36,14 @@ Macro and script library in Multi-Exec / Makro- und Skript-Bibliothek in Multi-E
 - **Sharing**: entries are private and can be shared with everyone or (admins) with user groups – others may run and copy them, not change them. Part of `store.json` and thus of the full backup; audit entries for create, change, import, export.
 - **Docs**: new guide 25 (de/en, F1 de/en/fr).
 
+## [1.53.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.53.1) – 2026-12-13
+
+Click on the alert badge opens the alert list / Klick auf das Alarm-Zeichen öffnet die Alarmliste
+
+- **Klick auf das rote Alarm-Zeichen** (obere Leiste, Seitenleiste „Geräte“, Knopf „Alarme“, minimiertes Fenster) öffnet das Fenster „Geräte & Überwachung“ direkt mit der Liste der offenen Alarme. Ein Klick auf den Knopf daneben verhält sich wie bisher. Tooltip, Hilfe (F1) und Anleitung 11 ergänzt (de/en/fr).
+- **Clicking the red alert badge** (top bar, “Devices” sidebar tab, “Alerts” button, minimised window) opens the Devices & monitoring window directly on the list of open alerts. Clicking the button next to it works as before. Tooltip, help (F1) and guide 11 updated (de/en/fr).
+- Alarmtabelle: Spalte „Quittiert“ wird bei schmalerem Fenster nicht mehr abgeschnitten. / Alert table: the “Acknowledged” column is no longer cut off in a narrower window.
+
 ## [1.53.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.53.0) – 2026-12-13
 
 Full backup and safe app updates / Komplett-Sicherung und sichere App-Updates
