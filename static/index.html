@@ -580,6 +580,10 @@
     <div class="modal-body mx-layout">
       <aside class="mx-lib" id="mx-lib" aria-labelledby="mx-lib-lbl"></aside>
       <section class="mx-main">
+        <div class="seg mx-target admin-only hidden" id="mx-target" role="tablist" data-i18n-title="mx.target.title" title="Choose where the commands go: SSH connections or the vendor APIs of the devices">
+          <button class="btn small active" id="mx-target-ssh" role="tab" data-icon="terminal" data-i18n-title="mx.target.ssh.title" title="Commands via SSH to the selected connections"><span data-i18n="mx.target.ssh">SSH connections</span></button>
+          <button class="btn small" id="mx-target-api" role="tab" data-icon="plug" data-i18n-title="mx.target.api.title" title="Send messages to the vendor API of the devices (LW3, SVSI, Crestron REST, HTTP) and show the replies"><span data-i18n="mx.target.api">Device APIs</span></button>
+        </div>
         <div class="dnd-col-title"><span id="multi-conns-lbl" data-i18n="multi.conns">Devices (SSH only)</span>
           <span id="multi-count" class="multi-count"></span>
         </div>
@@ -587,10 +591,11 @@
           <input id="multi-filter" type="search" autocomplete="off" data-i18n-ph="multi.filter" placeholder="Filter by name, group or address" data-i18n-title="multi.filter" title="Filter by name, group or address">
           <button class="btn small" id="btn-multi-all" data-i18n="multi.all" data-i18n-title="multi.all.title" title="Select all visible devices">All</button>
           <button class="btn small" id="btn-multi-none" data-i18n="multi.none" data-i18n-title="multi.none.title" title="Clear the selection of all visible devices">None</button>
+          <label class="radio mx-api-only hidden" id="mx-api-allwrap" data-i18n-title="mx.api.all.title" title="Also list devices without a detected API, to set one up by hand"><input type="checkbox" id="mx-api-all"> <span data-i18n="mx.api.all">All devices</span></label>
         </div>
         <div id="multi-conn-list" class="dev-pick" role="group" aria-labelledby="multi-conns-lbl"></div>
         <div class="mx-cmd-head">
-          <label for="multi-cmds" class="mx-cmd-lbl" data-i18n="multi.commands">Commands (one per line)</label>
+          <label for="multi-cmds" class="mx-cmd-lbl" id="mx-cmd-lbl" data-i18n="multi.commands">Commands (one per line)</label>
           <span id="mx-current" class="mx-current hidden"></span>
           <select id="mx-kind" class="mx-kind" data-i18n-title="mx.kind.title" title="Macro: line by line. Script: as a whole, with #! via the named interpreter.">
             <option value="macro" data-i18n="mx.kind.macro">Macro</option>
@@ -602,6 +607,7 @@
         </div>
         <textarea id="multi-cmds" class="mono" rows="6" placeholder="uptime" spellcheck="false"></textarea>
         <span class="form-hint" id="mx-kind-hint"></span>
+        <div class="form-hint mx-api-only hidden" id="mx-api-syntax"></div>
         <div id="mx-vars" class="mx-vars hidden"></div>
         <div class="archive-actions">
           <button class="btn primary" id="btn-multi-run" data-i18n="multi.run">Run on selected devices</button>
@@ -611,6 +617,37 @@
       </section>
     </div>
     <div class="modal-footer"><button class="btn" data-close data-i18n="common.close">Close</button></div>
+  </div>
+</div>
+
+<!-- Modal: Geräte-API einrichten (Art/Port/TLS/Zugang, Hinweise zur Gerätekonfiguration) -->
+<div class="modal-backdrop hidden" id="modal-devapi">
+  <div class="modal modal-wide devapi-modal">
+    <div class="modal-title" id="devapi-title" data-i18n="devapi.title">Set up device API</div>
+    <div class="modal-body">
+      <div class="devapi-dev" id="devapi-dev"></div>
+      <div class="form-grid devapi-grid">
+        <label for="devapi-kind" data-i18n="devapi.kind">API type</label>
+        <select id="devapi-kind" data-i18n-title="devapi.kind.title" title="Automatic = derived from the detected platform"></select>
+        <label for="devapi-port" data-i18n="devapi.port">Port</label>
+        <div class="devapi-port-row">
+          <input id="devapi-port" type="number" min="1" max="65535" data-i18n-title="devapi.port.title" title="Empty = default port of the API type">
+          <label class="radio" data-i18n-title="devapi.tls.title" title="Use HTTPS (only Crestron REST and HTTP)"><input type="checkbox" id="devapi-tls"> <span data-i18n="devapi.tls">HTTPS (TLS)</span></label>
+        </div>
+        <label for="devapi-user" data-i18n="devapi.user">User on the device</label>
+        <input id="devapi-user" type="text" autocomplete="off" data-i18n-title="devapi.user.title" title="Login name for the API (stored with the device)">
+        <label for="devapi-pass" data-i18n="devapi.pass">Password</label>
+        <input id="devapi-pass" type="password" autocomplete="new-password" data-i18n-title="devapi.pass.title" title="Stored encrypted with the device; empty = unchanged">
+      </div>
+      <div class="devapi-hint" id="devapi-hint"></div>
+      <div class="devapi-result hidden" id="devapi-result"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" id="btn-devapi-test" data-icon="activity" data-i18n-title="devapi.test.title" title="Send a harmless read request and show the reply"><span data-i18n="devapi.test">Test connection</span></button>
+      <button class="btn" id="btn-devapi-auto" data-icon="wand" data-i18n-title="devapi.auto.title" title="The app finds port and encryption, stores them and tests the connection. Nothing is changed on the device."><span data-i18n="devapi.auto">Set up automatically</span></button>
+      <button class="btn primary" id="btn-devapi-save" data-i18n="common.save" data-i18n-title="devapi.save.title" title="Store the settings">Save</button>
+      <button class="btn" data-close data-i18n="common.close">Close</button>
+    </div>
   </div>
 </div>
 

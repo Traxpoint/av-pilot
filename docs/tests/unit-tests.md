@@ -7,7 +7,7 @@ Die Unit-Tests stehen direkt im Quelltext (`#[cfg(test)] mod tests` am Ende jede
 Sie laufen ohne Netz und ohne externe Dienste mit `cargo test --locked` (Stufe `unit`).
 Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Test im jeweiligen Modul.
 
-**Anzahl:** 211 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
+**Anzahl:** 216 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
 
 | Modul | Bereich | Tests |
 |---|---|---|
@@ -22,6 +22,7 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`crypto_tests`](#cryptotests) | TLS-Krypto-Provider (main.rs) | 1 |
 | [`customstd`](#customstd) | Eigene AV-Standards: Prüfung, Grenzen, Merkmalsabgleich | 6 |
 | [`demo`](#demo) |  | 5 |
+| [`devapi`](#devapi) |  | 5 |
 | [`devices`](#devices) | Geräte-Inventar, Eingaben, Rechte für Betrachter, Trap-Verarbeitung | 11 |
 | [`discovery`](#discovery) | Discovery: Ziel-Parser, Grenzen, Schnittstellenprüfung | 6 |
 | [`forward`](#forward) | Port-Weiterleitungen: CIDR-Listen, Bind-Regeln, SOCKS5 | 5 |
@@ -213,6 +214,18 @@ Datei: [`src/demo.rs`](../../src/demo.rs) –
 | `load_patterns_stay_in_range` | Tagesverläufe der Demo-Szenarien bleiben zwischen 0 und 1 (Büro werktags lebhaft, sonntags ruhig) |
 | `placeholders_and_hosts` | Platzhalter {n}/{nn} und fortlaufende IP-Adressen mehrfacher Demo-Geräte |
 | `simulation_is_deterministic_and_plausible` | Simulation der Demo-Geräte ist wiederholbar und liefert plausible Werte; echte Geräte werden nie simuliert |
+
+## devapi
+
+Datei: [`src/devapi.rs`](../../src/devapi.rs) – 
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `auto_profiles` | Geräte-API: Art aus der Plattform (Lightware → LW3, Crestron außer Steuerprozessor → REST, SVSI-Encoder → SVSI, NMOS → HTTP, Projektor mit AMX-Beacon → keine); eigene Einstellung und „aus“ gehen vor, Standard-Ports |
+| `cookies_and_encoding` | Crestron-Anmeldung: Set-Cookie-Werte übernehmen/ersetzen, Anmeldedaten URL-kodiert |
+| `http_messages` | HTTP-Nachrichten `METHODE /pfad [Inhalt]` zerlegen, ohne Methode = GET; absolute URLs und Text ohne / abgelehnt |
+| `lw3_reply_parsing` | LW3-Antwort zwischen den Signatur-Klammern auslesen; pE/nE-Zeilen gelten als Fehler, unvollständige Antwort wird erkannt |
+| `validate_settings` | Geräte-API-Einstellungen: Art normalisiert, unbekannte Art und TCP ohne Port abgelehnt |
 
 ## devices
 

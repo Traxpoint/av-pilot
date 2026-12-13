@@ -163,6 +163,8 @@ pub struct Device {
     pub monitor: MonitorSettings,
     /// Gerätetyp für Alarm-Vorlagen (leer = automatisch, siehe alerts::auto_kind)
     pub kind: String,
+    /// Hersteller-API für Multi-Exec (Art, Port, TLS; leer = automatisch)
+    pub api: crate::devapi::ApiSettings,
     pub created: i64,
     pub updated: i64,
     pub last_seen: Option<i64>,
@@ -231,6 +233,47 @@ impl DeviceSecrets {
             crate::vault::device_secret_set(data_dir, id, Some(&text))
         }
     }
+}
+
+/// Anmelde-Passwort eines Geräts (für Hersteller-APIs), falls hinterlegt.
+pub fn login_password(data_dir: &Path, id: &str) -> Option<String> {
+    DeviceSecrets::load(data_dir, id).login_password
+}
+
+/// API-Einstellungen (und optional Anmeldedaten) eines Geräts speichern.
+/// `password`: None = unverändert, Some("") = löschen.
+pub fn set_device_api(
+    state: &AppState,
+    id: &str,
+    api: crate::devapi::ApiSettings,
+    username: Option<String>,
+    password: Option<String>,
+) -> Result<Device, ApiError> {
+    let d = {
+        let mut store = state.devices.store.wr();
+        let d = store
+            .devices
+            .iter_mut()
+            .find(|x| x.id == id)
+            .ok_or_else(|| ApiError::not_found("Gerät nicht gefunden"))?;
+        d.api = api;
+        if let Some(u) = username {
+            d.access.username = clip(&u, 64);
+        }
+        d.updated = now();
+        d.clone()
+    };
+    if let Some(p) = password {
+        let mut s = DeviceSecrets::load(&state.data_dir, id);
+        s.login_password = (!p.is_empty()).then_some(p);
+        s.save(&state.data_dir, id)
+            .map_err(|e| ApiError::internal(e.into()))?;
+    }
+    state
+        .devices
+        .save()
+        .map_err(|e| ApiError::internal(e.into()))?;
+    Ok(d)
 }
 
 /// SNMP-Zugangsdaten eines Geräts (aus Einstellungen + Geheimnissen).
@@ -505,6 +548,20 @@ impl Devices {
     }
 
     /// alle Gruppenpfade inkl. übergeordneter Ebenen
+    /// Zustand laut letzter Prüfung: "up" | "down" | "unknown".
+    /// Kopie aller Geräte.
+    pub fn all(&self) -> Vec<Device> {
+        self.store.rd().devices.clone()
+    }
+
+    pub fn status_online(&self, id: &str) -> String {
+        self.status
+            .lk()
+            .get(id)
+            .map(|s| s.state.clone())
+            .unwrap_or_else(|| "unknown".into())
+    }
+
     pub fn list_groups(&self) -> Vec<String> {
         let mut set = std::collections::BTreeSet::new();
         for d in &self.store.rd().devices {

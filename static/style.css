@@ -1429,3 +1429,44 @@ textarea.mono, input.mono, .mono { font-family: ui-monospace, monospace; font-si
 .snip-pick-list { display: flex; flex-direction: column; gap: 4px; max-height: 50vh; overflow-y: auto; margin-top: 6px; }
 .snip-pick-list .snippet-pick-row { text-align: left; margin: 0; }
 .snip-pick-cat { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin: 6px 2px 0; }
+
+/* Multi-Exec über Geräte-APIs (v1.57) */
+.mx-target { margin-bottom: 8px; }
+.mx-target .btn { display: inline-flex; align-items: center; gap: 6px; }
+.da-row { grid-template-columns: auto auto minmax(0, 1fr) auto auto auto; }
+.da-row .da-cfg { padding: 2px 4px; }
+.da-noapi .dev-pick-name { color: var(--muted); }
+.da-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--bg3); flex: 0 0 auto; }
+.da-dot.da-up { background: var(--green); }
+.da-dot.da-down { background: var(--red); }
+.da-kind { font-size: 11px; padding: 1px 6px; border-radius: 9px; background: var(--bg3); color: var(--fg); white-space: nowrap; font-weight: 500; }
+.da-kind.off { color: var(--muted); }
+#mx-api-syntax { margin-top: 4px; display: grid; gap: 2px; }
+#mx-api-syntax code, .devapi-hint code { font-size: 12px; word-break: break-word; }
+.da-ex { border-left: 3px solid var(--accent); padding: 4px 0 4px 10px; margin: 6px 0; }
+.da-ex.bad { border-left-color: var(--red); }
+.da-sent { display: flex; gap: 6px; align-items: baseline; font-size: 13px; }
+.da-sent code { word-break: break-all; }
+.da-dir { color: var(--accent); font-weight: 700; }
+.da-recv { margin: 4px 0 0; max-height: 260px; overflow: auto; }
+.da-err { display: grid; gap: 4px; justify-items: start; padding: 6px 0; }
+.da-err-msg { color: var(--red); font-weight: 500; white-space: pre-wrap; }
+.devapi-dev { margin-bottom: 10px; color: var(--muted); display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.devapi-grid { grid-template-columns: max-content minmax(0, 1fr); gap: 8px 14px; align-items: center; }
+.devapi-port-row { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+.devapi-port-row input[type=number] { width: 110px; }
+.devapi-hint { margin-top: 14px; padding: 10px 12px; border-radius: var(--radius); background: var(--bg3); }
+.devapi-hint-title { font-weight: 600; margin-bottom: 4px; }
+.devapi-steps { margin: 4px 0 6px 18px; padding: 0; display: grid; gap: 4px; }
+.devapi-devsetup { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+.devapi-dev-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 6px; }
+.devapi-dev-row select { flex: 1 1 240px; min-width: 0; }
+.devapi-result { margin-top: 12px; padding: 10px 12px; border-radius: var(--radius); border: 1px solid var(--red); }
+.devapi-result.ok { border-color: var(--green); }
+.devapi-res-title { font-weight: 600; margin-bottom: 4px; }
+.devapi-modal { width: 820px; }
+.devapi-grid label { margin: 0; font-size: 13px; }
+.devapi-grid input, .devapi-grid select { margin-top: 0; }
+.devapi-port-row label.radio, .devapi-dev-row label.radio, #mx-api-allwrap { display: inline-flex; align-items: center; gap: 6px; margin: 0; color: var(--fg); font-size: 13px; white-space: nowrap; }
+.devapi-modal .modal-footer { justify-content: flex-end; flex-wrap: wrap; }
+.devapi-modal .modal-footer .btn, .devapi-dev-row .btn { white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }

@@ -6,7 +6,22 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
-## [1.56.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.56.0) – 2026-12-13
+## [1.57.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.57.0) – 2026-12-13
+
+Device APIs in Multi-Exec / Geräte-APIs in Multi-Exec
+
+- **Geräte-APIs als Ziel in Multi-Exec** (Umschalter *SSH-Verbindungen | Geräte-APIs*, nur Admins): Nachrichten an Lightware LW3 (TCP 6107, Signatur je Nachricht), SVSI N-Series (TCP 50002), Crestron REST (CresNext, HTTPS mit Anmeldung über `/userlogin.html`), HTTP/REST bzw. NMOS (optional Basic-Auth) und einfache TCP-Text-Schnittstellen senden; die Antwort jeder Nachricht erscheint je Gerät. Bis zu 20 Geräte und 50 Nachrichten auf einmal, Makros und Platzhalter wie bei SSH.
+- **API-Art automatisch** aus der erkannten Plattform (Lightware, Crestron außer Steuerprozessoren, SVSI-Encoder/-Decoder, Matrox/NMOS/IPMX) oder von Hand je Gerät (Art, Port, TLS, Benutzer, Passwort verschlüsselt).
+- **Einrichtungshinweise** je API-Art laut Hersteller-Dokumentation (z. B. Cleartext Login bei Lightware, nur eine Verbindung und „Secure Ports Only“ bei SVSI, Authentifizierung bei Crestron) und Fehlermeldungen mit Hinweis, was am Gerät zu tun ist.
+- **Automatisch einrichten**: Port und TLS suchen, speichern und Verbindung prüfen – ohne Änderung am Gerät. **Am Gerät einrichten** (Crestron): Authentifizierung über die SSH-Konsole einschalten und Administrator anlegen (`AUTH ON`), nur nach ausdrücklicher Bestätigung, optional mit Neustart. Alles im Audit-Log.
+- **Doku**: neue Anleitung 26 (de/en, F1 de/en/fr).
+- **Device APIs as a Multi-Exec target** (switch *SSH connections | Device APIs*, admins only): send messages to Lightware LW3 (TCP 6107, signature per message), SVSI N-Series (TCP 50002), Crestron REST (CresNext, HTTPS with login via `/userlogin.html`), HTTP/REST or NMOS (optional Basic Auth) and simple TCP text interfaces; the reply to every message is shown per device. Up to 20 devices and 50 messages at once, macros and placeholders as with SSH.
+- **API type automatic** from the detected platform (Lightware, Crestron except control processors, SVSI encoders/decoders, Matrox/NMOS/IPMX) or by hand per device (type, port, TLS, user, password stored encrypted).
+- **Setup hints** per API type from the vendor documentation (e.g. Cleartext Login on Lightware, single connection and “Secure ports only” on SVSI, authentication on Crestron) and error messages with a hint what to do on the device.
+- **Set up automatically**: find port and TLS, store them and test the connection – without changing the device. **Set up on device** (Crestron): switch authentication on via the SSH console and create the administrator (`AUTH ON`), only after explicit confirmation, optionally with restart. Everything in the audit log.
+- **Docs**: new guide 26 (de/en, F1 de/en/fr).
+
+## 1.56.0 – 2026-12-13 (mit 1.57.0 veröffentlicht / released with 1.57.0)
 
 Macro and script library in Multi-Exec / Makro- und Skript-Bibliothek in Multi-Exec
 

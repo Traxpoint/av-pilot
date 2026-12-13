@@ -505,6 +505,49 @@ describe("Weboberfläche im Browser", opt, () => {
     await page.context().close();
   });
 
+  test("UI-26 Multi-Exec über Geräte-APIs: Umschalter, Senden/Empfangen, Einrichtungsdialog mit Hinweisen", async () => {
+    const admin = await setupAdminApi();
+    // simuliertes LW3-Gerät auf 127.0.0.1
+    const net = await import("node:net");
+    const srv = net.createServer((c) => c.on("data", (d) => {
+      for (const line of d.toString().split("\r\n").filter(Boolean)) {
+        const [sig] = line.split("#");
+        c.write(`{${sig}\r\npr /.ProductName=UI-Matrix\r\n}\r\n`);
+      }
+    }));
+    await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+    const dev = (await admin.post("/api/devices", { name: "UI LW3", host: "127.0.0.1", group: "UI-Halle", standards_manual: ["lightware"] })).json;
+    await admin.put(`/api/devapi/${dev.id}`, { api: { kind: "lw3", port: srv.address().port } });
+    const page = await newPage();
+    await uiLogin(page);
+    await page.click("#btn-multiexec");
+    await page.click("#mx-target-api");
+    await page.waitForSelector('#multi-conn-list .da-row:has-text("UI LW3")');
+    assert.ok(await page.isHidden("#mx-kind"), "Makro/Skript-Auswahl im API-Modus aus");
+    await page.check('#multi-conn-list .da-row:has-text("UI LW3") input');
+    assert.match(await page.textContent("#mx-api-syntax"), /Lightware LW3/);
+    await page.fill("#multi-cmds", "GET /.ProductName");
+    await page.click("#btn-multi-run");
+    await page.waitForSelector(".da-result .da-recv");
+    assert.equal(await page.textContent(".da-result .da-recv"), "pr /.ProductName=UI-Matrix");
+    // Einrichtungsdialog: Hinweise je Art, Crestron zeigt die Einrichtung am Gerät
+    await page.click('#multi-conn-list .da-row:has-text("UI LW3") .da-cfg');
+    await page.waitForSelector("#modal-devapi:not(.hidden)");
+    assert.match(await page.textContent("#devapi-hint"), /6107/);
+    await page.selectOption("#devapi-kind", "crestron");
+    await page.waitForSelector(".devapi-devsetup #btn-devapi-macro");
+    assert.ok(await page.isDisabled("#btn-devapi-macro"), "ohne SSH-Verbindung zur Adresse gesperrt");
+    await page.selectOption("#devapi-kind", "lw3");
+    await page.click("#btn-devapi-test");
+    await page.waitForSelector("#devapi-result.ok");
+    // zurück auf SSH: alte Liste und Makro-Auswahl wieder da
+    await page.click("#modal-devapi [data-close]");
+    await page.click("#mx-target-ssh");
+    assert.ok(await page.isVisible("#mx-kind"));
+    srv.close();
+    await page.context().close();
+  });
+
   test("UI-13 Keine JavaScript-Fehler über alle Browser-Tests", () => {
     assert.deepEqual(errors, []);
   });

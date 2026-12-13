@@ -2338,9 +2338,23 @@ async function uploadFirmware() {
 // Multi-Exec: Befehle auf mehreren Geräten gleichzeitig ausführen
 // ---------------------------------------------------------------------------
 function openMultiExecModal() {
+  $("#multi-filter").value = "";
+  $("#mx-target").classList.toggle("hidden", !S.isAdmin);
+  mxSetTarget(S.isAdmin ? DA.mode : "ssh");
+  $("#multi-results").innerHTML = "";
+  $("#multi-status").textContent = "";
+  renderMacroLib($("#mx-lib"), { mode: "multi" });
+  refreshMacroLibs();
+  mxShowCurrent();
+  mxRenderVars();
+  $("#modal-multiexec").classList.remove("hidden");
+  if (DA.mode === "ssh" && S.connections.length > 8) setTimeout(() => $("#multi-filter").focus(), 50);
+}
+
+// Liste der SSH-Verbindungen (nach Verbindungsgruppe)
+function renderSshList() {
   const wrap = $("#multi-conn-list");
   wrap.innerHTML = "";
-  $("#multi-filter").value = "";
   const conns = S.connections.filter((x) => (x.protocol || "ssh") === "ssh");
   if (!conns.length) {
     wrap.appendChild(el("div", "empty-hint", t("multi.empty")));
@@ -2383,14 +2397,6 @@ function openMultiExecModal() {
     wrap.appendChild(sec);
   }
   updateMultiCount();
-  $("#multi-results").innerHTML = "";
-  $("#multi-status").textContent = "";
-  renderMacroLib($("#mx-lib"), { mode: "multi" });
-  refreshMacroLibs();
-  mxShowCurrent();
-  mxRenderVars();
-  $("#modal-multiexec").classList.remove("hidden");
-  if (conns.length > 8) setTimeout(() => $("#multi-filter").focus(), 50);
 }
 
 // Filter anwenden: blendet Zeilen und leere Gruppen aus.
@@ -2417,13 +2423,14 @@ function filterMultiExec() {
 
 // Zähler oben und Zustand der Gruppen-Checkboxen (alle/teilweise/keine) aktualisieren.
 function updateMultiCount() {
-  const all = [...document.querySelectorAll("#multi-conn-list .dev-pick-row input")];
+  const all = [...document.querySelectorAll("#multi-conn-list .dev-pick-row input:not(:disabled)")];
   const sel = all.filter((c) => c.checked).length;
   $("#multi-count").textContent = all.length ? t("multi.selected", { n: sel, total: all.length }) : "";
   document.querySelectorAll("#multi-conn-list .dev-pick-group").forEach((sec) => {
-    const cbs = [...sec.querySelectorAll(".dev-pick-row input")];
+    const cbs = [...sec.querySelectorAll(".dev-pick-row input:not(:disabled)")];
     const k = cbs.filter((c) => c.checked).length;
     const g = sec.querySelector(".dev-pick-gcb");
+    g.disabled = !cbs.length;
     g.checked = k > 0 && k === cbs.length;
     g.indeterminate = k > 0 && k < cbs.length;
     sec.querySelector(".dev-pick-gcount").textContent = `${k}/${cbs.length}`;
@@ -2431,6 +2438,7 @@ function updateMultiCount() {
 }
 
 async function runMultiExec() {
+  if (DA.mode === "api") return runApiExec();
   const ids = [...document.querySelectorAll("#multi-conn-list .dev-pick-row input:checked")].map((c) => c.value);
   const kind = $("#mx-kind").value;
   const raw = $("#multi-cmds").value;
@@ -2465,6 +2473,400 @@ async function runMultiExec() {
   } finally {
     btn.disabled = false;
   }
+}
+
+// ---------------------------------------------------------------------------
+// Multi-Exec über Hersteller-APIs (LW3, SVSI, Crestron REST, HTTP, TCP) – nur Admins
+// ---------------------------------------------------------------------------
+const DA = { mode: "ssh", targets: [], cur: null };
+const DA_KINDS = ["lw3", "svsi", "crestron", "http", "tcp"];
+
+function daKindName(k) { return t("devapi.kind." + k); }
+
+// Ziel umschalten: SSH-Verbindungen oder Geräte-APIs
+function mxSetTarget(mode) {
+  DA.mode = mode === "api" && S.isAdmin ? "api" : "ssh";
+  const api = DA.mode === "api";
+  $("#mx-target-ssh").classList.toggle("active", !api);
+  $("#mx-target-api").classList.toggle("active", api);
+  $("#mx-target-ssh").setAttribute("aria-selected", String(!api));
+  $("#mx-target-api").setAttribute("aria-selected", String(api));
+  document.querySelectorAll("#modal-multiexec .mx-api-only").forEach((n) => n.classList.toggle("hidden", !api));
+  $("#mx-kind").classList.toggle("hidden", api);
+  $("#mx-kind-hint").classList.toggle("hidden", api);
+  $("#multi-conns-lbl").textContent = t(api ? "mx.api.devices" : "multi.conns");
+  $("#mx-cmd-lbl").textContent = t(api ? "mx.api.messages" : "multi.commands");
+  $("#btn-multi-run").textContent = t(api ? "mx.api.run" : "multi.run");
+  $("#multi-cmds").placeholder = api ? "GET /.ProductName" : "uptime";
+  $("#multi-results").innerHTML = "";
+  $("#multi-status").textContent = "";
+  $("#multi-filter").value = "";
+  if (api) loadApiTargets();
+  else renderSshList();
+}
+
+async function loadApiTargets() {
+  const wrap = $("#multi-conn-list");
+  wrap.innerHTML = "";
+  wrap.appendChild(el("div", "empty-hint", t("common.loading")));
+  try {
+    const r = await api("/api/devapi/targets");
+    DA.targets = r.devices || [];
+  } catch (e) {
+    wrap.innerHTML = "";
+    wrap.appendChild(el("div", "empty-hint", e.message));
+    return;
+  }
+  renderApiList();
+}
+
+// Checkbox-Zustand über Neuaufbau hinweg erhalten
+function daChecked() {
+  return new Set([...document.querySelectorAll("#multi-conn-list .dev-pick-row input:checked")].map((c) => c.value));
+}
+
+function renderApiList() {
+  const keep = daChecked();
+  const wrap = $("#multi-conn-list");
+  wrap.innerHTML = "";
+  const all = $("#mx-api-all").checked;
+  const list = DA.targets.filter((d) => all || d.profile);
+  if (!list.length) {
+    wrap.appendChild(el("div", "empty-hint", t(DA.targets.length ? "mx.api.none" : "mx.api.nodevices")));
+    updateMultiCount();
+    mxApiSyntax();
+    return;
+  }
+  const groups = new Map();
+  for (const d of list) {
+    const g = d.group || "";
+    if (!groups.has(g)) groups.set(g, []);
+    groups.get(g).push(d);
+  }
+  const names = [...groups.keys()].sort((a, b) => (a === "" ? 1 : b === "" ? -1 : a.localeCompare(b)));
+  for (const g of names) {
+    const sec = el("div", "dev-pick-group");
+    const gname = g || t("dev.nogroup");
+    const head = el("label", "dev-pick-head");
+    head.title = t("multi.group.title");
+    const gcb = el("input");
+    gcb.type = "checkbox";
+    gcb.className = "dev-pick-gcb";
+    head.append(gcb, el("span", "grip"), el("span", "dev-pick-gname", gname), el("span", "dev-pick-gcount", ""));
+    sec.appendChild(head);
+    gcb.onchange = () => {
+      sec.querySelectorAll(".dev-pick-row:not(.hidden) input:not(:disabled)").forEach((c) => (c.checked = gcb.checked));
+      updateMultiCount();
+      mxApiSyntax();
+    };
+    for (const d of groups.get(g).sort((a, b) => a.name.localeCompare(b.name))) {
+      const p = d.profile;
+      const row = el("label", "dev-pick-row da-row" + (p ? "" : " da-noapi"));
+      row.dataset.search = `${d.name} ${gname} ${d.host} ${d.vendor || ""} ${d.model || ""} ${p ? p.kind : ""}`.toLowerCase();
+      const cb = el("input");
+      cb.type = "checkbox";
+      cb.value = d.id;
+      cb.disabled = !p;
+      cb.checked = !!p && keep.has(d.id);
+      cb.onchange = () => { updateMultiCount(); mxApiSyntax(); };
+      const dot = el("span", "da-dot da-" + (d.online || "unknown"));
+      dot.title = t("mx.api.state." + (d.online || "unknown"));
+      const badge = el("span", "da-kind" + (p ? "" : " off"), p ? `${daKindName(p.kind)} · ${p.tls ? "TLS " : ""}${p.port}` : t("mx.api.noapi"));
+      badge.title = p ? (p.auto ? t("mx.api.auto.title") : t("mx.api.manual.title")) : t("mx.api.noapi.title");
+      const target = el("span", "dev-pick-target", d.host);
+      const cfg = el("button", "btn tiny icon da-cfg");
+      cfg.type = "button";
+      cfg.innerHTML = inlineIcon("wrench", 14);
+      cfg.title = t("mx.api.cfg.title");
+      cfg.onclick = (e) => { e.preventDefault(); e.stopPropagation(); openDevApi(d.id); };
+      row.append(cb, dot, el("span", "dev-pick-name", d.name), badge, target, cfg);
+      row.title = `${d.name} – ${d.host}${d.model ? " – " + d.model : ""}`;
+      sec.appendChild(row);
+    }
+    wrap.appendChild(sec);
+  }
+  filterMultiExec();
+  mxApiSyntax();
+}
+
+// Syntax-Hinweis passend zu den gewählten Geräten
+function mxApiSyntax() {
+  const box = $("#mx-api-syntax");
+  if (DA.mode !== "api") return;
+  const ids = daChecked();
+  const kinds = [...new Set(DA.targets.filter((d) => ids.has(d.id) && d.profile).map((d) => d.profile.kind))];
+  const show = kinds.length ? kinds : [];
+  box.innerHTML = show.length
+    ? show.map((k) => `<div><b>${esc(daKindName(k))}:</b> <code>${esc(t("devapi.syntax." + k))}</code></div>`).join("")
+    : esc(t("mx.api.syntax.none"));
+}
+
+async function runApiExec() {
+  const ids = [...daChecked()];
+  const raw = $("#multi-cmds").value;
+  if (!ids.length) { toast(t("multi.noconns"), "error"); return; }
+  if (!raw.trim()) { toast(t("multi.nocmds"), "error"); return; }
+  const missing = mxFindVars(raw).filter((n) => !String(MX.varVals[n] ?? "").length);
+  if (missing.length) { toast(t("mx.err.vars", { vars: missing.map((n) => `{${n}}`).join(", ") }), "error"); mxRenderVars(); return; }
+  const messages = mxSubstitute(raw, MX.varVals).split("\n").filter((s) => s.trim());
+  const btn = $("#btn-multi-run");
+  btn.disabled = true;
+  $("#multi-status").textContent = t("multi.running");
+  $("#multi-results").innerHTML = "";
+  try {
+    const r = await api("/api/devapi/exec", { method: "POST", json: { device_ids: ids, messages } });
+    const ok = r.results.filter((x) => x.ok).length;
+    $("#multi-status").textContent = t("multi.done", { ok, n: r.results.length });
+    const wrap = $("#multi-results");
+    for (const res of r.results) wrap.appendChild(daResultBox(res));
+  } catch (e) {
+    $("#multi-status").textContent = e.message;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// Ergebnis eines Geräts: je Nachricht gesendet → empfangen
+function daResultBox(res) {
+  const det = el("details", "key-details da-result");
+  det.open = true;
+  const sum = el("summary");
+  sum.innerHTML = inlineIcon(res.ok ? "circle-check" : "circle-x") + esc(res.name) +
+    ` <span class="da-kind">${esc(daKindName(res.kind))} · ${esc(String(res.port))}</span>`;
+  det.appendChild(sum);
+  if (res.error) det.appendChild(daErrorBox(res.error, res.id));
+  for (const x of res.exchanges || []) det.appendChild(daExchange(x));
+  return det;
+}
+
+function daExchange(x) {
+  const box = el("div", "da-ex" + (x.ok ? "" : " bad"));
+  const s = el("div", "da-sent");
+  s.innerHTML = `<span class="da-dir" title="${esc(t("mx.api.sent"))}">→</span>`;
+  s.appendChild(el("code", "", x.sent));
+  const r = el("pre", "multi-output da-recv");
+  r.textContent = x.received;
+  r.title = t("mx.api.received");
+  box.append(s, r);
+  return box;
+}
+
+function daErrorBox(err, id) {
+  const box = el("div", "da-err");
+  box.appendChild(el("div", "da-err-msg", err.message));
+  const hint = t("devapi.err." + err.code);
+  if (hint && hint !== "devapi.err." + err.code) box.appendChild(el("div", "form-hint", hint));
+  if (id) {
+    const b = el("button", "btn tiny", t("mx.api.cfg"));
+    b.type = "button";
+    b.onclick = () => openDevApi(id);
+    box.appendChild(b);
+  }
+  return box;
+}
+
+// --- Dialog „Geräte-API einrichten“ ----------------------------------------
+function openDevApi(id) {
+  const d = DA.targets.find((x) => x.id === id);
+  if (!d) return;
+  DA.cur = d;
+  $("#devapi-title").textContent = t("devapi.title") + ": " + d.name;
+  $("#devapi-dev").innerHTML = `${inlineIcon("plug", 14)} ${esc(d.host)}${d.vendor ? " · " + esc(d.vendor) : ""}${d.model ? " · " + esc(d.model) : ""}` +
+    (d.api.configured ? ` · <span class="muted">${esc(t("devapi.configured", { when: new Date(d.api.configured * 1000).toLocaleString() }))}</span>` : "");
+  const sel = $("#devapi-kind");
+  sel.innerHTML = "";
+  const autoLbl = d.auto_kind ? t("devapi.kind.auto", { kind: daKindName(d.auto_kind) }) : t("devapi.kind.auto.none");
+  for (const [v, lbl] of [["", autoLbl], ...DA_KINDS.map((k) => [k, daKindName(k)]), ["off", t("devapi.kind.off")]]) {
+    const o = el("option", "", lbl);
+    o.value = v;
+    sel.appendChild(o);
+  }
+  sel.value = d.api.kind || "";
+  $("#devapi-port").value = d.api.port || "";
+  $("#devapi-tls").checked = d.profile ? d.profile.tls : !!d.api.tls;
+  $("#devapi-user").value = d.username || "";
+  $("#devapi-pass").value = "";
+  $("#devapi-pass").placeholder = d.has_password ? t("devapi.pass.keep") : "";
+  $("#devapi-result").classList.add("hidden");
+  devApiRender();
+  $("#modal-devapi").classList.remove("hidden");
+}
+
+function devApiKind() {
+  const v = $("#devapi-kind").value;
+  if (v === "off") return "";
+  return v || (DA.cur && DA.cur.auto_kind) || "";
+}
+
+// Hinweise zur Gerätekonfiguration je API-Art + Einrichtung am Gerät
+function devApiRender() {
+  const k = devApiKind();
+  const tlsOk = k === "crestron" || k === "http";
+  $("#devapi-tls").disabled = !tlsOk;
+  const def = { lw3: 6107, svsi: 50002, crestron: $("#devapi-tls").checked ? 443 : 80, http: $("#devapi-tls").checked ? 443 : 80 }[k];
+  $("#devapi-port").placeholder = def ? String(def) : (k === "tcp" ? t("devapi.port.needed") : "");
+  const hint = $("#devapi-hint");
+  hint.innerHTML = "";
+  if (!k) { hint.appendChild(el("div", "form-hint", t("devapi.hint.none"))); }
+  else {
+    hint.appendChild(el("div", "devapi-hint-title", t("devapi.hint.title", { kind: daKindName(k) })));
+    const ul = el("ul", "devapi-steps");
+    for (let i = 1; i <= 4; i++) {
+      const key = `devapi.hint.${k}.${i}`;
+      const txt = t(key);
+      if (txt && txt !== key) ul.appendChild(el("li", "", txt));
+    }
+    hint.appendChild(ul);
+    const sx = el("div", "form-hint");
+    sx.innerHTML = `${esc(t("devapi.syntax"))} <code>${esc(t("devapi.syntax." + k))}</code>`;
+    hint.appendChild(sx);
+  }
+  // Einrichtung am Gerät: nur Crestron (Authentifizierung über die SSH-Konsole)
+  if (k === "crestron") {
+    const box = el("div", "devapi-devsetup");
+    box.appendChild(el("div", "devapi-hint-title", t("devapi.dev.title")));
+    box.appendChild(el("div", "form-hint", t("devapi.dev.text")));
+    const conns = S.connections.filter((c) => (c.protocol || "ssh") === "ssh" && String(c.host).trim().toLowerCase() === DA.cur.host.trim().toLowerCase());
+    const row = el("div", "devapi-dev-row");
+    const sel = el("select");
+    sel.id = "devapi-conn";
+    sel.title = t("devapi.dev.conn.title");
+    if (!conns.length) {
+      const o = el("option", "", t("devapi.dev.noconn"));
+      o.value = "";
+      sel.appendChild(o);
+      sel.disabled = true;
+    }
+    for (const c of conns) {
+      const o = el("option", "", `${c.name} (${c.username}@${c.host}:${c.port})`);
+      o.value = c.id;
+      sel.appendChild(o);
+    }
+    const rb = el("label", "radio");
+    rb.title = t("devapi.dev.reboot.title");
+    const cb = el("input");
+    cb.type = "checkbox";
+    cb.id = "devapi-reboot";
+    rb.append(cb, document.createTextNode(" " + t("devapi.dev.reboot")));
+    const go = el("button", "btn");
+    go.type = "button";
+    go.id = "btn-devapi-macro";
+    go.innerHTML = inlineIcon("square-code", 16) + `<span>${esc(t("devapi.macro"))}</span>`;
+    go.title = t("devapi.macro.title");
+    go.disabled = !conns.length;
+    go.onclick = devApiDeviceSetup;
+    row.append(sel, rb, go);
+    box.appendChild(row);
+    hint.appendChild(box);
+  }
+}
+
+function devApiBody() {
+  const port = parseInt($("#devapi-port").value, 10);
+  const k = $("#devapi-kind").value;
+  const body = {
+    api: { kind: k, port: port > 0 ? port : null, tls: ($("#devapi-kind").value === "" && !$("#devapi-port").value) ? null : $("#devapi-tls").checked },
+    username: $("#devapi-user").value.trim(),
+  };
+  const pw = $("#devapi-pass").value;
+  if (pw) body.password = pw;
+  return body;
+}
+
+function devApiShow(r) {
+  const box = $("#devapi-result");
+  box.classList.remove("hidden");
+  box.innerHTML = "";
+  box.classList.toggle("ok", !!r.ok);
+  box.appendChild(el("div", "devapi-res-title", t(r.ok ? "devapi.res.ok" : "devapi.res.fail")));
+  if (r.steps && r.steps.length) {
+    const ul = el("ul", "devapi-steps");
+    for (const s of r.steps) {
+      const [a, b, c] = s.split(":");
+      let txt = s;
+      if (a === "port") txt = t(c === "open" ? "devapi.step.port.open" : "devapi.step.port.closed", { port: b });
+      else if (a === "saved") txt = t("devapi.step.saved");
+      else if (a === "test") txt = t(b === "ok" ? "devapi.step.test.ok" : "devapi.step.test.fail");
+      ul.appendChild(el("li", "", txt));
+    }
+    box.appendChild(ul);
+  }
+  if (r.error) box.appendChild(daErrorBox(r.error, null));
+  for (const x of r.exchanges || []) box.appendChild(daExchange(x));
+}
+
+async function devApiReloadCur(device) {
+  if (device) {
+    const i = DA.targets.findIndex((x) => x.id === device.id);
+    if (i >= 0) DA.targets[i] = device;
+    DA.cur = device;
+  } else {
+    await loadApiTargets();
+    DA.cur = DA.targets.find((x) => x.id === DA.cur.id) || DA.cur;
+  }
+  if (DA.mode === "api") renderApiList();
+}
+
+async function devApiSave() {
+  try {
+    const d = await api(`/api/devapi/${encodeURIComponent(DA.cur.id)}`, { method: "PUT", json: devApiBody() });
+    toast(t("devapi.saved"));
+    $("#devapi-pass").value = "";
+    await devApiReloadCur(d);
+    openDevApi(d.id);
+  } catch (e) { toast(e.message, "error"); }
+}
+
+async function devApiAuto() {
+  const btn = $("#btn-devapi-auto");
+  btn.disabled = true;
+  try {
+    const r = await api(`/api/devapi/${encodeURIComponent(DA.cur.id)}/setup`, { method: "POST", json: devApiBody() });
+    if (r.device) await devApiReloadCur(r.device);
+    if (r.device) openDevApi(r.device.id);
+    devApiShow(r);
+  } catch (e) { toast(e.message, "error"); }
+  finally { btn.disabled = false; }
+}
+
+async function devApiTest() {
+  const btn = $("#btn-devapi-test");
+  btn.disabled = true;
+  try {
+    const r = await api(`/api/devapi/${encodeURIComponent(DA.cur.id)}/test`, { method: "POST" });
+    devApiShow(r);
+  } catch (e) { toast(e.message, "error"); }
+  finally { btn.disabled = false; }
+}
+
+// Einrichtung AM GERÄT (Crestron): ändert das Gerät, daher ausdrückliche Bestätigung
+async function devApiDeviceSetup() {
+  const d = DA.cur;
+  const user = $("#devapi-user").value.trim();
+  const pass = $("#devapi-pass").value;
+  const conn = $("#devapi-conn") && $("#devapi-conn").value;
+  if (!conn) { toast(t("devapi.dev.noconn"), "error"); return; }
+  if (!user || pass.length < 6) { toast(t("devapi.dev.needcreds"), "error"); return; }
+  const reboot = $("#devapi-reboot").checked;
+  if (!confirm(t("devapi.dev.confirm", { name: d.name, host: d.host, user }) + (reboot ? "\n\n" + t("devapi.dev.confirm.reboot") : ""))) return;
+  const btn = $("#btn-devapi-macro");
+  btn.disabled = true;
+  try {
+    const r = await api(`/api/devapi/${encodeURIComponent(d.id)}/device-setup`, { method: "POST", json: { connection_id: conn, username: user, password: pass, reboot } });
+    const box = $("#devapi-result");
+    box.classList.remove("hidden");
+    box.classList.toggle("ok", !!r.ok);
+    box.innerHTML = "";
+    box.appendChild(el("div", "devapi-res-title", r.ok ? t(r.status === "already" ? "devapi.dev.already" : "devapi.dev.done") : t("devapi.dev.fail")));
+    if (r.error) box.appendChild(el("div", "da-err-msg", r.error));
+    if (r.transcript) {
+      const pre = el("pre", "multi-output");
+      pre.textContent = r.transcript;
+      box.appendChild(pre);
+    }
+    if (r.ok) await devApiReloadCur(null);
+  } catch (e) { toast(e.message, "error"); }
+  finally { btn.disabled = false; }
 }
 
 // ---------------------------------------------------------------------------
@@ -7226,6 +7628,7 @@ const HELP_GUIDES = [
   { id: "ca", icon: "shield-check", admin: true, steps: ["ca-create", "ca-status", "ca-issue"] },
   { id: "backup", icon: "database", admin: true, steps: ["backup-create", "backup-list", "backup-restart"] },
   { id: "macros", icon: "square-code", steps: ["mx-lib", "mx-edit", "mx-export"] },
+  { id: "devapi", icon: "plug", steps: ["da-exec", "da-setup"] },
   // Einrichtung per Umgebungsvariablen (Schaubilder aus scripts/doku-screenshots/f_env.js,
   // Systemzustand-Fotos aus g_env.js)
   { id: "envbase", icon: "sliders-horizontal", admin: true, steps: ["env-where", "env-format", "env-check"] },
@@ -7984,8 +8387,16 @@ function init() {
   $("#btn-fw-upload").onclick = uploadFirmware;
   initFilePicks();
   $("#btn-multi-run").onclick = runMultiExec;
-  $("#btn-multi-all").onclick = () => { document.querySelectorAll("#multi-conn-list .dev-pick-row:not(.hidden) input").forEach((c) => (c.checked = true)); updateMultiCount(); };
-  $("#btn-multi-none").onclick = () => { document.querySelectorAll("#multi-conn-list .dev-pick-row:not(.hidden) input").forEach((c) => (c.checked = false)); updateMultiCount(); };
+  $("#mx-target-ssh").onclick = () => mxSetTarget("ssh");
+  $("#mx-target-api").onclick = () => mxSetTarget("api");
+  $("#mx-api-all").onchange = renderApiList;
+  $("#devapi-kind").onchange = devApiRender;
+  $("#devapi-tls").onchange = devApiRender;
+  $("#btn-devapi-save").onclick = devApiSave;
+  $("#btn-devapi-auto").onclick = devApiAuto;
+  $("#btn-devapi-test").onclick = devApiTest;
+  $("#btn-multi-all").onclick = () => { document.querySelectorAll("#multi-conn-list .dev-pick-row:not(.hidden) input:not(:disabled)").forEach((c) => (c.checked = true)); updateMultiCount(); mxApiSyntax(); };
+  $("#btn-multi-none").onclick = () => { document.querySelectorAll("#multi-conn-list .dev-pick-row:not(.hidden) input").forEach((c) => (c.checked = false)); updateMultiCount(); mxApiSyntax(); };
   $("#multi-filter").oninput = filterMultiExec;
   $("#btn-disc-start").onclick = runDiscoveryScan;
   $("#disc-iface").onchange = onDiscoveryIfaceChange;
