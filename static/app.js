@@ -6622,7 +6622,13 @@ function buildAbout() {
     const dd = el("dd"); dd.append(...val);
     dl.append(el("dt", "", t(label)), dd);
   };
-  if (S.version) row("about.version", S.version);
+  if (S.version) {
+    // Versionsnummer führt zu den Release Notes dieser Version auf GitHub
+    const v = link(`${ABOUT.repoUrl}/releases/tag/v${encodeURIComponent(S.version)}`, S.version);
+    v.title = t("about.versionLink", { v: S.version });
+    v.setAttribute("aria-label", t("about.versionLink", { v: S.version }));
+    row("about.version", v);
+  }
   if (built) row("about.built", built);
   row("about.author", link(ABOUT.authorUrl, ABOUT.author));
   row("about.source", link(ABOUT.repoUrl, "github.com/Traxpoint/av-pilot"));

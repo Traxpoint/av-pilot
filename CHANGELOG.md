@@ -6,6 +6,13 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.52.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.52.1) – 2026-12-13
+
+Version number links to the release notes / Versionsnummer verlinkt die Release Notes
+
+- **Hilfe (F1) → Über**: Die Versionsnummer ist jetzt ein Link auf die Release Notes genau dieser Version auf GitHub (`…/releases/tag/v<Version>`); öffnet in einem neuen Tab, mit Tooltip.
+- **Help (F1) → About**: the version number is now a link to the release notes of exactly this version on GitHub (`…/releases/tag/v<version>`); opens in a new tab, with tooltip.
+
 ## [1.52.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.52.0) – 2026-12-13
 
 TFTP/SFTP per network interface / TFTP/SFTP je Netzwerkschnittstelle
