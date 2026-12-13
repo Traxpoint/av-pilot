@@ -30,7 +30,7 @@ All [audit log](../users-security.md) events also appear here. The audit log its
 1. **Usage** against the limits: logs are kept for **at most 30 days or 1 GB in total** – whichever
    is reached first. AV Pilot then deletes the oldest files (hourly and whenever the size grows).
 2. **Log files:** one file per day (UTC), large days in parts of 16 MB each.
-3. Select files, choose the **archive target** and click **Archive selection**. Files are written
+3. Select files (click a row), choose the **archive target** and click **Archive selection**. Files are written
    gzip-compressed (typically 5–10 %) to `<target>/av-pilot-logs/`; **delete locally afterwards**
    frees space. **Enforce limits now** deletes whatever lies outside the limits.
 4. **Archive targets** with status and free space. **Show archives** lists them; open them in the

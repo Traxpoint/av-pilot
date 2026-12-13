@@ -6,6 +6,15 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.51.2](https://github.com/Traxpoint/av-pilot/releases/tag/v1.51.2) – 2026-12-13
+
+Tidier log file list / Aufgeräumte Log-Dateiliste
+
+- **Logging → Speicher & Archiv, „Log-Dateien in der App“**: Kontrollkästchen im Tabellenkopf entfernt; stattdessen ist jede Zeile mit einem Klick wählbar (gewählte Zeilen hervorgehoben). Ruhigeres Schriftbild mit klaren Spaltenköpfen, Dateiname und „aktiv“-Abzeichen mit Abstand, Größe rechtsbündig.
+- Aktionszeile neu ausgerichtet: Archivziel, „danach lokal löschen“ (normale Schrift, Kästchen auf der Mittellinie), „Auswahl archivieren“ und „Grenzen jetzt anwenden“ in einheitlicher Höhe mit gleichmäßigen Abständen; Tooltip am Löschen-Kästchen.
+- **Logging → Storage & archive, “Log files in the app”**: removed the checkbox in the table header; each row can now be selected with one click instead (selected rows highlighted). Calmer type with clear column headers, file name and “active” badge spaced apart, size right-aligned.
+- Action row realigned: archive target, “delete locally afterwards” (normal text, box on the centre line), “Archive selection” and “Apply limits now” at the same height with even spacing; tooltip on the delete checkbox.
+
 ## [1.51.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.51.1) – 2026-12-13
 
 Readable user/group cards and device lists / Lesbare Benutzer-/Gruppenkarten und Gerätelisten

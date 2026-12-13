@@ -51,7 +51,7 @@ async function shot(page, file, el = MODAL) {
   await page.evaluate(() => { document.querySelector('#log-store').scrollTop = 0; });
   await mark(page, [
     { sel: '#log-store .db-meter', n: 1, side: 'l' },
-    { sel: '#log-store .db-table', n: 2, side: 'l' },
+    { sel: '#log-store .log-files', n: 2, side: 'l' },
     { sel: '.log-arch-acts', n: 3, side: 'l' },
     { sel: '#log-store .log-target', n: 4, side: 'l' },
   ]);
