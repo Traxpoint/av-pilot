@@ -14,6 +14,7 @@ mod devices;
 mod discovery;
 mod forward;
 mod fsutil;
+mod fwjobs;
 mod fwsvc;
 mod health;
 mod hostkeys;
@@ -156,6 +157,8 @@ async fn main() -> anyhow::Result<()> {
     // Firmware-Download-Dienste (TFTP/SFTP, read-only): per TFTP_SERVER/SFTP_SERVER=on
     // fest an, sonst wie zuletzt in der Firmware-Ablage gewählt (data/firmware_services.json)
     fwsvc::init(state.clone()).await;
+    // Firmware-Installationen (Aufträge, Planer)
+    fwjobs::init(state.clone());
 
     // SNMP: Hintergrund-Abfrage der Geräte + Trap-Empfänger (Default an, udp/1162,
     // da der Container ohne Root läuft; SNMP_TRAP=off schaltet ab)
@@ -632,6 +635,24 @@ fn build_router(state: Arc<AppState>) -> Router {
             post(api::set_firmware_current),
         )
         .route("/api/firmware/{id}", delete(api::delete_firmware))
+        .route(
+            "/api/firmware/install",
+            get(fwjobs::api_overview).post(fwjobs::api_plan),
+        )
+        .route("/api/firmware/install/export", get(fwjobs::api_export))
+        .route("/api/firmware/install/{id}", get(fwjobs::api_job))
+        .route("/api/firmware/install/{id}/log", get(fwjobs::api_job_log))
+        .route(
+            "/api/firmware/install/{id}/cancel",
+            post(fwjobs::api_cancel),
+        )
+        .route("/api/firmware/install/{id}/retry", post(fwjobs::api_retry))
+        .route("/api/firmware/templates", post(fwjobs::api_save_template))
+        .route(
+            "/api/firmware/templates/{id}",
+            delete(fwjobs::api_delete_template),
+        )
+        .route("/fwdl/{token}/{file}", get(fwjobs::public_download))
         .route("/api/multiexec", post(api::multiexec))
         .route("/api/netifs", get(api::list_netifs))
         .route("/api/discovery/scan", post(api::discovery_scan))

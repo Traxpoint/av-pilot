@@ -1471,3 +1471,55 @@ textarea.mono, input.mono, .mono { font-family: ui-monospace, monospace; font-si
 .devapi-port-row label.radio, .devapi-dev-row label.radio, #mx-api-allwrap { display: inline-flex; align-items: center; gap: 6px; margin: 0; color: var(--fg); font-size: 13px; white-space: nowrap; }
 .devapi-modal .modal-footer { justify-content: flex-end; flex-wrap: wrap; }
 .devapi-modal .modal-footer .btn, .devapi-dev-row .btn { white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
+/* ---------- Firmware-Installation (seit v1.54) ---------- */
+.fw-tabs { margin-top: -4px; }
+.fwi-when { display: flex; gap: 6px; }
+.fwi-when select { flex: 0 0 auto; width: auto; }
+.fwi-when input { flex: 1 1 auto; min-width: 0; }
+.fwi-h { margin: 18px 0 8px; font-size: 13px; }
+.fwi-noaccess { color: var(--warn, #e5a50a); cursor: help; }
+.fwi-scroll { overflow-x: auto; max-width: 100%; }
+.fwi-table { font-size: 12.5px; width: 100%; }
+.fwi-table td { vertical-align: top; }
+.fwi-table .fwi-time { white-space: nowrap; }
+.fwi-table .fwi-time .muted { white-space: normal; }
+.fwi-table td, .fwi-table th { padding: 5px 8px; }
+.fwi-table .fwi-st { white-space: nowrap; }
+#fw-pane-log .log-filters #fwl-q { flex: 1 1 180px; width: 180px; min-width: 110px; }
+.fwi-table tr.clickable { cursor: pointer; }
+.fwi-table tr.clickable:hover { background: var(--hover); }
+.fwi-table tr.sel { background: rgba(53,132,228,.14); }
+.fwi-acts { white-space: nowrap; text-align: right; }
+.fwi-st { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; border: 1px solid var(--border); background: var(--bg3); }
+.fwi-st.ok { color: var(--ok, #2ec27e); border-color: color-mix(in srgb, var(--ok, #2ec27e) 55%, transparent); }
+.fwi-st.err { color: var(--danger, #d33); border-color: color-mix(in srgb, var(--danger, #d33) 55%, transparent); }
+.fwi-st.run { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+.fwi-st.plan { color: var(--fg); }
+.fwi-st.muted { color: var(--muted); }
+.fwi-tpl-form { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+.fwi-tpl-form .archive-actions select { width: auto; margin: 0; }
+#fwl-detail { margin-top: 12px; }
+.fwl-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 6px; }
+.fwl-title { flex: 1 1 auto; min-width: 0; }
+.fwl-acts { display: flex; gap: 6px; }
+.fwl-acts .btn { margin: 0; }
+.fwl-err { flex-basis: 100%; color: var(--danger, #d33); font-size: 12.5px; }
+.fwl-lines {
+  border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg2, var(--bg3));
+  max-height: min(42vh, 380px); overflow: auto; padding: 6px 0;
+  font-family: ui-monospace, monospace; font-size: 12px;
+}
+.fwl-line { display: grid; grid-template-columns: auto 48px minmax(0, 1fr); gap: 10px; padding: 1px 10px; }
+.fwl-ts { color: var(--muted); white-space: nowrap; }
+.fwl-lvl { color: var(--muted); }
+.fwl-msg { white-space: pre-wrap; overflow-wrap: anywhere; }
+.fwl-line.lvl-warn .fwl-lvl, .fwl-line.lvl-warn .fwl-msg { color: var(--warn, #e5a50a); }
+.fwl-line.lvl-error .fwl-lvl, .fwl-line.lvl-error .fwl-msg { color: var(--danger, #d33); }
+.fwl-line.lvl-out .fwl-msg { color: var(--fg); opacity: .85; }
+.fwl-line.lvl-out .fwl-lvl { opacity: .6; }
+.fw-vcount { margin-left: 8px; font-size: 11.5px; font-weight: 500; color: var(--muted); }
+.fw-vcount.full { color: var(--warn, #e5a50a); }
+#fwl-list .fwi-scroll { max-height: min(38vh, 360px); overflow: auto; border: 1px solid var(--border); border-radius: var(--radius); }
+#fwl-list table.sftp th { background: var(--bg2); }
+.fwi-tpl-form .archive-actions .btn { white-space: nowrap; }
+.fwi-tpl-form .archive-actions select { flex: 0 1 auto; max-width: 340px; }

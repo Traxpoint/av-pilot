@@ -2243,11 +2243,14 @@ function toggleFirmwareUrls(row, f) {
   row.after(box);
 }
 
-function openFirmwareModal() {
+function openFirmwareModal(tab) {
   loadFirmwareServers();
   renderFirmware();
   document.querySelectorAll("#modal-firmware .admin-only").forEach((n) => n.classList.toggle("hidden", !S.isAdmin));
   $("#modal-firmware").classList.remove("hidden");
+  let last = "repo";
+  try { last = localStorage.getItem("avpilot_fw_tab") || "repo"; } catch (_) {}
+  showFwTab(typeof tab === "string" ? tab : last);
 }
 
 async function renderFirmware() {
@@ -2261,7 +2264,12 @@ async function renderFirmware() {
   for (const [type, list] of Object.entries(byType)) {
     const det = el("details", "key-details");
     det.open = true;
-    det.appendChild(el("summary", "", type));
+    const sum = el("summary", "", type);
+    const nVer = new Set(list.map((f) => f.version)).size;
+    const cnt = el("span", `fw-vcount${nVer >= 5 ? " full" : ""}`, t("fw.versions", { n: nVer, max: 5 }));
+    if (nVer >= 5) cnt.title = t("fw.versions.full", { type, max: 5 });
+    sum.appendChild(cnt);
+    det.appendChild(sum);
     for (const f of list) {
       const row = el("div", "key-row snippet-row");
       const meta = el("div", "kmeta");
@@ -2332,6 +2340,443 @@ async function uploadFirmware() {
   } finally {
     btn.disabled = false;
   }
+}
+
+// ---------------------------------------------------------------------------
+// Firmware-Installation (seit v1.54): Reiter Installation + Installationsprotokoll
+// ---------------------------------------------------------------------------
+const FWI = { tab: "repo", data: null, files: [], devices: [], sel: null, timer: null };
+
+// Beispiele als Ausgangspunkt – herstellerneutral, vor dem Einsatz am Handbuch prüfen
+const FWI_EXAMPLES = [
+  { key: "busybox", name: "Linux/BusyBox: TFTP holen + Update-Skript", method: "ssh", transfer: "tftp",
+    command: "cd /tmp && tftp -g -r {path} -l {file} {server} {tftp_port} && echo \"{sha256}  /tmp/{file}\" | sha256sum -c - && /usr/sbin/firmware-update /tmp/{file}", ok_text: "", fail_text: "FAILED" },
+  { key: "curl", name: "Linux: HTTP holen (curl) + Update-Skript", method: "ssh", transfer: "http",
+    command: "curl -fsSk -o /tmp/{file} \"{url}\" && echo \"{sha256}  /tmp/{file}\" | sha256sum -c - && /usr/sbin/firmware-update /tmp/{file}", ok_text: "", fail_text: "FAILED" },
+  { key: "cli", name: "Geräte-CLI: Update von URL", method: "ssh", transfer: "tftp",
+    command: "firmware update url {url}", ok_text: "", fail_text: "error" },
+  { key: "api", name: "Hersteller-API: Update-Auftrag mit URL (JSON)", method: "http", transfer: "http",
+    http_method: "POST", http_url: "https://{host}/api/v1/firmware/update", http_content_type: "application/json",
+    http_body: "{\"url\": \"{url}\", \"version\": \"{version}\", \"sha256\": \"{sha256}\"}", http_auth: true, insecure_tls: true },
+];
+
+function showFwTab(tab) {
+  if (!S.isAdmin) tab = "repo";
+  FWI.tab = tab;
+  document.querySelectorAll("#modal-firmware [data-fw-tab]").forEach((b) => {
+    const on = b.dataset.fwTab === tab;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-selected", on ? "true" : "false");
+  });
+  for (const p of ["repo", "install", "log"]) $(`#fw-pane-${p}`).classList.toggle("hidden", p !== tab);
+  try { localStorage.setItem("avpilot_fw_tab", tab); } catch (_) {}
+  clearInterval(FWI.timer);
+  FWI.timer = null;
+  if (tab === "install") loadFwInstall(true);
+  if (tab === "log") loadFwInstall(false);
+  if (tab !== "repo") FWI.timer = setInterval(() => {
+    if ($("#modal-firmware").classList.contains("hidden")) { clearInterval(FWI.timer); FWI.timer = null; return; }
+    const active = (FWI.data && FWI.data.jobs || []).some((j) => j.status === "running" || (j.status === "scheduled" && j.at <= Date.now() / 1000 + 10));
+    if (active) loadFwInstall(false, true);
+  }, 4000);
+}
+
+function fwiStatusText(s) { return t(`fwi.st.${s}`); }
+function fwiStatusCls(s) { return { ok: "ok", failed: "err", missed: "err", cancelled: "muted", running: "run", scheduled: "plan" }[s] || ""; }
+function fwiNet(j) {
+  if (!j.server_iface && !j.iface) return t("fwi.iface.auto.short");
+  const kind = j.server_kind === "WLAN" ? t("fw.nic.wlan") : j.server_kind || "";
+  return `${j.server_iface || j.iface}${kind ? " · " + kind : ""}`;
+}
+
+async function loadFwInstall(withForm, quiet) {
+  try {
+    const reqs = [api("/api/firmware/install")];
+    if (withForm) reqs.push(api("/api/firmware"), api("/api/devices"), api("/api/firmware/servers"));
+    const [d, files, devs, srv] = await Promise.all(reqs);
+    FWI.data = d;
+    if (withForm) {
+      FWI.files = files || [];
+      FWI.devices = (devs && devs.devices) || [];
+      S.fwServers = srv;
+      renderFwiForm();
+      renderFwTemplates();
+    }
+  } catch (e) { if (!quiet) toast(e.message, "error"); return; }
+  if (FWI.tab === "install") renderFwiQueue();
+  if (FWI.tab === "log") renderFwLog();
+}
+
+function renderFwiForm() {
+  // Firmware: je Gerätetyp bis zu 5 Versionen, empfohlene (Stern) vorausgewählt
+  const sel = $("#fwi-fw");
+  const prev = sel.value;
+  sel.innerHTML = "";
+  const byType = {};
+  for (const f of FWI.files) (byType[f.device_type] = byType[f.device_type] || []).push(f);
+  if (!FWI.files.length) sel.appendChild(new Option(t("fw.empty"), ""));
+  for (const [type, list] of Object.entries(byType)) {
+    const og = document.createElement("optgroup");
+    og.label = `${type} (${new Set(list.map((f) => f.version)).size}/${FWI.data.max_versions})`;
+    for (const f of list) og.appendChild(new Option(`${f.is_current ? "★ " : ""}${type} ${f.version} – ${f.filename}`, f.id));
+    sel.appendChild(og);
+  }
+  if (prev && FWI.files.some((f) => f.id === prev)) sel.value = prev;
+  else { const cur = FWI.files.find((f) => f.is_current); if (cur) sel.value = cur.id; }
+  updateFwiFwInfo();
+  // Vorlagen
+  const ts = $("#fwi-tpl");
+  const prevT = ts.value;
+  ts.innerHTML = "";
+  const tpls = FWI.data.templates || [];
+  if (!tpls.length) ts.appendChild(new Option(t("fwi.tpl.none"), ""));
+  for (const tp of tpls) ts.appendChild(new Option(`${tp.name} (${tp.method === "http" ? "HTTP-API" : "SSH"} · ${tp.transfer.toUpperCase()})`, tp.id));
+  if (prevT && tpls.some((x) => x.id === prevT)) ts.value = prevT;
+  // Schnittstellen (LAN/WLAN klar benannt)
+  const is = $("#fwi-iface");
+  const prevI = is.value;
+  is.innerHTML = "";
+  is.appendChild(new Option(t("fwi.iface.auto"), ""));
+  for (const nic of (S.fwServers && S.fwServers.interfaces) || []) {
+    if (!nic.ipv4.length) continue;
+    const kind = nic.kind === "wired" ? "LAN" : nic.kind === "wireless" ? t("fw.nic.wlan") : nic.kind === "virtual" ? t("fw.nic.virtual") : "";
+    is.appendChild(new Option(`${nic.name}${kind ? " · " + kind : ""} · ${nic.ipv4.join(", ")}`, nic.name));
+  }
+  if (prevI) is.value = prevI;
+  renderFwiDevices();
+}
+
+function updateFwiFwInfo() {
+  const f = FWI.files.find((x) => x.id === $("#fwi-fw").value);
+  $("#fwi-fw-info").textContent = f ? t("fwi.fw.info", { type: f.device_type, version: f.version, file: f.filename, size: fmtSize(f.size), sha: f.sha256.slice(0, 16) + "…" }) : "";
+}
+
+function renderFwiDevices() {
+  const wrap = $("#fwi-devs");
+  const checked = new Set([...wrap.querySelectorAll("input:checked")].map((c) => c.value));
+  wrap.innerHTML = "";
+  const devs = FWI.devices.filter((d) => !d.demo).sort((a, b) => (a.group || "").localeCompare(b.group || "") || a.name.localeCompare(b.name));
+  if (!devs.length) { wrap.appendChild(el("div", "empty-hint", t("fwi.devs.empty"))); updateFwiCount(); return; }
+  const groups = new Map();
+  for (const d of devs) { const g = d.group || ""; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(d); }
+  for (const [g, list] of groups) {
+    const sec = el("div", "dev-pick-group");
+    const head = el("label", "dev-pick-head");
+    const gcb = el("input"); gcb.type = "checkbox";
+    head.append(gcb, el("span", "grip"), el("span", "dev-pick-gname", g || t("dev.nogroup")), el("span", "dev-pick-gcount", ""));
+    gcb.onchange = () => { sec.querySelectorAll(".dev-pick-row:not(.hidden) input").forEach((c) => (c.checked = gcb.checked)); updateFwiCount(); };
+    sec.appendChild(head);
+    for (const d of list) {
+      const row = el("label", "dev-pick-row");
+      const ac = d.access || {};
+      row.dataset.search = `${d.name} ${g} ${d.host} ${d.model || ""} ${d.vendor || ""} ${d.interface || ""}`.toLowerCase();
+      const cb = el("input"); cb.type = "checkbox"; cb.value = d.id; cb.checked = checked.has(d.id);
+      cb.onchange = updateFwiCount;
+      const name = el("span", "dev-pick-name", d.name);
+      if (!ac.username || !d.has_login_password) {
+        const w = el("span", "fwi-noaccess");
+        w.innerHTML = " " + inlineIcon("triangle-alert");
+        w.title = t("fwi.noaccess");
+        name.appendChild(w);
+      }
+      const via = d.interface ? ` · ${d.interface}` : "";
+      const target = el("span", "dev-pick-target", `${ac.username ? ac.username + "@" : ""}${d.host}${via}`);
+      row.append(cb, name, target);
+      row.title = `${d.name} – ${d.host}${d.model ? " · " + d.model : ""}${d.platform && d.platform.firmware ? "\nFW " + d.platform.firmware : ""}`;
+      sec.appendChild(row);
+    }
+    wrap.appendChild(sec);
+  }
+  filterFwiDevices();
+}
+
+function filterFwiDevices() {
+  const words = $("#fwi-filter").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  document.querySelectorAll("#fwi-devs .dev-pick-group").forEach((sec) => {
+    let n = 0;
+    sec.querySelectorAll(".dev-pick-row").forEach((r) => {
+      const hit = words.every((w) => r.dataset.search.includes(w));
+      r.classList.toggle("hidden", !hit);
+      if (hit) n++;
+    });
+    sec.classList.toggle("hidden", n === 0);
+  });
+  updateFwiCount();
+}
+
+function updateFwiCount() {
+  const all = [...document.querySelectorAll("#fwi-devs .dev-pick-row input")];
+  const n = all.filter((c) => c.checked).length;
+  $("#fwi-count").textContent = t("multi.selected", { n, total: all.length });
+  document.querySelectorAll("#fwi-devs .dev-pick-group").forEach((sec) => {
+    const cbs = [...sec.querySelectorAll(".dev-pick-row input")];
+    const k = cbs.filter((c) => c.checked).length;
+    sec.querySelector(".dev-pick-gcount").textContent = `${k}/${cbs.length}`;
+    const g = sec.querySelector(".dev-pick-head input");
+    g.checked = k > 0 && k === cbs.length;
+    g.indeterminate = k > 0 && k < cbs.length;
+  });
+}
+
+async function planFwInstall() {
+  const firmware_id = $("#fwi-fw").value;
+  const template_id = $("#fwi-tpl").value;
+  const device_ids = [...document.querySelectorAll("#fwi-devs .dev-pick-row input:checked")].map((c) => c.value);
+  if (!firmware_id) { toast(t("fwi.err.fw"), "error"); return; }
+  if (!template_id) { toast(t("fwi.err.tpl"), "error"); $("#fwi-tpl-details").open = true; return; }
+  if (!device_ids.length) { toast(t("fwi.err.devs"), "error"); return; }
+  let at = null;
+  if ($("#fwi-when-mode").value === "at") {
+    const v = $("#fwi-at").value;
+    if (!v) { toast(t("fwi.err.at"), "error"); return; }
+    at = Math.floor(new Date(v).getTime() / 1000);
+    if (at <= Date.now() / 1000) { toast(t("fwi.err.past"), "error"); return; }
+  }
+  const f = FWI.files.find((x) => x.id === firmware_id);
+  const when = at ? fmtTime(at) : t("fwi.when.now");
+  if (!confirm(t("fwi.plan.confirm", { n: device_ids.length, fw: `${f.device_type} ${f.version}`, when }))) return;
+  const btn = $("#btn-fwi-plan");
+  btn.disabled = true;
+  try {
+    const r = await api("/api/firmware/install", { method: "POST", json: { firmware_id, template_id, device_ids, iface: $("#fwi-iface").value || null, at } });
+    $("#fwi-status").textContent = t("fwi.planned", { n: r.jobs.length, when });
+    loadFwInstall(false);
+  } catch (e) { toast(e.message, "error"); }
+  finally { btn.disabled = false; }
+}
+
+function fwiJobTable(jobs, opts) {
+  const table = el("table", "sftp fwi-table");
+  table.innerHTML = `<thead><tr><th>${esc(t(opts.log ? "fwl.col.created" : "fwi.col.at"))}</th><th>${esc(t("fwi.col.dev"))}</th><th>${esc(t("fwi.col.fw"))}</th>` +
+    `<th>${esc(t("fwi.col.tpl"))}</th><th>${esc(t("fwi.col.net"))}</th><th>${esc(t("fwi.col.status"))}</th><th></th></tr></thead>`;
+  const tb = el("tbody");
+  for (const j of jobs) {
+    const tr = el("tr");
+    if (opts.log) { tr.classList.add("clickable"); tr.classList.toggle("sel", FWI.sel === j.id); tr.onclick = () => showFwJob(j.id); }
+    const dur = j.started ? fmtDur((j.finished || Date.now() / 1000) - j.started) : "";
+    const tm = (ts) => { const d = new Date(ts * 1000); return `${esc(d.toLocaleDateString(LANG === "de" ? "de-DE" : LANG === "fr" ? "fr-FR" : "en-US"))}<br>${esc(d.toLocaleTimeString(LANG === "de" ? "de-DE" : LANG === "fr" ? "fr-FR" : "en-US"))}`; };
+    tr.innerHTML = `<td class="fwi-time">${tm(opts.log ? j.created : j.at)}${!opts.log || j.at === j.created ? "" : `<div class="muted small">${esc(t("fwi.col.at"))}: ${esc(fmtTime(j.at))}</div>`}</td>` +
+      `<td>${esc(j.device_name)}<div class="muted small">${esc(j.host)}</div></td>` +
+      `<td>${esc(j.fw_type)} <b>${esc(j.fw_version)}</b><div class="muted small">${esc(j.fw_file)}</div></td>` +
+      `<td>${esc(j.template_name)}<div class="muted small">${j.method === "http" ? "HTTP-API" : "SSH"} · ${esc(String(j.transfer).toUpperCase())}</div></td>` +
+      `<td>${j.server_kind === "WLAN" ? inlineIcon("wifi") + " " : ""}${esc(fwiNet(j))}${j.server_addr ? `<div class="muted small">${esc(j.server_addr)}</div>` : ""}</td>` +
+      `<td><span class="fwi-st ${fwiStatusCls(j.status)}">${esc(fwiStatusText(j.status))}</span>${dur ? `<div class="muted small">${esc(dur)}${j.downloads ? " · " + esc(t("fwi.downloads", { n: j.downloads })) : ""}</div>` : ""}</td>`;
+    const td = el("td", "fwi-acts");
+    if (j.status === "scheduled") {
+      const b = iconEl("button", "btn small danger", "x");
+      b.title = t("fwi.cancel");
+      b.onclick = async (e) => {
+        e.stopPropagation();
+        if (!confirm(t("fwi.cancel.confirm", { dev: j.device_name }))) return;
+        try { await api(`/api/firmware/install/${j.id}/cancel`, { method: "POST" }); loadFwInstall(false); } catch (err) { toast(err.message, "error"); }
+      };
+      td.appendChild(b);
+    }
+    const bl = iconEl("button", "btn small", "scroll-text");
+    bl.title = t("fwi.showlog");
+    bl.onclick = (e) => { e.stopPropagation(); FWI.sel = j.id; showFwTab("log"); };
+    if (!opts.log) td.appendChild(bl);
+    tr.appendChild(td);
+    tb.appendChild(tr);
+  }
+  table.appendChild(tb);
+  const scroll = el("div", "fwi-scroll");
+  scroll.appendChild(table);
+  return scroll;
+}
+
+function renderFwiQueue() {
+  const wrap = $("#fwi-queue");
+  wrap.innerHTML = "";
+  const now = Date.now() / 1000;
+  const jobs = (FWI.data.jobs || []).filter((j) => j.status === "scheduled" || j.status === "running" || (j.finished && now - j.finished < 3600))
+    .sort((a, b) => a.at - b.at);
+  if (!jobs.length) { wrap.appendChild(el("div", "form-hint", t("fwi.queue.empty"))); return; }
+  wrap.appendChild(fwiJobTable(jobs, { log: false }));
+}
+
+function fwlFilter() {
+  const range = Number($("#fwl-range").value);
+  const p = new URLSearchParams();
+  const st = $("#fwl-status").value;
+  const q = $("#fwl-q").value.trim();
+  if (st) p.set("status", st);
+  if (q) p.set("q", q);
+  if (range) p.set("from", String(Math.floor(Date.now() / 1000) - range));
+  return p;
+}
+
+function renderFwLog() {
+  const p = fwlFilter();
+  const from = Number(p.get("from") || 0), st = p.get("status"), q = (p.get("q") || "").toLowerCase();
+  const jobs = (FWI.data.jobs || []).filter((j) => (!from || j.created >= from) && (!st || j.status === st) &&
+    (!q || `${j.device_name} ${j.host} ${j.fw_type} ${j.fw_version} ${j.fw_file} ${j.template_name} ${j.server_iface || ""}`.toLowerCase().includes(q)));
+  const wrap = $("#fwl-list");
+  wrap.innerHTML = "";
+  if (!jobs.length) wrap.appendChild(el("div", "form-hint", t("fwl.empty")));
+  else wrap.appendChild(fwiJobTable(jobs, { log: true }));
+  if (FWI.sel && (FWI.data.jobs || []).some((j) => j.id === FWI.sel)) showFwJob(FWI.sel, true);
+  else $("#fwl-detail").innerHTML = jobs.length ? `<div class="form-hint">${esc(t("fwl.pick"))}</div>` : "";
+}
+
+async function showFwJob(id, refresh) {
+  FWI.sel = id;
+  document.querySelectorAll("#fwl-list tr.clickable").forEach((r) => r.classList.remove("sel"));
+  let j;
+  try { j = await api(`/api/firmware/install/${id}`); } catch (e) { toast(e.message, "error"); return; }
+  if (!refresh) renderFwLog();
+  const box = $("#fwl-detail");
+  const keepBottom = box.querySelector(".fwl-lines") && (() => { const l = box.querySelector(".fwl-lines"); return l.scrollTop + l.clientHeight >= l.scrollHeight - 8; })();
+  box.innerHTML = "";
+  const head = el("div", "fwl-head");
+  head.innerHTML = `<span class="fwl-title"><b>${esc(j.device_name)}</b> (${esc(j.host)}) · ${esc(j.fw_type)} ${esc(j.fw_version)} · <span class="fwi-st ${fwiStatusCls(j.status)}">${esc(fwiStatusText(j.status))}</span></span>` +
+    (j.error ? `<div class="fwl-err">${inlineIcon("triangle-alert")} ${esc(j.error)}</div>` : "");
+  const acts = el("div", "fwl-acts");
+  const bExp = iconEl("button", "btn small with-icon", "file-down");
+  bExp.appendChild(el("span", "", t("fwl.export.one")));
+  bExp.title = t("fwl.export.one.title");
+  bExp.onclick = () => download(`/api/firmware/install/${j.id}/log`, "");
+  acts.appendChild(bExp);
+  if (!["scheduled", "running"].includes(j.status)) {
+    const bRe = iconEl("button", "btn small with-icon", "rotate-ccw");
+    bRe.appendChild(el("span", "", t("fwl.retry")));
+    bRe.title = t("fwl.retry.title");
+    bRe.onclick = async () => {
+      if (!confirm(t("fwl.retry.confirm", { dev: j.device_name, fw: `${j.fw_type} ${j.fw_version}` }))) return;
+      try { const r = await api(`/api/firmware/install/${j.id}/retry`, { method: "POST" }); FWI.sel = r.id; loadFwInstall(false); } catch (e) { toast(e.message, "error"); }
+    };
+    acts.appendChild(bRe);
+  }
+  head.appendChild(acts);
+  box.appendChild(head);
+  const lines = el("div", "fwl-lines");
+  for (const l of j.log || []) {
+    const row = el("div", `fwl-line lvl-${l.lvl}`);
+    row.append(el("span", "fwl-ts", fmtTimeMs(l.ts)), el("span", "fwl-lvl", l.lvl.toUpperCase()), el("span", "fwl-msg", l.msg));
+    lines.appendChild(row);
+  }
+  box.appendChild(lines);
+  if (keepBottom || j.status === "running") lines.scrollTop = lines.scrollHeight;
+}
+
+function exportFwLog(fmt) {
+  const p = fwlFilter();
+  p.set("format", fmt);
+  download("/api/firmware/install/export?" + p.toString(), "");
+}
+
+// Befehlsvorlagen
+function renderFwTemplates() {
+  const wrap = $("#fwi-tpl-list");
+  wrap.innerHTML = "";
+  for (const tp of (FWI.data && FWI.data.templates) || []) {
+    const row = el("div", "key-row snippet-row");
+    const meta = el("div", "kmeta");
+    const what = tp.method === "http" ? `${tp.http_method || "POST"} ${tp.http_url}` : tp.command.split("\n")[0];
+    meta.innerHTML = `<div class="kname">${esc(tp.name)} <span class="kfp">${tp.method === "http" ? "HTTP-API" : "SSH"} · ${esc(tp.transfer.toUpperCase())} · ${tp.timeout_s} s</span></div><div class="kfp"><code>${esc(what)}</code></div>`;
+    const bEd = iconEl("button", "btn small", "pencil");
+    bEd.title = t("fwt.edit");
+    bEd.onclick = () => fillFwTemplate(tp);
+    const bDel = iconEl("button", "btn small danger", "trash-2");
+    bDel.title = t("fwt.delete");
+    bDel.onclick = async () => {
+      if (!confirm(t("fwt.delete.confirm", { name: tp.name }))) return;
+      try { await api(`/api/firmware/templates/${tp.id}`, { method: "DELETE" }); await loadFwInstall(true); } catch (e) { toast(e.message, "error"); }
+    };
+    row.append(meta, bEd, bDel);
+    wrap.appendChild(row);
+  }
+  if (!wrap.children.length) wrap.appendChild(el("div", "form-hint", t("fwi.tpl.none")));
+  $("#fwt-ph").innerHTML = t("fwt.ph", { list: ((FWI.data && FWI.data.placeholders) || []).map((p) => `<code>{${esc(p)}}</code>`).join(" ") });
+  const ex = $("#fwt-example");
+  if (!ex.options.length) {
+    ex.appendChild(new Option(t("fwt.example"), ""));
+    for (const e of FWI_EXAMPLES) ex.appendChild(new Option(t(`fwt.ex.${e.key}`), e.key));
+  }
+}
+
+function syncFwtMethod() {
+  const http = $("#fwt-method").value === "http";
+  document.querySelector("#fwi-tpl-form .fwt-ssh").classList.toggle("hidden", http);
+  document.querySelector("#fwi-tpl-form .fwt-http").classList.toggle("hidden", !http);
+}
+
+function fillFwTemplate(tp) {
+  tp = tp || {};
+  $("#fwt-id").value = tp.id || "";
+  $("#fwt-name").value = tp.name || "";
+  $("#fwt-method").value = tp.method || "ssh";
+  $("#fwt-transfer").value = tp.transfer || "tftp";
+  $("#fwt-timeout").value = tp.timeout_s || 600;
+  $("#fwt-command").value = tp.command || "";
+  $("#fwt-http-method").value = tp.http_method || "POST";
+  $("#fwt-http-url").value = tp.http_url || "";
+  $("#fwt-http-body").value = tp.http_body || "";
+  $("#fwt-http-ctype").value = tp.http_content_type || "";
+  $("#fwt-http-auth").checked = !!tp.http_auth;
+  $("#fwt-insecure").checked = !!tp.insecure_tls;
+  $("#fwt-ok").value = tp.ok_text || "";
+  $("#fwt-fail").value = tp.fail_text || "";
+  $("#fwt-notes").value = tp.notes || "";
+  syncFwtMethod();
+  $("#fwi-tpl-details").open = true;
+  $("#fwt-name").focus();
+}
+
+async function saveFwTemplate() {
+  const body = {
+    id: $("#fwt-id").value, name: $("#fwt-name").value, method: $("#fwt-method").value, transfer: $("#fwt-transfer").value,
+    timeout_s: Number($("#fwt-timeout").value) || 600, command: $("#fwt-command").value,
+    http_method: $("#fwt-http-method").value, http_url: $("#fwt-http-url").value, http_body: $("#fwt-http-body").value,
+    http_content_type: $("#fwt-http-ctype").value, http_auth: $("#fwt-http-auth").checked, insecure_tls: $("#fwt-insecure").checked,
+    ok_text: $("#fwt-ok").value, fail_text: $("#fwt-fail").value, notes: $("#fwt-notes").value,
+  };
+  try {
+    const r = await api("/api/firmware/templates", { method: "POST", json: body });
+    $("#fwt-id").value = r.id;
+    toast(t("fwt.saved", { name: r.name }));
+    await loadFwInstall(true);
+    $("#fwi-tpl").value = r.id;
+  } catch (e) { toast(e.message, "error"); }
+}
+
+function setupFwInstall() {
+  document.querySelectorAll("#modal-firmware [data-fw-tab]").forEach((b) => { b.onclick = () => showFwTab(b.dataset.fwTab); });
+  $("#fwi-fw").onchange = updateFwiFwInfo;
+  $("#fwi-filter").oninput = filterFwiDevices;
+  $("#btn-fwi-all").onclick = () => { document.querySelectorAll("#fwi-devs .dev-pick-row:not(.hidden) input").forEach((c) => (c.checked = true)); updateFwiCount(); };
+  $("#btn-fwi-none").onclick = () => { document.querySelectorAll("#fwi-devs .dev-pick-row:not(.hidden) input").forEach((c) => (c.checked = false)); updateFwiCount(); };
+  $("#fwi-when-mode").onchange = () => {
+    const at = $("#fwi-when-mode").value === "at";
+    $("#fwi-at").classList.toggle("hidden", !at);
+    if (at && !$("#fwi-at").value) {
+      // Vorschlag: heute 22:00 (bzw. morgen, wenn schon vorbei) in Ortszeit
+      const d = new Date(); d.setHours(22, 0, 0, 0);
+      if (d <= new Date()) d.setDate(d.getDate() + 1);
+      const pad = (n) => String(n).padStart(2, "0");
+      $("#fwi-at").value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+  };
+  $("#btn-fwi-plan").onclick = planFwInstall;
+  $("#fwt-method").onchange = () => {
+    syncFwtMethod();
+    if ($("#fwt-method").value === "http" && $("#fwt-transfer").value === "tftp") $("#fwt-transfer").value = "http";
+  };
+  $("#btn-fwt-save").onclick = saveFwTemplate;
+  $("#btn-fwt-new").onclick = () => fillFwTemplate(null);
+  $("#fwt-example").onchange = () => {
+    const e = FWI_EXAMPLES.find((x) => x.key === $("#fwt-example").value);
+    $("#fwt-example").value = "";
+    if (!e) return;
+    fillFwTemplate(Object.assign({}, e, { name: t(`fwt.ex.${e.key}`), id: "" }));
+  };
+  for (const id of ["#fwl-range", "#fwl-status"]) $(id).onchange = renderFwLog;
+  $("#fwl-q").oninput = renderFwLog;
+  $("#btn-fwl-refresh").onclick = () => loadFwInstall(false);
+  $("#btn-fwl-reset").onclick = () => { $("#fwl-range").value = "2592000"; $("#fwl-status").value = ""; $("#fwl-q").value = ""; renderFwLog(); };
+  $("#btn-fwl-csv").onclick = () => exportFwLog("csv");
+  $("#btn-fwl-jsonl").onclick = () => exportFwLog("jsonl");
+  $("#btn-fwl-log").onclick = () => exportFwLog("log");
 }
 
 // ---------------------------------------------------------------------------
@@ -7644,6 +8089,7 @@ const HELP_GUIDES = [
   { id: "backup", icon: "database", admin: true, steps: ["backup-create", "backup-list", "backup-restart"] },
   { id: "macros", icon: "square-code", steps: ["mx-lib", "mx-edit", "mx-export"] },
   { id: "devapi", icon: "plug", steps: ["da-exec", "da-setup"] },
+  { id: "fwinst", icon: "calendar-clock", admin: true, steps: ["fw-repo", "fw-install", "fw-template", "fw-log"] },
   // Einrichtung per Umgebungsvariablen (Schaubilder aus scripts/doku-screenshots/f_env.js,
   // Systemzustand-Fotos aus g_env.js)
   { id: "envbase", icon: "sliders-horizontal", admin: true, steps: ["env-where", "env-format", "env-check"] },
@@ -8398,7 +8844,8 @@ function init() {
   $("#btn-snippets").onclick = openSnippetsModal;
   document.querySelectorAll("#win-devices [data-win-tab]").forEach((b) => { b.onclick = () => setDevWinTab(b.dataset.winTab); });
   $("#btn-multiexec").onclick = openMultiExecModal;
-  $("#btn-firmware").onclick = openFirmwareModal;
+  $("#btn-firmware").onclick = () => openFirmwareModal();
+  setupFwInstall();
   $("#btn-fw-upload").onclick = uploadFirmware;
   initFilePicks();
   $("#btn-multi-run").onclick = runMultiExec;

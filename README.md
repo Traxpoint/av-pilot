@@ -190,6 +190,7 @@ Markierungen zeigen, wo Sie klicken oder etwas eintragen.
 | 20 | [Gerätedaten im Hauptfenster](docs/anleitungen/20-geraeteansicht.md) | Werte, Erreichbarkeit, Verfügbarkeit über 24 h/7/30/90 Tage, Ausfälle, MTTR/MTBF |
 | 21 | [Eigene Zertifizierungsstelle](docs/anleitungen/21-zertifizierungsstelle.md) | TLS-Zertifikate für Weboberfläche und Geräte, Root-Zertifikat verteilen, CSR, PKCS#12, Ablaufwarnung |
 | 22 | [Komplett-Sicherung und App-Update](docs/anleitungen/22-sicherung-und-update.md) | alle Daten verschlüsselt sichern, Update ohne Datenverlust, Wiederherstellen, Umzug auf neuen Controller |
+| 23 | [Firmware auf Geräten installieren](docs/anleitungen/23-firmware-installation.md) | bis zu 5 Versionen je Gerätetyp, Installationsbefehl per SSH oder Hersteller-API sofort oder geplant, über LAN oder WLAN, Installationsprotokoll mit Export |
 | 25 | [Makros und Skripte](docs/anleitungen/25-makros-und-skripte.md) | Befehlsfolgen und Skripte in Ordnern ablegen, importieren/exportieren (.txt, .json, ohne Endung), mit Multi-Exec ausführen |
 | 26 | [Geräte-APIs](docs/anleitungen/26-geraete-apis.md) | Nachrichten an Hersteller-APIs (Lightware LW3, SVSI, Crestron REST, HTTP/NMOS) senden und Antworten sehen; Einrichtungshinweise, automatische Einrichtung |
 

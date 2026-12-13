@@ -229,6 +229,15 @@ Repo: https://github.com/Traxpoint/av-pilot Deployment als Docker-Image / .app-D
   Audit „TFTP@eth1“; TFTP_SERVER/SFTP_SERVER=on = fest an auf *_LISTEN_ADDR (Schalter gesperrt); letzte Firmware gelöscht →
   alle Instanzen stoppen. GET /api/firmware/servers: je Dienst running/forced/ifaces/max/port/listen/error + interfaces[]
   (name, kind, ipv4, tftp/sftp: on/running/waiting/listen/error). UI: Schiebeschalter `makeSwitch()` / label.switch (style.css).
+- `fwjobs.rs` (seit v1.54): Firmware-Installation an Geräten. Vorlagen (SSH-Befehl mit Gerätezugang = access.username +
+  devices::login_password, bzw. HTTP-Aufruf per reqwest, Platzhalter `substitute()`/PLACEHOLDERS) und Aufträge in
+  data/firmware_install.json (globale Instanz INNER, init() in main nach fwsvc::init). Planer alle 5 s (max. 4 parallel, je Gerät
+  einer, >60 min überfällig → missed, beim Start running → failed). Server-Adresse `choose_server()`: feste Schnittstelle oder
+  route_source() (UDP-connect, optional SO_BINDTODEVICE der Geräteschnittstelle) → fwsvc::interfaces(); TFTP/SFTP bei Bedarf per
+  fwsvc::set_iface starten. HTTP-Einmal-Link /fwdl/{token}/{file} (öffentlich, Token 32 hex, gilt bis 2 h nach Ende, nie an die UI).
+  Downloads durch Geräte: tftp.rs/sftp_server.rs rufen note_download(). Max. 5 Versionen je Gerätetyp (api::upload_firmware, 409),
+  Löschen gesperrt bei firmware_in_use(). API /api/firmware/install*, /api/firmware/templates* (require_admin). UI: Reiter im
+  Firmware-Dialog (showFwTab, FWI, renderFwiForm/renderFwLog/showFwJob), Bilder k_fwinstall.js <lang>.
 - `tftp.rs`/`sftp_server.rs`: read-only Firmware-Server (`run()` auf gebundenem Socket/Listener),
   TFTP: `SessionSlot` (max. 32, 4 pro IP), liest blockweise per `read_exact_at`,
   Listener pro Adresse (`*_LISTEN_ADDR`). `netif.rs`: Schnittstellen (/api/netifs) mit Art kind wired|wireless|virtual|loopback (sysfs wireless/phy80211/device, sonst Name; NETIF_KINDS überschreibt), v4_nets()/iface_for()/via_wireless(). Discovery ohne Schnittstelle: Multicast (mDNS-Senden, Gruppenbeitritt) auf allen LAN/WLAN-Schnittstellen (av.rs mcast_locals/join_group/send_mdns), mehrere Ziele per Komma, längere Timeouts hinter WLAN, Treffer mit `via`. Test: wlan_sim.py + e_wlan.js.

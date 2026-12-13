@@ -36,6 +36,20 @@ Macro and script library in Multi-Exec / Makro- und Skript-Bibliothek in Multi-E
 - **Sharing**: entries are private and can be shared with everyone or (admins) with user groups – others may run and copy them, not change them. Part of `store.json` and thus of the full backup; audit entries for create, change, import, export.
 - **Docs**: new guide 25 (de/en, F1 de/en/fr).
 
+## [1.54.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.54.0) – 2026-12-13
+
+Firmware installation on devices – scheduled, over LAN or Wi-Fi, with installation log / Firmware-Installation auf Geräten – geplant, über LAN oder WLAN, mit Installationsprotokoll
+
+- **Bis zu 5 Versionen je Gerätetyp** in der Firmware-Ablage (Zähler „3 von 5 Versionen“); eine 6. Version wird abgelehnt, Firmware in geplanten/laufenden Installationen ist gegen Löschen gesperrt.
+- **Reiter Installation** (Admins): Firmware-Version, Geräte, Befehlsvorlage, Controller-Schnittstelle (automatisch = Weg zum Gerät über LAN **oder WLAN**, oder fest) und Zeitpunkt (sofort/geplant). Je Gerät ein Auftrag, max. 4 parallel; TFTP/SFTP wird bei Bedarf auf der passenden Schnittstelle gestartet.
+- **Befehlsvorlagen** mit Platzhaltern (`{url}`, `{server}`, `{path}`, `{file}`, `{version}`, `{sha256}`, `{host}` …): SSH-Befehl mit dem Gerätezugang oder HTTP-Aufruf einer Hersteller-API (Basic-Auth, selbstsignierte Zertifikate); HTTP-Downloads über Einmal-Link. Keine geratenen Herstellerbefehle – Beispiele nur als Ausgangspunkt.
+- **Reiter Installationsprotokoll**: jeder Schritt mit Geräteausgabe und Downloads durch das Gerät (TFTP/SFTP/HTTP), Filter, Export als CSV, JSONL und .log (wie Menü Logging), je Installation als .log; „Erneut versuchen“.
+- **Doku**: Anleitung 23 (de/en, F1 de/en/fr), Referenz Firmware/Netzwerk; Tests PROTO-FW-05, UI-20.
+- **Up to 5 versions per device type** in the firmware repository (counter “3 of 5 versions”); a 6th version is refused, firmware used by planned/running installations cannot be deleted.
+- **Installation tab** (admins): firmware version, devices, command template, controller interface (automatic = route to the device over LAN **or Wi-Fi**, or fixed) and time (now/planned). One job per device, max. 4 in parallel; TFTP/SFTP is started on the matching interface if needed.
+- **Command templates** with placeholders (`{url}`, `{server}`, `{path}`, `{file}`, `{version}`, `{sha256}`, `{host}` …): SSH command with the device access or HTTP call of a manufacturer API (basic auth, self-signed certificates); HTTP downloads via one-time link. No guessed manufacturer commands – examples are starting points only.
+- **Installation log tab**: every step with device output and downloads by the device (TFTP/SFTP/HTTP), filters, export as CSV, JSONL and .log (like the Logging menu), per installation as .log; “Try again”.
+- **Docs**: guide 23 (de/en, F1 de/en/fr), firmware/network reference; tests PROTO-FW-05, UI-20.
 ## [1.53.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.53.1) – 2026-12-13
 
 Click on the alert badge opens the alert list / Klick auf das Alarm-Zeichen öffnet die Alarmliste

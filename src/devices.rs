@@ -215,6 +215,11 @@ struct DeviceSecrets {
     login_password: Option<String>,
 }
 
+/// Login-Passwort des Gerätezugangs (für Firmware-Installationen, fwjobs.rs).
+pub fn login_password(data_dir: &Path, id: &str) -> Option<String> {
+    DeviceSecrets::load(data_dir, id).login_password
+}
+
 impl DeviceSecrets {
     fn load(data_dir: &Path, id: &str) -> Self {
         crate::vault::device_secret_get(data_dir, id)
