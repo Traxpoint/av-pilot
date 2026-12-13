@@ -435,6 +435,28 @@ describe("Weboberfläche im Browser", opt, () => {
     await page.context().close();
   });
 
+  test("UI-19 Firmware hochladen: Dateifeld mit Label oben, App-Button und Dateiname mit Abstand", async () => {
+    const page = await newPage();
+    await uiLogin(page);
+    await page.click("#btn-firmware");
+    await page.waitForSelector("#modal-firmware:not(.hidden) .file-pick");
+    const g = await page.evaluate(() => {
+      const r = (sel) => document.querySelector(sel).getBoundingClientRect();
+      const fs = (sel) => getComputedStyle(document.querySelector(sel)).fontSize;
+      return { label: r(".file-field > span:first-child"), btn: r(".file-pick .file-btn"), name: r(".file-pick .file-name"),
+        labelFs: fs(".file-field > span:first-child"), typeLabelFs: fs('[data-i18n="fw.type"]'), btnFs: fs(".file-pick .file-btn"), nameFs: fs(".file-pick .file-name") };
+    });
+    assert.ok(g.btn.top >= g.label.bottom, "Label steht über dem Button");
+    assert.ok(g.name.left - g.btn.right >= 10, "Abstand Button ↔ Dateiname");
+    assert.equal(g.labelFs, g.typeLabelFs, "Label wie Gerätetyp/Version");
+    assert.equal(g.btnFs, g.nameFs, "Button und Dateiname gleich groß");
+    assert.equal((await page.textContent(".file-pick .file-name")).trim(), "Keine Datei ausgewählt");
+    const [fc] = await Promise.all([page.waitForEvent("filechooser"), page.click(".file-pick .file-btn")]);
+    await fc.setFiles({ name: "fw.bin", mimeType: "application/octet-stream", buffer: Buffer.alloc(2048) });
+    assert.equal((await page.textContent(".file-pick .file-name")).trim(), "fw.bin (2.0 KB)");
+    await page.context().close();
+  });
+
   test("UI-13 Keine JavaScript-Fehler über alle Browser-Tests", () => {
     assert.deepEqual(errors, []);
   });

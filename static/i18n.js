@@ -69,6 +69,10 @@ const I18N_STRINGS = {
     "fw.type": "Device type",
     "fw.version": "Version",
     "fw.file": "Firmware file",
+    "file.choose": "Choose file…",
+    "file.choose.tip": "Choose a file from this computer",
+    "file.none": "No file selected",
+    "file.many": "{n} files selected",
     "fw.notes": "Notes (optional)",
     "fw.upload.btn": "Upload",
     "fw.uploading": "Uploading …",
@@ -1762,6 +1766,10 @@ const I18N_STRINGS = {
     "fw.type": "Gerätetyp",
     "fw.version": "Version",
     "fw.file": "Firmware-Datei",
+    "file.choose": "Datei auswählen…",
+    "file.choose.tip": "Eine Datei von diesem Rechner auswählen",
+    "file.none": "Keine Datei ausgewählt",
+    "file.many": "{n} Dateien ausgewählt",
     "fw.notes": "Notizen (optional)",
     "fw.upload.btn": "Hochladen",
     "fw.uploading": "Lade hoch …",
@@ -3455,6 +3463,10 @@ const I18N_STRINGS = {
     "fw.type": "Type d'appareil",
     "fw.version": "Version",
     "fw.file": "Fichier firmware",
+    "file.choose": "Choisir un fichier…",
+    "file.choose.tip": "Choisir un fichier sur cet ordinateur",
+    "file.none": "Aucun fichier sélectionné",
+    "file.many": "{n} fichiers sélectionnés",
     "fw.notes": "Notes (optionnel)",
     "fw.upload.btn": "Téléverser",
     "fw.uploading": "Téléversement en cours …",
@@ -5119,4 +5131,6 @@ function applyI18n() {
   document.title = t("app.title");
   // textContent hat eingefügte Icons entfernt → neu einsetzen
   if (typeof applyIcons === "function") applyIcons();
+  // Dateifelder: Dateiname/„Keine Datei“ in der aktuellen Sprache
+  if (typeof updateFilePick === "function") document.querySelectorAll(".file-pick .file-input").forEach(updateFilePick);
 }

@@ -521,7 +521,13 @@
           <label><span data-i18n="fw.type">Device type</span><input id="fw-type" type="text" placeholder="decoder-x100" autocomplete="off"></label>
           <label><span data-i18n="fw.version">Version</span><input id="fw-version" type="text" placeholder="1.4.2" autocomplete="off"></label>
         </div>
-        <label class="full"><span data-i18n="fw.file">Firmware file</span><input id="fw-file" type="file"></label>
+        <label class="full file-field"><span data-i18n="fw.file">Firmware file</span>
+          <span class="file-pick">
+            <input id="fw-file" type="file" class="file-input">
+            <span class="btn with-icon file-btn" data-icon="upload" data-icon-size="15" data-i18n-title="file.choose.tip" title="Choose a file from this computer"><span data-i18n="file.choose">Choose file…</span></span>
+            <span class="file-name" aria-live="polite">No file selected</span>
+          </span>
+        </label>
         <label class="full"><span data-i18n="fw.notes">Notes (optional)</span><input id="fw-notes" type="text" data-i18n-ph="conn.optional" placeholder="(optional)"></label>
         <div class="fw-serve" id="fw-serve">
           <span data-i18n="fw.serve">Provide to devices via</span>

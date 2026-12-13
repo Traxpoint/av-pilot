@@ -320,6 +320,14 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 .auth-method input { width: auto; margin: 0; }
 .hidden { display: none !important; }
 .full { grid-column: 1 / -1; }
+/* Dateifeld im App-Stil: Label oben, darunter Button + Dateiname */
+.file-pick { display: flex; align-items: center; gap: 12px; margin-top: 4px; min-width: 0; position: relative; }
+.file-pick .file-input { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; pointer-events: none; }
+.file-pick .file-btn { flex-shrink: 0; font-size: 13px; font-family: inherit; }
+.file-pick .file-input:focus-visible + .file-btn { outline: 2px solid var(--accent); outline-offset: 2px; }
+.file-pick .file-name { flex: 1; min-width: 0; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.file-pick .file-name.has-file { color: var(--fg); }
+.file-pick:has(.file-input:disabled) .file-btn { opacity: .5; cursor: not-allowed; }
 
 /* ---------- Forwards im Editor ---------- */
 .forwards-head { display: flex; justify-content: space-between; align-items: center; margin: 8px 0 6px; }
