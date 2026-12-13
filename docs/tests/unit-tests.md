@@ -7,7 +7,7 @@ Die Unit-Tests stehen direkt im Quelltext (`#[cfg(test)] mod tests` am Ende jede
 Sie laufen ohne Netz und ohne externe Dienste mit `cargo test --locked` (Stufe `unit`).
 Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Test im jeweiligen Modul.
 
-**Anzahl:** 194 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
+**Anzahl:** 195 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
 
 | Modul | Bereich | Tests |
 |---|---|---|
@@ -32,7 +32,7 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`inventory`](#inventory) | SQLite-Inventar: Migration, Diff-Speichern | 2 |
 | [`metrics`](#metrics) | SNMP-Messwerte: Katalog, Raten, MIB-Gruppen | 4 |
 | [`models`](#models) | Datenmodell: sichere IDs | 2 |
-| [`monitoring`](#monitoring) | Monitoring-Datenbank: Verdichtung, Aufbewahrung, Größengrenze | 9 |
+| [`monitoring`](#monitoring) | Monitoring-Datenbank: Verdichtung, Aufbewahrung, Größengrenze | 10 |
 | [`netif`](#netif) | Netzwerkschnittstellen: Art (LAN/WLAN/virtuell), Subnetz-Zuordnung | 3 |
 | [`notify`](#notify) | Benachrichtigungs-Warteschlange (Mail/Webhook/Syslog), Backoff | 2 |
 | [`oidc`](#oidc) | OpenID Connect: PKCE, Token-Prüfung | 1 |
@@ -332,6 +332,7 @@ Datei: [`src/monitoring.rs`](../../src/monitoring.rs) – Monitoring-Datenbank: 
 
 | Test | Geprüftes Verhalten |
 |---|---|
+| `alert_ack_and_escalation_resets_ack` | Quittierter Alarm bleibt quittiert, bis er von Warnung auf kritisch steigt (gilt dann als neu und zählt wieder im Alarm-Zeichen) |
 | `availability_ongoing_outage_and_db` | Verfügbarkeit: andauernder Ausfall, Zustand seit, Gerät ohne Ausfälle und ohne Werte |
 | `availability_outages_and_periods` | Verfügbarkeit: Ausfälle aus Roh- und Stundenwerten, Kennzahlen je Zeitraum (Ausfallzeit, MTTR, Abdeckung) |
 | `outbox_retry_and_delivery` | Benachrichtigungs-Warteschlange: Wiederholung und Zustellung |

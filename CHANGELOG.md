@@ -13,6 +13,22 @@ Tidy file field for firmware upload / Sauberes Dateifeld beim Firmware-Upload
 - **Firmware hochladen → Firmware-Datei**: Label über dem Feld in derselben Schrift wie „Gerätetyp/Version/Notizen“; darunter ein Button „Datei auswählen…“ im App-Stil (Upload-Symbol, Tooltip) statt des Browser-Standardbuttons. Button und Dateiname gleich groß mit deutlichem Abstand; nach der Auswahl Name + Größe, nach dem Hochladen zurückgesetzt.
 - **Upload firmware → Firmware file**: label above the field in the same type as “Device type/Version/Notes”; below it an app-style “Choose file…” button (upload icon, tooltip) instead of the browser’s default button. Button and file name share one font size with clear spacing; after choosing, name + size are shown, reset after the upload.
 
+## [1.52.2](https://github.com/Traxpoint/av-pilot/releases/tag/v1.52.2) – 2026-12-13
+
+Alert badge only for unacknowledged alerts / Alarm-Zeichen nur für unquittierte Alarme
+
+- **Rotes Alarm-Zeichen** (obere Leiste, Seitenleiste „Geräte“, Alarme-Knopf, minimiertes Fenster) zählt nur noch unquittierte Alarme. Sind alle quittiert, verschwindet es sofort, bis ein neuer Alarm auftritt. Steigt ein quittierter Alarm von Warnung auf kritisch, gilt er als neu und wird wieder gezählt. `/api/alerts/summary` liefert dafür `critical_unacked`/`warning_unacked`.
+- **Alarmliste übersichtlicher**: Die Tabelle nutzt die ganze Fensterbreite, die Spalten haben mehr Abstand und Trennlinien, lange Texte im Feld „Wert“ brechen um (auch in der Geräteansicht).
+- **Red alert badge** (top bar, “Devices” sidebar, Alerts button, minimised window) now counts unacknowledged alerts only. Once all are acknowledged it disappears immediately until a new alert occurs. If an acknowledged alert escalates from warning to critical it counts as new again. `/api/alerts/summary` returns `critical_unacked`/`warning_unacked` for this.
+- **Clearer alert list**: the table uses the full window width, columns have more spacing and row separators, long texts in the “Value” column wrap (also in the device view).
+
+## [1.52.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.52.1) – 2026-12-13
+
+Version number links to the release notes / Versionsnummer verlinkt die Release Notes
+
+- **Hilfe (F1) → Über**: Die Versionsnummer ist jetzt ein Link auf die Release Notes genau dieser Version auf GitHub (`…/releases/tag/v<Version>`); öffnet in einem neuen Tab, mit Tooltip.
+- **Help (F1) → About**: the version number is now a link to the release notes of exactly this version on GitHub (`…/releases/tag/v<version>`); opens in a new tab, with tooltip.
+
 ## [1.52.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.52.0) – 2026-12-13
 
 TFTP/SFTP per network interface / TFTP/SFTP je Netzwerkschnittstelle

@@ -1155,6 +1155,15 @@ details.dev-how[open] > summary { margin-bottom: 4px; }
 .met-sub { margin: 14px 0 6px; }
 .met-table td, .alert-table td, .thr-table td { vertical-align: middle; }
 .met-table .num, .alert-table .num, .thr-table .num { text-align: right; white-space: nowrap; }
+/* Alarmliste: Fensterbreite nutzen, Luft zwischen den Spalten, lange Werte umbrechen */
+.alert-table { width: 100%; border-collapse: collapse; }
+.alert-table th, .alert-table td { padding: 7px 12px; text-align: left; border-bottom: 1px solid var(--border); }
+.alert-table th { font-size: 12px; color: var(--muted); font-weight: 600; }
+.alert-table th:first-child, .alert-table td:first-child { padding-left: 4px; }
+.alert-table td:first-child, .alert-table td.alert-since { white-space: nowrap; }
+.alert-table td.alert-what { white-space: normal; min-width: 140px; }
+.alert-table th.alert-val, .alert-table td.alert-val { text-align: left; white-space: normal; overflow-wrap: anywhere; min-width: 180px; max-width: 480px; width: 32%; }
+.alert-table td.alert-ack { white-space: normal; min-width: 110px; }
 .spark { display: block; }
 .spark path { fill: none; stroke: var(--accent); stroke-width: 1.5; }
 .spark line { stroke-width: 1; stroke-dasharray: 3 2; }
