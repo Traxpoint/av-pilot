@@ -39,10 +39,11 @@ be sent unencrypted.
 | `TFTP_SERVER` | `off` | `on` = TFTP server permanently on (read-only, cannot be switched off in the app). With `off` it starts when an admin chooses it during a firmware upload or with the switch in the firmware dialog |
 | `TFTP_SERVER_PORT` | `1069` | UDP port (69 requires root) |
 | `TFTP_ALLOW` | `192.168.0.0/16,10.0.0.0/8,172.16.0.0/12` | CIDR allowlist for TFTP clients |
-| `TFTP_LISTEN_ADDR` | `0.0.0.0` | Listen only on these IP addresses |
+| `TFTP_LISTEN_ADDR` | `0.0.0.0` | Only with `TFTP_SERVER=on`: listen only on these IP addresses (instances switched in the app bind to their interface) |
 | `SFTP_SERVER` | `off` | `on` = SFTP server permanently on (read-only; host key in `data/ssh_host_ed25519`). With `off` it starts when an admin chooses it during a firmware upload or with the switch in the firmware dialog |
 | `SFTP_SERVER_PORT` | `2222` | TCP port |
-| `SFTP_LISTEN_ADDR` | `0.0.0.0` | Listen only on these IP addresses |
+| `SFTP_LISTEN_ADDR` | `0.0.0.0` | Only with `SFTP_SERVER=on`: listen only on these IP addresses (instances switched in the app bind to their interface) |
+| `FW_SERVICE_MAX_IFACES` | `6` | Maximum number of network interfaces TFTP or SFTP may run on at the same time (1–64; one instance per interface) |
 | `PUBLIC_HOSTS` | *(empty = automatic)* | IP addresses shown as download addresses in the firmware dialog (e.g. in bridge mode) |
 | `NETIF_KINDS` | *(empty = automatic)* | Set the kind of single interfaces when detection is wrong, e.g. `eth1=wireless,usb0=wired` (values `wired`, `wireless`, `virtual`). Controls the LAN/Wi-Fi marking and the longer Wi-Fi timeouts of discovery |
 

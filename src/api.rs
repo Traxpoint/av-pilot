@@ -2806,7 +2806,8 @@ pub async fn upload_firmware(
         &format!("{}/{}: {}", device_type, version, filename),
     );
     state.save().map_err(|e| ApiError::internal(e.into()))?;
-    // Gewählte Download-Dienste starten (laufende bleiben, abgewählte werden nicht gestoppt)
+    // Gewählte Download-Dienste starten: läuft der Dienst schon (auf irgendeiner
+    // Schnittstelle), bleibt alles, wie es ist; sonst auf allen LAN-/WLAN-Schnittstellen
     let mut started = Vec::new();
     let mut service_errors = Vec::new();
     for (svc, want) in [
@@ -2816,9 +2817,16 @@ pub async fn upload_firmware(
         if want != Some(true) || crate::fwsvc::is_running(svc) {
             continue;
         }
-        match crate::fwsvc::set(&state, svc, true).await {
-            Ok(()) => {
-                audit(&state, &headers, "firmware.service.start", svc.name());
+        match crate::fwsvc::enable_default(&state, svc).await {
+            Ok(ifaces) => {
+                for i in &ifaces {
+                    audit(
+                        &state,
+                        &headers,
+                        "firmware.service.start",
+                        &format!("{}@{i}", svc.name()),
+                    );
+                }
                 started.push(svc.name());
             }
             Err(e) => service_errors.push(e),
@@ -2893,11 +2901,7 @@ pub async fn delete_firmware(
     );
     state.save().map_err(|e| ApiError::internal(e.into()))?;
     // Ablage leer → in der Oberfläche gestartete Download-Dienste wieder stoppen
-    let stopped: Vec<&str> = crate::fwsvc::stop_if_repository_empty(&state)
-        .await
-        .into_iter()
-        .map(|s| s.name())
-        .collect();
+    let stopped: Vec<String> = crate::fwsvc::stop_if_repository_empty(&state).await;
     for name in &stopped {
         audit(&state, &headers, "firmware.service.stop", name);
     }
@@ -3001,29 +3005,50 @@ pub async fn user_export(
     })))
 }
 
-/// Konfigurierte Listen-Adressen eines Dienstes (leer = alle Adressen).
-fn env_listen(var: &str) -> Vec<String> {
-    std::env::var(var)
-        .unwrap_or_default()
-        .split(',')
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty() && s != "0.0.0.0")
-        .collect()
-}
-
 /// GET /api/firmware/servers – Adressen, unter denen Clients Firmware laden
 /// können: Schnittstellen-IPs (DHCP-aktuell), aktive Dienste mit Port und die
 /// pro Adresse erreichbaren Dienste (unter Beachtung der *_LISTEN_ADDR).
 /// PUBLIC_HOSTS überschreibt die Adressen (z. B. im Docker-Bridge-Modus).
 pub async fn firmware_servers(State(state): State<Arc<AppState>>) -> Json<serde_json::Value> {
     let _ = state;
-    use crate::fwsvc::{status_json, Svc};
+    use crate::fwsvc::{iface_status, serves_addr, status_json, Svc};
     let tftp_status = status_json(Svc::Tftp);
     let sftp_status = status_json(Svc::Sftp);
     let tftp_on = tftp_status["running"].as_bool().unwrap_or(false);
     let sftp_on = sftp_status["running"].as_bool().unwrap_or(false);
-    let tftp_listen = env_listen("TFTP_LISTEN_ADDR");
-    let sftp_listen = env_listen("SFTP_LISTEN_ADDR");
+
+    // Schnittstellen mit Zustand je Dienst (Schalter pro NIC); eingeschaltete
+    // Schnittstellen ohne Adresse (Kabel ab, DHCP ausstehend) bleiben sichtbar
+    let ifs = crate::fwsvc::interfaces();
+    let mut names: Vec<(String, serde_json::Value, Vec<String>)> = ifs
+        .iter()
+        .map(|i| {
+            (
+                i.name.clone(),
+                json!(i.kind),
+                i.ipv4.iter().map(|a| a.to_string()).collect(),
+            )
+        })
+        .collect();
+    for svc in [Svc::Tftp, Svc::Sftp] {
+        for n in crate::fwsvc::chosen(svc) {
+            if !names.iter().any(|(x, _, _)| *x == n) {
+                names.push((n, json!(null), Vec::new()));
+            }
+        }
+    }
+    let interfaces: Vec<serde_json::Value> = names
+        .iter()
+        .map(|(n, kind, ips)| {
+            json!({
+                "name": n,
+                "kind": kind,
+                "ipv4": ips,
+                "tftp": iface_status(Svc::Tftp, n),
+                "sftp": iface_status(Svc::Sftp, n),
+            })
+        })
+        .collect();
 
     // Explizit konfigurierte öffentliche Adressen haben Vorrang
     let public: Vec<String> = std::env::var("PUBLIC_HOSTS")
@@ -3035,17 +3060,12 @@ pub async fn firmware_servers(State(state): State<Arc<AppState>>) -> Json<serde_
 
     let mut addresses = Vec::new();
     if public.is_empty() {
-        for nif in crate::netif::list() {
-            let Ok(ip) = nif.addr.parse::<std::net::IpAddr>() else {
-                continue;
-            };
-            // Loopback und IPv6 (Link-Local etc.) sind für Geräte nicht relevant
-            if ip.is_loopback() || ip.is_ipv6() {
-                continue;
+        for (name, _, ips) in &names {
+            for addr in ips {
+                let tftp = serves_addr(Svc::Tftp, name, addr);
+                let sftp = serves_addr(Svc::Sftp, name, addr);
+                addresses.push(json!({"name": name, "addr": addr, "tftp": tftp, "sftp": sftp}));
             }
-            let tftp = tftp_on && (tftp_listen.is_empty() || tftp_listen.contains(&nif.addr));
-            let sftp = sftp_on && (sftp_listen.is_empty() || sftp_listen.contains(&nif.addr));
-            addresses.push(json!({"name": nif.name, "addr": nif.addr, "tftp": tftp, "sftp": sftp}));
         }
     } else {
         for addr in &public {
@@ -3072,6 +3092,7 @@ pub async fn firmware_servers(State(state): State<Arc<AppState>>) -> Json<serde_
         "addresses": addresses,
         "tftp": tftp_status,
         "sftp": sftp_status,
+        "interfaces": interfaces,
         "public_hosts": !public.is_empty(),
         "bridge_suspected": bridge_suspected,
     }))
@@ -3081,11 +3102,15 @@ pub async fn firmware_servers(State(state): State<Arc<AppState>>) -> Json<serde_
 pub struct FirmwareServiceBody {
     pub service: String,
     pub enabled: bool,
+    /// Schnittstelle (eth0 …); fehlt sie, gilt der Schalter für alle
+    /// LAN-/WLAN-Schnittstellen (ein) bzw. alle eingeschalteten (aus).
+    #[serde(default)]
+    pub iface: Option<String>,
 }
 
-/// POST /api/firmware/services – TFTP/SFTP-Download-Dienst ohne Neustart starten
-/// oder stoppen (nur Admins). Per TFTP_SERVER/SFTP_SERVER=on erzwungene Dienste
-/// lassen sich nicht ausschalten.
+/// POST /api/firmware/services – TFTP/SFTP-Download-Dienst je Schnittstelle ohne
+/// Neustart starten oder stoppen (nur Admins). Per TFTP_SERVER/SFTP_SERVER=on
+/// erzwungene Dienste lassen sich nicht schalten.
 pub async fn set_firmware_service(
     State(state): State<Arc<AppState>>,
     headers: axum::http::HeaderMap,
@@ -3094,19 +3119,44 @@ pub async fn set_firmware_service(
     require_admin(&state, &headers)?;
     let svc = crate::fwsvc::Svc::parse(&body.service)
         .ok_or_else(|| ApiError::bad_request("Unbekannter Dienst (tftp oder sftp)"))?;
-    let was = crate::fwsvc::is_running(svc);
-    crate::fwsvc::set(&state, svc, body.enabled)
-        .await
-        .map_err(ApiError::bad_request)?;
-    if was != body.enabled {
-        let action = if body.enabled {
-            "firmware.service.start"
-        } else {
-            "firmware.service.stop"
-        };
-        audit(&state, &headers, action, svc.name());
+    let action = if body.enabled {
+        "firmware.service.start"
+    } else {
+        "firmware.service.stop"
+    };
+    let changed: Vec<String> = match body.iface.as_deref().map(str::trim) {
+        Some(iface) if !iface.is_empty() => {
+            let before = crate::fwsvc::chosen(svc).iter().any(|n| n == iface);
+            crate::fwsvc::set_iface(&state, svc, iface, body.enabled)
+                .await
+                .map_err(ApiError::bad_request)?;
+            if before != body.enabled {
+                vec![iface.to_string()]
+            } else {
+                Vec::new()
+            }
+        }
+        _ if body.enabled => {
+            if crate::fwsvc::is_running(svc) {
+                Vec::new()
+            } else {
+                crate::fwsvc::enable_default(&state, svc)
+                    .await
+                    .map_err(ApiError::bad_request)?
+            }
+        }
+        _ => crate::fwsvc::disable_all(&state, svc)
+            .await
+            .map_err(ApiError::bad_request)?,
+    };
+    for i in &changed {
+        audit(&state, &headers, action, &format!("{}@{i}", svc.name()));
     }
-    Ok(Json(crate::fwsvc::status_json(svc)))
+    let mut out = crate::fwsvc::status_json(svc);
+    if let Some(i) = body.iface.as_deref() {
+        out["iface"] = crate::fwsvc::iface_status(svc, i.trim());
+    }
+    Ok(Json(out))
 }
 
 /// GET /api/netifs – lokale Schnittstellen (Multi-LAN-Dropdown im Editor).
