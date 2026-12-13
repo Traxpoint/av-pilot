@@ -6,6 +6,13 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.52.2](https://github.com/Traxpoint/av-pilot/releases/tag/v1.52.2) – 2026-12-13
+
+Alert badge only for unacknowledged alerts / Alarm-Zeichen nur für unquittierte Alarme
+
+- **Rotes Alarm-Zeichen** (obere Leiste, Seitenleiste „Geräte“, Alarme-Knopf, minimiertes Fenster) zählt nur noch unquittierte Alarme. Sind alle quittiert, verschwindet es sofort, bis ein neuer Alarm auftritt. Steigt ein quittierter Alarm von Warnung auf kritisch, gilt er als neu und wird wieder gezählt. `/api/alerts/summary` liefert dafür `critical_unacked`/`warning_unacked`.
+- **Red alert badge** (top bar, “Devices” sidebar, Alerts button, minimised window) now counts unacknowledged alerts only. Once all are acknowledged it disappears immediately until a new alert occurs. If an acknowledged alert escalates from warning to critical it counts as new again. `/api/alerts/summary` returns `critical_unacked`/`warning_unacked` for this.
+
 ## [1.52.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.52.0) – 2026-12-13
 
 TFTP/SFTP per network interface / TFTP/SFTP je Netzwerkschnittstelle

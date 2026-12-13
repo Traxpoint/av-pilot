@@ -4449,7 +4449,11 @@ const ALERT_POLL = { timer: null, newest: 0, crit: 0 };
 async function pollAlertSummary() {
   try {
     const s = await api("/api/alerts/summary");
-    const n = (s.critical || 0) + (s.warning || 0);
+    // Die Zahl zählt nur unquittierte Alarme: sind alle quittiert, verschwindet
+    // das Symbol, bis ein neuer Alarm auftritt (oder einer eskaliert).
+    const cu = s.critical_unacked ?? s.critical ?? 0;
+    const wu = s.warning_unacked ?? s.warning ?? 0;
+    const n = cu + wu;
     for (const id of ["#btn-devices", "#btn-dev-alerts", "#side-tab-devs", "#win-dev-task"]) {
       const b = $(id);
       if (!b) continue;
@@ -4463,11 +4467,12 @@ async function pollAlertSummary() {
         b.appendChild(badge);
       }
       badge.textContent = n > 99 ? "99+" : String(n);
-      badge.classList.toggle("crit", (s.critical || 0) > 0);
+      badge.classList.toggle("crit", cu > 0);
+      badge.title = t("alert.badge.title", { n });
     }
-    $("#btn-devices").title = n ? t("alert.top.title", { c: s.critical || 0, w: s.warning || 0 }) : t("top.devices");
-    if ((s.critical || 0) > ALERT_POLL.crit && (s.newest || 0) > ALERT_POLL.newest && ALERT_POLL.newest) toast(t("alert.toast.new", { n: s.critical }), "error");
-    ALERT_POLL.crit = s.critical || 0;
+    $("#btn-devices").title = n ? t("alert.top.title", { c: cu, w: wu }) : t("top.devices");
+    if (cu > ALERT_POLL.crit && (s.newest || 0) > ALERT_POLL.newest && ALERT_POLL.newest) toast(t("alert.toast.new", { n: cu }), "error");
+    ALERT_POLL.crit = cu;
     ALERT_POLL.newest = Math.max(ALERT_POLL.newest, s.newest || 0) || 1;
   } catch (_) {
     /* nicht angemeldet oder offline */
@@ -4662,6 +4667,7 @@ function renderAlertView(pane) {
       const r = await api(`/api/alerts?active=${DEV.alertMode === "active" ? 1 : 0}&limit=500`);
       list.innerHTML = "";
       sub.textContent = t("alert.counts", { c: r.critical, w: r.warning, u: r.unacked });
+      pollAlertSummary();
       if (!(r.alerts || []).length) {
         list.appendChild(el("div", "muted dev-placeholder", t(DEV.alertMode === "active" ? "alert.none" : "alert.none.all")));
         return;

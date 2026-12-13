@@ -761,7 +761,9 @@ impl MonitorDb {
             .ok()
     }
 
-    /// Schweregrad/Wert eines offenen Alarms aktualisieren.
+    /// Schweregrad/Wert eines offenen Alarms aktualisieren. Steigt der
+    /// Schweregrad (Warnung → kritisch), gilt das als neuer Alarm: eine
+    /// frühere Quittierung wird aufgehoben, damit er wieder gezählt wird.
     pub fn alert_update(
         &self,
         akey: &str,
@@ -773,7 +775,9 @@ impl MonitorDb {
     ) {
         let _ = self.with(|c| {
             c.execute(
-                "UPDATE alerts SET severity = ?2, peak = MAX(peak, ?2), value = ?3, text = ?4, threshold = ?5, updated = ?6
+                "UPDATE alerts SET severity = ?2, peak = MAX(peak, ?2), value = ?3, text = ?4, threshold = ?5, updated = ?6,
+                   acked_by = CASE WHEN ?2 > severity THEN NULL ELSE acked_by END,
+                   acked_at = CASE WHEN ?2 > severity THEN NULL ELSE acked_at END
                  WHERE akey = ?1 AND ended IS NULL",
                 params![akey, severity, value, text, threshold, ts],
             )
@@ -1674,6 +1678,42 @@ mod tests {
                 .abs()
                 < 1e-9
         );
+    }
+
+    #[test]
+    fn alert_ack_and_escalation_resets_ack() {
+        let d = tmp();
+        let db = MonitorDb::open(&d);
+        let a = crate::alerts::Alert {
+            akey: "g1|temp|".into(),
+            device_id: "g1".into(),
+            device_name: "Gerät 1".into(),
+            metric: "temp".into(),
+            severity: 1,
+            peak: 1,
+            value: Some(70.0),
+            started: 1000,
+            updated: 1000,
+            ..Default::default()
+        };
+        let id = db.alert_open(&a).unwrap();
+        assert!(db.alert_ack(id, "admin", 1100));
+        // gleicher Schweregrad: Quittierung bleibt
+        db.alert_update(&a.akey, 1, Some(72.0), None, None, 1200);
+        let l = db.list_alerts(true, None, 10);
+        assert_eq!(l[0].acked_at, Some(1100));
+        // Eskalation auf kritisch: Quittierung wird aufgehoben (neuer Alarm)
+        db.alert_update(&a.akey, 2, Some(90.0), None, None, 1300);
+        let l = db.list_alerts(true, None, 10);
+        assert_eq!(l[0].severity, 2);
+        assert_eq!(l[0].acked_at, None);
+        assert_eq!(l[0].acked_by, None);
+        // erneut quittiert, Rückgang auf Warnung: bleibt quittiert
+        assert!(db.alert_ack(id, "admin", 1400));
+        db.alert_update(&a.akey, 1, Some(75.0), None, None, 1500);
+        let l = db.list_alerts(true, None, 10);
+        assert_eq!(l[0].acked_at, Some(1400));
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

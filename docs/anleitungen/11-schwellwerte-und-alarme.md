@@ -35,8 +35,10 @@ erscheinen ab der zweiten Abfrage.
 
 ![Alarmliste](../bilder/29-alarme.png)
 
-1. **Alarme** über dem Gerätebaum. Das rote Zeichen zählt offene Alarme; es erscheint auch am
-   Symbol **Geräte & Überwachung** in der oberen Leiste. Bei einem neuen kritischen Alarm erscheint
+1. **Alarme** über dem Gerätebaum. Das rote Zeichen zählt unquittierte Alarme; es erscheint auch am
+   Symbol **Geräte & Überwachung** in der oberen Leiste, in der Seitenleiste und am minimierten
+   Fenster. Sind alle Alarme quittiert, verschwindet es, bis ein neuer Alarm auftritt oder ein
+   quittierter von Warnung auf kritisch steigt. Bei einem neuen kritischen Alarm erscheint
    zusätzlich ein Hinweis.
 2. Eine Zeile je Alarm: Zustand, Gerät, Messgröße mit Instanz, Wert mit Schwelle, Beginn.
    **Verlauf** zeigt auch beendete Alarme mit Dauer.
