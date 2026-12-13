@@ -42,8 +42,8 @@ Nothing else can be used until you have set it.
 4. **Question mark**: built-in help with illustrated guides (key **F1**).
 5. Sidebar **filter** (key **/**): find connections by name or address.
 
-The other icons are key (SSH keys), code brackets (command snippets), lightning (multi-exec on several
-devices), drive (firmware store) and archive (export and backup). All icons and shortcuts are listed in
+The other icons are key (SSH keys), lightning (macros, scripts & Multi-Exec: library and running on
+several devices), drive (firmware store) and archive (export and backup). All icons and shortcuts are listed in
 [usage](../usage.md). Top right you choose light, dark or the system setting.
 
 ---

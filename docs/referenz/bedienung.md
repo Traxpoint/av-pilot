@@ -8,9 +8,8 @@
 | Seitenleiste | Seitenleiste ein- oder ausblenden |
 | **+ Verbindung** | Neue Verbindung anlegen (Alt+N) |
 | Schlüssel | SSH-Schlüssel erzeugen, importieren, auf Server kopieren |
-| Code-Klammern | Makros & Skripte (Bibliothek) verwalten |
 | Netzwerkbaum | Fenster Geräte & Überwachung: Inventar, SNMP, Traps (Admins; andere nur lesen) und Reiter Discovery (Admins) |
-| Blitz | Multi-Exec: Befehle auf mehreren Geräten |
+| Blitz | Makros, Skripte & Multi-Exec: links die Bibliothek (Ordner, Import/Export, Freigabe), rechts Befehle, Makros und Skripte auf mehreren Geräten ausführen |
 | Festplatte mit Pfeil | Firmware-Ablage und Download-Adressen |
 | Archivbox | Export, Archive, Wiederherstellung |
 | Schild | Sicherheit: Konto, Benutzer und Gruppen, LDAP, SSO, Audit-Log |

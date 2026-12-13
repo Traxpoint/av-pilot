@@ -6,6 +6,17 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.58.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.58.1) – 2026-12-13
+
+Macros, scripts and Multi-Exec in one menu item / Makros, Skripte und Multi-Exec in einem Menüpunkt
+
+- **Ein Menüpunkt statt zwei**: Das Blitz-Symbol der Kopfleiste heißt jetzt **Makros, Skripte & Multi-Exec** und öffnet ein Fenster mit der Bibliothek links (Ordner, Neu, Import/Export, Freigabe) und der Ausführung auf mehreren Geräten rechts. Das eigene Code-Klammern-Symbol für die Bibliothek und sein Dialog entfallen; alle Funktionen waren dort schon links in Multi-Exec vorhanden.
+- Im Terminal bleibt das Code-Klammern-Symbol zum Ausführen eines Eintrags unverändert.
+- F1-Hilfe (de/en/fr), Anleitungen 01 und 25 (de/en) und die Bedienungsreferenz angepasst; Test UI-25 prüft, dass nur noch ein Menüpunkt da ist.
+- **One menu item instead of two**: the lightning icon in the top bar is now called **Macros, scripts & Multi-Exec** and opens one window with the library on the left (folders, new, import/export, sharing) and running on several devices on the right. The separate code-brackets icon for the library and its dialog are gone; all of their functions were already on the left in Multi-Exec.
+- In a terminal the code-brackets icon for running an entry is unchanged.
+- F1 help (de/en/fr), guides 01 and 25 (de/en) and the usage reference updated; test UI-25 checks that only one menu item is left.
+
 ## [1.58.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.58.0) – 2026-12-13
 
 Manuals and datasheets per device / Handbücher und Datenblätter je Gerät

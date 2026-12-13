@@ -1425,7 +1425,6 @@ a.btn.with-icon, button.btn.with-icon { display: inline-flex; align-items: cente
   border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg);
   display: flex; flex-direction: column; min-width: 0; max-height: min(72vh, 720px);
 }
-.mx-lib-full { max-height: min(64vh, 640px); }
 .mx-lib-head { display: flex; align-items: center; gap: 2px; padding: 6px 6px 6px 10px; border-bottom: 1px solid var(--border); background: var(--bg3); border-radius: var(--radius) var(--radius) 0 0; }
 .mx-lib-title { flex: 1 1 auto; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
 .mx-lib-head .btn { margin: 0; }

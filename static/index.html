@@ -19,9 +19,8 @@
       <button id="btn-new-conn" class="btn primary with-icon" data-icon="plus" data-i18n-title="top.new_conn.title" title="Create new connection"><span data-i18n="top.new_conn">Connection</span></button>
       <span class="topbar-sep" aria-hidden="true"></span>
       <button id="btn-keys" class="btn icon" data-icon="key-round" data-icon-size="20" data-i18n-title="top.keys" title="Keys"></button>
-      <button id="btn-snippets" class="btn icon" data-icon="square-code" data-icon-size="20" data-i18n-title="top.snippets" title="Snippets"></button>
       <button id="btn-devices" class="btn icon hidden" data-icon="network-tree" data-icon-size="20" data-i18n-title="top.devices" title="Devices &amp; monitoring"></button>
-      <button id="btn-multiexec" class="btn icon" data-icon="zap" data-icon-size="20" data-i18n-title="top.multiexec" title="Multi-Exec"></button>
+      <button id="btn-multiexec" class="btn icon" data-icon="zap" data-icon-size="20" data-i18n-title="top.multiexec" title="Macros, scripts &amp; Multi-Exec"></button>
       <button id="btn-firmware" class="btn icon" data-icon="hard-drive-download" data-icon-size="20" data-i18n-title="top.firmware" title="Firmware"></button>
       <span class="topbar-sep" aria-hidden="true"></span>
       <button id="btn-archive" class="btn icon" data-icon="archive" data-icon-size="20" data-i18n-title="top.archive" title="Archive"></button>
@@ -680,10 +679,10 @@
   </div>
 </div>
 
-<!-- Modal: Multi-Exec auf Gerätegruppen (links Makro-/Skript-Bibliothek) -->
+<!-- Modal: Makros, Skripte & Multi-Exec (ein Menüpunkt: links Bibliothek, rechts Ausführung auf Gerätegruppen) -->
 <div class="modal-backdrop hidden" id="modal-multiexec">
   <div class="modal modal-xwide">
-    <div class="modal-title" data-i18n="multi.title">Multi-Exec (run commands on multiple devices)</div>
+    <div class="modal-title" data-i18n="multi.title">Macros, scripts &amp; Multi-Exec</div>
     <div class="modal-body mx-layout">
       <aside class="mx-lib" id="mx-lib" aria-labelledby="mx-lib-lbl"></aside>
       <section class="mx-main">
@@ -915,15 +914,6 @@
     </div>
     <div class="modal-body log-body hidden" id="log-store" role="tabpanel"></div>
     <div class="modal-body log-body hidden" id="log-settings" role="tabpanel"></div>
-    <div class="modal-footer"><button class="btn" data-close data-i18n="common.close">Close</button></div>
-  </div>
-</div>
-
-<!-- Modal: Makro-/Skript-Bibliothek (früher Snippets) -->
-<div class="modal-backdrop hidden" id="modal-snippets">
-  <div class="modal modal-wide">
-    <div class="modal-title" data-i18n="snip.title">Macros &amp; scripts</div>
-    <div class="modal-body"><div class="mx-lib mx-lib-full" id="snip-lib"></div></div>
     <div class="modal-footer"><button class="btn" data-close data-i18n="common.close">Close</button></div>
   </div>
 </div>

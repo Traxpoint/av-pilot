@@ -42,8 +42,8 @@ lässt sich nichts anderes bedienen.
 4. **Fragezeichen**: eingebaute Kurzanleitung (Taste **F1**).
 5. **Filter** der Seitenleiste (Taste **/**): Verbindungen nach Name oder Adresse suchen.
 
-Die übrigen Symbole sind Schlüssel (SSH-Schlüssel), Code-Klammern (Befehls-Snippets), Blitz
-(Multi-Exec auf mehreren Geräten), Festplatte (Firmware-Ablage) und Archiv (Export und Sicherung).
+Die übrigen Symbole sind Schlüssel (SSH-Schlüssel), Blitz (Makros, Skripte & Multi-Exec: Bibliothek
+und Ausführung auf mehreren Geräten), Festplatte (Firmware-Ablage) und Archiv (Export und Sicherung).
 Alle Symbole und Tastenkürzel listet die [Bedienungsreferenz](../referenz/bedienung.md). Rechts
 oben wählen Sie hell, dunkel oder die Systemvorgabe.
 

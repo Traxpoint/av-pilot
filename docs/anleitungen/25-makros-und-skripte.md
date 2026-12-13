@@ -4,9 +4,10 @@ Wiederkehrende Befehlsfolgen und Skripte legen Sie in der **Bibliothek** ab, ord
 tauschen sie als Datei aus und führen sie mit Multi-Exec auf vielen Geräten gleichzeitig aus. Die
 Anleitung steht auch in der App: **F1** → **Anleitungen** → *Makros & Skripte in Multi-Exec*.
 
-Die Bibliothek gibt es an zwei Stellen: links im Multi-Exec-Dialog (Blitz-Symbol) und über das
-Code-Klammern-Symbol der Werkzeugleiste. Im Terminal schickt dasselbe Symbol einen Eintrag an das
-Gerät (durchsuchbare Liste, nach Ordnern sortiert).
+Bibliothek und Ausführung sind ein Menüpunkt: Das Blitz-Symbol der Werkzeugleiste öffnet
+**Makros, Skripte & Multi-Exec**, links die Bibliothek, rechts die Geräteauswahl und die Befehle.
+(Bis v1.58.0 gab es dafür zwei Symbole.) Im Terminal schickt das Code-Klammern-Symbol einen Eintrag
+an das Gerät (durchsuchbare Liste, nach Ordnern sortiert).
 
 ## Makro oder Skript?
 
