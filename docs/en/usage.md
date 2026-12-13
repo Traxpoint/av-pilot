@@ -8,7 +8,7 @@
 | Sidebar panel | Show or hide the sidebar |
 | **+ Connection** | Create a new connection (Alt+N) |
 | Key | Generate, import and copy SSH keys to servers |
-| Code brackets | Manage command snippets |
+| Code brackets | Manage macros & scripts (library) |
 | Network tree | Devices & monitoring window: inventory, SNMP, traps (admins; others read-only) and discovery tab (admins) |
 | Lightning bolt | Multi-exec: commands on several devices |
 | Drive with arrow | Firmware repository and download addresses |

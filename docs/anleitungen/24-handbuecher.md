@@ -1,4 +1,4 @@
-# 23 · Handbücher und Datenblätter zu Geräten
+# 24 · Handbücher und Datenblätter zu Geräten
 
 Im Fenster **Geräte & Überwachung** hat jedes Gerät den Reiter **Handbücher**. Dort liegen
 Datenblätter, Handbücher, Kurzanleitungen, Versionshinweise und weitere technische Dokumente,
@@ -19,7 +19,7 @@ Ohne Herstellerangabe zeigt der Reiter nur einen Hinweis.
 
 ## Dokumente ansehen
 
-![Reiter Handbücher](../bilder/56-handbuecher.png)
+![Reiter Handbücher](../bilder/65-handbuecher.png)
 
 1. Gerät wählen → Reiter **Handbücher**.
 2. Nur für Admins: belegter Speicher, Anzahl, wartende Downloads und Bandbreite. **Anhalten**
@@ -42,7 +42,7 @@ Ohne Herstellerangabe zeigt der Reiter nur einen Hinweis.
 
 ## Dokumente hinzufügen (Admins)
 
-![Dokument hinzufügen und Download-Einstellungen](../bilder/57-handbuch-hinzufuegen.png)
+![Dokument hinzufügen und Download-Einstellungen](../bilder/66-handbuch-hinzufuegen.png)
 
 1. **Adresse (URL)**: die **direkte** Adresse der Datei (PDF, ZIP, TXT, MIB …), z. B. auf der
    Download-Seite des Herstellers per Rechtsklick → *Link-Adresse kopieren*. Optional **Titel** und
@@ -77,7 +77,7 @@ Ohne Herstellerangabe zeigt der Reiter nur einen Hinweis.
 
 ## Handbücher in der Komplett-Sicherung
 
-![Sicherung fragt nach den Handbüchern](../bilder/58-sicherung-handbuecher.png)
+![Sicherung fragt nach den Handbüchern](../bilder/67-sicherung-handbuecher.png)
 
 1. Sind Dokumente gespeichert, fragt die **Komplett-Sicherung**, ob sie eingeschlossen werden sollen.
    Eine Antwort ist Pflicht (sonst ein Hinweis und ein roter Rahmen).

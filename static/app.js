@@ -2243,11 +2243,14 @@ function toggleFirmwareUrls(row, f) {
   row.after(box);
 }
 
-function openFirmwareModal() {
+function openFirmwareModal(tab) {
   loadFirmwareServers();
   renderFirmware();
   document.querySelectorAll("#modal-firmware .admin-only").forEach((n) => n.classList.toggle("hidden", !S.isAdmin));
   $("#modal-firmware").classList.remove("hidden");
+  let last = "repo";
+  try { last = localStorage.getItem("avpilot_fw_tab") || "repo"; } catch (_) {}
+  showFwTab(typeof tab === "string" ? tab : last);
 }
 
 async function renderFirmware() {
@@ -2261,7 +2264,12 @@ async function renderFirmware() {
   for (const [type, list] of Object.entries(byType)) {
     const det = el("details", "key-details");
     det.open = true;
-    det.appendChild(el("summary", "", type));
+    const sum = el("summary", "", type);
+    const nVer = new Set(list.map((f) => f.version)).size;
+    const cnt = el("span", `fw-vcount${nVer >= 5 ? " full" : ""}`, t("fw.versions", { n: nVer, max: 5 }));
+    if (nVer >= 5) cnt.title = t("fw.versions.full", { type, max: 5 });
+    sum.appendChild(cnt);
+    det.appendChild(sum);
     for (const f of list) {
       const row = el("div", "key-row snippet-row");
       const meta = el("div", "kmeta");
@@ -2335,12 +2343,463 @@ async function uploadFirmware() {
 }
 
 // ---------------------------------------------------------------------------
+// Firmware-Installation (seit v1.54): Reiter Installation + Installationsprotokoll
+// ---------------------------------------------------------------------------
+const FWI = { tab: "repo", data: null, files: [], devices: [], sel: null, timer: null };
+
+// Beispiele als Ausgangspunkt – herstellerneutral, vor dem Einsatz am Handbuch prüfen
+const FWI_EXAMPLES = [
+  { key: "busybox", name: "Linux/BusyBox: TFTP holen + Update-Skript", method: "ssh", transfer: "tftp",
+    command: "cd /tmp && tftp -g -r {path} -l {file} {server} {tftp_port} && echo \"{sha256}  /tmp/{file}\" | sha256sum -c - && /usr/sbin/firmware-update /tmp/{file}", ok_text: "", fail_text: "FAILED" },
+  { key: "curl", name: "Linux: HTTP holen (curl) + Update-Skript", method: "ssh", transfer: "http",
+    command: "curl -fsSk -o /tmp/{file} \"{url}\" && echo \"{sha256}  /tmp/{file}\" | sha256sum -c - && /usr/sbin/firmware-update /tmp/{file}", ok_text: "", fail_text: "FAILED" },
+  { key: "cli", name: "Geräte-CLI: Update von URL", method: "ssh", transfer: "tftp",
+    command: "firmware update url {url}", ok_text: "", fail_text: "error" },
+  { key: "api", name: "Hersteller-API: Update-Auftrag mit URL (JSON)", method: "http", transfer: "http",
+    http_method: "POST", http_url: "https://{host}/api/v1/firmware/update", http_content_type: "application/json",
+    http_body: "{\"url\": \"{url}\", \"version\": \"{version}\", \"sha256\": \"{sha256}\"}", http_auth: true, insecure_tls: true },
+];
+
+function showFwTab(tab) {
+  if (!S.isAdmin) tab = "repo";
+  FWI.tab = tab;
+  document.querySelectorAll("#modal-firmware [data-fw-tab]").forEach((b) => {
+    const on = b.dataset.fwTab === tab;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-selected", on ? "true" : "false");
+  });
+  for (const p of ["repo", "install", "log"]) $(`#fw-pane-${p}`).classList.toggle("hidden", p !== tab);
+  try { localStorage.setItem("avpilot_fw_tab", tab); } catch (_) {}
+  clearInterval(FWI.timer);
+  FWI.timer = null;
+  if (tab === "install") loadFwInstall(true);
+  if (tab === "log") loadFwInstall(false);
+  if (tab !== "repo") FWI.timer = setInterval(() => {
+    if ($("#modal-firmware").classList.contains("hidden")) { clearInterval(FWI.timer); FWI.timer = null; return; }
+    const active = (FWI.data && FWI.data.jobs || []).some((j) => j.status === "running" || (j.status === "scheduled" && j.at <= Date.now() / 1000 + 10));
+    if (active) loadFwInstall(false, true);
+  }, 4000);
+}
+
+function fwiStatusText(s) { return t(`fwi.st.${s}`); }
+function fwiStatusCls(s) { return { ok: "ok", failed: "err", missed: "err", cancelled: "muted", running: "run", scheduled: "plan" }[s] || ""; }
+function fwiNet(j) {
+  if (!j.server_iface && !j.iface) return t("fwi.iface.auto.short");
+  const kind = j.server_kind === "WLAN" ? t("fw.nic.wlan") : j.server_kind || "";
+  return `${j.server_iface || j.iface}${kind ? " · " + kind : ""}`;
+}
+
+async function loadFwInstall(withForm, quiet) {
+  try {
+    const reqs = [api("/api/firmware/install")];
+    if (withForm) reqs.push(api("/api/firmware"), api("/api/devices"), api("/api/firmware/servers"));
+    const [d, files, devs, srv] = await Promise.all(reqs);
+    FWI.data = d;
+    if (withForm) {
+      FWI.files = files || [];
+      FWI.devices = (devs && devs.devices) || [];
+      S.fwServers = srv;
+      renderFwiForm();
+      renderFwTemplates();
+    }
+  } catch (e) { if (!quiet) toast(e.message, "error"); return; }
+  if (FWI.tab === "install") renderFwiQueue();
+  if (FWI.tab === "log") renderFwLog();
+}
+
+function renderFwiForm() {
+  // Firmware: je Gerätetyp bis zu 5 Versionen, empfohlene (Stern) vorausgewählt
+  const sel = $("#fwi-fw");
+  const prev = sel.value;
+  sel.innerHTML = "";
+  const byType = {};
+  for (const f of FWI.files) (byType[f.device_type] = byType[f.device_type] || []).push(f);
+  if (!FWI.files.length) sel.appendChild(new Option(t("fw.empty"), ""));
+  for (const [type, list] of Object.entries(byType)) {
+    const og = document.createElement("optgroup");
+    og.label = `${type} (${new Set(list.map((f) => f.version)).size}/${FWI.data.max_versions})`;
+    for (const f of list) og.appendChild(new Option(`${f.is_current ? "★ " : ""}${type} ${f.version} – ${f.filename}`, f.id));
+    sel.appendChild(og);
+  }
+  if (prev && FWI.files.some((f) => f.id === prev)) sel.value = prev;
+  else { const cur = FWI.files.find((f) => f.is_current); if (cur) sel.value = cur.id; }
+  updateFwiFwInfo();
+  // Vorlagen
+  const ts = $("#fwi-tpl");
+  const prevT = ts.value;
+  ts.innerHTML = "";
+  const tpls = FWI.data.templates || [];
+  if (!tpls.length) ts.appendChild(new Option(t("fwi.tpl.none"), ""));
+  for (const tp of tpls) ts.appendChild(new Option(`${tp.name} (${tp.method === "http" ? "HTTP-API" : "SSH"} · ${tp.transfer.toUpperCase()})`, tp.id));
+  if (prevT && tpls.some((x) => x.id === prevT)) ts.value = prevT;
+  // Schnittstellen (LAN/WLAN klar benannt)
+  const is = $("#fwi-iface");
+  const prevI = is.value;
+  is.innerHTML = "";
+  is.appendChild(new Option(t("fwi.iface.auto"), ""));
+  for (const nic of (S.fwServers && S.fwServers.interfaces) || []) {
+    if (!nic.ipv4.length) continue;
+    const kind = nic.kind === "wired" ? "LAN" : nic.kind === "wireless" ? t("fw.nic.wlan") : nic.kind === "virtual" ? t("fw.nic.virtual") : "";
+    is.appendChild(new Option(`${nic.name}${kind ? " · " + kind : ""} · ${nic.ipv4.join(", ")}`, nic.name));
+  }
+  if (prevI) is.value = prevI;
+  renderFwiDevices();
+}
+
+function updateFwiFwInfo() {
+  const f = FWI.files.find((x) => x.id === $("#fwi-fw").value);
+  $("#fwi-fw-info").textContent = f ? t("fwi.fw.info", { type: f.device_type, version: f.version, file: f.filename, size: fmtSize(f.size), sha: f.sha256.slice(0, 16) + "…" }) : "";
+}
+
+function renderFwiDevices() {
+  const wrap = $("#fwi-devs");
+  const checked = new Set([...wrap.querySelectorAll("input:checked")].map((c) => c.value));
+  wrap.innerHTML = "";
+  const devs = FWI.devices.filter((d) => !d.demo).sort((a, b) => (a.group || "").localeCompare(b.group || "") || a.name.localeCompare(b.name));
+  if (!devs.length) { wrap.appendChild(el("div", "empty-hint", t("fwi.devs.empty"))); updateFwiCount(); return; }
+  const groups = new Map();
+  for (const d of devs) { const g = d.group || ""; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(d); }
+  for (const [g, list] of groups) {
+    const sec = el("div", "dev-pick-group");
+    const head = el("label", "dev-pick-head");
+    const gcb = el("input"); gcb.type = "checkbox";
+    head.append(gcb, el("span", "grip"), el("span", "dev-pick-gname", g || t("dev.nogroup")), el("span", "dev-pick-gcount", ""));
+    gcb.onchange = () => { sec.querySelectorAll(".dev-pick-row:not(.hidden) input").forEach((c) => (c.checked = gcb.checked)); updateFwiCount(); };
+    sec.appendChild(head);
+    for (const d of list) {
+      const row = el("label", "dev-pick-row");
+      const ac = d.access || {};
+      row.dataset.search = `${d.name} ${g} ${d.host} ${d.model || ""} ${d.vendor || ""} ${d.interface || ""}`.toLowerCase();
+      const cb = el("input"); cb.type = "checkbox"; cb.value = d.id; cb.checked = checked.has(d.id);
+      cb.onchange = updateFwiCount;
+      const name = el("span", "dev-pick-name", d.name);
+      if (!ac.username || !d.has_login_password) {
+        const w = el("span", "fwi-noaccess");
+        w.innerHTML = " " + inlineIcon("triangle-alert");
+        w.title = t("fwi.noaccess");
+        name.appendChild(w);
+      }
+      const via = d.interface ? ` · ${d.interface}` : "";
+      const target = el("span", "dev-pick-target", `${ac.username ? ac.username + "@" : ""}${d.host}${via}`);
+      row.append(cb, name, target);
+      row.title = `${d.name} – ${d.host}${d.model ? " · " + d.model : ""}${d.platform && d.platform.firmware ? "\nFW " + d.platform.firmware : ""}`;
+      sec.appendChild(row);
+    }
+    wrap.appendChild(sec);
+  }
+  filterFwiDevices();
+}
+
+function filterFwiDevices() {
+  const words = $("#fwi-filter").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  document.querySelectorAll("#fwi-devs .dev-pick-group").forEach((sec) => {
+    let n = 0;
+    sec.querySelectorAll(".dev-pick-row").forEach((r) => {
+      const hit = words.every((w) => r.dataset.search.includes(w));
+      r.classList.toggle("hidden", !hit);
+      if (hit) n++;
+    });
+    sec.classList.toggle("hidden", n === 0);
+  });
+  updateFwiCount();
+}
+
+function updateFwiCount() {
+  const all = [...document.querySelectorAll("#fwi-devs .dev-pick-row input")];
+  const n = all.filter((c) => c.checked).length;
+  $("#fwi-count").textContent = t("multi.selected", { n, total: all.length });
+  document.querySelectorAll("#fwi-devs .dev-pick-group").forEach((sec) => {
+    const cbs = [...sec.querySelectorAll(".dev-pick-row input")];
+    const k = cbs.filter((c) => c.checked).length;
+    sec.querySelector(".dev-pick-gcount").textContent = `${k}/${cbs.length}`;
+    const g = sec.querySelector(".dev-pick-head input");
+    g.checked = k > 0 && k === cbs.length;
+    g.indeterminate = k > 0 && k < cbs.length;
+  });
+}
+
+async function planFwInstall() {
+  const firmware_id = $("#fwi-fw").value;
+  const template_id = $("#fwi-tpl").value;
+  const device_ids = [...document.querySelectorAll("#fwi-devs .dev-pick-row input:checked")].map((c) => c.value);
+  if (!firmware_id) { toast(t("fwi.err.fw"), "error"); return; }
+  if (!template_id) { toast(t("fwi.err.tpl"), "error"); $("#fwi-tpl-details").open = true; return; }
+  if (!device_ids.length) { toast(t("fwi.err.devs"), "error"); return; }
+  let at = null;
+  if ($("#fwi-when-mode").value === "at") {
+    const v = $("#fwi-at").value;
+    if (!v) { toast(t("fwi.err.at"), "error"); return; }
+    at = Math.floor(new Date(v).getTime() / 1000);
+    if (at <= Date.now() / 1000) { toast(t("fwi.err.past"), "error"); return; }
+  }
+  const f = FWI.files.find((x) => x.id === firmware_id);
+  const when = at ? fmtTime(at) : t("fwi.when.now");
+  if (!confirm(t("fwi.plan.confirm", { n: device_ids.length, fw: `${f.device_type} ${f.version}`, when }))) return;
+  const btn = $("#btn-fwi-plan");
+  btn.disabled = true;
+  try {
+    const r = await api("/api/firmware/install", { method: "POST", json: { firmware_id, template_id, device_ids, iface: $("#fwi-iface").value || null, at } });
+    $("#fwi-status").textContent = t("fwi.planned", { n: r.jobs.length, when });
+    loadFwInstall(false);
+  } catch (e) { toast(e.message, "error"); }
+  finally { btn.disabled = false; }
+}
+
+function fwiJobTable(jobs, opts) {
+  const table = el("table", "sftp fwi-table");
+  table.innerHTML = `<thead><tr><th>${esc(t(opts.log ? "fwl.col.created" : "fwi.col.at"))}</th><th>${esc(t("fwi.col.dev"))}</th><th>${esc(t("fwi.col.fw"))}</th>` +
+    `<th>${esc(t("fwi.col.tpl"))}</th><th>${esc(t("fwi.col.net"))}</th><th>${esc(t("fwi.col.status"))}</th><th></th></tr></thead>`;
+  const tb = el("tbody");
+  for (const j of jobs) {
+    const tr = el("tr");
+    if (opts.log) { tr.classList.add("clickable"); tr.classList.toggle("sel", FWI.sel === j.id); tr.onclick = () => showFwJob(j.id); }
+    const dur = j.started ? fmtDur((j.finished || Date.now() / 1000) - j.started) : "";
+    const tm = (ts) => { const d = new Date(ts * 1000); return `${esc(d.toLocaleDateString(LANG === "de" ? "de-DE" : LANG === "fr" ? "fr-FR" : "en-US"))}<br>${esc(d.toLocaleTimeString(LANG === "de" ? "de-DE" : LANG === "fr" ? "fr-FR" : "en-US"))}`; };
+    tr.innerHTML = `<td class="fwi-time">${tm(opts.log ? j.created : j.at)}${!opts.log || j.at === j.created ? "" : `<div class="muted small">${esc(t("fwi.col.at"))}: ${esc(fmtTime(j.at))}</div>`}</td>` +
+      `<td>${esc(j.device_name)}<div class="muted small">${esc(j.host)}</div></td>` +
+      `<td>${esc(j.fw_type)} <b>${esc(j.fw_version)}</b><div class="muted small">${esc(j.fw_file)}</div></td>` +
+      `<td>${esc(j.template_name)}<div class="muted small">${j.method === "http" ? "HTTP-API" : "SSH"} · ${esc(String(j.transfer).toUpperCase())}</div></td>` +
+      `<td>${j.server_kind === "WLAN" ? inlineIcon("wifi") + " " : ""}${esc(fwiNet(j))}${j.server_addr ? `<div class="muted small">${esc(j.server_addr)}</div>` : ""}</td>` +
+      `<td><span class="fwi-st ${fwiStatusCls(j.status)}">${esc(fwiStatusText(j.status))}</span>${dur ? `<div class="muted small">${esc(dur)}${j.downloads ? " · " + esc(t("fwi.downloads", { n: j.downloads })) : ""}</div>` : ""}</td>`;
+    const td = el("td", "fwi-acts");
+    if (j.status === "scheduled") {
+      const b = iconEl("button", "btn small danger", "x");
+      b.title = t("fwi.cancel");
+      b.onclick = async (e) => {
+        e.stopPropagation();
+        if (!confirm(t("fwi.cancel.confirm", { dev: j.device_name }))) return;
+        try { await api(`/api/firmware/install/${j.id}/cancel`, { method: "POST" }); loadFwInstall(false); } catch (err) { toast(err.message, "error"); }
+      };
+      td.appendChild(b);
+    }
+    const bl = iconEl("button", "btn small", "scroll-text");
+    bl.title = t("fwi.showlog");
+    bl.onclick = (e) => { e.stopPropagation(); FWI.sel = j.id; showFwTab("log"); };
+    if (!opts.log) td.appendChild(bl);
+    tr.appendChild(td);
+    tb.appendChild(tr);
+  }
+  table.appendChild(tb);
+  const scroll = el("div", "fwi-scroll");
+  scroll.appendChild(table);
+  return scroll;
+}
+
+function renderFwiQueue() {
+  const wrap = $("#fwi-queue");
+  wrap.innerHTML = "";
+  const now = Date.now() / 1000;
+  const jobs = (FWI.data.jobs || []).filter((j) => j.status === "scheduled" || j.status === "running" || (j.finished && now - j.finished < 3600))
+    .sort((a, b) => a.at - b.at);
+  if (!jobs.length) { wrap.appendChild(el("div", "form-hint", t("fwi.queue.empty"))); return; }
+  wrap.appendChild(fwiJobTable(jobs, { log: false }));
+}
+
+function fwlFilter() {
+  const range = Number($("#fwl-range").value);
+  const p = new URLSearchParams();
+  const st = $("#fwl-status").value;
+  const q = $("#fwl-q").value.trim();
+  if (st) p.set("status", st);
+  if (q) p.set("q", q);
+  if (range) p.set("from", String(Math.floor(Date.now() / 1000) - range));
+  return p;
+}
+
+function renderFwLog() {
+  const p = fwlFilter();
+  const from = Number(p.get("from") || 0), st = p.get("status"), q = (p.get("q") || "").toLowerCase();
+  const jobs = (FWI.data.jobs || []).filter((j) => (!from || j.created >= from) && (!st || j.status === st) &&
+    (!q || `${j.device_name} ${j.host} ${j.fw_type} ${j.fw_version} ${j.fw_file} ${j.template_name} ${j.server_iface || ""}`.toLowerCase().includes(q)));
+  const wrap = $("#fwl-list");
+  wrap.innerHTML = "";
+  if (!jobs.length) wrap.appendChild(el("div", "form-hint", t("fwl.empty")));
+  else wrap.appendChild(fwiJobTable(jobs, { log: true }));
+  if (FWI.sel && (FWI.data.jobs || []).some((j) => j.id === FWI.sel)) showFwJob(FWI.sel, true);
+  else $("#fwl-detail").innerHTML = jobs.length ? `<div class="form-hint">${esc(t("fwl.pick"))}</div>` : "";
+}
+
+async function showFwJob(id, refresh) {
+  FWI.sel = id;
+  document.querySelectorAll("#fwl-list tr.clickable").forEach((r) => r.classList.remove("sel"));
+  let j;
+  try { j = await api(`/api/firmware/install/${id}`); } catch (e) { toast(e.message, "error"); return; }
+  if (!refresh) renderFwLog();
+  const box = $("#fwl-detail");
+  const keepBottom = box.querySelector(".fwl-lines") && (() => { const l = box.querySelector(".fwl-lines"); return l.scrollTop + l.clientHeight >= l.scrollHeight - 8; })();
+  box.innerHTML = "";
+  const head = el("div", "fwl-head");
+  head.innerHTML = `<span class="fwl-title"><b>${esc(j.device_name)}</b> (${esc(j.host)}) · ${esc(j.fw_type)} ${esc(j.fw_version)} · <span class="fwi-st ${fwiStatusCls(j.status)}">${esc(fwiStatusText(j.status))}</span></span>` +
+    (j.error ? `<div class="fwl-err">${inlineIcon("triangle-alert")} ${esc(j.error)}</div>` : "");
+  const acts = el("div", "fwl-acts");
+  const bExp = iconEl("button", "btn small with-icon", "file-down");
+  bExp.appendChild(el("span", "", t("fwl.export.one")));
+  bExp.title = t("fwl.export.one.title");
+  bExp.onclick = () => download(`/api/firmware/install/${j.id}/log`, "");
+  acts.appendChild(bExp);
+  if (!["scheduled", "running"].includes(j.status)) {
+    const bRe = iconEl("button", "btn small with-icon", "rotate-ccw");
+    bRe.appendChild(el("span", "", t("fwl.retry")));
+    bRe.title = t("fwl.retry.title");
+    bRe.onclick = async () => {
+      if (!confirm(t("fwl.retry.confirm", { dev: j.device_name, fw: `${j.fw_type} ${j.fw_version}` }))) return;
+      try { const r = await api(`/api/firmware/install/${j.id}/retry`, { method: "POST" }); FWI.sel = r.id; loadFwInstall(false); } catch (e) { toast(e.message, "error"); }
+    };
+    acts.appendChild(bRe);
+  }
+  head.appendChild(acts);
+  box.appendChild(head);
+  const lines = el("div", "fwl-lines");
+  for (const l of j.log || []) {
+    const row = el("div", `fwl-line lvl-${l.lvl}`);
+    row.append(el("span", "fwl-ts", fmtTimeMs(l.ts)), el("span", "fwl-lvl", l.lvl.toUpperCase()), el("span", "fwl-msg", l.msg));
+    lines.appendChild(row);
+  }
+  box.appendChild(lines);
+  if (keepBottom || j.status === "running") lines.scrollTop = lines.scrollHeight;
+}
+
+function exportFwLog(fmt) {
+  const p = fwlFilter();
+  p.set("format", fmt);
+  download("/api/firmware/install/export?" + p.toString(), "");
+}
+
+// Befehlsvorlagen
+function renderFwTemplates() {
+  const wrap = $("#fwi-tpl-list");
+  wrap.innerHTML = "";
+  for (const tp of (FWI.data && FWI.data.templates) || []) {
+    const row = el("div", "key-row snippet-row");
+    const meta = el("div", "kmeta");
+    const what = tp.method === "http" ? `${tp.http_method || "POST"} ${tp.http_url}` : tp.command.split("\n")[0];
+    meta.innerHTML = `<div class="kname">${esc(tp.name)} <span class="kfp">${tp.method === "http" ? "HTTP-API" : "SSH"} · ${esc(tp.transfer.toUpperCase())} · ${tp.timeout_s} s</span></div><div class="kfp"><code>${esc(what)}</code></div>`;
+    const bEd = iconEl("button", "btn small", "pencil");
+    bEd.title = t("fwt.edit");
+    bEd.onclick = () => fillFwTemplate(tp);
+    const bDel = iconEl("button", "btn small danger", "trash-2");
+    bDel.title = t("fwt.delete");
+    bDel.onclick = async () => {
+      if (!confirm(t("fwt.delete.confirm", { name: tp.name }))) return;
+      try { await api(`/api/firmware/templates/${tp.id}`, { method: "DELETE" }); await loadFwInstall(true); } catch (e) { toast(e.message, "error"); }
+    };
+    row.append(meta, bEd, bDel);
+    wrap.appendChild(row);
+  }
+  if (!wrap.children.length) wrap.appendChild(el("div", "form-hint", t("fwi.tpl.none")));
+  $("#fwt-ph").innerHTML = t("fwt.ph", { list: ((FWI.data && FWI.data.placeholders) || []).map((p) => `<code>{${esc(p)}}</code>`).join(" ") });
+  const ex = $("#fwt-example");
+  if (!ex.options.length) {
+    ex.appendChild(new Option(t("fwt.example"), ""));
+    for (const e of FWI_EXAMPLES) ex.appendChild(new Option(t(`fwt.ex.${e.key}`), e.key));
+  }
+}
+
+function syncFwtMethod() {
+  const http = $("#fwt-method").value === "http";
+  document.querySelector("#fwi-tpl-form .fwt-ssh").classList.toggle("hidden", http);
+  document.querySelector("#fwi-tpl-form .fwt-http").classList.toggle("hidden", !http);
+}
+
+function fillFwTemplate(tp) {
+  tp = tp || {};
+  $("#fwt-id").value = tp.id || "";
+  $("#fwt-name").value = tp.name || "";
+  $("#fwt-method").value = tp.method || "ssh";
+  $("#fwt-transfer").value = tp.transfer || "tftp";
+  $("#fwt-timeout").value = tp.timeout_s || 600;
+  $("#fwt-command").value = tp.command || "";
+  $("#fwt-http-method").value = tp.http_method || "POST";
+  $("#fwt-http-url").value = tp.http_url || "";
+  $("#fwt-http-body").value = tp.http_body || "";
+  $("#fwt-http-ctype").value = tp.http_content_type || "";
+  $("#fwt-http-auth").checked = !!tp.http_auth;
+  $("#fwt-insecure").checked = !!tp.insecure_tls;
+  $("#fwt-ok").value = tp.ok_text || "";
+  $("#fwt-fail").value = tp.fail_text || "";
+  $("#fwt-notes").value = tp.notes || "";
+  syncFwtMethod();
+  $("#fwi-tpl-details").open = true;
+  $("#fwt-name").focus();
+}
+
+async function saveFwTemplate() {
+  const body = {
+    id: $("#fwt-id").value, name: $("#fwt-name").value, method: $("#fwt-method").value, transfer: $("#fwt-transfer").value,
+    timeout_s: Number($("#fwt-timeout").value) || 600, command: $("#fwt-command").value,
+    http_method: $("#fwt-http-method").value, http_url: $("#fwt-http-url").value, http_body: $("#fwt-http-body").value,
+    http_content_type: $("#fwt-http-ctype").value, http_auth: $("#fwt-http-auth").checked, insecure_tls: $("#fwt-insecure").checked,
+    ok_text: $("#fwt-ok").value, fail_text: $("#fwt-fail").value, notes: $("#fwt-notes").value,
+  };
+  try {
+    const r = await api("/api/firmware/templates", { method: "POST", json: body });
+    $("#fwt-id").value = r.id;
+    toast(t("fwt.saved", { name: r.name }));
+    await loadFwInstall(true);
+    $("#fwi-tpl").value = r.id;
+  } catch (e) { toast(e.message, "error"); }
+}
+
+function setupFwInstall() {
+  document.querySelectorAll("#modal-firmware [data-fw-tab]").forEach((b) => { b.onclick = () => showFwTab(b.dataset.fwTab); });
+  $("#fwi-fw").onchange = updateFwiFwInfo;
+  $("#fwi-filter").oninput = filterFwiDevices;
+  $("#btn-fwi-all").onclick = () => { document.querySelectorAll("#fwi-devs .dev-pick-row:not(.hidden) input").forEach((c) => (c.checked = true)); updateFwiCount(); };
+  $("#btn-fwi-none").onclick = () => { document.querySelectorAll("#fwi-devs .dev-pick-row:not(.hidden) input").forEach((c) => (c.checked = false)); updateFwiCount(); };
+  $("#fwi-when-mode").onchange = () => {
+    const at = $("#fwi-when-mode").value === "at";
+    $("#fwi-at").classList.toggle("hidden", !at);
+    if (at && !$("#fwi-at").value) {
+      // Vorschlag: heute 22:00 (bzw. morgen, wenn schon vorbei) in Ortszeit
+      const d = new Date(); d.setHours(22, 0, 0, 0);
+      if (d <= new Date()) d.setDate(d.getDate() + 1);
+      const pad = (n) => String(n).padStart(2, "0");
+      $("#fwi-at").value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+  };
+  $("#btn-fwi-plan").onclick = planFwInstall;
+  $("#fwt-method").onchange = () => {
+    syncFwtMethod();
+    if ($("#fwt-method").value === "http" && $("#fwt-transfer").value === "tftp") $("#fwt-transfer").value = "http";
+  };
+  $("#btn-fwt-save").onclick = saveFwTemplate;
+  $("#btn-fwt-new").onclick = () => fillFwTemplate(null);
+  $("#fwt-example").onchange = () => {
+    const e = FWI_EXAMPLES.find((x) => x.key === $("#fwt-example").value);
+    $("#fwt-example").value = "";
+    if (!e) return;
+    fillFwTemplate(Object.assign({}, e, { name: t(`fwt.ex.${e.key}`), id: "" }));
+  };
+  for (const id of ["#fwl-range", "#fwl-status"]) $(id).onchange = renderFwLog;
+  $("#fwl-q").oninput = renderFwLog;
+  $("#btn-fwl-refresh").onclick = () => loadFwInstall(false);
+  $("#btn-fwl-reset").onclick = () => { $("#fwl-range").value = "2592000"; $("#fwl-status").value = ""; $("#fwl-q").value = ""; renderFwLog(); };
+  $("#btn-fwl-csv").onclick = () => exportFwLog("csv");
+  $("#btn-fwl-jsonl").onclick = () => exportFwLog("jsonl");
+  $("#btn-fwl-log").onclick = () => exportFwLog("log");
+}
+
+// ---------------------------------------------------------------------------
 // Multi-Exec: Befehle auf mehreren Geräten gleichzeitig ausführen
 // ---------------------------------------------------------------------------
 function openMultiExecModal() {
+  $("#multi-filter").value = "";
+  $("#mx-target").classList.toggle("hidden", !S.isAdmin);
+  mxSetTarget(S.isAdmin ? DA.mode : "ssh");
+  $("#multi-results").innerHTML = "";
+  $("#multi-status").textContent = "";
+  renderMacroLib($("#mx-lib"), { mode: "multi" });
+  refreshMacroLibs();
+  mxShowCurrent();
+  mxRenderVars();
+  $("#modal-multiexec").classList.remove("hidden");
+  if (DA.mode === "ssh" && S.connections.length > 8) setTimeout(() => $("#multi-filter").focus(), 50);
+}
+
+// Liste der SSH-Verbindungen (nach Verbindungsgruppe)
+function renderSshList() {
   const wrap = $("#multi-conn-list");
   wrap.innerHTML = "";
-  $("#multi-filter").value = "";
   const conns = S.connections.filter((x) => (x.protocol || "ssh") === "ssh");
   if (!conns.length) {
     wrap.appendChild(el("div", "empty-hint", t("multi.empty")));
@@ -2383,10 +2842,6 @@ function openMultiExecModal() {
     wrap.appendChild(sec);
   }
   updateMultiCount();
-  $("#multi-results").innerHTML = "";
-  $("#multi-status").textContent = "";
-  $("#modal-multiexec").classList.remove("hidden");
-  if (conns.length > 8) setTimeout(() => $("#multi-filter").focus(), 50);
 }
 
 // Filter anwenden: blendet Zeilen und leere Gruppen aus.
@@ -2413,13 +2868,14 @@ function filterMultiExec() {
 
 // Zähler oben und Zustand der Gruppen-Checkboxen (alle/teilweise/keine) aktualisieren.
 function updateMultiCount() {
-  const all = [...document.querySelectorAll("#multi-conn-list .dev-pick-row input")];
+  const all = [...document.querySelectorAll("#multi-conn-list .dev-pick-row input:not(:disabled)")];
   const sel = all.filter((c) => c.checked).length;
   $("#multi-count").textContent = all.length ? t("multi.selected", { n: sel, total: all.length }) : "";
   document.querySelectorAll("#multi-conn-list .dev-pick-group").forEach((sec) => {
-    const cbs = [...sec.querySelectorAll(".dev-pick-row input")];
+    const cbs = [...sec.querySelectorAll(".dev-pick-row input:not(:disabled)")];
     const k = cbs.filter((c) => c.checked).length;
     const g = sec.querySelector(".dev-pick-gcb");
+    g.disabled = !cbs.length;
     g.checked = k > 0 && k === cbs.length;
     g.indeterminate = k > 0 && k < cbs.length;
     sec.querySelector(".dev-pick-gcount").textContent = `${k}/${cbs.length}`;
@@ -2427,16 +2883,23 @@ function updateMultiCount() {
 }
 
 async function runMultiExec() {
+  if (DA.mode === "api") return runApiExec();
   const ids = [...document.querySelectorAll("#multi-conn-list .dev-pick-row input:checked")].map((c) => c.value);
-  const commands = $("#multi-cmds").value.split("\n").map((s) => s.trim()).filter(Boolean);
+  const kind = $("#mx-kind").value;
+  const raw = $("#multi-cmds").value;
   if (!ids.length) { toast(t("multi.noconns"), "error"); return; }
-  if (!commands.length) { toast(t("multi.nocmds"), "error"); return; }
+  if (!raw.trim()) { toast(t("multi.nocmds"), "error"); return; }
+  // Eigene Variablen ersetzen ({NAME}); fehlende Werte vorher abfragen
+  const missing = mxFindVars(raw).filter((n) => !String(MX.varVals[n] ?? "").length);
+  if (missing.length) { toast(t("mx.err.vars", { vars: missing.map((n) => `{${n}}`).join(", ") }), "error"); mxRenderVars(); return; }
+  const text = mxSubstitute(raw, MX.varVals);
+  const commands = kind === "script" ? text.split("\n") : text.split("\n").map((s) => s.trim()).filter(Boolean);
   const btn = $("#btn-multi-run");
   btn.disabled = true;
   $("#multi-status").textContent = t("multi.running");
   $("#multi-results").innerHTML = "";
   try {
-    const r = await api("/api/multiexec", { method: "POST", json: { connection_ids: ids, commands } });
+    const r = await api("/api/multiexec", { method: "POST", json: { connection_ids: ids, commands, kind } });
     const ok = r.results.filter((x) => x.ok).length;
     $("#multi-status").textContent = t("multi.done", { ok, n: r.results.length });
     const wrap = $("#multi-results");
@@ -2455,6 +2918,400 @@ async function runMultiExec() {
   } finally {
     btn.disabled = false;
   }
+}
+
+// ---------------------------------------------------------------------------
+// Multi-Exec über Hersteller-APIs (LW3, SVSI, Crestron REST, HTTP, TCP) – nur Admins
+// ---------------------------------------------------------------------------
+const DA = { mode: "ssh", targets: [], cur: null };
+const DA_KINDS = ["lw3", "svsi", "crestron", "http", "tcp"];
+
+function daKindName(k) { return t("devapi.kind." + k); }
+
+// Ziel umschalten: SSH-Verbindungen oder Geräte-APIs
+function mxSetTarget(mode) {
+  DA.mode = mode === "api" && S.isAdmin ? "api" : "ssh";
+  const api = DA.mode === "api";
+  $("#mx-target-ssh").classList.toggle("active", !api);
+  $("#mx-target-api").classList.toggle("active", api);
+  $("#mx-target-ssh").setAttribute("aria-selected", String(!api));
+  $("#mx-target-api").setAttribute("aria-selected", String(api));
+  document.querySelectorAll("#modal-multiexec .mx-api-only").forEach((n) => n.classList.toggle("hidden", !api));
+  $("#mx-kind").classList.toggle("hidden", api);
+  $("#mx-kind-hint").classList.toggle("hidden", api);
+  $("#multi-conns-lbl").textContent = t(api ? "mx.api.devices" : "multi.conns");
+  $("#mx-cmd-lbl").textContent = t(api ? "mx.api.messages" : "multi.commands");
+  $("#btn-multi-run").textContent = t(api ? "mx.api.run" : "multi.run");
+  $("#multi-cmds").placeholder = api ? "GET /.ProductName" : "uptime";
+  $("#multi-results").innerHTML = "";
+  $("#multi-status").textContent = "";
+  $("#multi-filter").value = "";
+  if (api) loadApiTargets();
+  else renderSshList();
+}
+
+async function loadApiTargets() {
+  const wrap = $("#multi-conn-list");
+  wrap.innerHTML = "";
+  wrap.appendChild(el("div", "empty-hint", t("common.loading")));
+  try {
+    const r = await api("/api/devapi/targets");
+    DA.targets = r.devices || [];
+  } catch (e) {
+    wrap.innerHTML = "";
+    wrap.appendChild(el("div", "empty-hint", e.message));
+    return;
+  }
+  renderApiList();
+}
+
+// Checkbox-Zustand über Neuaufbau hinweg erhalten
+function daChecked() {
+  return new Set([...document.querySelectorAll("#multi-conn-list .dev-pick-row input:checked")].map((c) => c.value));
+}
+
+function renderApiList() {
+  const keep = daChecked();
+  const wrap = $("#multi-conn-list");
+  wrap.innerHTML = "";
+  const all = $("#mx-api-all").checked;
+  const list = DA.targets.filter((d) => all || d.profile);
+  if (!list.length) {
+    wrap.appendChild(el("div", "empty-hint", t(DA.targets.length ? "mx.api.none" : "mx.api.nodevices")));
+    updateMultiCount();
+    mxApiSyntax();
+    return;
+  }
+  const groups = new Map();
+  for (const d of list) {
+    const g = d.group || "";
+    if (!groups.has(g)) groups.set(g, []);
+    groups.get(g).push(d);
+  }
+  const names = [...groups.keys()].sort((a, b) => (a === "" ? 1 : b === "" ? -1 : a.localeCompare(b)));
+  for (const g of names) {
+    const sec = el("div", "dev-pick-group");
+    const gname = g || t("dev.nogroup");
+    const head = el("label", "dev-pick-head");
+    head.title = t("multi.group.title");
+    const gcb = el("input");
+    gcb.type = "checkbox";
+    gcb.className = "dev-pick-gcb";
+    head.append(gcb, el("span", "grip"), el("span", "dev-pick-gname", gname), el("span", "dev-pick-gcount", ""));
+    sec.appendChild(head);
+    gcb.onchange = () => {
+      sec.querySelectorAll(".dev-pick-row:not(.hidden) input:not(:disabled)").forEach((c) => (c.checked = gcb.checked));
+      updateMultiCount();
+      mxApiSyntax();
+    };
+    for (const d of groups.get(g).sort((a, b) => a.name.localeCompare(b.name))) {
+      const p = d.profile;
+      const row = el("label", "dev-pick-row da-row" + (p ? "" : " da-noapi"));
+      row.dataset.search = `${d.name} ${gname} ${d.host} ${d.vendor || ""} ${d.model || ""} ${p ? p.kind : ""}`.toLowerCase();
+      const cb = el("input");
+      cb.type = "checkbox";
+      cb.value = d.id;
+      cb.disabled = !p;
+      cb.checked = !!p && keep.has(d.id);
+      cb.onchange = () => { updateMultiCount(); mxApiSyntax(); };
+      const dot = el("span", "da-dot da-" + (d.online || "unknown"));
+      dot.title = t("mx.api.state." + (d.online || "unknown"));
+      const badge = el("span", "da-kind" + (p ? "" : " off"), p ? `${daKindName(p.kind)} · ${p.tls ? "TLS " : ""}${p.port}` : t("mx.api.noapi"));
+      badge.title = p ? (p.auto ? t("mx.api.auto.title") : t("mx.api.manual.title")) : t("mx.api.noapi.title");
+      const target = el("span", "dev-pick-target", d.host);
+      const cfg = el("button", "btn tiny icon da-cfg");
+      cfg.type = "button";
+      cfg.innerHTML = inlineIcon("wrench", 14);
+      cfg.title = t("mx.api.cfg.title");
+      cfg.onclick = (e) => { e.preventDefault(); e.stopPropagation(); openDevApi(d.id); };
+      row.append(cb, dot, el("span", "dev-pick-name", d.name), badge, target, cfg);
+      row.title = `${d.name} – ${d.host}${d.model ? " – " + d.model : ""}`;
+      sec.appendChild(row);
+    }
+    wrap.appendChild(sec);
+  }
+  filterMultiExec();
+  mxApiSyntax();
+}
+
+// Syntax-Hinweis passend zu den gewählten Geräten
+function mxApiSyntax() {
+  const box = $("#mx-api-syntax");
+  if (DA.mode !== "api") return;
+  const ids = daChecked();
+  const kinds = [...new Set(DA.targets.filter((d) => ids.has(d.id) && d.profile).map((d) => d.profile.kind))];
+  const show = kinds.length ? kinds : [];
+  box.innerHTML = show.length
+    ? show.map((k) => `<div><b>${esc(daKindName(k))}:</b> <code>${esc(t("devapi.syntax." + k))}</code></div>`).join("")
+    : esc(t("mx.api.syntax.none"));
+}
+
+async function runApiExec() {
+  const ids = [...daChecked()];
+  const raw = $("#multi-cmds").value;
+  if (!ids.length) { toast(t("multi.noconns"), "error"); return; }
+  if (!raw.trim()) { toast(t("multi.nocmds"), "error"); return; }
+  const missing = mxFindVars(raw).filter((n) => !String(MX.varVals[n] ?? "").length);
+  if (missing.length) { toast(t("mx.err.vars", { vars: missing.map((n) => `{${n}}`).join(", ") }), "error"); mxRenderVars(); return; }
+  const messages = mxSubstitute(raw, MX.varVals).split("\n").filter((s) => s.trim());
+  const btn = $("#btn-multi-run");
+  btn.disabled = true;
+  $("#multi-status").textContent = t("multi.running");
+  $("#multi-results").innerHTML = "";
+  try {
+    const r = await api("/api/devapi/exec", { method: "POST", json: { device_ids: ids, messages } });
+    const ok = r.results.filter((x) => x.ok).length;
+    $("#multi-status").textContent = t("multi.done", { ok, n: r.results.length });
+    const wrap = $("#multi-results");
+    for (const res of r.results) wrap.appendChild(daResultBox(res));
+  } catch (e) {
+    $("#multi-status").textContent = e.message;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// Ergebnis eines Geräts: je Nachricht gesendet → empfangen
+function daResultBox(res) {
+  const det = el("details", "key-details da-result");
+  det.open = true;
+  const sum = el("summary");
+  sum.innerHTML = inlineIcon(res.ok ? "circle-check" : "circle-x") + esc(res.name) +
+    ` <span class="da-kind">${esc(daKindName(res.kind))} · ${esc(String(res.port))}</span>`;
+  det.appendChild(sum);
+  if (res.error) det.appendChild(daErrorBox(res.error, res.id));
+  for (const x of res.exchanges || []) det.appendChild(daExchange(x));
+  return det;
+}
+
+function daExchange(x) {
+  const box = el("div", "da-ex" + (x.ok ? "" : " bad"));
+  const s = el("div", "da-sent");
+  s.innerHTML = `<span class="da-dir" title="${esc(t("mx.api.sent"))}">→</span>`;
+  s.appendChild(el("code", "", x.sent));
+  const r = el("pre", "multi-output da-recv");
+  r.textContent = x.received;
+  r.title = t("mx.api.received");
+  box.append(s, r);
+  return box;
+}
+
+function daErrorBox(err, id) {
+  const box = el("div", "da-err");
+  box.appendChild(el("div", "da-err-msg", err.message));
+  const hint = t("devapi.err." + err.code);
+  if (hint && hint !== "devapi.err." + err.code) box.appendChild(el("div", "form-hint", hint));
+  if (id) {
+    const b = el("button", "btn tiny", t("mx.api.cfg"));
+    b.type = "button";
+    b.onclick = () => openDevApi(id);
+    box.appendChild(b);
+  }
+  return box;
+}
+
+// --- Dialog „Geräte-API einrichten“ ----------------------------------------
+function openDevApi(id) {
+  const d = DA.targets.find((x) => x.id === id);
+  if (!d) return;
+  DA.cur = d;
+  $("#devapi-title").textContent = t("devapi.title") + ": " + d.name;
+  $("#devapi-dev").innerHTML = `${inlineIcon("plug", 14)} ${esc(d.host)}${d.vendor ? " · " + esc(d.vendor) : ""}${d.model ? " · " + esc(d.model) : ""}` +
+    (d.api.configured ? ` · <span class="muted">${esc(t("devapi.configured", { when: new Date(d.api.configured * 1000).toLocaleString() }))}</span>` : "");
+  const sel = $("#devapi-kind");
+  sel.innerHTML = "";
+  const autoLbl = d.auto_kind ? t("devapi.kind.auto", { kind: daKindName(d.auto_kind) }) : t("devapi.kind.auto.none");
+  for (const [v, lbl] of [["", autoLbl], ...DA_KINDS.map((k) => [k, daKindName(k)]), ["off", t("devapi.kind.off")]]) {
+    const o = el("option", "", lbl);
+    o.value = v;
+    sel.appendChild(o);
+  }
+  sel.value = d.api.kind || "";
+  $("#devapi-port").value = d.api.port || "";
+  $("#devapi-tls").checked = d.profile ? d.profile.tls : !!d.api.tls;
+  $("#devapi-user").value = d.username || "";
+  $("#devapi-pass").value = "";
+  $("#devapi-pass").placeholder = d.has_password ? t("devapi.pass.keep") : "";
+  $("#devapi-result").classList.add("hidden");
+  devApiRender();
+  $("#modal-devapi").classList.remove("hidden");
+}
+
+function devApiKind() {
+  const v = $("#devapi-kind").value;
+  if (v === "off") return "";
+  return v || (DA.cur && DA.cur.auto_kind) || "";
+}
+
+// Hinweise zur Gerätekonfiguration je API-Art + Einrichtung am Gerät
+function devApiRender() {
+  const k = devApiKind();
+  const tlsOk = k === "crestron" || k === "http";
+  $("#devapi-tls").disabled = !tlsOk;
+  const def = { lw3: 6107, svsi: 50002, crestron: $("#devapi-tls").checked ? 443 : 80, http: $("#devapi-tls").checked ? 443 : 80 }[k];
+  $("#devapi-port").placeholder = def ? String(def) : (k === "tcp" ? t("devapi.port.needed") : "");
+  const hint = $("#devapi-hint");
+  hint.innerHTML = "";
+  if (!k) { hint.appendChild(el("div", "form-hint", t("devapi.hint.none"))); }
+  else {
+    hint.appendChild(el("div", "devapi-hint-title", t("devapi.hint.title", { kind: daKindName(k) })));
+    const ul = el("ul", "devapi-steps");
+    for (let i = 1; i <= 4; i++) {
+      const key = `devapi.hint.${k}.${i}`;
+      const txt = t(key);
+      if (txt && txt !== key) ul.appendChild(el("li", "", txt));
+    }
+    hint.appendChild(ul);
+    const sx = el("div", "form-hint");
+    sx.innerHTML = `${esc(t("devapi.syntax"))} <code>${esc(t("devapi.syntax." + k))}</code>`;
+    hint.appendChild(sx);
+  }
+  // Einrichtung am Gerät: nur Crestron (Authentifizierung über die SSH-Konsole)
+  if (k === "crestron") {
+    const box = el("div", "devapi-devsetup");
+    box.appendChild(el("div", "devapi-hint-title", t("devapi.dev.title")));
+    box.appendChild(el("div", "form-hint", t("devapi.dev.text")));
+    const conns = S.connections.filter((c) => (c.protocol || "ssh") === "ssh" && String(c.host).trim().toLowerCase() === DA.cur.host.trim().toLowerCase());
+    const row = el("div", "devapi-dev-row");
+    const sel = el("select");
+    sel.id = "devapi-conn";
+    sel.title = t("devapi.dev.conn.title");
+    if (!conns.length) {
+      const o = el("option", "", t("devapi.dev.noconn"));
+      o.value = "";
+      sel.appendChild(o);
+      sel.disabled = true;
+    }
+    for (const c of conns) {
+      const o = el("option", "", `${c.name} (${c.username}@${c.host}:${c.port})`);
+      o.value = c.id;
+      sel.appendChild(o);
+    }
+    const rb = el("label", "radio");
+    rb.title = t("devapi.dev.reboot.title");
+    const cb = el("input");
+    cb.type = "checkbox";
+    cb.id = "devapi-reboot";
+    rb.append(cb, document.createTextNode(" " + t("devapi.dev.reboot")));
+    const go = el("button", "btn");
+    go.type = "button";
+    go.id = "btn-devapi-macro";
+    go.innerHTML = inlineIcon("square-code", 16) + `<span>${esc(t("devapi.macro"))}</span>`;
+    go.title = t("devapi.macro.title");
+    go.disabled = !conns.length;
+    go.onclick = devApiDeviceSetup;
+    row.append(sel, rb, go);
+    box.appendChild(row);
+    hint.appendChild(box);
+  }
+}
+
+function devApiBody() {
+  const port = parseInt($("#devapi-port").value, 10);
+  const k = $("#devapi-kind").value;
+  const body = {
+    api: { kind: k, port: port > 0 ? port : null, tls: ($("#devapi-kind").value === "" && !$("#devapi-port").value) ? null : $("#devapi-tls").checked },
+    username: $("#devapi-user").value.trim(),
+  };
+  const pw = $("#devapi-pass").value;
+  if (pw) body.password = pw;
+  return body;
+}
+
+function devApiShow(r) {
+  const box = $("#devapi-result");
+  box.classList.remove("hidden");
+  box.innerHTML = "";
+  box.classList.toggle("ok", !!r.ok);
+  box.appendChild(el("div", "devapi-res-title", t(r.ok ? "devapi.res.ok" : "devapi.res.fail")));
+  if (r.steps && r.steps.length) {
+    const ul = el("ul", "devapi-steps");
+    for (const s of r.steps) {
+      const [a, b, c] = s.split(":");
+      let txt = s;
+      if (a === "port") txt = t(c === "open" ? "devapi.step.port.open" : "devapi.step.port.closed", { port: b });
+      else if (a === "saved") txt = t("devapi.step.saved");
+      else if (a === "test") txt = t(b === "ok" ? "devapi.step.test.ok" : "devapi.step.test.fail");
+      ul.appendChild(el("li", "", txt));
+    }
+    box.appendChild(ul);
+  }
+  if (r.error) box.appendChild(daErrorBox(r.error, null));
+  for (const x of r.exchanges || []) box.appendChild(daExchange(x));
+}
+
+async function devApiReloadCur(device) {
+  if (device) {
+    const i = DA.targets.findIndex((x) => x.id === device.id);
+    if (i >= 0) DA.targets[i] = device;
+    DA.cur = device;
+  } else {
+    await loadApiTargets();
+    DA.cur = DA.targets.find((x) => x.id === DA.cur.id) || DA.cur;
+  }
+  if (DA.mode === "api") renderApiList();
+}
+
+async function devApiSave() {
+  try {
+    const d = await api(`/api/devapi/${encodeURIComponent(DA.cur.id)}`, { method: "PUT", json: devApiBody() });
+    toast(t("devapi.saved"));
+    $("#devapi-pass").value = "";
+    await devApiReloadCur(d);
+    openDevApi(d.id);
+  } catch (e) { toast(e.message, "error"); }
+}
+
+async function devApiAuto() {
+  const btn = $("#btn-devapi-auto");
+  btn.disabled = true;
+  try {
+    const r = await api(`/api/devapi/${encodeURIComponent(DA.cur.id)}/setup`, { method: "POST", json: devApiBody() });
+    if (r.device) await devApiReloadCur(r.device);
+    if (r.device) openDevApi(r.device.id);
+    devApiShow(r);
+  } catch (e) { toast(e.message, "error"); }
+  finally { btn.disabled = false; }
+}
+
+async function devApiTest() {
+  const btn = $("#btn-devapi-test");
+  btn.disabled = true;
+  try {
+    const r = await api(`/api/devapi/${encodeURIComponent(DA.cur.id)}/test`, { method: "POST" });
+    devApiShow(r);
+  } catch (e) { toast(e.message, "error"); }
+  finally { btn.disabled = false; }
+}
+
+// Einrichtung AM GERÄT (Crestron): ändert das Gerät, daher ausdrückliche Bestätigung
+async function devApiDeviceSetup() {
+  const d = DA.cur;
+  const user = $("#devapi-user").value.trim();
+  const pass = $("#devapi-pass").value;
+  const conn = $("#devapi-conn") && $("#devapi-conn").value;
+  if (!conn) { toast(t("devapi.dev.noconn"), "error"); return; }
+  if (!user || pass.length < 6) { toast(t("devapi.dev.needcreds"), "error"); return; }
+  const reboot = $("#devapi-reboot").checked;
+  if (!confirm(t("devapi.dev.confirm", { name: d.name, host: d.host, user }) + (reboot ? "\n\n" + t("devapi.dev.confirm.reboot") : ""))) return;
+  const btn = $("#btn-devapi-macro");
+  btn.disabled = true;
+  try {
+    const r = await api(`/api/devapi/${encodeURIComponent(d.id)}/device-setup`, { method: "POST", json: { connection_id: conn, username: user, password: pass, reboot } });
+    const box = $("#devapi-result");
+    box.classList.remove("hidden");
+    box.classList.toggle("ok", !!r.ok);
+    box.innerHTML = "";
+    box.appendChild(el("div", "devapi-res-title", r.ok ? t(r.status === "already" ? "devapi.dev.already" : "devapi.dev.done") : t("devapi.dev.fail")));
+    if (r.error) box.appendChild(el("div", "da-err-msg", r.error));
+    if (r.transcript) {
+      const pre = el("pre", "multi-output");
+      pre.textContent = r.transcript;
+      box.appendChild(pre);
+    }
+    if (r.ok) await devApiReloadCur(null);
+  } catch (e) { toast(e.message, "error"); }
+  finally { btn.disabled = false; }
 }
 
 // ---------------------------------------------------------------------------
@@ -3443,7 +4300,7 @@ function renderDevDetail() {
 }
 
 // ---------------------------------------------------------------------------
-// Handbücher & Datenblätter (Reiter in der Geräteansicht, seit v1.55)
+// Handbücher & Datenblätter (Reiter in der Geräteansicht, seit v1.58)
 // Die App sucht nicht selbst im Internet: Admins tragen Adressen ein (Download im
 // Hintergrund, bandbreitenbegrenzt) oder laden Dateien hoch; vorgeschlagen werden nur
 // die Support-Seite des Herstellers und eine Websuche im eigenen Browser.
@@ -5727,67 +6584,542 @@ function readTrapMailForm() {
 }
 
 // ---------------------------------------------------------------------------
-// Befehls-Snippets (Bibliothek + Ausführung im Terminal)
+// Makro-/Skript-Bibliothek (Multi-Exec, Bibliotheks-Dialog, Terminal)
+// Einträge = /api/snippets (kind macro|script, category = Ordnerpfad "A/B").
 // ---------------------------------------------------------------------------
+const MX = {
+  loaded: null, // in Multi-Exec geladener Eintrag (id)
+  sel: "", // gewählter Ordner (Ziel für Import/Neu)
+  open: new Set(JSON.parse(localStorage.getItem("avpilot_macro_open") || "[]")),
+  extra: new Set(JSON.parse(localStorage.getItem("avpilot_macro_folders") || "[]")), // leere Ordner (nur lokal)
+  editing: null, // Eintrag im Editor (null = neu)
+  folderAction: null,
+  varVals: {},
+};
+const MX_BUILTIN = ["host", "username", "port"];
+// {NAME}, aber nicht ${NAME} (Shell-Variablen in Skripten bleiben unangetastet)
+const MX_VAR_RE = /(^|[^$])\{([A-Za-z_][A-Za-z0-9_]{0,31})\}/g;
+
+function mxSaveUi() {
+  localStorage.setItem("avpilot_macro_open", JSON.stringify([...MX.open]));
+  localStorage.setItem("avpilot_macro_folders", JSON.stringify([...MX.extra]));
+}
+
+async function reloadSnippets() {
+  try { S.snippets = await api("/api/snippets"); } catch (e) { toast(e.message, "error"); }
+  // Lokale Leer-Ordner aufräumen, sobald sie Einträge haben
+  for (const f of [...MX.extra]) if (S.snippets.some((s) => (s.category || "") === f)) MX.extra.delete(f);
+  mxSaveUi();
+  refreshMacroLibs();
+}
+
+function mxNormFolder(p) {
+  return String(p || "").split(/[\/\\]/).map((x) => x.trim().replace(/\s+/g, " ")).filter(Boolean).join("/");
+}
+
+function mxAllFolders() {
+  const set = new Set();
+  const add = (p) => { const parts = p.split("/"); for (let i = 1; i <= parts.length; i++) set.add(parts.slice(0, i).join("/")); };
+  for (const s of S.snippets) if (s.category) add(s.category);
+  for (const f of MX.extra) add(f);
+  return [...set].sort((a, b) => a.localeCompare(b));
+}
+
+function mxInFolder(cat, folder) {
+  return cat === folder || cat.startsWith(folder + "/");
+}
+
+// Baum: { name, path, folders: Map, items: [] }
+function mxBuildTree(items) {
+  const root = { name: "", path: "", folders: new Map(), items: [] };
+  const node = (path) => {
+    let n = root;
+    if (!path) return n;
+    let acc = "";
+    for (const part of path.split("/")) {
+      acc = acc ? acc + "/" + part : part;
+      if (!n.folders.has(part)) n.folders.set(part, { name: part, path: acc, folders: new Map(), items: [] });
+      n = n.folders.get(part);
+    }
+    return n;
+  };
+  for (const f of mxAllFolders()) node(f);
+  for (const s of items) node(s.category || "").items.push(s);
+  return root;
+}
+
+function mxCount(n) {
+  let c = n.items.length;
+  for (const f of n.folders.values()) c += mxCount(f);
+  return c;
+}
+
+function mxMatches(s, words) {
+  if (!words.length) return true;
+  const hay = `${s.name} ${s.category || ""} ${s.description || ""} ${s.commands.join(" ")}`.toLowerCase();
+  return words.every((w) => hay.includes(w));
+}
+
+function mxKindIcon(s) { return s.kind === "script" ? "file-code" : "square-code"; }
+
+// Bibliothek in einen Container zeichnen. opts.mode: "multi" (Klick lädt in Multi-Exec) | "manage" (Klick bearbeitet)
+function renderMacroLib(container, opts) {
+  if (opts) container._mx = opts;
+  opts = container._mx || { mode: "manage" };
+  const prevQ = container.querySelector(".mx-search") ? container.querySelector(".mx-search").value : "";
+  container.innerHTML = "";
+  const head = el("div", "mx-lib-head");
+  const ttl = el("span", "mx-lib-title", t("mx.lib"));
+  ttl.id = opts.mode === "multi" ? "mx-lib-lbl" : "";
+  head.appendChild(ttl);
+  const mk = (icn, key, fn) => { const b = iconEl("button", "btn small icon", icn); b.title = t(key); b.setAttribute("aria-label", t(key)); b.onclick = fn; return b; };
+  head.append(
+    mk("file-plus", "mx.new.title", () => openMacroEditor(null, { category: MX.sel })),
+    mk("folder-plus", "mx.newfolder.title", () => openMacroFolderDialog("new", MX.sel)),
+    mk("upload", "mx.import.title", () => mxPickImport()),
+    mk("download", "mx.exportall.title", () => mxExport({ folder: "" }, "json")),
+  );
+  container.appendChild(head);
+  const search = el("input", "mx-search");
+  search.type = "search";
+  search.placeholder = t("mx.search");
+  search.title = t("mx.search");
+  search.value = prevQ;
+  search.oninput = () => drawTree();
+  container.appendChild(search);
+  const tree = el("div", "mx-tree");
+  tree.setAttribute("role", "tree");
+  container.appendChild(tree);
+  const hint = el("div", "mx-sel-hint");
+  container.appendChild(hint);
+
+  function drawTree() {
+    tree.innerHTML = "";
+    const words = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const items = S.snippets.filter((s) => mxMatches(s, words)).sort((a, b) => a.name.localeCompare(b.name));
+    const root = mxBuildTree(items);
+    // Wurzel als Ablagefläche (Drag & Drop auf oberste Ebene)
+    tree.ondragover = (e) => { if (e.target === tree) { e.preventDefault(); tree.classList.add("drop"); } };
+    tree.ondragleave = () => tree.classList.remove("drop");
+    tree.ondrop = (e) => { tree.classList.remove("drop"); if (e.target === tree) { e.preventDefault(); mxDrop(e, ""); } };
+    if (!S.snippets.length && !MX.extra.size) {
+      tree.appendChild(el("div", "empty-hint", t("mx.empty")));
+    } else if (words.length && !items.length) {
+      tree.appendChild(el("div", "empty-hint", t("mx.nomatch")));
+    }
+    drawNode(root, tree, 0, words);
+    hint.textContent = MX.sel ? t("mx.sel", { folder: MX.sel }) : "";
+  }
+
+  function drawNode(n, wrap, depth, words) {
+    const folders = [...n.folders.values()].sort((a, b) => a.name.localeCompare(b.name));
+    for (const f of folders) {
+      const cnt = mxCount(f);
+      if (words.length && !cnt) continue;
+      const open = words.length > 0 || MX.open.has(f.path);
+      const row = el("div", "mx-folder" + (MX.sel === f.path ? " sel" : ""));
+      row.setAttribute("role", "treeitem");
+      row.setAttribute("aria-expanded", String(open));
+      row.style.paddingLeft = 6 + depth * 16 + "px";
+      row.draggable = true;
+      row.title = t("mx.folder.rowtitle");
+      row.innerHTML = `${inlineIcon(open ? "chevron-down" : "chevron-right")}${inlineIcon(open ? "folder-open" : "folder")}<span class="mx-name">${esc(f.name)}</span><span class="mx-cnt">${cnt}</span>`;
+      const acts = el("span", "mx-acts");
+      const a = (icn, key, fn, cls = "") => { const b = iconEl("button", "btn tiny icon " + cls, icn, 14); b.title = t(key); b.setAttribute("aria-label", t(key)); b.onclick = (e) => { e.stopPropagation(); fn(); }; acts.appendChild(b); };
+      a("file-plus", "mx.newin.title", () => openMacroEditor(null, { category: f.path }));
+      a("pencil", "mx.renamefolder.title", () => openMacroFolderDialog("rename", f.path));
+      a("download", "mx.exportfolder.title", () => mxExport({ folder: f.path }, "json"));
+      a("trash-2", "mx.delfolder.title", () => mxDeleteFolder(f.path, cnt), "danger");
+      row.appendChild(acts);
+      row.onclick = () => {
+        if (MX.open.has(f.path) && MX.sel === f.path) MX.open.delete(f.path); else MX.open.add(f.path);
+        MX.sel = f.path;
+        mxSaveUi();
+        refreshMacroLibs();
+      };
+      row.ondragstart = (e) => { e.dataTransfer.setData("text/x-mx-folder", f.path); e.dataTransfer.effectAllowed = "move"; };
+      row.ondragover = (e) => { e.preventDefault(); row.classList.add("drop"); };
+      row.ondragleave = () => row.classList.remove("drop");
+      row.ondrop = (e) => { e.preventDefault(); e.stopPropagation(); row.classList.remove("drop"); mxDrop(e, f.path); };
+      wrap.appendChild(row);
+      if (open) drawNode(f, wrap, depth + 1, words);
+    }
+    for (const s of n.items) {
+      const row = el("div", "mx-item" + (opts.mode === "multi" && MX.loaded === s.id ? " sel" : ""));
+      row.setAttribute("role", "treeitem");
+      row.style.paddingLeft = 6 + depth * 16 + 18 + "px";
+      row.draggable = !!s.editable;
+      const badges = [];
+      if (s.kind === "script") badges.push(`<span class="mx-badge">${esc(t("mx.kind.script"))}</span>`);
+      if (s.shared) badges.push(`<span class="mx-badge" title="${esc(t("mx.shared.badge"))}">${inlineIcon("share-2", 12)}</span>`);
+      if (!s.editable) badges.push(`<span class="mx-badge" title="${esc(t("mx.readonly", { owner: s.owner || "-" }))}">${inlineIcon("lock", 12)}</span>`);
+      if ((s.variables || []).length) badges.push(`<span class="mx-badge" title="${esc(t("mx.hasvars"))}">{…}</span>`);
+      row.innerHTML = `${inlineIcon(mxKindIcon(s))}<span class="mx-name">${esc(s.name)}</span>${badges.join("")}`;
+      row.title = (s.description ? s.description + "\n\n" : "") + s.commands.slice(0, 8).join("\n") + (s.commands.length > 8 ? "\n…" : "");
+      const acts = el("span", "mx-acts");
+      const a = (icn, key, fn, cls = "") => { const b = iconEl("button", "btn tiny icon " + cls, icn, 14); b.title = t(key); b.setAttribute("aria-label", t(key)); b.onclick = (e) => { e.stopPropagation(); fn(e); }; acts.appendChild(b); };
+      if (opts.mode === "multi") a("corner-down-left", "mx.load.title", () => mxLoadIntoMulti(s));
+      a(s.editable ? "pencil" : "eye", s.editable ? "mx.edit.title" : "mx.view.title", () => openMacroEditor(s));
+      a("copy", "mx.dup.title", () => mxDuplicate(s));
+      a("download", "mx.export.title", (e) => mxExportMenu(e.currentTarget, s));
+      if (s.editable) a("trash-2", "mx.del.title", () => mxDelete(s), "danger");
+      row.appendChild(acts);
+      row.onclick = () => (opts.mode === "multi" ? mxLoadIntoMulti(s) : openMacroEditor(s));
+      row.ondragstart = (e) => { e.dataTransfer.setData("text/x-mx-item", s.id); e.dataTransfer.effectAllowed = "move"; };
+      wrap.appendChild(row);
+    }
+  }
+  drawTree();
+}
+
+function refreshMacroLibs() {
+  for (const id of ["#mx-lib", "#snip-lib"]) {
+    const c = $(id);
+    if (c && c._mx) renderMacroLib(c);
+  }
+  const fl = $("#macro-folders");
+  if (fl) { fl.innerHTML = ""; for (const f of mxAllFolders()) { const o = el("option"); o.value = f; fl.appendChild(o); } }
+}
+
+async function mxDrop(e, target) {
+  const id = e.dataTransfer.getData("text/x-mx-item");
+  const folder = e.dataTransfer.getData("text/x-mx-folder");
+  try {
+    if (id) {
+      const s = S.snippets.find((x) => x.id === id);
+      if (!s || (s.category || "") === target) return;
+      await api(`/api/snippets/${id}`, { method: "PUT", json: Object.assign({}, s, { category: target }) });
+      toast(t("mx.moved", { name: s.name, folder: target || t("mx.root") }));
+    } else if (folder) {
+      const name = folder.split("/").pop();
+      const to = target ? target + "/" + name : name;
+      if (to === folder || mxInFolder(target, folder)) return;
+      await mxRenameFolder(folder, to);
+      return;
+    } else return;
+    await reloadSnippets();
+  } catch (err) { toast(err.message, "error"); }
+}
+
 function openSnippetsModal() {
-  S.editingSnippet = null;
-  $("#snip-name").value = "";
-  $("#snip-cat").value = "";
-  $("#snip-cmds").value = "";
-  renderSnippets();
+  renderMacroLib($("#snip-lib"), { mode: "manage" });
+  refreshMacroLibs();
   $("#modal-snippets").classList.remove("hidden");
 }
 
-function renderSnippets() {
-  const wrap = $("#snippets-list");
-  wrap.innerHTML = "";
-  if (!S.snippets.length) {
-    wrap.textContent = t("snip.empty");
+// ---- Editor ----
+function mxKindHint(kind) { return t(kind === "script" ? "mx.kind.script.hint" : "mx.kind.macro.hint"); }
+
+function mxVarsToText(vars) { return (vars || []).map((v) => `${v.name}=${v.default || ""}`).join("\n"); }
+function mxTextToVars(txt) {
+  return txt.split("\n").map((l) => l.trim()).filter(Boolean).map((l) => {
+    const i = l.indexOf("=");
+    return i < 0 ? { name: l, default: "" } : { name: l.slice(0, i).trim(), default: l.slice(i + 1).trim() };
+  });
+}
+
+async function openMacroEditor(s, preset = {}) {
+  MX.editing = s ? s.id : null;
+  const ro = s && !s.editable;
+  const src = s || Object.assign({ name: "", category: "", kind: "macro", description: "", commands: [], variables: [], shared: false, allowed_groups: [] }, preset);
+  $("#macro-title").textContent = ro ? t("mx.view") : s ? t("mx.edit") : t("mx.new");
+  $("#macro-name").value = src.name || "";
+  $("#macro-folder").value = src.category || "";
+  $("#macro-kind").value = src.kind || "macro";
+  $("#macro-desc").value = src.description || "";
+  $("#macro-cmds").value = (src.commands || []).join("\n");
+  $("#macro-vars").value = mxVarsToText(src.variables);
+  $("#macro-shared").checked = !!src.shared;
+  $("#macro-kind-hint").textContent = mxKindHint($("#macro-kind").value);
+  $("#macro-owner").textContent = s && s.owner ? t("mx.owner", { owner: s.owner }) : "";
+  document.querySelectorAll("#modal-macro input, #modal-macro textarea, #modal-macro select").forEach((x) => (x.disabled = ro));
+  $("#btn-macro-save").classList.toggle("hidden", ro);
+  // Freigabe auf Benutzergruppen einschränken: nur Admins (wie bei Verbindungen)
+  const gw = $("#macro-groups-wrap");
+  gw.classList.toggle("hidden", !S.isAdmin);
+  if (S.isAdmin) {
+    const picker = $("#macro-groups");
+    picker.innerHTML = "";
+    let groups = [];
+    try { groups = await api("/api/user-groups"); } catch (_) {}
+    for (const g of groups) {
+      const lbl = el("label", "radio group-check");
+      const cb = el("input");
+      cb.type = "checkbox"; cb.value = g.id; cb.disabled = ro;
+      cb.checked = (src.allowed_groups || []).includes(g.id);
+      lbl.append(cb, document.createTextNode(" " + g.name));
+      picker.appendChild(lbl);
+    }
+    gw.classList.toggle("dim", !$("#macro-shared").checked);
+  }
+  refreshMacroLibs();
+  $("#modal-macro").classList.remove("hidden");
+  setTimeout(() => $("#macro-name").focus(), 30);
+}
+
+async function saveMacroEditor() {
+  const old = MX.editing ? S.snippets.find((x) => x.id === MX.editing) : null;
+  const body = {
+    id: MX.editing || "",
+    name: $("#macro-name").value.trim(),
+    category: mxNormFolder($("#macro-folder").value),
+    kind: $("#macro-kind").value,
+    description: $("#macro-desc").value.trim(),
+    commands: $("#macro-cmds").value.split("\n"),
+    variables: mxTextToVars($("#macro-vars").value),
+    shared: $("#macro-shared").checked,
+    allowed_groups: S.isAdmin
+      ? [...document.querySelectorAll("#macro-groups input:checked")].map((c) => c.value)
+      : (old && old.allowed_groups) || [],
+  };
+  if (!body.name) { toast(t("mx.err.name"), "error"); return; }
+  try {
+    const r = MX.editing
+      ? await api(`/api/snippets/${MX.editing}`, { method: "PUT", json: body })
+      : await api("/api/snippets", { method: "POST", json: body });
+    $("#modal-macro").classList.add("hidden");
+    if (body.category) { MX.open.add(body.category.split("/")[0]); for (let p = body.category; p; p = p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "") MX.open.add(p); }
+    await reloadSnippets();
+    // In Multi-Exec geladen? Dann den gespeicherten Stand anzeigen
+    if (MX.loadIntoMultiAfterSave || MX.loaded === r.id) { MX.loadIntoMultiAfterSave = false; mxLoadIntoMulti(r); }
+    toast(t("toast.saved.snippet"));
+  } catch (e) { toast(t("toast.error.prefix.save") + e.message, "error"); }
+}
+
+async function mxDelete(s) {
+  if (!confirm(t("snip.delete.confirm", { name: s.name }))) return;
+  try {
+    await api(`/api/snippets/${s.id}`, { method: "DELETE" });
+    if (MX.loaded === s.id) { MX.loaded = null; mxShowCurrent(); }
+    await reloadSnippets();
+  } catch (e) { toast(e.message, "error"); }
+}
+
+async function mxDuplicate(s) {
+  const body = Object.assign({}, s, { id: "", name: t("mx.copyname", { name: s.name }), shared: false, allowed_groups: [] });
+  try {
+    const r = await api("/api/snippets", { method: "POST", json: body });
+    await reloadSnippets();
+    openMacroEditor(S.snippets.find((x) => x.id === r.id) || r);
+  } catch (e) { toast(e.message, "error"); }
+}
+
+// ---- Ordner ----
+function openMacroFolderDialog(action, path) {
+  MX.folderAction = { action, path };
+  $("#macro-folder-title").textContent = t(action === "new" ? "mx.newfolder" : "mx.renamefolder");
+  $("#macro-folder-path").value = action === "new" ? (path ? path + "/" : "") : path;
+  $("#macro-folder-hint").textContent = t(action === "new" ? "mx.newfolder.hint" : "mx.renamefolder.hint");
+  refreshMacroLibs();
+  $("#modal-macro-folder").classList.remove("hidden");
+  setTimeout(() => { const i = $("#macro-folder-path"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 30);
+}
+
+async function saveMacroFolderDialog() {
+  const fa = MX.folderAction;
+  const to = mxNormFolder($("#macro-folder-path").value);
+  if (!fa) return;
+  if (fa.action === "new") {
+    if (!to) { toast(t("mx.err.folder"), "error"); return; }
+    MX.extra.add(to);
+    for (let p = to; p; p = p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "") MX.open.add(p);
+    MX.sel = to;
+    mxSaveUi();
+    $("#modal-macro-folder").classList.add("hidden");
+    refreshMacroLibs();
     return;
   }
-  for (const s of S.snippets) {
-    const row = el("div", "key-row snippet-row");
-    const meta = el("div", "kmeta");
-    meta.innerHTML = `<div class="kname">${inlineIcon("square-code")}${esc(s.name)}${s.category ? ` <span class="kfp">${esc(s.category)}</span>` : ""}</div><div class="kfp">${esc(s.commands.join(" ⏎ "))}</div>`;
-    const bEdit = iconEl("button", "btn small", "pencil");
-    bEdit.onclick = () => {
-      S.editingSnippet = s.id;
-      $("#snip-name").value = s.name;
-      $("#snip-cat").value = s.category || "";
-      $("#snip-cmds").value = s.commands.join("\n");
-    };
-    const bDel = iconEl("button", "btn small danger", "trash-2");
-    bDel.onclick = async () => {
-      if (!confirm(t("snip.delete.confirm", { name: s.name }))) return;
-      try {
-        await api(`/api/snippets/${s.id}`, { method: "DELETE" });
-        await loadState();
-        renderSnippets();
-      } catch (e) { toast(e.message, "error"); }
-    };
-    row.append(meta, bEdit, bDel);
-    wrap.appendChild(row);
+  $("#modal-macro-folder").classList.add("hidden");
+  if (to !== fa.path) await mxRenameFolder(fa.path, to);
+}
+
+async function mxRenameFolder(from, to) {
+  try {
+    const r = await api("/api/snippets/folders", { method: "POST", json: { action: "rename", path: from, to } });
+    // lokale Leer-Ordner und Aufklapp-Zustand mitnehmen
+    const mv = (set) => { for (const p of [...set]) if (mxInFolder(p, from)) { set.delete(p); const n = to + p.slice(from.length); if (n) set.add(n.replace(/^\//, "")); } };
+    mv(MX.extra); mv(MX.open);
+    if (mxInFolder(MX.sel, from)) MX.sel = (to + MX.sel.slice(from.length)).replace(/^\//, "");
+    mxSaveUi();
+    await reloadSnippets();
+    toast(r.skipped ? t("mx.folder.renamed.skip", { n: r.changed, s: r.skipped }) : t("mx.folder.renamed", { n: r.changed }));
+  } catch (e) { toast(e.message, "error"); }
+}
+
+async function mxDeleteFolder(path, cnt) {
+  if (cnt && !confirm(t("mx.delfolder.confirm", { folder: path, n: cnt }))) return;
+  for (const p of [...MX.extra]) if (mxInFolder(p, path)) MX.extra.delete(p);
+  if (mxInFolder(MX.sel, path)) MX.sel = "";
+  mxSaveUi();
+  if (!cnt) { refreshMacroLibs(); return; }
+  try {
+    const r = await api("/api/snippets/folders", { method: "POST", json: { action: "delete", path } });
+    await reloadSnippets();
+    toast(r.skipped ? t("mx.folder.deleted.skip", { n: r.changed, s: r.skipped }) : t("mx.folder.deleted", { n: r.changed }));
+  } catch (e) { toast(e.message, "error"); }
+}
+
+// ---- Import / Export ----
+function mxPickImport() {
+  const inp = el("input");
+  inp.type = "file";
+  inp.multiple = true;
+  inp.onchange = () => mxImportFiles([...inp.files]);
+  inp.click();
+}
+
+async function mxImportFiles(files) {
+  let n = 0;
+  const errs = [];
+  for (const f of files) {
+    if (f.size > 1024 * 1024) { errs.push(`${f.name}: ${t("mx.err.size")}`); continue; }
+    try {
+      const content = await f.text();
+      const r = await api("/api/snippets/import", { method: "POST", json: { filename: f.name, content, folder: MX.sel } });
+      n += r.imported.length;
+    } catch (e) { errs.push(`${f.name}: ${e.message}`); }
+  }
+  if (MX.sel) MX.open.add(MX.sel);
+  await reloadSnippets();
+  if (errs.length) toast(t("mx.imported.err", { n, err: errs.join(" · ") }), "error");
+  else toast(t("mx.imported", { n, folder: MX.sel || t("mx.root") }));
+}
+
+function mxSaveBlob(filename, content, mime) {
+  const blob = new Blob([content], { type: mime || "text/plain" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+async function mxExport(sel, format) {
+  try {
+    const r = await api("/api/snippets/export", { method: "POST", json: Object.assign({ format }, sel) });
+    mxSaveBlob(r.filename, r.content, r.mime);
+    toast(t("mx.exported", { file: r.filename, n: r.count }));
+  } catch (e) { toast(e.message, "error"); }
+}
+
+// Kleines Auswahlmenü für das Exportformat (.txt, .json, ohne Endung)
+function mxExportMenu(anchor, s) {
+  document.querySelectorAll(".mx-menu").forEach((m) => m.remove());
+  const m = el("div", "mx-menu");
+  m.setAttribute("role", "menu");
+  for (const [fmt, key] of [["txt", "mx.exp.txt"], ["json", "mx.exp.json"], ["raw", "mx.exp.raw"]]) {
+    const b = el("button", "mx-menu-item");
+    b.setAttribute("role", "menuitem");
+    b.innerHTML = `<b>${esc(t(key))}</b><span>${esc(t(key + ".hint"))}</span>`;
+    b.onclick = () => { m.remove(); mxExport({ ids: [s.id] }, fmt); };
+    m.appendChild(b);
+  }
+  document.body.appendChild(m);
+  const r = anchor.getBoundingClientRect();
+  m.style.top = Math.min(r.bottom + 4, window.innerHeight - m.offsetHeight - 8) + "px";
+  m.style.left = Math.max(8, Math.min(r.left - 8, window.innerWidth - m.offsetWidth - 8)) + "px";
+  const close = (e) => { if (!m.contains(e.target)) { m.remove(); document.removeEventListener("mousedown", close, true); } };
+  setTimeout(() => document.addEventListener("mousedown", close, true), 0);
+  m.querySelector("button").focus();
+  m.onkeydown = (e) => { if (e.key === "Escape") { e.stopPropagation(); m.remove(); } };
+}
+
+// ---- Multi-Exec-Anbindung ----
+function mxShowCurrent() {
+  const cur = $("#mx-current");
+  const s = MX.loaded && S.snippets.find((x) => x.id === MX.loaded);
+  cur.classList.toggle("hidden", !s);
+  cur.innerHTML = s ? `${inlineIcon(mxKindIcon(s))}${esc(s.category ? s.category + " / " : "")}<b>${esc(s.name)}</b>` : "";
+  cur.title = s ? t("mx.current.title") : "";
+  $("#mx-kind-hint").textContent = mxKindHint($("#mx-kind").value);
+}
+
+function mxLoadIntoMulti(s) {
+  MX.loaded = s.id;
+  MX.varVals = {};
+  for (const v of s.variables || []) MX.varVals[v.name] = v.default || "";
+  $("#multi-cmds").value = s.commands.join("\n");
+  $("#mx-kind").value = s.kind || "macro";
+  mxShowCurrent();
+  mxRenderVars();
+  refreshMacroLibs();
+}
+
+// Eigene Platzhalter im Text finden (ohne eingebaute und ohne ${…})
+function mxFindVars(text) {
+  const out = [];
+  for (const m of text.matchAll(MX_VAR_RE)) {
+    const n = m[2];
+    if (!MX_BUILTIN.includes(n.toLowerCase()) && !out.includes(n)) out.push(n);
+  }
+  return out;
+}
+
+function mxSubstitute(text, vals) {
+  return text.replace(MX_VAR_RE, (all, pre, n) => (n in vals && !MX_BUILTIN.includes(n.toLowerCase()) ? pre + vals[n] : all));
+}
+
+function mxRenderVarsInto(box, names, vals, defs) {
+  box.innerHTML = "";
+  box.classList.toggle("hidden", !names.length);
+  if (!names.length) return;
+  box.appendChild(el("div", "mx-vars-title", t("mx.vars.run")));
+  for (const n of names) {
+    const d = (defs || []).find((v) => v.name === n);
+    const lbl = el("label", "mx-var");
+    lbl.appendChild(el("span", "mono", `{${n}}`));
+    const inp = el("input");
+    inp.type = "text";
+    inp.autocomplete = "off";
+    inp.value = vals[n] ?? (d ? d.default : "");
+    vals[n] = inp.value;
+    if (d && d.label) inp.title = d.label;
+    inp.placeholder = d && d.label ? d.label : t("mx.var.ph");
+    inp.oninput = () => (vals[n] = inp.value);
+    lbl.appendChild(inp);
+    box.appendChild(lbl);
   }
 }
 
-async function saveSnippet() {
-  const body = {
-    id: S.editingSnippet || "",
-    name: $("#snip-name").value.trim(),
-    category: $("#snip-cat").value.trim(),
-    commands: $("#snip-cmds").value.split("\n").map((s) => s.trim()).filter(Boolean),
-  };
-  try {
-    if (S.editingSnippet) await api(`/api/snippets/${S.editingSnippet}`, { method: "PUT", json: body });
-    else await api("/api/snippets", { method: "POST", json: body });
-    await loadState();
-    S.editingSnippet = null;
-    $("#snip-name").value = "";
-    $("#snip-cat").value = "";
-    $("#snip-cmds").value = "";
-    renderSnippets();
-    toast(t("toast.saved.snippet"));
-  } catch (e) { toast(t("toast.error.prefix.save") + e.message, "error"); }
+function mxRenderVars() {
+  const s = MX.loaded && S.snippets.find((x) => x.id === MX.loaded);
+  mxRenderVarsInto($("#mx-vars"), mxFindVars($("#multi-cmds").value), MX.varVals, s ? s.variables : []);
+}
+
+function mxMultiSave(asNew) {
+  const s = MX.loaded && S.snippets.find((x) => x.id === MX.loaded);
+  const cmds = $("#multi-cmds").value;
+  if (!cmds.trim()) { toast(t("multi.nocmds"), "error"); return; }
+  if (s && s.editable && !asNew) {
+    const body = Object.assign({}, s, { commands: cmds.split("\n"), kind: $("#mx-kind").value });
+    api(`/api/snippets/${s.id}`, { method: "PUT", json: body })
+      .then(async (r) => { await reloadSnippets(); mxLoadIntoMulti(r); toast(t("toast.saved.snippet")); })
+      .catch((e) => toast(t("toast.error.prefix.save") + e.message, "error"));
+    return;
+  }
+  const vars = mxFindVars(cmds).map((n) => ({ name: n, default: MX.varVals[n] || "" }));
+  MX.loadIntoMultiAfterSave = true;
+  openMacroEditor(null, {
+    name: s ? t("mx.copyname", { name: s.name }) : "",
+    category: s ? s.category : MX.sel,
+    kind: $("#mx-kind").value,
+    description: s ? s.description : "",
+    commands: cmds.split("\n"),
+    variables: s ? s.variables : vars,
+  });
+}
+
+// Skript wie im Backend (macros::script_command) für das Terminal aufbereiten
+function mxScriptCommand(lines) {
+  const first = (lines[0] || "").trim();
+  if (first.startsWith("#!")) {
+    const interp = first.slice(2).trim();
+    if (/^[A-Za-z0-9\/_.+\- ]{1,120}$/.test(interp)) return `${interp} <<'__AVPILOT_SCRIPT_END__'\n${lines.slice(1).join("\n")}\n__AVPILOT_SCRIPT_END__`;
+  }
+  return lines.join("\n");
 }
 
 // Platzhalter wie im Backend: {host}, {username}, {port}
@@ -5798,25 +7130,60 @@ function substituteSnip(cmd, conn) {
     .replaceAll("{port}", String(conn.port || ""));
 }
 
+// ---- Terminal: Eintrag auswählen und senden ----
 function openSnippetPicker(conn, p) {
   if (!S.snippets.length) {
-    toast(t("snip.empty"));
+    toast(t("mx.empty"));
     return;
   }
-  const wrap = $("#snip-pick-list");
-  wrap.innerHTML = "";
-  for (const s of S.snippets) {
-    const row = el("button", "btn snippet-pick-row");
-    row.innerHTML = `${inlineIcon("square-code")}${esc(s.name)}${s.category ? ` <span class="muted">(${esc(s.category)})</span>` : ""}`;
-    row.onclick = () => {
-      const eol = (conn.protocol || "ssh") === "telnet" ? "\r\n" : "\r";
-      for (const cmd of s.commands) p.sendText(substituteSnip(cmd, conn) + eol);
-      $("#modal-snip-pick").classList.add("hidden");
-      toast(t("snip.run.done", { name: s.name }));
-    };
-    wrap.appendChild(row);
-  }
+  const filter = $("#snip-pick-filter");
+  filter.value = "";
+  const varsBox = $("#snip-pick-vars");
+  varsBox.classList.add("hidden");
+  const send = (s, vals) => {
+    const eol = (conn.protocol || "ssh") === "telnet" ? "\r\n" : "\r";
+    const sub = (x) => substituteSnip(mxSubstitute(x, vals || {}), conn);
+    if (s.kind === "script") {
+      for (const line of mxScriptCommand(s.commands).split("\n")) p.sendText(sub(line) + eol);
+    } else {
+      for (const cmd of s.commands) p.sendText(sub(cmd) + eol);
+    }
+    $("#modal-snip-pick").classList.add("hidden");
+    toast(t("snip.run.done", { name: s.name }));
+  };
+  const draw = () => {
+    const wrap = $("#snip-pick-list");
+    wrap.innerHTML = "";
+    const words = filter.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const list = S.snippets.filter((s) => mxMatches(s, words))
+      .sort((a, b) => (a.category || "").localeCompare(b.category || "") || a.name.localeCompare(b.name));
+    let lastCat = null;
+    for (const s of list) {
+      if ((s.category || "") !== lastCat) {
+        lastCat = s.category || "";
+        if (lastCat) wrap.appendChild(el("div", "snip-pick-cat", lastCat));
+      }
+      const row = el("button", "btn snippet-pick-row");
+      row.innerHTML = `${inlineIcon(mxKindIcon(s))}${esc(s.name)}${s.description ? ` <span class="muted">– ${esc(s.description)}</span>` : ""}`;
+      row.title = s.commands.slice(0, 8).join("\n");
+      row.onclick = () => {
+        const names = mxFindVars(s.commands.join("\n"));
+        if (!names.length) { send(s); return; }
+        const vals = {};
+        mxRenderVarsInto(varsBox, names, vals, s.variables);
+        const go = el("button", "btn primary small", t("mx.send"));
+        go.onclick = () => send(s, vals);
+        varsBox.appendChild(go);
+        varsBox.querySelector("input").focus();
+      };
+      wrap.appendChild(row);
+    }
+    if (!list.length) wrap.appendChild(el("div", "empty-hint", t("mx.nomatch")));
+  };
+  filter.oninput = draw;
+  draw();
   $("#modal-snip-pick").classList.remove("hidden");
+  setTimeout(() => filter.focus(), 30);
 }
 
 // ---------------------------------------------------------------------------
@@ -7088,6 +8455,9 @@ const HELP_GUIDES = [
   { id: "pw", icon: "key-round", steps: ["pw"] },
   { id: "ca", icon: "shield-check", admin: true, steps: ["ca-create", "ca-status", "ca-issue"] },
   { id: "backup", icon: "database", admin: true, steps: ["backup-create", "backup-list", "backup-restart"] },
+  { id: "macros", icon: "square-code", steps: ["mx-lib", "mx-edit", "mx-export"] },
+  { id: "devapi", icon: "plug", steps: ["da-exec", "da-setup"] },
+  { id: "fwinst", icon: "calendar-clock", admin: true, steps: ["fw-repo", "fw-install", "fw-template", "fw-log"] },
   { id: "manuals", icon: "book-open", steps: ["manuals", "manuals-add", "manuals-backup"] },
   // Einrichtung per Umgebungsvariablen (Schaubilder aus scripts/doku-screenshots/f_env.js,
   // Systemzustand-Fotos aus g_env.js)
@@ -7843,12 +9213,21 @@ function init() {
   $("#btn-snippets").onclick = openSnippetsModal;
   document.querySelectorAll("#win-devices [data-win-tab]").forEach((b) => { b.onclick = () => setDevWinTab(b.dataset.winTab); });
   $("#btn-multiexec").onclick = openMultiExecModal;
-  $("#btn-firmware").onclick = openFirmwareModal;
+  $("#btn-firmware").onclick = () => openFirmwareModal();
+  setupFwInstall();
   $("#btn-fw-upload").onclick = uploadFirmware;
   initFilePicks();
   $("#btn-multi-run").onclick = runMultiExec;
-  $("#btn-multi-all").onclick = () => { document.querySelectorAll("#multi-conn-list .dev-pick-row:not(.hidden) input").forEach((c) => (c.checked = true)); updateMultiCount(); };
-  $("#btn-multi-none").onclick = () => { document.querySelectorAll("#multi-conn-list .dev-pick-row:not(.hidden) input").forEach((c) => (c.checked = false)); updateMultiCount(); };
+  $("#mx-target-ssh").onclick = () => mxSetTarget("ssh");
+  $("#mx-target-api").onclick = () => mxSetTarget("api");
+  $("#mx-api-all").onchange = renderApiList;
+  $("#devapi-kind").onchange = devApiRender;
+  $("#devapi-tls").onchange = devApiRender;
+  $("#btn-devapi-save").onclick = devApiSave;
+  $("#btn-devapi-auto").onclick = devApiAuto;
+  $("#btn-devapi-test").onclick = devApiTest;
+  $("#btn-multi-all").onclick = () => { document.querySelectorAll("#multi-conn-list .dev-pick-row:not(.hidden) input:not(:disabled)").forEach((c) => (c.checked = true)); updateMultiCount(); mxApiSyntax(); };
+  $("#btn-multi-none").onclick = () => { document.querySelectorAll("#multi-conn-list .dev-pick-row:not(.hidden) input").forEach((c) => (c.checked = false)); updateMultiCount(); mxApiSyntax(); };
   $("#multi-filter").oninput = filterMultiExec;
   $("#btn-disc-start").onclick = runDiscoveryScan;
   $("#disc-iface").onchange = onDiscoveryIfaceChange;
@@ -7866,14 +9245,17 @@ function init() {
   $("#btn-dev-thresholds").onclick = () => { DEV.view = "thresholds"; renderDevTree(); renderDevDetail(); };
   $("#btn-dev-stds").onclick = () => { DEV.view = "customstd"; DEV.cstdSel = null; renderDevTree(); renderDevDetail(); };
   $("#btn-dev-demo").onclick = () => { DEV.view = "demo"; renderDevTree(); renderDevDetail(); };
-  $("#btn-snippet-save").onclick = saveSnippet;
-  $("#btn-snippet-new").onclick = () => {
-    S.editingSnippet = null;
-    $("#snip-name").value = "";
-    $("#snip-cat").value = "";
-    $("#snip-cmds").value = "";
-    $("#snip-name").focus();
-  };
+  $("#btn-macro-save").onclick = saveMacroEditor;
+  $("#btn-macro-folder-ok").onclick = saveMacroFolderDialog;
+  $("#macro-folder-path").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); saveMacroFolderDialog(); } };
+  $("#macro-kind").onchange = () => ($("#macro-kind-hint").textContent = mxKindHint($("#macro-kind").value));
+  $("#macro-shared").onchange = () => $("#macro-groups-wrap").classList.toggle("dim", !$("#macro-shared").checked);
+  $("#mx-kind").onchange = mxShowCurrent;
+  $("#btn-mx-save").onclick = () => mxMultiSave(false);
+  $("#btn-mx-saveas").onclick = () => mxMultiSave(true);
+  $("#btn-mx-clear").onclick = () => { MX.loaded = null; MX.varVals = {}; $("#multi-cmds").value = ""; $("#mx-kind").value = "macro"; mxShowCurrent(); mxRenderVars(); refreshMacroLibs(); $("#multi-cmds").focus(); };
+  let mxVarTimer = null;
+  $("#multi-cmds").oninput = () => { clearTimeout(mxVarTimer); mxVarTimer = setTimeout(mxRenderVars, 250); };
   $("#btn-logout").onclick = doLogout;
   $("#btn-save-conn").onclick = saveConn;
   $("#btn-test-conn").onclick = testConn;

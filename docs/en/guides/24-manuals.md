@@ -1,4 +1,4 @@
-# 23 · Manuals and datasheets for devices
+# 24 · Manuals and datasheets for devices
 
 In the **Devices & monitoring** window every device has the **Manuals** tab. It holds datasheets,
 manuals, quick start guides, release notes and other technical documents needed to operate the
@@ -17,7 +17,7 @@ manufacturer. Without a manufacturer the tab only shows a hint.
 
 ## View documents
 
-![Manuals tab](../../bilder/56-handbuecher-en.png)
+![Manuals tab](../../bilder/65-handbuecher-en.png)
 
 1. Select the device → tab **Manuals**.
 2. Admins only: storage used, number of documents, waiting downloads and bandwidth. **Pause** stops
@@ -39,7 +39,7 @@ manufacturer. Without a manufacturer the tab only shows a hint.
 
 ## Add documents (admins)
 
-![Add document and download settings](../../bilder/57-handbuch-hinzufuegen-en.png)
+![Add document and download settings](../../bilder/66-handbuch-hinzufuegen-en.png)
 
 1. **Address (URL)**: the **direct** address of the file (PDF, ZIP, TXT, MIB …), e.g. right-click →
    *Copy link address* on the manufacturer's download page. Optional **title** and **type**
@@ -71,7 +71,7 @@ manufacturer. Without a manufacturer the tab only shows a hint.
 
 ## Manuals in the full backup
 
-![Backup asks about manuals](../../bilder/58-sicherung-handbuecher-en.png)
+![Backup asks about manuals](../../bilder/67-sicherung-handbuecher-en.png)
 
 1. When documents are stored, the **full backup** asks whether to include them. An answer is
    required (otherwise a hint and a red frame).

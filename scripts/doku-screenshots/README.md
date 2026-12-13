@@ -155,3 +155,12 @@ ip netns exec simwlan python3 scripts/doku-screenshots/wlan_sim.py 10.79.0.2 "Ka
 # App mit NETIF_KINDS=lansim0=wired starten, dann:
 node scripts/doku-screenshots/e_wlan.js de                                     # docs/bilder/41, 42 (+ 43 zur Kontrolle)
 ```
+
+## Firmware-Installation (k_fwinstall.js)
+
+`sudo ./fw_device_sim.sh` legt ein simuliertes Gerät hinter der Schnittstelle `wlan9` an (SSH mit
+BusyBox-TFTP/curl und eine simulierte Hersteller-API auf Port 8081). App mit
+`NETIF_KINDS=wlan9=wireless TLS_MODE=off` starten, Firmware hochladen, Gerät `10.77.0.20` mit Zugang
+`fwtest` / `Geraet-2026` anlegen, Vorlagen aus „Beispiel einfügen“ anpassen und ein paar Installationen
+laufen lassen; dann `node k_fwinstall.js de|en|fr` (Bilder 56–59, für die Hilfe als `fw-repo`,
+`fw-install`, `fw-template`, `fw-log` nach static/help/<lang>/ kopieren und mit optimize.py auf 1200 px bringen).

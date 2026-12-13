@@ -9,15 +9,18 @@ mod ca;
 mod customstd;
 mod demo;
 mod desktop;
+mod devapi;
 mod devices;
 mod discovery;
 mod forward;
 mod fsutil;
+mod fwjobs;
 mod fwsvc;
 mod health;
 mod hostkeys;
 mod https_redirect;
 mod inventory;
+mod macros;
 mod manuals;
 mod metrics;
 mod models;
@@ -155,6 +158,8 @@ async fn main() -> anyhow::Result<()> {
     // Firmware-Download-Dienste (TFTP/SFTP, read-only): per TFTP_SERVER/SFTP_SERVER=on
     // fest an, sonst wie zuletzt in der Firmware-Ablage gewählt (data/firmware_services.json)
     fwsvc::init(state.clone()).await;
+    // Firmware-Installationen (Aufträge, Planer)
+    fwjobs::init(state.clone());
 
     // SNMP: Hintergrund-Abfrage der Geräte + Trap-Empfänger (Default an, udp/1162,
     // da der Container ohne Root läuft; SNMP_TRAP=off schaltet ab)
@@ -597,7 +602,7 @@ fn build_router(state: Arc<AppState>) -> Router {
         )
         .route("/api/backups/{name}/copy", post(backup::api_copy))
         .route("/api/backups/{name}/restore", post(backup::api_restore))
-        // Handbücher & Datenblätter (seit v1.55)
+        // Handbücher & Datenblätter (seit v1.58)
         .route(
             "/api/manuals",
             get(manuals::api_list).post(manuals::api_add),
@@ -635,6 +640,9 @@ fn build_router(state: Arc<AppState>) -> Router {
             "/api/snippets/{id}",
             put(api::update_snippet).delete(api::delete_snippet),
         )
+        .route("/api/snippets/import", post(api::import_snippets))
+        .route("/api/snippets/export", post(api::export_snippets))
+        .route("/api/snippets/folders", post(api::snippet_folders))
         .route("/api/user-export", get(api::user_export))
         .route(
             "/api/firmware",
@@ -650,6 +658,24 @@ fn build_router(state: Arc<AppState>) -> Router {
             post(api::set_firmware_current),
         )
         .route("/api/firmware/{id}", delete(api::delete_firmware))
+        .route(
+            "/api/firmware/install",
+            get(fwjobs::api_overview).post(fwjobs::api_plan),
+        )
+        .route("/api/firmware/install/export", get(fwjobs::api_export))
+        .route("/api/firmware/install/{id}", get(fwjobs::api_job))
+        .route("/api/firmware/install/{id}/log", get(fwjobs::api_job_log))
+        .route(
+            "/api/firmware/install/{id}/cancel",
+            post(fwjobs::api_cancel),
+        )
+        .route("/api/firmware/install/{id}/retry", post(fwjobs::api_retry))
+        .route("/api/firmware/templates", post(fwjobs::api_save_template))
+        .route(
+            "/api/firmware/templates/{id}",
+            delete(fwjobs::api_delete_template),
+        )
+        .route("/fwdl/{token}/{file}", get(fwjobs::public_download))
         .route("/api/multiexec", post(api::multiexec))
         .route("/api/netifs", get(api::list_netifs))
         .route("/api/discovery/scan", post(api::discovery_scan))
@@ -667,6 +693,12 @@ fn build_router(state: Arc<AppState>) -> Router {
             put(devices::update_custom_standard).delete(devices::delete_custom_standard),
         )
         .route("/api/devices/import", post(devices::import_devices))
+        .route("/api/devapi/targets", get(devapi::list_targets))
+        .route("/api/devapi/exec", post(devapi::exec))
+        .route("/api/devapi/{id}", put(devapi::update))
+        .route("/api/devapi/{id}/test", post(devapi::test))
+        .route("/api/devapi/{id}/setup", post(devapi::setup))
+        .route("/api/devapi/{id}/device-setup", post(devapi::device_setup))
         .route("/api/demo", get(demo::list))
         .route("/api/demo/{id}/load", post(demo::load))
         .route("/api/demo/{id}/remove", post(demo::remove_api))

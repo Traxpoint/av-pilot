@@ -1,4 +1,4 @@
-// Handbücher & Datenblätter (v1.55): Bilder für Anleitung 23 und die eingebaute Hilfe.
+// Handbücher & Datenblätter (v1.58): Bilder für Anleitung 24 und die eingebaute Hilfe.
 // Voraussetzungen: App wie in README.md gestartet (zusätzlich NO_PROXY='*'), Demo-Passwort gesetzt,
 // ein kleiner Datei-Server mit Beispiel-PDFs unter DOCS (Standard http://192.0.2.2:8099/,
 // nicht 127.0.0.1 – Loopback-Adressen lehnt die App ab), z. B.:
@@ -7,7 +7,7 @@
 // release-notes.html. Lädt das Demo-Szenario „Leitstelle“ und hinterlegt Dokumente für den
 // Encoder „Polaris Vision PV-E400 IPMX“ (falls noch keine da sind).
 // Aufruf: node k_manuals.js de|en|fr
-//   de/en → docs/bilder/56-handbuecher(-en).png, 57-handbuch-hinzufuegen(-en).png, 58-sicherung-handbuecher(-en).png
+//   de/en → docs/bilder/65-handbuecher(-en).png, 66-handbuch-hinzufuegen(-en).png, 67-sicherung-handbuecher(-en).png
 //   alle  → static/help/<lang>/manuals.png, manuals-add.png, manuals-backup.png (1200 px nach optimize.py)
 const fs = require('fs');
 const path = require('path');
@@ -83,7 +83,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     { sel: '.man-row-downloading .man-st, .man-row-queued .man-st', n: 4, side: 'l' },
     { sel: '.man-find', n: 5, side: 'tl' },
   ]);
-  if (lang !== 'fr') await shot(page, '56-handbuecher' + sfx);
+  if (lang !== 'fr') await shot(page, '65-handbuecher' + sfx);
   await unmark(page);
   await helpShot('manuals', '#dev-detail');
   // Bild 2: Dokument hinzufügen + Download-Einstellungen
@@ -99,7 +99,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     { sel: '.man-add-acts .file-pick', n: 4, side: 'b' },
     { sel: '#man-rate', n: 5, side: 'tl' },
   ]);
-  if (lang !== 'fr') await shot(page, '57-handbuch-hinzufuegen' + sfx);
+  if (lang !== 'fr') await shot(page, '66-handbuch-hinzufuegen' + sfx);
   await unmark(page);
   await helpShot('manuals-add', '.man-pane');
   // Bild 3: Komplett-Sicherung fragt nach den Handbüchern
@@ -112,7 +112,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await page.check('#bk-man-no'); await page.waitForTimeout(200);
   await page.evaluate(() => document.querySelector('#bk-man').scrollIntoView({ block: 'center' }));
   await mark(page, [{ sel: '#bk-man', n: 1, side: 'tl' }, { sel: '#btn-bk-create', n: 2, side: 'l' }]);
-  if (lang !== 'fr') await shot(page, '58-sicherung-handbuecher' + sfx);
+  if (lang !== 'fr') await shot(page, '67-sicherung-handbuecher' + sfx);
   await unmark(page);
   await helpShot('manuals-backup', '#bk-section .bk-form');
   await setRate(256);

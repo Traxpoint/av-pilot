@@ -161,7 +161,26 @@ Jeder Test startet eine eigene Instanz mit den genannten Umgebungsvariablen.
 | API-BACKUP-03 | Wiederherstellung | Verbindung nach der Sicherung anlegen, wiederherstellen | App startet per `exec` neu (gleiche PID), danach nur der gesicherte Stand; Sicherheitskopie „vor Wiederherstellung“; `last_restore` ok |
 | API-BACKUP-04 | Versionswechsel | App stoppen, `app-version.json` auf 1.52.3 setzen, starten; noch einmal starten | genau eine automatische (unverschlüsselte, nicht herunterladbare) Sicherung mit Notiz „vor Update 1.52.3 → …“; Datenstand = laufende Version; zweiter Start ohne neue Sicherung |
 
-### 1.10 Handbücher & Datenblätter – [`10-manuals.test.mjs`](../../test/integration/10-manuals.test.mjs)
+### 1.10 Makro- und Skript-Bibliothek – [`10-macros.test.mjs`](../../test/integration/10-macros.test.mjs)
+
+| ID | Was wird geprüft | Ablauf | Erwartetes Ergebnis |
+|---|---|---|---|
+| API-MACRO-01 | Makro und Skript anlegen | Makro mit Ordner/Leerzeichen/Variablen, Skript mit Einrückung, ungültige Art/Variable/Ordner | Name/Ordner normalisiert, Makro ohne Leerzeilen, Skript behält Einrückung, Besitzer gesetzt, `editable`; Ungültiges 400; Eintrag in `store.json` (Komplett-Sicherung) |
+| API-MACRO-02 | Freigabe | privat, für alle, für eine Benutzergruppe; fremd ändern/löschen; Nicht-Admin setzt Gruppen | nur Freigegebenes sichtbar, Gruppen-Freigabe nur für Mitglieder; fremde Einträge `editable: false`, Ändern/Löschen 404; Gruppen eines Nicht-Admins ignoriert |
+| API-MACRO-03 | Import und Export | `.txt` mit CRLF, Skript ohne Endung, `.json`-Paket mit Unterordner und Variablen, gleicher Name, kaputtes JSON; Export txt/raw/Ordner | Einträge im Zielordner, `#!` → Skript, „(2)“ bei gleichem Namen, kaputtes JSON 400; txt mit Kopfzeilen und verlustfreier Rundreise, raw nur Inhalt ohne Endung, Ordner als Paket mit relativen Pfaden; nichts Fremdes im Export |
+| API-MACRO-04 | Ordner umbenennen und löschen | Ordner mit eigenen und fremden Einträgen umbenennen, in sich selbst verschieben, löschen | eigene Einträge samt Unterordnern verschoben/gelöscht, fremde übersprungen (gezählt), Verschieben in sich selbst 400 |
+
+### 1.11 Geräte-APIs in Multi-Exec – [`11-devapi.test.mjs`](../../test/integration/11-devapi.test.mjs)
+
+Simulierte Geräte auf `127.0.0.1` (Node-Server im Test): Lightware LW3, SVSI, Crestron-REST mit Anmeldung, HTTP mit Basic-Auth.
+
+| ID | Was wird geprüft | Ablauf | Erwartetes Ergebnis |
+|---|---|---|---|
+| API-DEVAPI-01 | Geräte-API-Ziele | Gerät mit Lightware-Standard, ungültige Art, TCP ohne Port, Art „aus“, Zugriff als Nicht-Admin | LW3 auf 6107 automatisch erkannt; 400 bei ungültiger Art bzw. TCP ohne Port; „aus“ = keine API; Nicht-Admin abgewiesen |
+| API-DEVAPI-02 | Senden und Empfangen LW3/SVSI | Simulierte LW3- und SVSI-Geräte, drei Nachrichten (eine fehlerhaft), Platzhalter `{port}`, belegter SVSI-Port, leere und zu viele Nachrichten | Antworten je Nachricht, pE-Zeile als Fehler; SVSI-Antwort mit Zeilenumbrüchen, `{port}` ersetzt; Code `busy` bei sofort geschlossener Verbindung; 400 bei leer bzw. > 50 Nachrichten |
+| API-DEVAPI-03 | Crestron REST | Simulierte CresNext-Anmeldung: ohne Zugangsdaten, falsches Passwort, richtiges Passwort mit Sonderzeichen; GET und POST | Codes `no_credentials`/`auth_failed`; Anmeldung mit TRACKID, Origin/Referer, URL-kodiertem Passwort; GET/POST in einer Sitzung mit XSRF-Token, danach /logout; Passwort nicht im Inventar |
+| API-DEVAPI-04 | Automatische Einrichtung | NMOS-Gerät mit Port-Vorgabe und Zugangsdaten, danach ohne Passwort; Gerät ohne bekannte API; geschlossener Port; Einrichtung am Gerät ohne Crestron | Port gefunden, gespeichert (Art bleibt automatisch), Prüfung mit Basic-Auth ok; `no_credentials` ohne Passwort; 400 ohne Art; `connect` bei geschlossenem Port; Einrichtung am Gerät 400; Audit `devapi.setup`/`devapi.exec` |
+### 1.12 Handbücher & Datenblätter – [`12-manuals.test.mjs`](../../test/integration/12-manuals.test.mjs)
 
 | ID | Was wird geprüft | Ablauf | Erwartetes Ergebnis |
 |---|---|---|---|
@@ -203,6 +222,7 @@ Zusätzlich laufen in dieser Stufe die beiden Rust-Interop-Tests
 | PROTO-FWD-02 | Dynamische Weiterleitung (-D) | SOCKS5 auf 127.0.0.1, HTTP-Abruf über eigenen SOCKS5-Client | Antwort `AVTEST-WEB-OK` |
 | PROTO-FWD-03 | Offener SOCKS-Proxy | dynamische Weiterleitung auf 0.0.0.0 ohne Anmeldung | abgelehnt |
 | PROTO-MULTI-01 | Mehrfachausführung | Befehl auf zwei Verbindungen gleichzeitig | zwei Ergebnisse mit `MULTI-` |
+| PROTO-MULTI-02 | Skript und Platzhalter | Skript mit `#!/bin/sh`, Schleife, Leerzeile, Here-Document und `{username}`/`{port}`; Makro mit `{port}` | Skript läuft als Ganzes über `/bin/sh`, Platzhalter je Verbindung ersetzt |
 
 ### 2.2 Telnet und Remote-Desktop – [`11-telnet-desktop.test.mjs`](../../test/protocols/11-telnet-desktop.test.mjs)
 
@@ -258,6 +278,7 @@ Ohne Container. Die Active-Active-Tests starten zwei Instanzen mit HTTPS und dau
 | PROTO-FW-02 | TFTP-Freigabeliste | `TFTP_ALLOW=10.0.0.0/8`, Anfrage von 127.0.0.1 | abgewiesen |
 | PROTO-FW-03 | Dienste beim Hochladen und je Schnittstelle starten | ohne `TFTP_SERVER`/`SFTP_SERVER`, `FW_SERVICE_ALLOW_LO=on` (Loopback als Schnittstelle): Upload mit `serve_tftp`/`serve_sftp`, TFTP-Abruf, SSH-Banner; Schalter für `lo` aus/an; ungültige/unbekannte Schnittstelle; Neustart; letzte Firmware löschen | starten beim Upload, Instanz auf `lo` mit `127.0.0.1:<port>`, Schalter wirken, Fehleingaben 400, nach Neustart wieder aktiv, leere Ablage stoppt alle Instanzen (`TFTP@lo`, `SFTP@lo`) |
 | PROTO-FW-04 | Per Umgebungsvariable erzwungener Dienst | `TFTP_SERVER=on`, Ausschalten über `/api/firmware/services` | läuft, `forced`, Ausschalten mit 400 abgewiesen |
+| PROTO-FW-05 | Firmware-Installation | `FW_SERVICE_ALLOW_LO=on`, 5 Versionen hochladen + 6.; Gerät mit Zugang; HTTP-Vorlage gegen simulierte Hersteller-API (Node-HTTP, prüft Basic-Auth, lädt `{url}`); Auftrag in 3 s planen, zweiten planen und abbrechen; Firmware löschen; Exporte; Nicht-Admin | 6. Version 409, Löschen 409 solange geplant; Auftrag startet nicht vor dem Zeitpunkt, Status ok, HTTP 202, Schnittstelle `lo`, 1 Download über Einmal-Link, kein Token/Passwort im Protokoll; `.log`, CSV/JSONL gefiltert; falsches Token 404; Nicht-Admin 401 |
 | PROTO-PEER-01 | Zwei Knoten | gegenseitig `PEER_URL`/gleicher `PEER_KEY`; Gerät auf Knoten A anlegen | Prüfung `peer` meldet auf beiden „Partner … aktiv“; Gerät erscheint auf Knoten B |
 | PROTO-PEER-02 | Falscher Schlüssel | unterschiedliche `PEER_KEY` | Partner nie „aktiv“, Fehler zur Signatur/zum Schlüssel |
 | PROTO-PEER-03 | Beide Knoten befüllt | Knoten B allein mit eigenem Gerät betreiben, dann mit Knoten A (eigenes Gerät) koppeln | Abgleich angehalten (`sync_blocked`, Prüfung `peer` warnt); beide behalten ihr Gerät |
@@ -345,5 +366,8 @@ Datei: [`30-ui.test.mjs`](../../test/ui/30-ui.test.mjs)
 | UI-17 | Benutzer & Gruppen, Multi-Exec-Liste | Admin in Gruppen mit langen Namen, Sicherheit bei 1440 und 1000 px öffnen; drei SSH-Verbindungen in einer Gruppe, Multi-Exec öffnen, filtern, Gruppen-Checkbox, „Keine“ | Chips, Status und Knöpfe der Benutzerkarte überlappen nicht, nichts abgeschnitten oder außerhalb der Karte; Knopf „Admin-Rechte …“; Geräteliste nach Gruppe mit Ziel `admin@host:22`, Filter blendet aus, Gruppen-Checkbox wählt nur sichtbare (2 von n, teilweise), „Keine“ setzt auf 0 |
 | UI-18 | Log-Dateien in der App | Logging öffnen, Reiter Speicher & Archiv, Zeile anklicken, nochmals anklicken | kein Kontrollkästchen im Tabellenkopf; Zeilenklick wählt die Datei und hebt die Zeile hervor, zweiter Klick hebt die Auswahl auf; Knöpfe der Aktionszeile gleich hoch auf einer Mittellinie |
 | UI-19 | Dateifeld Firmware hochladen | Firmware-Dialog öffnen, „Datei auswählen…“ anklicken, Datei wählen | Label „Firmware-Datei“ über dem Button in gleicher Schrift wie „Gerätetyp“; Button und Dateiname gleich groß mit ≥ 10 px Abstand; Klick öffnet die Dateiauswahl, danach Name + Größe statt „Keine Datei ausgewählt“ |
-| UI-20 | Reiter Handbücher | Gerät mit Hersteller/Modell und hochgeladenem PDF, Fenster Geräte & Überwachung, Reiter Handbücher, Link über das Formular hinzufügen; Komplett-Sicherung ohne/mit Antwort; als Betrachter öffnen | Reiter „Handbücher“ als letzter neben Traps mit Tooltip; Eintrag „Gespeichert“ mit Öffnen-Knopf, Statuszeile; Link erscheint; Sicherung startet erst nach Antwort auf die Handbuch-Frage (roter Rahmen); Betrachter ohne Formular, Einstellungen, Statuszeile und Löschen |
+| UI-20 | Firmware-Installation in der Oberfläche | Firmware-Dialog → Reiter Installation, „Geplant“, Beispiel „Hersteller-API“ einfügen, Reiter Installationsprotokoll | Reiter wechseln, „Automatisch“ als erste Schnittstelle, Zeitfeld mit Vorschlag, HTTP-Felder statt SSH-Befehl, Platzhalterliste, Filter und Export-Knöpfe CSV/JSONL/.log sichtbar |
+| UI-25 | Multi-Exec-Bibliothek | Makro aus Ordner laden, Text mit `${HOME}` und `{NEU}`, Speichern unter als Skript, Datei ohne Endung importieren, als .txt exportieren, per Drag & Drop verschieben, suchen | Befehle und Variablen-Vorgabe geladen, nur `{NEU}` als Variable; neuer Eintrag im Ordner und geladen; Import wird Skript im gewählten Ordner; Download `ui-reset.txt`; Eintrag im neuen Ordner; Suche findet über Ordner hinweg |
+| UI-26 | Multi-Exec über Geräte-APIs | Umschalter Geräte-APIs, simuliertes LW3-Gerät wählen und Nachricht senden, Einrichtungsdialog öffnen, Art Crestron wählen, Verbindung prüfen, zurück zu SSH | Makro/Skript-Auswahl ausgeblendet, Syntax-Hinweis LW3; Antwort `pr /.ProductName=UI-Matrix`; Hinweis nennt Port 6107; Einrichtung am Gerät ohne SSH-Verbindung gesperrt; Prüfung ok; SSH-Modus wieder vollständig |
+| UI-27 | Reiter Handbücher | Gerät mit Hersteller/Modell und hochgeladenem PDF, Fenster Geräte & Überwachung, Reiter Handbücher, Link über das Formular hinzufügen; Komplett-Sicherung ohne/mit Antwort; als Betrachter öffnen | Reiter „Handbücher“ als letzter neben Traps mit Tooltip; Eintrag „Gespeichert“ mit Öffnen-Knopf, Statuszeile; Link erscheint; Sicherung startet erst nach Antwort auf die Handbuch-Frage (roter Rahmen); Betrachter ohne Formular, Einstellungen, Statuszeile und Löschen |
 | UI-13 | Fehlerfreiheit | Sammelprüfung über alle Browser-Tests | keine `pageerror`-Ereignisse |

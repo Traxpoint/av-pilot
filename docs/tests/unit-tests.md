@@ -7,7 +7,7 @@ Die Unit-Tests stehen direkt im Quelltext (`#[cfg(test)] mod tests` am Ende jede
 Sie laufen ohne Netz und ohne externe Dienste mit `cargo test --locked` (Stufe `unit`).
 Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Test im jeweiligen Modul.
 
-**Anzahl:** 217 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
+**Anzahl:** 234 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
 
 | Modul | Bereich | Tests |
 |---|---|---|
@@ -22,15 +22,18 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`crypto_tests`](#cryptotests) | TLS-Krypto-Provider (main.rs) | 1 |
 | [`customstd`](#customstd) | Eigene AV-Standards: Prüfung, Grenzen, Merkmalsabgleich | 6 |
 | [`demo`](#demo) |  | 5 |
+| [`devapi`](#devapi) |  | 5 |
 | [`devices`](#devices) | Geräte-Inventar, Eingaben, Rechte für Betrachter, Trap-Verarbeitung | 11 |
 | [`discovery`](#discovery) | Discovery: Ziel-Parser, Grenzen, Schnittstellenprüfung | 6 |
 | [`forward`](#forward) | Port-Weiterleitungen: CIDR-Listen, Bind-Regeln, SOCKS5 | 5 |
 | [`fsutil`](#fsutil) |  | 3 |
+| [`fwjobs`](#fwjobs) |  | 5 |
 | [`fwsvc`](#fwsvc) |  | 7 |
 | [`health`](#health) | Selbstüberwachung: Prüfungen, Herzschlag, Uhr, Pausen-Erkennung | 7 |
 | [`hostkeys`](#hostkeys) | Host-Key-Speicher (TOFU) | 3 |
 | [`https_redirect`](#httpsredirect) | HTTP→HTTPS-Umleitung auf demselben Port | 3 |
 | [`inventory`](#inventory) | SQLite-Inventar: Migration, Diff-Speichern | 2 |
+| [`macros`](#macros) |  | 7 |
 | [`manuals`](#manuals) |  | 11 |
 | [`metrics`](#metrics) | SNMP-Messwerte: Katalog, Raten, MIB-Gruppen | 4 |
 | [`models`](#models) | Datenmodell: sichere IDs | 2 |
@@ -165,7 +168,7 @@ Datei: [`src/backup.rs`](../../src/backup.rs) –
 | `newer_backup_refused` | Sicherung mit Daten einer neueren App-Version wird nicht eingespielt; der von einer neueren App gesicherte ältere Datenstand (Rückweg nach misslungenem Update) schon |
 | `options_exclude_parts` | Optionen Verlauf/Firmware/Log wirken; Sicherungen landen nie in Sicherungen |
 | `path_traversal_rejected` | Sicherung mit ../-Pfad wird abgelehnt, nichts außerhalb des Zielverzeichnisses geschrieben |
-| `restore_of_old_backup_keeps_manuals_db` | Wiederherstellung einer Sicherung ohne manuals.db (vor 1.55) behält die vorhandenen Handbücher |
+| `restore_of_old_backup_keeps_manuals_db` | Wiederherstellung einer Sicherung ohne manuals.db (vor 1.58) behält die vorhandenen Handbücher |
 | `restore_swaps_data_and_keeps_excluded_parts` | Wiederherstellung beim Start: Daten der Sicherung ersetzen den Stand, später angelegte Dateien verschwinden, nicht gesicherte Teile (Firmware, App-Log) und Sicherungen bleiben |
 | `roundtrip_encrypted_with_sqlite_snapshot` | Verschlüsselte Komplett-Sicherung lässt sich vollständig entpacken; kein Klartext in der Datei, SQLite-Momentaufnahme enthält auch WAL-Inhalte, App-Log und tmp-Dateien standardmäßig nicht enthalten |
 | `startup_snapshot_on_version_change_and_prune` | Beim Start mit anderer Datenversion automatische Sicherung, bei gleicher Version keine; nur die neuesten automatischen Stände bleiben, manuelle nie gelöscht |
@@ -215,6 +218,18 @@ Datei: [`src/demo.rs`](../../src/demo.rs) –
 | `load_patterns_stay_in_range` | Tagesverläufe der Demo-Szenarien bleiben zwischen 0 und 1 (Büro werktags lebhaft, sonntags ruhig) |
 | `placeholders_and_hosts` | Platzhalter {n}/{nn} und fortlaufende IP-Adressen mehrfacher Demo-Geräte |
 | `simulation_is_deterministic_and_plausible` | Simulation der Demo-Geräte ist wiederholbar und liefert plausible Werte; echte Geräte werden nie simuliert |
+
+## devapi
+
+Datei: [`src/devapi.rs`](../../src/devapi.rs) – 
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `auto_profiles` | Geräte-API: Art aus der Plattform (Lightware → LW3, Crestron außer Steuerprozessor → REST, SVSI-Encoder → SVSI, NMOS → HTTP, Projektor mit AMX-Beacon → keine); eigene Einstellung und „aus“ gehen vor, Standard-Ports |
+| `cookies_and_encoding` | Crestron-Anmeldung: Set-Cookie-Werte übernehmen/ersetzen, Anmeldedaten URL-kodiert |
+| `http_messages` | HTTP-Nachrichten `METHODE /pfad [Inhalt]` zerlegen, ohne Methode = GET; absolute URLs und Text ohne / abgelehnt |
+| `lw3_reply_parsing` | LW3-Antwort zwischen den Signatur-Klammern auslesen; pE/nE-Zeilen gelten als Fehler, unvollständige Antwort wird erkannt |
+| `validate_settings` | Geräte-API-Einstellungen: Art normalisiert, unbekannte Art und TCP ohne Port abgelehnt |
 
 ## devices
 
@@ -268,6 +283,18 @@ Datei: [`src/fsutil.rs`](../../src/fsutil.rs) –
 | `atomic_write_replaces_and_is_private` | Atomares Schreiben: neue Fassung ersetzt die alte, Modus 0600, keine tmp-Reste |
 | `corrupt_without_backup_is_an_error` | Beschädigte Datei ohne Sicherung führt zu einem Fehler statt zu leeren Daten |
 | `missing_then_good_then_corrupt_uses_backup` | Beschädigte Datei wird beiseitegelegt und aus der Sicherung (.bak) wiederhergestellt |
+
+## fwjobs
+
+Datei: [`src/fwjobs.rs`](../../src/fwjobs.rs) – 
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `job_log_is_capped` | Installationsprotokoll: Geräteausgabe wird nach 600 Zeilen gekürzt, Ergebniszeilen kommen trotzdem hinein |
+| `placeholders_are_substituted` | Firmware-Installation: Platzhalter wie {url} und {file} werden ersetzt, unbekannte Platzhalter und einzelne Klammern bleiben stehen |
+| `route_source_loopback` | Firmware-Installation: Server-Adresse wird über die Routing-Tabelle zum Gerät bestimmt |
+| `summary_hides_token_and_log` | Installationsaufträge: Liste und Detail geben das HTTP-Einmal-Token nie an die Oberfläche |
+| `url_encoding` | Firmware-Installation: Leerzeichen und Klammern in Pfaden werden für Download-URLs kodiert |
 
 ## fwsvc
 
@@ -325,6 +352,20 @@ Datei: [`src/inventory.rs`](../../src/inventory.rs) – SQLite-Inventar: Migrati
 |---|---|
 | `unreadable_rows_are_kept` | Unlesbare Zeilen im Inventar werden nie gelöscht |
 | `writes_only_changes_and_throttles_last_seen` | Nur geänderte Geräte werden geschrieben, last_seen gedrosselt |
+
+## macros
+
+Datei: [`src/macros.rs`](../../src/macros.rs) – 
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `export_roundtrip` | Export als .txt, .json und ohne Endung lässt sich verlustfrei wieder importieren; Ordner-Pakete mit relativen Pfaden, mehrere Einträge nur als .json |
+| `folder_normalize_and_rename` | Makro-Bibliothek: Ordnerpfade normalisieren (/ und \, Leerzeichen), .. und zu tiefe Pfade abgelehnt, Ordner umbenennen/verschieben |
+| `import_json_forms` | Import als .json: einzelner Eintrag, Liste und exportiertes Paket; Befehle als Liste oder Text, Variablen als Liste oder Objekt, Ordner unter dem Zielordner; kaputtes JSON abgelehnt |
+| `import_text_and_noext` | Import als Klartext (.txt, .sh, ohne Endung): Name aus dem Dateinamen (Versionsnummern bleiben), Kopfzeilen als Metadaten, #! macht ein Skript, JSON-Inhalt ohne Endung erkannt, leere Datei abgelehnt |
+| `script_command_uses_shebang` | Skripte mit Shebang laufen als Here-Document über den genannten Interpreter, ohne Shebang in der Login-Shell; unsichere Shebang-Zeilen und die reservierte Ende-Zeile abgelehnt |
+| `unique_names` | Gleiche Namen im selben Ordner bekommen beim Import „(2)“, „(3)“ … |
+| `validate_macro_and_script` | Makro-Bibliothek: Makros werden getrimmt und ohne Leerzeilen gespeichert, Skripte behalten Einrückung; ungültige Art, leerer Inhalt und eingebaute/ungültige Variablennamen abgelehnt |
 
 ## manuals
 

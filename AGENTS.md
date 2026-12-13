@@ -229,6 +229,15 @@ Repo: https://github.com/Traxpoint/av-pilot Deployment als Docker-Image / .app-D
   Audit „TFTP@eth1“; TFTP_SERVER/SFTP_SERVER=on = fest an auf *_LISTEN_ADDR (Schalter gesperrt); letzte Firmware gelöscht →
   alle Instanzen stoppen. GET /api/firmware/servers: je Dienst running/forced/ifaces/max/port/listen/error + interfaces[]
   (name, kind, ipv4, tftp/sftp: on/running/waiting/listen/error). UI: Schiebeschalter `makeSwitch()` / label.switch (style.css).
+- `fwjobs.rs` (seit v1.54): Firmware-Installation an Geräten. Vorlagen (SSH-Befehl mit Gerätezugang = access.username +
+  devices::login_password, bzw. HTTP-Aufruf per reqwest, Platzhalter `substitute()`/PLACEHOLDERS) und Aufträge in
+  data/firmware_install.json (globale Instanz INNER, init() in main nach fwsvc::init). Planer alle 5 s (max. 4 parallel, je Gerät
+  einer, >60 min überfällig → missed, beim Start running → failed). Server-Adresse `choose_server()`: feste Schnittstelle oder
+  route_source() (UDP-connect, optional SO_BINDTODEVICE der Geräteschnittstelle) → fwsvc::interfaces(); TFTP/SFTP bei Bedarf per
+  fwsvc::set_iface starten. HTTP-Einmal-Link /fwdl/{token}/{file} (öffentlich, Token 32 hex, gilt bis 2 h nach Ende, nie an die UI).
+  Downloads durch Geräte: tftp.rs/sftp_server.rs rufen note_download(). Max. 5 Versionen je Gerätetyp (api::upload_firmware, 409),
+  Löschen gesperrt bei firmware_in_use(). API /api/firmware/install*, /api/firmware/templates* (require_admin). UI: Reiter im
+  Firmware-Dialog (showFwTab, FWI, renderFwiForm/renderFwLog/showFwJob), Bilder k_fwinstall.js <lang>.
 - `tftp.rs`/`sftp_server.rs`: read-only Firmware-Server (`run()` auf gebundenem Socket/Listener),
   TFTP: `SessionSlot` (max. 32, 4 pro IP), liest blockweise per `read_exact_at`,
   Listener pro Adresse (`*_LISTEN_ADDR`). `netif.rs`: Schnittstellen (/api/netifs) mit Art kind wired|wireless|virtual|loopback (sysfs wireless/phy80211/device, sonst Name; NETIF_KINDS überschreibt), v4_nets()/iface_for()/via_wireless(). Discovery ohne Schnittstelle: Multicast (mDNS-Senden, Gruppenbeitritt) auf allen LAN/WLAN-Schnittstellen (av.rs mcast_locals/join_group/send_mdns), mehrere Ziele per Komma, längere Timeouts hinter WLAN, Treffer mit `via`. Test: wlan_sim.py + e_wlan.js.
@@ -261,8 +270,8 @@ Repo: https://github.com/Traxpoint/av-pilot Deployment als Docker-Image / .app-D
   UI: Bereich #bk-section oben im Archiv-Modal (renderBackups/createBackup/restoreBackup/waitForRestart). Bilder: j_backup.js.
   Optionaler Teil `manuals` (Includes.manuals, serde default false; automatische/pre-restore-Sicherungen nie): manuals.db ist
   immer dabei, ohne Handbücher trennt manuals::detach_files() in der Momentaufnahme die Datei-Verweise (status missing).
-  Sicherungen ohne manuals.db (vor 1.55) behalten beim Wiederherstellen die vorhandene manuals.db. UI: Pflichtfrage #bk-man.
-- `manuals.rs` (seit v1.55): Handbücher/Datenblätter je Hersteller (+ optional Modell, Schlüssel norm_key) in data/manuals.db
+  Sicherungen ohne manuals.db (vor 1.58) behalten beim Wiederherstellen die vorhandene manuals.db. UI: Pflichtfrage #bk-man.
+- `manuals.rs` (seit v1.58): Handbücher/Datenblätter je Hersteller (+ optional Modell, Schlüssel norm_key) in data/manuals.db
   (docs, meta.settings) + data/manuals/files/<sha256>.<ext> (inhaltsadressiert, dedupliziert). Quellen url (Download) | link | upload.
   KEINE automatische Suche/Scraping: nur feste Liste VENDORS (Support-Seiten) + DuckDuckGo-Link für den Browser des Benutzers.
   Download-Task `manuals` (supervise): 30 s nach Start, genau eine Datei zur Zeit, throttle_wait (Settings.rate_kib, Std. 256),
@@ -272,6 +281,25 @@ Repo: https://github.com/Traxpoint/av-pilot Deployment als Docker-Image / .app-D
   API /api/manuals* (GET Liste + /file: Viewer; Rest Admin, Audit manuals.*); Datei-Auslieferung nur pdf/Bild/Text inline, sonst
   attachment, nosniff. UI: Reiter „manuals“ in renderDevDetail → renderManuals() (MAN, Poll 3 s nur bei laufendem Download).
   Bilder: scripts/doku-screenshots/k_manuals.js <lang>. Tests: Unit manuals::tests, API-MAN-01..03, UI-20.
+- `macros.rs` (seit v1.56): Makro-/Skript-Bibliothek = `Snippet` in store.json (kind macro|script, category = Ordnerpfad "A/B",
+  description, variables [{name, default, label}], shared + allowed_groups). validate() normalisiert (Makro: getrimmt ohne Leerzeilen,
+  Skript: Zeilen unverändert), script_command() = Shebang → `<interp> <<'__AVPILOT_SCRIPT_END__'`, parse_import() (.json = Objekt/Liste/
+  Paket {format:"avpilot-macros",macros}, sonst Klartext mit Kopfzeilen `# name:`/`# description:`/`# kind:`/`# var:`), export() txt|json|raw.
+  Sichtbar: Admin, Besitzer, Legacy (owner None), shared (+ Gruppe); ändern nur Besitzer/Admin, allowed_groups nur Admins.
+  API /api/snippets (+ editable), /import, /export (liefert {filename, content, mime}, Frontend speichert per Blob), /folders (rename|delete).
+  Multi-Exec: {kind:"script"} + Platzhalter {host}/{username}/{port} je Verbindung; eigene {NAME} ersetzt das Frontend (MX_VAR_RE, nicht ${…}).
+  UI: renderMacroLib(container, {mode: multi|manage}) in #mx-lib (Multi-Exec) und #snip-lib, Editor #modal-macro, Ordner #modal-macro-folder,
+  leere Ordner nur lokal (localStorage avpilot_macro_folders). Bilder: scripts/doku-screenshots/k_macros.js <lang>.
+- `devapi.rs` (seit v1.57): Hersteller-APIs als Multi-Exec-Ziel (nur Admins). `Device.api` = ApiSettings {kind ""=auto|off|lw3|svsi|crestron|http|tcp,
+  port, tls, configured}; profile() = wirksame Art/Port/TLS (auto_kind aus Plattform: Lightware→lw3, Crestron außer role control→crestron,
+  AMX nur mit SVSI-Hinweis bzw. Encoder/Decoder→svsi, Matrox/NMOS/IPMX→http). run(): LW3 mit Signatur `XXXX#cmd` + Antwort `{XXXX … }`,
+  SVSI/TCP zeilenweise (CR bzw. CR LF, Ende nach 400 ms Pause), HTTP `METHODE /pfad [Inhalt]`, Crestron-Login TRACKID → POST /userlogin.html
+  (Origin/Referer, Cookies, CREST-XSRF-TOKEN) → /logout. Fehler mit Code (connect|auth_disabled|auth_failed|no_credentials|busy|protocol|
+  bad_message) → Frontend-Hinweise devapi.err.*. Passwort = login_password der Gerätegeheimnisse (devices::login_password/set_device_api).
+  API: GET /api/devapi/targets, POST /api/devapi/exec (≤20 Geräte, ≤50 Nachrichten), PUT/POST test|setup|device-setup /api/devapi/{id}.
+  setup = nur App-seitig (Port/TLS suchen, speichern, prüfen); device-setup = Crestron AUTH ON über ssh_client::Console (PTY-Shell,
+  expect/send), SSH-Verbindung muss dieselbe Adresse haben, Frontend fragt per confirm(). Demo-Geräte: demo_reply() simuliert.
+  UI: DA-Block in app.js (mxSetTarget, renderApiList, runApiExec, #modal-devapi). Bilder: scripts/doku-screenshots/l_devapi.js <lang>.
 - Frontend-Eingaben: druckbare Zeichen → `text` (Unicode, layout-sicher);
   Tastenkombis/Steuertasten → `key` (Browser `code` → Scancode/Keysym).
 

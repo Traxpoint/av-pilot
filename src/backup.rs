@@ -956,7 +956,7 @@ fn apply_pending(data_dir: &Path) -> Option<Result<String, String>> {
     };
     let old = data_dir.join(OLD);
     let _ = fs::remove_dir_all(&old);
-    // Sicherungen vor 1.55 enthalten keine manuals.db: die vorhandene behalten
+    // Sicherungen vor 1.58 enthalten keine manuals.db: die vorhandene behalten
     let keep_mdb = !staging.join(crate::manuals::DB_FILE).exists();
     let keep = |name: &str| {
         keep_on_restore(name, &p.includes)
@@ -1957,7 +1957,7 @@ mod tests {
         let d = tmpdir("oldmanuals");
         sample_data(&d);
         let (name, _) = create(&d, "manual", "", Includes::default(), None).unwrap();
-        // Sicherung „vor 1.55“ simulieren: danach erst Handbücher anlegen
+        // Sicherung „vor 1.58“ simulieren: danach erst Handbücher anlegen
         fs::remove_file(d.join("manuals.db")).ok();
         let id = {
             let m = crate::manuals::Manuals::load(&d);

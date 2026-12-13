@@ -1,4 +1,4 @@
-// API-MAN: Handbücher & Datenblätter je Hersteller/Modell und ihr Verhalten in der Komplett-Sicherung (seit v1.55.0).
+// API-MAN: Handbücher & Datenblätter je Hersteller/Modell und ihr Verhalten in der Komplett-Sicherung (seit v1.58.0).
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readdirSync } from "node:fs";

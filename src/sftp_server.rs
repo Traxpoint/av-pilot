@@ -192,6 +192,7 @@ impl Handler for SshSession {
             let vfs = Vfs::new(
                 self.state.clone(),
                 self.username.clone().unwrap_or_default(),
+                self.peer_ip.clone(),
             );
             session.channel_success(channel_id)?;
             russh_sftp::server::run(channel.into_stream(), vfs).await;
@@ -240,16 +241,19 @@ struct DirEntry {
 struct Vfs {
     state: Arc<AppState>,
     username: String,
+    /// Adresse des Geräts (Zuordnung zu Firmware-Installationen)
+    peer_ip: String,
     files: HashMap<String, (Vec<u8>, String)>,
     dirs: HashMap<String, (Vec<DirEntry>, usize)>,
     next_handle: u64,
 }
 
 impl Vfs {
-    fn new(state: Arc<AppState>, username: String) -> Self {
+    fn new(state: Arc<AppState>, username: String, peer_ip: String) -> Self {
         Self {
             state,
             username,
+            peer_ip,
             files: HashMap::new(),
             dirs: HashMap::new(),
             next_handle: 1,
@@ -431,6 +435,12 @@ impl SftpHandler for Vfs {
         _attrs: FileAttributes,
     ) -> Result<Handle, Self::Error> {
         let (data, audit_path) = self.resolve(&filename)?;
+        if let (Ok(ip), Some((rec, _))) = (
+            self.peer_ip.parse::<std::net::IpAddr>(),
+            crate::tftp::resolve_firmware(&self.state, filename.trim_start_matches('/')),
+        ) {
+            crate::fwjobs::note_download(ip, &rec, "SFTP", "start");
+        }
         crate::audit::log(
             &self.state.data_dir,
             &self.username,

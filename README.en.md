@@ -35,7 +35,7 @@ Rust, it works completely offline.
 | Area | Features |
 |---|---|
 | **Connections** | SSH terminal (Dropbear too), Telnet with auto-login, RDP and VNC as remote desktop in a browser tab; groups, filter, connection test, bastion/ProxyJump, host key checks |
-| **Working on devices** | split terminals with broadcast, command snippets, post-login commands, multi-exec on up to 20 devices, SFTP file manager, SSH keys, port forwarding |
+| **Working on devices** | split terminals with broadcast, macro and script library with folders (import/export as .txt, .json or without extension), post-login commands, multi-exec on up to 20 devices, SFTP file manager, SSH keys, port forwarding |
 | **Device inventory** | device tree with groups and subfolders; detection of NDI, Dante, AES67, RAVENNA, ST 2110, NMOS, IPMX, SDVoE, AVB/Milan, Q-SYS and AirPlay plus lighting control (sACN, Art-Net, RDM/RDMnet, OSC, KiNET, MA-Net) and the codecs/control systems of Crestron NVX, AMX SVSI, Matrox and Lightware with own icon and description; **own standards** with name and detection features (ports, mDNS, MAC prefix, keywords, sysObjectID, HTTP); device tree also as **Devices** tab in the sidebar, one click connects; **device data in the main window** as a tab: values, reachability and availability evaluation (24 h/7/30/90 days, outages, MTTR/MTBF); Devices & monitoring as its own movable, resizable window (minimize, maximize) next to which the app stays usable |
 | **Discovery** | tab in the Devices & monitoring window: subnet scan with banner detection, SNMP v1/v2c/v3, mDNS/DNS-SD, SAP/SDP and Q-SYS discovery; over LAN and Wi-Fi at once; add hits to the inventory with one click |
 | **Monitoring** | periodic SNMP and TCP checks, reachability check for every device (green/red dot in the tree), availability, outages and response time for 24 h to 90 days in an embedded SQLite database with a maintenance view |
@@ -191,7 +191,10 @@ click or what to enter. The same illustrated guides are built into the app: pres
 | 20 | [Device data in the main window](docs/en/guides/20-device-view.md) | values, reachability, availability over 24 h/7/30/90 days, outages, MTTR/MTBF |
 | 21 | [Own certificate authority](docs/en/guides/21-certificate-authority.md) | TLS certificates for web interface and devices, distribute the root certificate, CSR, PKCS#12, expiry warning |
 | 22 | [Full backup and app update](docs/en/guides/22-backup-and-update.md) | back up all data encrypted, update without data loss, restore, move to a new controller |
-| 23 | [Manuals and datasheets](docs/en/guides/23-manuals.md) | datasheets/manuals per manufacturer and model, bandwidth-limited download, available offline |
+| 23 | [Install firmware on devices](docs/en/guides/23-firmware-installation.md) | up to 5 versions per device type, install command via SSH or manufacturer API now or scheduled, over LAN or Wi-Fi, installation log with export |
+| 25 | [Macros and scripts](docs/en/guides/25-macros-and-scripts.md) | keep command sequences and scripts in folders, import/export (.txt, .json, no extension), run them with Multi-Exec |
+| 26 | [Device APIs](docs/en/guides/26-device-apis.md) | send messages to vendor APIs (Lightware LW3, SVSI, Crestron REST, HTTP/NMOS) and see the replies; setup hints, automatic setup |
+| 24 | [Manuals and datasheets](docs/en/guides/24-manuals.md) | datasheets/manuals per manufacturer and model, bandwidth-limited download, available offline |
 
 <table>
 <tr>

@@ -1273,12 +1273,7 @@ pub async fn get_state(
         .filter(|k| key_usable(&au, k))
         .cloned()
         .collect();
-    let snippets: Vec<_> = store
-        .snippets
-        .iter()
-        .filter(|s| snippet_visible(&au, s))
-        .cloned()
-        .collect();
+    let snippets = visible_snippets_json(&au, &store);
     Json(json!({
         "groups": groups,
         "connections": connections,
@@ -1915,17 +1910,39 @@ pub async fn install_key(
 // Befehls-Snippets (Bibliothek)
 // ---------------------------------------------------------------------------
 
-/// Sichtbarkeit: eigene + Legacy (Admin: alle) – wie bei Schlüsseln.
+fn is_own(au: &crate::auth::AuthUser, s: &Snippet) -> bool {
+    matches!((&s.owner, &au.username), (Some(o), Some(u)) if o.eq_ignore_ascii_case(u))
+}
+
+/// Sichtbarkeit: eigene + Legacy + freigegebene (alle bzw. nur `allowed_groups`); Admin: alle.
 fn snippet_visible(au: &crate::auth::AuthUser, s: &Snippet) -> bool {
     au.is_admin
         || s.owner.is_none()
-        || matches!((&s.owner, &au.username), (Some(o), Some(u)) if o.eq_ignore_ascii_case(u))
+        || is_own(au, s)
+        || (s.shared
+            && (s.allowed_groups.is_empty()
+                || s.allowed_groups.iter().any(|g| au.groups.contains(g))))
 }
 
-/// Bearbeiten/Löschen: Besitzer oder Admin; Legacy nur Admin.
+/// Bearbeiten/Löschen: Besitzer oder Admin; Legacy und fremde Freigaben nur Admin.
 fn snippet_editable(au: &crate::auth::AuthUser, s: &Snippet) -> bool {
-    au.is_admin
-        || matches!((&s.owner, &au.username), (Some(o), Some(u)) if o.eq_ignore_ascii_case(u))
+    au.is_admin || is_own(au, s)
+}
+
+/// Eintrag für die Ausgabe: `editable` für das Frontend ergänzen.
+fn snippet_json(au: &crate::auth::AuthUser, s: &Snippet) -> serde_json::Value {
+    let mut v = json!(s);
+    v["editable"] = json!(snippet_editable(au, s));
+    v
+}
+
+pub fn visible_snippets_json(au: &crate::auth::AuthUser, store: &Store) -> Vec<serde_json::Value> {
+    store
+        .snippets
+        .iter()
+        .filter(|s| snippet_visible(au, s))
+        .map(|s| snippet_json(au, s))
+        .collect()
 }
 
 pub async fn list_snippets(
@@ -1934,13 +1951,7 @@ pub async fn list_snippets(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let au = auth_user(&state, &headers);
     let store = state.store.rd();
-    let out: Vec<_> = store
-        .snippets
-        .iter()
-        .filter(|s| snippet_visible(&au, s))
-        .cloned()
-        .collect();
-    Ok(Json(json!(out)))
+    Ok(Json(json!(visible_snippets_json(&au, &store))))
 }
 
 pub async fn create_snippet(
@@ -1948,19 +1959,19 @@ pub async fn create_snippet(
     headers: axum::http::HeaderMap,
     Json(mut body): Json<Snippet>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    if body.name.trim().is_empty() || body.commands.is_empty() {
-        return Err(ApiError::bad_request(
-            "Name und mindestens ein Befehl sind erforderlich",
-        ));
-    }
+    crate::macros::validate(&mut body).map_err(ApiError::bad_request)?;
     let au = auth_user(&state, &headers);
     body.id = new_id();
     body.owner = au.username.clone();
     body.created_at = now_epoch();
+    body.updated_at = body.created_at;
+    if !au.is_admin {
+        body.allowed_groups.clear();
+    }
     audit(&state, &headers, "snippet.create", &body.name);
     state.store.wr().snippets.push(body.clone());
     state.save().map_err(|e| ApiError::internal(e.into()))?;
-    Ok(Json(json!(body)))
+    Ok(Json(snippet_json(&au, &body)))
 }
 
 /// Existierendes Snippet laden und Bearbeitungsrecht prüfen (404 ohne Leak).
@@ -1990,14 +2001,16 @@ pub async fn update_snippet(
     Json(mut body): Json<Snippet>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let old = editable_snippet(&state, &headers, &id)?;
+    let au = auth_user(&state, &headers);
     body.id = id.clone();
     body.owner = old.owner.clone();
     body.created_at = old.created_at;
-    if body.name.trim().is_empty() || body.commands.is_empty() {
-        return Err(ApiError::bad_request(
-            "Name und mindestens ein Befehl sind erforderlich",
-        ));
+    body.updated_at = now_epoch();
+    if !au.is_admin {
+        // Gruppen-Einschränkung setzen nur Admins (wie bei Verbindungen)
+        body.allowed_groups = old.allowed_groups.clone();
     }
+    crate::macros::validate(&mut body).map_err(ApiError::bad_request)?;
     let mut store = state.store.wr();
     let pos = store
         .snippets
@@ -2008,7 +2021,7 @@ pub async fn update_snippet(
     drop(store);
     audit(&state, &headers, "snippet.update", &body.name);
     state.save().map_err(|e| ApiError::internal(e.into()))?;
-    Ok(Json(json!(body)))
+    Ok(Json(snippet_json(&au, &body)))
 }
 
 pub async fn delete_snippet(
@@ -2021,6 +2034,187 @@ pub async fn delete_snippet(
     audit(&state, &headers, "snippet.delete", &old.name);
     state.save().map_err(|e| ApiError::internal(e.into()))?;
     Ok(Json(json!({"ok": true})))
+}
+
+#[derive(Deserialize)]
+pub struct SnippetImportBody {
+    pub filename: String,
+    pub content: String,
+    #[serde(default)]
+    pub folder: String,
+}
+
+/// Datei (.txt, .json, ohne Endung) in die Bibliothek übernehmen; Einträge gehören
+/// dem importierenden Benutzer, gleiche Namen im selben Ordner bekommen „(2)“ usw.
+pub async fn import_snippets(
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+    Json(body): Json<SnippetImportBody>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let au = auth_user(&state, &headers);
+    let items = crate::macros::parse_import(&body.filename, &body.content, &body.folder)
+        .map_err(ApiError::bad_request)?;
+    let mut store = state.store.wr();
+    let mut existing: Vec<(String, String)> = store
+        .snippets
+        .iter()
+        .filter(|s| snippet_visible(&au, s))
+        .map(|s| (s.name.clone(), s.category.clone()))
+        .collect();
+    let now = now_epoch();
+    let mut out = Vec::new();
+    for mut s in items {
+        s.name = crate::macros::unique_name(&s.name, &s.category, &existing);
+        existing.push((s.name.clone(), s.category.clone()));
+        s.id = new_id();
+        s.owner = au.username.clone();
+        s.created_at = now;
+        s.updated_at = now;
+        out.push(snippet_json(&au, &s));
+        store.snippets.push(s);
+    }
+    drop(store);
+    audit(
+        &state,
+        &headers,
+        "snippet.import",
+        &format!("{} ({} Einträge)", body.filename, out.len()),
+    );
+    state.save().map_err(|e| ApiError::internal(e.into()))?;
+    Ok(Json(json!({"ok": true, "imported": out})))
+}
+
+#[derive(Deserialize)]
+pub struct SnippetExportBody {
+    #[serde(default)]
+    pub ids: Vec<String>,
+    /// Ganzen Ordner (samt Unterordnern) exportieren; "" mit `all` = alles Sichtbare.
+    #[serde(default)]
+    pub folder: Option<String>,
+    pub format: String,
+}
+
+/// Export als Datei-Inhalt (Frontend speichert ihn per Blob): txt, json oder raw (ohne Endung).
+pub async fn export_snippets(
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+    Json(body): Json<SnippetExportBody>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let au = auth_user(&state, &headers);
+    let base = match &body.folder {
+        Some(f) => crate::macros::normalize_folder(f).map_err(ApiError::bad_request)?,
+        None => String::new(),
+    };
+    let items: Vec<Snippet> = {
+        let store = state.store.rd();
+        store
+            .snippets
+            .iter()
+            .filter(|s| snippet_visible(&au, s))
+            .filter(|s| match &body.folder {
+                Some(_) => base.is_empty() || crate::macros::in_folder(&s.category, &base),
+                None => body.ids.contains(&s.id),
+            })
+            .cloned()
+            .collect()
+    };
+    // Ordner/alles immer als Paket, damit die Ordnerstruktur erhalten bleibt
+    let format = if body.folder.is_some() && items.len() > 1 {
+        "json"
+    } else {
+        body.format.as_str()
+    };
+    let (filename, content, mime) =
+        crate::macros::export(&items, format, &base).map_err(ApiError::bad_request)?;
+    audit(
+        &state,
+        &headers,
+        "snippet.export",
+        &format!("{filename} ({} Einträge)", items.len()),
+    );
+    Ok(Json(
+        json!({"filename": filename, "content": content, "mime": mime, "count": items.len()}),
+    ))
+}
+
+#[derive(Deserialize)]
+pub struct SnippetFolderBody {
+    pub action: String,
+    pub path: String,
+    #[serde(default)]
+    pub to: String,
+}
+
+/// Ordner umbenennen/verschieben (`rename`, Ziel `to`) oder samt Inhalt löschen (`delete`).
+/// Betrifft nur Einträge, die der Benutzer bearbeiten darf; fremde bleiben, wo sie sind.
+pub async fn snippet_folders(
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+    Json(body): Json<SnippetFolderBody>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let au = auth_user(&state, &headers);
+    let path = crate::macros::normalize_folder(&body.path).map_err(ApiError::bad_request)?;
+    if path.is_empty() {
+        return Err(ApiError::bad_request("Ordner fehlt"));
+    }
+    let mut store = state.store.wr();
+    let (mut changed, mut skipped) = (0usize, 0usize);
+    match body.action.as_str() {
+        "rename" => {
+            let to = crate::macros::normalize_folder(&body.to).map_err(ApiError::bad_request)?;
+            if crate::macros::in_folder(&to, &path) && to != path {
+                return Err(ApiError::bad_request(
+                    "Ein Ordner kann nicht in sich selbst verschoben werden",
+                ));
+            }
+            let now = now_epoch();
+            // Erst alle neuen Pfade prüfen, dann übernehmen (nie halb umbenannt)
+            let mut plan = Vec::new();
+            for (i, s) in store.snippets.iter().enumerate() {
+                if !snippet_visible(&au, s) || !crate::macros::in_folder(&s.category, &path) {
+                    continue;
+                }
+                if !snippet_editable(&au, s) {
+                    skipped += 1;
+                    continue;
+                }
+                let new = crate::macros::rename_folder(&s.category, &path, &to);
+                plan.push((
+                    i,
+                    crate::macros::normalize_folder(&new).map_err(ApiError::bad_request)?,
+                ));
+            }
+            for (i, new) in plan {
+                store.snippets[i].category = new;
+                store.snippets[i].updated_at = now;
+                changed += 1;
+            }
+        }
+        "delete" => {
+            let before = store.snippets.len();
+            store.snippets.retain(|s| {
+                let hit = snippet_visible(&au, s) && crate::macros::in_folder(&s.category, &path);
+                if hit && !snippet_editable(&au, s) {
+                    skipped += 1;
+                    return true;
+                }
+                !hit
+            });
+            changed = before - store.snippets.len();
+        }
+        _ => return Err(ApiError::bad_request("Aktion muss rename oder delete sein")),
+    }
+    drop(store);
+    audit(
+        &state,
+        &headers,
+        &format!("snippet.folder.{}", body.action),
+        &format!("{path} → {} ({changed} Einträge)", body.to),
+    );
+    state.save().map_err(|e| ApiError::internal(e.into()))?;
+    Ok(Json(
+        json!({"ok": true, "changed": changed, "skipped": skipped}),
+    ))
 }
 
 /// Verbindungstest für RDP/VNC (TCP-Erreichbarkeit + Protokoll-Banner).
@@ -2550,6 +2744,9 @@ pub async fn restore_archive(
 pub struct MultiExecBody {
     pub connection_ids: Vec<String>,
     pub commands: Vec<String>,
+    /// "script": `commands` sind die unveränderten Zeilen eines Skripts (siehe macros::script_command).
+    #[serde(default)]
+    pub kind: Option<String>,
 }
 
 /// Führt Befehle parallel auf mehreren SSH-Verbindungen aus (sichtbare
@@ -2562,10 +2759,33 @@ pub async fn multiexec(
     if body.connection_ids.is_empty() || body.connection_ids.len() > 20 {
         return Err(ApiError::bad_request("1–20 Verbindungen erforderlich"));
     }
-    if body.commands.is_empty() || body.commands.len() > 50 {
+    let is_script = body.kind.as_deref() == Some("script");
+    let max_lines = if is_script {
+        crate::macros::MAX_LINES
+    } else {
+        50
+    };
+    if body.commands.is_empty() || body.commands.len() > max_lines {
+        return Err(ApiError::bad_request(format!(
+            "1–{max_lines} Befehle erforderlich"
+        )));
+    }
+    if body.commands.iter().map(|c| c.len() + 1).sum::<usize>() > crate::macros::MAX_BYTES {
+        return Err(ApiError::bad_request("Höchstens 64 KB Befehle"));
+    }
+    let cmd = if is_script {
+        crate::macros::script_command(&body.commands).map_err(ApiError::bad_request)?
+    } else {
+        body.commands
+            .iter()
+            .map(|c| c.trim())
+            .filter(|c| !c.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    if cmd.trim().is_empty() {
         return Err(ApiError::bad_request("1–50 Befehle erforderlich"));
     }
-    let cmd = body.commands.join("\n");
     let mut tasks = Vec::new();
     for cid in body.connection_ids.clone() {
         let state = state.clone();
@@ -2577,6 +2797,8 @@ pub async fn multiexec(
                 Ok(conn) if conn.protocol == Protocol::Ssh => {
                     let name = conn.name.clone();
                     let data_dir = state.data_dir.clone();
+                    // {host}, {username}, {port} je Verbindung ersetzen (wie im Terminal)
+                    let cmd = substitute_placeholders(&cmd, &conn);
                     let result = tokio::task::spawn_blocking(move || {
                         ssh_client::run_command(&conn, &data_dir, &cmd)
                     })
@@ -2754,6 +2976,29 @@ pub async fn upload_firmware(
         ));
     };
     let user = session_user(&state, &headers).unwrap_or_else(|| "admin".to_string());
+    // Höchstens 5 Versionen je Gerätetyp (eine vorhandene Version darf ersetzt werden)
+    {
+        let store = state.store.rd();
+        let mut versions: Vec<&str> = store
+            .firmware
+            .iter()
+            .filter(|f| f.device_type == device_type)
+            .map(|f| f.version.as_str())
+            .collect();
+        versions.sort();
+        versions.dedup();
+        let max = crate::fwjobs::MAX_VERSIONS_PER_TYPE;
+        if versions.len() >= max && !versions.contains(&version.as_str()) {
+            return Err(ApiError {
+                status: StatusCode::CONFLICT,
+                msg: format!(
+                    "Für Gerätetyp {device_type} sind bereits {max} Versionen abgelegt ({}). \
+                     Bitte zuerst eine Version löschen.",
+                    versions.join(", ")
+                ),
+            });
+        }
+    }
     // Firmware direkt auf die Platte schreiben (nicht bis 512 MB im Arbeitsspeicher puffern)
     let dir = state
         .data_dir
@@ -2899,6 +3144,16 @@ pub async fn delete_firmware(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     require_admin(&state, &headers)?;
     let rec = visible_firmware(&state, &headers, &id)?;
+    let in_use = crate::fwjobs::firmware_in_use(&id);
+    if in_use > 0 {
+        return Err(ApiError {
+            status: StatusCode::CONFLICT,
+            msg: format!(
+                "Firmware wird von {in_use} geplanten oder laufenden Installation(en) verwendet – \
+                 diese zuerst abbrechen oder abwarten"
+            ),
+        });
+    }
     let path = firmware_path(&state, &rec);
     let _ = std::fs::remove_file(&path);
     state.store.wr().firmware.retain(|f| f.id != id);
@@ -2974,12 +3229,7 @@ pub async fn user_export(
             c
         })
         .collect();
-    let snippets: Vec<_> = store
-        .snippets
-        .iter()
-        .filter(|s| snippet_visible(&au, s))
-        .cloned()
-        .collect();
+    let snippets = visible_snippets_json(&au, &store);
     let keys: Vec<_> = store
         .keys
         .iter()

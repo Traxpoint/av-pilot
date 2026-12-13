@@ -458,7 +458,7 @@ describe("Weboberfläche im Browser", opt, () => {
     await page.context().close();
   });
 
-  test("UI-20 Reiter Handbücher: Dokumente je Hersteller/Modell, Link hinzufügen, Betrachter nur lesen, Sicherung fragt", async () => {
+  test("UI-27 Reiter Handbücher: Dokumente je Hersteller/Modell, Link hinzufügen, Betrachter nur lesen, Sicherung fragt", async () => {
     const admin = await setupAdminApi();
     await admin.post("/api/devices", { name: "UI-Handbuch", host: "192.0.2.90", group: "Handbuch", vendor: "ACME Video", model: "X-100" });
     const pdf = new Uint8Array(Buffer.from("%PDF-1.4\n% UI\n%%EOF\n"));
@@ -512,6 +512,123 @@ describe("Weboberfläche im Browser", opt, () => {
     await vp.context().close();
   });
 
+  test("UI-25 Multi-Exec-Bibliothek: Ordnerbaum, laden mit Variablen, speichern, importieren, exportieren, verschieben", async () => {
+    const admin = await setupAdminApi();
+    await admin.post("/api/snippets", { id: "", name: "UI Stream", category: "UI-Crestron/NVX", kind: "macro", commands: ["streamlocation {URL}"], variables: [{ name: "URL", default: "rtsp://x" }] });
+    const page = await newPage();
+    await uiLogin(page);
+    await page.click("#btn-multiexec");
+    await page.waitForSelector('#mx-lib .mx-folder:has-text("UI-Crestron")');
+    await page.click('#mx-lib .mx-folder:has-text("UI-Crestron")');
+    await page.click('#mx-lib .mx-folder:has-text("NVX")');
+    await page.click('#mx-lib .mx-item:has-text("UI Stream")');
+    assert.equal(await page.inputValue("#multi-cmds"), "streamlocation {URL}");
+    assert.equal(await page.inputValue("#mx-vars input"), "rtsp://x", "Vorgabewert der Variablen");
+    assert.match(await page.textContent("#mx-current"), /UI-Crestron\/NVX \/ UI Stream/);
+    // ${VAR} ist keine eigene Variable, {NEU} schon
+    await page.fill("#multi-cmds", "echo ${HOME} {NEU}");
+    await page.waitForFunction(() => [...document.querySelectorAll("#mx-vars .mx-var span")].map((e) => e.textContent).join() === "{NEU}");
+    // Speichern unter …: Editor vorbefüllt, Ordner = geladener Ordner
+    await page.click("#btn-mx-saveas");
+    await page.waitForSelector("#modal-macro:not(.hidden)");
+    assert.equal(await page.inputValue("#macro-folder"), "UI-Crestron/NVX");
+    await page.fill("#macro-name", "UI Echo");
+    await page.selectOption("#macro-kind", "script");
+    await page.click("#btn-macro-save");
+    await page.waitForSelector('#mx-lib .mx-item.sel:has-text("UI Echo")');
+    assert.equal(await page.inputValue("#mx-kind"), "script");
+    // Import einer Datei ohne Endung in den gewählten Ordner
+    await page.click('#mx-lib .mx-folder:has-text("NVX")');
+    const [fc] = await Promise.all([page.waitForEvent("filechooser"), page.click('#mx-lib .mx-lib-head button[title^="Dateien importieren"]')]);
+    await fc.setFiles({ name: "ui-reset", mimeType: "application/octet-stream", buffer: Buffer.from("#!/bin/sh\necho reset\n") });
+    await page.waitForSelector('#mx-lib .mx-item:has-text("ui-reset")');
+    const imp = (await admin.get("/api/snippets")).json.find((x) => x.name === "ui-reset");
+    assert.equal(imp.kind, "script");
+    assert.equal(imp.category, "UI-Crestron/NVX");
+    // Export als .txt über das Formatmenü
+    await page.hover('#mx-lib .mx-item:has-text("ui-reset")');
+    await page.click('#mx-lib .mx-item:has-text("ui-reset") button[title^="Als .txt"]');
+    const [dl] = await Promise.all([page.waitForEvent("download"), page.click(".mx-menu .mx-menu-item >> nth=0")]);
+    assert.equal(dl.suggestedFilename(), "ui-reset.txt");
+    // Per Drag & Drop in einen anderen Ordner verschieben
+    await page.dragAndDrop('#mx-lib .mx-item:has-text("ui-reset")', '#mx-lib .mx-folder:has-text("UI-Crestron") >> nth=0');
+    await waitForCat(admin, "ui-reset", "UI-Crestron");
+    // Suche filtert über Ordner hinweg
+    await page.fill("#mx-lib .mx-search", "streamlocation");
+    assert.equal(await page.locator("#mx-lib .mx-item").count(), 1);
+    await page.context().close();
+  });
+
+  test("UI-26 Multi-Exec über Geräte-APIs: Umschalter, Senden/Empfangen, Einrichtungsdialog mit Hinweisen", async () => {
+    const admin = await setupAdminApi();
+    // simuliertes LW3-Gerät auf 127.0.0.1
+    const net = await import("node:net");
+    const srv = net.createServer((c) => c.on("data", (d) => {
+      for (const line of d.toString().split("\r\n").filter(Boolean)) {
+        const [sig] = line.split("#");
+        c.write(`{${sig}\r\npr /.ProductName=UI-Matrix\r\n}\r\n`);
+      }
+    }));
+    await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+    const dev = (await admin.post("/api/devices", { name: "UI LW3", host: "127.0.0.1", group: "UI-Halle", standards_manual: ["lightware"] })).json;
+    await admin.put(`/api/devapi/${dev.id}`, { api: { kind: "lw3", port: srv.address().port } });
+    const page = await newPage();
+    await uiLogin(page);
+    await page.click("#btn-multiexec");
+    await page.click("#mx-target-api");
+    await page.waitForSelector('#multi-conn-list .da-row:has-text("UI LW3")');
+    assert.ok(await page.isHidden("#mx-kind"), "Makro/Skript-Auswahl im API-Modus aus");
+    await page.check('#multi-conn-list .da-row:has-text("UI LW3") input');
+    assert.match(await page.textContent("#mx-api-syntax"), /Lightware LW3/);
+    await page.fill("#multi-cmds", "GET /.ProductName");
+    await page.click("#btn-multi-run");
+    await page.waitForSelector(".da-result .da-recv");
+    assert.equal(await page.textContent(".da-result .da-recv"), "pr /.ProductName=UI-Matrix");
+    // Einrichtungsdialog: Hinweise je Art, Crestron zeigt die Einrichtung am Gerät
+    await page.click('#multi-conn-list .da-row:has-text("UI LW3") .da-cfg');
+    await page.waitForSelector("#modal-devapi:not(.hidden)");
+    assert.match(await page.textContent("#devapi-hint"), /6107/);
+    await page.selectOption("#devapi-kind", "crestron");
+    await page.waitForSelector(".devapi-devsetup #btn-devapi-macro");
+    assert.ok(await page.isDisabled("#btn-devapi-macro"), "ohne SSH-Verbindung zur Adresse gesperrt");
+    await page.selectOption("#devapi-kind", "lw3");
+    await page.click("#btn-devapi-test");
+    await page.waitForSelector("#devapi-result.ok");
+    // zurück auf SSH: alte Liste und Makro-Auswahl wieder da
+    await page.click("#modal-devapi [data-close]");
+    await page.click("#mx-target-ssh");
+    assert.ok(await page.isVisible("#mx-kind"));
+    srv.close();
+    await page.context().close();
+  });
+
+  test("UI-20 Firmware: Reiter Installation und Installationsprotokoll (Formular, Vorlagen, Filter, Export)", async () => {
+    const page = await newPage();
+    await uiLogin(page);
+    await page.click("#btn-firmware");
+    await page.waitForSelector("#modal-firmware:not(.hidden) .fw-tabs:not(.hidden)");
+    await page.click('[data-fw-tab="install"]');
+    await page.waitForSelector("#fw-pane-install:not(.hidden) #fwi-fw");
+    assert.ok(await page.isHidden("#fw-pane-repo"), "Ablage bleibt sichtbar");
+    // Schnittstellen-Auswahl beginnt mit „Automatisch“ (LAN oder WLAN)
+    assert.equal(await page.$eval("#fwi-iface", (s) => s.options[0].value), "");
+    // Geplant → Zeitfeld erscheint mit Vorschlag
+    await page.selectOption("#fwi-when-mode", "at");
+    assert.ok(await page.isVisible("#fwi-at"));
+    assert.ok((await page.inputValue("#fwi-at")).length >= 16);
+    // Vorlage per Beispiel füllen: HTTP-Felder erscheinen, SSH-Feld verschwindet
+    await page.evaluate(() => (document.querySelector("#fwi-tpl-details").open = true));
+    await page.selectOption("#fwt-example", "api");
+    assert.ok(await page.isVisible("#fwt-http-url"));
+    assert.ok(await page.isHidden("#fwt-command"));
+    assert.match(await page.inputValue("#fwt-http-body"), /\{url\}/);
+    assert.match(await page.textContent("#fwt-ph"), /\{sha256\}/);
+    await page.click('[data-fw-tab="log"]');
+    await page.waitForSelector("#fw-pane-log:not(.hidden) #btn-fwl-csv");
+    for (const sel of ["#btn-fwl-csv", "#btn-fwl-jsonl", "#btn-fwl-log", "#fwl-status", "#fwl-q"]) assert.ok(await page.isVisible(sel), sel);
+    await page.context().close();
+  });
+
   test("UI-13 Keine JavaScript-Fehler über alle Browser-Tests", () => {
     assert.deepEqual(errors, []);
   });
@@ -524,4 +641,13 @@ async function setupAdminApi() {
   const r = await login(app.base, "admin", ADMIN_PASSWORD);
   apiAdmin = r.status === 200 ? client(app.base, r.json.token) : await setupAdmin(app);
   return apiAdmin;
+}
+
+async function waitForCat(admin, name, cat) {
+  for (let i = 0; i < 40; i++) {
+    const s = (await admin.get("/api/snippets")).json.find((x) => x.name === name);
+    if (s && s.category === cat) return;
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  throw new Error(`${name} nicht nach ${cat} verschoben`);
 }

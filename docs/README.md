@@ -31,7 +31,10 @@ eintragen; die Nummern entsprechen den Schritten im Text.
 | 20 | [Gerätedaten im Hauptfenster: Werte und Verfügbarkeit](anleitungen/20-geraeteansicht.md) | alle |
 | 21 | [Eigene Zertifizierungsstelle (CA) für TLS-Zertifikate](anleitungen/21-zertifizierungsstelle.md) | Admins |
 | 22 | [Komplett-Sicherung, App-Update und Umzug](anleitungen/22-sicherung-und-update.md) | Admins |
-| 23 | [Handbücher und Datenblätter zu Geräten](anleitungen/23-handbuecher.md) | alle (Pflege: Admins) |
+| 23 | [Firmware auf Geräten installieren (geplant, LAN oder WLAN)](anleitungen/23-firmware-installation.md) | Admins |
+| 25 | [Makros und Skripte in Multi-Exec](anleitungen/25-makros-und-skripte.md) | alle |
+| 26 | [Geräte-APIs in Multi-Exec](anleitungen/26-geraete-apis.md) | Admins |
+| 24 | [Handbücher und Datenblätter zu Geräten](anleitungen/24-handbuecher.md) | alle (Pflege: Admins) |
 
 **Einrichtung per Umgebungsvariablen** (am Align Controller in der App-Verwaltung):
 

@@ -34,7 +34,7 @@ sich deshalb nicht herunterladen. Geht der ganze Controller verloren, sind sie m
    Passwortmanager aufbewahren. Ohne sie lässt sich die Sicherung nicht wiederherstellen.
 4. **Zusätzlich sichern**: Monitoring-Verlauf (Messwerte, Traps, Alarme) und Firmware-Dateien sind
    vorgewählt, das App-Log nicht. Die Größen stehen daneben. Sind Handbücher gespeichert, fragt
-   AV Pilot zusätzlich, ob sie eingeschlossen werden ([Anleitung 23](23-handbuecher.md)).
+   AV Pilot zusätzlich, ob sie eingeschlossen werden ([Anleitung 24](24-handbuecher.md)).
 5. **Komplett-Sicherung erstellen**. Bei großem Verlauf kann das einige Minuten dauern; die App läuft
    dabei normal weiter. SQLite-Datenbanken werden als stimmige Momentaufnahme gesichert.
 

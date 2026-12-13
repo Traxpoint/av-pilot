@@ -226,6 +226,78 @@ pub fn run_command(conn: &Connection, data_dir: &Path, cmd: &str) -> Result<(Str
     Ok((out, status))
 }
 
+/// Interaktive Konsole (Shell mit PTY): Zeilen senden und auf Eingabeaufforderungen
+/// warten – für Geräte-Konsolen, die keine `exec`-Kanäle können (z. B. Crestron).
+pub struct Console {
+    sess: Session,
+    ch: ssh2::Channel,
+    pub transcript: String,
+}
+
+impl Console {
+    pub fn open(conn: &Connection, data_dir: &Path) -> Result<Self> {
+        let sess = open_session(conn, data_dir)?;
+        let mut ch = sess.channel_session()?;
+        ch.request_pty("vt100", None, Some((200, 50, 0, 0)))?;
+        ch.shell()?;
+        sess.set_timeout(300);
+        Ok(Self {
+            sess,
+            ch,
+            transcript: String::new(),
+        })
+    }
+
+    /// Liest, bis einer der Texte (ohne Groß/Klein) im neuen Teil steht oder die Zeit
+    /// abläuft. Gibt den neu gelesenen Text zurück; Err bei Zeitüberschreitung.
+    pub fn expect(&mut self, any_of: &[&str], timeout: std::time::Duration) -> Result<String> {
+        let start = std::time::Instant::now();
+        let mut got = String::new();
+        let mut buf = [0u8; 4096];
+        loop {
+            let low = got.to_ascii_lowercase();
+            if any_of.iter().any(|p| low.contains(&p.to_ascii_lowercase())) {
+                return Ok(got);
+            }
+            if start.elapsed() > timeout {
+                anyhow::bail!(
+                    "keine erwartete Antwort ({}) – erhalten: {}",
+                    any_of.join(" / "),
+                    got.trim()
+                );
+            }
+            match self.ch.read(&mut buf) {
+                Ok(0) => {
+                    if self.ch.eof() {
+                        anyhow::bail!("Verbindung vom Gerät beendet: {}", got.trim());
+                    }
+                }
+                Ok(n) => {
+                    let t = String::from_utf8_lossy(&buf[..n]).to_string();
+                    self.transcript.push_str(&t);
+                    got.push_str(&t);
+                }
+                Err(_) => {} // Zeitüberschreitung des Lesevorgangs: weiter warten
+            }
+        }
+    }
+
+    /// Sendet eine Zeile (mit CR); `secret` wird im Protokoll als *** vermerkt.
+    pub fn send(&mut self, line: &str, secret: bool) -> Result<()> {
+        self.ch.write_all(format!("{line}\r").as_bytes())?;
+        self.ch.flush()?;
+        if secret {
+            self.transcript.push_str("[***]");
+        }
+        Ok(())
+    }
+
+    pub fn close(mut self) {
+        let _ = self.ch.close();
+        let _ = self.sess.disconnect(None, "", None);
+    }
+}
+
 /// Schreibt Dateiinhalte (für Schlüsseldateien) mit restriktiven Rechten.
 /// Atomar und mit 0600 ab dem Anlegen (kein Zeitfenster mit lesbarer Datei).
 pub fn write_private_file(path: &Path, content: &[u8]) -> std::io::Result<()> {

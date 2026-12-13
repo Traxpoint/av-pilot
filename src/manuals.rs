@@ -1,4 +1,4 @@
-//! Handbücher, Datenblätter und weitere technische Dokumentation zu Geräten (seit v1.55.0).
+//! Handbücher, Datenblätter und weitere technische Dokumentation zu Geräten (seit v1.58.0).
 //!
 //! - **Ablage:** Metadaten in `data/manuals.db` (SQLite), Dateien inhaltsadressiert in
 //!   `data/manuals/files/<sha256>.<ext>` (gleiche Datei für mehrere Einträge nur einmal).
