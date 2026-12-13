@@ -151,7 +151,7 @@ describe("Weboberfläche im Browser", opt, () => {
     const before = errors.length;
     await uiLogin(page);
     assert.equal(await page.$("#btn-discovery"), null, "Discovery-Knopf noch in der Kopfleiste");
-    for (const btn of ["#btn-keys", "#btn-snippets", "#btn-devices", "#btn-multiexec", "#btn-firmware", "#btn-archive", "#btn-logs", "#btn-security"]) {
+    for (const btn of ["#btn-keys", "#btn-devices", "#btn-multiexec", "#btn-firmware", "#btn-archive", "#btn-logs", "#btn-security"]) {
       if (!(await page.isVisible(btn))) continue;
       await page.click(btn);
       await page.waitForTimeout(600);
@@ -512,12 +512,17 @@ describe("Weboberfläche im Browser", opt, () => {
     await vp.context().close();
   });
 
-  test("UI-25 Multi-Exec-Bibliothek: Ordnerbaum, laden mit Variablen, speichern, importieren, exportieren, verschieben", async () => {
+  test("UI-25 Multi-Exec-Bibliothek: ein Menüpunkt, Ordnerbaum, laden mit Variablen, speichern, importieren, exportieren, verschieben", async () => {
     const admin = await setupAdminApi();
     await admin.post("/api/snippets", { id: "", name: "UI Stream", category: "UI-Crestron/NVX", kind: "macro", commands: ["streamlocation {URL}"], variables: [{ name: "URL", default: "rtsp://x" }] });
     const page = await newPage();
     await uiLogin(page);
+    // Seit v1.58.1 ein Menüpunkt für Bibliothek und Ausführung (kein eigener Snippets-Knopf mehr)
+    assert.equal(await page.$("#btn-snippets"), null, "eigener Bibliotheks-Knopf noch in der Kopfleiste");
+    assert.equal(await page.$("#modal-snippets"), null, "eigener Bibliotheks-Dialog noch vorhanden");
+    assert.match(await page.getAttribute("#btn-multiexec", "title"), /^Makros, Skripte & Multi-Exec/);
     await page.click("#btn-multiexec");
+    assert.equal((await page.textContent("#modal-multiexec .modal-title")).trim(), "Makros, Skripte & Multi-Exec");
     await page.waitForSelector('#mx-lib .mx-folder:has-text("UI-Crestron")');
     await page.click('#mx-lib .mx-folder:has-text("UI-Crestron")');
     await page.click('#mx-lib .mx-folder:has-text("NVX")');

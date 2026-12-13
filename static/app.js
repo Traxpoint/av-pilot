@@ -6773,10 +6773,9 @@ function renderMacroLib(container, opts) {
 }
 
 function refreshMacroLibs() {
-  for (const id of ["#mx-lib", "#snip-lib"]) {
-    const c = $(id);
-    if (c && c._mx) renderMacroLib(c);
-  }
+  // Die Bibliothek lebt nur noch in Makros, Skripte & Multi-Exec (ein Menüpunkt seit v1.58.1)
+  const c = $("#mx-lib");
+  if (c && c._mx) renderMacroLib(c);
   const fl = $("#macro-folders");
   if (fl) { fl.innerHTML = ""; for (const f of mxAllFolders()) { const o = el("option"); o.value = f; fl.appendChild(o); } }
 }
@@ -6799,12 +6798,6 @@ async function mxDrop(e, target) {
     } else return;
     await reloadSnippets();
   } catch (err) { toast(err.message, "error"); }
-}
-
-function openSnippetsModal() {
-  renderMacroLib($("#snip-lib"), { mode: "manage" });
-  refreshMacroLibs();
-  $("#modal-snippets").classList.remove("hidden");
 }
 
 // ---- Editor ----
@@ -9210,7 +9203,6 @@ function init() {
   $("#btn-smtp-save").onclick = saveSmtp;
   $("#btn-smtp-test").onclick = testSmtp;
   $("#smtp-sec").onchange = () => { $("#smtp-port").value = { starttls: 587, tls: 465, none: 25 }[$("#smtp-sec").value]; };
-  $("#btn-snippets").onclick = openSnippetsModal;
   document.querySelectorAll("#win-devices [data-win-tab]").forEach((b) => { b.onclick = () => setDevWinTab(b.dataset.winTab); });
   $("#btn-multiexec").onclick = openMultiExecModal;
   $("#btn-firmware").onclick = () => openFirmwareModal();

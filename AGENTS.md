@@ -288,7 +288,7 @@ Repo: https://github.com/Traxpoint/av-pilot Deployment als Docker-Image / .app-D
   Sichtbar: Admin, Besitzer, Legacy (owner None), shared (+ Gruppe); ändern nur Besitzer/Admin, allowed_groups nur Admins.
   API /api/snippets (+ editable), /import, /export (liefert {filename, content, mime}, Frontend speichert per Blob), /folders (rename|delete).
   Multi-Exec: {kind:"script"} + Platzhalter {host}/{username}/{port} je Verbindung; eigene {NAME} ersetzt das Frontend (MX_VAR_RE, nicht ${…}).
-  UI: renderMacroLib(container, {mode: multi|manage}) in #mx-lib (Multi-Exec) und #snip-lib, Editor #modal-macro, Ordner #modal-macro-folder,
+  UI: renderMacroLib(container, {mode: multi|manage}) in #mx-lib (ein Menüpunkt "Makros, Skripte & Multi-Exec", #btn-multiexec; seit v1.58.1 kein eigenes #snip-lib/#btn-snippets mehr), Editor #modal-macro, Ordner #modal-macro-folder,
   leere Ordner nur lokal (localStorage avpilot_macro_folders). Bilder: scripts/doku-screenshots/k_macros.js <lang>.
 - `devapi.rs` (seit v1.57): Hersteller-APIs als Multi-Exec-Ziel (nur Admins). `Device.api` = ApiSettings {kind ""=auto|off|lw3|svsi|crestron|http|tcp,
   port, tls, configured}; profile() = wirksame Art/Port/TLS (auto_kind aus Plattform: Lightware→lw3, Crestron außer role control→crestron,
