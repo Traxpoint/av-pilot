@@ -43,8 +43,7 @@ Set the retention periods with environment variables (see [configuration](../con
 | `MONITORING_RETENTION_DAYS` | 365 | keep hourly values this long (0 = unlimited) |
 | `TRAP_RETENTION_DAYS` | 90 | keep traps this long (0 = unlimited) |
 
-**Backup:** stop the container and copy `monitoring.db` together with `monitoring.db-wal` and
-`monitoring.db-shm` from the data directory.
+**Backup:** the full backup (archive icon → *Backup & archive*) includes the monitoring database as a consistent snapshot while the app keeps running, see [guide 22](22-backup-and-update.md).
 
 ---
 [← 6 · Traps and e-mail](06-traps-and-email.md) · [Manual](../README.md) · Next: [8 · Users and roles →](08-users-and-roles.md)

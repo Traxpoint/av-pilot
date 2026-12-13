@@ -6,6 +6,19 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.53.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.53.0) – 2026-12-13
+
+Full backup and safe app updates / Komplett-Sicherung und sichere App-Updates
+
+- **Komplett-Sicherung** (Archiv-Symbol → *Sicherung & Archiv*, nur Admins): alle Daten aus `/data` – Benutzer, Verbindungen, Tresore, Schlüssel, Zertifizierungsstelle, Geräte-Inventar, Einstellungen, optional Monitoring-Verlauf, Firmware und App-Log – in einer Datei (`.avpbak`), mit Passphrase per AES-256-GCM verschlüsselt (PBKDF2-SHA256, 600 000 Runden; Veränderung und abgeschnittene Dateien werden erkannt). SQLite-Datenbanken als stimmige Momentaufnahme im laufenden Betrieb. Herunterladen, auf USB/SSD kopieren (`LOG_ARCHIVE_DIRS`), hochladen.
+- **Automatische Sicherung vor jedem Update**: Startet eine neue Version mit Daten einer älteren, sichert AV Pilot den alten Stand, bevor etwas umgewandelt wird (`data/backups`, die letzten 3 bleiben; `BACKUP_AUTO`, `BACKUP_KEEP`). `data/app-version.json` merkt sich den Datenstand.
+- **Wiederherstellen**: prüft die ganze Datei, sichert den aktuellen Stand („vor Wiederherstellung“), startet AV Pilot neu und tauscht die Daten beim Start, bevor die App sie liest. Nicht gesicherte Teile bleiben; Sicherungen mit Daten einer neueren Version werden abgelehnt. Auch zum Umzug auf einen neuen Controller.
+- **Doku**: neue Anleitung 22 (de/en, F1 de/en/fr) mit Update-Ablauf für den Align Controller (Apps → Offline Install, Installed Apps, App-Lizenz); README-Installationsabschnitt nach dem GB406-Handbuch ergänzt.
+- **Full backup** (archive icon → *Backup & archive*, admins only): all data in `/data` – users, connections, vaults, keys, certificate authority, device inventory, settings, optionally monitoring history, firmware and app log – in one file (`.avpbak`), encrypted with a passphrase using AES-256-GCM (PBKDF2-SHA256, 600,000 rounds; tampering and truncated files are detected). SQLite databases as consistent snapshots while running. Download, copy to USB/SSD (`LOG_ARCHIVE_DIRS`), upload.
+- **Automatic backup before every update**: when a new version starts with data of an older one, AV Pilot saves the old state before converting anything (`data/backups`, last 3 kept; `BACKUP_AUTO`, `BACKUP_KEEP`). `data/app-version.json` records the data version.
+- **Restore**: verifies the whole file, saves the current state (“before restore”), restarts AV Pilot and swaps the data at start before the app reads it. Parts not in the backup stay; backups with data of a newer version are refused. Also for moving to a new controller.
+- **Docs**: new guide 22 (de/en, F1 de/en/fr) with the update procedure for the Align Controller (Apps → Offline Install, Installed Apps, app license); README installation section extended from the GB406 manual.
+
 ## [1.52.3](https://github.com/Traxpoint/av-pilot/releases/tag/v1.52.3) – 2026-12-13
 
 Tidy file field for firmware upload / Sauberes Dateifeld beim Firmware-Upload

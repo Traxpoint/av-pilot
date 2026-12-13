@@ -34,7 +34,7 @@ pub fn backup_path(path: &Path) -> PathBuf {
 }
 
 /// Datei mit Modus 0600 neu anlegen (schlägt fehl, wenn sie existiert).
-fn create_private(path: &Path) -> io::Result<fs::File> {
+pub fn create_private(path: &Path) -> io::Result<fs::File> {
     let mut o = fs::OpenOptions::new();
     o.write(true).create_new(true);
     #[cfg(unix)]

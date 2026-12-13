@@ -4,6 +4,7 @@ mod applog;
 mod audit;
 mod auth;
 mod av;
+mod backup;
 mod ca;
 mod customstd;
 mod demo;
@@ -90,6 +91,9 @@ async fn main() -> anyhow::Result<()> {
     let data_dir = std::env::var("DATA_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|_| PathBuf::from("./data"));
+    // Vorgemerkte Wiederherstellung einspielen und bei einem Versionswechsel den alten
+    // Stand sichern – vor allem anderen, damit noch kein Modul Daten gelesen/migriert hat
+    let backup_report = backup::on_startup(&data_dir);
     // App-Log vor allem anderen starten, damit auch Startmeldungen erfasst werden
     applog::init(&data_dir);
     applog::app(
@@ -99,6 +103,14 @@ async fn main() -> anyhow::Result<()> {
         &format!("AV Pilot {} gestartet", env!("CARGO_PKG_VERSION")),
         None,
     );
+    for m in &backup_report.infos {
+        tracing::info!("{m}");
+        applog::app(applog::Level::Info, "system", "backup.startup", m, None);
+    }
+    for m in &backup_report.warnings {
+        tracing::warn!("{m}");
+        applog::app(applog::Level::Warn, "system", "backup.startup", m, None);
+    }
     applog::spawn_maintenance();
     let state = AppState::load(data_dir)?;
     tracing::info!("Datenverzeichnis: {}", state.data_dir.display());
@@ -112,6 +124,8 @@ async fn main() -> anyhow::Result<()> {
 
     // Legacy-Verbindungen (Klartext, ohne Besitzer) absichern
     api::migrate_legacy_connections(&state);
+    // Daten sind geladen und migriert: Datenstand = laufende Version
+    backup::mark_version(&state.data_dir);
     forward::autostart(&state);
 
     // DSGVO-Speicherbegrenzung: Audit-Retention (Default 90 Tage, 0 = deaktiviert)
@@ -566,6 +580,20 @@ fn build_router(state: Arc<AppState>) -> Router {
             get(api::download_archive).delete(api::delete_archive),
         )
         .route("/api/archives/{name}/restore", post(api::restore_archive))
+        .route(
+            "/api/backups",
+            get(backup::api_list).post(backup::api_create),
+        )
+        .route(
+            "/api/backups/upload",
+            axum::routing::put(backup::api_upload).layer(DefaultBodyLimit::disable()),
+        )
+        .route(
+            "/api/backups/{name}",
+            get(backup::api_download).delete(backup::api_delete),
+        )
+        .route("/api/backups/{name}/copy", post(backup::api_copy))
+        .route("/api/backups/{name}/restore", post(backup::api_restore))
         .route("/api/sftp/{id}/list", get(sftp_ops::sftp_list))
         .route("/api/sftp/{id}/download", get(sftp_ops::sftp_download))
         // Große Uploads nur hier (SFTP, Firmware); global gilt ein kleines Limit

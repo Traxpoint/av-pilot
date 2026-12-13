@@ -152,6 +152,15 @@ Jeder Test startet eine eigene Instanz mit den genannten Umgebungsvariablen.
 | API-CA-04 | Erneuern und Löschen | Zwischen-CA mit falscher/richtiger Passphrase erneuern, CA löschen | nur mit richtiger Passphrase; danach `/ca.crt` 404 |
 | API-CA-05 | Weboberfläche mit CA-Zertifikat | `TLS_MODE=https`, CA mit `app_cert` anlegen, streng gegen die Root verbinden, wieder ausschalten | ohne Neustart gültiges Zertifikat der Zwischen-CA (SAN 127.0.0.1); nach dem Ausschalten wieder selbstsigniert |
 
+### 1.9 Komplett-Sicherung und Update – [`09-backup.test.mjs`](../../test/integration/09-backup.test.mjs)
+
+| ID | Was wird geprüft | Ablauf | Erwartetes Ergebnis |
+|---|---|---|---|
+| API-BACKUP-01 | Komplett-Sicherung | Betrachter und Admin sichern, zu kurze Passphrase, Download, ungültiger Name, Kopie auf ein freigegebenes und ein fremdes Ziel, zweite Sicherung | nur Admin mit Passphrase ≥ 8; Datei beginnt mit `AVPILOT-BACKUP 1`, kein Klartext (Verbindungspasswort, Benutzer); Download nur Admin; Kopie nur nach `LOG_ARCHIVE_DIRS`; Archivziel im Datenverzeichnis nicht mitgesichert |
+| API-BACKUP-02 | Hochladen und Passphrase | Müll hochladen, echte Sicherung hochladen, mit falscher/ohne Passphrase wiederherstellen | Müll 400 ohne Reste; Sicherung erscheint unter ihrem Namen; falsche Passphrase 400, nichts vorgemerkt, keine Sicherheitskopie |
+| API-BACKUP-03 | Wiederherstellung | Verbindung nach der Sicherung anlegen, wiederherstellen | App startet per `exec` neu (gleiche PID), danach nur der gesicherte Stand; Sicherheitskopie „vor Wiederherstellung“; `last_restore` ok |
+| API-BACKUP-04 | Versionswechsel | App stoppen, `app-version.json` auf 1.52.3 setzen, starten; noch einmal starten | genau eine automatische (unverschlüsselte, nicht herunterladbare) Sicherung mit Notiz „vor Update 1.52.3 → …“; Datenstand = laufende Version; zweiter Start ohne neue Sicherung |
+
 ---
 
 ## 2. Protokolle (Stufe `proto`)

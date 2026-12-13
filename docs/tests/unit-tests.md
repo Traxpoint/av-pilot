@@ -7,7 +7,7 @@ Die Unit-Tests stehen direkt im Quelltext (`#[cfg(test)] mod tests` am Ende jede
 Sie laufen ohne Netz und ohne externe Dienste mit `cargo test --locked` (Stufe `unit`).
 Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Test im jeweiligen Modul.
 
-**Anzahl:** 195 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
+**Anzahl:** 204 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
 
 | Modul | Bereich | Tests |
 |---|---|---|
@@ -17,6 +17,7 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`audit`](#audit) | Audit-Log: Rotation, Aufbewahrung, Pseudonymisierung | 5 |
 | [`auth`](#auth) | Anmeldung, Passwort-Hashing, TOTP, Sitzungen, Login-Bremse, Gruppenrechte | 23 |
 | [`av`](#av) | AV-/Licht-Erkennung aus mDNS, SAP/SDP, QDP, Ports, OUI, sysDescr, sACN/Art-Net | 13 |
+| [`backup`](#backup) |  | 9 |
 | [`ca`](#ca) |  | 4 |
 | [`crypto_tests`](#cryptotests) | TLS-Krypto-Provider (main.rs) | 1 |
 | [`customstd`](#customstd) | Eigene AV-Standards: Prüfung, Grenzen, Merkmalsabgleich | 6 |
@@ -151,6 +152,22 @@ Datei: [`src/av.rs`](../../src/av.rs) – AV-/Licht-Erkennung aus mDNS, SAP/SDP,
 | `sap_and_sdp_classification` | SAP/SDP: ST 2110, AES67, Dante werden unterschieden |
 | `sdvoe_detection` | SDVoE wird erkannt |
 | `text_and_oui_hints` | AV-Standards aus Texten (sysDescr) und MAC-Herstellerkennung |
+
+## backup
+
+Datei: [`src/backup.rs`](../../src/backup.rs) – 
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `names_validated` | Nur eigene Sicherungsnamen (.avpbak, ohne Pfad/Punkt am Anfang) werden angenommen |
+| `newer_backup_refused` | Sicherung mit Daten einer neueren App-Version wird nicht eingespielt; der von einer neueren App gesicherte ältere Datenstand (Rückweg nach misslungenem Update) schon |
+| `options_exclude_parts` | Optionen Verlauf/Firmware/Log wirken; Sicherungen landen nie in Sicherungen |
+| `path_traversal_rejected` | Sicherung mit ../-Pfad wird abgelehnt, nichts außerhalb des Zielverzeichnisses geschrieben |
+| `restore_swaps_data_and_keeps_excluded_parts` | Wiederherstellung beim Start: Daten der Sicherung ersetzen den Stand, später angelegte Dateien verschwinden, nicht gesicherte Teile (Firmware, App-Log) und Sicherungen bleiben |
+| `roundtrip_encrypted_with_sqlite_snapshot` | Verschlüsselte Komplett-Sicherung lässt sich vollständig entpacken; kein Klartext in der Datei, SQLite-Momentaufnahme enthält auch WAL-Inhalte, App-Log und tmp-Dateien standardmäßig nicht enthalten |
+| `startup_snapshot_on_version_change_and_prune` | Beim Start mit anderer Datenversion automatische Sicherung, bei gleicher Version keine; nur die neuesten automatischen Stände bleiben, manuelle nie gelöscht |
+| `version_compare` | Versionen werden numerisch verglichen (1.53.0 > 1.52.9, v-Präfix, fehlende Teile = 0) |
+| `wrong_passphrase_and_tampering_rejected` | Falsche/fehlende Passphrase, veränderter Kopf, abgeschnittene Datei und gekipptes Byte werden erkannt |
 
 ## ca
 

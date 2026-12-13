@@ -1,14 +1,14 @@
 {
   "name": "av-pilot",
   "displayName": "AV Pilot",
-  "version": "1.52.3",
+  "version": "1.53.0",
   "description": "AV-Geräte Verbindungsmanager und Überwachung für den NETGEAR Align Controller.",
   "license": "GPL-3.0-or-later",
   "homepage": "https://github.com/Traxpoint/av-pilot",
   "architectures": [
     "amd64"
   ],
-  "image": "av-pilot:1.52.3",
+  "image": "av-pilot:1.53.0",
   "ports": [
     {
       "container": 8080,
@@ -43,7 +43,7 @@
   "volumes": [
     {
       "container": "/data",
-      "description": "Verbindungen (store.json), Geräte-Inventar (devices/inventory.db), Monitoring-Datenbank (monitoring.db), Benutzer (auth.json), verschlüsselte Tresore (vaults/), Schlüssel (keys/), known_hosts, Firmware (firmware/), Archive, Audit-Log, App-Log (logs/, max. 30 Tage / 1 GB), TLS-Zertifikat (tls/), SFTP-Host-Key"
+      "description": "Alle Daten: Verbindungen (store.json), Benutzer (auth.json), verschlüsselte Tresore (vaults/), Schlüssel (keys/), Zertifizierungsstelle (ca/), Geräte-Inventar (devices/inventory.db), Monitoring-Datenbank (monitoring.db), known_hosts, Firmware (firmware/), Archive, Komplett-Sicherungen (backups/), Audit-Log, App-Log (logs/, max. 30 Tage / 1 GB), TLS-Zertifikat (tls/), SFTP-Host-Key. Für Updates die bestehende App aktualisieren, nicht neu anlegen; vor jedem Update sichert AV Pilot den alten Stand automatisch nach backups/"
     },
     {
       "container": "/archive",
@@ -86,6 +86,16 @@
       "name": "DATA_DIR",
       "default": "/data",
       "description": "Datenverzeichnis"
+    },
+    {
+      "name": "BACKUP_AUTO",
+      "default": "on",
+      "description": "Automatische Sicherung der alten Daten nach /data/backups beim ersten Start einer neuen Version (off = keine)"
+    },
+    {
+      "name": "BACKUP_KEEP",
+      "default": "3",
+      "description": "So viele automatische Sicherungen (vor Update / vor Wiederherstellung) bleiben erhalten (1–20)"
     },
     {
       "name": "AVPILOT_TOKEN",

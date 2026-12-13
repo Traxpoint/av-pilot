@@ -24,7 +24,8 @@ Root-Zertifikat. Diese Anleitung steht auch in der App: **F1** → **Anleitungen
   AV Pilot den anderen Typ ganz.
 - Private Schlüssel von **ausgestellten** Zertifikaten speichert AV Pilot nicht: Sie werden nur einmal
   mit dem Download ausgeliefert. Beim CSR-Verfahren verlässt der Schlüssel das Gerät gar nicht.
-- **Sicherung**: Das Verzeichnis `/data/ca` gehört in die Datensicherung. Geht es verloren, muss die
+- **Sicherung**: Das Verzeichnis `/data/ca` gehört in die Datensicherung (in der
+  [Komplett-Sicherung](22-sicherung-und-update.md) immer enthalten). Geht es verloren, muss die
   CA neu angelegt und ihr neues Root-Zertifikat auf allen Arbeitsplätzen verteilt werden.
 - **Active-Active**: Die CA wird **nicht** mit dem Partnerknoten abgeglichen (Schlüssel verlassen das
   Gerät nicht). Legen Sie die CA auf einem Knoten an; eine Zwischen-CA je Knoten ist für eine spätere

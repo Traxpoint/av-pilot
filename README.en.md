@@ -109,16 +109,25 @@ All settings: [configuration](docs/en/configuration.md).
 
 ## Installation on the NETGEAR Align Controller
 
-The Align Controller (GB406) is a Docker appliance; apps are installed as Docker images.
+The Align Controller (GB406) is a Docker appliance; every app runs in its own Docker container and is
+managed under **Apps** (Align AppHub). Third-party apps need the controller's app license after the first
+3 months (*Settings → Configuration → App Licenses*).
 
 1. Download `av-pilot-<version>-app.zip` from the [releases](https://github.com/Traxpoint/av-pilot/releases) and unzip it.
-2. Upload the included `.app` file in the controller's app management.
-3. Open `https://<controller-ip>:8080` and sign in as described in the quick start.
+2. Upload the included `.app` file in the controller's app management (**Apps → Offline Install**).
+3. Set the app to **Running** under **Apps → Installed Apps**.
+4. Open `https://<controller-ip>:8080` and sign in as described in the quick start.
+
+Note: according to the NETGEAR manual the controller verifies app packages by signature before
+installation. Whether a self-built `.app` package is accepted has not yet been confirmed on real hardware.
 
 `app.json` describes ports, volume and environment variables for the app management.
 Which options are set via environment variables, and how, is shown in
 [guide 12](docs/en/guides/12-environment-variables.md).
-To update, simply upload the new `.app`; the data in the `/data` volume is kept.
+**Update:** first create and download a full backup under **Backup & archive**, then install the new
+`.app` over the **existing** app (do not uninstall it first). At its first start the new version backs up
+the old data automatically and then takes it over. Steps, checks and the way back:
+[guide 22](docs/en/guides/22-backup-and-update.md).
 
 Build the `.app` file yourself:
 
@@ -181,6 +190,7 @@ click or what to enter. The same illustrated guides are built into the app: pres
 | 19 | [Demo scenarios](docs/en/guides/19-demo-scenarios.md) | control room, TV broadcaster, conference, arena and more with simulated devices, history and alerts |
 | 20 | [Device data in the main window](docs/en/guides/20-device-view.md) | values, reachability, availability over 24 h/7/30/90 days, outages, MTTR/MTBF |
 | 21 | [Own certificate authority](docs/en/guides/21-certificate-authority.md) | TLS certificates for web interface and devices, distribute the root certificate, CSR, PKCS#12, expiry warning |
+| 22 | [Full backup and app update](docs/en/guides/22-backup-and-update.md) | back up all data encrypted, update without data loss, restore, move to a new controller |
 
 <table>
 <tr>

@@ -109,16 +109,25 @@ Alle Einstellungen: [Konfiguration](docs/referenz/konfiguration.md).
 
 ## Installation auf dem NETGEAR Align Controller
 
-Der Align Controller (GB406) ist eine Docker-Appliance; Apps werden als Docker-Images installiert.
+Der Align Controller (GB406) ist eine Docker-Appliance; Apps laufen dort je in einem eigenen
+Docker-Container und werden unter **Apps** (Align AppHub) verwaltet. Fremd-Apps brauchen nach den ersten
+3 Monaten die App-Lizenz des Controllers (*Settings → Configuration → App Licenses*).
 
 1. Aus den [Releases](https://github.com/Traxpoint/av-pilot/releases) die Datei `av-pilot-<version>-app.zip` herunterladen und entpacken.
-2. Die enthaltene `.app`-Datei in der App-Verwaltung des Controllers hochladen.
-3. Die Oberfläche unter `https://<controller-ip>:8080` öffnen und wie im Schnellstart anmelden.
+2. Die enthaltene `.app`-Datei in der App-Verwaltung des Controllers hochladen (**Apps → Offline Install**).
+3. Die App unter **Apps → Installed Apps** auf **Running** stellen.
+4. Die Oberfläche unter `https://<controller-ip>:8080` öffnen und wie im Schnellstart anmelden.
+
+Hinweis: Laut NETGEAR-Handbuch prüft der Controller App-Pakete vor der Installation per Signatur.
+Ob ein selbst gebautes `.app`-Paket angenommen wird, ist auf echter Hardware noch nicht bestätigt.
 
 Die Datei `app.json` beschreibt Ports, Volume und Umgebungsvariablen für die App-Verwaltung.
 Welche Einstellungen per Umgebungsvariable gesetzt werden und wie, zeigt
 [Anleitung 12](docs/anleitungen/12-umgebungsvariablen.md).
-Für Updates einfach die neue `.app` hochladen; die Daten im Volume `/data` bleiben erhalten.
+**Update:** vorher unter **Sicherung & Archiv** eine Komplett-Sicherung erstellen und herunterladen,
+dann die neue `.app` bei der **bestehenden** App einspielen (nicht vorher deinstallieren). Beim ersten
+Start sichert die neue Version die alten Daten automatisch und übernimmt sie dann. Ablauf, Prüfung und
+Rückweg: [Anleitung 22](docs/anleitungen/22-sicherung-und-update.md).
 
 Die `.app`-Datei selbst bauen:
 
@@ -180,6 +189,7 @@ Markierungen zeigen, wo Sie klicken oder etwas eintragen.
 | 19 | [Demo-Szenarien](docs/anleitungen/19-demo-szenarien.md) | Leitstelle, TV-Sender, Konferenz, Arena u. a. mit simulierten Geräten, Verlauf und Alarmen |
 | 20 | [Gerätedaten im Hauptfenster](docs/anleitungen/20-geraeteansicht.md) | Werte, Erreichbarkeit, Verfügbarkeit über 24 h/7/30/90 Tage, Ausfälle, MTTR/MTBF |
 | 21 | [Eigene Zertifizierungsstelle](docs/anleitungen/21-zertifizierungsstelle.md) | TLS-Zertifikate für Weboberfläche und Geräte, Root-Zertifikat verteilen, CSR, PKCS#12, Ablaufwarnung |
+| 22 | [Komplett-Sicherung und App-Update](docs/anleitungen/22-sicherung-und-update.md) | alle Daten verschlüsselt sichern, Update ohne Datenverlust, Wiederherstellen, Umzug auf neuen Controller |
 
 <table>
 <tr>
