@@ -84,6 +84,8 @@ Die in der Oberfläche gespeicherten Werte (`logs/settings.json`) haben Vorrang.
 | `SIEM_MODE` | `off` | `syslog_udp` (z. B. Wazuh), `syslog_tcp` oder `webhook` (HTTP POST, JSON) |
 | `SIEM_TARGET` | `127.0.0.1:514` | `Host:Port` für Syslog oder URL für den Webhook |
 | `DATA_DIR` | `/data` (lokal `./data`) | Datenverzeichnis; als Volume einhängen |
+| `BACKUP_AUTO` | `on` | Automatische Sicherung der alten Daten beim ersten Start einer neuen Version (`off` = keine). Siehe [Anleitung 22](../anleitungen/22-sicherung-und-update.md) |
+| `BACKUP_KEEP` | `3` | So viele automatische Sicherungen (vor Update / vor Wiederherstellung) bleiben in `data/backups`, 1–20 |
 | `AVPILOT_TOKEN` | *(leer)* | Nur beim allerersten Start: Startpasswort für `admin`. Kein API-Token |
 | `RUST_LOG` | `info` | Log-Level |
 | `PEER_URL` | *(leer)* | Active-Active: Adresse des zweiten AV-Pilot-Knotens, z. B. `https://10.0.0.2:8080` (leer = keine Redundanz) |
@@ -109,6 +111,10 @@ Die in der Oberfläche gespeicherten Werte (`logs/settings.json`) haben Vorrang.
 | `audit.jsonl` | Audit-Log (Rotation bei ca. 5 MB, 5 Sicherungen `audit.jsonl.1`–`.5`) |
 | `logs/` | App-Log: `app-JJJJ-MM-TT-NNN.jsonl` (ein Teil je 16 MB), `settings.json`, `events.json`; max. 30 Tage / 1 GB |
 | `tls/` | Selbstsigniertes Zertifikat |
+| `ca/` | Eigene Zertifizierungsstelle (Root-Schlüssel nur verschlüsselt, Zwischen-CA, Zertifikat der Weboberfläche) |
+| `backups/` | Komplett-Sicherungen (`*.avpbak`): manuell (verschlüsselt), automatisch vor Updates/Wiederherstellungen (unverschlüsselt); `last-restore.json` |
+| `app-version.json` | Version, die die Daten zuletzt geschrieben hat (löst die automatische Sicherung beim Versionswechsel aus) |
+| `peer-node.id` | Knoten-ID für Active-Active |
 | `ssh_host_ed25519` | Host-Key des SFTP-Servers |
 
 Sensible Dateien werden mit Rechten `0600` angelegt. Private Schlüssel in `keys/` sind nur durch

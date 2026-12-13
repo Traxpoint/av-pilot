@@ -6314,9 +6314,203 @@ function setupCa() {
 // Archiv / Export / Import
 // ---------------------------------------------------------------------------
 function openArchiveModal() {
+  $("#bk-section").classList.toggle("hidden", !S.isAdmin);
+  if (S.isAdmin) renderBackups();
   renderArchives();
   $("#arc-content").value = "";
   $("#modal-archive").classList.remove("hidden");
+}
+
+// ---------------------------------------------------------------------------
+// Komplett-Sicherung (alle Daten, für Updates und Umzug auf einen neuen Controller)
+// ---------------------------------------------------------------------------
+const BK = { data: null };
+
+function bkKindLabel(k) {
+  return t({ manual: "bk.kind.manual", auto: "bk.kind.auto", "pre-restore": "bk.kind.prerestore" }[k] || "bk.kind.invalid");
+}
+
+/* Datenstand einer Sicherung (nicht die Version, die sie geschrieben hat). */
+function bkDataVersion(b) {
+  return b.data_version || (b.kind === "manual" ? b.app_version : "");
+}
+function bkDataLabel(b) {
+  const v = bkDataVersion(b);
+  return v ? t("bk.datafrom", { v }) : t("bk.datafrom.old");
+}
+
+async function renderBackups() {
+  const list = $("#bk-list");
+  let d;
+  try { d = await api("/api/backups"); } catch (err) { toast(err.message, "error"); return; }
+  BK.data = d;
+  const info = $("#bk-info");
+  const dv = d.data_version || t("bk.dv.unknown");
+  info.innerHTML = "";
+  const line = (icon, txt) => { const p = el("div", "bk-line"); p.appendChild(iconEl("span", "", icon)); p.appendChild(el("span", "", txt)); info.appendChild(p); };
+  line("server", t("bk.info.version", { v: d.version, dv }));
+  line("hard-drive", t("bk.info.space", { data: fmtSize(d.data_bytes), free: d.free_bytes == null ? "?" : fmtSize(d.free_bytes) }));
+  line("refresh-cw", d.auto ? t("bk.info.auto.on", { n: d.keep }) : t("bk.info.auto.off"));
+  if (d.last_restore) {
+    const lr = d.last_restore;
+    line(lr.ok ? "circle-check" : "triangle-alert", lr.ok
+      ? t("bk.info.restored", { name: lr.name, v: lr.backup_version, when: fmtTime(lr.restored_at) })
+      : t("bk.info.restorefail", { name: lr.name, err: lr.error || "" }));
+  }
+  $("#bk-sz-history").textContent = d.history_bytes ? `(${fmtSize(d.history_bytes)})` : "";
+  $("#bk-sz-firmware").textContent = d.firmware_bytes ? `(${fmtSize(d.firmware_bytes)})` : "";
+  $("#bk-sz-logs").textContent = d.logs_bytes ? `(${fmtSize(d.logs_bytes)})` : "";
+  list.innerHTML = "";
+  if (!d.backups.length) { list.appendChild(el("div", "empty-hint", t("bk.empty"))); return; }
+  const targets = (d.targets || []).filter((x) => x.available);
+  for (const b of d.backups) {
+    const row = el("div", "key-row bk-row");
+    row.dataset.name = b.name;
+    const meta = el("div", "kmeta");
+    const name = el("div", "kname");
+    name.appendChild(iconEl("span", "bk-lock", b.encrypted ? "lock" : "shield-off"));
+    name.appendChild(document.createTextNode(" " + (b.note || b.name)));
+    const badge = el("span", "bk-kind bk-kind-" + b.kind, bkKindLabel(b.kind));
+    name.appendChild(badge);
+    meta.appendChild(name);
+    const parts = [b.created_at ? fmtTime(b.created_at) : "", b.kind === "invalid" ? "" : bkDataLabel(b), fmtSize(b.size)];
+    if (b.includes) {
+      const inc = [];
+      if (b.includes.history) inc.push(t("bk.inc.history"));
+      if (b.includes.firmware) inc.push(t("bk.inc.firmware"));
+      if (b.includes.logs) inc.push(t("bk.inc.logs"));
+      parts.push(inc.length ? "+ " + inc.join(", ") : t("bk.inc.none"));
+    }
+    meta.appendChild(el("div", "kfp", parts.filter(Boolean).join(" · ")));
+    if (b.note) meta.appendChild(el("div", "kfp", b.name));
+    if (b.error) meta.appendChild(el("div", "kfp bk-err", b.error));
+    row.appendChild(meta);
+    if (b.encrypted) {
+      const bDl = iconEl("button", "btn small", "download");
+      bDl.title = t("bk.download");
+      bDl.onclick = () => download(`/api/backups/${encodeURIComponent(b.name)}`, b.name);
+      row.appendChild(bDl);
+      if (targets.length) {
+        const bCp = iconEl("button", "btn small", "usb");
+        bCp.title = t("bk.copy.tip", { target: targets.map((x) => x.path).join(", ") });
+        bCp.onclick = () => copyBackup(b, targets);
+        row.appendChild(bCp);
+      }
+    }
+    if (b.kind !== "invalid") {
+      const bRes = el("button", "btn small danger", t("bk.restore"));
+      bRes.onclick = () => restoreBackup(b);
+      row.appendChild(bRes);
+    }
+    const bDel = iconEl("button", "btn small danger", "trash-2");
+    bDel.title = t("common.delete");
+    bDel.onclick = async () => {
+      if (!confirm(t("bk.delete.confirm", { name: b.name }))) return;
+      try { await api(`/api/backups/${encodeURIComponent(b.name)}`, { method: "DELETE" }); renderBackups(); }
+      catch (err) { toast(err.message, "error"); }
+    };
+    row.appendChild(bDel);
+    list.appendChild(row);
+  }
+}
+
+async function createBackup() {
+  const pass = $("#bk-pass").value;
+  if (pass.length < 8) { toast(t("bk.pass.short"), "error"); $("#bk-pass").focus(); return; }
+  if (pass !== $("#bk-pass2").value) { toast(t("bk.pass.mismatch"), "error"); $("#bk-pass2").focus(); return; }
+  const btn = $("#btn-bk-create");
+  btn.disabled = true;
+  $("#bk-status").textContent = t("bk.creating");
+  try {
+    const r = await api("/api/backups", {
+      method: "POST",
+      json: {
+        passphrase: pass,
+        note: $("#bk-note").value.trim(),
+        history: $("#bk-inc-history").checked,
+        firmware: $("#bk-inc-firmware").checked,
+        logs: $("#bk-inc-logs").checked,
+      },
+    });
+    $("#bk-status").textContent = t("bk.created", { name: r.name, size: fmtSize(r.size) });
+    $("#bk-pass2").value = "";
+    $("#bk-note").value = "";
+    await renderBackups();
+  } catch (err) {
+    $("#bk-status").textContent = "";
+    toast(err.message, "error");
+  } finally { btn.disabled = false; }
+}
+
+async function uploadBackup() {
+  const input = $("#bk-file");
+  const file = input.files[0];
+  if (!file) return;
+  $("#bk-status").textContent = t("bk.uploading", { size: fmtSize(file.size) });
+  try {
+    const r = await fetch(`/api/backups/upload?filename=${encodeURIComponent(file.name)}`, {
+      method: "PUT",
+      headers: { Authorization: "Bearer " + S.token, "Content-Type": "application/octet-stream" },
+      body: file,
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+    $("#bk-status").textContent = t("bk.uploaded", { name: j.name, v: j.app_version });
+    await renderBackups();
+  } catch (err) {
+    $("#bk-status").textContent = "";
+    toast(err.message, "error");
+  } finally { resetFilePick(input); }
+}
+
+async function copyBackup(b, targets) {
+  let target = targets[0].path;
+  if (targets.length > 1) {
+    const pick = prompt(t("bk.copy.pick", { list: targets.map((x) => x.path).join(", ") }), target);
+    if (!pick) return;
+    target = pick.trim();
+  }
+  try {
+    const r = await api(`/api/backups/${encodeURIComponent(b.name)}/copy`, { method: "POST", json: { target } });
+    toast(t("bk.copied", { path: r.path }));
+  } catch (err) { toast(err.message, "error"); }
+}
+
+async function restoreBackup(b) {
+  const pass = $("#bk-pass").value;
+  if (b.encrypted && !pass) { toast(t("bk.restore.needpass"), "error"); $("#bk-pass").focus(); return; }
+  const when = b.created_at ? fmtTime(b.created_at) : "";
+  if (!confirm(t("bk.restore.confirm", { name: b.note || b.name, when, data: bkDataLabel(b) }))) return;
+  $("#bk-status").textContent = t("bk.restoring");
+  try {
+    await api(`/api/backups/${encodeURIComponent(b.name)}/restore`, {
+      method: "POST",
+      json: { passphrase: b.encrypted ? pass : null },
+    });
+  } catch (err) {
+    $("#bk-status").textContent = "";
+    toast(err.message, "error");
+    return;
+  }
+  waitForRestart();
+}
+
+/* Nach der Wiederherstellung: warten, bis die App neu gestartet ist, dann neu laden. */
+function waitForRestart() {
+  const ov = el("div", "bk-restart");
+  ov.innerHTML = `<div class="bk-restart-box"><div class="bk-spin"></div><div>${esc(t("bk.restarting"))}</div></div>`;
+  document.body.appendChild(ov);
+  const t0 = Date.now();
+  let seenDown = false;
+  const tick = async () => {
+    let up = false;
+    try { const r = await fetch("/healthz", { cache: "no-store" }); up = r.status === 200 || r.status === 503; } catch (_) { up = false; }
+    if (!up) seenDown = true;
+    if (up && (seenDown || Date.now() - t0 > 20000)) { location.reload(); return; }
+    if (Date.now() - t0 > 10 * 60 * 1000) { ov.querySelector(".bk-restart-box > div:last-child").textContent = t("bk.restart.slow"); return; }
+    setTimeout(tick, 2000);
+  };
+  setTimeout(tick, 2500);
 }
 
 function doExport() {
@@ -6510,6 +6704,7 @@ const HELP_GUIDES = [
   { id: "users", icon: "users", admin: true, steps: ["users", "newuser", "readonly"] },
   { id: "pw", icon: "key-round", steps: ["pw"] },
   { id: "ca", icon: "shield-check", admin: true, steps: ["ca-create", "ca-status", "ca-issue"] },
+  { id: "backup", icon: "database", admin: true, steps: ["backup-create", "backup-list", "backup-restart"] },
   // Einrichtung per Umgebungsvariablen (Schaubilder aus scripts/doku-screenshots/f_env.js,
   // Systemzustand-Fotos aus g_env.js)
   { id: "envbase", icon: "sliders-horizontal", admin: true, steps: ["env-where", "env-format", "env-check"] },
@@ -7240,6 +7435,8 @@ function init() {
   $("#btn-keys").onclick = () => openKeysModal();
   setupCa();
   $("#btn-archive").onclick = openArchiveModal;
+  $("#btn-bk-create").onclick = createBackup;
+  $("#bk-file").addEventListener("change", uploadBackup);
   $("#btn-security").onclick = openSecurityModal;
   $("#btn-audit-refresh").onclick = renderAudit;
   $("#btn-user-export").onclick = async () => {

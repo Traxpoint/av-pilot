@@ -1,6 +1,6 @@
 [package]
 name = "av-pilot"
-version = "1.52.3"
+version = "1.53.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
 description = "AV-Geräte Verbindungsmanager und Überwachung für den NETGEAR Align Controller"
@@ -58,6 +58,8 @@ libc = "0.2"
 russh = "=0.65.1"
 russh-sftp = "4.0.0"
 flate2 = "1"
+# Komplett-Sicherung (tar.gz, ohne xattr)
+tar = { version = "0.4", default-features = false }
 rusqlite = { version = "0.43.0", features = ["bundled"] }
 lettre = { version = "0.11.25", default-features = false, features = ["builder", "smtp-transport", "tokio1", "tokio1-rustls", "rustls-platform-verifier", "ring", "hostname"] }
 

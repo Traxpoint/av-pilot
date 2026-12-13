@@ -274,6 +274,34 @@
   <div class="modal modal-wide">
     <div class="modal-title" data-i18n="arch.title">Archive, export &amp; import</div>
     <div class="modal-body">
+      <details class="key-details" open id="bk-section">
+        <summary data-i18n="bk.title">Full backup &amp; app update</summary>
+        <div class="bk-info" id="bk-info"></div>
+        <div class="bk-form">
+          <div class="form-grid">
+            <label><span data-i18n="bk.pass">Passphrase (min. 8 characters)</span><span class="pw-field"><input id="bk-pass" type="password" autocomplete="new-password"><button type="button" class="pw-eye" data-pw-eye="bk-pass" data-i18n-title="conn.password.show" title="Show password" data-icon="eye" data-icon-size="16"></button></span></label>
+            <label><span data-i18n="bk.pass2">Repeat passphrase (only for new backups)</span><span class="pw-field"><input id="bk-pass2" type="password" autocomplete="new-password"><button type="button" class="pw-eye" data-pw-eye="bk-pass2" data-i18n-title="conn.password.show" title="Show password" data-icon="eye" data-icon-size="16"></button></span></label>
+          </div>
+          <label class="full"><span data-i18n="bk.note">Note (optional)</span><input id="bk-note" type="text" maxlength="60" data-i18n-ph="bk.note.ph" placeholder="e.g. before update to 1.54"></label>
+          <div class="bk-opts">
+            <span data-i18n="bk.inc">Also include:</span>
+            <label class="radio"><input type="checkbox" id="bk-inc-history" checked> <span data-i18n="bk.inc.history">Monitoring history</span> <span class="muted" id="bk-sz-history"></span></label>
+            <label class="radio"><input type="checkbox" id="bk-inc-firmware" checked> <span data-i18n="bk.inc.firmware">Firmware files</span> <span class="muted" id="bk-sz-firmware"></span></label>
+            <label class="radio"><input type="checkbox" id="bk-inc-logs"> <span data-i18n="bk.inc.logs">App log</span> <span class="muted" id="bk-sz-logs"></span></label>
+          </div>
+          <div class="archive-actions bk-acts">
+            <button class="btn primary with-icon" id="btn-bk-create" data-icon="database"><span data-i18n="bk.create">Create full backup</span></button>
+            <span class="file-pick">
+              <input id="bk-file" type="file" class="file-input" accept=".avpbak">
+              <span class="btn with-icon file-btn" data-icon="upload" data-icon-size="15" data-i18n-title="bk.upload.tip" title="Upload a backup file from this computer (e.g. onto a new controller)"><span data-i18n="bk.upload">Upload backup…</span></span>
+              <span class="file-name" aria-live="polite">No file selected</span>
+            </span>
+            <span class="muted" id="bk-status" aria-live="polite"></span>
+          </div>
+          <span class="form-hint" data-i18n="bk.hint">Contains all data: users, connections, vaults, keys, certificate authority, device inventory and settings. Keep the passphrase safe – without it the backup cannot be restored.</span>
+        </div>
+        <div id="bk-list"></div>
+      </details>
       <details class="key-details" open>
         <summary data-i18n="arch.export">Export (download as JSON file)</summary>
         <label class="radio"><input type="checkbox" id="exp-secrets"> <span data-i18n="arch.export.secrets">Include credentials &amp; private keys (sensitive data!)</span></label>

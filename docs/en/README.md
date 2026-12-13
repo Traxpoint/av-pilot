@@ -27,6 +27,7 @@ app: press **F1** and open the **Guides** tab.
 | 19 | [Load demo scenarios](guides/19-demo-scenarios.md) | admins |
 | 20 | [Device data in the main window: values and availability](guides/20-device-view.md) | everyone |
 | 21 | [Own certificate authority (CA) for TLS certificates](guides/21-certificate-authority.md) | admins |
+| 22 | [Full backup, app update and moving to a new controller](guides/22-backup-and-update.md) | admins |
 
 **Setup with environment variables** (on the Align Controller in the app management):
 

@@ -2682,6 +2682,15 @@ pub struct FirmwareUploadQuery {
 }
 
 /// Anfrage-Inhalt stückweise in eine Datei schreiben (mit fsync); liefert Größe und SHA-256.
+/// Für andere Module (backup.rs): Upload-Body gestreamt in eine Datei schreiben.
+pub(crate) async fn stream_to_file_pub(
+    body: axum::body::Body,
+    path: &std::path::Path,
+    max: u64,
+) -> Result<(u64, String), ApiError> {
+    stream_to_file(body, path, max).await
+}
+
 async fn stream_to_file(
     body: axum::body::Body,
     path: &std::path::Path,

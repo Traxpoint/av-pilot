@@ -387,6 +387,27 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 .archive-actions { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
 .archive-actions .muted { color: var(--muted); font-size: 11px; }
 
+/* ---------- Komplett-Sicherung (seit v1.53) ---------- */
+.bk-info { display: grid; gap: 4px; margin: 4px 0 10px; font-size: 12px; color: var(--muted); }
+.bk-line { display: flex; align-items: center; gap: 6px; }
+.bk-line .icon, .bk-line svg { flex: 0 0 auto; }
+.bk-form { border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; margin-bottom: 10px; background: var(--bg2); }
+.bk-opts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 6px 0 2px; font-size: 13px; }
+.bk-opts .muted { color: var(--muted); font-size: 11px; }
+.bk-acts { flex-wrap: wrap; }
+.bk-acts .file-pick { flex: 0 1 auto; }
+.bk-row .kname { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.bk-kind { font-size: 10px; font-weight: 600; padding: 1px 6px; border-radius: 8px; border: 1px solid var(--border); color: var(--muted); }
+.bk-kind-manual { color: var(--accent); border-color: var(--accent); }
+.bk-kind-auto { color: var(--green); border-color: var(--green); }
+.bk-kind-pre-restore { color: var(--orange); border-color: var(--orange); }
+.bk-kind-invalid { color: var(--red); border-color: var(--red); }
+.bk-err { color: var(--red); }
+.bk-restart { position: fixed; inset: 0; z-index: 1000; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; }
+.bk-restart-box { background: var(--bg2); color: var(--fg); border: 1px solid var(--border); border-radius: var(--radius); padding: 22px 26px; max-width: 420px; display: flex; gap: 14px; align-items: center; }
+.bk-spin { width: 26px; height: 26px; flex: 0 0 26px; border-radius: 50%; border: 3px solid var(--border); border-top-color: var(--accent); animation: bkspin 1s linear infinite; }
+@keyframes bkspin { to { transform: rotate(360deg); } }
+
 /* ---------- Login & Sicherheit ---------- */
 .brand-icon { width: 26px; height: 26px; vertical-align: -6px; margin-right: 6px; border-radius: 6px; }
 .welcome-logo { width: 96px; height: 96px; border-radius: 22px; }

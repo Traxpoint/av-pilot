@@ -20,7 +20,7 @@ Repo: https://github.com/Traxpoint/av-pilot Deployment als Docker-Image / .app-D
   Icon: static/icon.svg (+ PNGs).
 - Persistenz: JSON in `$DATA_DIR` (Standard `./data`, im Container `/data`):
   `store.json` (Verbindungen, Gruppen, Snippets) + `keys/` + `known_hosts` (TOFU)
-  + `archives/` + `auth.json` (Login/LDAP/OIDC, 0600) + `vaults/` (Tresore,
+  + `archives/` + `backups/` (Komplett-Sicherungen, backup.rs) + `app-version.json` + `auth.json` (Login/LDAP/OIDC, 0600) + `vaults/` (Tresore,
   `_team.key`) + `firmware/` + `audit.jsonl` + `tls/` + `ca/` (eigene CA) + `ssh_host_ed25519`.
   Periodisch erfasste Daten (Geräteabfragen, Traps) in SQLite `monitoring.db`
   (rusqlite „bundled“, WAL) – siehe `monitoring.rs`.
@@ -248,6 +248,17 @@ Repo: https://github.com/Traxpoint/av-pilot Deployment als Docker-Image / .app-D
   `reload_tls` (RustlsConfig::reload_from_pem, ohne Neustart), stündlich `spawn_renewal`. Health-Prüfung `certs` (nur warn).
   API /api/ca* (GET alle Angemeldeten, gefiltert; Rest require_admin), öffentlich /ca.crt und /ca.der. Nicht im Peer-Abgleich.
   Bilder: scripts/doku-screenshots/i_ca.js <lang>.
+- `backup.rs` (seit v1.53): Komplett-Sicherung von DATA_DIR in data/backups/*.avpbak (Kopf `AVPILOT-BACKUP 1` + JSON-Zeile
+  + tar.gz; mit Passphrase STREAM-verschlüsselt: AES-256-GCM in 1-MiB-Blöcken, Nonce = 7 B Präfix + Zähler + Schluss-Flag,
+  Kopf als AAD, PBKDF2 600k). SQLite (monitoring.db, devices/inventory.db) per `VACUUM INTO`; nie gesichert: backups/,
+  .restore-*, Archivziele aus LOG_ARCHIVE_DIRS; optional history/firmware/logs. `on_startup()` in main VOR applog::init/
+  AppState::load: 1. vorgemerkte Wiederherstellung (.restore-pending.json + .restore-staging) einspielen (alte Einträge nach
+  .restore-old, Rollback bei Fehler; nicht gesicherte Teile bleiben), 2. bei anderer Version in app-version.json automatische
+  Sicherung (kind auto, unverschlüsselt, BACKUP_AUTO/BACKUP_KEEP); `mark_version()` nach dem Laden. Header.data_version =
+  Datenstand (für den Versionsvergleich beim Einspielen, nicht app_version!). Wiederherstellung: Passphrase prüfen →
+  Sicherheitskopie (pre-restore) → entpacken/prüfen → vormerken → `restart_soon()` (health::shutdown + exec, gleiche PID).
+  API /api/backups* (require_admin), Download nur verschlüsselter Sicherungen, Upload ohne Body-Limit (max. 32 GB, gestreamt).
+  UI: Bereich #bk-section oben im Archiv-Modal (renderBackups/createBackup/restoreBackup/waitForRestart). Bilder: j_backup.js.
 - Frontend-Eingaben: druckbare Zeichen → `text` (Unicode, layout-sicher);
   Tastenkombis/Steuertasten → `key` (Browser `code` → Scancode/Keysym).
 

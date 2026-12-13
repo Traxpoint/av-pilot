@@ -46,8 +46,7 @@ Die Fristen stellen Sie über Umgebungsvariablen ein
 | `MONITORING_RETENTION_DAYS` | 365 | Stundenwerte so lange behalten (0 = unbegrenzt) |
 | `TRAP_RETENTION_DAYS` | 90 | Traps so lange behalten (0 = unbegrenzt) |
 
-**Backup:** Container stoppen und `monitoring.db` zusammen mit `monitoring.db-wal` und
-`monitoring.db-shm` aus dem Datenverzeichnis sichern.
+**Backup:** Die Komplett-Sicherung (Archiv-Symbol → *Sicherung & Archiv*) enthält die Monitoring-Datenbank als stimmige Momentaufnahme im laufenden Betrieb, siehe [Anleitung 22](22-sicherung-und-update.md).
 
 ---
 [← 6 · Traps und E-Mail](06-traps-und-email.md) · [Handbuch](../README.md) · Weiter: [8 · Benutzer und Rechte →](08-benutzer-und-rollen.md)

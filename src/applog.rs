@@ -212,7 +212,7 @@ fn inner() -> Option<&'static Arc<Inner>> {
 }
 
 /// Archivziele aus LOG_ARCHIVE_DIRS (kommagetrennt, Standard `/archive`).
-fn targets_from_env() -> Vec<PathBuf> {
+pub fn targets_from_env() -> Vec<PathBuf> {
     let raw = std::env::var("LOG_ARCHIVE_DIRS").unwrap_or_else(|_| "/archive".to_string());
     let mut out: Vec<PathBuf> = Vec::new();
     for p in raw.split(',').map(str::trim).filter(|s| !s.is_empty()) {

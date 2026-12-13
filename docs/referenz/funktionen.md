@@ -43,6 +43,7 @@ Alle Funktionen von AV Pilot im Detail. Schritt-für-Schritt-Anleitungen stehen 
 - **Schwellwerte & Alarme:** SNMP-Messwerte (CPU, RAM, Datenträger/Flash, Temperatur, Lüfter, Netzteil, Auslastung, Fehler, Multicast, PoE, IGMP-Querier, PTP) mit Warn-/Kritisch-Schwellen, Hysterese und Entprellung; Vorlagen je Gerätetyp, eigene Regeln und OIDs; Abfrageintervall global, je Gruppe oder Gerät; Alarme mit Quittierung in der App und gesammelt per E-Mail; Wartungsmodus je Gerät ([Anleitung 11](../anleitungen/11-schwellwerte-und-alarme.md)).
 - **DSGVO-Funktionen:** Aufbewahrungsfrist, Pseudonymisierung, Datenauskunft, verschlüsselte Backups.
 - **Export und Archiv** als JSON; Archive optional mit Passphrase verschlüsselt.
+- **Komplett-Sicherung** (nur Admins): alle Daten (Benutzer, Verbindungen, Tresore, Schlüssel, CA, Geräte-Inventar, optional Monitoring-Verlauf, Firmware, App-Log) in einer mit AES-256-GCM verschlüsselten Datei; Download, Kopie auf USB/SSD, Hochladen und Wiederherstellen mit automatischem Neustart. Vor jedem App-Update sichert AV Pilot den alten Stand automatisch ([Anleitung 22](../anleitungen/22-sicherung-und-update.md)).
 
 ## Oberfläche
 - Sprachen **Deutsch, Englisch, Französisch** (automatisch nach Browser-Sprache).

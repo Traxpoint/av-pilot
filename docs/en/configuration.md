@@ -83,6 +83,8 @@ Values saved in the UI (`logs/settings.json`) take precedence. See [guide 10](gu
 | `SIEM_MODE` | `off` | `syslog_udp` (e.g. Wazuh), `syslog_tcp` or `webhook` (HTTP POST, JSON) |
 | `SIEM_TARGET` | `127.0.0.1:514` | `host:port` for syslog or URL for the webhook |
 | `DATA_DIR` | `/data` (locally `./data`) | Data directory; mount it as a volume |
+| `BACKUP_AUTO` | `on` | Automatic backup of the old data at the first start of a new version (`off` = none). See [guide 22](guides/22-backup-and-update.md) |
+| `BACKUP_KEEP` | `3` | Number of automatic backups (before update / before restore) kept in `data/backups`, 1–20 |
 | `AVPILOT_TOKEN` | *(empty)* | Only on the very first start: initial password for `admin`. Not an API token |
 | `RUST_LOG` | `info` | Log level |
 | `PEER_URL` | *(empty)* | Active-active: address of the second AV Pilot node, e.g. `https://10.0.0.2:8080` (empty = no redundancy) |
@@ -108,6 +110,10 @@ Values saved in the UI (`logs/settings.json`) take precedence. See [guide 10](gu
 | `audit.jsonl` | Audit log (rotated at about 5 MB, 5 backups `audit.jsonl.1`–`.5`) |
 | `logs/` | App log: `app-YYYY-MM-DD-NNN.jsonl` (one part per 16 MB), `settings.json`, `events.json`; max. 30 days / 1 GB |
 | `tls/` | Self-signed certificate |
+| `ca/` | Own certificate authority (root key only encrypted, intermediate CA, web interface certificate) |
+| `backups/` | Full backups (`*.avpbak`): manual (encrypted), automatic before updates/restores (unencrypted); `last-restore.json` |
+| `app-version.json` | Version that last wrote the data (triggers the automatic backup on a version change) |
+| `peer-node.id` | Node ID for active-active |
 | `ssh_host_ed25519` | Host key of the SFTP server |
 
 Sensitive files are created with permissions `0600`. Private keys in `keys/` are only protected
