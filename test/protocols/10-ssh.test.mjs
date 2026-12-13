@@ -144,4 +144,18 @@ describe("SSH gegen OpenSSH-Container", opt, () => {
     assert.equal(r.status, 200, r.text);
     assert.equal((r.text.match(/MULTI-/g) || []).length >= 2, true, r.text.slice(0, 400));
   });
+
+  test("PROTO-MULTI-02 Skript mit Shebang und Platzhaltern aus der Bibliothek", async () => {
+    // Skript: Einrückung, Leerzeile und Here-Document bleiben erhalten, läuft über /bin/sh
+    const script = ["#!/bin/sh", "for i in 1 2; do", "  echo SKRIPT-$i", "done", "", "cat <<'X'", "HD-{username}@{port}", "X"];
+    const r = await admin.post("/api/multiexec", { connection_ids: [sshId], commands: script, kind: "script" });
+    assert.equal(r.status, 200, r.text);
+    const out = r.json.results[0];
+    assert.equal(out.ok, true, r.text.slice(0, 400));
+    assert.match(out.output, /SKRIPT-1\s+SKRIPT-2/);
+    assert.match(out.output, new RegExp(`HD-${T.ssh.user}@22`));
+    // Makro: eingebaute Platzhalter werden je Verbindung ersetzt
+    const m = await admin.post("/api/multiexec", { connection_ids: [sshId], commands: ["echo MAKRO-{port}"] });
+    assert.match(m.json.results[0].output, /MAKRO-22/);
+  });
 });

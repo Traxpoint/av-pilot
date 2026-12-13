@@ -15,9 +15,9 @@ Alle Funktionen von AV Pilot im Detail. Schritt-für-Schritt-Anleitungen stehen 
 ## Arbeiten im Terminal
 - **Geteilte Ansicht** mit bis zu vier Terminals pro Tab, **Broadcast** der Eingabe an alle Terminals.
 - **Suche** im Terminalverlauf und **Export** des Verlaufs als Textdatei; Schriftgröße, Vollbild und Öffnen in eigenem Browser-Tab (Solo-Ansicht).
-- **Befehls-Snippets:** eigene Bibliothek mit Kategorien und Platzhaltern `{host}`, `{username}`, `{port}`.
+- **Makros & Skripte:** Bibliothek mit Ordnern und Unterordnern, Suche, Umbenennen/Verschieben per Drag & Drop, Beschreibung, eigenen Variablen `{NAME}` und Platzhaltern `{host}`, `{username}`, `{port}`. Makros laufen Zeile für Zeile, Skripte als Ganzes (`#!` wählt den Interpreter). Import und Export als `.txt` (mit Kopfzeilen), `.json` (strukturiert, auch ganze Ordner) oder ohne Endung (nur Inhalt). Eigene Einträge sind privat, lassen sich für alle oder (Admins) für Benutzergruppen freigeben – andere dürfen sie dann ausführen und kopieren. Anleitung: [Makros & Skripte](../anleitungen/25-makros-und-skripte.md).
 - **Post-Login-Befehle:** pro Verbindung hinterlegte Befehle, die nach dem Login automatisch laufen.
-- **Multi-Exec:** Befehle parallel auf bis zu 20 SSH-Geräten ausführen, mit Ergebnis pro Gerät. Die Geräteauswahl ist nach Verbindungsgruppe (Standort) gegliedert, lässt sich filtern und gruppenweise an- oder abwählen.
+- **Multi-Exec:** Befehle, Makros oder Skripte aus der Bibliothek (links im Dialog) parallel auf bis zu 20 SSH-Geräten ausführen, mit Ergebnis pro Gerät. Die Geräteauswahl ist nach Verbindungsgruppe (Standort) gegliedert, lässt sich filtern und gruppenweise an- oder abwählen.
 
 ## Dateien, Schlüssel, Netzwerk
 - **SFTP-Dateimanager:** Browsen, Hoch- und Herunterladen, Umbenennen, Löschen, Ordner anlegen.

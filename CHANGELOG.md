@@ -6,6 +6,21 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.56.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.56.0) – 2026-12-13
+
+Macro and script library in Multi-Exec / Makro- und Skript-Bibliothek in Multi-Exec
+
+- **Bibliothek in Multi-Exec** (links im Dialog, auch über das Code-Klammern-Symbol): Makros und Skripte speichern, laden und in Ordnern mit Unterordnern ordnen; umbenennen, verschieben (auch per Drag & Drop), duplizieren, löschen, durchsuchen. Ersetzt die bisherigen Snippets (bestehende bleiben erhalten).
+- **Makro oder Skript**: Makros laufen Zeile für Zeile, Skripte unverändert als Ganzes; `#!/bin/bash`, `#!/usr/bin/env python3` usw. wählt den Interpreter. Eigene Platzhalter `{NAME}` mit Vorgabewert werden vor dem Ausführen abgefragt; `{host}`, `{username}`, `{port}` jetzt auch in Multi-Exec je Gerät ersetzt.
+- **Import/Export** als `.txt` (Befehle mit Kopfzeilen), `.json` (strukturiert, auch ganze Ordner als Paket) oder ohne Dateiendung (nur Inhalt, z. B. als Skriptdatei für ein Gerät).
+- **Freigabe**: Einträge sind privat, lassen sich für alle oder (Admins) für Benutzergruppen freigeben – andere dürfen sie ausführen und kopieren, nicht ändern. Teil von `store.json` und damit der Komplett-Sicherung; Audit-Einträge für Anlegen, Ändern, Import, Export.
+- **Doku**: neue Anleitung 25 (de/en, F1 de/en/fr).
+- **Library in Multi-Exec** (left in the dialog, also behind the code-brackets icon): save, load and organise macros and scripts in folders and subfolders; rename, move (also by drag & drop), duplicate, delete, search. Replaces the former snippets (existing ones are kept).
+- **Macro or script**: macros run line by line, scripts unchanged as a whole; `#!/bin/bash`, `#!/usr/bin/env python3` etc. picks the interpreter. Own placeholders `{NAME}` with defaults are asked for before running; `{host}`, `{username}`, `{port}` are now also replaced per device in Multi-Exec.
+- **Import/export** as `.txt` (commands with header lines), `.json` (structured, also whole folders as a package) or without file extension (content only, e.g. as a script file for a device).
+- **Sharing**: entries are private and can be shared with everyone or (admins) with user groups – others may run and copy them, not change them. Part of `store.json` and thus of the full backup; audit entries for create, change, import, export.
+- **Docs**: new guide 25 (de/en, F1 de/en/fr).
+
 ## [1.53.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.53.0) – 2026-12-13
 
 Full backup and safe app updates / Komplett-Sicherung und sichere App-Updates

@@ -18,6 +18,7 @@ mod health;
 mod hostkeys;
 mod https_redirect;
 mod inventory;
+mod macros;
 mod metrics;
 mod models;
 mod monitoring;
@@ -612,6 +613,9 @@ fn build_router(state: Arc<AppState>) -> Router {
             "/api/snippets/{id}",
             put(api::update_snippet).delete(api::delete_snippet),
         )
+        .route("/api/snippets/import", post(api::import_snippets))
+        .route("/api/snippets/export", post(api::export_snippets))
+        .route("/api/snippets/folders", post(api::snippet_folders))
         .route("/api/user-export", get(api::user_export))
         .route(
             "/api/firmware",

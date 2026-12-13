@@ -35,7 +35,7 @@ AV Pilot läuft als Docker-Container und lässt sich als `.app` auf dem **NETGEA
 | Bereich | Funktionen |
 |---|---|
 | **Verbindungen** | SSH-Terminal (auch Dropbear), Telnet mit Auto-Login, RDP und VNC als Remote-Desktop im Browser-Tab; Gruppen, Filter, Verbindungstest, Bastion/ProxyJump, Host-Key-Prüfung |
-| **Arbeiten am Gerät** | geteilte Terminals mit Broadcast, Befehls-Snippets, Post-Login-Befehle, Multi-Exec auf bis zu 20 Geräten, SFTP-Dateimanager, SSH-Schlüssel, Port-Weiterleitungen |
+| **Arbeiten am Gerät** | geteilte Terminals mit Broadcast, Makro- und Skript-Bibliothek mit Ordnern (Import/Export als .txt, .json oder ohne Endung), Post-Login-Befehle, Multi-Exec auf bis zu 20 Geräten, SFTP-Dateimanager, SSH-Schlüssel, Port-Weiterleitungen |
 | **Geräte-Inventar** | Gerätebaum mit Gruppen und Unterordnern; Erkennung von NDI, Dante, AES67, RAVENNA, ST 2110, NMOS, IPMX, SDVoE, AVB/Milan, Q-SYS und AirPlay sowie der Lichtsteuerung (sACN, Art-Net, RDM/RDMnet, OSC, KiNET, MA-Net) und der Codecs/Steuerungen von Crestron NVX, AMX SVSI, Matrox und Lightware mit eigenem Symbol und Erklärung; **eigene Standards** mit Name und Erkennungsmerkmalen (Ports, mDNS, MAC-Präfix, Stichwörter, sysObjectID, HTTP); Gerätebaum auch als Reiter **Geräte** in der Seitenleiste, ein Klick verbindet; **Gerätedaten im Hauptfenster** als Tab: Werte, Erreichbarkeit und Auswertung der Verfügbarkeit (24 h/7/30/90 Tage, Ausfälle, MTTR/MTBF); Geräte & Überwachung als eigenes, verschieb- und größenveränderbares Fenster (minimieren, maximieren), neben dem die App bedienbar bleibt |
 | **Discovery** | Reiter im Fenster Geräte & Überwachung: Subnetz-Scan mit Banner-Erkennung, SNMP v1/v2c/v3, mDNS/DNS-SD, SAP/SDP und Q-SYS-Discovery; über LAN und WLAN gleichzeitig; Treffer per Klick ins Inventar |
 | **Überwachung** | SNMP- und TCP-Abfragen im Intervall, Erreichbarkeitsprüfung für jedes Gerät (grüner/roter Punkt im Baum), Verfügbarkeit, Ausfälle und Antwortzeit für 24 h bis 90 Tage in einer eingebetteten SQLite-Datenbank mit Wartungsansicht |
@@ -190,6 +190,7 @@ Markierungen zeigen, wo Sie klicken oder etwas eintragen.
 | 20 | [Gerätedaten im Hauptfenster](docs/anleitungen/20-geraeteansicht.md) | Werte, Erreichbarkeit, Verfügbarkeit über 24 h/7/30/90 Tage, Ausfälle, MTTR/MTBF |
 | 21 | [Eigene Zertifizierungsstelle](docs/anleitungen/21-zertifizierungsstelle.md) | TLS-Zertifikate für Weboberfläche und Geräte, Root-Zertifikat verteilen, CSR, PKCS#12, Ablaufwarnung |
 | 22 | [Komplett-Sicherung und App-Update](docs/anleitungen/22-sicherung-und-update.md) | alle Daten verschlüsselt sichern, Update ohne Datenverlust, Wiederherstellen, Umzug auf neuen Controller |
+| 25 | [Makros und Skripte](docs/anleitungen/25-makros-und-skripte.md) | Befehlsfolgen und Skripte in Ordnern ablegen, importieren/exportieren (.txt, .json, ohne Endung), mit Multi-Exec ausführen |
 
 <table>
 <tr>

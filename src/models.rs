@@ -146,7 +146,12 @@ fn is_false_bool(b: &bool) -> bool {
     !*b
 }
 
-/// Befehls-Snippet in der Bibliothek (ein Befehl pro Zeile in `commands`).
+/// Eintrag der Makro-/Skript-Bibliothek (früher „Snippet“; ein Befehl pro Zeile in `commands`).
+///
+/// - `kind` = "macro": Zeilen werden einzeln (getrimmt, ohne Leerzeilen) ausgeführt.
+/// - `kind` = "script": `commands` enthält die Zeilen des Skripts unverändert; Multi-Exec führt
+///   es als Ganzes aus (mit Shebang über den genannten Interpreter, siehe `macros::script_command`).
+/// - `category` ist der Ordnerpfad ("Ordner/Unterordner"), leer = oberste Ebene.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Snippet {
     #[serde(default)]
@@ -160,6 +165,35 @@ pub struct Snippet {
     pub owner: Option<String>,
     #[serde(default)]
     pub created_at: i64,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub description: String,
+    #[serde(default = "default_macro_kind")]
+    pub kind: String,
+    /// Eigene Platzhalter {NAME} mit Vorgabewert, abgefragt vor dem Ausführen.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub variables: Vec<MacroVar>,
+    /// Für andere freigegeben (alle bzw. nur `allowed_groups`); nur lesen/ausführen.
+    #[serde(default, skip_serializing_if = "is_false_bool")]
+    pub shared: bool,
+    /// Einschränkung der Freigabe auf Benutzergruppen (nur Admins setzen sie).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub allowed_groups: Vec<String>,
+    #[serde(default)]
+    pub updated_at: i64,
+}
+
+pub fn default_macro_kind() -> String {
+    "macro".to_string()
+}
+
+/// Eigene Variable eines Makros/Skripts.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct MacroVar {
+    pub name: String,
+    #[serde(default)]
+    pub default: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub label: String,
 }
 
 /// Platzhalter in Befehlen ersetzen: {host}, {username}, {port}.

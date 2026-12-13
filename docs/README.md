@@ -31,6 +31,7 @@ eintragen; die Nummern entsprechen den Schritten im Text.
 | 20 | [Gerätedaten im Hauptfenster: Werte und Verfügbarkeit](anleitungen/20-geraeteansicht.md) | alle |
 | 21 | [Eigene Zertifizierungsstelle (CA) für TLS-Zertifikate](anleitungen/21-zertifizierungsstelle.md) | Admins |
 | 22 | [Komplett-Sicherung, App-Update und Umzug](anleitungen/22-sicherung-und-update.md) | Admins |
+| 25 | [Makros und Skripte in Multi-Exec](anleitungen/25-makros-und-skripte.md) | alle |
 
 **Einrichtung per Umgebungsvariablen** (am Align Controller in der App-Verwaltung):
 

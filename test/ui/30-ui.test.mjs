@@ -458,6 +458,53 @@ describe("Weboberfläche im Browser", opt, () => {
     await page.context().close();
   });
 
+  test("UI-25 Multi-Exec-Bibliothek: Ordnerbaum, laden mit Variablen, speichern, importieren, exportieren, verschieben", async () => {
+    const admin = await setupAdminApi();
+    await admin.post("/api/snippets", { id: "", name: "UI Stream", category: "UI-Crestron/NVX", kind: "macro", commands: ["streamlocation {URL}"], variables: [{ name: "URL", default: "rtsp://x" }] });
+    const page = await newPage();
+    await uiLogin(page);
+    await page.click("#btn-multiexec");
+    await page.waitForSelector('#mx-lib .mx-folder:has-text("UI-Crestron")');
+    await page.click('#mx-lib .mx-folder:has-text("UI-Crestron")');
+    await page.click('#mx-lib .mx-folder:has-text("NVX")');
+    await page.click('#mx-lib .mx-item:has-text("UI Stream")');
+    assert.equal(await page.inputValue("#multi-cmds"), "streamlocation {URL}");
+    assert.equal(await page.inputValue("#mx-vars input"), "rtsp://x", "Vorgabewert der Variablen");
+    assert.match(await page.textContent("#mx-current"), /UI-Crestron\/NVX \/ UI Stream/);
+    // ${VAR} ist keine eigene Variable, {NEU} schon
+    await page.fill("#multi-cmds", "echo ${HOME} {NEU}");
+    await page.waitForFunction(() => [...document.querySelectorAll("#mx-vars .mx-var span")].map((e) => e.textContent).join() === "{NEU}");
+    // Speichern unter …: Editor vorbefüllt, Ordner = geladener Ordner
+    await page.click("#btn-mx-saveas");
+    await page.waitForSelector("#modal-macro:not(.hidden)");
+    assert.equal(await page.inputValue("#macro-folder"), "UI-Crestron/NVX");
+    await page.fill("#macro-name", "UI Echo");
+    await page.selectOption("#macro-kind", "script");
+    await page.click("#btn-macro-save");
+    await page.waitForSelector('#mx-lib .mx-item.sel:has-text("UI Echo")');
+    assert.equal(await page.inputValue("#mx-kind"), "script");
+    // Import einer Datei ohne Endung in den gewählten Ordner
+    await page.click('#mx-lib .mx-folder:has-text("NVX")');
+    const [fc] = await Promise.all([page.waitForEvent("filechooser"), page.click('#mx-lib .mx-lib-head button[title^="Dateien importieren"]')]);
+    await fc.setFiles({ name: "ui-reset", mimeType: "application/octet-stream", buffer: Buffer.from("#!/bin/sh\necho reset\n") });
+    await page.waitForSelector('#mx-lib .mx-item:has-text("ui-reset")');
+    const imp = (await admin.get("/api/snippets")).json.find((x) => x.name === "ui-reset");
+    assert.equal(imp.kind, "script");
+    assert.equal(imp.category, "UI-Crestron/NVX");
+    // Export als .txt über das Formatmenü
+    await page.hover('#mx-lib .mx-item:has-text("ui-reset")');
+    await page.click('#mx-lib .mx-item:has-text("ui-reset") button[title^="Als .txt"]');
+    const [dl] = await Promise.all([page.waitForEvent("download"), page.click(".mx-menu .mx-menu-item >> nth=0")]);
+    assert.equal(dl.suggestedFilename(), "ui-reset.txt");
+    // Per Drag & Drop in einen anderen Ordner verschieben
+    await page.dragAndDrop('#mx-lib .mx-item:has-text("ui-reset")', '#mx-lib .mx-folder:has-text("UI-Crestron") >> nth=0');
+    await waitForCat(admin, "ui-reset", "UI-Crestron");
+    // Suche filtert über Ordner hinweg
+    await page.fill("#mx-lib .mx-search", "streamlocation");
+    assert.equal(await page.locator("#mx-lib .mx-item").count(), 1);
+    await page.context().close();
+  });
+
   test("UI-13 Keine JavaScript-Fehler über alle Browser-Tests", () => {
     assert.deepEqual(errors, []);
   });
@@ -470,4 +517,13 @@ async function setupAdminApi() {
   const r = await login(app.base, "admin", ADMIN_PASSWORD);
   apiAdmin = r.status === 200 ? client(app.base, r.json.token) : await setupAdmin(app);
   return apiAdmin;
+}
+
+async function waitForCat(admin, name, cat) {
+  for (let i = 0; i < 40; i++) {
+    const s = (await admin.get("/api/snippets")).json.find((x) => x.name === name);
+    if (s && s.category === cat) return;
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  throw new Error(`${name} nicht nach ${cat} verschoben`);
 }

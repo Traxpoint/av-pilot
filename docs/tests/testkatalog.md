@@ -90,6 +90,10 @@ Testbenutzer: Admin, `bob` (Gruppe „Team-Bob“), `carol` (ohne Gruppe).
 | API-CONN-12 | Archiv-Pfade | Wiederherstellen mit `../auth.json` u. Ä. | abgelehnt, `auth.json` unverändert |
 | API-CONN-13 | Ordner löschen | anlegen und löschen | Ordner weg |
 | API-CONN-14 | Ordner-Rechte | Admin-Ordner von Benutzer ändern/löschen; eigener Ordner mit Verbindung eines anderen Benutzers | fremder Ordner 403; eigener änderbar, mit fremder Verbindung nicht löschbar (403); Admin darf |
+| API-MACRO-01 | Makro und Skript anlegen | Makro mit Ordner/Leerzeichen/Variablen, Skript mit Einrückung, ungültige Art/Variable/Ordner | Name/Ordner normalisiert, Makro ohne Leerzeilen, Skript behält Einrückung, Besitzer gesetzt, `editable`; Ungültiges 400; Eintrag in `store.json` (Komplett-Sicherung) |
+| API-MACRO-02 | Freigabe | privat, für alle, für eine Benutzergruppe; fremd ändern/löschen; Nicht-Admin setzt Gruppen | nur Freigegebenes sichtbar, Gruppen-Freigabe nur für Mitglieder; fremde Einträge `editable: false`, Ändern/Löschen 404; Gruppen eines Nicht-Admins ignoriert |
+| API-MACRO-03 | Import und Export | `.txt` mit CRLF, Skript ohne Endung, `.json`-Paket mit Unterordner und Variablen, gleicher Name, kaputtes JSON; Export txt/raw/Ordner | Einträge im Zielordner, `#!` → Skript, „(2)“ bei gleichem Namen, kaputtes JSON 400; txt mit Kopfzeilen und verlustfreier Rundreise, raw nur Inhalt ohne Endung, Ordner als Paket mit relativen Pfaden; nichts Fremdes im Export |
+| API-MACRO-04 | Ordner umbenennen und löschen | Ordner mit eigenen und fremden Einträgen umbenennen, in sich selbst verschieben, löschen | eigene Einträge samt Unterordnern verschoben/gelöscht, fremde übersprungen (gezählt), Verschieben in sich selbst 400 |
 
 ### 1.5 Geräte, eigene Standards, Monitoring – [`05-devices.test.mjs`](../../test/integration/05-devices.test.mjs)
 
@@ -195,6 +199,7 @@ Zusätzlich laufen in dieser Stufe die beiden Rust-Interop-Tests
 | PROTO-FWD-02 | Dynamische Weiterleitung (-D) | SOCKS5 auf 127.0.0.1, HTTP-Abruf über eigenen SOCKS5-Client | Antwort `AVTEST-WEB-OK` |
 | PROTO-FWD-03 | Offener SOCKS-Proxy | dynamische Weiterleitung auf 0.0.0.0 ohne Anmeldung | abgelehnt |
 | PROTO-MULTI-01 | Mehrfachausführung | Befehl auf zwei Verbindungen gleichzeitig | zwei Ergebnisse mit `MULTI-` |
+| PROTO-MULTI-02 | Skript und Platzhalter | Skript mit `#!/bin/sh`, Schleife, Leerzeile, Here-Document und `{username}`/`{port}`; Makro mit `{port}` | Skript läuft als Ganzes über `/bin/sh`, Platzhalter je Verbindung ersetzt |
 
 ### 2.2 Telnet und Remote-Desktop – [`11-telnet-desktop.test.mjs`](../../test/protocols/11-telnet-desktop.test.mjs)
 
@@ -337,4 +342,5 @@ Datei: [`30-ui.test.mjs`](../../test/ui/30-ui.test.mjs)
 | UI-17 | Benutzer & Gruppen, Multi-Exec-Liste | Admin in Gruppen mit langen Namen, Sicherheit bei 1440 und 1000 px öffnen; drei SSH-Verbindungen in einer Gruppe, Multi-Exec öffnen, filtern, Gruppen-Checkbox, „Keine“ | Chips, Status und Knöpfe der Benutzerkarte überlappen nicht, nichts abgeschnitten oder außerhalb der Karte; Knopf „Admin-Rechte …“; Geräteliste nach Gruppe mit Ziel `admin@host:22`, Filter blendet aus, Gruppen-Checkbox wählt nur sichtbare (2 von n, teilweise), „Keine“ setzt auf 0 |
 | UI-18 | Log-Dateien in der App | Logging öffnen, Reiter Speicher & Archiv, Zeile anklicken, nochmals anklicken | kein Kontrollkästchen im Tabellenkopf; Zeilenklick wählt die Datei und hebt die Zeile hervor, zweiter Klick hebt die Auswahl auf; Knöpfe der Aktionszeile gleich hoch auf einer Mittellinie |
 | UI-19 | Dateifeld Firmware hochladen | Firmware-Dialog öffnen, „Datei auswählen…“ anklicken, Datei wählen | Label „Firmware-Datei“ über dem Button in gleicher Schrift wie „Gerätetyp“; Button und Dateiname gleich groß mit ≥ 10 px Abstand; Klick öffnet die Dateiauswahl, danach Name + Größe statt „Keine Datei ausgewählt“ |
+| UI-25 | Multi-Exec-Bibliothek | Makro aus Ordner laden, Text mit `${HOME}` und `{NEU}`, Speichern unter als Skript, Datei ohne Endung importieren, als .txt exportieren, per Drag & Drop verschieben, suchen | Befehle und Variablen-Vorgabe geladen, nur `{NEU}` als Variable; neuer Eintrag im Ordner und geladen; Import wird Skript im gewählten Ordner; Download `ui-reset.txt`; Eintrag im neuen Ordner; Suche findet über Ordner hinweg |
 | UI-13 | Fehlerfreiheit | Sammelprüfung über alle Browser-Tests | keine `pageerror`-Ereignisse |
