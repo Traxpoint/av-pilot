@@ -36,7 +36,7 @@ second poll.
 1. **Alerts** above the device tree. The red badge counts unacknowledged alerts; it also appears on the
    **Devices & monitoring** icon in the top bar, in the sidebar and on the minimised window. Once all
    alerts are acknowledged it disappears until a new alert occurs or an acknowledged one escalates
-   from warning to critical. A new critical alert also shows a notice.
+   from warning to critical. Clicking the red badge opens this alert list directly. A new critical alert also shows a notice.
 2. One row per alert: state, device, measurement with instance, value with threshold, start.
    **History** also lists ended alerts with their duration.
 3. **Acknowledge** marks an alert as seen. It stays open until the value is back in range.
