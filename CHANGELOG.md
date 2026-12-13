@@ -6,6 +6,13 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.52.3](https://github.com/Traxpoint/av-pilot/releases/tag/v1.52.3) – 2026-12-13
+
+Tidy file field for firmware upload / Sauberes Dateifeld beim Firmware-Upload
+
+- **Firmware hochladen → Firmware-Datei**: Label über dem Feld in derselben Schrift wie „Gerätetyp/Version/Notizen“; darunter ein Button „Datei auswählen…“ im App-Stil (Upload-Symbol, Tooltip) statt des Browser-Standardbuttons. Button und Dateiname gleich groß mit deutlichem Abstand; nach der Auswahl Name + Größe, nach dem Hochladen zurückgesetzt.
+- **Upload firmware → Firmware file**: label above the field in the same type as “Device type/Version/Notes”; below it an app-style “Choose file…” button (upload icon, tooltip) instead of the browser’s default button. Button and file name share one font size with clear spacing; after choosing, name + size are shown, reset after the upload.
+
 ## [1.52.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.52.0) – 2026-12-13
 
 TFTP/SFTP per network interface / TFTP/SFTP je Netzwerkschnittstelle

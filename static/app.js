@@ -2323,7 +2323,7 @@ async function uploadFirmware() {
     if (j.services_started && j.services_started.length) status += " · " + t("fw.svc.started", { svc: j.services_started.join(" + ") });
     $("#fw-upload-status").textContent = status;
     for (const err of j.service_errors || []) toast(err, "error");
-    $("#fw-file").value = "";
+    resetFilePick($("#fw-file"));
     $("#fw-notes").value = "";
     renderFirmware();
     loadFirmwareServers();
@@ -5448,6 +5448,34 @@ function openSnippetPicker(conn, p) {
 // ---------------------------------------------------------------------------
 // SFTP
 // ---------------------------------------------------------------------------
+/* Gestylte Dateifelder (.file-pick): zeigt Dateiname + Größe neben dem Button. */
+function updateFilePick(input) {
+  const pick = input.closest(".file-pick");
+  const nameEl = pick && pick.querySelector(".file-name");
+  if (!nameEl) return;
+  const files = Array.from(input.files || []);
+  if (!files.length) {
+    nameEl.textContent = t("file.none");
+    nameEl.classList.remove("has-file");
+    nameEl.removeAttribute("title");
+    return;
+  }
+  const txt = files.length === 1
+    ? `${files[0].name} (${fmtSize(files[0].size)})`
+    : t("file.many", { n: files.length });
+  nameEl.textContent = txt;
+  nameEl.title = files.map((f) => `${f.name} (${fmtSize(f.size)})`).join("\n");
+  nameEl.classList.add("has-file");
+}
+function initFilePicks(root = document) {
+  root.querySelectorAll(".file-pick .file-input").forEach((input) => {
+    if (input.dataset.filePick) return;
+    input.dataset.filePick = "1";
+    input.addEventListener("change", () => updateFilePick(input));
+    updateFilePick(input);
+  });
+}
+function resetFilePick(input) { input.value = ""; updateFilePick(input); }
 function fmtSize(n) {
   if (n === null || n === undefined) return "";
   const u = ["B", "KB", "MB", "GB", "TB"];
@@ -7224,6 +7252,7 @@ function init() {
   $("#btn-multiexec").onclick = openMultiExecModal;
   $("#btn-firmware").onclick = openFirmwareModal;
   $("#btn-fw-upload").onclick = uploadFirmware;
+  initFilePicks();
   $("#btn-multi-run").onclick = runMultiExec;
   $("#btn-multi-all").onclick = () => { document.querySelectorAll("#multi-conn-list .dev-pick-row:not(.hidden) input").forEach((c) => (c.checked = true)); updateMultiCount(); };
   $("#btn-multi-none").onclick = () => { document.querySelectorAll("#multi-conn-list .dev-pick-row:not(.hidden) input").forEach((c) => (c.checked = false)); updateMultiCount(); };
