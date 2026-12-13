@@ -1584,10 +1584,25 @@ pub async fn alert_summary(
     let crit = open.iter().filter(|a| a.severity == 2).count();
     let warn = open.iter().filter(|a| a.severity == 1).count();
     let unacked = open.iter().filter(|a| a.acked_at.is_none()).count();
+    // Für das Zahlen-Symbol zählen nur unquittierte Alarme: sind alle quittiert,
+    // verschwindet es, bis ein neuer Alarm auftritt (oder einer eskaliert).
+    let crit_unacked = open
+        .iter()
+        .filter(|a| a.severity == 2 && a.acked_at.is_none())
+        .count();
+    let warn_unacked = open
+        .iter()
+        .filter(|a| a.severity == 1 && a.acked_at.is_none())
+        .count();
     let newest = open.iter().map(|a| a.updated).max();
-    Ok(Json(
-        json!({ "critical": crit, "warning": warn, "unacked": unacked, "newest": newest }),
-    ))
+    Ok(Json(json!({
+        "critical": crit,
+        "warning": warn,
+        "unacked": unacked,
+        "critical_unacked": crit_unacked,
+        "warning_unacked": warn_unacked,
+        "newest": newest
+    })))
 }
 
 pub async fn ack_alert(

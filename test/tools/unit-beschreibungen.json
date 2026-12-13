@@ -132,6 +132,7 @@
   "metrics::tests::value_parsing": "SNMP-Werte werden in Zahlen umgewandelt",
   "models::tests::safe_id_accepts_uuid": "Sichere IDs: UUIDs werden angenommen",
   "models::tests::safe_id_rejects_paths_and_junk": "Sichere IDs: Pfade und Sonderzeichen werden abgelehnt",
+  "monitoring::tests::alert_ack_and_escalation_resets_ack": "Quittierter Alarm bleibt quittiert, bis er von Warnung auf kritisch steigt (gilt dann als neu und zählt wieder im Alarm-Zeichen)",
   "monitoring::tests::availability_ongoing_outage_and_db": "Verfügbarkeit: andauernder Ausfall, Zustand seit, Gerät ohne Ausfälle und ohne Werte",
   "monitoring::tests::availability_outages_and_periods": "Verfügbarkeit: Ausfälle aus Roh- und Stundenwerten, Kennzahlen je Zeitraum (Ausfallzeit, MTTR, Abdeckung)",
   "monitoring::tests::outbox_retry_and_delivery": "Benachrichtigungs-Warteschlange: Wiederholung und Zustellung",
