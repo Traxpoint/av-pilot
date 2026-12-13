@@ -4594,7 +4594,7 @@ function devMetricsBlock(d) {
 // --- Alarmliste ---------------------------------------------------------------
 function alertTable(alerts, ro, reload, showDevice = true) {
   const table = el("table", "sftp-table audit-table alert-table");
-  table.innerHTML = `<thead><tr><th>${esc(t("alert.col.sev"))}</th>${showDevice ? `<th>${esc(t("alert.col.device"))}</th>` : ""}<th>${esc(t("alert.col.what"))}</th><th class="num">${esc(t("alert.col.value"))}</th><th>${esc(t("alert.col.since"))}</th><th>${esc(t("alert.col.ack"))}</th></tr></thead>`;
+  table.innerHTML = `<thead><tr><th>${esc(t("alert.col.sev"))}</th>${showDevice ? `<th>${esc(t("alert.col.device"))}</th>` : ""}<th>${esc(t("alert.col.what"))}</th><th class="alert-val">${esc(t("alert.col.value"))}</th><th>${esc(t("alert.col.since"))}</th><th>${esc(t("alert.col.ack"))}</th></tr></thead>`;
   const tb = el("tbody");
   for (const a of alerts) {
     const row = el("tr", a.ended ? "alert-ended" : "");
@@ -4605,9 +4605,9 @@ function alertTable(alerts, ro, reload, showDevice = true) {
     const durTxt = dur < 3600 ? `${Math.max(1, Math.round(dur / 60))} min` : dur < 86400 ? `${(dur / 3600).toFixed(1)} h` : `${(dur / 86400).toFixed(1)} d`;
     row.innerHTML = `<td>${a.ended ? `<span class="sev-pill sev-ok">${esc(t("alert.ended"))}</span>` : sevPill(a.severity)}${a.peak > a.severity && !a.ended ? "" : ""}</td>` +
       (showDevice ? `<td><a href="#" class="alert-dev">${esc(a.device_name)}</a></td>` : "") +
-      `<td><b>${esc(metricName(a.metric))}</b>${a.label ? `<div class="muted small">${esc(a.label)}</div>` : ""}</td>` +
-      `<td class="num">${esc(val)}${thr}</td>` +
-      `<td>${esc(fmtTime(a.started))}<div class="muted small">${esc(a.ended ? t("alert.duration", { d: durTxt }) : t("alert.open_for", { d: durTxt }))}</div></td><td class="alert-ack"></td>`;
+      `<td class="alert-what"><b>${esc(metricName(a.metric))}</b>${a.label ? `<div class="muted small">${esc(a.label)}</div>` : ""}</td>` +
+      `<td class="alert-val">${esc(val)}${thr}</td>` +
+      `<td class="alert-since">${esc(fmtTime(a.started))}<div class="muted small">${esc(a.ended ? t("alert.duration", { d: durTxt }) : t("alert.open_for", { d: durTxt }))}</div></td><td class="alert-ack"></td>`;
     const ackTd = row.querySelector(".alert-ack");
     if (a.acked_at) {
       ackTd.innerHTML = `${inlineIcon("check-check", 14)} ${esc(a.acked_by || "")}<div class="muted small">${esc(fmtTime(a.acked_at))}</div>`;
