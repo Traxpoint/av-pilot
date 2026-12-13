@@ -215,7 +215,7 @@ struct DeviceSecrets {
     login_password: Option<String>,
 }
 
-/// Login-Passwort des Gerätezugangs (für Firmware-Installationen, fwjobs.rs).
+/// Login-Passwort des Gerätezugangs (Firmware-Installationen fwjobs.rs, Geräte-APIs devapi.rs).
 pub fn login_password(data_dir: &Path, id: &str) -> Option<String> {
     DeviceSecrets::load(data_dir, id).login_password
 }
@@ -238,11 +238,6 @@ impl DeviceSecrets {
             crate::vault::device_secret_set(data_dir, id, Some(&text))
         }
     }
-}
-
-/// Anmelde-Passwort eines Geräts (für Hersteller-APIs), falls hinterlegt.
-pub fn login_password(data_dir: &Path, id: &str) -> Option<String> {
-    DeviceSecrets::load(data_dir, id).login_password
 }
 
 /// API-Einstellungen (und optional Anmeldedaten) eines Geräts speichern.
