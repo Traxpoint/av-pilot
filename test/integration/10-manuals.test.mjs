@@ -79,8 +79,12 @@ test("API-MAN-02 Hochladen, Öffnen, Löschen, Einstellungen", async () => {
   assert.ok(s.json.used_bytes >= PDF.length);
   // Upload über der Dateigrenze
   await admin.put("/api/manuals/settings", { paused: false, rate_kib: 256, max_file_mb: 1, max_total_mb: 4096 });
-  const big = await upload("Zu groß", new Uint8Array(2 * 1024 * 1024).fill(37));
-  assert.equal(big.status, 400);
+  // Die App lehnt anhand von Content-Length sofort ab; je nach Zeitpunkt sieht der Client 400 oder
+  // eine geschlossene Verbindung (Body noch nicht gesendet). Entscheidend: nichts gespeichert.
+  const big = await upload("Zu groß", new Uint8Array(2 * 1024 * 1024).fill(37)).catch(() => ({ status: 0 }));
+  assert.ok([0, 400].includes(big.status), String(big.status));
+  assert.ok(!(await list()).docs.some((d) => d.title === "Zu groß"), "zu große Datei gespeichert");
+  assert.ok(!readdirSync(join(app.dataDir, "manuals")).some((n) => n.endsWith(".tmp")), "Upload-Reste");
   await admin.put("/api/manuals/settings", { paused: false, rate_kib: 256, max_file_mb: 200, max_total_mb: 2048 });
 });
 
