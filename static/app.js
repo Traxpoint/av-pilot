@@ -4909,6 +4909,14 @@ async function pollAlertSummary() {
       }
       if (!badge) {
         badge = el("span", "alert-badge");
+        badge.setAttribute("role", "button");
+        // Klick auf das Zeichen öffnet direkt die Alarmliste (statt der Aktion des Knopfs)
+        badge.addEventListener("pointerdown", (e) => e.stopPropagation());
+        badge.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          openAlertList();
+        });
         b.appendChild(badge);
       }
       badge.textContent = n > 99 ? "99+" : String(n);
@@ -4922,6 +4930,13 @@ async function pollAlertSummary() {
   } catch (_) {
     /* nicht angemeldet oder offline */
   }
+}
+
+// Alarmliste (offene Alarme) im Fenster „Geräte & Überwachung“ zeigen
+async function openAlertList() {
+  DEV.view = "alerts";
+  DEV.alertMode = "active";
+  await openDevicesModal("devices"); // lädt die Geräte und zeigt DEV.view an
 }
 
 function startAlertPolling() {
