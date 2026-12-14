@@ -24,6 +24,7 @@
       <button id="btn-firmware" class="btn icon" data-icon="hard-drive-download" data-icon-size="20" data-i18n-title="top.firmware" title="Firmware"></button>
       <span class="topbar-sep" aria-hidden="true"></span>
       <button id="btn-archive" class="btn icon" data-icon="archive" data-icon-size="20" data-i18n-title="top.archive" title="Archive"></button>
+      <button id="btn-appcfg" class="btn icon hidden" data-icon="settings" data-icon-size="20" data-i18n-title="top.appcfg" title="Settings (admins)"></button>
       <button id="btn-logs" class="btn icon hidden" data-icon="scroll-text" data-icon-size="20" data-i18n-title="top.logs" title="Logging (admins)"></button>
       <button id="btn-security" class="btn icon" data-icon="shield-check" data-icon-size="20" data-i18n-title="top.security" title="Security"></button>
       <button id="btn-help" class="btn icon" data-icon="circle-help" data-icon-size="20" data-i18n-title="top.help" title="Help"></button>
@@ -860,6 +861,45 @@
 <!-- Leiste für minimierte Fenster -->
 <div id="win-taskbar" class="win-taskbar hidden">
   <button class="win-task with-icon" id="win-dev-task" data-icon="network-tree" data-i18n-title="win.restore.title" title="Restore window"><span data-i18n="dev.title">Devices &amp; monitoring</span></button>
+</div>
+
+<!-- Modal: Einstellungen (Admin-Menü: alle Parameter/Umgebungsvariablen, seit v1.59) -->
+<div class="modal-backdrop hidden" id="modal-appcfg">
+  <div class="modal modal-appcfg">
+    <div class="modal-title"><span data-i18n="acfg.title">Settings</span> <span class="muted small" id="acfg-subtitle"></span></div>
+    <div class="help-tabs" role="tablist">
+      <button class="help-tab with-icon active" role="tab" aria-selected="true" data-acfg-tab="params" data-icon="sliders-horizontal" data-icon-size="15"><span data-i18n="acfg.tab.params">Parameters</span></button>
+      <button class="help-tab with-icon" role="tab" aria-selected="false" data-acfg-tab="more" data-icon="external-link" data-icon-size="15"><span data-i18n="acfg.tab.more">More settings in the app</span></button>
+    </div>
+    <div class="acfg-banners" id="acfg-banners"></div>
+    <div class="acfg-body" id="acfg-params" role="tabpanel">
+      <nav class="acfg-nav" id="acfg-nav"></nav>
+      <div class="acfg-main">
+        <div class="acfg-tools">
+          <input type="search" id="acfg-filter" data-i18n-ph="acfg.filter" placeholder="Search parameter or description …">
+          <label class="acfg-only"><input type="checkbox" id="acfg-only-set"> <span data-i18n="acfg.onlyset">Only changed values</span></label>
+        </div>
+        <div class="acfg-list" id="acfg-list"></div>
+      </div>
+    </div>
+    <div class="modal-body hidden" id="acfg-more" role="tabpanel"></div>
+    <div class="modal-footer">
+      <button class="btn" data-close data-i18n="common.close">Close</button>
+      <span class="spacer"></span>
+      <span class="muted small" id="acfg-dirty"></span>
+      <button class="btn" id="btn-acfg-discard" data-i18n="acfg.discard">Discard changes</button>
+      <button class="btn primary" id="btn-acfg-save" data-i18n="acfg.save">Save</button>
+      <button class="btn danger with-icon hidden" id="btn-acfg-restart" data-icon="rotate-ccw"><span data-i18n="acfg.restart">Restart now</span></button>
+    </div>
+  </div>
+</div>
+
+<!-- Hinweis: geänderte Netzwerk-Einstellungen bestätigen -->
+<div id="acfg-guard" class="acfg-guard hidden" role="alert">
+  <span class="acfg-guard-icon" data-icon="triangle-alert" data-icon-size="18"></span>
+  <span id="acfg-guard-text"></span>
+  <button class="btn small primary" id="btn-acfg-confirm" data-i18n="acfg.guard.confirm">Keep settings</button>
+  <button class="btn small" id="btn-acfg-revert" data-i18n="acfg.guard.revert">Restore old values</button>
 </div>
 
 <!-- Modal: Logging (App-Log-Viewer, Speicher & Archiv, Einstellungen; nur Admins) -->

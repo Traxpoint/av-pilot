@@ -1079,13 +1079,16 @@ fn has_data(data_dir: &Path) -> bool {
 
 pub fn auto_enabled() -> bool {
     !matches!(
-        std::env::var("BACKUP_AUTO").ok().as_deref().map(str::trim),
+        crate::appcfg::var("BACKUP_AUTO")
+            .ok()
+            .as_deref()
+            .map(str::trim),
         Some("off") | Some("0") | Some("false") | Some("no")
     )
 }
 
 pub fn keep_count() -> usize {
-    std::env::var("BACKUP_KEEP")
+    crate::appcfg::var("BACKUP_KEEP")
         .ok()
         .and_then(|v| v.trim().parse::<usize>().ok())
         .unwrap_or(3)
@@ -1267,7 +1270,7 @@ pub fn restart_soon(state: Arc<AppState>) {
     });
 }
 
-fn restart_now() {
+pub(crate) fn restart_now() {
     use std::os::unix::process::CommandExt;
     let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("/proc/self/exe"));
     let err = std::process::Command::new(&exe)

@@ -72,14 +72,14 @@ impl Svc {
             Self::Tftp => ("TFTP_SERVER_PORT", 1069),
             Self::Sftp => ("SFTP_SERVER_PORT", 2222),
         };
-        std::env::var(var)
+        crate::appcfg::var(var)
             .ok()
             .and_then(|p| p.parse().ok())
             .unwrap_or(default)
     }
     /// Per Umgebungsvariable fest eingeschaltet ("on"/"1")?
     pub fn forced(self) -> bool {
-        std::env::var(self.env_var())
+        crate::appcfg::var(self.env_var())
             .map(|v| v.eq_ignore_ascii_case("on") || v == "1")
             .unwrap_or(false)
     }
@@ -87,7 +87,7 @@ impl Svc {
 
 /// Höchstzahl der Instanzen je Dienst (`FW_SERVICE_MAX_IFACES`, 1–64, Default 6).
 pub fn max_ifaces() -> usize {
-    std::env::var("FW_SERVICE_MAX_IFACES")
+    crate::appcfg::var("FW_SERVICE_MAX_IFACES")
         .ok()
         .and_then(|v| v.trim().parse::<usize>().ok())
         .filter(|n| (1..=64).contains(n))
@@ -251,7 +251,7 @@ pub struct Iface {
 /// (`FW_SERVICE_ALLOW_LO=on`), damit TFTP/SFTP je Schnittstelle ohne zweite
 /// Netzwerkkarte prüfbar sind.
 fn allow_lo() -> bool {
-    std::env::var("FW_SERVICE_ALLOW_LO")
+    crate::appcfg::var("FW_SERVICE_ALLOW_LO")
         .map(|v| v.eq_ignore_ascii_case("on") || v == "1")
         .unwrap_or(false)
 }

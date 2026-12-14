@@ -437,7 +437,7 @@ pub fn syslog_line(item: &OutboxItem, body: &str) -> String {
                 .ok()
         })
         .unwrap_or_else(|| "-".into());
-    let host = std::env::var("HOSTNAME")
+    let host = crate::appcfg::var("HOSTNAME")
         .ok()
         .filter(|h| !h.is_empty())
         .unwrap_or_else(|| "av-pilot".into());

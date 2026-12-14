@@ -897,7 +897,7 @@ fn record_offset(offset: f64, source: String) {
 }
 
 async fn clock_loop(_state: Arc<AppState>) {
-    let server = std::env::var("CLOCK_NTP_SERVER")
+    let server = crate::appcfg::var("CLOCK_NTP_SERVER")
         .unwrap_or_default()
         .trim()
         .to_string();
@@ -931,16 +931,16 @@ struct HeartbeatCfg {
 
 impl HeartbeatCfg {
     fn from_env() -> Self {
-        let url = std::env::var("HEARTBEAT_URL")
+        let url = crate::appcfg::var("HEARTBEAT_URL")
             .ok()
             .map(|s| s.trim().to_string())
             .filter(|s| s.starts_with("http://") || s.starts_with("https://"));
-        let interval = std::env::var("HEARTBEAT_INTERVAL")
+        let interval = crate::appcfg::var("HEARTBEAT_INTERVAL")
             .ok()
             .and_then(|v| v.parse::<u64>().ok())
             .unwrap_or(60)
             .clamp(30, 3600);
-        let mail_hour = std::env::var("HEARTBEAT_MAIL_HOUR")
+        let mail_hour = crate::appcfg::var("HEARTBEAT_MAIL_HOUR")
             .ok()
             .and_then(|v| v.trim().parse::<u32>().ok())
             .filter(|h| *h < 24);
@@ -987,7 +987,7 @@ async fn heartbeat_loop(state: Arc<AppState>, cfg: Arc<HeartbeatCfg>) {
                 match client.get(url).send().await {
                     Ok(resp) => {
                         // Date-Header als grobe Zeitreferenz, falls kein NTP-Server gesetzt ist
-                        if std::env::var("CLOCK_NTP_SERVER")
+                        if crate::appcfg::var("CLOCK_NTP_SERVER")
                             .map(|s| s.trim().is_empty())
                             .unwrap_or(true)
                         {

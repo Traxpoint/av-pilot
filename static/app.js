@@ -142,6 +142,9 @@ async function refreshAuthStatus() {
     if ((st.authenticated || st.open_access) && !st.must_change_password) startAlertPolling();
     // Logging: nur Admins (Logs enthalten Benutzernamen/IP-Adressen; Backend prüft ebenfalls)
     $("#btn-logs").classList.toggle("hidden", !(st.open_access || (st.authenticated && S.isAdmin)));
+    // Einstellungen (Admin-Menü): nur Admins
+    $("#btn-appcfg").classList.toggle("hidden", !(st.authenticated && S.isAdmin));
+    if (st.authenticated && S.isAdmin && !st.must_change_password) checkAppcfgGuard();
     const showUser = !st.open_access && st.authenticated && S.username;
     $("#btn-logout").classList.toggle("hidden", !showUser);
     $("#user-chip").classList.toggle("hidden", !showUser);
@@ -8452,6 +8455,8 @@ const HELP_GUIDES = [
   { id: "devapi", icon: "plug", steps: ["da-exec", "da-setup"] },
   { id: "fwinst", icon: "calendar-clock", admin: true, steps: ["fw-repo", "fw-install", "fw-template", "fw-log"] },
   { id: "manuals", icon: "book-open", steps: ["manuals", "manuals-add", "manuals-backup"] },
+  // Admin-Menü „Einstellungen“ (Bilder: scripts/doku-screenshots/m_appcfg.js)
+  { id: "appcfg", icon: "settings", admin: true, steps: ["acfg-params", "acfg-edit", "acfg-guard", "acfg-more"] },
   // Einrichtung per Umgebungsvariablen (Schaubilder aus scripts/doku-screenshots/f_env.js,
   // Systemzustand-Fotos aus g_env.js)
   { id: "envbase", icon: "sliders-horizontal", admin: true, steps: ["env-where", "env-format", "env-check"] },
@@ -8674,6 +8679,393 @@ function fmtTimeMs(ms) {
   return new Date(ms).toLocaleString(LANG === "de" ? "de-DE" : LANG === "fr" ? "fr-FR" : "en-US", {
     year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit",
   });
+}
+
+// ---------------------------------------------------------------------------
+// Einstellungen (Admin-Menü, seit v1.59): alle Parameter/Umgebungsvariablen
+// Werte: GET/PUT /api/appconfig; wirksam nach Neustart (POST /api/appconfig/restart).
+// Netzwerkzugang (critical) muss nach dem Neustart bestätigt werden (/confirm, /revert).
+// ---------------------------------------------------------------------------
+const ACFG = { cfg: null, changes: {}, tab: "params", group: null, guardTimer: null, guardLeft: 0, lastGuardCheck: 0 };
+
+function acfgSrcLabel(src) {
+  return t("acfg.src." + src);
+}
+
+async function openAppcfgModal(tab) {
+  $("#modal-appcfg").classList.remove("hidden");
+  showAcfgTab(tab || ACFG.tab);
+  await loadAppcfg();
+}
+
+function showAcfgTab(tab) {
+  ACFG.tab = tab;
+  document.querySelectorAll("#modal-appcfg .help-tab").forEach((b) => {
+    const on = b.dataset.acfgTab === tab;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-selected", on ? "true" : "false");
+  });
+  $("#acfg-params").classList.toggle("hidden", tab !== "params");
+  $("#acfg-more").classList.toggle("hidden", tab !== "more");
+  for (const id of ["#btn-acfg-discard", "#btn-acfg-save", "#acfg-dirty"]) $(id).classList.toggle("hidden", tab !== "params");
+  if (tab === "more") renderAcfgMore();
+}
+
+async function loadAppcfg() {
+  try {
+    ACFG.cfg = await api("/api/appconfig");
+  } catch (e) {
+    $("#acfg-list").innerHTML = "";
+    $("#acfg-list").appendChild(el("div", "err", e.message));
+    return;
+  }
+  ACFG.changes = {};
+  renderAppcfg();
+  applyGuardState(ACFG.cfg.guard);
+}
+
+function acfgItems() {
+  return (ACFG.cfg && ACFG.cfg.items) || [];
+}
+
+function renderAppcfg() {
+  const c = ACFG.cfg;
+  if (!c) return;
+  $("#acfg-subtitle").textContent = c.updated_at
+    ? t("acfg.updated", { when: fmtTime(c.updated_at), who: c.updated_by || "-" })
+    : "";
+  renderAcfgBanners();
+  // Navigation (Gruppen)
+  const nav = $("#acfg-nav");
+  nav.innerHTML = "";
+  for (const g of c.groups) {
+    const n = acfgItems().filter((i) => i.group === g);
+    const b = el("button", "acfg-nav-item" + (ACFG.group === g ? " active" : ""));
+    b.type = "button";
+    b.appendChild(el("span", "", t("acfg.g." + g)));
+    const set = n.filter((i) => i.ui_set).length;
+    if (set) b.appendChild(el("span", "acfg-count", String(set)));
+    b.onclick = () => {
+      ACFG.group = g;
+      nav.querySelectorAll(".acfg-nav-item").forEach((x) => x.classList.toggle("active", x === b));
+      const sec = $(`#acfg-sec-${g}`);
+      if (sec) sec.scrollIntoView({ block: "start", behavior: "smooth" });
+    };
+    nav.appendChild(b);
+  }
+  renderAcfgList();
+}
+
+function renderAcfgBanners() {
+  const c = ACFG.cfg;
+  const box = $("#acfg-banners");
+  box.innerHTML = "";
+  const add = (cls, icon, text) => {
+    const d = el("div", "acfg-banner " + cls);
+    d.innerHTML = inlineIcon(icon, 16) + `<span class="acfg-banner-text">${esc(text)}</span>`;
+    box.appendChild(d);
+    return d;
+  };
+  if (c.disabled) add("warn", "triangle-alert", t("acfg.disabled"));
+  if (c.guard && c.guard.active) add("warn", "triangle-alert", t("acfg.guard.modal", { keys: c.guard.keys.join(", ") }));
+  else if (c.guard) add("info", "shield-check", t("acfg.guard.pending", { keys: c.guard.keys.join(", "), min: Math.round(c.guard_secs / 60) }));
+  if (c.restart_needed) {
+    const b = add("info", "rotate-ccw", t("acfg.restart.needed"));
+    const btn = iconEl("button", "btn small danger with-icon", "rotate-ccw");
+    btn.appendChild(el("span", "", t("acfg.restart")));
+    btn.onclick = restartAppcfg;
+    b.appendChild(btn);
+  }
+  $("#btn-acfg-restart").classList.toggle("hidden", !c.restart_needed);
+  if (!box.children.length) add("muted", "circle-check", t("acfg.intro"));
+}
+
+function acfgShown(v) {
+  return v === "" ? t("acfg.empty") : v;
+}
+
+function acfgControl(it) {
+  const cur = ACFG.changes[it.key];
+  const base = it.saved ?? "";
+  const val = cur === undefined ? base : cur === null ? (it.env ?? it.default) : cur;
+  let input;
+  if (it.kind === "bool") {
+    const sw = makeSwitch(null, String(val).toLowerCase() === "on", "");
+    input = sw.input;
+    sw.input.onchange = () => acfgSet(it, sw.input.checked ? "on" : "off");
+    sw.label.classList.add("acfg-switch");
+    if (!it.editable) input.disabled = true;
+    return sw.label;
+  }
+  if (it.kind === "choice") {
+    input = el("select");
+    for (const o of it.options) {
+      const op = el("option", "", o);
+      op.value = o;
+      input.appendChild(op);
+    }
+    input.value = String(val).toLowerCase();
+    input.onchange = () => acfgSet(it, input.value);
+  } else {
+    input = el("input");
+    if (it.secret) {
+      input.type = "password";
+      input.autocomplete = "new-password";
+      input.value = cur && cur !== null ? cur : "";
+      input.placeholder = it.ui_set || it.env_set ? t("acfg.secret.set") : t("acfg.secret.empty");
+    } else {
+      input.type = it.kind === "int" || it.kind === "port" ? "number" : "text";
+      if (it.min !== null) input.min = it.min;
+      if (it.max !== null) input.max = it.max;
+      input.value = val ?? "";
+      input.placeholder = it.default ? t("acfg.default.ph", { v: it.default }) : t("acfg.ph." + it.kind);
+    }
+    input.spellcheck = false;
+    input.oninput = () => acfgSet(it, input.value, true);
+  }
+  input.classList.add("acfg-input");
+  if (!it.editable) input.disabled = true;
+  return input;
+}
+
+function acfgSet(it, value, typing) {
+  const base = it.secret ? "" : (it.saved ?? "");
+  if (it.secret) {
+    if (value === "") delete ACFG.changes[it.key];
+    else ACFG.changes[it.key] = value;
+  } else if (value === base && it.ui_set) delete ACFG.changes[it.key];
+  else if (value === base && !it.ui_set) delete ACFG.changes[it.key];
+  else ACFG.changes[it.key] = value;
+  updateAcfgDirty();
+  if (!typing) renderAcfgList();
+  else {
+    const row = $(`#acfg-row-${it.key}`);
+    if (row) row.classList.toggle("dirty", ACFG.changes[it.key] !== undefined);
+  }
+}
+
+function updateAcfgDirty() {
+  const n = Object.keys(ACFG.changes).length;
+  $("#acfg-dirty").textContent = n ? t("acfg.dirty", { n }) : "";
+  $("#btn-acfg-save").disabled = !n;
+  $("#btn-acfg-discard").disabled = !n;
+}
+
+function renderAcfgList() {
+  const list = $("#acfg-list");
+  const scroll = list.scrollTop;
+  list.innerHTML = "";
+  const q = ($("#acfg-filter").value || "").trim().toLowerCase();
+  const onlySet = $("#acfg-only-set").checked;
+  let shown = 0;
+  for (const g of ACFG.cfg.groups) {
+    const items = acfgItems().filter((it) => {
+      if (it.group !== g) return false;
+      if (onlySet && !it.ui_set && ACFG.changes[it.key] === undefined) return false;
+      if (!q) return true;
+      return (it.key + " " + t("acfg.v." + it.key) + " " + t("acfg.g." + g)).toLowerCase().includes(q);
+    });
+    if (!items.length) continue;
+    const sec = el("section", "acfg-sec");
+    sec.id = `acfg-sec-${g}`;
+    const h = el("h3", "acfg-sec-title", t("acfg.g." + g));
+    sec.appendChild(h);
+    const hint = t("acfg.gh." + g);
+    if (hint !== "acfg.gh." + g) sec.appendChild(el("p", "form-hint", hint));
+    for (const it of items) {
+      shown++;
+      const row = el("div", "acfg-row" + (ACFG.changes[it.key] !== undefined ? " dirty" : "") + (it.editable ? "" : " ro"));
+      row.id = `acfg-row-${it.key}`;
+      const head = el("div", "acfg-head");
+      head.appendChild(el("code", "acfg-key", it.key));
+      const badge = (cls, text, title) => {
+        const b = el("span", "acfg-badge " + cls, text);
+        if (title) b.title = title;
+        head.appendChild(b);
+      };
+      badge("src-" + it.active_source, acfgSrcLabel(it.active_source), t("acfg.src.title"));
+      if (it.pending) badge("pending", t("acfg.badge.pending"), t("acfg.badge.pending.title"));
+      if (it.critical) badge("crit", t("acfg.badge.crit"), t("acfg.badge.crit.title"));
+      if (!it.editable) badge("ro", t("acfg.badge.ro"), t("acfg.badge.ro.title"));
+      row.appendChild(head);
+      row.appendChild(el("div", "acfg-desc", t("acfg.v." + it.key)));
+      const ctl = el("div", "acfg-ctl");
+      ctl.appendChild(acfgControl(it));
+      if (it.editable && (it.ui_set || ACFG.changes[it.key] !== undefined)) {
+        const r = iconEl("button", "btn small with-icon", "rotate-ccw");
+        r.title = t("acfg.reset.title");
+        r.appendChild(el("span", "", ACFG.changes[it.key] !== undefined && !it.ui_set ? t("acfg.undo") : t("acfg.reset")));
+        r.onclick = () => {
+          if (ACFG.changes[it.key] !== undefined && !it.ui_set) delete ACFG.changes[it.key];
+          else if (ACFG.changes[it.key] === null) delete ACFG.changes[it.key];
+          else ACFG.changes[it.key] = null;
+          updateAcfgDirty();
+          renderAcfgList();
+        };
+        ctl.appendChild(r);
+      }
+      row.appendChild(ctl);
+      // Herkunft: Standard / Umgebung / aktiv
+      const meta = el("div", "acfg-meta");
+      const parts = [];
+      parts.push(t("acfg.meta.default") + ": " + acfgShown(it.default));
+      if (it.env_set) parts.push(t("acfg.meta.env") + ": " + (it.secret ? t("acfg.secret.hidden") : acfgShown(it.env)));
+      if (it.pending) parts.push(t("acfg.meta.active") + ": " + (it.secret ? t("acfg.secret.hidden") : acfgShown(it.active ?? "")));
+      if (ACFG.changes[it.key] === null) parts.push(t("acfg.meta.willreset"));
+      meta.textContent = parts.join(" · ");
+      row.appendChild(meta);
+      sec.appendChild(row);
+    }
+    list.appendChild(sec);
+  }
+  if (!shown) list.appendChild(el("div", "empty-hint", t("acfg.none")));
+  list.scrollTop = scroll;
+  updateAcfgDirty();
+}
+
+async function saveAppcfg() {
+  const keys = Object.keys(ACFG.changes);
+  if (!keys.length) return;
+  const crit = keys.filter((k) => (acfgItems().find((i) => i.key === k) || {}).critical);
+  if (crit.length && !confirm(t("acfg.crit.confirm", { keys: crit.join(", "), min: Math.round(ACFG.cfg.guard_secs / 60) }))) return;
+  try {
+    const r = await api("/api/appconfig", { method: "PUT", json: { values: ACFG.changes } });
+    ACFG.cfg = r.config;
+    ACFG.changes = {};
+    renderAppcfg();
+    toast(r.changed.length ? t("acfg.saved", { n: r.changed.length }) : t("acfg.nochange"));
+  } catch (e) {
+    toast(e.message, "error");
+  }
+}
+
+async function restartAppcfg() {
+  if (Object.keys(ACFG.changes).length && !confirm(t("acfg.restart.unsaved"))) return;
+  if (!confirm(t("acfg.restart.confirm"))) return;
+  const next = (ACFG.cfg && ACFG.cfg.next) || {};
+  try {
+    await api("/api/appconfig/restart", { method: "POST" });
+  } catch (e) {
+    toast(e.message, "error");
+    return;
+  }
+  $("#modal-appcfg").classList.add("hidden");
+  const scheme = location.protocol.replace(":", "");
+  const port = location.port || (scheme === "https" ? "443" : "80");
+  if (next.scheme && next.port && (next.scheme !== scheme || String(next.port) !== port)) {
+    waitForRestartAt(`${next.scheme}://${location.hostname}:${next.port}/`);
+  } else {
+    waitForRestart();
+  }
+}
+
+// Neustart unter neuer Adresse (Port/TLS geändert): Link zeigen, erreichbar → umleiten
+function waitForRestartAt(url) {
+  const ov = el("div", "bk-restart");
+  ov.innerHTML = `<div class="bk-restart-box"><div class="bk-spin"></div><div>${esc(t("acfg.restart.newaddr"))}</div>` +
+    `<a class="btn primary" href="${esc(url)}">${esc(url)}</a></div>`;
+  document.body.appendChild(ov);
+  const t0 = Date.now();
+  const tick = async () => {
+    if (Date.now() - t0 > 4000) {
+      try { await fetch(url + "healthz", { mode: "no-cors", cache: "no-store" }); location.href = url; return; } catch (_) { /* noch nicht da */ }
+    }
+    if (Date.now() - t0 < 5 * 60 * 1000) setTimeout(tick, 2500);
+  };
+  setTimeout(tick, 2500);
+}
+
+// Bestätigungsleiste für geänderte Netzwerk-Einstellungen (für Admins nach dem Login)
+async function checkAppcfgGuard(force) {
+  if (!S.isAdmin || S.mustChangePassword) return;
+  if (!force && Date.now() - ACFG.lastGuardCheck < 30000) return;
+  ACFG.lastGuardCheck = Date.now();
+  try {
+    const c = await api("/api/appconfig");
+    applyGuardState(c.guard);
+  } catch (_) { /* nicht kritisch */ }
+}
+
+function applyGuardState(g) {
+  const bar = $("#acfg-guard");
+  clearInterval(ACFG.guardTimer);
+  if (!g || !g.active) { bar.classList.add("hidden"); return; }
+  ACFG.guardLeft = g.remaining_s || 0;
+  const draw = () => {
+    const m = Math.floor(ACFG.guardLeft / 60), s = ACFG.guardLeft % 60;
+    $("#acfg-guard-text").textContent = t("acfg.guard.bar", { keys: g.keys.join(", "), time: `${m}:${String(s).padStart(2, "0")}` });
+  };
+  draw();
+  bar.classList.remove("hidden");
+  ACFG.guardTimer = setInterval(() => {
+    ACFG.guardLeft = Math.max(0, ACFG.guardLeft - 1);
+    draw();
+    if (ACFG.guardLeft === 0) { clearInterval(ACFG.guardTimer); waitForRestart(); }
+  }, 1000);
+}
+
+async function confirmAppcfgGuard() {
+  try {
+    await api("/api/appconfig/confirm", { method: "POST" });
+    applyGuardState(null);
+    toast(t("acfg.guard.confirmed"));
+    if (!$("#modal-appcfg").classList.contains("hidden")) loadAppcfg();
+  } catch (e) { toast(e.message, "error"); }
+}
+
+async function revertAppcfgGuard() {
+  if (!confirm(t("acfg.guard.revert.confirm"))) return;
+  try {
+    const r = await api("/api/appconfig/revert", { method: "POST" });
+    applyGuardState(null);
+    if (r.restarting) { $("#modal-appcfg").classList.add("hidden"); waitForRestart(); }
+    else if (!$("#modal-appcfg").classList.contains("hidden")) loadAppcfg();
+  } catch (e) { toast(e.message, "error"); }
+}
+
+// Reiter „Weitere Einstellungen“: Einstellungen, die in der App selbst liegen
+const ACFG_MORE = [
+  { id: "users", icon: "users", go: () => openSecurityModal() },
+  { id: "smtp", icon: "mail", go: () => openSmtpSettings() },
+  { id: "logs", icon: "scroll-text", go: async () => { await openLogsModal(); showLogTab("settings"); } },
+  { id: "thresholds", icon: "sliders-horizontal", go: async () => { await openDevicesModal("devices"); $("#btn-dev-thresholds").click(); } },
+  { id: "traps", icon: "radio-tower", go: async () => { await openDevicesModal("devices"); $("#btn-dev-traps").click(); } },
+  { id: "db", icon: "database", go: async () => { await openDevicesModal("devices"); $("#btn-dev-db").click(); } },
+  { id: "stds", icon: "radar", go: async () => { await openDevicesModal("devices"); $("#btn-dev-stds").click(); } },
+  { id: "firmware", icon: "hard-drive-download", go: () => openFirmwareModal() },
+  { id: "ca", icon: "shield-check", go: () => openKeysModal("ca") },
+  { id: "backup", icon: "archive", go: () => openArchiveModal() },
+];
+
+function renderAcfgMore() {
+  const box = $("#acfg-more");
+  box.innerHTML = "";
+  box.appendChild(el("p", "form-hint", t("acfg.more.hint")));
+  const grid = el("div", "acfg-more-grid");
+  for (const m of ACFG_MORE) {
+    const card = el("button", "acfg-more-card");
+    card.type = "button";
+    card.innerHTML = `<span class="acfg-more-icon">${inlineIcon(m.icon, 20)}</span>` +
+      `<span class="acfg-more-text"><b>${esc(t("acfg.more." + m.id))}</b><span>${esc(t("acfg.more." + m.id + ".d"))}</span></span>`;
+    card.onclick = async () => {
+      $("#modal-appcfg").classList.add("hidden");
+      try { await m.go(); } catch (e) { toast(e.message, "error"); }
+    };
+    grid.appendChild(card);
+  }
+  box.appendChild(grid);
+}
+
+function setupAppcfg() {
+  $("#btn-appcfg").onclick = () => openAppcfgModal();
+  document.querySelectorAll("#modal-appcfg .help-tab").forEach((b) => { b.onclick = () => showAcfgTab(b.dataset.acfgTab); });
+  $("#acfg-filter").oninput = () => renderAcfgList();
+  $("#acfg-only-set").onchange = () => renderAcfgList();
+  $("#btn-acfg-save").onclick = saveAppcfg;
+  $("#btn-acfg-discard").onclick = () => { ACFG.changes = {}; renderAcfgList(); };
+  $("#btn-acfg-restart").onclick = restartAppcfg;
+  $("#btn-acfg-confirm").onclick = confirmAppcfgGuard;
+  $("#btn-acfg-revert").onclick = revertAppcfgGuard;
 }
 
 async function openLogsModal() {
@@ -9329,6 +9721,7 @@ function init() {
   setupSideTabs();
   setupGlobalKeys();
   setupLogs();
+  setupAppcfg();
 
   (async () => {
     const st = await refreshAuthStatus();

@@ -24,8 +24,8 @@ fn config() -> (String, String) {
     let mut cfg = CONFIG.lk();
     cfg.get_or_insert_with(|| {
         (
-            std::env::var("SIEM_MODE").unwrap_or_else(|_| "off".to_string()),
-            std::env::var("SIEM_TARGET").unwrap_or_else(|_| "127.0.0.1:514".to_string()),
+            crate::appcfg::var("SIEM_MODE").unwrap_or_else(|_| "off".to_string()),
+            crate::appcfg::var("SIEM_TARGET").unwrap_or_else(|_| "127.0.0.1:514".to_string()),
         )
     })
     .clone()

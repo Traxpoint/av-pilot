@@ -2,7 +2,10 @@
 
 
 Diese Einstellungen erfolgen über Umgebungsvariablen der App (alles andere stellen Sie in der
-Oberfläche ein). Wo und wie Sie sie am Align Controller eintragen und wie gültige Werte aussehen,
+Oberfläche ein). **Seit v1.59 lassen sich alle Werte auch im Admin-Menü [Einstellungen](../anleitungen/27-einstellungen.md)
+setzen** (Zahnrad in der oberen Leiste, nur Admins). Reihenfolge: Admin-Menü > Umgebungsvariable > Standard.
+Gespeichert wird in `data/app-settings.json`; wirksam nach einem Neustart, den das Menü auslöst. Nur `DATA_DIR`,
+`AVPILOT_TOKEN` und `SETTINGS_OVERRIDE` gibt es ausschließlich als Umgebungsvariable. Wo und wie Sie sie am Align Controller eintragen und wie gültige Werte aussehen,
 zeigen die Anleitungen [12 bis 17](../anleitungen/12-umgebungsvariablen.md), z. B.
 [Zweiten Align Controller koppeln](../anleitungen/13-active-active.md).
 
@@ -87,7 +90,9 @@ Die in der Oberfläche gespeicherten Werte (`logs/settings.json`) haben Vorrang.
 | `BACKUP_AUTO` | `on` | Automatische Sicherung der alten Daten beim ersten Start einer neuen Version (`off` = keine). Siehe [Anleitung 22](../anleitungen/22-sicherung-und-update.md) |
 | `BACKUP_KEEP` | `3` | So viele automatische Sicherungen (vor Update / vor Wiederherstellung) bleiben in `data/backups`, 1–20 |
 | `AVPILOT_TOKEN` | *(leer)* | Nur beim allerersten Start: Startpasswort für `admin`. Kein API-Token |
-| `RUST_LOG` | `info` | Log-Level |
+| `RUST_LOG` | `info` | Level der Konsolenausgabe |
+| `HOSTNAME` | Hostname des Containers | Name dieses Knotens in Mails, Webhooks und Syslog-Meldungen |
+| `SETTINGS_OVERRIDE` | `on` | `off` = alle im Admin-Menü **Einstellungen** gespeicherten Werte ignorieren (Notbremse, falls ein Wert den Zugang verhindert). Nur als Umgebungsvariable |
 | `PEER_URL` | *(leer)* | Active-Active: Adresse des zweiten AV-Pilot-Knotens, z. B. `https://10.0.0.2:8080` (leer = keine Redundanz) |
 | `PEER_KEY` | *(leer)* | Active-Active: gemeinsamer Schlüssel beider Knoten, mind. 32 Zeichen |
 | `PEER_ADOPT` | `off` | Active-Active: `on` = dieser Knoten übernimmt beim ersten Abgleich die Konfiguration des Partners und verwirft seine eigenen Geräte samt Verlauf. Nur nötig, wenn beide Knoten schon Geräte hatten; danach wieder `off` |
@@ -113,6 +118,7 @@ Die in der Oberfläche gespeicherten Werte (`logs/settings.json`) haben Vorrang.
 | `tls/` | Selbstsigniertes Zertifikat |
 | `ca/` | Eigene Zertifizierungsstelle (Root-Schlüssel nur verschlüsselt, Zwischen-CA, Zertifikat der Weboberfläche) |
 | `backups/` | Komplett-Sicherungen (`*.avpbak`): manuell (verschlüsselt), automatisch vor Updates/Wiederherstellungen (unverschlüsselt); `last-restore.json` |
+| `app-settings.json` | Im Admin-Menü **Einstellungen** gespeicherte Parameter (0600), ggf. ausstehende Bestätigung von Netzwerk-Änderungen |
 | `app-version.json` | Version, die die Daten zuletzt geschrieben hat (löst die automatische Sicherung beim Versionswechsel aus) |
 | `peer-node.id` | Knoten-ID für Active-Active |
 | `ssh_host_ed25519` | Host-Key des SFTP-Servers |

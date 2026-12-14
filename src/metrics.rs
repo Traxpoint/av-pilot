@@ -1141,7 +1141,7 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn interop_collect() {
-        let addr: SocketAddr = std::env::var("SNMP_IT_ADDR")
+        let addr: SocketAddr = crate::appcfg::var("SNMP_IT_ADDR")
             .unwrap_or("127.0.0.1:16161".into())
             .parse()
             .unwrap();

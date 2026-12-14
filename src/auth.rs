@@ -1866,7 +1866,7 @@ fn base32_decode(s: &str) -> Option<Vec<u8>> {
 pub fn initial_token_env() -> Option<String> {
     ["AVPILOT_TOKEN", "SSHPILOT_TOKEN"]
         .iter()
-        .find_map(|k| std::env::var(k).ok().filter(|v| !v.trim().is_empty()))
+        .find_map(|k| crate::appcfg::var(k).ok().filter(|v| !v.trim().is_empty()))
 }
 
 #[cfg(test)]

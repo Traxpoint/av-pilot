@@ -90,7 +90,7 @@ pub fn ip_in_cidr(ip: IpAddr, base: IpAddr, prefix: u8) -> bool {
 
 /// Allowlist aus Umgebungsvariable TFTP_ALLOW (Default: private Netze).
 fn allowlist() -> Vec<(IpAddr, u8)> {
-    let raw = std::env::var("TFTP_ALLOW")
+    let raw = crate::appcfg::var("TFTP_ALLOW")
         .unwrap_or_else(|_| "192.168.0.0/16,10.0.0.0/8,172.16.0.0/12".to_string());
     raw.split(',')
         .filter_map(|s| {

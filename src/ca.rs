@@ -1149,8 +1149,8 @@ fn status_json(m: &CaMeta, admin: bool) -> serde_json::Value {
 
 /// Eigenes Zertifikat per TLS_CERT/TLS_KEY? Dann wird das App-Zertifikat nicht benutzt.
 pub fn tls_env() -> bool {
-    std::env::var("TLS_CERT").is_ok_and(|s| !s.is_empty())
-        && std::env::var("TLS_KEY").is_ok_and(|s| !s.is_empty())
+    crate::appcfg::var("TLS_CERT").is_ok_and(|s| !s.is_empty())
+        && crate::appcfg::var("TLS_KEY").is_ok_and(|s| !s.is_empty())
 }
 
 fn is_admin(state: &AppState, headers: &HeaderMap) -> bool {

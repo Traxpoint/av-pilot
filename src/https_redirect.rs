@@ -50,7 +50,7 @@ impl<S: Send + 'static> Accept<TcpStream, S> for RedirectAcceptor {
 
 /// Umleitung aktiv? (Default: ja; HTTPS_REDIRECT=off schaltet ab)
 fn enabled() -> bool {
-    !std::env::var("HTTPS_REDIRECT")
+    !crate::appcfg::var("HTTPS_REDIRECT")
         .map(|v| v.eq_ignore_ascii_case("off") || v == "0")
         .unwrap_or(false)
 }

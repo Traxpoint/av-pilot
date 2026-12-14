@@ -134,7 +134,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         let env_num = |k: &str| {
-            std::env::var(k)
+            crate::appcfg::var(k)
                 .ok()
                 .and_then(|v| v.trim().parse::<u64>().ok())
         };
@@ -142,7 +142,7 @@ impl Default for Settings {
             retention_days: env_num("LOG_RETENTION_DAYS").unwrap_or(MAX_RETENTION_DAYS as u64)
                 as u32,
             max_mb: env_num("LOG_MAX_MB").unwrap_or(MAX_TOTAL_MB),
-            min_level: std::env::var("LOG_LEVEL")
+            min_level: crate::appcfg::var("LOG_LEVEL")
                 .ok()
                 .and_then(|v| Level::parse(&v))
                 .unwrap_or(Level::Info),
@@ -213,7 +213,7 @@ fn inner() -> Option<&'static Arc<Inner>> {
 
 /// Archivziele aus LOG_ARCHIVE_DIRS (kommagetrennt, Standard `/archive`).
 pub fn targets_from_env() -> Vec<PathBuf> {
-    let raw = std::env::var("LOG_ARCHIVE_DIRS").unwrap_or_else(|_| "/archive".to_string());
+    let raw = crate::appcfg::var("LOG_ARCHIVE_DIRS").unwrap_or_else(|_| "/archive".to_string());
     let mut out: Vec<PathBuf> = Vec::new();
     for p in raw.split(',').map(str::trim).filter(|s| !s.is_empty()) {
         let pb = PathBuf::from(p);
