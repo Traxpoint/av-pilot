@@ -64,11 +64,11 @@ rusqlite = { version = "0.43.0", features = ["bundled"] }
 lettre = { version = "0.11.25", default-features = false, features = ["builder", "smtp-transport", "tokio1", "tokio1-rustls", "rustls-platform-verifier", "ring", "hostname"] }
 
 [features]
-# OpenSSL statisch einbauen (libssh2/LDAP): für die Linux-Pakete (.deb/.rpm/.tar.gz)
-# und macOS, damit kein bestimmtes System-OpenSSL nötig ist. Docker-Image: aus.
+# OpenSSL statisch einbauen (libssh2/LDAP): für die Linux-Pakete (.deb/.rpm/.tar.gz),
+# damit kein bestimmtes System-OpenSSL nötig ist. Docker-Image: aus.
 vendored-openssl = ["ssh2/vendored-openssl"]
 
-# Plattformabhängig (macOS-/Windows-/Linux-Builds außerhalb des Containers)
+# Plattformabhängig: der Code baut auch unter Windows (keine Pakete dafür)
 [target.'cfg(windows)'.dependencies]
 if-addrs = "0.13"
 windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem"] }

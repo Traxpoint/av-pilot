@@ -12,7 +12,7 @@ web interface: **access** to every device via SSH, Telnet, RDP or VNC right in t
 **device inventory** that detects AV standards such as Dante, NDI, AES67, ST 2110, IPMX or SDVoE and lighting control such as sACN and Art-Net, classifies codecs and control systems from Crestron (DM NVX), AMX SVSI, Matrox and Lightware,
 **monitoring** via SNMP with history, and **e-mail alerts** on SNMP traps. AV Pilot runs as a
 Docker container and installs as an `.app` on the **NETGEAR Align Controller (GB406)** – or without
-Docker as a program on **Windows, macOS and Linux** (.deb/.rpm). Written in Rust, it works completely offline.
+Docker as a **Linux package** (.deb/.rpm). Written in Rust, it works completely offline.
 
 ![Devices & monitoring: device tree with detected AV standards](static/help/en/tree.png)
 
@@ -24,7 +24,7 @@ Docker as a program on **Windows, macOS and Linux** (.deb/.rpm). Written in Rust
 
 - [What AV Pilot does](#what-av-pilot-does)
 - [Quick start (Docker)](#quick-start-docker)
-- [Installation on Windows, macOS and Linux](#installation-on-windows-macos-and-linux)
+- [Installation on Linux (.deb, .rpm)](#installation-on-linux-deb-rpm)
 - [Installation on the NETGEAR Align Controller](#installation-on-the-netgear-align-controller)
 - [Step-by-step guides](#step-by-step-guides)
 - [Reference](#reference)
@@ -109,23 +109,20 @@ docker run -d --restart unless-stopped --name av-pilot -p 8080:8080 \
 
 All settings: [configuration](docs/en/configuration.md).
 
-## Installation on Windows, macOS and Linux
+## Installation on Linux (.deb, .rpm)
 
 Since v1.60 every [release](https://github.com/Traxpoint/av-pilot/releases) ships, next to the `.app` for
-the Align Controller, AV Pilot as a stand-alone program – no Docker, same features:
+the Align Controller, AV Pilot as a Linux package – no Docker, same features:
 
 | System | File | Installation |
 |---|---|---|
-| Windows 10/11 (x64) | `av-pilot-<version>-windows-x86_64.zip` | extract into a folder of its own (e.g. `C:\AV-Pilot`), double-click **AV Pilot starten.cmd**; always on: run **Autostart einrichten.cmd** as administrator |
-| macOS 11+ (Apple silicon and Intel) | `av-pilot-<version>-macos-universal.tar.gz` | extract, right-click **AV Pilot starten.command** → Open; always on: **Autostart ein-aus.command** |
 | Debian, Ubuntu | `av-pilot_<version>-1_amd64.deb` | `sudo apt install ./av-pilot_<version>-1_amd64.deb` – service `av-pilot` runs right away |
 | Red Hat, Rocky, Alma, Fedora | `av-pilot-<version>-1.x86_64.rpm` | `sudo dnf install ./av-pilot-<version>-1.x86_64.rpm` – service `av-pilot` runs right away |
 | other Linux (x86_64, glibc ≥ 2.28) | `av-pilot-<version>-linux-x86_64.tar.gz` | extract, `./av-pilot-starten.sh` |
 
-Then open `https://localhost:8080` (or `https://<computer>:8080`) and sign in with `admin` / `password`.
-Data: Windows/macOS/tar.gz in the folder `data` next to the program, Linux packages in `/var/lib/av-pilot`
-(settings in `/etc/av-pilot/av-pilot.env`). The programs are not signed by Microsoft/Apple: SmartScreen
-or Gatekeeper ask on first start. Step by step: [guide 28](docs/en/guides/28-install-windows-macos-linux.md).
+Then open `https://<computer>:8080` and sign in with `admin` / `password`. Data in `/var/lib/av-pilot`,
+settings in `/etc/av-pilot/av-pilot.env`. Windows and macOS: use Docker (Docker Desktop) with the `.app`, see the
+[quick start](#quick-start-docker). Step by step: [guide 28](docs/en/guides/28-install-linux.md).
 
 ## Installation on the NETGEAR Align Controller
 
@@ -141,7 +138,7 @@ managed under **Apps** (Align AppHub). Third-party apps need the controller's ap
 Note: according to the NETGEAR manual the controller verifies app packages by signature before
 installation. A first test on a GB406 (December 2026) did not accept the self-built package: the controller
 expects NETGEAR's own encrypted package format. Until then AV Pilot runs on another computer in the same
-network ([Windows, macOS, Linux](#installation-on-windows-macos-and-linux) or Docker).
+network ([Linux package](#installation-on-linux-deb-rpm) or Docker).
 
 `app.json` describes ports, volume and environment variables for the app management.
 Since v1.59 every environment variable can also be set in the admin menu **Settings** (gear icon),
@@ -219,7 +216,7 @@ click or what to enter. The same illustrated guides are built into the app: pres
 | 25 | [Macros and scripts](docs/en/guides/25-macros-and-scripts.md) | keep command sequences and scripts in folders, import/export (.txt, .json, no extension), run them with Multi-Exec |
 | 26 | [Device APIs](docs/en/guides/26-device-apis.md) | send messages to vendor APIs (Lightware LW3, SVSI, Crestron REST, HTTP/NMOS) and see the replies; setup hints, automatic setup |
 | 27 | [Settings in the admin menu](docs/en/guides/27-settings.md) | set every parameter and environment variable in the interface, restart, confirm network changes |
-| 28 | [Installation on Windows, macOS and Linux](docs/en/guides/28-install-windows-macos-linux.md) | without Docker: Windows ZIP, macOS archive, .deb/.rpm packages with systemd service, autostart, update |
+| 28 | [Installation on Linux](docs/en/guides/28-install-linux.md) | without Docker: .deb/.rpm packages with systemd service, tar.gz, update |
 | 24 | [Manuals and datasheets](docs/en/guides/24-manuals.md) | datasheets/manuals per manufacturer and model, bandwidth-limited download, available offline |
 
 <table>

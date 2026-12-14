@@ -1,8 +1,7 @@
-name: Packages (Linux, macOS, Windows)
+name: Packages (Linux .deb, .rpm, .tar.gz)
 
-# Baut AV Pilot als eigenständiges Programm für Windows, macOS und Linux
-# (.deb, .rpm, .tar.gz) – zusätzlich zur .app-Datei (Docker-Image) für den
-# NETGEAR Align Controller. Beschreibung: docs/anleitungen/28-installation-windows-macos-linux.md
+# Baut AV Pilot als Linux-Pakete (.deb, .rpm, .tar.gz) – zusätzlich zur .app-Datei
+# (Docker-Image) für den NETGEAR Align Controller. Beschreibung: docs/anleitungen/28-installation-linux.md
 #
 # - Veröffentlichtes Release: baut den Tag, prüft jedes Paket mit einem
 #   Startversuch und hängt die Pakete samt aktualisierter SHA256SUMS an.
@@ -133,87 +132,9 @@ jobs:
           test ! -e /usr/bin/av-pilot
           test -d /var/lib/av-pilot
 
-  macos:
-    name: macOS universal (Apple silicon + Intel)
-    runs-on: macos-15
-    env:
-      MACOSX_DEPLOYMENT_TARGET: "11.0"
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ env.REF }}
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-apple-darwin,x86_64-apple-darwin
-      - uses: Swatinem/rust-cache@v2
-      - name: Version
-        run: |
-          echo "VERSION=$(grep '^version' Cargo.toml | head -1 | cut -d'"' -f2)" >> "$GITHUB_ENV"
-          echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
-      - name: Build (arm64 + x86_64, OpenSSL statisch)
-        run: |
-          cargo build --release --locked --features vendored-openssl --target aarch64-apple-darwin
-          cargo build --release --locked --features vendored-openssl --target x86_64-apple-darwin
-          lipo -create -output av-pilot \
-            target/aarch64-apple-darwin/release/av-pilot target/x86_64-apple-darwin/release/av-pilot
-          lipo -info av-pilot
-          # Ad-hoc-Signatur (keine Apple-Entwickler-ID): nötig, damit Apple silicon startet
-          codesign --force --sign - av-pilot
-          otool -L av-pilot
-      - name: Smoke test
-        run: packaging/smoke-test.sh ./av-pilot
-      - name: Package
-        run: |
-          d="av-pilot-${VERSION}-macos-universal"
-          mkdir -p "/tmp/$d" dist
-          cp av-pilot packaging/macos/*.command packaging/LIESMICH.txt packaging/README.txt LICENSE "/tmp/$d/"
-          chmod +x "/tmp/$d/av-pilot" "/tmp/$d/"*.command
-          tar -C /tmp -czf "dist/$d.tar.gz" "$d"
-          ls -l dist
-      - uses: actions/upload-artifact@v4
-        with:
-          name: pkg-macos
-          path: dist/*
-          retention-days: 7
-
-  windows:
-    name: Windows x86_64
-    runs-on: windows-2022
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ env.REF }}
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - name: Version
-        shell: bash
-        run: |
-          echo "VERSION=$(grep '^version' Cargo.toml | head -1 | cut -d'"' -f2)" >> "$GITHUB_ENV"
-          echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
-      - name: Build (release; libssh2 mit Windows-Krypto, kein OpenSSL)
-        run: cargo build --release --locked
-      - name: Smoke test
-        shell: bash
-        run: packaging/smoke-test.sh target/release/av-pilot.exe
-      - name: Package
-        shell: pwsh
-        run: |
-          $d = "av-pilot-$env:VERSION-windows-x86_64"
-          New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP\$d", dist | Out-Null
-          Copy-Item target\release\av-pilot.exe, packaging\windows\*.cmd, packaging\LIESMICH.txt, packaging\README.txt, LICENSE -Destination "$env:RUNNER_TEMP\$d"
-          Compress-Archive -Path "$env:RUNNER_TEMP\$d" -DestinationPath "dist\$d.zip"
-          Get-ChildItem dist
-      - uses: actions/upload-artifact@v4
-        with:
-          name: pkg-windows
-          path: dist/*
-          retention-days: 7
-
   publish:
     name: Attach to release
-    needs: [linux, linux-install, macos, windows]
+    needs: [linux, linux-install]
     if: github.event_name == 'release' || inputs.tag != ''
     runs-on: ubuntu-24.04
     permissions:

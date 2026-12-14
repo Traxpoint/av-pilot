@@ -85,7 +85,7 @@ Values saved in the UI (`logs/settings.json`) take precedence. See [guide 10](gu
 | `CLOCK_NTP_SERVER` | *(empty)* | NTP server for the hourly clock check (e.g. the Align Controller's IP); without it the `Date` header of `HEARTBEAT_URL` is used as reference |
 | `SIEM_MODE` | `off` | `syslog_udp` (e.g. Wazuh), `syslog_tcp` or `webhook` (HTTP POST, JSON) |
 | `SIEM_TARGET` | `127.0.0.1:514` | `host:port` for syslog or URL for the webhook |
-| `DATA_DIR` | `/data` (locally `./data`; Windows/macOS: folder `data` next to the program; .deb/.rpm: `/var/lib/av-pilot`) | Data directory; mount it as a volume |
+| `DATA_DIR` | `/data` (locally `./data`; .deb/.rpm: `/var/lib/av-pilot`) | Data directory; mount it as a volume |
 | `BACKUP_AUTO` | `on` | Automatic backup of the old data at the first start of a new version (`off` = none). See [guide 22](guides/22-backup-and-update.md) |
 | `BACKUP_KEEP` | `3` | Number of automatic backups (before update / before restore) kept in `data/backups`, 1–20 |
 | `AVPILOT_TOKEN` | *(empty)* | Only on the very first start: initial password for `admin`. Not an API token |

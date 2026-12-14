@@ -1,4 +1,4 @@
-// Schaubilder für die Anleitung „AV Pilot auf Windows, macOS und Linux installieren“
+// Schaubilder für die Anleitung „AV Pilot unter Linux installieren“
 // (static/help/<sprache>/inst-*.png). Keine laufende App nötig: Bilder aus HTML.
 // Aufruf: node n_install.js de|en|fr   danach: python3 optimize.py static/help/<sprache> 1200
 const path = require('path');
@@ -14,16 +14,10 @@ const T = {
     os: 'System', file: 'Datei', how: 'So geht es',
     rows: [
       ['NETGEAR Align Controller', `av-pilot-${V}-app.zip`, 'App-Verwaltung (bzw. Docker: docker load)'],
-      ['Windows 10/11 (x64)', `av-pilot-${V}-windows-x86_64.zip`, 'entpacken, „AV Pilot starten.cmd“'],
-      ['macOS 11+ (Apple silicon + Intel)', `av-pilot-${V}-macos-universal.tar.gz`, 'entpacken, „AV Pilot starten.command“'],
       ['Debian, Ubuntu', `av-pilot_${V}-1_amd64.deb`, 'sudo apt install ./…deb → Dienst läuft'],
       ['Red Hat, Rocky, Alma, Fedora', `av-pilot-${V}-1.x86_64.rpm`, 'sudo dnf install ./…rpm → Dienst läuft'],
       ['andere Linux (x86_64)', `av-pilot-${V}-linux-x86_64.tar.gz`, 'entpacken, ./av-pilot-starten.sh'],
     ],
-    win: [['Entpacken', 'ZIP in einen eigenen Ordner, z. B. C:\\AV-Pilot', 'nicht nach C:\\Programme'], ['Starten', 'Doppelklick „AV Pilot starten.cmd“', 'SmartScreen: Weitere Informationen → Trotzdem ausführen'], ['Firewall', 'Zugriff zulassen (privates Netz)', 'sonst erreichen Geräte und andere PCs die App nicht'], ['Anmelden', 'Browser öffnet https://localhost:8080', 'Zertifikatswarnung bestätigen · admin / password']],
-    winAuto: 'Dauerbetrieb: „Autostart einrichten.cmd“ → Rechtsklick → Als Administrator ausführen',
-    mac: [['Entpacken', 'Doppelklick auf das .tar.gz', 'Ordner z. B. in den Benutzerordner legen'], ['Öffnen', 'Rechtsklick „AV Pilot starten.command“ → Öffnen', 'nur beim ersten Mal (nicht von Apple signiert)'], ['Netzwerk', 'Eingehende Verbindungen erlauben', 'Mitteilung der macOS-Firewall bestätigen'], ['Anmelden', 'Browser öffnet https://localhost:8080', 'admin / password']],
-    macAuto: 'Dauerbetrieb: „Autostart ein-aus.command“ startet AV Pilot bei jeder Anmeldung',
     linux: 'Linux-Pakete (.deb / .rpm)', linuxSub: 'Dienst av-pilot (systemd) · startet sofort und bei jedem Hochfahren',
     cmd: 'Befehl', what: 'Wirkung',
     lrows: [
@@ -39,16 +33,10 @@ const T = {
     os: 'System', file: 'File', how: 'How',
     rows: [
       ['NETGEAR Align Controller', `av-pilot-${V}-app.zip`, 'app management (or Docker: docker load)'],
-      ['Windows 10/11 (x64)', `av-pilot-${V}-windows-x86_64.zip`, 'extract, “AV Pilot starten.cmd”'],
-      ['macOS 11+ (Apple silicon + Intel)', `av-pilot-${V}-macos-universal.tar.gz`, 'extract, “AV Pilot starten.command”'],
       ['Debian, Ubuntu', `av-pilot_${V}-1_amd64.deb`, 'sudo apt install ./…deb → service runs'],
       ['Red Hat, Rocky, Alma, Fedora', `av-pilot-${V}-1.x86_64.rpm`, 'sudo dnf install ./…rpm → service runs'],
       ['other Linux (x86_64)', `av-pilot-${V}-linux-x86_64.tar.gz`, 'extract, ./av-pilot-starten.sh'],
     ],
-    win: [['Extract', 'ZIP into a folder of its own, e.g. C:\\AV-Pilot', 'not into C:\\Program Files'], ['Start', 'double-click “AV Pilot starten.cmd”', 'SmartScreen: More info → Run anyway'], ['Firewall', 'Allow access (private network)', 'otherwise devices and other PCs cannot reach the app'], ['Sign in', 'the browser opens https://localhost:8080', 'accept the certificate warning · admin / password']],
-    winAuto: 'Always on: “Autostart einrichten.cmd” → right-click → Run as administrator',
-    mac: [['Extract', 'double-click the .tar.gz', 'put the folder e.g. into your home folder'], ['Open', 'right-click “AV Pilot starten.command” → Open', 'only the first time (not signed by Apple)'], ['Network', 'Allow incoming connections', 'confirm the macOS firewall prompt'], ['Sign in', 'the browser opens https://localhost:8080', 'admin / password']],
-    macAuto: 'Always on: “Autostart ein-aus.command” starts AV Pilot at every login',
     linux: 'Linux packages (.deb / .rpm)', linuxSub: 'service av-pilot (systemd) · starts right away and at every boot',
     cmd: 'Command', what: 'Effect',
     lrows: [
@@ -64,16 +52,10 @@ const T = {
     os: 'Système', file: 'Fichier', how: 'Procédure',
     rows: [
       ['NETGEAR Align Controller', `av-pilot-${V}-app.zip`, 'gestion des apps (ou Docker : docker load)'],
-      ['Windows 10/11 (x64)', `av-pilot-${V}-windows-x86_64.zip`, 'extraire, « AV Pilot starten.cmd »'],
-      ['macOS 11+ (Apple silicon + Intel)', `av-pilot-${V}-macos-universal.tar.gz`, 'extraire, « AV Pilot starten.command »'],
       ['Debian, Ubuntu', `av-pilot_${V}-1_amd64.deb`, 'sudo apt install ./…deb → service actif'],
       ['Red Hat, Rocky, Alma, Fedora', `av-pilot-${V}-1.x86_64.rpm`, 'sudo dnf install ./…rpm → service actif'],
       ['autre Linux (x86_64)', `av-pilot-${V}-linux-x86_64.tar.gz`, 'extraire, ./av-pilot-starten.sh'],
     ],
-    win: [['Extraire', 'le ZIP dans un dossier dédié, p. ex. C:\\AV-Pilot', 'pas dans C:\\Program Files'], ['Démarrer', 'double-clic sur « AV Pilot starten.cmd »', 'SmartScreen : Informations complémentaires → Exécuter quand même'], ['Pare-feu', 'Autoriser l’accès (réseau privé)', 'sinon appareils et autres PC n’atteignent pas l’app'], ['Se connecter', 'le navigateur ouvre https://localhost:8080', 'accepter l’avertissement du certificat · admin / password']],
-    winAuto: 'Fonctionnement permanent : « Autostart einrichten.cmd » → clic droit → Exécuter en tant qu’administrateur',
-    mac: [['Extraire', 'double-clic sur le .tar.gz', 'placer le dossier p. ex. dans le dossier personnel'], ['Ouvrir', 'clic droit sur « AV Pilot starten.command » → Ouvrir', 'seulement la première fois (non signé par Apple)'], ['Réseau', 'Autoriser les connexions entrantes', 'confirmer le message du pare-feu macOS'], ['Se connecter', 'le navigateur ouvre https://localhost:8080', 'admin / password']],
-    macAuto: 'Fonctionnement permanent : « Autostart ein-aus.command » démarre AV Pilot à chaque ouverture de session',
     linux: 'Paquets Linux (.deb / .rpm)', linuxSub: 'service av-pilot (systemd) · démarre aussitôt et à chaque démarrage',
     cmd: 'Commande', what: 'Effet',
     lrows: [
@@ -129,18 +111,12 @@ async function render(page, name, html, marks) {
 }
 
 const rowMarks = (n) => Array.from({ length: n }, (_, i) => ({ sel: `#r${i + 1}`, n: i + 1, side: 'l', pad: 2 }));
-const steps = (list, foot) => `<div id="cap" style="width:1040px"><div class="steps">${list.map(([h, m, s], i) =>
-  `<div class="step" id="s${i + 1}"><div class="h">${i + 1} · ${esc(h)}</div><div class="m">${esc(m)}</div><div class="s">${esc(s)}</div></div>`).join('')}</div>
-  <div class="badges"><div class="badge" id="auto">${esc(foot)}</div></div></div>`;
-
 (async () => {
   const { browser, page } = await launch({ viewport: { width: 1200, height: 900 } });
   await render(page, 'inst-choose', `<div class="card" id="cap" style="width:1060px"><h2>${esc(T.choose)}</h2><div class="sub">${esc(T.chooseSub)}</div>
     <table><tr><th>${esc(T.os)}</th><th>${esc(T.file)}</th><th>${esc(T.how)}</th></tr>${T.rows.map(([o, f, h], i) =>
       `<tr id="r${i + 1}"><td><b>${esc(o)}</b></td><td class="mono nm" style="font-size:13px">${esc(f)}</td><td class="nt">${esc(h)}</td></tr>`).join('')}</table></div>`,
-  rowMarks(6));
-  await render(page, 'inst-win', steps(T.win, T.winAuto));
-  await render(page, 'inst-mac', steps(T.mac, T.macAuto));
+  rowMarks(4));
   await render(page, 'inst-linux', `<div class="card" id="cap" style="width:1060px"><h2>${esc(T.linux)}</h2><div class="sub">${esc(T.linuxSub)}</div>
     <table><tr><th>${esc(T.cmd)}</th><th>${esc(T.what)}</th></tr>${T.lrows.map(([c, w], i) =>
       `<tr id="r${i + 1}"><td class="mono nm" style="font-size:13px">${esc(c)}</td><td class="nt">${esc(w)}</td></tr>`).join('')}</table></div>`,

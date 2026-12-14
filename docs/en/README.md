@@ -33,7 +33,7 @@ app: press **F1** and open the **Guides** tab.
 | 26 | [Device APIs in Multi-Exec](guides/26-device-apis.md) | admins |
 | 24 | [Manuals and datasheets for devices](guides/24-manuals.md) | all (maintenance: admins) |
 | 27 | [Settings: all parameters in the admin menu](guides/27-settings.md) | admins |
-| 28 | [Install AV Pilot on Windows, macOS and Linux](guides/28-install-windows-macos-linux.md) | admins |
+| 28 | [Install AV Pilot on Linux (.deb, .rpm)](guides/28-install-linux.md) | admins |
 
 **Setup with environment variables** (since v1.59 easier in the admin menu **Settings**, guide 27; otherwise on the Align Controller in the app management):
 
