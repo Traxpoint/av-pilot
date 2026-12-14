@@ -108,7 +108,8 @@ jobs:
           if command -v apt-get >/dev/null; then
             apt-get update -qq && apt-get install -y -qq curl ./dist/*.deb
           else
-            dnf install -y ./dist/*.rpm curl
+            dnf install -y ./dist/*.rpm
+            command -v curl >/dev/null || dnf install -y curl-minimal || dnf install -y curl
           fi
           id avpilot
           test -f /usr/lib/systemd/system/av-pilot.service
@@ -134,7 +135,7 @@ jobs:
 
   macos:
     name: macOS universal (Apple silicon + Intel)
-    runs-on: macos-14
+    runs-on: macos-15
     env:
       MACOSX_DEPLOYMENT_TARGET: "11.0"
     steps:

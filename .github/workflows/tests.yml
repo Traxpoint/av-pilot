@@ -60,14 +60,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2022, macos-14]
+        os: [windows-2022, macos-15]
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@1.100.0
         with:
           components: clippy
       - uses: Swatinem/rust-cache@v2
-      - run: cargo clippy --locked ${{ matrix.os == 'macos-14' && '--features vendored-openssl' || '' }} -- -D warnings
+      - run: cargo clippy --locked ${{ matrix.os == 'macos-15' && '--features vendored-openssl' || '' }} -- -D warnings
 
   unit-docs:
     name: Unit-Tests + Testkatalog
