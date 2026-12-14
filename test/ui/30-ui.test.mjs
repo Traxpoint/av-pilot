@@ -640,6 +640,8 @@ describe("Weboberfläche im Browser", opt, () => {
     const admin = await setupAdminApi();
     const page = await newPage();
     await uiLogin(page);
+    // Platz in der Menüleiste: direkt rechts neben „Hilfe“
+    assert.equal(await page.evaluate(() => document.querySelector("#btn-help").nextElementSibling?.id), "btn-appcfg");
     await page.click("#btn-appcfg");
     await page.waitForSelector("#modal-appcfg:not(.hidden) .acfg-row");
     // Alle Gruppen in der Navigation, PORT aus der Umgebung (Test-Harness), Netzwerkzugang gekennzeichnet
@@ -689,6 +691,7 @@ describe("Weboberfläche im Browser", opt, () => {
     const vp = await newPage();
     await uiLogin(vp, "ui-einst", "Ui-Einst-2026");
     assert.ok(await vp.isHidden("#btn-appcfg"));
+    assert.ok(await vp.isHidden("#modal-appcfg"));
     await vp.context().close();
   });
 

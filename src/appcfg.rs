@@ -762,6 +762,19 @@ fn bad(e: impl std::fmt::Display) -> ApiError {
     ApiError::bad_request(e.to_string())
 }
 
+/// Nur angemeldete Mitglieder einer Admin-Gruppe dürfen das Admin-Menü nutzen.
+/// Anders als `require_admin` gilt das auch ohne Benutzerverwaltung (offener
+/// Zugang): dort gibt es keine Admin-Gruppe, also auch kein Admin-Menü.
+fn require_admin_member(
+    state: &AppState,
+    headers: &axum::http::HeaderMap,
+) -> Result<String, ApiError> {
+    if state.auth.open_access() {
+        return Err(ApiError::forbidden("not_authorized"));
+    }
+    crate::api::require_admin_pub(state, headers)
+}
+
 fn admin_name(state: &AppState, headers: &axum::http::HeaderMap) -> String {
     crate::api::session_user_pub(state, headers).unwrap_or_else(|| "-".into())
 }
@@ -771,7 +784,7 @@ pub async fn api_get(
     State(state): State<Arc<AppState>>,
     headers: axum::http::HeaderMap,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    crate::api::require_admin_pub(&state, &headers)?;
+    require_admin_member(&state, &headers)?;
     let dd = state.data_dir.clone();
     let v = tokio::task::spawn_blocking(move || view(&dd))
         .await
@@ -922,7 +935,7 @@ pub async fn api_put(
     ConnectInfo(peer): ConnectInfo<std::net::SocketAddr>,
     Json(body): Json<PutBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    crate::api::require_admin_pub(&state, &headers)?;
+    require_admin_member(&state, &headers)?;
     let user = admin_name(&state, &headers);
     let ip: Option<std::net::IpAddr> = crate::api::client_ip(&headers, &peer).parse().ok();
     let dd = state.data_dir.clone();
@@ -953,7 +966,7 @@ pub async fn api_restart(
     State(state): State<Arc<AppState>>,
     headers: axum::http::HeaderMap,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    crate::api::require_admin_pub(&state, &headers)?;
+    require_admin_member(&state, &headers)?;
     crate::api::audit_pub(
         &state,
         &headers,
@@ -979,7 +992,7 @@ pub async fn api_confirm(
     State(state): State<Arc<AppState>>,
     headers: axum::http::HeaderMap,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    crate::api::require_admin_pub(&state, &headers)?;
+    require_admin_member(&state, &headers)?;
     if guard_until().is_none() {
         return Err(bad(
             "Keine Bestätigung ausstehend (Änderungen am Netzwerkzugang gelten erst nach dem Neustart)",
@@ -1007,7 +1020,7 @@ pub async fn api_revert(
     State(state): State<Arc<AppState>>,
     headers: axum::http::HeaderMap,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    crate::api::require_admin_pub(&state, &headers)?;
+    require_admin_member(&state, &headers)?;
     let dd = state.data_dir.clone();
     let keys = tokio::task::spawn_blocking(move || {
         let mut f = read_file(&dd);

@@ -17,7 +17,8 @@ replaces that: values saved here take **precedence** over the environment variab
 
 ![Open the settings](../../bilder/68-einstellungen-en.png)
 
-1. Gear icon **Settings** in the top bar (admins only).
+1. Gear icon **Settings** in the top bar, right next to Help. Only members of an admin group see it; it is hidden
+   for everyone else, and the API rejects them.
 2. Groups on the left: web interface & TLS, port forwarding, firmware servers, SNMP, logging, retention & database,
    self-monitoring, SIEM, active-active, backup, system. A number shows how many values are set here.
 3. Search by name or description; *Only values set here* lists your own changes.

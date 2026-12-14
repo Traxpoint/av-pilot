@@ -17,7 +17,8 @@ Auf dem Align Controller sind Umgebungsvariablen nur über die App-Verwaltung ä
 
 ![Einstellungen öffnen](../bilder/68-einstellungen.png)
 
-1. Zahnrad **Einstellungen** in der oberen Leiste (nur Admins).
+1. Zahnrad **Einstellungen** in der oberen Leiste, rechts neben der Hilfe. Nur Mitglieder einer Admin-Gruppe
+   sehen es; für alle anderen ist es ausgeblendet, und die Schnittstelle lehnt sie ab.
 2. Links die Gruppen: Weboberfläche & TLS, Port-Weiterleitungen, Firmware-Server, SNMP, Logging, Aufbewahrung &
    Datenbank, Selbstüberwachung, SIEM, Active-Active, Sicherung, System. Eine Zahl zeigt, wie viele Werte hier gesetzt sind.
 3. Suche nach Name oder Beschreibung; *Nur hier gesetzte Werte* zeigt Ihre eigenen Änderungen.
