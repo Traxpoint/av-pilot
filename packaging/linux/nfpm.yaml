@@ -1,0 +1,60 @@
+# nfpm-Beschreibung der Linux-Pakete (.deb und .rpm); gebaut von
+# .github/workflows/packages.yml mit VERSION; die Binärdatei liegt vorher in
+# target/package/av-pilot.
+name: av-pilot
+arch: amd64
+platform: linux
+version: ${VERSION}
+version_schema: semver
+release: 1
+section: net
+priority: optional
+maintainer: AV Pilot Contributors <noreply@github.com>
+description: |
+  AV-Geräte Verbindungsmanager und Überwachung
+  Web-Oberfläche für SSH, Telnet, RDP und VNC, Geräte-Überwachung (SNMP,
+  AV-Standards), Firmware-Verteilung (TFTP/SFTP) und Alarme. Läuft als
+  systemd-Dienst av-pilot auf Port 8080 (HTTPS).
+vendor: AV Pilot
+homepage: https://github.com/Traxpoint/av-pilot
+license: GPL-3.0-or-later
+
+contents:
+  - src: target/package/av-pilot
+    dst: /usr/bin/av-pilot
+    file_info:
+      mode: 0755
+  - src: packaging/linux/av-pilot.service
+    dst: /usr/lib/systemd/system/av-pilot.service
+    file_info:
+      mode: 0644
+  - src: packaging/linux/av-pilot.env
+    dst: /etc/av-pilot/av-pilot.env
+    type: config|noreplace
+    file_info:
+      mode: 0640
+  - src: LICENSE
+    dst: /usr/share/doc/av-pilot/LICENSE
+  - src: packaging/LIESMICH.txt
+    dst: /usr/share/doc/av-pilot/LIESMICH.txt
+  - src: packaging/README.txt
+    dst: /usr/share/doc/av-pilot/README.txt
+
+scripts:
+  postinstall: packaging/linux/postinstall.sh
+  preremove: packaging/linux/preremove.sh
+  postremove: packaging/linux/postremove.sh
+
+overrides:
+  deb:
+    depends:
+      - libc6 (>= 2.28)
+      - adduser | passwd
+  rpm:
+    depends:
+      - glibc >= 2.28
+      - shadow-utils
+
+rpm:
+  group: Applications/Internet
+  summary: AV-Geräte Verbindungsmanager und Überwachung

@@ -6,6 +6,21 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.60.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.60.0) – 2026-12-14
+
+AV Pilot as Linux packages (.deb/.rpm) / AV Pilot als Linux-Pakete (.deb/.rpm)
+
+- **Linux-Pakete** neben der `.app` für den Align Controller: Jedes Release enthält ab jetzt `.deb` (Debian/Ubuntu), `.rpm` (Red Hat/Rocky/Alma/Fedora) und `…-linux-x86_64.tar.gz` – ohne Docker, mit allen Funktionen.
+- systemd-Dienst `av-pilot` (eigener Benutzer `avpilot`, Daten in `/var/lib/av-pilot`, Einstellungen in `/etc/av-pilot/av-pilot.env`, Ports unter 1024 ohne root), Update per Paketinstallation, Entfernen behält die Daten. OpenSSL ist eingebaut; läuft ab glibc 2.28 (Debian 10+, Ubuntu 20.04+, RHEL 8+).
+- **Release-Workflow** `packages.yml` baut die Pakete in GitHub Actions, startet sie zur Probe, installiert .deb/.rpm testweise auf Debian, Ubuntu, Rocky, Alma und Fedora und hängt sie samt ergänzter `SHA256SUMS` an das Release.
+- Schnittstellenbindung und andere Linux-spezifische Stellen zentral gekapselt (`netif::bind_tcp`/`bind_socket`); Verhalten unter Linux unverändert.
+- Neue F1-Anleitung (de/en/fr) und Anleitung 28 (de/en); README um die Installation ergänzt und Hinweis zum Align-Paketformat aktualisiert.
+- **Linux packages** next to the `.app` for the Align Controller: every release now contains `.deb` (Debian/Ubuntu), `.rpm` (Red Hat/Rocky/Alma/Fedora) and `…-linux-x86_64.tar.gz` – no Docker, all features.
+- systemd service `av-pilot` (own user `avpilot`, data in `/var/lib/av-pilot`, settings in `/etc/av-pilot/av-pilot.env`, ports below 1024 without root), update by installing the package, removal keeps the data. OpenSSL built in; runs on glibc 2.28 and later (Debian 10+, Ubuntu 20.04+, RHEL 8+).
+- **Release workflow** `packages.yml` builds the packages in GitHub Actions, test-starts them, test-installs .deb/.rpm on Debian, Ubuntu, Rocky, Alma and Fedora and attaches them with an extended `SHA256SUMS` to the release.
+- Interface binding and other Linux-specific code encapsulated (`netif::bind_tcp`/`bind_socket`); behaviour on Linux unchanged.
+- New F1 guide (de/en/fr) and guide 28 (de/en); README covers the installation and updates the note on the Align package format.
+
 ## [1.59.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.59.1) – 2026-12-14
 
 Admin menu next to Help, admin groups only / Admin-Menü neben der Hilfe, nur Admin-Gruppen

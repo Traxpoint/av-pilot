@@ -78,6 +78,12 @@ fn install_crypto_provider() {
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     install_crypto_provider();
+    // Windows-Neustart (backup::restart_now) startet einen neuen Prozess, bevor der
+    // alte beendet ist: kurz warten, bis dieser Ports und Dateien freigegeben hat
+    if std::env::var_os("AVPILOT_RESTARTED").is_some() {
+        std::env::remove_var("AVPILOT_RESTARTED");
+        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+    }
     let data_dir = std::env::var("DATA_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|_| PathBuf::from("./data"));

@@ -195,7 +195,7 @@ async fn connect(t: &Target) -> Result<tokio::net::TcpStream, ApiFail> {
     }
     .map_err(|e| fail("connect", e.to_string()))?;
     if let Some(dev) = &t.iface {
-        let _ = sock.bind_device(Some(dev.as_bytes()));
+        let _ = crate::netif::bind_tcp(&sock, dev, t.ip.is_ipv6());
     }
     match tokio::time::timeout(
         CONNECT_TIMEOUT,

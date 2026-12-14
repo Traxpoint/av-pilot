@@ -159,14 +159,14 @@ fn range_hosts(start: IpAddr, end: IpAddr) -> Result<Vec<IpAddr>> {
 }
 
 /// Erzeugt einen TCP-Socket passend zur Adressfamilie, optional per
-/// SO_BINDTODEVICE an eine Schnittstelle gebunden (Multi-LAN).
+/// an eine Schnittstelle gebunden (Multi-LAN, siehe netif::bind_tcp).
 fn new_socket(ip: IpAddr, iface: Option<&str>) -> std::io::Result<TcpSocket> {
     let sock = match ip {
         IpAddr::V4(_) => TcpSocket::new_v4()?,
         IpAddr::V6(_) => TcpSocket::new_v6()?,
     };
     if let Some(dev) = iface {
-        sock.bind_device(Some(dev.as_bytes()))?;
+        crate::netif::bind_tcp(&sock, dev, ip.is_ipv6())?;
     }
     Ok(sock)
 }

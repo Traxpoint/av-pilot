@@ -2928,10 +2928,11 @@ async fn stream_to_file(
 ) -> Result<(u64, String), ApiError> {
     use futures_util::StreamExt;
     use tokio::io::AsyncWriteExt;
-    let mut f = tokio::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
+    let mut opts = tokio::fs::OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    opts.mode(0o600);
+    let mut f = opts
         .open(path)
         .await
         .map_err(|e| ApiError::internal(e.into()))?;

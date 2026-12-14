@@ -12,7 +12,8 @@ Web-Oberfläche: **Zugang** zu jedem Gerät per SSH, Telnet, RDP oder VNC direkt
 ein **Geräte-Inventar**, das AV-Standards wie Dante, NDI, AES67, ST 2110, IPMX oder SDVoE und Lichtsteuerung wie sACN und Art-Net erkennt, Codecs und Mediensteuerungen von Crestron (DM NVX), AMX SVSI, Matrox und Lightware zuordnet,
 **Überwachung** per SNMP mit Verlauf und **Benachrichtigung** per E-Mail bei SNMP-Traps.
 AV Pilot läuft als Docker-Container und lässt sich als `.app` auf dem **NETGEAR Align Controller
-(GB406)** installieren. Geschrieben in Rust, läuft komplett offline.
+(GB406)** installieren – oder ohne Docker als **Linux-Paket** (.deb/.rpm).
+Geschrieben in Rust, läuft komplett offline.
 
 ![Geräte & Überwachung: Gerätebaum mit erkannten AV-Standards](docs/bilder/08-geraetebaum.png)
 
@@ -24,6 +25,7 @@ AV Pilot läuft als Docker-Container und lässt sich als `.app` auf dem **NETGEA
 
 - [Was AV Pilot kann](#was-av-pilot-kann)
 - [Schnellstart (Docker)](#schnellstart-docker)
+- [Installation unter Linux (.deb, .rpm)](#installation-unter-linux-deb-rpm)
 - [Installation auf dem NETGEAR Align Controller](#installation-auf-dem-netgear-align-controller)
 - [Handbuch mit Schritt-für-Schritt-Anleitungen](#handbuch-mit-schritt-für-schritt-anleitungen)
 - [Nachschlagen](#nachschlagen)
@@ -108,6 +110,21 @@ docker run -d --restart unless-stopped --name av-pilot -p 8080:8080 \
 
 Alle Einstellungen: [Konfiguration](docs/referenz/konfiguration.md).
 
+## Installation unter Linux (.deb, .rpm)
+
+Seit v1.60 hängt an jedem [Release](https://github.com/Traxpoint/av-pilot/releases) neben der `.app`
+für den Align Controller auch AV Pilot als Linux-Paket – ohne Docker, mit denselben Funktionen:
+
+| System | Datei | Installation |
+|---|---|---|
+| Debian, Ubuntu | `av-pilot_<version>-1_amd64.deb` | `sudo apt install ./av-pilot_<version>-1_amd64.deb` – Dienst `av-pilot` läuft sofort |
+| Red Hat, Rocky, Alma, Fedora | `av-pilot-<version>-1.x86_64.rpm` | `sudo dnf install ./av-pilot-<version>-1.x86_64.rpm` – Dienst `av-pilot` läuft sofort |
+| andere Linux (x86_64, glibc ≥ 2.28) | `av-pilot-<version>-linux-x86_64.tar.gz` | entpacken, `./av-pilot-starten.sh` |
+
+Danach `https://<rechner>:8080` öffnen und mit `admin` / `password` anmelden. Daten in `/var/lib/av-pilot`,
+Einstellungen in `/etc/av-pilot/av-pilot.env`. Windows und macOS: per Docker (Docker Desktop) mit der `.app`,
+siehe [Schnellstart](#schnellstart-docker). Schritt für Schritt: [Anleitung 28](docs/anleitungen/28-installation-linux.md).
+
 ## Installation auf dem NETGEAR Align Controller
 
 Der Align Controller (GB406) ist eine Docker-Appliance; Apps laufen dort je in einem eigenen
@@ -120,7 +137,9 @@ Docker-Container und werden unter **Apps** (Align AppHub) verwaltet. Fremd-Apps 
 4. Die Oberfläche unter `https://<controller-ip>:8080` öffnen und wie im Schnellstart anmelden.
 
 Hinweis: Laut NETGEAR-Handbuch prüft der Controller App-Pakete vor der Installation per Signatur.
-Ob ein selbst gebautes `.app`-Paket angenommen wird, ist auf echter Hardware noch nicht bestätigt.
+Ein erster Test auf einem GB406 (Dezember 2026) hat das selbst gebaute Paket nicht angenommen: Der
+Controller erwartet NETGEARs eigenes, verschlüsseltes Paketformat. Bis dahin läuft AV Pilot auf einem
+anderen Rechner im selben Netz ([Linux-Paket](#installation-unter-linux-deb-rpm) oder Docker).
 
 Die Datei `app.json` beschreibt Ports, Volume und Umgebungsvariablen für die App-Verwaltung.
 Alle Umgebungsvariablen lassen sich seit v1.59 auch im Admin-Menü **Einstellungen** (Zahnrad) setzen,
@@ -197,6 +216,7 @@ Markierungen zeigen, wo Sie klicken oder etwas eintragen.
 | 25 | [Makros und Skripte](docs/anleitungen/25-makros-und-skripte.md) | Befehlsfolgen und Skripte in Ordnern ablegen, importieren/exportieren (.txt, .json, ohne Endung), mit Multi-Exec ausführen |
 | 26 | [Geräte-APIs](docs/anleitungen/26-geraete-apis.md) | Nachrichten an Hersteller-APIs (Lightware LW3, SVSI, Crestron REST, HTTP/NMOS) senden und Antworten sehen; Einrichtungshinweise, automatische Einrichtung |
 | 27 | [Einstellungen im Admin-Menü](docs/anleitungen/27-einstellungen.md) | alle Parameter und Umgebungsvariablen in der Oberfläche setzen, Neustart, Netzwerk-Änderungen bestätigen |
+| 28 | [Installation unter Linux](docs/anleitungen/28-installation-linux.md) | ohne Docker: .deb/.rpm-Pakete mit systemd-Dienst, tar.gz, Update |
 | 24 | [Handbücher und Datenblätter](docs/anleitungen/24-handbuecher.md) | Datenblätter/Handbücher je Hersteller und Modell, Download bandbreitenbegrenzt, auch offline verfügbar |
 
 <table>

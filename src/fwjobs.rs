@@ -483,12 +483,9 @@ fn kind_label(k: crate::netif::IfKind) -> &'static str {
 fn route_source(target: IpAddr, device: Option<&str>) -> Option<IpAddr> {
     let domain = socket2::Domain::for_address(SocketAddr::new(target, 9));
     let sock = socket2::Socket::new(domain, socket2::Type::DGRAM, None).ok()?;
-    #[cfg(any(target_os = "linux", target_os = "android"))]
     if let Some(d) = device {
-        let _ = sock.bind_device(Some(d.as_bytes()));
+        let _ = crate::netif::bind_socket(&sock, d, target.is_ipv6(), false);
     }
-    #[cfg(not(any(target_os = "linux", target_os = "android")))]
-    let _ = device;
     sock.connect(&SocketAddr::new(target, 9).into()).ok()?;
     sock.local_addr().ok()?.as_socket().map(|a| a.ip())
 }
@@ -923,13 +920,14 @@ async fn execute(state: &Arc<AppState>, job: &Job) -> Result<(), String> {
             if !body.is_empty() {
                 job_log(&id, "info", format!("Inhalt: {body}"));
             }
-            let mut b = reqwest::Client::builder()
+            let b = reqwest::Client::builder()
                 .timeout(std::time::Duration::from_secs(timeout as u64))
                 .danger_accept_invalid_certs(t.insecure_tls);
             #[cfg(target_os = "linux")]
-            if let Some(i) = dev.interface.as_deref() {
-                b = b.interface(i);
-            }
+            let b = match dev.interface.as_deref() {
+                Some(i) => b.interface(i),
+                None => b,
+            };
             let client = b.build().map_err(|e| e.to_string())?;
             let m = reqwest::Method::from_bytes(method.as_bytes())
                 .map_err(|_| format!("Ungültige HTTP-Methode {method}"))?;
