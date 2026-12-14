@@ -1210,7 +1210,19 @@ pub(crate) fn disk_space(dir: &Path) -> Option<(u64, u64)> {
     Some((st.f_bavail as u64 * f, st.f_blocks as u64 * f))
 }
 
-#[cfg(not(unix))]
+/// Freier und gesamter Speicher des Laufwerks (Windows: GetDiskFreeSpaceExW).
+#[cfg(windows)]
+pub(crate) fn disk_space(dir: &Path) -> Option<(u64, u64)> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+    let wide: Vec<u16> = dir.as_os_str().encode_wide().chain(Some(0)).collect();
+    let (mut avail, mut total, mut free) = (0u64, 0u64, 0u64);
+    // SAFETY: nullterminierter UTF-16-Pfad und gültige Ausgabezeiger
+    let ok = unsafe { GetDiskFreeSpaceExW(wide.as_ptr(), &mut avail, &mut total, &mut free) };
+    (ok != 0).then_some((avail, total))
+}
+
+#[cfg(not(any(unix, windows)))]
 pub(crate) fn disk_space(_dir: &Path) -> Option<(u64, u64)> {
     None
 }

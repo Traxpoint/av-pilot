@@ -1096,7 +1096,7 @@ fn udp_socket(target: &SocketAddr, iface: Option<&str>) -> Result<tokio::net::Ud
     };
     let s = Socket::new(domain, Type::DGRAM, Some(Protocol::UDP))?;
     if let Some(dev) = iface {
-        s.bind_device(Some(dev.as_bytes()))
+        crate::netif::bind_socket(&s, dev, !target.is_ipv4(), false)
             .map_err(|e| anyhow!("Schnittstelle {dev} kann nicht gebunden werden: {e}"))?;
     }
     let any: SocketAddr = if target.is_ipv4() {

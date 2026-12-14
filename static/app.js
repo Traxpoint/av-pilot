@@ -8460,6 +8460,8 @@ const HELP_GUIDES = [
   { id: "manuals", icon: "book-open", steps: ["manuals", "manuals-add", "manuals-backup"] },
   // Admin-Menü „Einstellungen“ (Bilder: scripts/doku-screenshots/m_appcfg.js)
   { id: "appcfg", icon: "settings", admin: true, steps: ["acfg-params", "acfg-edit", "acfg-guard", "acfg-more"] },
+  // Installation auf Windows, macOS und Linux (Schaubilder: scripts/doku-screenshots/n_install.js)
+  { id: "install", icon: "download", admin: true, steps: ["inst-choose", "inst-win", "inst-mac", "inst-linux"] },
   // Einrichtung per Umgebungsvariablen (Schaubilder aus scripts/doku-screenshots/f_env.js,
   // Systemzustand-Fotos aus g_env.js)
   { id: "envbase", icon: "sliders-horizontal", admin: true, steps: ["env-where", "env-format", "env-check"] },

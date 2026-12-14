@@ -1,5 +1,7 @@
 //! Netzwerkschnittstellen des Hosts auflisten (für Multi-LAN-Dropdowns).
-//! Nutzt getifaddrs(3) via libc – liefert (Name, IPv4/IPv6-Adresse) pro Interface.
+//! Unix: getifaddrs(3) via libc, Windows: GetAdaptersAddresses (if-addrs) –
+//! liefert (Name, IPv4/IPv6-Adresse) pro Interface. Außerdem die
+//! plattformabhängige Bindung von Sockets an eine Schnittstelle (`bind_*`).
 
 use std::net::IpAddr;
 
@@ -56,7 +58,7 @@ fn kind_override(spec: &str, name: &str) -> Option<IfKind> {
 }
 
 fn kind_from(name: &str, sysfs: &std::path::Path) -> IfKind {
-    if name == "lo" {
+    if name == "lo" || name == "lo0" {
         return IfKind::Loopback;
     }
     // Name darf keine Pfadbestandteile enthalten (kommt aus getifaddrs, trotzdem prüfen)
@@ -82,10 +84,21 @@ fn kind_from(name: &str, sysfs: &std::path::Path) -> IfKind {
     kind_by_name(name)
 }
 
-/// Rückfall ohne sysfs: typische Linux-Namen.
+/// Rückfall ohne sysfs: typische Linux-Namen, dazu Windows-Adapternamen
+/// („WLAN“, „Wi-Fi“, „vEthernet …“) und macOS-Namen (utun, bridge, awdl …).
 fn kind_by_name(name: &str) -> IfKind {
-    const WIRELESS: [&str; 5] = ["wl", "ath", "ra", "wifi", "mlan"];
-    const VIRTUAL: [&str; 11] = [
+    let lower = name.to_ascii_lowercase();
+    let name = lower.as_str();
+    const WIRELESS: [&str; 7] = ["wl", "ath", "ra", "wifi", "mlan", "wi-fi", "drahtlos"];
+    const VIRTUAL: [&str; 19] = [
+        "vethernet",
+        "utun",
+        "bridge",
+        "awdl",
+        "llw",
+        "anpi",
+        "gif",
+        "stf",
         "docker",
         "br-",
         "veth",
@@ -108,6 +121,42 @@ fn kind_by_name(name: &str) -> IfKind {
 }
 
 /// Alle Interfaces mit Adressen (lo eingeschlossen, für Tests/Dokumentation).
+#[cfg(windows)]
+pub fn list() -> Vec<NetIf> {
+    let mut out: Vec<NetIf> = if_addrs::get_if_addrs()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|i| {
+            let ip = i.ip();
+            let prefix = match &i.addr {
+                if_addrs::IfAddr::V4(a) => Some(u32::from(a.netmask).count_ones() as u8),
+                if_addrs::IfAddr::V6(a) => Some(
+                    a.netmask
+                        .octets()
+                        .iter()
+                        .map(|b| b.count_ones())
+                        .sum::<u32>() as u8,
+                ),
+            };
+            let kind = if ip.is_loopback() {
+                IfKind::Loopback
+            } else {
+                kind_of(&i.name)
+            };
+            NetIf {
+                name: i.name,
+                addr: ip.to_string(),
+                prefix,
+                kind,
+            }
+        })
+        .collect();
+    out.sort_by(|a, b| a.name.cmp(&b.name).then(a.addr.cmp(&b.addr)));
+    out
+}
+
+/// Alle Interfaces mit Adressen (lo eingeschlossen, für Tests/Dokumentation).
+#[cfg(unix)]
 pub fn list() -> Vec<NetIf> {
     let mut out = Vec::new();
     unsafe {
@@ -159,6 +208,7 @@ pub fn list() -> Vec<NetIf> {
 }
 
 /// Präfixlänge aus einer sockaddr-Netzmaske (gezählte Einsen).
+#[cfg(unix)]
 unsafe fn netmask_prefix(mask: *const libc::sockaddr, family: i32) -> Option<u8> {
     if mask.is_null() {
         return None;
@@ -234,6 +284,101 @@ pub fn via_wireless(
 /// Gibt es eine Schnittstelle mit diesem Namen?
 pub fn exists(name: &str) -> bool {
     list().iter().any(|i| i.name == name)
+}
+
+// ---------------------------------------------------------------------------
+// Sockets an eine Schnittstelle binden (Multi-LAN)
+// ---------------------------------------------------------------------------
+//
+// Linux: SO_BINDTODEVICE (wie bisher). macOS: IP_BOUND_IF/IPV6_BOUND_IF über
+// den Interface-Index. Windows kennt keine Bindung an ein Gerät: ausgehende
+// TCP-Verbindungen werden an eine Adresse der Schnittstelle gebunden (der
+// Verkehr läuft dann über deren Netz), bei UDP entscheidet das Routing.
+
+/// Erste Adresse der Schnittstelle `dev` in der passenden Adressfamilie.
+#[cfg_attr(any(target_os = "linux", target_os = "macos"), allow(dead_code))]
+fn iface_addr(dev: &str, v6: bool) -> Option<IpAddr> {
+    list()
+        .into_iter()
+        .filter(|i| i.name == dev)
+        .filter_map(|i| i.addr.parse::<IpAddr>().ok())
+        .find(|a| a.is_ipv6() == v6)
+}
+
+/// Schnittstellen-Index (macOS: if_nametoindex).
+#[cfg(target_os = "macos")]
+fn if_index(dev: &str) -> std::io::Result<std::num::NonZeroU32> {
+    let c = std::ffi::CString::new(dev)
+        .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidInput, "Schnittstelle"))?;
+    // SAFETY: c ist ein gültiger, nullterminierter Name
+    let idx = unsafe { libc::if_nametoindex(c.as_ptr()) };
+    std::num::NonZeroU32::new(idx).ok_or_else(|| {
+        std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            format!("Schnittstelle {dev} nicht gefunden"),
+        )
+    })
+}
+
+/// socket2-Socket (vor bind/connect) an die Schnittstelle `dev` binden.
+/// `v6` = IPv6-Socket. Windows: ohne Wirkung (Routing entscheidet), außer
+/// `source_bind` ist gesetzt – dann wird an eine Adresse der Schnittstelle
+/// (Port 0) gebunden; nur für Sockets, die danach nicht selbst `bind` aufrufen.
+pub fn bind_socket(
+    s: &socket2::Socket,
+    dev: &str,
+    v6: bool,
+    source_bind: bool,
+) -> std::io::Result<()> {
+    #[cfg(target_os = "linux")]
+    {
+        let _ = (v6, source_bind);
+        s.bind_device(Some(dev.as_bytes()))
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let _ = source_bind;
+        let idx = if_index(dev)?;
+        if v6 {
+            s.bind_device_by_index_v6(Some(idx))
+        } else {
+            s.bind_device_by_index_v4(Some(idx))
+        }
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    {
+        if !source_bind {
+            return Ok(());
+        }
+        match iface_addr(dev, v6) {
+            Some(ip) => s.bind(&std::net::SocketAddr::new(ip, 0).into()),
+            None => Err(std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                format!("Schnittstelle {dev} hat keine passende Adresse"),
+            )),
+        }
+    }
+}
+
+/// tokio-TcpSocket (vor connect) an die Schnittstelle `dev` binden.
+pub fn bind_tcp(sock: &tokio::net::TcpSocket, dev: &str, v6: bool) -> std::io::Result<()> {
+    #[cfg(target_os = "linux")]
+    {
+        let _ = v6;
+        sock.bind_device(Some(dev.as_bytes()))
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        bind_socket(&socket2::SockRef::from(sock), dev, v6, true)
+    }
+}
+
+/// SO_REUSEPORT setzen, wo es das gibt (nicht unter Windows).
+pub fn reuse_port(s: &socket2::Socket) {
+    #[cfg(unix)]
+    let _ = s.set_reuse_port(true);
+    #[cfg(not(unix))]
+    let _ = s;
 }
 
 #[cfg(test)]

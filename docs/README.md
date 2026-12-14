@@ -36,6 +36,7 @@ eintragen; die Nummern entsprechen den Schritten im Text.
 | 26 | [Geräte-APIs in Multi-Exec](anleitungen/26-geraete-apis.md) | Admins |
 | 24 | [Handbücher und Datenblätter zu Geräten](anleitungen/24-handbuecher.md) | alle (Pflege: Admins) |
 | 27 | [Einstellungen: alle Parameter im Admin-Menü](anleitungen/27-einstellungen.md) | Admins |
+| 28 | [AV Pilot auf Windows, macOS und Linux installieren](anleitungen/28-installation-windows-macos-linux.md) | Admins |
 
 **Einrichtung per Umgebungsvariablen** (seit v1.59 einfacher im Admin-Menü **Einstellungen**, Anleitung 27; sonst am Align Controller in der App-Verwaltung):
 

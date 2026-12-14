@@ -22,7 +22,7 @@ pub fn tcp_connect(
     };
     let socket = socket2::Socket::new(domain, socket2::Type::STREAM, None)?;
     if let Some(dev) = bind_device {
-        socket.bind_device(Some(dev.as_bytes()))?;
+        crate::netif::bind_socket(&socket, dev, addr.is_ipv6(), true)?;
     }
     socket.connect_timeout(&socket2::SockAddr::from(addr), Duration::from_secs(10))?;
     Ok(socket.into())

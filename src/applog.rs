@@ -1109,8 +1109,11 @@ fn space_of(p: &Path) -> (Option<u64>, Option<u64>) {
     (Some(st.f_blocks as u64 * bs), Some(st.f_bavail as u64 * bs))
 }
 #[cfg(not(unix))]
-fn space_of(_p: &Path) -> (Option<u64>, Option<u64>) {
-    (None, None)
+fn space_of(p: &Path) -> (Option<u64>, Option<u64>) {
+    match crate::monitoring::disk_space(p) {
+        Some((free, total)) => (Some(total), Some(free)),
+        None => (None, None),
+    }
 }
 
 fn target_info(i: &Inner, p: &Path) -> TargetInfo {

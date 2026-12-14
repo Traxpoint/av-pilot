@@ -75,12 +75,33 @@ fn install_crypto_provider() {
     let _ = rustls::crypto::ring::default_provider().install_default();
 }
 
+/// Datenordner ohne DATA_DIR. Linux (Container, Entwicklung): `./data` im
+/// Arbeitsverzeichnis. Windows/macOS: Ordner `data` neben der Programmdatei –
+/// ein Doppelklick startet dort unabhängig vom Arbeitsverzeichnis, und ein
+/// Update (neue Version in denselben Ordner entpacken) behält die Daten.
+fn default_data_dir() -> PathBuf {
+    #[cfg(any(windows, target_os = "macos"))]
+    if let Some(dir) = std::env::current_exe()
+        .ok()
+        .and_then(|e| e.parent().map(|p| p.join("data")))
+    {
+        return dir;
+    }
+    PathBuf::from("./data")
+}
+
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     install_crypto_provider();
+    // Windows-Neustart (backup::restart_now) startet einen neuen Prozess, bevor der
+    // alte beendet ist: kurz warten, bis dieser Ports und Dateien freigegeben hat
+    if std::env::var_os("AVPILOT_RESTARTED").is_some() {
+        std::env::remove_var("AVPILOT_RESTARTED");
+        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+    }
     let data_dir = std::env::var("DATA_DIR")
         .map(PathBuf::from)
-        .unwrap_or_else(|_| PathBuf::from("./data"));
+        .unwrap_or_else(|_| default_data_dir());
     // Admin-Menü-Werte (app-settings.json) vor allem anderen laden: Sie haben Vorrang
     // vor den Umgebungsvariablen, alle Module lesen über appcfg::var
     appcfg::init(&data_dir);

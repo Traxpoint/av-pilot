@@ -1,0 +1,36 @@
+# AV Pilot als systemd-Dienst (Paket .deb/.rpm).
+# Eigene Einstellungen in /etc/av-pilot/av-pilot.env (oder später im Admin-Menü
+# „Einstellungen“ der Weboberfläche), nicht in dieser Datei.
+[Unit]
+Description=AV Pilot - AV-Geraete Verbindungsmanager und Ueberwachung
+Documentation=https://github.com/Traxpoint/av-pilot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=avpilot
+Group=avpilot
+Environment=DATA_DIR=/var/lib/av-pilot
+Environment=PORT=8080
+Environment=RUST_LOG=info
+Environment=LOG_ARCHIVE_DIRS=/var/lib/av-pilot/archive
+EnvironmentFile=-/etc/av-pilot/av-pilot.env
+ExecStart=/usr/bin/av-pilot
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+# Ports unter 1024 (z. B. TFTP 69, SNMP-Traps 162) und Bindung an eine
+# Schnittstelle (Multi-LAN, SO_BINDTODEVICE) ohne Root-Rechte
+AmbientCapabilities=CAP_NET_BIND_SERVICE CAP_NET_RAW
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE CAP_NET_RAW
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+PrivateTmp=true
+StateDirectory=av-pilot
+StateDirectoryMode=0750
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

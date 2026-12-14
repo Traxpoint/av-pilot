@@ -4,7 +4,8 @@
 Webbasierter SSH/Telnet/RDP/VNC-Verbindungsmanager mit Firmware-Verteilung (TFTP/SFTP)
 in Rust (GPL-3.0).
 Repo: https://github.com/Traxpoint/av-pilot Deployment als Docker-Image / .app-Datei
-(gzip-komprimierter `docker save`-Tarball) für den NETGEAR Align Controller (GB406).
+(gzip-komprimierter `docker save`-Tarball) für den NETGEAR Align Controller (GB406); seit v1.60 zusätzlich
+als Programm für Windows (ZIP), macOS (universal tar.gz) und Linux (.deb/.rpm/tar.gz) – siehe „Pakete“ unten.
 
 ## Stack
 - Rust (Edition 2021): axum 0.8 (HTTP+WS), ssh2 0.9 (libssh2), ssh-key 0.6,
@@ -18,7 +19,8 @@ Repo: https://github.com/Traxpoint/av-pilot Deployment als Docker-Image / .app-D
   Lucide-Icons (ISC) eingebettet in `static/icons.js` (icon()/iconEl()/inlineIcon(),
   statisch per data-icon; keine Emojis als UI-Icons verwenden),
   Icon: static/icon.svg (+ PNGs).
-- Persistenz: JSON in `$DATA_DIR` (Standard `./data`, im Container `/data`):
+- Persistenz: JSON in `$DATA_DIR` (Standard `./data`, im Container `/data`, Windows/macOS ohne DATA_DIR:
+  `data` neben der Programmdatei (main.rs default_data_dir), .deb/.rpm: `/var/lib/av-pilot`):
   `store.json` (Verbindungen, Gruppen, Snippets) + `manuals.db` + `manuals/` (Handbücher) + `keys/` + `known_hosts` (TOFU)
   + `archives/` + `backups/` (Komplett-Sicherungen, backup.rs) + `app-version.json` + `app-settings.json` (Admin-Menü Einstellungen) + `auth.json` (Login/LDAP/OIDC, 0600) + `vaults/` (Tresore,
   `_team.key`) + `firmware/` + `audit.jsonl` + `tls/` + `ca/` (eigene CA) + `ssh_host_ed25519`.
@@ -313,6 +315,26 @@ Repo: https://github.com/Traxpoint/av-pilot Deployment als Docker-Image / .app-D
   Bilder: scripts/doku-screenshots/m_appcfg.js <lang>. Tests: appcfg::tests, API-ACFG-01..04, UI-28.
 - Frontend-Eingaben: druckbare Zeichen → `text` (Unicode, layout-sicher);
   Tastenkombis/Steuertasten → `key` (Browser `code` → Scancode/Keysym).
+
+## Pakete für Windows, macOS, Linux (seit v1.60)
+- Workflow `.github/workflows/packages.yml` (Release published, PRs mit Paket-/Abhängigkeitsänderungen,
+  manuell mit Tag): Linux im Container almalinux:8 (glibc 2.28) mit Feature `vendored-openssl`
+  (OpenSSL statisch für libssh2/ldap3), nfpm (`packaging/linux/nfpm.yaml`, Binärdatei vorher nach
+  target/package/av-pilot) → .deb/.rpm + tar.gz; Installationstest auf Debian 12, Ubuntu 22.04, Rocky 9,
+  Alma 8, Fedora; macOS-14: arm64 + x86_64 → lipo universal, ad-hoc codesign; Windows-2022: MSVC,
+  libssh2 mit WinCNG (kein OpenSSL). Jeder Build läuft durch `packaging/smoke-test.sh`. Job publish
+  lädt hoch und ruft `scripts/release-checksums.sh --update <tag>` (SHA256SUMS über alle Pakete,
+  bestehende Summen bleiben, Notes-Abschnitt ersetzt). tests.yml-Job `portability`: Clippy auf Windows/macOS.
+- Plattformcode: Schnittstellenbindung NUR über `netif::bind_tcp` (tokio) bzw. `netif::bind_socket`
+  (socket2, `source_bind` nur für Sockets ohne eigenes bind) und `netif::reuse_port` – nie direkt
+  `bind_device`/`set_reuse_port`. Linux SO_BINDTODEVICE, macOS IP_BOUND_IF (Index), Windows Absenderadresse
+  bzw. Routing. Unix-only APIs immer mit `#[cfg(unix)]` + Gegenstück (Rechte 0600, statvfs →
+  monitoring::disk_space mit GetDiskFreeSpaceExW, exec → backup::restart_now startet unter Windows neu mit
+  AVPILOT_RESTARTED). Windows prüfen: `cargo clippy --target x86_64-pc-windows-gnu` (gcc-mingw-w64-x86-64).
+- Paketinhalt: `packaging/` (LIESMICH.txt/README.txt, linux/ Dienst + env + Skripte, macos/*.command,
+  windows/*.cmd mit CRLF). Datei-Namen: av-pilot-<v>-windows-x86_64.zip, -macos-universal.tar.gz,
+  -linux-x86_64.tar.gz, av-pilot_<v>-1_amd64.deb, av-pilot-<v>-1.x86_64.rpm. Doku: Anleitung 28, F1 „install“
+  (Schaubilder scripts/doku-screenshots/n_install.js).
 
 ## Build & Test
 - `cargo check` / `cargo run` (benötigt libssh2-1-dev, pkg-config, libssl-dev).

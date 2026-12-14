@@ -882,7 +882,7 @@ async fn tcp_probe(ip: IpAddr, port: u16, iface: Option<&str>) -> Option<bool> {
     };
     let sock = sock.ok()?;
     if let Some(dev) = iface {
-        sock.bind_device(Some(dev.as_bytes())).ok()?;
+        crate::netif::bind_tcp(&sock, dev, ip.is_ipv6()).ok()?;
     }
     match tokio::time::timeout(
         Duration::from_secs(2),

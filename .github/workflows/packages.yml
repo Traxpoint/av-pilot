@@ -1,0 +1,241 @@
+name: Packages (Linux, macOS, Windows)
+
+# Baut AV Pilot als eigenständiges Programm für Windows, macOS und Linux
+# (.deb, .rpm, .tar.gz) – zusätzlich zur .app-Datei (Docker-Image) für den
+# NETGEAR Align Controller. Beschreibung: docs/anleitungen/28-installation-windows-macos-linux.md
+#
+# - Veröffentlichtes Release: baut den Tag, prüft jedes Paket mit einem
+#   Startversuch und hängt die Pakete samt aktualisierter SHA256SUMS an.
+# - Pull Request (Pakete/Abhängigkeiten geändert) und manuell ohne Tag: nur
+#   bauen und prüfen, Pakete als Workflow-Artefakte (7 Tage).
+# - Manuell mit Tag (Actions → Run workflow): Pakete für ein älteres Release nachreichen.
+on:
+  release:
+    types: [published]
+  pull_request:
+    paths:
+      - Cargo.toml
+      - Cargo.lock
+      - build.rs
+      - packaging/**
+      - scripts/release-checksums.sh
+      - .github/workflows/packages.yml
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v1.60.0) to build and attach; empty = build only'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: packages-${{ github.event.release.tag_name || inputs.tag || github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  REF: ${{ github.event.release.tag_name || inputs.tag || github.sha }}
+  NFPM_VERSION: 2.49.2
+
+jobs:
+  linux:
+    name: Linux x86_64 (.deb, .rpm, .tar.gz)
+    runs-on: ubuntu-24.04
+    # Ältere glibc (2.28): läuft auf Debian 10+, Ubuntu 20.04+, RHEL/Rocky/Alma 8+
+    container: almalinux:8
+    steps:
+      - name: Install build tools
+        run: |
+          dnf install -y --setopt=install_weak_deps=False \
+            gcc gcc-c++ make perl-core perl-IPC-Cmd git curl tar gzip findutils which
+          curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.REF }}
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@v2
+      - name: Version
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          echo "VERSION=$(grep '^version' Cargo.toml | head -1 | cut -d'"' -f2)" >> "$GITHUB_ENV"
+          echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
+      - name: Build (release, OpenSSL statisch)
+        run: cargo build --release --locked --features vendored-openssl
+      - name: Smoke test
+        run: packaging/smoke-test.sh target/release/av-pilot
+      - name: Packages
+        run: |
+          curl -sSfL -o /tmp/nfpm.tgz \
+            "https://github.com/goreleaser/nfpm/releases/download/v${NFPM_VERSION}/nfpm_${NFPM_VERSION}_Linux_x86_64.tar.gz"
+          tar -xzf /tmp/nfpm.tgz -C /usr/local/bin nfpm
+          mkdir -p dist
+          mkdir -p target/package && cp target/release/av-pilot target/package/av-pilot
+          nfpm package --config packaging/linux/nfpm.yaml --packager deb --target dist/
+          nfpm package --config packaging/linux/nfpm.yaml --packager rpm --target dist/
+          d="av-pilot-${VERSION}-linux-x86_64"
+          mkdir -p "/tmp/$d"
+          cp target/release/av-pilot packaging/linux/av-pilot-starten.sh \
+             packaging/LIESMICH.txt packaging/README.txt LICENSE "/tmp/$d/"
+          cp packaging/linux/av-pilot.service "/tmp/$d/av-pilot.service.example"
+          tar -C /tmp -czf "dist/$d.tar.gz" "$d"
+          ls -l dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pkg-linux
+          path: dist/*
+          retention-days: 7
+
+  # Pakete auf frischen Systemen installieren und starten
+  linux-install:
+    name: Install test ${{ matrix.image }}
+    needs: linux
+    runs-on: ubuntu-24.04
+    container: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["debian:12", "ubuntu:22.04", "rockylinux:9", "almalinux:8", "fedora:latest"]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: pkg-linux
+          path: dist
+      - name: Install package
+        run: |
+          if command -v apt-get >/dev/null; then
+            apt-get update -qq && apt-get install -y -qq curl ./dist/*.deb
+          else
+            dnf install -y ./dist/*.rpm curl
+          fi
+          id avpilot
+          test -f /usr/lib/systemd/system/av-pilot.service
+          test -f /etc/av-pilot/av-pilot.env
+          test -d /var/lib/av-pilot
+      - name: Start as service user (no systemd in containers)
+        run: |
+          su -s /bin/sh avpilot -c 'DATA_DIR=/var/lib/av-pilot TLS_MODE=off PORT=18080 /usr/bin/av-pilot' > /tmp/avp.log 2>&1 &
+          for i in $(seq 1 60); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/ || true)
+            [ "$code" = 200 ] && break
+            sleep 1
+          done
+          cat /tmp/avp.log | tail -20
+          [ "$code" = 200 ] || { echo "Weboberfläche antwortet nicht ($code)"; exit 1; }
+          test -f /var/lib/av-pilot/auth.json
+      - name: Remove package (data stays)
+        run: |
+          pkill av-pilot || true
+          if command -v apt-get >/dev/null; then apt-get remove -y -qq av-pilot; else dnf remove -y av-pilot; fi
+          test ! -e /usr/bin/av-pilot
+          test -d /var/lib/av-pilot
+
+  macos:
+    name: macOS universal (Apple silicon + Intel)
+    runs-on: macos-14
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.REF }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+      - name: Version
+        run: |
+          echo "VERSION=$(grep '^version' Cargo.toml | head -1 | cut -d'"' -f2)" >> "$GITHUB_ENV"
+          echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
+      - name: Build (arm64 + x86_64, OpenSSL statisch)
+        run: |
+          cargo build --release --locked --features vendored-openssl --target aarch64-apple-darwin
+          cargo build --release --locked --features vendored-openssl --target x86_64-apple-darwin
+          lipo -create -output av-pilot \
+            target/aarch64-apple-darwin/release/av-pilot target/x86_64-apple-darwin/release/av-pilot
+          lipo -info av-pilot
+          # Ad-hoc-Signatur (keine Apple-Entwickler-ID): nötig, damit Apple silicon startet
+          codesign --force --sign - av-pilot
+          otool -L av-pilot
+      - name: Smoke test
+        run: packaging/smoke-test.sh ./av-pilot
+      - name: Package
+        run: |
+          d="av-pilot-${VERSION}-macos-universal"
+          mkdir -p "/tmp/$d" dist
+          cp av-pilot packaging/macos/*.command packaging/LIESMICH.txt packaging/README.txt LICENSE "/tmp/$d/"
+          chmod +x "/tmp/$d/av-pilot" "/tmp/$d/"*.command
+          tar -C /tmp -czf "dist/$d.tar.gz" "$d"
+          ls -l dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pkg-macos
+          path: dist/*
+          retention-days: 7
+
+  windows:
+    name: Windows x86_64
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.REF }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Version
+        shell: bash
+        run: |
+          echo "VERSION=$(grep '^version' Cargo.toml | head -1 | cut -d'"' -f2)" >> "$GITHUB_ENV"
+          echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
+      - name: Build (release; libssh2 mit Windows-Krypto, kein OpenSSL)
+        run: cargo build --release --locked
+      - name: Smoke test
+        shell: bash
+        run: packaging/smoke-test.sh target/release/av-pilot.exe
+      - name: Package
+        shell: pwsh
+        run: |
+          $d = "av-pilot-$env:VERSION-windows-x86_64"
+          New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP\$d", dist | Out-Null
+          Copy-Item target\release\av-pilot.exe, packaging\windows\*.cmd, packaging\LIESMICH.txt, packaging\README.txt, LICENSE -Destination "$env:RUNNER_TEMP\$d"
+          Compress-Archive -Path "$env:RUNNER_TEMP\$d" -DestinationPath "dist\$d.zip"
+          Get-ChildItem dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pkg-windows
+          path: dist/*
+          retention-days: 7
+
+  publish:
+    name: Attach to release
+    needs: [linux, linux-install, macos, windows]
+    if: github.event_name == 'release' || inputs.tag != ''
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency:
+      group: release-checksums
+    steps:
+      # Prüfsummen-Skript immer vom Standard-Branch
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: pkg-*
+          path: dist
+          merge-multiple: true
+      - name: Upload packages and update SHA256SUMS
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          ls -l dist
+          gh release upload "$TAG" dist/* --clobber
+          ./scripts/release-checksums.sh --update "$TAG"

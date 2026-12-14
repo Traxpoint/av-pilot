@@ -129,7 +129,7 @@ async fn run_inner(
     // Multi-LAN: optional an eine Schnittstelle binden (SO_BINDTODEVICE)
     let socket = tokio::net::TcpSocket::new_v4()?;
     if let Some(dev) = &conn.bind_device {
-        socket.bind_device(Some(dev.as_bytes()))?;
+        crate::netif::bind_tcp(&socket, dev, false)?;
     }
     let addr = tokio::net::lookup_host((conn.host.as_str(), conn.port))
         .await?

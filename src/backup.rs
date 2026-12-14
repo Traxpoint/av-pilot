@@ -496,6 +496,13 @@ pub fn estimate(data_dir: &Path, inc: &Includes) -> u64 {
 }
 
 /// Freier Platz im Dateisystem von `p` (Bytes).
+#[cfg(not(unix))]
+pub fn free_space(p: &Path) -> Option<u64> {
+    crate::monitoring::disk_space(p).map(|(free, _)| free)
+}
+
+/// Freier Platz im Dateisystem von `p` (Bytes).
+#[cfg(unix)]
 pub fn free_space(p: &Path) -> Option<u64> {
     use std::os::unix::ffi::OsStrExt;
     let c = std::ffi::CString::new(p.as_os_str().as_bytes()).ok()?;
@@ -532,8 +539,11 @@ pub fn backups_dir(data_dir: &Path) -> PathBuf {
 
 fn ensure_private_dir(p: &Path) -> io::Result<()> {
     fs::create_dir_all(p)?;
-    use std::os::unix::fs::PermissionsExt;
-    let _ = fs::set_permissions(p, fs::Permissions::from_mode(0o700));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(p, fs::Permissions::from_mode(0o700));
+    }
     Ok(())
 }
 
@@ -1270,6 +1280,7 @@ pub fn restart_soon(state: Arc<AppState>) {
     });
 }
 
+#[cfg(unix)]
 pub(crate) fn restart_now() {
     use std::os::unix::process::CommandExt;
     let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("/proc/self/exe"));
@@ -1279,6 +1290,25 @@ pub(crate) fn restart_now() {
     // exec kehrt nur bei Fehler zurück: Prozess beenden, der Container-Neustart übernimmt
     tracing::error!("Neustart per exec fehlgeschlagen ({err}) – Prozess wird beendet");
     std::process::exit(75);
+}
+
+/// Windows kennt kein exec: neuen Prozess mit denselben Argumenten starten
+/// (erbt Konsole und Umgebung) und diesen beenden. Als Windows-Dienst startet
+/// der Dienstmanager neu.
+#[cfg(not(unix))]
+pub(crate) fn restart_now() {
+    let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("av-pilot.exe"));
+    match std::process::Command::new(&exe)
+        .args(std::env::args_os().skip(1))
+        .env("AVPILOT_RESTARTED", "1")
+        .spawn()
+    {
+        Ok(_) => std::process::exit(0),
+        Err(e) => {
+            tracing::error!("Neustart fehlgeschlagen ({e}) – Prozess wird beendet");
+            std::process::exit(75);
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------

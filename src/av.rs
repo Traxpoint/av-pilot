@@ -764,9 +764,9 @@ fn mcast_listener(
     use socket2::{Domain, Protocol, Socket, Type};
     let s = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP))?;
     s.set_reuse_address(true)?;
-    let _ = s.set_reuse_port(true);
+    crate::netif::reuse_port(&s);
     if let Some(dev) = iface {
-        s.bind_device(Some(dev.as_bytes()))?;
+        crate::netif::bind_socket(&s, dev, false, false)?;
     }
     let bind: SocketAddr = (Ipv4Addr::UNSPECIFIED, port).into();
     s.bind(&bind.into())?;
@@ -779,7 +779,7 @@ fn mdns_socket(iface: Option<&str>) -> Result<tokio::net::UdpSocket> {
     use socket2::{Domain, Protocol, Socket, Type};
     let s = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP))?;
     if let Some(dev) = iface {
-        s.bind_device(Some(dev.as_bytes()))?;
+        crate::netif::bind_socket(&s, dev, false, false)?;
     }
     if let Some(a) = iface_v4(iface) {
         s.set_multicast_if_v4(&a)?;
@@ -1246,9 +1246,9 @@ fn sacn_listener(iface: Option<&str>) -> Result<tokio::net::UdpSocket> {
     use socket2::{Domain, Protocol, Socket, Type};
     let s = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP))?;
     s.set_reuse_address(true)?;
-    let _ = s.set_reuse_port(true);
+    crate::netif::reuse_port(&s);
     if let Some(dev) = iface {
-        s.bind_device(Some(dev.as_bytes()))?;
+        crate::netif::bind_socket(&s, dev, false, false)?;
     }
     let bind: SocketAddr = (Ipv4Addr::UNSPECIFIED, SACN_PORT).into();
     s.bind(&bind.into())?;
@@ -1265,10 +1265,10 @@ fn artnet_socket(iface: Option<&str>) -> Result<tokio::net::UdpSocket> {
     let make = |port: u16| -> Result<Socket> {
         let s = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP))?;
         s.set_reuse_address(true)?;
-        let _ = s.set_reuse_port(true);
+        crate::netif::reuse_port(&s);
         s.set_broadcast(true)?;
         if let Some(dev) = iface {
-            s.bind_device(Some(dev.as_bytes()))?;
+            crate::netif::bind_socket(&s, dev, false, false)?;
         }
         let bind: SocketAddr = (Ipv4Addr::UNSPECIFIED, port).into();
         s.bind(&bind.into())?;
@@ -1460,7 +1460,7 @@ async fn http_get(ip: IpAddr, port: u16, path: &str, iface: Option<&str>) -> Opt
         IpAddr::V6(_) => tokio::net::TcpSocket::new_v6().ok()?,
     };
     if let Some(dev) = iface {
-        sock.bind_device(Some(dev.as_bytes())).ok()?;
+        crate::netif::bind_tcp(&sock, dev, ip.is_ipv6()).ok()?;
     }
     let addr = SocketAddr::new(ip, port);
     let mut s = tokio::time::timeout(Duration::from_millis(800), sock.connect(addr))

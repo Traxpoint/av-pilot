@@ -1,0 +1,42 @@
+AV Pilot – AV-Geräte Verbindungsmanager und Überwachung
+=======================================================
+
+Dieses Paket enthält AV Pilot als eigenständiges Programm (ohne Docker).
+Ausführliche Anleitung: https://github.com/Traxpoint/av-pilot/blob/master/docs/anleitungen/28-installation-windows-macos-linux.md
+
+Windows (av-pilot-<Version>-windows-x86_64.zip)
+  1. ZIP in einen eigenen Ordner entpacken, z. B. C:\AV-Pilot
+     (nicht nach "C:\Programme" – dort darf das Programm keine Daten schreiben).
+  2. "AV Pilot starten.cmd" doppelklicken. Beim ersten Start fragen
+     SmartScreen ("Weitere Informationen" → "Trotzdem ausführen") und die
+     Windows-Firewall ("Zugriff zulassen") nach.
+  3. Der Browser öffnet https://localhost:8080 – Zertifikatswarnung bestätigen,
+     anmelden mit admin / password (Wechsel wird erzwungen).
+  Dauerbetrieb: "Autostart einrichten.cmd" per Rechtsklick "Als Administrator
+  ausführen" (startet AV Pilot beim Hochfahren, auch ohne Anmeldung).
+
+macOS (av-pilot-<Version>-macos-universal.tar.gz, Apple Silicon und Intel)
+  1. Archiv entpacken (Doppelklick) und den Ordner z. B. in den Benutzerordner legen.
+  2. "AV Pilot starten.command" mit Rechtsklick → "Öffnen" starten (beim ersten
+     Mal nötig, da das Programm nicht von Apple signiert ist).
+  3. Der Browser öffnet https://localhost:8080 – anmelden mit admin / password.
+  Dauerbetrieb: "Autostart ein-aus.command" startet AV Pilot bei jeder Anmeldung.
+
+Linux
+  Debian/Ubuntu:          sudo apt install ./av-pilot_<Version>-1_amd64.deb
+  Red Hat/Rocky/Alma/Fedora: sudo dnf install ./av-pilot-<Version>-1.x86_64.rpm
+  → Dienst "av-pilot" läuft sofort, Daten in /var/lib/av-pilot,
+    Einstellungen in /etc/av-pilot/av-pilot.env.
+  Andere Distributionen: av-pilot-<Version>-linux-x86_64.tar.gz entpacken und
+  ./av-pilot-starten.sh ausführen.
+
+Daten
+  Windows/macOS/tar.gz: Ordner "data" neben dem Programm. Update = neue Version
+  in denselben Ordner entpacken (vorher AV Pilot beenden); die Daten bleiben.
+  Vor jedem Versionswechsel legt AV Pilot selbst eine Sicherung an.
+
+Ports (Standard): 8080/TCP Weboberfläche, 1069/UDP TFTP, 2222/TCP SFTP,
+1162/UDP SNMP-Traps. Geräte-Suche und Überwachung brauchen Zugang zum
+Netz der AV-Geräte (kabelgebunden oder WLAN).
+
+Lizenz: GPL-3.0-or-later (siehe LICENSE)
