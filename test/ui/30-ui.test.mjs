@@ -636,6 +636,62 @@ describe("Weboberfläche im Browser", opt, () => {
     await page.context().close();
   });
 
+  test("UI-28 Einstellungen (Admin-Menü): alle Parameter, Herkunft, Speichern mit Hinweis „nach Neustart“, Zurücksetzen, weitere Einstellungen, Bestätigungsleiste", async () => {
+    const admin = await setupAdminApi();
+    const page = await newPage();
+    await uiLogin(page);
+    await page.click("#btn-appcfg");
+    await page.waitForSelector("#modal-appcfg:not(.hidden) .acfg-row");
+    // Alle Gruppen in der Navigation, PORT aus der Umgebung (Test-Harness), Netzwerkzugang gekennzeichnet
+    assert.equal(await page.locator("#acfg-nav .acfg-nav-item").count(), 11);
+    assert.match(await page.textContent("#acfg-row-PORT .acfg-head"), /Umgebung.*Netzwerkzugang/);
+    assert.equal(await page.inputValue("#acfg-row-PORT input"), String(app.port));
+    // Suche
+    await page.fill("#acfg-filter", "PEER_");
+    assert.equal(await page.locator(".acfg-row").count(), 5);
+    await page.fill("#acfg-filter", "");
+    // Ändern, speichern → „nach Neustart“, Neustart-Knopf; Wert landet im Backend
+    await page.fill("#acfg-row-BACKUP_KEEP input", "6");
+    assert.ok(await page.isVisible("#acfg-row-BACKUP_KEEP.dirty"));
+    assert.match(await page.textContent("#acfg-dirty"), /1/);
+    await page.click("#btn-acfg-save");
+    await page.waitForSelector("#acfg-row-BACKUP_KEEP .acfg-badge.pending");
+    assert.ok(await page.isVisible("#btn-acfg-restart"));
+    const cfg = (await admin.get("/api/appconfig")).json;
+    assert.equal(cfg.items.find((i) => i.key === "BACKUP_KEEP").saved, "6");
+    // Ungültiger Wert: Fehlermeldung, nichts gespeichert
+    await page.fill("#acfg-row-HEARTBEAT_INTERVAL input", "5");
+    await page.click("#btn-acfg-save");
+    await page.waitForSelector("#toast.error");
+    assert.match(await page.textContent("#toast"), /HEARTBEAT_INTERVAL/);
+    await page.click("#btn-acfg-discard");
+    // Zurücksetzen → wieder Standard
+    await page.click("#acfg-row-BACKUP_KEEP .acfg-ctl .btn");
+    await page.click("#btn-acfg-save");
+    await page.waitForFunction(() => !document.querySelector("#acfg-row-BACKUP_KEEP .acfg-badge.pending"));
+    assert.equal((await admin.get("/api/appconfig")).json.items.find((i) => i.key === "BACKUP_KEEP").ui_set, false);
+    // Nur-Umgebung-Parameter gesperrt
+    assert.ok(await page.isDisabled("#acfg-row-DATA_DIR input"));
+    // Weitere Einstellungen: Karte öffnet Logging → Einstellungen
+    await page.click('[data-acfg-tab="more"]');
+    assert.equal(await page.locator(".acfg-more-card").count(), 10);
+    await page.locator(".acfg-more-card", { hasText: "Logging" }).click();
+    await page.waitForSelector("#modal-logs:not(.hidden) #log-settings:not(.hidden)");
+    assert.ok(await page.isHidden("#modal-appcfg"));
+    // Bestätigungsleiste (Anzeige) mit Countdown
+    await page.evaluate(() => applyGuardState({ active: true, remaining_s: 125, keys: ["PORT"] }));
+    assert.match(await page.textContent("#acfg-guard-text"), /PORT.*2:0[45]/);
+    await page.evaluate(() => applyGuardState(null));
+    assert.ok(await page.isHidden("#acfg-guard"));
+    await page.context().close();
+    // Betrachter: kein Zahnrad
+    await createUser(admin, "ui-einst", "Ui-Einst-2026").catch(() => {});
+    const vp = await newPage();
+    await uiLogin(vp, "ui-einst", "Ui-Einst-2026");
+    assert.ok(await vp.isHidden("#btn-appcfg"));
+    await vp.context().close();
+  });
+
   test("UI-13 Keine JavaScript-Fehler über alle Browser-Tests", () => {
     assert.deepEqual(errors, []);
   });

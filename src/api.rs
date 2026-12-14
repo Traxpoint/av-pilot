@@ -83,6 +83,14 @@ fn bearer_token(headers: &axum::http::HeaderMap) -> Option<String> {
 }
 
 /// Eingeloggten Benutzernamen ermitteln (None = nicht eingeloggt).
+/// Für andere Module (appcfg.rs): angemeldeter Benutzer.
+pub(crate) fn session_user_pub(
+    state: &AppState,
+    headers: &axum::http::HeaderMap,
+) -> Option<String> {
+    session_user(state, headers)
+}
+
 fn session_user(state: &AppState, headers: &axum::http::HeaderMap) -> Option<String> {
     let token = bearer_token(headers)?;
     state.auth.session_username(&token)
@@ -501,7 +509,7 @@ pub struct LoginBody {
 /// sonst könnte jeder Client im LAN seine Adresse frei wählen (WEB_ALLOW und
 /// IP-Login-Bremse wären umgehbar).
 fn trusted_proxies() -> Vec<(std::net::IpAddr, u8)> {
-    crate::forward::parse_cidr_list(&std::env::var("TRUSTED_PROXIES").unwrap_or_default())
+    crate::forward::parse_cidr_list(&crate::appcfg::var("TRUSTED_PROXIES").unwrap_or_default())
 }
 
 /// Client-IP bestimmen: Peer-Adresse; Proxy-Header nur, wenn der Peer in
@@ -647,7 +655,7 @@ fn external_base(headers: &axum::http::HeaderMap) -> String {
         .and_then(|v| v.to_str().ok())
         .map(|s| s.to_string())
         .unwrap_or_else(|| {
-            let tls = std::env::var("TLS_MODE").unwrap_or_else(|_| "https".to_string());
+            let tls = crate::appcfg::var("TLS_MODE").unwrap_or_else(|_| "https".to_string());
             if tls.eq_ignore_ascii_case("off") {
                 "http".to_string()
             } else {
@@ -3310,7 +3318,7 @@ pub async fn firmware_servers(State(state): State<Arc<AppState>>) -> Json<serde_
         .collect();
 
     // Explizit konfigurierte öffentliche Adressen haben Vorrang
-    let public: Vec<String> = std::env::var("PUBLIC_HOSTS")
+    let public: Vec<String> = crate::appcfg::var("PUBLIC_HOSTS")
         .unwrap_or_default()
         .split(',')
         .map(|s| s.trim().to_string())

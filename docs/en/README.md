@@ -32,8 +32,9 @@ app: press **F1** and open the **Guides** tab.
 | 25 | [Macros and scripts in Multi-Exec](guides/25-macros-and-scripts.md) | everyone |
 | 26 | [Device APIs in Multi-Exec](guides/26-device-apis.md) | admins |
 | 24 | [Manuals and datasheets for devices](guides/24-manuals.md) | all (maintenance: admins) |
+| 27 | [Settings: all parameters in the admin menu](guides/27-settings.md) | admins |
 
-**Setup with environment variables** (on the Align Controller in the app management):
+**Setup with environment variables** (since v1.59 easier in the admin menu **Settings**, guide 27; otherwise on the Align Controller in the app management):
 
 | No. | Guide | For |
 |---|---|---|

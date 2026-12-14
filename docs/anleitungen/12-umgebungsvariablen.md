@@ -4,6 +4,10 @@ Wo und wie Sie Umgebungsvariablen am Align Controller eintragen, wie die Werte a
 
 Diese Anleitung steht auch in der App: **F1** → Reiter **Anleitungen**.
 
+> **Einfacher seit v1.59:** Alle diese Werte im Admin-Menü **Einstellungen** (Zahnrad) setzen, siehe
+> [Anleitung 27](27-einstellungen.md). Dort gespeicherte Werte haben Vorrang vor den Umgebungsvariablen der App.
+> Der Weg unten ist nur noch für `DATA_DIR`, `AVPILOT_TOKEN`, `SETTINGS_OVERRIDE`, Port-Zuordnungen und Volumes nötig.
+
 ## Wo werden Umgebungsvariablen eingetragen?
 
 ![Wo werden Umgebungsvariablen eingetragen?](../../static/help/de/env-where.png)

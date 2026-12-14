@@ -6,6 +6,23 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.59.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.59.0) – 2026-12-14
+
+Admin menu for all app parameters and environment variables / Admin-Menü für alle App-Parameter und Umgebungsvariablen
+
+- **Admin-Menü „Einstellungen“** (Zahnrad in der oberen Leiste, nur Admins): alle 52 Parameter der App, auch sämtliche Umgebungsvariablen, nach Gruppen geordnet, mit Suche, Beschreibung (de/en/fr), Standard- und Umgebungswert und der Herkunft des verwendeten Werts (Standard, Umgebung, Admin-Menü).
+- **Vorrang Admin-Menü > Umgebungsvariable > Standard**: Werte werden in `/data/app-settings.json` gespeichert (0600) und gelten nach einem Neustart, den das Menü per Klick auslöst. Auf dem Align Controller muss die App-Verwaltung dafür nicht mehr geöffnet werden.
+- **Prüfung beim Speichern** (Bereiche, IP-/CIDR-Listen, Pfade, URLs, `PEER_KEY`-Länge, TLS-Zertifikat lesbar, eigene Adresse in `WEB_ALLOW`), Geheimnisse (`PEER_KEY`, `HEARTBEAT_URL`) werden nie angezeigt, jede Änderung im Audit-Log ohne Geheimnisse.
+- **Schutz vor Aussperren**: Änderungen am Netzwerkzugang (Port, TLS, Adressen, Allowlist, Proxys) müssen nach dem Neustart innerhalb von 10 Minuten bestätigt werden; sonst, bei Startfehlern des Webservers oder nach drei unbestätigten Starts stellt AV Pilot die alten Werte wieder her. Notbremse `SETTINGS_OVERRIDE=off`.
+- **Reiter „Weitere Einstellungen in der App“** öffnet per Klick die Einstellungen, die in der App selbst liegen (Benutzer/LDAP/SSO, E-Mail-Server, Logging, Schwellwerte, Traps, Datenbank, eigene Standards, Firmware-Server, CA, Sicherung).
+- Neue F1-Anleitung (de/en/fr), Anleitung 27 (de/en), Konfigurationsreferenz und Anleitung 12 ergänzt; Tests API-ACFG-01..04, UI-26 und Unit-Tests.
+- **Admin menu “Settings”** (gear icon in the top bar, admins only): all 52 app parameters, including every environment variable, grouped, with search, description (de/en/fr), default and environment value and the source of the value in use (default, environment, admin menu).
+- **Precedence admin menu > environment variable > default**: values are stored in `/data/app-settings.json` (0600) and apply after a restart, which the menu triggers with one click. On the Align Controller the app management no longer needs to be opened for this.
+- **Validation on save** (ranges, IP/CIDR lists, paths, URLs, `PEER_KEY` length, TLS certificate readable, own address in `WEB_ALLOW`); secrets (`PEER_KEY`, `HEARTBEAT_URL`) are never displayed; every change in the audit log without secrets.
+- **Lock-out protection**: network access changes (port, TLS, addresses, allowlist, proxies) must be confirmed within 10 minutes after the restart; otherwise, if the web server fails to start, or after three unconfirmed starts, AV Pilot restores the old values. Emergency brake `SETTINGS_OVERRIDE=off`.
+- **Tab “More settings in the app”** opens the settings stored in the app itself with one click (users/LDAP/SSO, e-mail server, logging, thresholds, traps, database, own standards, firmware servers, CA, backup).
+- New F1 guide (de/en/fr), guide 27 (de/en), configuration reference and guide 12 updated; tests API-ACFG-01..04, UI-26 and unit tests.
+
 ## [1.58.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.58.1) – 2026-12-13
 
 Macros, scripts and Multi-Exec in one menu item / Makros, Skripte und Multi-Exec in einem Menüpunkt

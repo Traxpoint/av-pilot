@@ -2,7 +2,10 @@
 
 
 These settings are made via environment variables of the app (everything else is set in the
-interface). Where and how to enter them on the Align Controller and what valid values look like is
+interface). **Since v1.59 every value can also be set in the admin menu [Settings](guides/27-settings.md)**
+(gear icon in the top bar, admins only). Order: admin menu > environment variable > default. Values are stored
+in `data/app-settings.json` and apply after a restart, which the menu triggers. Only `DATA_DIR`,
+`AVPILOT_TOKEN` and `SETTINGS_OVERRIDE` exist solely as environment variables. Where and how to enter them on the Align Controller and what valid values look like is
 shown in guides [12 to 17](guides/12-environment-variables.md), e.g.
 [Pair a second Align Controller](guides/13-active-active.md).
 
@@ -86,7 +89,9 @@ Values saved in the UI (`logs/settings.json`) take precedence. See [guide 10](gu
 | `BACKUP_AUTO` | `on` | Automatic backup of the old data at the first start of a new version (`off` = none). See [guide 22](guides/22-backup-and-update.md) |
 | `BACKUP_KEEP` | `3` | Number of automatic backups (before update / before restore) kept in `data/backups`, 1–20 |
 | `AVPILOT_TOKEN` | *(empty)* | Only on the very first start: initial password for `admin`. Not an API token |
-| `RUST_LOG` | `info` | Log level |
+| `RUST_LOG` | `info` | Level of the console output |
+| `HOSTNAME` | host name of the container | Name of this node in mails, webhooks and syslog messages |
+| `SETTINGS_OVERRIDE` | `on` | `off` = ignore all values saved in the admin menu **Settings** (emergency brake if a value prevents access). Environment variable only |
 | `PEER_URL` | *(empty)* | Active-active: address of the second AV Pilot node, e.g. `https://10.0.0.2:8080` (empty = no redundancy) |
 | `PEER_KEY` | *(empty)* | Active-active: shared key of both nodes, at least 32 characters |
 | `PEER_ADOPT` | `off` | Active-active: `on` = this node takes over the partner's configuration at the first sync and discards its own devices including history. Only needed if both nodes already had devices; set back to `off` afterwards |
@@ -112,6 +117,7 @@ Values saved in the UI (`logs/settings.json`) take precedence. See [guide 10](gu
 | `tls/` | Self-signed certificate |
 | `ca/` | Own certificate authority (root key only encrypted, intermediate CA, web interface certificate) |
 | `backups/` | Full backups (`*.avpbak`): manual (encrypted), automatic before updates/restores (unencrypted); `last-restore.json` |
+| `app-settings.json` | Parameters saved in the admin menu **Settings** (0600), plus a pending confirmation of network changes |
 | `app-version.json` | Version that last wrote the data (triggers the automatic backup on a version change) |
 | `peer-node.id` | Node ID for active-active |
 | `ssh_host_ed25519` | Host key of the SFTP server |

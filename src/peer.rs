@@ -152,13 +152,13 @@ fn get() -> Option<&'static Peer> {
 /// Fehlerhafte Einstellungen schalten die Redundanz ab und werden laut gemeldet.
 pub fn init(state: &AppState) {
     let node = node_id(&state.data_dir);
-    let url = std::env::var("PEER_URL")
+    let url = crate::appcfg::var("PEER_URL")
         .unwrap_or_default()
         .trim()
         .trim_end_matches('/')
         .to_string();
-    let key = std::env::var("PEER_KEY").unwrap_or_default();
-    let traps = match std::env::var("PEER_TRAPS")
+    let key = crate::appcfg::var("PEER_KEY").unwrap_or_default();
+    let traps = match crate::appcfg::var("PEER_TRAPS")
         .unwrap_or_default()
         .trim()
         .to_ascii_lowercase()
@@ -255,7 +255,7 @@ pub fn init(state: &AppState) {
 }
 
 fn env_on(name: &str) -> bool {
-    std::env::var(name)
+    crate::appcfg::var(name)
         .map(|v| {
             matches!(
                 v.trim().to_ascii_lowercase().as_str(),

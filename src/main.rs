@@ -1,5 +1,6 @@
 mod alerts;
 mod api;
+mod appcfg;
 mod applog;
 mod audit;
 mod auth;
@@ -77,27 +78,35 @@ fn install_crypto_provider() {
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     install_crypto_provider();
+    let data_dir = std::env::var("DATA_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| PathBuf::from("./data"));
+    // Admin-Menü-Werte (app-settings.json) vor allem anderen laden: Sie haben Vorrang
+    // vor den Umgebungsvariablen, alle Module lesen über appcfg::var
+    appcfg::init(&data_dir);
     {
         use tracing_subscriber::layer::SubscriberExt;
         use tracing_subscriber::util::SubscriberInitExt;
         use tracing_subscriber::Layer;
         // Konsole wie bisher (RUST_LOG); zusätzlich App-Log (eigener Filter:
         // App-Module ab debug, Bibliotheken ab warn – Feinfilter im Layer)
+        let console = appcfg::var("RUST_LOG")
+            .ok()
+            .and_then(|f| EnvFilter::try_new(f).ok())
+            .unwrap_or_else(|| EnvFilter::new("info"));
         tracing_subscriber::registry()
-            .with(tracing_subscriber::fmt::layer().with_filter(
-                EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
-            ))
+            .with(tracing_subscriber::fmt::layer().with_filter(console))
             .with(applog::TracingLayer.with_filter(EnvFilter::new("warn,av_pilot=debug")))
             .init();
     }
 
     health::install_panic_hook();
-    let data_dir = std::env::var("DATA_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|_| PathBuf::from("./data"));
     // Vorgemerkte Wiederherstellung einspielen und bei einem Versionswechsel den alten
     // Stand sichern – vor allem anderen, damit noch kein Modul Daten gelesen/migriert hat
     let backup_report = backup::on_startup(&data_dir);
+    // Nach einer eingespielten Wiederherstellung gelten deren Admin-Menü-Werte
+    appcfg::init(&data_dir);
+    let guard_msg = appcfg::arm_guard(&data_dir);
     // App-Log vor allem anderen starten, damit auch Startmeldungen erfasst werden
     applog::init(&data_dir);
     applog::app(
@@ -114,6 +123,10 @@ async fn main() -> anyhow::Result<()> {
     for m in &backup_report.warnings {
         tracing::warn!("{m}");
         applog::app(applog::Level::Warn, "system", "backup.startup", m, None);
+    }
+    if let Some(m) = &guard_msg {
+        tracing::warn!("{m}");
+        applog::app(applog::Level::Warn, "system", "appconfig.guard", m, None);
     }
     applog::spawn_maintenance();
     let state = AppState::load(data_dir)?;
@@ -133,7 +146,7 @@ async fn main() -> anyhow::Result<()> {
     forward::autostart(&state);
 
     // DSGVO-Speicherbegrenzung: Audit-Retention (Default 90 Tage, 0 = deaktiviert)
-    let retention_days: i64 = std::env::var("AUDIT_RETENTION_DAYS")
+    let retention_days: i64 = crate::appcfg::var("AUDIT_RETENTION_DAYS")
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or(90);
@@ -165,11 +178,11 @@ async fn main() -> anyhow::Result<()> {
     // da der Container ohne Root läuft; SNMP_TRAP=off schaltet ab)
     devices::spawn_poller(state.clone());
     devices::spawn_maintenance(state.clone());
-    if !std::env::var("SNMP_TRAP")
+    if !crate::appcfg::var("SNMP_TRAP")
         .map(|v| v.eq_ignore_ascii_case("off") || v == "0")
         .unwrap_or(false)
     {
-        let trap_port: u16 = std::env::var("SNMP_TRAP_PORT")
+        let trap_port: u16 = crate::appcfg::var("SNMP_TRAP_PORT")
             .ok()
             .and_then(|p| p.parse().ok())
             .unwrap_or(1162);
@@ -192,12 +205,15 @@ async fn main() -> anyhow::Result<()> {
     peer::init(&state);
     peer::spawn(state.clone());
 
+    // Geänderte Netzwerk-Einstellungen: ohne Bestätigung nach Frist zurück
+    appcfg::spawn_guard(state.clone());
+
     let app = build_router(state.clone());
-    let port: u16 = std::env::var("PORT")
+    let port: u16 = crate::appcfg::var("PORT")
         .ok()
         .and_then(|p| p.parse().ok())
         .unwrap_or(8080);
-    let mode = std::env::var("TLS_MODE")
+    let mode = crate::appcfg::var("TLS_MODE")
         .unwrap_or_else(|_| "https".to_string())
         .to_ascii_lowercase();
 
@@ -258,7 +274,7 @@ async fn main() -> anyhow::Result<()> {
                     }
                 }
                 let config = tls_config(&state).await?;
-                let tls_port: u16 = std::env::var("TLS_PORT")
+                let tls_port: u16 = crate::appcfg::var("TLS_PORT")
                     .ok()
                     .and_then(|p| p.parse().ok())
                     .unwrap_or(8443);
@@ -310,7 +326,18 @@ async fn main() -> anyhow::Result<()> {
         anyhow::Ok(())
     };
     tokio::select! {
-        r = serve => r?,
+        r = serve => {
+            // Webserver läuft mit geänderten Netzwerk-Einstellungen nicht: alte Werte
+            // zurückholen und sofort neu starten, statt ausgesperrt zu bleiben
+            if let Err(e) = &r {
+                tracing::error!("Webserver: {e:#}");
+            }
+            if appcfg::revert_on_start_failure(&state.data_dir) {
+                health::shutdown(&state);
+                backup::restart_now();
+            }
+            r?
+        }
         _ = health::wait_for_signal() => {
             // Partner zuerst informieren, damit er sofort alle Benachrichtigungen übernimmt
             peer::leave(&state).await;
@@ -336,7 +363,7 @@ fn tls_server(
 
 /// Adressliste aus Env (kommagetrennte IPs; leer = 0.0.0.0).
 pub(crate) fn listen_addrs(var: &str) -> Vec<std::net::IpAddr> {
-    let addrs: Vec<std::net::IpAddr> = std::env::var(var)
+    let addrs: Vec<std::net::IpAddr> = crate::appcfg::var(var)
         .unwrap_or_default()
         .split(',')
         .filter_map(|s| s.trim().parse().ok())
@@ -360,8 +387,10 @@ async fn tls_config(state: &AppState) -> anyhow::Result<axum_server::tls_rustls:
 /// Zertifikat + Schlüssel der Weboberfläche: TLS_CERT/TLS_KEY, sonst eigene CA (wenn
 /// eingeschaltet), sonst selbstsigniert.
 pub(crate) async fn tls_material(state: &AppState) -> anyhow::Result<(Vec<u8>, Vec<u8>)> {
-    let cert_env = std::env::var("TLS_CERT").ok().filter(|s| !s.is_empty());
-    let key_env = std::env::var("TLS_KEY").ok().filter(|s| !s.is_empty());
+    let cert_env = crate::appcfg::var("TLS_CERT")
+        .ok()
+        .filter(|s| !s.is_empty());
+    let key_env = crate::appcfg::var("TLS_KEY").ok().filter(|s| !s.is_empty());
     if let (Some(c), Some(k)) = (cert_env, key_env) {
         return Ok((tokio::fs::read(c).await?, tokio::fs::read(k).await?));
     }
@@ -399,7 +428,7 @@ fn self_signed_names() -> Vec<String> {
         }
     }
     v.extend(
-        std::env::var("PUBLIC_HOSTS")
+        crate::appcfg::var("PUBLIC_HOSTS")
             .unwrap_or_default()
             .split(',')
             .map(|s| s.trim().to_string()),
@@ -602,6 +631,11 @@ fn build_router(state: Arc<AppState>) -> Router {
         )
         .route("/api/backups/{name}/copy", post(backup::api_copy))
         .route("/api/backups/{name}/restore", post(backup::api_restore))
+        // Admin-Menü „Einstellungen“ (seit v1.59)
+        .route("/api/appconfig", get(appcfg::api_get).put(appcfg::api_put))
+        .route("/api/appconfig/restart", post(appcfg::api_restart))
+        .route("/api/appconfig/confirm", post(appcfg::api_confirm))
+        .route("/api/appconfig/revert", post(appcfg::api_revert))
         // Handbücher & Datenblätter (seit v1.58)
         .route(
             "/api/manuals",
@@ -790,13 +824,13 @@ fn build_router(state: Arc<AppState>) -> Router {
 /// CIDR-Allowlist für die Web-UI (env WEB_ALLOW, leer = alle erlaubt).
 fn web_allowlist() -> Vec<(std::net::IpAddr, u8)> {
     // Nackte IPv4 = /32, IPv6 = /128 (vorher /128 auch für IPv4 → passte nie)
-    forward::parse_cidr_list(&std::env::var("WEB_ALLOW").unwrap_or_default())
+    forward::parse_cidr_list(&crate::appcfg::var("WEB_ALLOW").unwrap_or_default())
 }
 
 /// Sicherheits-Header für alle Antworten (UI, API, Fehlerseiten).
 /// HSTS nur, wenn HTTPS aktiv ist (TLS_MODE != off).
 async fn security_headers(req: Request, next: Next) -> Response {
-    let hsts = std::env::var("TLS_MODE")
+    let hsts = crate::appcfg::var("TLS_MODE")
         .map(|m| !m.eq_ignore_ascii_case("off"))
         .unwrap_or(true);
     // WebSockets nur zum eigenen Host (vorher ws:/wss: zu beliebigen Zielen erlaubt)

@@ -31,7 +31,7 @@ pub enum IfKind {
 /// `NETIF_KINDS` (z. B. `eth1=wireless,usb0=wired`) überschreibt die Erkennung,
 /// falls ein Treiber sich nicht als WLAN zu erkennen gibt.
 pub fn kind_of(name: &str) -> IfKind {
-    if let Some(k) = std::env::var("NETIF_KINDS")
+    if let Some(k) = crate::appcfg::var("NETIF_KINDS")
         .ok()
         .and_then(|v| kind_override(&v, name))
     {

@@ -44,6 +44,7 @@ AV Pilot läuft als Docker-Container und lässt sich als `.app` auf dem **NETGEA
 | **Alarmierung** | SNMP-Trap-Empfänger (v1/v2c/v3), nur verifizierte Traps, E-Mail-Benachrichtigung mit Filtern und Drosselung |
 | **Firmware** | Firmware-Ablage mit Prüfsummen, TFTP- und SFTP-Server (nur lesen) zur Verteilung an AV-Geräte |
 | **Sicherheit** | Login-Pflicht, Benutzergruppen mit Admin-Recht, 2FA (TOTP), LDAP/Active Directory, Single Sign-On (OIDC), verschlüsselter Tresor pro Benutzer, Audit-Log mit SIEM-Export, HTTPS, DSGVO-Funktionen |
+| **Einstellungen** | Admin-Menü mit allen Parametern der App, auch sämtlichen Umgebungsvariablen: Herkunft (Standard/Umgebung/Admin-Menü), Prüfung, Neustart per Klick; Änderungen am Netzwerkzugang müssen nach dem Neustart bestätigt werden, sonst kommen die alten Werte zurück |
 | **Oberfläche** | Deutsch, Englisch, Französisch; hell/dunkel; komplett per Tastatur bedienbar; Multi-LAN für die mehreren Netzwerkschnittstellen des Controllers, auch WLAN |
 
 Benutzer ohne Admin-Recht sehen Geräte, Status, Verlauf und Traps nur lesend; alles Weitere
@@ -122,6 +123,8 @@ Hinweis: Laut NETGEAR-Handbuch prüft der Controller App-Pakete vor der Installa
 Ob ein selbst gebautes `.app`-Paket angenommen wird, ist auf echter Hardware noch nicht bestätigt.
 
 Die Datei `app.json` beschreibt Ports, Volume und Umgebungsvariablen für die App-Verwaltung.
+Alle Umgebungsvariablen lassen sich seit v1.59 auch im Admin-Menü **Einstellungen** (Zahnrad) setzen,
+ohne die App-Verwaltung des Controllers ([Anleitung 27](docs/anleitungen/27-einstellungen.md)).
 Welche Einstellungen per Umgebungsvariable gesetzt werden und wie, zeigt
 [Anleitung 12](docs/anleitungen/12-umgebungsvariablen.md).
 **Update:** vorher unter **Sicherung & Archiv** eine Komplett-Sicherung erstellen und herunterladen,
@@ -193,6 +196,7 @@ Markierungen zeigen, wo Sie klicken oder etwas eintragen.
 | 23 | [Firmware auf Geräten installieren](docs/anleitungen/23-firmware-installation.md) | bis zu 5 Versionen je Gerätetyp, Installationsbefehl per SSH oder Hersteller-API sofort oder geplant, über LAN oder WLAN, Installationsprotokoll mit Export |
 | 25 | [Makros und Skripte](docs/anleitungen/25-makros-und-skripte.md) | Befehlsfolgen und Skripte in Ordnern ablegen, importieren/exportieren (.txt, .json, ohne Endung), mit Multi-Exec ausführen |
 | 26 | [Geräte-APIs](docs/anleitungen/26-geraete-apis.md) | Nachrichten an Hersteller-APIs (Lightware LW3, SVSI, Crestron REST, HTTP/NMOS) senden und Antworten sehen; Einrichtungshinweise, automatische Einrichtung |
+| 27 | [Einstellungen im Admin-Menü](docs/anleitungen/27-einstellungen.md) | alle Parameter und Umgebungsvariablen in der Oberfläche setzen, Neustart, Netzwerk-Änderungen bestätigen |
 | 24 | [Handbücher und Datenblätter](docs/anleitungen/24-handbuecher.md) | Datenblätter/Handbücher je Hersteller und Modell, Download bandbreitenbegrenzt, auch offline verfügbar |
 
 <table>

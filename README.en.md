@@ -44,6 +44,7 @@ Rust, it works completely offline.
 | **Alerting** | SNMP trap receiver (v1/v2c/v3), verified traps only, e-mail notification with filters and throttling |
 | **Firmware** | firmware store with checksums, read-only TFTP and SFTP servers for distribution to AV devices |
 | **Security** | mandatory login, user groups with admin flag, 2FA (TOTP), LDAP/Active Directory, single sign-on (OIDC), encrypted per-user vault, audit log with SIEM export, HTTPS, GDPR features |
+| **Settings** | admin menu with every app parameter, including all environment variables: source (default/environment/admin menu), validation, restart with one click; network access changes must be confirmed after the restart, otherwise the old values come back |
 | **Interface** | German, English, French; light/dark; fully keyboard operable; multi-LAN for the controller's several network interfaces, Wi-Fi included |
 
 Users without admin rights see devices, state, history and traps read-only; see
@@ -122,6 +123,8 @@ Note: according to the NETGEAR manual the controller verifies app packages by si
 installation. Whether a self-built `.app` package is accepted has not yet been confirmed on real hardware.
 
 `app.json` describes ports, volume and environment variables for the app management.
+Since v1.59 every environment variable can also be set in the admin menu **Settings** (gear icon),
+without the controller's app management ([guide 27](docs/en/guides/27-settings.md)).
 Which options are set via environment variables, and how, is shown in
 [guide 12](docs/en/guides/12-environment-variables.md).
 **Update:** first create and download a full backup under **Backup & archive**, then install the new
@@ -194,6 +197,7 @@ click or what to enter. The same illustrated guides are built into the app: pres
 | 23 | [Install firmware on devices](docs/en/guides/23-firmware-installation.md) | up to 5 versions per device type, install command via SSH or manufacturer API now or scheduled, over LAN or Wi-Fi, installation log with export |
 | 25 | [Macros and scripts](docs/en/guides/25-macros-and-scripts.md) | keep command sequences and scripts in folders, import/export (.txt, .json, no extension), run them with Multi-Exec |
 | 26 | [Device APIs](docs/en/guides/26-device-apis.md) | send messages to vendor APIs (Lightware LW3, SVSI, Crestron REST, HTTP/NMOS) and see the replies; setup hints, automatic setup |
+| 27 | [Settings in the admin menu](docs/en/guides/27-settings.md) | set every parameter and environment variable in the interface, restart, confirm network changes |
 | 24 | [Manuals and datasheets](docs/en/guides/24-manuals.md) | datasheets/manuals per manufacturer and model, bandwidth-limited download, available offline |
 
 <table>

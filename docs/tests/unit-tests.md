@@ -7,12 +7,13 @@ Die Unit-Tests stehen direkt im Quelltext (`#[cfg(test)] mod tests` am Ende jede
 Sie laufen ohne Netz und ohne externe Dienste mit `cargo test --locked` (Stufe `unit`).
 Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Test im jeweiligen Modul.
 
-**Anzahl:** 234 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
+**Anzahl:** 242 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
 
 | Modul | Bereich | Tests |
 |---|---|---|
 | [`alerts`](#alerts) | Schwellwert-Regeln, Vorlagen je Gerätetyp, Hysterese/Entprellung, Intervalle | 9 |
 | [`api`](#api) | API-Hilfen: Eingabeprüfung, Rechte, Import-IDs, Client-IP, Weiterleitungsregeln | 9 |
+| [`appcfg`](#appcfg) |  | 8 |
 | [`applog`](#applog) | App-Log: Rotation, Filter, Grenzen, Archiv, Pseudonymisierung | 5 |
 | [`audit`](#audit) | Audit-Log: Rotation, Aufbewahrung, Pseudonymisierung | 5 |
 | [`auth`](#auth) | Anmeldung, Passwort-Hashing, TOTP, Sitzungen, Login-Bremse, Gruppenrechte | 23 |
@@ -82,6 +83,21 @@ Datei: [`src/api.rs`](../../src/api.rs) – API-Hilfen: Eingabeprüfung, Rechte,
 | `api::import_tests::import_rejects_path_traversal_key_id` | Import weist Schlüssel-IDs mit Pfadanteilen (../) ab |
 | `api::ownership_tests::foreign_keys_are_not_usable` | Fremde SSH-Schlüssel können nicht für eigene Verbindungen benutzt werden |
 | `api::ownership_tests::legacy_connections_are_migrated_to_team_vault` | Alte Verbindungen ohne Besitzer wandern in den Team-Tresor |
+
+## appcfg
+
+Datei: [`src/appcfg.rs`](../../src/appcfg.rs) – 
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `audit_text_hides_secrets` | Admin-Menü: Audit-Text nennt geänderte Geheimnisse nur als „(geheim)“ |
+| `catalog_covers_app_json` | Admin-Menü: jede Umgebungsvariable aus app.json ist im Katalog, Gruppen gültig, Schlüssel eindeutig, Standardwerte gültig |
+| `cross_checks` | Admin-Menü: Zusammenhänge geprüft (verschiedene Ports bei both, PEER_URL nur mit PEER_KEY, Zertifikat lesbar) |
+| `file_roundtrip_and_overlay` | Admin-Menü: app-settings.json wird verlustfrei gelesen/geschrieben, unbekannte Schlüssel werden nicht verwendet |
+| `guard_remembers_first_state_and_reverts` | Admin-Menü: Bestätigungspflicht merkt sich den zuletzt bestätigten Stand, Rücknahme stellt ihn her, Rückkehr zum Ausgangswert braucht keine Bestätigung |
+| `readonly_and_unknown_rejected` | Admin-Menü: nur-Umgebung- und unbekannte Parameter werden abgelehnt, nichts gespeichert |
+| `validate_kinds` | Admin-Menü: Prüfung und Normalisierung je Werttyp (on/off, Zahlenbereiche, Ports, Auswahl, IP-/CIDR-Listen, Pfade, URLs, Geheimnis-Mindestlänge) |
+| `web_allow_must_keep_admin` | Admin-Menü: WEB_ALLOW ohne die eigene Adresse wird abgelehnt (kein Aussperren) |
 
 ## applog
 

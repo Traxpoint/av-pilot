@@ -53,7 +53,7 @@ pub enum PublicPolicy {
 }
 
 pub fn public_policy() -> PublicPolicy {
-    parse_public_policy(&std::env::var("FORWARD_PUBLIC").unwrap_or_default())
+    parse_public_policy(&crate::appcfg::var("FORWARD_PUBLIC").unwrap_or_default())
 }
 
 fn parse_public_policy(raw: &str) -> PublicPolicy {
@@ -129,7 +129,7 @@ const DEFAULT_FORWARD_ALLOW: &str =
 
 /// Erlaubte Quell-IPs für Listener auf Nicht-Loopback-Adressen (env FORWARD_ALLOW).
 pub fn forward_allowlist() -> Vec<(IpAddr, u8)> {
-    let raw = std::env::var("FORWARD_ALLOW").unwrap_or_default();
+    let raw = crate::appcfg::var("FORWARD_ALLOW").unwrap_or_default();
     if raw.trim().is_empty() {
         parse_cidr_list(DEFAULT_FORWARD_ALLOW)
     } else {

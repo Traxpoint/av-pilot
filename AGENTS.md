@@ -20,7 +20,7 @@ Repo: https://github.com/Traxpoint/av-pilot Deployment als Docker-Image / .app-D
   Icon: static/icon.svg (+ PNGs).
 - Persistenz: JSON in `$DATA_DIR` (Standard `./data`, im Container `/data`):
   `store.json` (Verbindungen, Gruppen, Snippets) + `manuals.db` + `manuals/` (Handbücher) + `keys/` + `known_hosts` (TOFU)
-  + `archives/` + `backups/` (Komplett-Sicherungen, backup.rs) + `app-version.json` + `auth.json` (Login/LDAP/OIDC, 0600) + `vaults/` (Tresore,
+  + `archives/` + `backups/` (Komplett-Sicherungen, backup.rs) + `app-version.json` + `app-settings.json` (Admin-Menü Einstellungen) + `auth.json` (Login/LDAP/OIDC, 0600) + `vaults/` (Tresore,
   `_team.key`) + `firmware/` + `audit.jsonl` + `tls/` + `ca/` (eigene CA) + `ssh_host_ed25519`.
   Periodisch erfasste Daten (Geräteabfragen, Traps) in SQLite `monitoring.db`
   (rusqlite „bundled“, WAL) – siehe `monitoring.rs`.
@@ -93,8 +93,8 @@ Repo: https://github.com/Traxpoint/av-pilot Deployment als Docker-Image / .app-D
   256 Farben), erzeugt mit scripts/doku-screenshots/c_help.js <lang> und login_help.js
   <lang>. Neuer Schritt = Bild in allen drei Sprachen + Texte in allen drei Sprachen.
   Anleitungen 12–17 (envbase, peer, h247, access, servers, storage) erklären die Umgebungsvariablen
-  für Admins; Bilder per f_env.js (Schaubilder) und g_env.js (Systemzustand). Neue Umgebungsvariable =
-  app.json + docs/referenz/konfiguration.md + docs/en/configuration.md + passende Anleitung (F1 de/en/fr,
+  für Admins (seit v1.59 Hinweis auf Anleitung „appcfg“/27: alles im Admin-Menü Einstellungen); Bilder per f_env.js (Schaubilder) und g_env.js (Systemzustand). Neue Umgebungsvariable =
+  appcfg::CATALOG + acfg.v.<KEY> (de/en/fr) + app.json + docs/referenz/konfiguration.md + docs/en/configuration.md + passende Anleitung (F1 de/en/fr,
   docs/anleitungen, docs/en/guides) ergänzen.
 - Tastatur (app.js setupGlobalKeys/setupSidebarKeys): Alt+N/G, Alt+1..9,
   Strg+Bild↑/↓, /, Esc, ↑/↓+Enter/Strg+E/Entf in der Sidebar.
@@ -300,6 +300,17 @@ Repo: https://github.com/Traxpoint/av-pilot Deployment als Docker-Image / .app-D
   setup = nur App-seitig (Port/TLS suchen, speichern, prüfen); device-setup = Crestron AUTH ON über ssh_client::Console (PTY-Shell,
   expect/send), SSH-Verbindung muss dieselbe Adresse haben, Frontend fragt per confirm(). Demo-Geräte: demo_reply() simuliert.
   UI: DA-Block in app.js (mxSetTarget, renderApiList, runApiExec, #modal-devapi). Bilder: scripts/doku-screenshots/l_devapi.js <lang>.
+- `appcfg.rs` (seit v1.59): Admin-Menü „Einstellungen“ (#btn-appcfg, Zahnrad „settings“, nur Admins). CATALOG = alle Parameter/
+  Umgebungsvariablen (Gruppe, Kind, Standard, editable, critical). Werte in data/app-settings.json (0600), Vorrang Admin-Menü >
+  Env > Standard. ALLE Module lesen Parameter über `crate::appcfg::var()` (gleiche Signatur wie std::env::var, NIE direkt
+  std::env::var – außer DATA_DIR in main). Werte werden beim Start geladen (init vor tracing, erneut nach backup::on_startup) und
+  gelten bis zum nächsten Start; Neustart per POST /api/appconfig/restart (backup::restart_soon). Neue Umgebungsvariable = Eintrag in
+  CATALOG + acfg.v.<KEY> (de/en/fr) + app.json (Unit-Test prüft app.json ⊆ CATALOG). critical (Netzwerkzugang): Guard in der Datei
+  (previous = zuletzt bestätigter Stand, starts), arm_guard() beim Start → 10 min Frist (spawn_guard), /confirm, /revert; Webserver-
+  Startfehler → revert_on_start_failure + restart_now; > 3 Starts → sofort zurück. SETTINGS_OVERRIDE=off ignoriert die Datei.
+  Prüfung apply_changes() (u. a. eigene IP in WEB_ALLOW). Geheimnisse (Kind::Secret) nie in API/Audit. UI: openAppcfgModal/
+  renderAcfgList/ACFG_MORE (Reiter „Weitere Einstellungen“), Bestätigungsleiste #acfg-guard (checkAppcfgGuard in refreshAuthStatus).
+  Bilder: scripts/doku-screenshots/m_appcfg.js <lang>. Tests: appcfg::tests, API-ACFG-01..04, UI-28.
 - Frontend-Eingaben: druckbare Zeichen → `text` (Unicode, layout-sicher);
   Tastenkombis/Steuertasten → `key` (Browser `code` → Scancode/Keysym).
 

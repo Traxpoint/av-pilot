@@ -64,7 +64,7 @@ impl Default for Retention {
 impl Retention {
     pub fn from_env() -> Self {
         let num = |k: &str| {
-            std::env::var(k)
+            crate::appcfg::var(k)
                 .ok()
                 .and_then(|v| v.trim().parse::<i64>().ok())
                 .filter(|v| *v >= 0)
