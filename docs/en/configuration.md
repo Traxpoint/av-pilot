@@ -3,7 +3,7 @@
 
 These settings are made via environment variables of the app (everything else is set in the
 interface). **Since v1.59 every value can also be set in the admin menu [Settings](guides/27-settings.md)**
-(gear icon in the top bar, admins only). Order: admin menu > environment variable > default. Values are stored
+(gear icon in the top bar right next to Help, members of an admin group only). Order: admin menu > environment variable > default. Values are stored
 in `data/app-settings.json` and apply after a restart, which the menu triggers. Only `DATA_DIR`,
 `AVPILOT_TOKEN` and `SETTINGS_OVERRIDE` exist solely as environment variables. Where and how to enter them on the Align Controller and what valid values look like is
 shown in guides [12 to 17](guides/12-environment-variables.md), e.g.

@@ -6,6 +6,17 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.59.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.59.1) – 2026-12-14
+
+Admin menu next to Help, admin groups only / Admin-Menü neben der Hilfe, nur Admin-Gruppen
+
+- **Admin-Menü „Einstellungen“ sitzt jetzt rechts neben der Hilfe** in der oberen Leiste.
+- **Nur für Mitglieder einer Admin-Gruppe**: Für alle anderen ist das Zahnrad samt Fenster und Bestätigungsleiste ausgeblendet; die Schnittstelle `/api/appconfig*` lehnt sie ab, auch bei offenem Zugang ohne Benutzerverwaltung. Wird einer Gruppe das Admin-Recht entzogen, gilt das sofort.
+- Tests: neuer API-ACFG-05, UI-28 prüft die Position.
+- **Admin menu “Settings” now sits right next to Help** in the top bar.
+- **Members of an admin group only**: for everyone else the gear icon, its window and the confirmation bar are hidden; the `/api/appconfig*` API rejects them, also with open access without user management. Revoking a group's admin right takes effect immediately.
+- Tests: new API-ACFG-05, UI-28 checks the position.
+
 ## [1.59.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.59.0) – 2026-12-14
 
 Admin menu for all app parameters and environment variables / Admin-Menü für alle App-Parameter und Umgebungsvariablen

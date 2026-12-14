@@ -67,6 +67,26 @@ test("API-ACFG-01 Alle Parameter sichtbar (nur Admins), Herkunft, Geheimnisse ma
   assert.ok(!existsSync(join(app.dataDir, "app-settings.json")), "ungültige Werte gespeichert");
 });
 
+test("API-ACFG-05 Nur Mitglieder einer Admin-Gruppe: Gruppe ohne Admin-Recht abgelehnt, Admin-Recht der Gruppe gibt/entzieht Zugriff", async () => {
+  const g = (await admin.post("/api/user-groups", { name: "Technik-Einst", admin: false })).json;
+  assert.ok(g && g.id, JSON.stringify(g));
+  const tech = await createUser(admin, "technik-einst", "Technik-Einst-2026", [g.id]);
+  for (const [m, path, body] of [["get", "/api/appconfig"], ["put", "/api/appconfig", { values: { BACKUP_KEEP: "4" } }],
+    ["post", "/api/appconfig/restart"], ["post", "/api/appconfig/confirm"], ["post", "/api/appconfig/revert"]]) {
+    const r = await tech[m](path, body);
+    assert.ok(DENIED.includes(r.status), `${m.toUpperCase()} ${path} ohne Admin-Gruppe → ${r.status}`);
+  }
+  const st = await tech.get("/api/auth/status");
+  assert.equal(st.json.is_admin, false);
+  // Gruppe wird Admin-Gruppe → Zugriff (gleiche Sitzung)
+  assert.equal((await admin.put(`/api/user-groups/${g.id}`, { admin: true })).status, 200);
+  assert.equal((await tech.get("/api/appconfig")).status, 200);
+  assert.equal((await tech.get("/api/auth/status")).json.is_admin, true);
+  // Admin-Recht wieder entzogen → sofort abgelehnt
+  assert.equal((await admin.put(`/api/user-groups/${g.id}`, { admin: false })).status, 200);
+  assert.ok(DENIED.includes((await tech.get("/api/appconfig")).status));
+});
+
 test("API-ACFG-02 Gespeicherte Werte haben Vorrang vor der Umgebung, gelten nach Neustart, Audit ohne Geheimnisse", async () => {
   const key = "ui-geheimnis-abcdefghijklmnopqrstuvwxyz";
   const r = await admin.put("/api/appconfig", { values: { BACKUP_KEEP: "7", PEER_KEY: key, LOG_LEVEL: "INFO" } });

@@ -142,9 +142,12 @@ async function refreshAuthStatus() {
     if ((st.authenticated || st.open_access) && !st.must_change_password) startAlertPolling();
     // Logging: nur Admins (Logs enthalten Benutzernamen/IP-Adressen; Backend prüft ebenfalls)
     $("#btn-logs").classList.toggle("hidden", !(st.open_access || (st.authenticated && S.isAdmin)));
-    // Einstellungen (Admin-Menü): nur Admins
-    $("#btn-appcfg").classList.toggle("hidden", !(st.authenticated && S.isAdmin));
-    if (st.authenticated && S.isAdmin && !st.must_change_password) checkAppcfgGuard();
+    // Einstellungen (Admin-Menü, rechts neben Hilfe): nur angemeldete Mitglieder
+    // einer Admin-Gruppe – nicht bei offenem Zugang ohne Benutzer (Backend prüft ebenfalls)
+    const appcfgAllowed = !st.open_access && st.authenticated && S.isAdmin;
+    $("#btn-appcfg").classList.toggle("hidden", !appcfgAllowed);
+    if (!appcfgAllowed) { $("#modal-appcfg").classList.add("hidden"); $("#acfg-guard").classList.add("hidden"); }
+    if (appcfgAllowed && !st.must_change_password) checkAppcfgGuard();
     const showUser = !st.open_access && st.authenticated && S.username;
     $("#btn-logout").classList.toggle("hidden", !showUser);
     $("#user-chip").classList.toggle("hidden", !showUser);
