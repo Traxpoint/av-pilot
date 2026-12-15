@@ -51,9 +51,11 @@ jobs:
         run: |
           set -euo pipefail
           base="https://github.com/sigstore/cosign/releases/download/${COSIGN_VERSION}"
-          curl -sSfL -o /tmp/cosign "$base/cosign-linux-amd64"
+          curl -sSfL -o /tmp/cosign-linux-amd64 "$base/cosign-linux-amd64"
           curl -sSfL -o /tmp/cosign_checksums.txt "$base/cosign_checksums.txt"
           (cd /tmp && grep ' cosign-linux-amd64$' cosign_checksums.txt | sha256sum -c -)
+          # Datei muss für sha256sum -c so heißen wie in der Prüfsummenliste
+          mv /tmp/cosign-linux-amd64 /tmp/cosign
           chmod +x /tmp/cosign
       - name: Sign and verify
         env:
