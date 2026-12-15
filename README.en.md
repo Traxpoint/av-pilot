@@ -75,6 +75,15 @@ Without registry access (offline) the same image is available as an `.app` file 
 `docker save` tarball for any Docker host: `docker load -i av-pilot-<version>.app`, then start it as above
 with `av-pilot:<version>`.
 
+**Verify the signature** (from v1.61.0): the images are signed with [cosign](https://github.com/sigstore/cosign).
+The public key is [`cosign.pub`](cosign.pub) (SHA-256 of the key
+`7778af8abc007827660c0dcbc9405f84f2370c6494b43323a71b80254ed164ef`). Insert the digest from
+`av-pilot-<version>-image.txt` in the release:
+
+```bash
+cosign verify --key cosign.pub --insecure-ignore-tlog=true ghcr.io/traxpoint/av-pilot@sha256:<digest>
+```
+
 Or build it yourself: `docker build -t av-pilot .`
 
 For 24/7 operation enable NTP on the Align Controller and optionally set an external heartbeat
