@@ -32,6 +32,7 @@ Alle Funktionen von AV Pilot im Detail. Schritt-für-Schritt-Anleitungen stehen 
 - **Firmware-Ablage** mit Gerätetyp, Version, SHA-256-Prüfsumme und empfohlener Version (`current`) pro Gerätetyp.
 - **TFTP-Server** (nur lesen) und **SFTP-Server** (nur lesen, Login mit App-Benutzer oder eigenem SSH-Schlüssel; Benutzer mit 2FA nur per Schlüssel, gleiche Login-Bremse wie im Web, nur die für den Benutzer sichtbare Firmware) zur Verteilung an die Geräte.
 - Der Firmware-Dialog zeigt die **Download-Adressen** pro Schnittstelle und fertige TFTP-/SFTP-URLs zum Kopieren.
+- **Firmware-Installation** (Admins, Reiter im Firmware-Dialog): bis zu 5 Versionen je Gerätetyp; Installationsbefehl per SSH oder HTTP-API (Vorlagen mit Platzhaltern) sofort oder geplant an ausgewählte Geräte, über LAN oder WLAN; TFTP/SFTP starten bei Bedarf selbst; jede Installation im **Installationsprotokoll**, exportierbar als CSV, JSONL oder .log ([Anleitung 23](../anleitungen/23-firmware-installation.md)).
 
 ## Sicherheit und Verwaltung
 - **Login ist Pflicht.** Lokale Benutzer mit Passwort und/oder **TOTP-2FA**, **LDAP/Active Directory** und **Single Sign-On per OIDC** (Keycloak, Authentik, Entra ID).
@@ -43,9 +44,12 @@ Alle Funktionen von AV Pilot im Detail. Schritt-für-Schritt-Anleitungen stehen 
 - **Logging** (nur Admins): alle Aktivitäten der App (Anmeldungen, Sitzungen mit Dauer, Änderungen, Gerätestatus, Traps, Firmware, Netzwerksuche, Wartung, Systemmeldungen) im Logviewer mit Filtern nach Zeitraum, Level, Kategorie, Ereignistyp, Benutzer und Text; Live-Ansicht, CSV-/JSONL-Export; höchstens 30 Tage oder 1 GB; Archivierung gzip-komprimiert auf USB-Laufwerk oder zusätzliche SSD ([Anleitung 10](../anleitungen/10-logging.md)).
 - **Schwellwerte & Alarme:** SNMP-Messwerte (CPU, RAM, Datenträger/Flash, Temperatur, Lüfter, Netzteil, Auslastung, Fehler, Multicast, PoE, IGMP-Querier, PTP) mit Warn-/Kritisch-Schwellen, Hysterese und Entprellung; Vorlagen je Gerätetyp, eigene Regeln und OIDs; Abfrageintervall global, je Gruppe oder Gerät; Alarme mit Quittierung in der App und gesammelt per E-Mail; Wartungsmodus je Gerät ([Anleitung 11](../anleitungen/11-schwellwerte-und-alarme.md)).
 - **DSGVO-Funktionen:** Aufbewahrungsfrist, Pseudonymisierung, Datenauskunft, verschlüsselte Backups.
+- **Eigene Zertifizierungsstelle** (Admins, Schlüsselverwaltung → Zertifizierungsstelle): X.509-CA mit Name Constraints, Zertifikat für die Weboberfläche (ohne Neustart, automatisch erneuert) und Zertifikate für Geräte per Formular oder CSR; Stammzertifikat unter `/ca.crt` ([Anleitung 21](../anleitungen/21-zertifizierungsstelle.md)).
+- **Admin-Menü Einstellungen** (nur Admin-Gruppen): alle Parameter und Umgebungsvariablen in der Oberfläche, Vorrang Admin-Menü > Umgebung > Standard, Prüfung beim Speichern, Neustart per Klick, Schutz vor Aussperren ([Anleitung 27](../anleitungen/27-einstellungen.md)).
+- **Demo-Szenarien** (Admins): 9 fertige Beispiel-Installationen mit simulierten Geräten, Verlauf, Alarmen und Traps; Demo-Geräte werden nie über das Netz abgefragt und lösen keine E-Mails aus ([Anleitung 19](../anleitungen/19-demo-szenarien.md)).
 - **Export und Archiv** als JSON; Archive optional mit Passphrase verschlüsselt.
-- **Komplett-Sicherung** (nur Admins): alle Daten (Benutzer, Verbindungen, Tresore, Schlüssel, CA, Geräte-Inventar, optional Monitoring-Verlauf, Firmware, App-Log) in einer mit AES-256-GCM verschlüsselten Datei; Download, Kopie auf USB/SSD, Hochladen und Wiederherstellen mit automatischem Neustart. Vor jedem App-Update sichert AV Pilot den alten Stand automatisch ([Anleitung 22](../anleitungen/22-sicherung-und-update.md)). Handbücher sind optional (bei Nein werden die Verweise in der Sicherung getrennt).
-- **Handbücher & Datenblätter** (Reiter am Gerät): Dokumente je Hersteller/Modell per Adresse (Download im Hintergrund, eine Datei zur Zeit, bandbreitenbegrenzt, Speichergrenzen) oder Upload, Links auf Support-Seiten; die App sucht nicht selbst im Internet ([Anleitung 23](../anleitungen/23-handbuecher.md)).
+- **Komplett-Sicherung** (nur Admins): alle Daten (Benutzer, Verbindungen, Tresore, Schlüssel, CA, Geräte-Inventar, optional Monitoring-Verlauf, Firmware, App-Log) in einer mit AES-256-GCM verschlüsselten Datei; Download, Kopie auf USB/SSD, Hochladen und Wiederherstellen mit automatischem Neustart. Vor jedem App-Update sichert AV Pilot den alten Stand automatisch; bis die Sicherung fertig ist, läuft ein Wartebetrieb (`/health` antwortet, Anmeldung gesperrt), und eine fehlgeschlagene Sicherung verhindert den Start mit ungesichertem Stand ([Anleitung 22](../anleitungen/22-sicherung-und-update.md)). Handbücher sind optional (bei Nein werden die Verweise in der Sicherung getrennt).
+- **Handbücher & Datenblätter** (Reiter am Gerät): Dokumente je Hersteller/Modell per Adresse (Download im Hintergrund, eine Datei zur Zeit, bandbreitenbegrenzt, Speichergrenzen) oder Upload, Links auf Support-Seiten; die App sucht nicht selbst im Internet ([Anleitung 23](../anleitungen/24-handbuecher.md)).
 
 ## Oberfläche
 - Sprachen **Deutsch, Englisch, Französisch** (automatisch nach Browser-Sprache).
@@ -53,6 +57,11 @@ Alle Funktionen von AV Pilot im Detail. Schritt-für-Schritt-Anleitungen stehen 
 - Seitenleiste in der Breite verstellbar, ausblendbar, links oder rechts andockbar.
 - Vollständig per **Tastatur** bedienbar; eingebaute Anleitung per **F1**.
 - Läuft komplett **offline**: alle Bibliotheken und Icons sind eingebettet.
+
+## Installation und Betrieb
+- **Linux-Pakete** (.deb, .rpm, .tar.gz) mit systemd-Dienst und **Container-Image** `ghcr.io/traxpoint/av-pilot` (linux/amd64, mit cosign signiert) zu jedem Release ([Anleitung 28](../anleitungen/28-installation-linux.md)). Auf den NETGEAR Align Controller kommt AV Pilot nur über den NETGEAR Align AppHub ([Anleitung 29](../anleitungen/29-align-apphub.md)).
+- **Reverse Proxy:** Oberfläche unter einem Unterpfad (`BASE_PATH` oder `X-Forwarded-Prefix`); `/health` als einfache Lebendprüfung, `/healthz` mit ausführlichem Zustand.
+- **Ohne Host-Netz** (`NETWORK_MODE`): erkennt Container-Netze selbst, überspringt dann die Multicast-Erkennung und zeigt einen Hinweis.
 
 ---
 [← Zurück zum Handbuch](../README.md)

@@ -85,8 +85,9 @@ So aktualisieren Sie AV Pilot auf dem NETGEAR Align Controller (GB406), ohne Dat
 
 **Update**
 
-4. Im Align Controller unter **Apps** die vorhandene App AV Pilot aktualisieren bzw. das neue Image über
-   **Apps → Offline Install** hochladen. Die alte App **nicht vorher löschen** und **keine zweite**
+4. Die neue Version kommt über den **NETGEAR Align AppHub**: unter **Apps** die vorhandene App AV Pilot
+   aktualisieren. Eine selbst gebaute `.app` oder die Downloads aus den Releases nimmt der Controller
+   nicht an (siehe Hinweise unten). Die alte App **nicht vorher löschen** und **keine zweite**
    App anlegen – sonst bekommt AV Pilot ein leeres Datenverzeichnis.
 5. Die App unter **Apps → Installed Apps** auf **Running** stellen, falls sie nicht von selbst startet.
 

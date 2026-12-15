@@ -32,9 +32,9 @@ eintragen; die Nummern entsprechen den Schritten im Text.
 | 21 | [Eigene Zertifizierungsstelle (CA) für TLS-Zertifikate](anleitungen/21-zertifizierungsstelle.md) | Admins |
 | 22 | [Komplett-Sicherung, App-Update und Umzug](anleitungen/22-sicherung-und-update.md) | Admins |
 | 23 | [Firmware auf Geräten installieren (geplant, LAN oder WLAN)](anleitungen/23-firmware-installation.md) | Admins |
+| 24 | [Handbücher und Datenblätter zu Geräten](anleitungen/24-handbuecher.md) | alle (Pflege: Admins) |
 | 25 | [Makros und Skripte in Multi-Exec](anleitungen/25-makros-und-skripte.md) | alle |
 | 26 | [Geräte-APIs in Multi-Exec](anleitungen/26-geraete-apis.md) | Admins |
-| 24 | [Handbücher und Datenblätter zu Geräten](anleitungen/24-handbuecher.md) | alle (Pflege: Admins) |
 | 27 | [Einstellungen: alle Parameter im Admin-Menü](anleitungen/27-einstellungen.md) | Admins |
 | 28 | [AV Pilot unter Linux installieren (.deb, .rpm)](anleitungen/28-installation-linux.md) | Admins |
 | 29 | [AV Pilot und der NETGEAR Align AppHub](anleitungen/29-align-apphub.md) | Admins |
@@ -80,6 +80,12 @@ In der App öffnet **F1** (oder das Fragezeichen in der Symbolleiste) die Hilfe 
 | Discovery, Trap-Einstellungen, E-Mail-Benachrichtigung | ja | nein (sieht nur die Empfänger) |
 | Datenbank-Wartung (gelbes Datenbank-Symbol) | ja | nein |
 | Benutzer, Gruppen, LDAP, SSO, Audit-Log | ja | nein |
+| Logging, Admin-Menü Einstellungen | ja | nein (ausgeblendet) |
+| Firmware hochladen und auf Geräten installieren | ja | nein |
+| Komplett-Sicherung, Wiederherstellung, Demo-Szenarien | ja | nein |
+| Zertifizierungsstelle verwalten | ja | nein |
+| Handbücher ansehen | ja | ja (pflegen nur Admins) |
+| Makros und Skripte, Multi-Exec | ja | ja (Geräte-APIs nur Admins) |
 | Eigenes Passwort und 2FA | ja | ja |
 
 ## Bilder aktualisieren

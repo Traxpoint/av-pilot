@@ -29,9 +29,9 @@ app: press **F1** and open the **Guides** tab.
 | 21 | [Own certificate authority (CA) for TLS certificates](guides/21-certificate-authority.md) | admins |
 | 22 | [Full backup, app update and moving to a new controller](guides/22-backup-and-update.md) | admins |
 | 23 | [Install firmware on devices (scheduled, LAN or Wi-Fi)](guides/23-firmware-installation.md) | admins |
+| 24 | [Manuals and datasheets for devices](guides/24-manuals.md) | all (maintenance: admins) |
 | 25 | [Macros and scripts in Multi-Exec](guides/25-macros-and-scripts.md) | everyone |
 | 26 | [Device APIs in Multi-Exec](guides/26-device-apis.md) | admins |
-| 24 | [Manuals and datasheets for devices](guides/24-manuals.md) | all (maintenance: admins) |
 | 27 | [Settings: all parameters in the admin menu](guides/27-settings.md) | admins |
 | 28 | [Install AV Pilot on Linux (.deb, .rpm)](guides/28-install-linux.md) | admins |
 | 29 | [AV Pilot and the NETGEAR Align AppHub](guides/29-align-apphub.md) | admins |
@@ -77,4 +77,10 @@ A German version of the manual is in [docs](../README.md).
 | Discovery, trap settings, e-mail notification | yes | no (sees recipients only) |
 | Database maintenance (yellow database icon) | yes | no |
 | Users, groups, LDAP, SSO, audit log | yes | no |
+| Logging, admin menu Settings | yes | no (hidden) |
+| Upload firmware and install it on devices | yes | no |
+| Full backup, restore, demo scenarios | yes | no |
+| Manage the certificate authority | yes | no |
+| View manuals | yes | yes (maintained by admins) |
+| Macros and scripts, Multi-Exec | yes | yes (device APIs admins only) |
 | Own password and 2FA | yes | yes |

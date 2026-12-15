@@ -1,11 +1,12 @@
 # 28 · Install AV Pilot on Linux (.deb, .rpm)
 
-Next to the `.app` for the NETGEAR Align Controller, every [release](https://github.com/Traxpoint/av-pilot/releases)
+Next to the container image, every [release](https://github.com/Traxpoint/av-pilot/releases)
 since v1.60 ships AV Pilot as a Linux package – no Docker, all features. This guide is also in the app: **F1** →
-**Guides** → *Install AV Pilot on Linux*.
+**Guides** → *Install AV Pilot: Linux package or Docker*.
 
-Typical use: a Linux computer (server, mini PC, VM) in the network of the AV devices, as long as the Align
-Controller itself does not accept third-party apps.
+Typical use: a Linux computer (server, mini PC, VM) in the network of the AV devices. AV Pilot gets onto the
+NETGEAR Align Controller only through the NETGEAR Align AppHub ([guide 29](29-align-apphub.md)); none of the
+release files can be installed there.
 
 ## Pick the right file
 
@@ -13,7 +14,8 @@ Controller itself does not accept third-party apps.
 
 | System | File | Requirement |
 |---|---|---|
-| NETGEAR Align Controller / Docker | `av-pilot-<version>-app.zip` | see [README](../../../README.en.md#installation-on-the-netgear-align-controller) |
+| Docker (also Windows, macOS) | image `ghcr.io/traxpoint/av-pilot:<version>`, offline `av-pilot-<version>-app.zip` | see [README, quick start](../../../README.en.md#quick-start-docker) |
+| NETGEAR Align Controller | – | only through the NETGEAR Align AppHub ([guide 29](29-align-apphub.md)) |
 | Debian, Ubuntu | `av-pilot_<version>-1_amd64.deb` | Debian 10+, Ubuntu 20.04+ (x86_64), systemd |
 | Red Hat, Rocky, Alma, Fedora | `av-pilot-<version>-1.x86_64.rpm` | RHEL/Rocky/Alma 8+, Fedora (x86_64), systemd |
 | other Linux | `av-pilot-<version>-linux-x86_64.tar.gz` | x86_64, glibc ≥ 2.28 |
