@@ -333,9 +333,8 @@ pub fn var(key: &str) -> Result<String, std::env::VarError> {
     std::env::var(key).or_else(|e| platform_default(key).map(str::to_string).ok_or(e))
 }
 
-/// Standardwerte, die von der Plattform abhängen: Als App im Align AppHub
-/// (`APP_ID` gesetzt) spricht der Controller-Proxy HTTP mit dem Container und
-/// übernimmt HTTPS selbst, daher dort `TLS_MODE=off`.
+/// Standardwerte, die von der Plattform abhängen: Als App (`APP_ID` gesetzt)
+/// übernimmt der vorgeschaltete Proxy HTTPS, daher dort `TLS_MODE=off`.
 pub fn platform_default(key: &str) -> Option<&'static str> {
     match key {
         "TLS_MODE" if crate::apphub::apphub() => Some("off"),

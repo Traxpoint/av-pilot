@@ -60,7 +60,7 @@
     {
       "name": "TLS_MODE",
       "default": "https",
-      "description": "https = nur HTTPS, both = HTTP auf PORT + HTTPS auf TLS_PORT, off = nur HTTP (unverschlüsselt). Als App im Align AppHub (APP_ID gesetzt) ist off der Standard: HTTPS übernimmt der Controller"
+      "description": "https = nur HTTPS, both = HTTP auf PORT + HTTPS auf TLS_PORT, off = nur HTTP (unverschlüsselt). Mit APP_ID ist off der Standard"
     },
     {
       "name": "TLS_PORT",
@@ -205,7 +205,7 @@
     {
       "name": "BASE_PATH",
       "default": "",
-      "description": "Pfad, unter dem ein Reverse-Proxy die Oberfläche ausliefert, z. B. /apps/av-pilot (leer = /; als App im Align AppHub automatisch /apps/<APP_NAME>). Anfragen mit und ohne Präfix werden angenommen"
+      "description": "Pfad, unter dem ein Reverse-Proxy die Oberfläche ausliefert, z. B. /av-pilot (leer = /). Anfragen mit und ohne Präfix werden angenommen"
     },
     {
       "name": "AUDIT_RETENTION_DAYS",
@@ -310,7 +310,7 @@
     {
       "name": "NETWORK_MODE",
       "default": "auto",
-      "description": "auto = erkennen, ob der Container die Netzwerkkarten des Controllers sieht (Host-Netz); bridge = eigenes Container-Netz: Multicast-Erkennung entfällt, Hinweise in der Oberfläche; host = immer volle Funktion"
+      "description": "auto = erkennen, ob der Container die Netzwerkkarten des Hosts sieht (Host-Netz); bridge = eigenes Container-Netz: Multicast-Erkennung entfällt, Hinweise in der Oberfläche; host = immer volle Funktion"
     },
     {
       "name": "SETTINGS_OVERRIDE",
@@ -322,24 +322,10 @@
     "port": 8080,
     "path": "/",
     "scheme": "https",
-    "websocket": true,
-    "apphubScheme": "http",
-    "apphubPath": "/apps/<APP_NAME>/"
+    "websocket": true
   },
   "health": {
     "liveness": "/health",
-    "diagnostics": "/healthz",
-    "startupTimeoutSeconds": 60,
-    "intervalSeconds": 30,
-    "timeoutSeconds": 5,
-    "retries": 3
-  },
-  "resources": {
-    "cpuRequest": "250m",
-    "cpuLimit": "2000m",
-    "memoryRequest": "256Mi",
-    "memoryLimit": "1Gi",
-    "storage": "10Gi",
-    "note": "Messwerte und Begründung: docs/anleitungen/29-align-apphub.md"
+    "diagnostics": "/healthz"
   }
 }

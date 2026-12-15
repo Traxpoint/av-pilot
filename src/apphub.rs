@@ -1,17 +1,10 @@
-//! Betrieb als App im NETGEAR Align AppHub (Align Controller) und hinter
-//! Reverse-Proxys allgemein.
+//! Betrieb hinter Reverse-Proxys (u. a. als App auf dem Align Controller).
 //!
-//! - **Basis-Pfad:** Der Controller liefert die Oberfläche unter `/apps/<shortname>`
-//!   aus. `BASE_PATH` legt den Pfad fest; ohne Angabe gilt unter AppHub (Umgebungs-
-//!   variable `APP_NAME` vom Controller) `/apps/<APP_NAME>`, sonst keiner. Ein
-//!   Proxy kann ihn auch per `X-Forwarded-Prefix` mitteilen. Anfragen werden mit und
-//!   ohne Präfix angenommen (je nachdem, ob der Proxy ihn abschneidet).
-//! - **AppHub-Erkennung:** `APP_ID` (vom Controller gesetzt). Dann gilt standardmäßig
-//!   `TLS_MODE=off`: Der Controller-Proxy spricht HTTP mit dem Container und
-//!   übernimmt HTTPS selbst (siehe `appcfg::platform_default`).
-//! - **Rückmeldung an den Controller:** `/align-host/align-app.json` (`ALIGN_HOST_DIR`)
-//!   mit `APP_NAME`, `APP_ID`, `CREATED_AT` und weiteren Angaben, die der Controller
-//!   in seiner Oberfläche anzeigt.
+//! - **Basis-Pfad:** `BASE_PATH`, sonst aus `APP_NAME` abgeleitet, oder per
+//!   `X-Forwarded-Prefix`. Anfragen werden mit und ohne Präfix angenommen.
+//! - **App-Betrieb:** `APP_ID` gesetzt ⇒ Standard `TLS_MODE=off`
+//!   (siehe `appcfg::platform_default`).
+//! - **Info-Datei:** `align-app.json` im Verzeichnis `ALIGN_HOST_DIR`.
 //! - **Netzwerkmodus:** Erkennt, ob der Container ohne Host-Netz läuft (Bridge/CNI).
 //!   Dann sind Multicast-Erkennung und Dienste je Netzwerkkarte nicht möglich; die
 //!   Oberfläche zeigt einen Hinweis, die passive Erkennung wird übersprungen.
@@ -24,7 +17,7 @@ use axum::{
 };
 use std::path::{Path, PathBuf};
 
-/// Läuft AV Pilot als App im Align AppHub? (Controller setzt `APP_ID`.)
+/// Läuft AV Pilot als App (`APP_ID` gesetzt)?
 pub fn apphub() -> bool {
     std::env::var("APP_ID")
         .map(|v| !v.trim().is_empty())
@@ -51,7 +44,7 @@ pub fn normalize_prefix(raw: &str) -> Option<String> {
     Some(p.to_string())
 }
 
-/// Konfigurierter Basis-Pfad (`BASE_PATH`, unter AppHub `/apps/<APP_NAME>`).
+/// Konfigurierter Basis-Pfad (`BASE_PATH`, sonst aus `APP_NAME`).
 pub fn base_path() -> String {
     if let Ok(v) = crate::appcfg::var("BASE_PATH") {
         if let Some(p) = normalize_prefix(&v) {
@@ -144,7 +137,7 @@ pub fn inject_base(html: &str, base: &str) -> String {
 // ---------------------------------------------------------------------------
 
 /// `host` = Container sieht die Schnittstellen des Controllers (oder kein Container),
-/// `bridge` = eigenes Netz des Containers (Docker-Bridge, AppHub-Standard).
+/// `bridge` = eigenes Netz des Containers (Docker-Bridge).
 pub fn network_mode() -> &'static str {
     match crate::appcfg::var("NETWORK_MODE")
         .unwrap_or_default()
@@ -215,7 +208,7 @@ fn align_dir() -> PathBuf {
         .unwrap_or_else(|_| PathBuf::from("/align-host"))
 }
 
-/// Inhalt von `align-app.json` (vom Controller in seiner Oberfläche angezeigt).
+/// Inhalt von `align-app.json`.
 pub fn align_info(created_at: &str) -> serde_json::Value {
     let tls = crate::appcfg::var("TLS_MODE").unwrap_or_else(|_| "https".into());
     let base = base_path();

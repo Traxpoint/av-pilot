@@ -217,7 +217,7 @@ async fn main() -> anyhow::Result<()> {
     // Geänderte Netzwerk-Einstellungen: ohne Bestätigung nach Frist zurück
     appcfg::spawn_guard(state.clone());
 
-    // Align AppHub: Angaben für die Controller-Oberfläche (/align-host/align-app.json)
+    // Info-Datei align-app.json (ALIGN_HOST_DIR)
     apphub::write_align_info();
     let base = apphub::base_path();
     if !base.is_empty() {
@@ -537,7 +537,7 @@ const UPLOAD_BODY_LIMIT: usize = 512 * 1024 * 1024;
 pub const FIRMWARE_MAX_BYTES: u64 = UPLOAD_BODY_LIMIT as u64;
 
 fn build_router(state: Arc<AppState>) -> Router {
-    // Basis-Pfad (z. B. /apps/av-pilot auf dem Align Controller) vor dem Routing
+    // Basis-Pfad (BASE_PATH / X-Forwarded-Prefix) vor dem Routing
     // abschneiden: die eigentlichen Routen kennen nur Pfade ab „/“
     Router::new()
         .fallback_service(app_routes(state))
@@ -839,7 +839,7 @@ fn app_routes(state: Arc<AppState>) -> Router {
         .route("/ws/telnet", get(telnet::ws_telnet))
         .route("/ws/desktop", get(ws_desktop::ws_desktop))
         .route("/healthz", get(health::healthz))
-        // Einfache Lebendprüfung (Liveness, z. B. Align AppHub): 200, sobald der
+        // Einfache Lebendprüfung (Liveness): 200, sobald der
         // Webserver antwortet – ohne die ausführlichen Prüfungen von /healthz
         .route("/health", get(health_live))
         .route("/api/health", get(health::api_health))
@@ -919,7 +919,7 @@ async fn auth_middleware(
     {
         let list = web_allowlist();
         // Docker-HEALTHCHECK aus dem Container selbst nie an WEB_ALLOW scheitern lassen
-        // /health verrät nichts und muss für den Controller immer erreichbar sein
+        // /health verrät nichts und muss für Proxys immer erreichbar sein
         let local_health = (path == "/healthz" && peer.0.ip().is_loopback()) || path == "/health";
         if !list.is_empty() && !local_health {
             let ip = api::client_ip(req.headers(), &peer.0);

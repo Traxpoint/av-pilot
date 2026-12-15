@@ -151,19 +151,19 @@ Docker-Container und werden unter **Apps** (Align AppHub) verwaltet. Fremd-Apps 
 3 Monaten die App-Lizenz des Controllers (*Settings → Configuration → App Licenses*).
 
 **Stand: AV Pilot ist noch nicht im Align AppHub und lässt sich deshalb noch nicht auf dem Controller
-installieren.** Der Controller nimmt nur Pakete an, die NETGEARs Align AppHub selbst erzeugt
+installieren.** **v1.61.0 ist die erste Version, die die technischen Anforderungen des Align AppHub an
+App-Images erfüllt** ([Anleitung 29](docs/anleitungen/29-align-apphub.md)).
+Frühere Versionen erfüllen sie nicht. Der Controller nimmt nur Pakete an, die NETGEARs Align AppHub selbst erzeugt
 (*Export as USB Installed Image*, eigenes verschlüsseltes Format). Die `.app`-Datei aus den Releases ist
 ein gewöhnliches Docker-Image und wird unter **Apps → Offline Install** mit „Unable to install
 application“ abgelehnt (getestet auf einem GB406, Dezember 2026).
 
-Für die Aufnahme in den AppHub stellt jedes Release das Image mit festem sha256-Digest bereit:
-`ghcr.io/traxpoint/av-pilot:<version>` (linux/amd64); Referenz und Digest stehen in den Release-Notes und
-in `av-pilot-<version>-image.txt`, die Release-Notes als Klartext in `av-pilot-<version>-release-notes.txt`.
+Jedes Release stellt das Container-Image `ghcr.io/traxpoint/av-pilot:<version>` (linux/amd64) bereit;
+Referenz und sha256-Digest stehen in den Release-Notes und in `av-pilot-<version>-image.txt`.
 Bis AV Pilot im AppHub verfügbar ist, läuft es auf einem anderen Rechner im selben Netz
 ([Linux-Paket](#installation-unter-linux-deb-rpm) oder Docker).
 
-Die Datei `app.json` beschreibt Ports, Volume und Umgebungsvariablen und dient als Vorlage für die
-Angaben im AppHub.
+Die Datei `app.json` beschreibt Ports, Volume und Umgebungsvariablen.
 Alle Umgebungsvariablen lassen sich seit v1.59 auch im Admin-Menü **Einstellungen** (Zahnrad) setzen,
 ohne die App-Verwaltung des Controllers ([Anleitung 27](docs/anleitungen/27-einstellungen.md)).
 Welche Einstellungen per Umgebungsvariable gesetzt werden und wie, zeigt

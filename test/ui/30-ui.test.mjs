@@ -695,7 +695,7 @@ describe("Weboberfläche im Browser", opt, () => {
     await vp.context().close();
   });
 
-  test("UI-29 Hinter einem Proxy unter /apps/av-pilot (wie Align AppHub): Anmeldung, Terminal per WebSocket, Discovery-Hinweis ohne Host-Netz", async () => {
+  test("UI-29 Hinter einem Proxy unter /apps/av-pilot: Anmeldung, Terminal per WebSocket, Discovery-Hinweis ohne Host-Netz", async () => {
     const http = require("node:http");
     const net = require("node:net");
     const PFX = "/apps/av-pilot";
