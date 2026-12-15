@@ -14,14 +14,14 @@ shown in guides [12 to 17](guides/12-environment-variables.md), e.g.
 | Variable | Default | Meaning |
 |---|---|---|
 | `PORT` | `8080` | Port of the interface (HTTPS; HTTP with `TLS_MODE=off` or `both`) |
-| `TLS_MODE` | `https` (Align AppHub: `off`) | `https` = HTTPS only · `both` = HTTP on `PORT` and HTTPS on `TLS_PORT` · `off` = HTTP only |
+| `TLS_MODE` | `https` (with `APP_ID`: `off`) | `https` = HTTPS only · `both` = HTTP on `PORT` and HTTPS on `TLS_PORT` · `off` = HTTP only |
 | `TLS_PORT` | `8443` | HTTPS port in `both` mode |
 | `TLS_CERT` / `TLS_KEY` | *(empty)* | Your own certificate and key (PEM). Empty = certificate of the own CA if switched on in key management ([guide 21](guides/21-certificate-authority.md)), otherwise self-signed in `data/tls/` |
 | `HTTPS_REDIRECT` | `on` | Redirect `http://` requests on the HTTPS port to `https://` via 301 (`off` = disabled) |
 | `WEB_ALLOW` | *(empty = all)* | CIDR allowlist for the interface, e.g. `192.168.1.0/24,10.0.0.5` |
 | `TRUSTED_PROXIES` | *(empty = none)* | Reverse proxies whose `X-Forwarded-For`/`X-Real-IP` is used for the client IP, `WEB_ALLOW`, login throttling and the audit log, e.g. `127.0.0.1,172.17.0.1`. Without an entry the direct peer address always counts. |
 | `WEB_LISTEN_ADDRS` | `0.0.0.0` | Listen only on these IP addresses (comma-separated) |
-| `BASE_PATH` | *(empty = `/`)* | Path under which a reverse proxy serves the interface, e.g. `/apps/av-pilot`. As an Align AppHub app automatically `/apps/<APP_NAME>`. Requests are accepted with and without the prefix ([guide 29](guides/29-align-apphub.md)) |
+| `BASE_PATH` | *(empty = `/`)* | Path under which a reverse proxy serves the interface, e.g. `/av-pilot`. Requests are accepted with and without the prefix ([guide 29](guides/29-align-apphub.md)) |
 
 ## Port forwarding
 
