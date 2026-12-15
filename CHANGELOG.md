@@ -6,6 +6,19 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.61.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.61.1) – 2026-12-15
+
+Waiting mode during the backup before an update / Wartebetrieb während der Sicherung vor einem Update
+
+- **Wartebetrieb beim Start:** Läuft die automatische Sicherung vor einem Update oder eine vorgemerkte Wiederherstellung, lauscht sofort ein kleiner Webserver auf dem Port der Oberfläche. `/health` antwortet mit 200, die Oberfläche zeigt „Update wird vorbereitet, Sicherung läuft …“, Anmeldungen und Änderungen sind bis zum Ende gesperrt. Lange Sicherungen führen so nicht mehr zu einem Neustart durch eine Lebendprüfung, der die Sicherung jedes Mal von vorn beginnen ließ.
+- **Fehlgeschlagene Sicherung:** AV Pilot startet nicht mehr mit ungesichertem Stand, sondern bleibt im Wartebetrieb und zeigt den Fehler an; die Daten bleiben unverändert (Abhilfe: Speicher freigeben oder `BACKUP_AUTO=off`).
+- **Image-Signatur:** öffentlicher Schlüssel `cosign.pub` im Repository, Prüfanleitung in der README; `container.yml` prüft cosign per Prüfsumme und die Signatur gegen `cosign.pub`; neuer Workflow `cosign-sign.yml` signiert ein bereits veröffentlichtes Image nachträglich, ohne es neu zu bauen.
+- Tests: API-BACKUP-05, Unit-Tests für Wartebetrieb und Starterkennung.
+- **Waiting mode at start:** while the automatic backup before an update or a scheduled restore runs, a small web server listens on the interface port right away. `/health` answers 200, the interface shows "Preparing update, backup in progress …", logins and changes are blocked until it is done. Long backups no longer cause a restart by a liveness check that started the backup over each time.
+- **Failed backup:** AV Pilot no longer starts with unsaved data; it stays in waiting mode and shows the error, the data stay unchanged (fix: free up storage or `BACKUP_AUTO=off`).
+- **Image signature:** public key `cosign.pub` in the repository, verification steps in the README; `container.yml` checks cosign by checksum and the signature against `cosign.pub`; new workflow `cosign-sign.yml` signs an already published image afterwards without rebuilding it.
+- Tests: API-BACKUP-05, unit tests for waiting mode and start detection.
+
 ## [1.61.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.61.0) – 2026-12-15
 
 Ready for the NETGEAR Align AppHub / Vorbereitet für den NETGEAR Align AppHub

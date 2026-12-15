@@ -14,7 +14,16 @@ Sichern, Wiederherstellen und Hochladen dürfen nur Admins.
   einer älteren, sichert AV Pilot den alten Stand, **bevor** irgendetwas umgewandelt wird. Die Datei
   heißt `avpilot-<version>-<zeit>-auto.avpbak` und liegt in `/data/backups`. Die letzten **3**
   automatischen Sicherungen bleiben (`BACKUP_KEEP`). Reicht der Platz nicht, sichert AV Pilot ohne den
-  Monitoring-Verlauf; reicht er auch dafür nicht, steht eine Warnung im App-Log.
+  Monitoring-Verlauf.
+- **Wartebetrieb während der Sicherung (seit v1.61.1).** Solange die Sicherung vor dem Update oder eine
+  vorgemerkte Wiederherstellung läuft, zeigt die Oberfläche „Update wird vorbereitet, Sicherung läuft …“
+  und lädt sich alle 5 s neu; Anmeldungen und Änderungen sind gesperrt, damit die Sicherung einen
+  einheitlichen Stand hat. `/health` antwortet in dieser Zeit mit `200`, damit Docker oder die
+  Plattform die App nicht als hängend neu starten. Danach startet AV Pilot wie gewohnt.
+- **Sicherung fehlgeschlagen.** Reicht der Platz auch ohne Monitoring-Verlauf nicht, startet AV Pilot
+  **nicht** mit ungesichertem Stand. Die App bleibt im Wartebetrieb und zeigt den Fehler an; die Daten
+  bleiben unverändert. Speicherplatz freigeben und die App neu starten oder, wenn Sie bewusst ohne
+  Sicherung aktualisieren wollen, `BACKUP_AUTO=off` setzen.
 - **Datenformate werden beim Start übernommen.** Ältere Formate (z. B. `devices.json` →
   `inventory.db`, altes `auth.json`) wandelt AV Pilot einmalig um. Sie müssen nichts tun.
 - **Datenstand.** Die Datei `/data/app-version.json` merkt sich, welche Version die Daten zuletzt

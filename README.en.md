@@ -67,13 +67,22 @@ From v1.61.0 ready-made images are in the GitHub Container Registry (`ghcr.io/tr
 docker run -d --restart unless-stopped --name av-pilot \
   -p 8080:8080 \
   -v avpilot-data:/data \
-  ghcr.io/traxpoint/av-pilot:1.61.0
+  ghcr.io/traxpoint/av-pilot:1.61.1
 ```
 
 Without registry access (offline) the same image is available as an `.app` file in the
 [releases](https://github.com/Traxpoint/av-pilot/releases) (unzip first). The `.app` is a gzip-compressed
 `docker save` tarball for any Docker host: `docker load -i av-pilot-<version>.app`, then start it as above
 with `av-pilot:<version>`.
+
+**Verify the signature** (from v1.61.0): the images are signed with [cosign](https://github.com/sigstore/cosign).
+The public key is [`cosign.pub`](cosign.pub) (SHA-256 of the key
+`7778af8abc007827660c0dcbc9405f84f2370c6494b43323a71b80254ed164ef`). Insert the digest from
+`av-pilot-<version>-image.txt` in the release:
+
+```bash
+cosign verify --key cosign.pub --insecure-ignore-tlog=true ghcr.io/traxpoint/av-pilot@sha256:<digest>
+```
 
 Or build it yourself: `docker build -t av-pilot .`
 

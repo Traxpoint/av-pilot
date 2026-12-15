@@ -1049,6 +1049,36 @@ fn remove_any(p: &Path) -> io::Result<()> {
 pub struct StartupReport {
     pub infos: Vec<String>,
     pub warnings: Vec<String>,
+    /// Sicherung vor dem Update fehlgeschlagen: Die App startet dann nicht mit
+    /// ungesichertem Stand, sondern bleibt im Wartebetrieb (`startgate`).
+    pub backup_failed: Option<String>,
+}
+
+/// Was [`on_startup`] vor dem Laden der Daten zu tun hat.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StartupWork {
+    /// Vorgemerkte Wiederherstellung einspielen.
+    Restore,
+    /// Automatische Sicherung vor dem Update.
+    Backup,
+}
+
+/// Erste Arbeit, die [`on_startup`] erledigen wird (None = nichts, Start sofort).
+/// Billig: liest nur Marker-Dateien.
+pub fn startup_work(data_dir: &Path) -> Option<StartupWork> {
+    if data_dir.join(PENDING).exists() {
+        return Some(StartupWork::Restore);
+    }
+    if backup_due(data_dir) {
+        return Some(StartupWork::Backup);
+    }
+    None
+}
+
+/// Steht beim Start eine automatische Sicherung an (Daten vorhanden, Versionswechsel,
+/// BACKUP_AUTO nicht aus)?
+fn backup_due(data_dir: &Path) -> bool {
+    has_data(data_dir) && data_version(data_dir).as_deref() != Some(version()) && auto_enabled()
 }
 
 #[derive(Serialize, Deserialize)]
@@ -1107,7 +1137,15 @@ pub fn keep_count() -> usize {
 
 /// Beim Programmstart, VOR dem Laden der Daten aufrufen.
 pub fn on_startup(data_dir: &Path) -> StartupReport {
+    on_startup_with(data_dir, &mut |_| {})
+}
+
+/// Wie [`on_startup`]; `progress` erfährt, welcher Schritt gerade läuft.
+pub fn on_startup_with(data_dir: &Path, progress: &mut dyn FnMut(StartupWork)) -> StartupReport {
     let mut rep = StartupReport::default();
+    if data_dir.join(PENDING).exists() {
+        progress(StartupWork::Restore);
+    }
     let restored = match apply_pending(data_dir) {
         Some(Ok(m)) => {
             rep.infos.push(m);
@@ -1151,6 +1189,7 @@ pub fn on_startup(data_dir: &Path) -> StartupReport {
         ));
         return rep;
     }
+    progress(StartupWork::Backup);
     let note = format!("vor Update {old_label} → {}", version());
     let mut inc = Includes::default();
     let mut res = create(data_dir, "auto", &note, inc, None);
@@ -1173,10 +1212,12 @@ pub fn on_startup(data_dir: &Path) -> StartupReport {
             ));
             prune_auto(data_dir, keep_count());
         }
-        Err(e) => rep.warnings.push(format!(
-            "Automatische Sicherung vor dem Update {old_label} → {} fehlgeschlagen: {e}",
-            version()
-        )),
+        Err(e) => {
+            rep.backup_failed = Some(format!(
+                "Automatische Sicherung vor dem Update {old_label} → {} fehlgeschlagen: {e}",
+                version()
+            ))
+        }
     }
     rep
 }
@@ -2086,6 +2127,36 @@ mod tests {
         let l = list(&d);
         assert_eq!(l.iter().filter(|b| b.kind == "auto").count(), 2);
         assert_eq!(l.iter().filter(|b| b.kind == "manual").count(), 1);
+        fs::remove_dir_all(&d).ok();
+    }
+
+    #[test]
+    fn startup_work_detected_and_failure_reported() {
+        let d = tmpdir("startwork");
+        assert_eq!(startup_work(&d), None, "leeres Verzeichnis");
+        sample_data(&d);
+        assert_eq!(startup_work(&d), Some(StartupWork::Backup));
+        mark_version(&d);
+        assert_eq!(startup_work(&d), None, "gleiche Version");
+        fs::write(d.join(PENDING), b"{}").unwrap();
+        assert_eq!(startup_work(&d), Some(StartupWork::Restore));
+        fs::remove_file(d.join(PENDING)).unwrap();
+        // Sicherung scheitert (Sicherungsordner ist eine Datei) → backup_failed, kein Start
+        fs::write(
+            d.join(VERSION_FILE),
+            br#"{"version":"1.0.0","updated_at":1}"#,
+        )
+        .unwrap();
+        fs::write(backups_dir(&d), b"x").unwrap();
+        let mut seen = Vec::new();
+        let rep = on_startup_with(&d, &mut |w| seen.push(w));
+        assert_eq!(seen, vec![StartupWork::Backup]);
+        assert!(rep.backup_failed.is_some(), "{rep:?}");
+        assert_eq!(
+            data_version(&d).as_deref(),
+            Some("1.0.0"),
+            "Datenstand unverändert"
+        );
         fs::remove_dir_all(&d).ok();
     }
 
