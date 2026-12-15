@@ -173,6 +173,7 @@ pub const CATALOG: &[Def] = &[
     crit("WEB_LISTEN_ADDRS", Kind::IpList, "0.0.0.0"),
     crit("WEB_ALLOW", Kind::CidrList, ""),
     crit("TRUSTED_PROXIES", Kind::CidrList, ""),
+    crit("BASE_PATH", Kind::Text, ""),
     // Port-Weiterleitungen
     d(
         "FORWARD_PUBLIC",
@@ -258,6 +259,12 @@ pub const CATALOG: &[Def] = &[
     d("BACKUP_KEEP", "backup", int(1, 20), "3"),
     // System
     d("HOSTNAME", "system", Kind::Text, ""),
+    d(
+        "NETWORK_MODE",
+        "system",
+        Kind::Choice(&["auto", "host", "bridge"]),
+        "auto",
+    ),
     ro("DATA_DIR", "system", Kind::Path, "./data"),
     ro("AVPILOT_TOKEN", "system", Kind::Secret { min_len: 0 }, ""),
     ro("SETTINGS_OVERRIDE", "system", ON_OFF, "on"),
@@ -323,7 +330,17 @@ pub fn var(key: &str) -> Result<String, std::env::VarError> {
             return Ok(v.clone());
         }
     }
-    std::env::var(key)
+    std::env::var(key).or_else(|e| platform_default(key).map(str::to_string).ok_or(e))
+}
+
+/// Standardwerte, die von der Plattform abhängen: Als App im Align AppHub
+/// (`APP_ID` gesetzt) spricht der Controller-Proxy HTTP mit dem Container und
+/// übernimmt HTTPS selbst, daher dort `TLS_MODE=off`.
+pub fn platform_default(key: &str) -> Option<&'static str> {
+    match key {
+        "TLS_MODE" if crate::apphub::apphub() => Some("off"),
+        _ => None,
+    }
 }
 
 /// Notbremse `SETTINGS_OVERRIDE=off`: gespeicherte Werte ignorieren.
@@ -657,7 +674,8 @@ fn effective(d: &Def, ui: Option<&String>) -> (String, &'static str) {
     if let Some(v) = env_value(d.key) {
         return (v, "env");
     }
-    (d.default.to_string(), "default")
+    let default = platform_default(d.key).unwrap_or(d.default);
+    (default.to_string(), "default")
 }
 
 fn mask(d: &Def, v: &str) -> Option<String> {

@@ -4,6 +4,13 @@
 
 **AV device connection manager and monitoring for the NETGEAR Align Controller.**
 
+> [!IMPORTANT]
+> **Align Controller only through the NETGEAR Align AppHub.** The downloads in this repository
+> (`.app`/ZIP, container image, Linux packages) **cannot** be installed on the NETGEAR Align Controller.
+> Apps for the Align Controller are available **only through the NETGEAR Align AppHub**; AV Pilot is not
+> available there yet. The downloads here are for other Docker hosts and Linux computers
+> ([details](#installation-on-the-netgear-align-controller)).
+
 [![Release](https://img.shields.io/github/v/release/Traxpoint/av-pilot?label=Release)](https://github.com/Traxpoint/av-pilot/releases)
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue)](LICENSE)
 
@@ -54,13 +61,13 @@ Users without admin rights see devices, state, history and traps read-only; see
 
 ## Quick start (Docker)
 
-From v1.60.1 ready-made images are in the GitHub Container Registry (`ghcr.io/traxpoint/av-pilot`, linux/amd64):
+From v1.61.0 ready-made images are in the GitHub Container Registry (`ghcr.io/traxpoint/av-pilot`, linux/amd64):
 
 ```bash
 docker run -d --restart unless-stopped --name av-pilot \
   -p 8080:8080 \
   -v avpilot-data:/data \
-  ghcr.io/traxpoint/av-pilot:1.60.1
+  ghcr.io/traxpoint/av-pilot:1.61.0
 ```
 
 Without registry access (offline) the same image is available as an `.app` file in the

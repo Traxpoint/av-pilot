@@ -1,6 +1,7 @@
 mod alerts;
 mod api;
 mod appcfg;
+mod apphub;
 mod applog;
 mod audit;
 mod auth;
@@ -213,6 +214,19 @@ async fn main() -> anyhow::Result<()> {
 
     // Geänderte Netzwerk-Einstellungen: ohne Bestätigung nach Frist zurück
     appcfg::spawn_guard(state.clone());
+
+    // Align AppHub: Angaben für die Controller-Oberfläche (/align-host/align-app.json)
+    apphub::write_align_info();
+    let base = apphub::base_path();
+    if !base.is_empty() {
+        tracing::info!("Basis-Pfad der Oberfläche: {base}/");
+    }
+    if apphub::bridge_mode() {
+        tracing::warn!(
+            "Container ohne Host-Netz erkannt (NETWORK_MODE=auto): Multicast-Erkennung und \
+             Dienste je Netzwerkkarte sind eingeschränkt"
+        );
+    }
 
     let app = build_router(state.clone());
     let port: u16 = crate::appcfg::var("PORT")
@@ -521,6 +535,14 @@ const UPLOAD_BODY_LIMIT: usize = 512 * 1024 * 1024;
 pub const FIRMWARE_MAX_BYTES: u64 = UPLOAD_BODY_LIMIT as u64;
 
 fn build_router(state: Arc<AppState>) -> Router {
+    // Basis-Pfad (z. B. /apps/av-pilot auf dem Align Controller) vor dem Routing
+    // abschneiden: die eigentlichen Routen kennen nur Pfade ab „/“
+    Router::new()
+        .fallback_service(app_routes(state))
+        .layer(middleware::from_fn(apphub::strip_prefix_mw))
+}
+
+fn app_routes(state: Arc<AppState>) -> Router {
     Router::new()
         .route("/api/auth/status", get(api::auth_status))
         .route("/api/auth/login", post(api::auth_login))
@@ -815,6 +837,9 @@ fn build_router(state: Arc<AppState>) -> Router {
         .route("/ws/telnet", get(telnet::ws_telnet))
         .route("/ws/desktop", get(ws_desktop::ws_desktop))
         .route("/healthz", get(health::healthz))
+        // Einfache Lebendprüfung (Liveness, z. B. Align AppHub): 200, sobald der
+        // Webserver antwortet – ohne die ausführlichen Prüfungen von /healthz
+        .route("/health", get(health_live))
         .route("/api/health", get(health::api_health))
         .route("/", get(index))
         .route("/{*path}", get(serve_static))
@@ -892,7 +917,8 @@ async fn auth_middleware(
     {
         let list = web_allowlist();
         // Docker-HEALTHCHECK aus dem Container selbst nie an WEB_ALLOW scheitern lassen
-        let local_health = path == "/healthz" && peer.0.ip().is_loopback();
+        // /health verrät nichts und muss für den Controller immer erreichbar sein
+        let local_health = (path == "/healthz" && peer.0.ip().is_loopback()) || path == "/health";
         if !list.is_empty() && !local_health {
             let ip = api::client_ip(req.headers(), &peer.0);
             if let Ok(ip_addr) = ip.parse::<std::net::IpAddr>() {
@@ -956,15 +982,23 @@ async fn auth_middleware(
     next.run(req).await
 }
 
-async fn index() -> Response {
-    serve_embedded("index.html")
+async fn health_live() -> Response {
+    (
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(serde_json::json!({"status": "ok"})),
+    )
+        .into_response()
 }
 
-async fn serve_static(Path(path): Path<String>) -> Response {
-    serve_embedded(&path)
+async fn index(headers: axum::http::HeaderMap) -> Response {
+    serve_embedded("index.html", &apphub::request_base(&headers))
 }
 
-fn serve_embedded(path: &str) -> Response {
+async fn serve_static(Path(path): Path<String>, headers: axum::http::HeaderMap) -> Response {
+    serve_embedded(&path, &apphub::request_base(&headers))
+}
+
+fn serve_embedded(path: &str, base: &str) -> Response {
     let path = path.trim_start_matches('/');
     let path = if path.is_empty() { "index.html" } else { path };
     match STATIC_DIR.get_file(path) {
@@ -1001,7 +1035,15 @@ fn serve_embedded(path: &str) -> Response {
                         "public, max-age=3600"
                     },
                 )
-                .body(Body::from(f.contents()))
+                .body(if path.ends_with(".html") && !base.is_empty() {
+                    // Basis-Pfad für die Oberfläche (<meta name="avp-base">)
+                    Body::from(apphub::inject_base(
+                        &String::from_utf8_lossy(f.contents()),
+                        base,
+                    ))
+                } else {
+                    Body::from(f.contents())
+                })
                 .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
         }
         None => (StatusCode::NOT_FOUND, "Nicht gefunden").into_response(),

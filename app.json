@@ -1,14 +1,14 @@
 {
   "name": "av-pilot",
   "displayName": "AV Pilot",
-  "version": "1.60.1",
+  "version": "1.61.0",
   "description": "AV-Geräte Verbindungsmanager und Überwachung für den NETGEAR Align Controller.",
   "license": "GPL-3.0-or-later",
   "homepage": "https://github.com/Traxpoint/av-pilot",
   "architectures": [
     "amd64"
   ],
-  "image": "av-pilot:1.60.1",
+  "image": "av-pilot:1.61.0",
   "ports": [
     {
       "container": 8080,
@@ -60,7 +60,7 @@
     {
       "name": "TLS_MODE",
       "default": "https",
-      "description": "https = nur HTTPS, both = HTTP auf PORT + HTTPS auf TLS_PORT, off = nur HTTP (unverschlüsselt)"
+      "description": "https = nur HTTPS, both = HTTP auf PORT + HTTPS auf TLS_PORT, off = nur HTTP (unverschlüsselt). Als App im Align AppHub (APP_ID gesetzt) ist off der Standard: HTTPS übernimmt der Controller"
     },
     {
       "name": "TLS_PORT",
@@ -203,6 +203,11 @@
       "description": "CIDR-Liste vertrauenswürdiger Reverse-Proxys; nur von diesen wird X-Forwarded-For/X-Real-IP ausgewertet (leer = nie)"
     },
     {
+      "name": "BASE_PATH",
+      "default": "",
+      "description": "Pfad, unter dem ein Reverse-Proxy die Oberfläche ausliefert, z. B. /apps/av-pilot (leer = /; als App im Align AppHub automatisch /apps/<APP_NAME>). Anfragen mit und ohne Präfix werden angenommen"
+    },
+    {
       "name": "AUDIT_RETENTION_DAYS",
       "default": "90",
       "description": "Tage, nach denen Audit-Ereignisse gelöscht werden (0 = deaktiviert)"
@@ -303,6 +308,11 @@
       "description": "Log-Level"
     },
     {
+      "name": "NETWORK_MODE",
+      "default": "auto",
+      "description": "auto = erkennen, ob der Container die Netzwerkkarten des Controllers sieht (Host-Netz); bridge = eigenes Container-Netz: Multicast-Erkennung entfällt, Hinweise in der Oberfläche; host = immer volle Funktion"
+    },
+    {
       "name": "SETTINGS_OVERRIDE",
       "default": "on",
       "description": "Notbremse: off = alle im Admin-Menü Einstellungen gespeicherten Werte ignorieren (sonst haben diese Vorrang vor den Umgebungsvariablen)"
@@ -311,6 +321,25 @@
   "web": {
     "port": 8080,
     "path": "/",
-    "scheme": "https"
+    "scheme": "https",
+    "websocket": true,
+    "apphubScheme": "http",
+    "apphubPath": "/apps/<APP_NAME>/"
+  },
+  "health": {
+    "liveness": "/health",
+    "diagnostics": "/healthz",
+    "startupTimeoutSeconds": 60,
+    "intervalSeconds": 30,
+    "timeoutSeconds": 5,
+    "retries": 3
+  },
+  "resources": {
+    "cpuRequest": "250m",
+    "cpuLimit": "2000m",
+    "memoryRequest": "256Mi",
+    "memoryLimit": "1Gi",
+    "storage": "10Gi",
+    "note": "Messwerte und Begründung: docs/anleitungen/29-align-apphub.md"
   }
 }

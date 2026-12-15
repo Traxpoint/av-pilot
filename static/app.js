@@ -112,6 +112,7 @@ async function download(path, filename) {
 // WebSocket-URLs: kurzlebiges Einmal-Ticket (60 s) statt Session-Token in der URL.
 // So bleibt das eigentliche Session-Token aus URLs, Logs und Browser-History heraus.
 async function wsAuthedUrl(path) {
+  path = u(path);
   if (!S.token) return path;
   const r = await fetch("/api/ws/ticket", {
     method: "POST",
@@ -908,6 +909,9 @@ async function loadState() {
   S.forwards = st.forwards || {};
   S.version = st.version || "";
   S.buildTime = st.build_time || "";
+  S.networkMode = st.network_mode || "host";
+  S.apphub = !!st.apphub;
+  $("#disc-bridge-note")?.classList.toggle("hidden", S.networkMode !== "bridge");
   S.stateLoaded = true;
   renderTree();
   // Geräte-Reiter: Verbindungen haben sich evtl. geändert (Klick-Aktion je Gerät)
@@ -1097,7 +1101,7 @@ function renderTree() {
     };
     acts.append(bEdit, bDel);
     row.appendChild(acts);
-    row.onclick = () => (proto === "ssh" ? openTerminalTab(c) : openDesktopTab(c));
+    row.onclick = () => openConnFor(c);
     return row;
   };
 
@@ -7832,8 +7836,8 @@ function renderCa() {
     card.append(row(t("ca.app.short"), c.tls_env ? t("ca.app.env") : c.app_cert ? (c.app_error ? t("ca.app.error", { err: c.app_error }) : t("ca.app.on")) : t("ca.app.off"), c.app_cert && c.app_error ? "ca-expired" : ""));
   }
   const btns = el("div", "btn-row");
-  const a1 = el("a", "btn small with-icon"); a1.href = "/ca.crt"; a1.download = ""; a1.innerHTML = icon("download", 14) + " " + esc(t("ca.dl.crt"));
-  const a2 = el("a", "btn small with-icon"); a2.href = "/ca.der"; a2.download = ""; a2.innerHTML = icon("download", 14) + " " + esc(t("ca.dl.der"));
+  const a1 = el("a", "btn small with-icon"); a1.href = u("/ca.crt"); a1.download = ""; a1.innerHTML = icon("download", 14) + " " + esc(t("ca.dl.crt"));
+  const a2 = el("a", "btn small with-icon"); a2.href = u("/ca.der"); a2.download = ""; a2.innerHTML = icon("download", 14) + " " + esc(t("ca.dl.der"));
   btns.append(a1, a2);
   card.append(btns);
   const how = el("details", "ca-howto");

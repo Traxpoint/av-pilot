@@ -198,6 +198,15 @@ Simulierte Geräte auf `127.0.0.1` (Node-Server im Test): Lightware LW3, SVSI, C
 | API-ACFG-04 | Automatische Rücknahme, Notbremse | Datei mit unbestätigter Port-Änderung nach 3 Starts; danach Start mit `SETTINGS_OVERRIDE=off` | Port zurückgesetzt, unkritische Werte bleiben, Meldung „zurückgesetzt“; mit Notbremse `disabled`, gespeicherte Werte wirkungslos |
 | API-ACFG-05 | Nur Admin-Gruppen | Benutzer in Gruppe ohne Admin-Recht ruft alle `/api/appconfig*` auf; Gruppe erhält Admin-Recht; Recht wieder entzogen | Ohne Admin-Recht 401/403, mit Admin-Recht 200, nach Entzug sofort wieder abgelehnt |
 
+### 1.14 Align AppHub und Reverse-Proxy – [`14-apphub.test.mjs`](../../test/integration/14-apphub.test.mjs)
+
+| ID | Was wird geprüft | Ablauf | Erwartetes Ergebnis |
+|---|---|---|---|
+| API-HUB-01 | Lebendprüfung `/health` | App mit `APP_ID`, `APP_NAME`, `WEB_ALLOW=10.99.0.0/16`; `/health` mit und ohne Präfix, `/api/auth/status` | `/health` 200 `{"status":"ok"}` ohne Anmeldung trotz `WEB_ALLOW`; übrige API 403 |
+| API-HUB-02 | Basis-Pfad | `/apps/av-pilot?x=1`, API und `base.js` mit und ohne Präfix, HTML mit `X-Forwarded-Prefix` (gültig und ungültig), `/api/state` | 308 auf `/apps/av-pilot/?x=1`; alles 200; `<meta name="avp-base">` = `/apps/av-pilot` bzw. Proxy-Präfix, ungültiger ignoriert; `base_path` und `apphub` im Zustand |
+| API-HUB-03 | `align-app.json` | `ALIGN_HOST_DIR` = Testordner, Datei nach dem Start lesen | `APP_NAME`, `APP_ID`, `CREATED_AT` (ms, Z), `WEB_PATH`, `NETWORK_MODE`, Version vorhanden |
+| API-HUB-04 | Netzwerkmodus `bridge` | App mit `NETWORK_MODE=bridge`, `/api/state`, `/api/firmware/servers` | `network_mode` = `bridge`, kein Präfix ohne AppHub; Firmware-Dienste `bridge_suspected` |
+
 ---
 
 ## 2. Protokolle (Stufe `proto`)
@@ -381,4 +390,5 @@ Datei: [`30-ui.test.mjs`](../../test/ui/30-ui.test.mjs)
 | UI-26 | Multi-Exec über Geräte-APIs | Umschalter Geräte-APIs, simuliertes LW3-Gerät wählen und Nachricht senden, Einrichtungsdialog öffnen, Art Crestron wählen, Verbindung prüfen, zurück zu SSH | Makro/Skript-Auswahl ausgeblendet, Syntax-Hinweis LW3; Antwort `pr /.ProductName=UI-Matrix`; Hinweis nennt Port 6107; Einrichtung am Gerät ohne SSH-Verbindung gesperrt; Prüfung ok; SSH-Modus wieder vollständig |
 | UI-27 | Reiter Handbücher | Gerät mit Hersteller/Modell und hochgeladenem PDF, Fenster Geräte & Überwachung, Reiter Handbücher, Link über das Formular hinzufügen; Komplett-Sicherung ohne/mit Antwort; als Betrachter öffnen | Reiter „Handbücher“ als letzter neben Traps mit Tooltip; Eintrag „Gespeichert“ mit Öffnen-Knopf, Statuszeile; Link erscheint; Sicherung startet erst nach Antwort auf die Handbuch-Frage (roter Rahmen); Betrachter ohne Formular, Einstellungen, Statuszeile und Löschen |
 | UI-28 | Einstellungen (Admin-Menü) | Zahnrad direkt rechts neben Hilfe, öffnen, suchen, `BACKUP_KEEP` ändern und speichern, ungültigen Wert speichern, verwerfen, zurücksetzen, Reiter „Weitere Einstellungen“ → Logging, Bestätigungsleiste anzeigen; als Betrachter anmelden | 11 Gruppen; `PORT` mit Herkunft Umgebung und Netzwerkzugang; Suche „PEER_“ = 5 Zeilen; Zeile markiert, Zähler; nach Speichern „nach Neustart“ + Neustart-Knopf, Wert im Backend; Fehlermeldung nennt `HEARTBEAT_INTERVAL`; nach Zurücksetzen kein eigener Wert; `DATA_DIR` gesperrt; 10 Karten, Logging-Einstellungen öffnen; Leiste mit Countdown; Betrachter ohne Zahnrad |
+| UI-29 | Hinter einem Proxy unter `/apps/av-pilot` (wie Align AppHub) | Zweite App mit `APP_NAME=av-pilot`, `NETWORK_MODE=bridge`; Mini-Proxy reicht nur `/apps/av-pilot/…` (ohne Präfix) weiter; Telnet-Gegenstelle mit Echo; über den Proxy anmelden, Telnet-Verbindung anklicken, tippen; Discovery-Reiter öffnen | Anmeldung und Terminal (WebSocket) funktionieren, Echo kommt an; Hinweis „ohne Host-Netz“ sichtbar; kein Aufruf außerhalb des Präfixes |
 | UI-13 | Fehlerfreiheit | Sammelprüfung über alle Browser-Tests | keine `pageerror`-Ereignisse |
