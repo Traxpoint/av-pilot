@@ -695,6 +695,68 @@ describe("Weboberfläche im Browser", opt, () => {
     await vp.context().close();
   });
 
+  test("UI-29 Hinter einem Proxy unter /apps/av-pilot (wie Align AppHub): Anmeldung, Terminal per WebSocket, Discovery-Hinweis ohne Host-Netz", async () => {
+    const http = require("node:http");
+    const net = require("node:net");
+    const PFX = "/apps/av-pilot";
+    // Telnet-Gegenstelle: Begrüßung, dann Echo
+    const dev = net.createServer((c) => { c.write("HELLO-FROM-DEVICE\r\n"); c.on("data", (d) => c.write(d)); c.on("error", () => {}); });
+    await new Promise((r) => dev.listen(0, "127.0.0.1", r));
+    const app2 = await startApp({ env: { APP_ID: "10021", APP_NAME: "av-pilot", ALIGN_HOST_DIR: "/nicht/da", NETWORK_MODE: "bridge" } });
+    const target = new URL(app2.base);
+    // Proxy wie der Controller: nur PFX/… wird (ohne Präfix) weitergereicht, alles andere 404
+    const rejected = [];
+    const strip = (u) => (u === PFX ? "/" : u.startsWith(PFX + "/") ? u.slice(PFX.length) : null);
+    const proxy = http.createServer((req, res) => {
+      const path = strip(req.url);
+      if (path === null) { rejected.push(req.url); res.writeHead(404); return res.end(); }
+      const up = http.request({ host: target.hostname, port: target.port, path, method: req.method, headers: req.headers }, (r) => { res.writeHead(r.statusCode, r.headers); r.pipe(res); });
+      up.on("error", () => { res.writeHead(502); res.end(); });
+      req.pipe(up);
+    });
+    proxy.on("upgrade", (req, sock, head) => {
+      const path = strip(req.url);
+      if (path === null) { rejected.push("WS " + req.url); return sock.destroy(); }
+      const up = net.connect(Number(target.port), target.hostname, () => {
+        let h = `${req.method} ${path} HTTP/1.1\r\n`;
+        for (let i = 0; i < req.rawHeaders.length; i += 2) h += `${req.rawHeaders[i]}: ${req.rawHeaders[i + 1]}\r\n`;
+        up.write(h + "\r\n"); up.write(head); up.pipe(sock); sock.pipe(up);
+      });
+      up.on("error", () => sock.destroy());
+      sock.on("error", () => up.destroy());
+    });
+    await new Promise((r) => proxy.listen(0, "127.0.0.1", r));
+    const pbase = `http://127.0.0.1:${proxy.address().port}${PFX}`;
+    try {
+      const admin = await setupAdmin({ ...app2, base: pbase });
+      const c = await admin.post("/api/connections", { id: "", name: "UI-Proxy-Telnet", protocol: "telnet", host: "127.0.0.1", port: dev.address().port, username: "", auth_method: "password", password: "", notes: "", post_login: [], forwards: [], allowed_groups: [] });
+      assert.ok(c.status < 300, c.text);
+      const page = await newPage();
+      await page.goto(pbase + "/");
+      await page.waitForSelector("#modal-login:not(.hidden)");
+      await page.fill("#login-username", "admin");
+      await page.fill("#login-password", ADMIN_PASSWORD);
+      await page.click("#btn-login");
+      await page.waitForSelector("#modal-login", { state: "hidden" });
+      await page.click('.tree-conn:has-text("UI-Proxy-Telnet")');
+      await page.waitForFunction(() => /HELLO-FROM-DEVICE/.test(document.querySelector(".xterm-rows")?.textContent || ""), null, { timeout: 15000 });
+      await page.click(".xterm");
+      await page.keyboard.type("UI-PROXY-29");
+      await page.waitForFunction(() => /UI-PROXY-29/.test(document.querySelector(".xterm-rows")?.textContent || ""), null, { timeout: 10000 });
+      // Ohne Host-Netz: Hinweis im Discovery-Reiter
+      await page.click("#btn-devices");
+      await page.click("#dev-tab-disc");
+      await page.waitForSelector("#disc-bridge-note", { state: "visible" });
+      await page.click("#win-dev-close");
+      await page.context().close();
+      assert.deepEqual(rejected, [], "Aufrufe außerhalb des Basis-Pfads");
+    } finally {
+      proxy.close();
+      dev.close();
+      await app2.stop();
+    }
+  });
+
   test("UI-13 Keine JavaScript-Fehler über alle Browser-Tests", () => {
     assert.deepEqual(errors, []);
   });

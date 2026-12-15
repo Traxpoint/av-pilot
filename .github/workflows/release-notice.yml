@@ -1,0 +1,45 @@
+name: Release notice (Align AppHub)
+
+# Setzt oben in die Release-Notes den Hinweis, dass sich die Downloads nicht auf dem
+# NETGEAR Align Controller installieren lassen (nur über den Align AppHub).
+# Text: packaging/align-notice.md. Bei jedem veröffentlichten Release automatisch;
+# manuell (Actions → Run workflow) für ein Tag oder "all" (alle bisherigen Releases,
+# z. B. nach einer Textänderung). Idempotent.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v1.61.0) or "all"'
+        required: true
+        default: all
+
+permissions:
+  contents: write
+
+# Gleiche Gruppe wie checksums.yml/packages.yml/container.yml: alle bearbeiten die Notes
+concurrency:
+  group: release-checksums
+
+jobs:
+  notice:
+    name: Align AppHub notice
+    runs-on: ubuntu-latest
+    steps:
+      # Skript und Text immer vom Standard-Branch
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Set notice
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          if [ "$TAG" = all ]; then
+            ./scripts/release-align-notice.sh --all
+          else
+            ./scripts/release-align-notice.sh "$TAG"
+          fi

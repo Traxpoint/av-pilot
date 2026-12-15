@@ -7,13 +7,14 @@ Die Unit-Tests stehen direkt im Quelltext (`#[cfg(test)] mod tests` am Ende jede
 Sie laufen ohne Netz und ohne externe Dienste mit `cargo test --locked` (Stufe `unit`).
 Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Test im jeweiligen Modul.
 
-**Anzahl:** 242 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
+**Anzahl:** 247 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
 
 | Modul | Bereich | Tests |
 |---|---|---|
 | [`alerts`](#alerts) | Schwellwert-Regeln, Vorlagen je Gerätetyp, Hysterese/Entprellung, Intervalle | 9 |
 | [`api`](#api) | API-Hilfen: Eingabeprüfung, Rechte, Import-IDs, Client-IP, Weiterleitungsregeln | 9 |
 | [`appcfg`](#appcfg) |  | 8 |
+| [`apphub`](#apphub) |  | 5 |
 | [`applog`](#applog) | App-Log: Rotation, Filter, Grenzen, Archiv, Pseudonymisierung | 5 |
 | [`audit`](#audit) | Audit-Log: Rotation, Aufbewahrung, Pseudonymisierung | 5 |
 | [`auth`](#auth) | Anmeldung, Passwort-Hashing, TOTP, Sitzungen, Login-Bremse, Gruppenrechte | 23 |
@@ -98,6 +99,18 @@ Datei: [`src/appcfg.rs`](../../src/appcfg.rs) –
 | `readonly_and_unknown_rejected` | Admin-Menü: nur-Umgebung- und unbekannte Parameter werden abgelehnt, nichts gespeichert |
 | `validate_kinds` | Admin-Menü: Prüfung und Normalisierung je Werttyp (on/off, Zahlenbereiche, Ports, Auswahl, IP-/CIDR-Listen, Pfade, URLs, Geheimnis-Mindestlänge) |
 | `web_allow_must_keep_admin` | Admin-Menü: WEB_ALLOW ohne die eigene Adresse wird abgelehnt (kein Aussperren) |
+
+## apphub
+
+Datei: [`src/apphub.rs`](../../src/apphub.rs) – 
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `align_info_has_required_keys` | align-app.json für den Align Controller enthält APP_NAME, APP_ID, CREATED_AT, Version und Pfad; atomar geschrieben |
+| `base_injected_into_meta` | Basis-Pfad wird in <meta name="avp-base"> der Oberfläche eingetragen |
+| `bridge_detected_from_veth_links` | Netzwerkmodus: im Container nur veth-Schnittstellen = bridge, echte Netzwerkkarte oder kein Container = host |
+| `prefix_normalized_and_validated` | Pfad-Präfix (BASE_PATH, X-Forwarded-Prefix) wird normalisiert; relative, ../, // und Sonderzeichen werden abgelehnt |
+| `timestamp_format` | CREATED_AT im Format YYYY-MM-DDTHH:mm:ss.sssZ |
 
 ## applog
 

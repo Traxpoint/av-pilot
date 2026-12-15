@@ -165,7 +165,7 @@
       const j = await r.json();
       path += `&ticket=${encodeURIComponent(j.ticket)}`;
     }
-    ws = new WebSocket(`${proto}://${location.host}${path}`);
+    ws = new WebSocket(`${proto}://${location.host}${u(path)}`);
     ws.binaryType = "arraybuffer";
     ws.onopen = () => { setStatus("●"); sendResize(); };
     ws.onmessage = (ev) => term.write(new Uint8Array(ev.data));

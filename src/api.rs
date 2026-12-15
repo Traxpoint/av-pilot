@@ -673,7 +673,11 @@ pub async fn oidc_login_start(
     if !state.auth.oidc_enabled() {
         return Err(ApiError::bad_request("oidc_disabled"));
     }
-    let redirect = format!("{}/api/auth/oidc/callback", external_base(&headers));
+    let redirect = format!(
+        "{}{}/api/auth/oidc/callback",
+        external_base(&headers),
+        crate::apphub::request_base(&headers)
+    );
     let url = crate::oidc::begin(&state.auth, &state.oidc, &redirect)
         .await
         .map_err(ApiError::internal)?;
@@ -690,6 +694,7 @@ pub struct OidcCallbackQuery {
 /// Liefert eine kleine HTML-Seite, die das Session-Token ins localStorage legt.
 pub async fn oidc_callback(
     State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
     axum::extract::Query(q): axum::extract::Query<OidcCallbackQuery>,
 ) -> Result<axum::response::Response, ApiError> {
     let code = q.code.ok_or_else(|| ApiError::bad_request("code fehlt"))?;
@@ -727,9 +732,10 @@ pub async fn oidc_callback(
     let html = format!(
         "<!doctype html><html><head><meta charset=\"utf-8\"><title>SSO Login</title></head>\
          <body><p>Anmeldung erfolgreich – Weiterleitung …</p><script>\
-         localStorage.setItem(\"avpilot_token\",{token:?});location.replace(\"/\");\
+         localStorage.setItem(\"avpilot_token\",{token:?});location.replace({home:?});\
          </script></body></html>",
-        token = token
+        token = token,
+        home = format!("{}/", crate::apphub::request_base(&headers))
     );
     Ok((
         [(axum::http::header::CONTENT_TYPE, "text/html; charset=utf-8")],
@@ -1291,6 +1297,9 @@ pub async fn get_state(
         "auth_required": !state.auth.open_access(),
         "version": env!("CARGO_PKG_VERSION"),
         "build_time": env!("AVPILOT_BUILD_TIME"),
+        "base_path": crate::apphub::request_base(&headers),
+        "network_mode": crate::apphub::network_mode(),
+        "apphub": crate::apphub::apphub(),
     }))
 }
 
@@ -3354,7 +3363,8 @@ pub async fn firmware_servers(State(state): State<Arc<AppState>>) -> Json<serde_
                 .map(|ip| crate::tftp::ip_in_cidr(ip, docker_net.0, docker_net.1))
                 .unwrap_or(false)
         });
-    let bridge_suspected = public.is_empty() && in_container && all_docker;
+    let bridge_suspected =
+        public.is_empty() && ((in_container && all_docker) || crate::apphub::bridge_mode());
 
     Json(json!({
         "addresses": addresses,
@@ -3653,8 +3663,11 @@ pub async fn discovery_scan(
             None => Default::default(),
         }
     };
+    // Ohne Host-Netz (Bridge, Align-AppHub-Standard) erreichen Multicast und Broadcast
+    // den Container nicht: passive Proben überspringen statt vergeblich zu lauschen
+    let bridge = crate::apphub::bridge_mode();
     let passive_fut = async {
-        if av || light_on || plat_on {
+        if (av || light_on || plat_on) && !bridge {
             crate::av::passive_probe(
                 iface.clone(),
                 std::time::Duration::from_millis(passive_ms),

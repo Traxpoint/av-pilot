@@ -14,13 +14,14 @@ zeigen die Anleitungen [12 bis 17](../anleitungen/12-umgebungsvariablen.md), z. 
 | Variable | Standard | Bedeutung |
 |---|---|---|
 | `PORT` | `8080` | Port der Oberfläche (HTTPS; HTTP bei `TLS_MODE=off` oder `both`) |
-| `TLS_MODE` | `https` | `https` = nur HTTPS · `both` = HTTP auf `PORT` und HTTPS auf `TLS_PORT` · `off` = nur HTTP |
+| `TLS_MODE` | `https` (Align AppHub: `off`) | `https` = nur HTTPS · `both` = HTTP auf `PORT` und HTTPS auf `TLS_PORT` · `off` = nur HTTP |
 | `TLS_PORT` | `8443` | HTTPS-Port im Modus `both` |
 | `TLS_CERT` / `TLS_KEY` | *(leer)* | Eigenes Zertifikat und Schlüssel (PEM). Leer = Zertifikat der eigenen CA, wenn in der Schlüsselverwaltung eingeschaltet ([Anleitung 21](../anleitungen/21-zertifizierungsstelle.md)), sonst selbstsigniert in `data/tls/` |
 | `HTTPS_REDIRECT` | `on` | `http://`-Aufrufe auf dem HTTPS-Port per 301 auf `https://` umleiten (`off` = aus) |
 | `WEB_ALLOW` | *(leer = alle)* | CIDR-Allowlist für die Oberfläche, z. B. `192.168.1.0/24,10.0.0.5` |
 | `TRUSTED_PROXIES` | *(leer = keiner)* | Reverse-Proxys, deren `X-Forwarded-For`/`X-Real-IP` für Client-IP, `WEB_ALLOW`, Login-Bremse und Audit-Log gilt, z. B. `127.0.0.1,172.17.0.1`. Ohne Eintrag zählt immer die direkte Peer-Adresse. |
 | `WEB_LISTEN_ADDRS` | `0.0.0.0` | Nur auf diesen IP-Adressen lauschen (kommagetrennt) |
+| `BASE_PATH` | *(leer = `/`)* | Pfad, unter dem ein Reverse-Proxy die Oberfläche ausliefert, z. B. `/apps/av-pilot`. Als App im Align AppHub automatisch `/apps/<APP_NAME>`. Anfragen werden mit und ohne Präfix angenommen ([Anleitung 29](../anleitungen/29-align-apphub.md)) |
 
 ## Port-Weiterleitungen
 
@@ -92,6 +93,7 @@ Die in der Oberfläche gespeicherten Werte (`logs/settings.json`) haben Vorrang.
 | `AVPILOT_TOKEN` | *(leer)* | Nur beim allerersten Start: Startpasswort für `admin`. Kein API-Token |
 | `RUST_LOG` | `info` | Level der Konsolenausgabe |
 | `HOSTNAME` | Hostname des Containers | Name dieses Knotens in Mails, Webhooks und Syslog-Meldungen |
+| `NETWORK_MODE` | `auto` | `auto` = erkennen, ob der Container die Netzwerkkarten des Controllers sieht · `host` = volle Funktion · `bridge` = eigenes Container-Netz: Multicast-Erkennung entfällt, Hinweise in Discovery und Firmware ([Anleitung 29](../anleitungen/29-align-apphub.md)) |
 | `SETTINGS_OVERRIDE` | `on` | `off` = alle im Admin-Menü **Einstellungen** gespeicherten Werte ignorieren (Notbremse, falls ein Wert den Zugang verhindert). Nur als Umgebungsvariable |
 | `PEER_URL` | *(leer)* | Active-Active: Adresse des zweiten AV-Pilot-Knotens, z. B. `https://10.0.0.2:8080` (leer = keine Redundanz) |
 | `PEER_KEY` | *(leer)* | Active-Active: gemeinsamer Schlüssel beider Knoten, mind. 32 Zeichen |

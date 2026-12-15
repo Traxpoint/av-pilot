@@ -6,6 +6,29 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.61.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.61.0) – 2026-12-15
+
+Ready for the NETGEAR Align AppHub / Vorbereitet für den NETGEAR Align AppHub
+
+- **Hinweis überall:** Downloads aus diesem Repository lassen sich nicht auf dem Align Controller installieren; Apps für den Controller gibt es nur über den NETGEAR Align AppHub (README oben, Hinweisdatei in der ZIP, Workflow `release-notice.yml` setzt den Hinweis oben in die Release-Notes, auch rückwirkend per „Run workflow → all“).
+- **Oberfläche unter einem Pfad-Präfix** (z. B. `/apps/av-pilot/` hinter dem Controller-Proxy): neue Einstellung `BASE_PATH`, unter AppHub automatisch `/apps/<APP_NAME>`, auch per `X-Forwarded-Prefix`. API-Aufrufe, WebSockets (Terminal, RDP/VNC), Downloads und SSO-Anmeldung folgen dem Präfix; Anfragen mit und ohne Präfix werden angenommen.
+- **`/health`**: einfache Lebendprüfung (200 ohne Anmeldung, auch bei `WEB_ALLOW`); Docker-HEALTHCHECK nutzt sie. Unter AppHub (`APP_ID` gesetzt) Standard `TLS_MODE=off`, HTTPS übernimmt der Controller.
+- **`/align-host/align-app.json`** beim Start mit `APP_NAME`, `APP_ID`, `CREATED_AT`, Version, Pfad, Netzwerkmodus.
+- **Ohne Host-Netz** (neue Einstellung `NETWORK_MODE`, Standard `auto` erkennt Container-Netze): Multicast-Erkennung wird übersprungen, Hinweis im Discovery-Reiter und bei den Firmware-Diensten.
+- **Container-Image auf ghcr.io:** Workflow `container.yml` baut, prüft und veröffentlicht `ghcr.io/traxpoint/av-pilot:<version>` (linux/amd64) und hängt Referenz + sha256-Digest und die Release-Notes als Klartext an (`scripts/release-notes-txt.sh`), optional cosign.
+- Neue Anleitung 29 (de/en) mit allen Angaben für eine AppHub-Einreichung und gemessenem Ressourcenbedarf (350 Geräte ≈ 200 MB RAM); `app.json` um Health, WebSocket und Ressourcen ergänzt. README, Anleitung 22 und build-app.sh korrigiert.
+- Behoben: Klick auf eine Telnet-Verbindung in der Verbindungsliste öffnete ein Remote-Desktop- statt eines Terminal-Tabs.
+- Tests: API-HUB-01…04, UI-29 (Proxy unter `/apps/av-pilot`, Terminal per WebSocket, Hinweis ohne Host-Netz).
+- **Notice everywhere:** downloads from this repository cannot be installed on the Align Controller; apps for the controller come only through the NETGEAR Align AppHub (README top, notice file in the ZIP, workflow `release-notice.yml` puts the notice at the top of the release notes, also for past releases via "Run workflow → all").
+- **Interface under a path prefix** (e.g. `/apps/av-pilot/` behind the controller proxy): new setting `BASE_PATH`, automatically `/apps/<APP_NAME>` under the AppHub, also via `X-Forwarded-Prefix`. API calls, WebSockets (terminal, RDP/VNC), downloads and SSO login follow the prefix; requests with and without prefix are accepted.
+- **`/health`**: simple liveness check (200 without login, also with `WEB_ALLOW`); the Docker HEALTHCHECK uses it. Under the AppHub (`APP_ID` set) default `TLS_MODE=off`, the controller handles HTTPS.
+- **`/align-host/align-app.json`** at start with `APP_NAME`, `APP_ID`, `CREATED_AT`, version, path, network mode.
+- **Without host network** (new setting `NETWORK_MODE`, default `auto` detects container networks): multicast detection is skipped, hint in the discovery tab and with the firmware services.
+- **Container image on ghcr.io:** workflow `container.yml` builds, tests and publishes `ghcr.io/traxpoint/av-pilot:<version>` (linux/amd64) and attaches reference + sha256 digest and the release notes as plain text (`scripts/release-notes-txt.sh`), optional cosign.
+- New guide 29 (de/en) with everything an AppHub submission needs and measured resource use (350 devices ≈ 200 MB RAM); `app.json` extended with health, WebSocket and resources. README, guide 22 and build-app.sh corrected.
+- Fixed: clicking a Telnet connection in the connection list opened a remote desktop tab instead of a terminal.
+- Tests: API-HUB-01…04, UI-29 (proxy under `/apps/av-pilot`, terminal over WebSocket, hint without host network).
+
 ## [1.60.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.60.0) – 2026-12-14
 
 AV Pilot as Linux packages (.deb/.rpm) / AV Pilot als Linux-Pakete (.deb/.rpm)

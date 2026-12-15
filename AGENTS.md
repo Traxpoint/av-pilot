@@ -3,8 +3,9 @@
 ## Projekt
 Webbasierter SSH/Telnet/RDP/VNC-Verbindungsmanager mit Firmware-Verteilung (TFTP/SFTP)
 in Rust (GPL-3.0).
-Repo: https://github.com/Traxpoint/av-pilot Deployment als Docker-Image / .app-Datei
-(gzip-komprimierter `docker save`-Tarball) für den NETGEAR Align Controller (GB406); seit v1.60 zusätzlich
+Repo: https://github.com/Traxpoint/av-pilot Deployment als Docker-Image (ghcr.io/traxpoint/av-pilot, seit v1.61.0,
+Workflow container.yml) / .app-Datei (gzip-komprimierter `docker save`-Tarball, nur für Docker-Hosts: der
+NETGEAR Align Controller (GB406) nimmt nur vom Align AppHub erzeugte Pakete an); seit v1.60 zusätzlich
 als Linux-Pakete (.deb/.rpm/tar.gz) – siehe „Linux-Pakete“ unten. Windows/macOS: bewusst KEINE Pakete
 (Entscheidung des Inhabers 2026-12-14: unsigniert, nicht auf echten Geräten getestet); dort Docker.
 
@@ -344,6 +345,20 @@ als Linux-Pakete (.deb/.rpm/tar.gz) – siehe „Linux-Pakete“ unten. Windows/
   `SHA256SUMS` (beides aus `build-app.sh`). Workflow `checksums.yml` prüft
   SHA256SUMS beim Veröffentlichen bzw. ergänzt Datei und Notes-Abschnitt
   (`scripts/release-checksums.sh`, auch lokal; DRY_RUN=1 = nur prüfen).
+- Align AppHub / Reverse-Proxy (seit v1.61, `src/apphub.rs`): Oberfläche unter Basis-Pfad (`BASE_PATH`, unter AppHub
+  `/apps/<APP_NAME>`, `X-Forwarded-Prefix`); `build_router` schneidet den Präfix vor dem Routing ab, HTML bekommt ihn in
+  `<meta name="avp-base">`. Frontend: `static/base.js` (vor allen Skripten) patcht `fetch` und liefert `u(pfad)` –
+  absolute App-Pfade außerhalb von `fetch`/`api()` (WebSocket-URLs, `a.href`, `window.open`) immer mit `u()` bzw. über
+  `wsAuthedUrl()` bilden. `APP_ID` gesetzt ⇒ Standard `TLS_MODE=off` (`appcfg::platform_default`); `/health` = Liveness;
+  `/align-host/align-app.json` beim Start; `NETWORK_MODE` (auto/host/bridge) – im Bridge-Modus keine passiven
+  Multicast-Proben, Hinweise in Discovery/Firmware. Hinweis „nur über den AppHub“: `packaging/align-notice.md`,
+  `scripts/release-align-notice.sh`, Workflow `release-notice.yml` (Releases dürfen aus Claude-Sitzungen nicht per API
+  bearbeitet werden – dafür den Workflow nutzen).
+- Workflow `container.yml` (Release published): baut das Image linux/amd64 (ohne Attestierungs-Index), prüft es
+  per Startversuch, pusht `ghcr.io/traxpoint/av-pilot:<version>` (+ latest), signiert optional mit cosign
+  (Secrets COSIGN_PRIVATE_KEY/COSIGN_PASSWORD), ergänzt den Notes-Abschnitt „Container-Image“ (Referenz@Digest)
+  und hängt `av-pilot-<version>-image.txt` und `av-pilot-<version>-release-notes.txt`
+  (Klartext ≤ 64 KB, `scripts/release-notes-txt.sh`) an – beides für die Einreichung im Align AppHub.
 - Automatisierte Tests: `test/run.sh [unit|api|proto|sim|ui|docs|all]` (Doku docs/tests/README.md,
   Katalog docs/tests/testkatalog.md). Jeder Test hat eine ID (API-/PROTO-/SIM-/UI-…) am Namensanfang und
   eine Katalogzeile; neue Rust-Unit-Tests brauchen eine Beschreibung in test/tools/unit-beschreibungen.json

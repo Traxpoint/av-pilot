@@ -47,12 +47,14 @@ USER avpilot
 
 # Healthcheck folgt TLS_MODE (wie main.rs): off/both → HTTP auf PORT,
 # sonst (https, Standard) → HTTPS auf PORT; -k wegen selbstsigniertem Zertifikat.
-# /healthz prüft nicht nur die Weboberfläche, sondern auch Geräteabfrage,
-# Trap-Empfänger, Datenbanken, Speicherplatz und Uhr (503 bei Störung).
+# Als App im Align AppHub (APP_ID gesetzt) ist der Standard TLS_MODE=off.
+# /health = einfache Lebendprüfung; die ausführliche Prüfung (Geräteabfrage,
+# Trap-Empfänger, Datenbanken, Speicherplatz, Uhr) liefert /healthz.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s \
-  CMD case "$(echo "${TLS_MODE:-https}" | tr 'A-Z' 'a-z')" in \
-        off|both) url="http://127.0.0.1:${PORT:-8080}/healthz" ;; \
-        *)        url="https://127.0.0.1:${PORT:-8080}/healthz" ;; \
+  CMD if [ -n "${APP_ID:-}" ]; then def=off; else def=https; fi; \
+      case "$(echo "${TLS_MODE:-$def}" | tr 'A-Z' 'a-z')" in \
+        off|both) url="http://127.0.0.1:${PORT:-8080}/health" ;; \
+        *)        url="https://127.0.0.1:${PORT:-8080}/health" ;; \
       esac; \
       curl -fsSk -o /dev/null "$url" || exit 1
 

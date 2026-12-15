@@ -88,9 +88,10 @@ How to update AV Pilot on the NETGEAR Align Controller (GB406) without losing da
 
 **Notes on the Align Controller.** According to the NETGEAR user manual every app runs in its own
 Docker container, app packages are verified by signature before installation, and offline images come
-from the NETGEAR App Catalogue (*apphub.netgear.com → Export as USB Installed Image*). Whether and how a
-self-built `.app` package is accepted, and whether the `/data` volume is kept on update, has not yet been
-confirmed for AV Pilot on real hardware. So download the full backup before every update. Controller
+from the NETGEAR App Catalogue (*apphub.netgear.com → Export as USB Installed Image*). The controller does
+not accept a self-built `.app` package (tested on a GB406, December 2026); AV Pilot reaches the controller
+only through the Align AppHub. Whether the `/data` volume is kept on update has therefore not yet been
+confirmed on real hardware. So download the full backup before every update. Controller
 firmware and manual: [netgear.com/support/product/gb406](https://www.netgear.com/support/product/gb406).
 
 ## Restore
