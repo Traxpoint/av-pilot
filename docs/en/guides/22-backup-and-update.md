@@ -13,8 +13,15 @@ Only admins can back up, restore and upload.
 - **Automatic backup before every update.** When a new version starts for the first time with data of
   an older one, AV Pilot saves the old state **before** anything is converted. The file is called
   `avpilot-<version>-<time>-auto.avpbak` and lives in `/data/backups`. The last **3** automatic backups
-  are kept (`BACKUP_KEEP`). If space is short, AV Pilot saves without the monitoring history; if even
-  that does not fit, a warning is written to the app log.
+  are kept (`BACKUP_KEEP`). If space is short, AV Pilot saves without the monitoring history.
+- **Waiting mode during the backup (since v1.61.1).** While the backup before the update or a scheduled
+  restore runs, the interface shows "Preparing update, backup in progress …" and reloads every 5 s;
+  logins and changes are blocked so the backup gets a consistent state. `/health` answers `200` during
+  this time, so Docker or the platform does not restart the app as hung. Afterwards AV Pilot starts as
+  usual.
+- **Backup failed.** If even that does not fit, AV Pilot does **not** start with unsaved data. The app
+  stays in waiting mode and shows the error; the data stay unchanged. Free up storage and restart the
+  app or, if you deliberately want to update without a backup, set `BACKUP_AUTO=off`.
 - **Data formats are converted at start.** Older formats (e.g. `devices.json` → `inventory.db`, old
   `auth.json`) are converted once. Nothing to do for you.
 - **Data version.** `/data/app-version.json` records which version last wrote the data. The view shows

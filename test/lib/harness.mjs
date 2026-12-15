@@ -154,7 +154,11 @@ export async function startApp(opts = {}) {
       async () => {
         if (exited) throw new Error(`App beendet (${JSON.stringify(exited)}):\n${log.slice(-2000)}`);
         const r = await fetch(base + "/healthz");
-        return r.status === 200 || r.status === 503;
+        if (r.status === 200) return true;
+        if (r.status !== 503) return false;
+        // 503 „preparing“ = Wartebetrieb (Sicherung/Wiederherstellung vor dem Start)
+        const j = await r.json().catch(() => ({}));
+        return j.status !== "preparing" || !!opts.allowStartgate;
       },
       { timeout: 30000, what: "App-Start /healthz" },
     ).catch((e) => {

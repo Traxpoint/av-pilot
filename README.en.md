@@ -67,7 +67,7 @@ From v1.61.0 ready-made images are in the GitHub Container Registry (`ghcr.io/tr
 docker run -d --restart unless-stopped --name av-pilot \
   -p 8080:8080 \
   -v avpilot-data:/data \
-  ghcr.io/traxpoint/av-pilot:1.61.0
+  ghcr.io/traxpoint/av-pilot:1.61.1
 ```
 
 Without registry access (offline) the same image is available as an `.app` file in the

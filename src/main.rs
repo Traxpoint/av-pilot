@@ -38,6 +38,7 @@ mod sftp_server;
 mod siem;
 mod snmp;
 mod ssh_client;
+mod startgate;
 mod state;
 mod sync;
 mod telnet;
@@ -110,7 +111,8 @@ async fn main() -> anyhow::Result<()> {
     health::install_panic_hook();
     // Vorgemerkte Wiederherstellung einspielen und bei einem Versionswechsel den alten
     // Stand sichern – vor allem anderen, damit noch kein Modul Daten gelesen/migriert hat
-    let backup_report = backup::on_startup(&data_dir);
+    // Dauert das länger, antwortet solange ein Wartebetrieb auf dem Port (/health = ok)
+    let backup_report = startgate::run(&data_dir).await;
     // Nach einer eingespielten Wiederherstellung gelten deren Admin-Menü-Werte
     appcfg::init(&data_dir);
     let guard_msg = appcfg::arm_guard(&data_dir);

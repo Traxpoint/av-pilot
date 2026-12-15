@@ -1,7 +1,7 @@
 // API-BACKUP: Komplett-Sicherung, Wiederherstellung und automatische Sicherung beim Versionswechsel (seit v1.53.0).
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { startApp, setupAdmin, createUser, login, client, waitFor, sleep, cargoVersion, ADMIN_PASSWORD } from "../lib/harness.mjs";
 
@@ -120,6 +120,7 @@ test("API-BACKUP-04 Versionswechsel: alter Stand wird vor dem Laden automatisch 
   assert.match(auto[0].note, /1\.52\.3/);
   assert.equal(auto[0].encrypted, false);
   assert.equal(st.data_version, cargoVersion());
+  assert.match(app.log, /Wartebetrieb: Sicherung vor dem Update läuft/);
   assert.equal((await fetch(app.base + "/api/backups/" + auto[0].name, { headers: { authorization: "Bearer " + admin.token } })).status, 400, "unverschlüsselte Sicherung herunterladbar");
   // Wiederholter Start mit gleicher Version: keine weitere Sicherung
   await app.stop({ keepData: true });
@@ -128,4 +129,40 @@ test("API-BACKUP-04 Versionswechsel: alter Stand wird vor dem Laden automatisch 
   const st2 = (await client(app.base, l2.json.token).get("/api/backups")).json;
   assert.equal(st2.backups.filter((x) => x.kind === "auto").length, 1);
   await sleep(10);
+});
+
+test("API-BACKUP-05 Sicherung vor dem Update scheitert: Wartebetrieb mit Fehler statt Start oder Neustart", async () => {
+  await app.stop({ keepData: true });
+  const dir = app.dataDir;
+  writeFileSync(join(dir, "app-version.json"), JSON.stringify({ version: "1.52.3", updated_at: 1 }));
+  // Sicherungsordner durch eine Datei ersetzen → Sicherung kann nicht geschrieben werden
+  renameSync(join(dir, "backups"), join(dir, "backups.weg"));
+  writeFileSync(join(dir, "backups"), "kein Ordner");
+  app = await startApp({ dataDir: dir, allowStartgate: true });
+  const h = await fetch(app.base + "/health");
+  assert.equal(h.status, 200, "Lebendprüfung ok – Plattform startet nicht neu");
+  assert.equal((await h.json()).phase, "backup-failed");
+  const hz = await fetch(app.base + "/healthz");
+  assert.equal(hz.status, 503);
+  assert.equal((await hz.json()).status, "preparing");
+  assert.equal((await fetch(app.base + "/api/auth/status")).status, 503, "keine Anmeldung im Wartebetrieb");
+  const lr = await fetch(app.base + "/api/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username: "admin", password: ADMIN_PASSWORD }) });
+  assert.equal(lr.status, 503);
+  const page = await fetch(app.base + "/");
+  assert.equal(page.status, 503);
+  assert.match(await page.text(), /Sicherung vor dem Update ist fehlgeschlagen/);
+  await sleep(1500);
+  assert.equal(app.proc.exitCode, null, "Prozess läuft weiter");
+  assert.equal(JSON.parse(readFileSync(join(dir, "app-version.json"), "utf8")).version, "1.52.3", "Datenstand unverändert");
+  // Ursache behoben → normaler Start mit Sicherung
+  await app.stop({ keepData: true });
+  rmSync(join(dir, "backups"));
+  renameSync(join(dir, "backups.weg"), join(dir, "backups"));
+  app = await startApp({ dataDir: dir });
+  const l = await login(app.base, "admin", ADMIN_PASSWORD);
+  assert.equal(l.status, 200, l.text);
+  admin = client(app.base, l.json.token);
+  const st = (await admin.get("/api/backups")).json;
+  assert.equal(st.data_version, cargoVersion());
+  assert.ok(st.backups.some((x) => x.kind === "auto" && /1\.52\.3/.test(x.note)), JSON.stringify(st.backups));
 });

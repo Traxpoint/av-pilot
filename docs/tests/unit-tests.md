@@ -7,7 +7,7 @@ Die Unit-Tests stehen direkt im Quelltext (`#[cfg(test)] mod tests` am Ende jede
 Sie laufen ohne Netz und ohne externe Dienste mit `cargo test --locked` (Stufe `unit`).
 Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Test im jeweiligen Modul.
 
-**Anzahl:** 247 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
+**Anzahl:** 250 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
 
 | Modul | Bereich | Tests |
 |---|---|---|
@@ -19,7 +19,7 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`audit`](#audit) | Audit-Log: Rotation, Aufbewahrung, Pseudonymisierung | 5 |
 | [`auth`](#auth) | Anmeldung, Passwort-Hashing, TOTP, Sitzungen, Login-Bremse, Gruppenrechte | 23 |
 | [`av`](#av) | AV-/Licht-Erkennung aus mDNS, SAP/SDP, QDP, Ports, OUI, sysDescr, sACN/Art-Net | 13 |
-| [`backup`](#backup) |  | 11 |
+| [`backup`](#backup) |  | 12 |
 | [`ca`](#ca) |  | 4 |
 | [`crypto_tests`](#cryptotests) | TLS-Krypto-Provider (main.rs) | 1 |
 | [`customstd`](#customstd) | Eigene AV-Standards: Prüfung, Grenzen, Merkmalsabgleich | 6 |
@@ -47,6 +47,7 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`platforms`](#platforms) | Hersteller-Plattformen: Crestron, AMX/SVSI, Lightware, Matrox | 6 |
 | [`siem`](#siem) | SIEM-Export (Syslog/Webhook) | 2 |
 | [`snmp`](#snmp) | SNMP-Client v1/v2c/v3: BER, USM, RFC-3414-Testvektoren, Traps | 13 |
+| [`startgate`](#startgate) |  | 2 |
 | [`sync`](#sync) | Sperren ohne Vergiftung (lk/rd/wr) | 1 |
 | [`tftp`](#tftp) | TFTP-Server: Anfragen, Pfade, Sitzungsgrenzen | 5 |
 | [`trapmail`](#trapmail) | Trap-Mails: Filter, Drosselung | 5 |
@@ -201,6 +202,7 @@ Datei: [`src/backup.rs`](../../src/backup.rs) –
 | `restore_swaps_data_and_keeps_excluded_parts` | Wiederherstellung beim Start: Daten der Sicherung ersetzen den Stand, später angelegte Dateien verschwinden, nicht gesicherte Teile (Firmware, App-Log) und Sicherungen bleiben |
 | `roundtrip_encrypted_with_sqlite_snapshot` | Verschlüsselte Komplett-Sicherung lässt sich vollständig entpacken; kein Klartext in der Datei, SQLite-Momentaufnahme enthält auch WAL-Inhalte, App-Log und tmp-Dateien standardmäßig nicht enthalten |
 | `startup_snapshot_on_version_change_and_prune` | Beim Start mit anderer Datenversion automatische Sicherung, bei gleicher Version keine; nur die neuesten automatischen Stände bleiben, manuelle nie gelöscht |
+| `startup_work_detected_and_failure_reported` | Start erkennt anstehende Arbeit (Wiederherstellung, Sicherung bei Versionswechsel); scheitert die Sicherung, meldet der Bericht backup_failed und der Datenstand bleibt |
 | `version_compare` | Versionen werden numerisch verglichen (1.53.0 > 1.52.9, v-Präfix, fehlende Teile = 0) |
 | `wrong_passphrase_and_tampering_rejected` | Falsche/fehlende Passphrase, veränderter Kopf, abgeschnittene Datei und gekipptes Byte werden erkannt |
 
@@ -533,6 +535,15 @@ Datei: [`src/snmp.rs`](../../src/snmp.rs) – SNMP-Client v1/v2c/v3: BER, USM, R
 | `v2c_get_against_fake_agent` | SNMPv2c-GET gegen simulierten Agenten |
 | `v2c_trap_and_inform` | SNMPv2c-Trap und -Inform werden gelesen, Inform bestätigt |
 | `v3_message_auth_and_priv_roundtrip` | SNMPv3-Nachricht mit Authentifizierung und Verschlüsselung |
+
+## startgate
+
+Datei: [`src/startgate.rs`](../../src/startgate.rs) – 
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `failure_shown_escaped_without_refresh` | Wartebetrieb nach fehlgeschlagener Sicherung: Fehler HTML-maskiert angezeigt, kein Neuladen, /health bleibt 200 |
+| `health_ok_everything_else_blocked` | Wartebetrieb: /health 200 (auch unter Basis-Pfad), /healthz und API 503, Hinweisseite mit Neuladen, Connection: close |
 
 ## sync
 
