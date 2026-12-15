@@ -14,6 +14,7 @@ name: Container image (ghcr.io)
 # - Pull Request (Dockerfile/Workflow geändert) und manuell ohne Tag: nur bauen
 #   und prüfen, kein Push.
 # - Manuell mit Tag (Actions → Run workflow): Image für ein älteres Release nachreichen.
+# - Manuell mit Tag und Digest: vorhandenes Image nur signieren und anhängen, ohne Neubau.
 #
 # Optional Signatur: Repository-Secrets COSIGN_PRIVATE_KEY (Inhalt von
 # cosign.key) und COSIGN_PASSWORD anlegen, öffentlicher Schlüssel = cosign.pub im
@@ -34,6 +35,10 @@ on:
         description: 'Release tag (e.g. v1.61.0) to build, push and attach; empty = build only'
         required: false
         default: ''
+      digest:
+        description: 'Only with tag: digest (sha256:…) of the already pushed image – sign and attach it, no rebuild'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -47,6 +52,8 @@ env:
   IMAGE: ghcr.io/traxpoint/av-pilot
   REF: ${{ github.event.release.tag_name || inputs.tag || github.sha }}
   PUBLISH: ${{ github.event_name == 'release' || inputs.tag != '' }}
+  # Vorhandenes Image nur signieren und anhängen (z. B. nach einem Fehler beim Signieren)
+  ATTACH_ONLY: ${{ inputs.digest != '' }}
 
 jobs:
   image:
@@ -57,7 +64,7 @@ jobs:
       packages: write
     outputs:
       version: ${{ steps.meta.outputs.version }}
-      digest: ${{ steps.push.outputs.digest }}
+      digest: ${{ steps.push.outputs.digest || steps.existing.outputs.digest }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -75,6 +82,7 @@ jobs:
       # Klassischer Docker-Builder: ein einzelnes amd64-Manifest ohne
       # Attestierungs-Index – der Digest ist damit direkt der der Image-Instanz.
       - name: Build
+        if: env.ATTACH_ONLY != 'true'
         run: |
           docker build --platform linux/amd64 --provenance=false --sbom=false \
             --build-arg VERSION="$VERSION" \
@@ -84,6 +92,7 @@ jobs:
           test "$(docker image inspect "$IMAGE:$VERSION" --format '{{.Architecture}}')" = amd64
 
       - name: Smoke test (Nicht-Root, Web-UI und /healthz)
+        if: env.ATTACH_ONLY != 'true'
         run: |
           docker run -d --name avp -e TLS_MODE=off -p 18080:8080 "$IMAGE:$VERSION"
           code=000
@@ -104,9 +113,26 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: echo "$GH_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
 
+      - name: Existing image (no rebuild)
+        id: existing
+        if: env.ATTACH_ONLY == 'true'
+        env:
+          DIGEST: ${{ inputs.digest }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          [ -n "$TAG" ] || { echo "digest nur zusammen mit tag"; exit 1; }
+          echo "$DIGEST" | grep -Eq '^sha256:[0-9a-f]{64}$' || { echo "Ungültiger Digest: '$DIGEST'"; exit 1; }
+          # Der Tag in der Registry muss genau auf diesen Digest zeigen
+          current=$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{json .Manifest}}' | jq -r .digest)
+          [ "$current" = "$DIGEST" ] || { echo "$IMAGE:$VERSION zeigt auf $current, nicht auf $DIGEST"; exit 1; }
+          echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
+          echo "### Container-Image (vorhanden, nicht neu gebaut)" >> "$GITHUB_STEP_SUMMARY"
+          echo "\`$IMAGE:$VERSION@$DIGEST\`" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Push
         id: push
-        if: env.PUBLISH == 'true'
+        if: env.PUBLISH == 'true' && env.ATTACH_ONLY != 'true'
         env:
           PRERELEASE: ${{ github.event.release.prerelease || false }}
         run: |
@@ -134,7 +160,7 @@ jobs:
         env:
           COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
           COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
-          DIGEST: ${{ steps.push.outputs.digest }}
+          DIGEST: ${{ steps.push.outputs.digest || steps.existing.outputs.digest }}
         run: |
           if [ -z "$COSIGN_PRIVATE_KEY" ]; then
             echo "Kein Secret COSIGN_PRIVATE_KEY – Image bleibt unsigniert."
@@ -142,9 +168,11 @@ jobs:
           fi
           COSIGN_VERSION=v2.4.3
           base="https://github.com/sigstore/cosign/releases/download/${COSIGN_VERSION}"
-          curl -sSfL -o /tmp/cosign "$base/cosign-linux-amd64"
+          curl -sSfL -o /tmp/cosign-linux-amd64 "$base/cosign-linux-amd64"
           curl -sSfL -o /tmp/cosign_checksums.txt "$base/cosign_checksums.txt"
           (cd /tmp && grep ' cosign-linux-amd64$' cosign_checksums.txt | sha256sum -c -)
+          # Datei muss für sha256sum -c so heißen wie in der Prüfsummenliste
+          mv /tmp/cosign-linux-amd64 /tmp/cosign
           chmod +x /tmp/cosign
           /tmp/cosign sign --yes --tlog-upload=false --key env://COSIGN_PRIVATE_KEY "$IMAGE@$DIGEST"
           # Gegenprobe mit dem öffentlichen Schlüssel aus dem Repository
@@ -156,7 +184,8 @@ jobs:
   release:
     name: Attach image reference to release
     needs: image
-    if: github.event_name == 'release' || inputs.tag != ''
+    # Auch wenn nur die Signatur scheitert: Referenz und Digest gehören ans Release
+    if: always() && needs.image.outputs.digest != '' && (github.event_name == 'release' || inputs.tag != '')
     runs-on: ubuntu-24.04
     permissions:
       contents: write
