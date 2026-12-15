@@ -10,6 +10,7 @@ are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
 Ready for the NETGEAR Align AppHub / Vorbereitet für den NETGEAR Align AppHub
 
+- **Erste Version, die die technischen Anforderungen des NETGEAR Align AppHub an App-Images erfüllt.** Frühere Versionen erfüllen sie nicht. Offen sind nur Schritte auf NETGEAR-Seite (Publisher-Zugang, Prüfung, Freigabe).
 - **Hinweis überall:** Downloads aus diesem Repository lassen sich nicht auf dem Align Controller installieren; Apps für den Controller gibt es nur über den NETGEAR Align AppHub (README oben, Hinweisdatei in der ZIP, Workflow `release-notice.yml` setzt den Hinweis oben in die Release-Notes, auch rückwirkend per „Run workflow → all“).
 - **Oberfläche unter einem Pfad-Präfix** (z. B. `/apps/av-pilot/` hinter dem Controller-Proxy): neue Einstellung `BASE_PATH`, unter AppHub automatisch `/apps/<APP_NAME>`, auch per `X-Forwarded-Prefix`. API-Aufrufe, WebSockets (Terminal, RDP/VNC), Downloads und SSO-Anmeldung folgen dem Präfix; Anfragen mit und ohne Präfix werden angenommen.
 - **`/health`**: einfache Lebendprüfung (200 ohne Anmeldung, auch bei `WEB_ALLOW`); Docker-HEALTHCHECK nutzt sie. Unter AppHub (`APP_ID` gesetzt) Standard `TLS_MODE=off`, HTTPS übernimmt der Controller.
@@ -19,6 +20,7 @@ Ready for the NETGEAR Align AppHub / Vorbereitet für den NETGEAR Align AppHub
 - Neue Anleitung 29 (de/en) mit allen Angaben für eine AppHub-Einreichung und gemessenem Ressourcenbedarf (350 Geräte ≈ 200 MB RAM); `app.json` um Health, WebSocket und Ressourcen ergänzt. README, Anleitung 22 und build-app.sh korrigiert.
 - Behoben: Klick auf eine Telnet-Verbindung in der Verbindungsliste öffnete ein Remote-Desktop- statt eines Terminal-Tabs.
 - Tests: API-HUB-01…04, UI-29 (Proxy unter `/apps/av-pilot`, Terminal per WebSocket, Hinweis ohne Host-Netz).
+- **First version that meets the NETGEAR Align AppHub's technical requirements for app images.** Earlier versions do not. Only steps on NETGEAR's side remain (publisher access, review, approval).
 - **Notice everywhere:** downloads from this repository cannot be installed on the Align Controller; apps for the controller come only through the NETGEAR Align AppHub (README top, notice file in the ZIP, workflow `release-notice.yml` puts the notice at the top of the release notes, also for past releases via "Run workflow → all").
 - **Interface under a path prefix** (e.g. `/apps/av-pilot/` behind the controller proxy): new setting `BASE_PATH`, automatically `/apps/<APP_NAME>` under the AppHub, also via `X-Forwarded-Prefix`. API calls, WebSockets (terminal, RDP/VNC), downloads and SSO login follow the prefix; requests with and without prefix are accepted.
 - **`/health`**: simple liveness check (200 without login, also with `WEB_ALLOW`); the Docker HEALTHCHECK uses it. Under the AppHub (`APP_ID` set) default `TLS_MODE=off`, the controller handles HTTPS.

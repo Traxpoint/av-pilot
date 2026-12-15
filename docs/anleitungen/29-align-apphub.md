@@ -5,6 +5,10 @@ Controller installiert nur Pakete, die der AppHub selbst erzeugt; eine selbst ge
 ab. AV Pilot ist im AppHub noch nicht verfügbar. Diese Anleitung beschreibt, was AV Pilot für den
 Betrieb im AppHub mitbringt (seit v1.61.0) und welche Angaben eine Einreichung braucht.
 
+> **v1.61.0 ist die erste Version von AV Pilot, die die technischen Anforderungen des Align AppHub an
+> App-Images erfüllt.** Frühere Versionen erfüllen sie nicht und eignen sich nicht für eine Einreichung.
+> Offen sind nur Schritte auf NETGEAR-Seite: Publisher-Zugang, Prüfung und Freigabe durch NETGEAR.
+
 ## Was AV Pilot im AppHub-Betrieb selbst erkennt
 
 Der Controller setzt im Container die Variablen `APP_NAME` (Kurzname) und `APP_ID`. Ist `APP_ID`

@@ -142,7 +142,10 @@ Docker-Container und werden unter **Apps** (Align AppHub) verwaltet. Fremd-Apps 
 3 Monaten die App-Lizenz des Controllers (*Settings → Configuration → App Licenses*).
 
 **Stand: AV Pilot ist noch nicht im Align AppHub und lässt sich deshalb noch nicht auf dem Controller
-installieren.** Der Controller nimmt nur Pakete an, die NETGEARs Align AppHub selbst erzeugt
+installieren.** **v1.61.0 ist die erste Version, die die technischen Anforderungen des Align AppHub an
+App-Images erfüllt** (Image in einer Registry mit sha256-Digest, Oberfläche unter `/apps/<name>/`,
+`/health`, `align-app.json`, Betrieb ohne Host-Netz; [Anleitung 29](docs/anleitungen/29-align-apphub.md)).
+Frühere Versionen erfüllen sie nicht. Der Controller nimmt nur Pakete an, die NETGEARs Align AppHub selbst erzeugt
 (*Export as USB Installed Image*, eigenes verschlüsseltes Format). Die `.app`-Datei aus den Releases ist
 ein gewöhnliches Docker-Image und wird unter **Apps → Offline Install** mit „Unable to install
 application“ abgelehnt (getestet auf einem GB406, Dezember 2026).
