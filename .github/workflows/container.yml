@@ -3,24 +3,20 @@ name: Container image (ghcr.io)
 # Baut das Docker-Image (linux/amd64) und veröffentlicht es in der GitHub
 # Container Registry: ghcr.io/traxpoint/av-pilot:<version>.
 #
-# Hintergrund: Der NETGEAR Align Controller installiert keine selbst gebauten
-# .app-Dateien. Apps kommen über das NETGEAR-Publisher-Portal (Align AppHub) auf
-# den Controller; das Portal braucht dafür eine Image-Referenz in einer
-# OCI-Registry und den sha256-Digest genau dieser Image-Instanz (amd64, kein
-# Multi-Arch-Index). Beides steht nach diesem Workflow im Release.
+# Nach diesem Workflow stehen Image-Referenz und sha256-Digest (einzelnes
+# amd64-Image) im Release.
 #
 # - Veröffentlichtes Release: baut den Tag, prüft das Image mit einem
 #   Startversuch, pusht <version> (+ latest, außer bei Pre-Releases), signiert
-#   optional mit cosign und ergänzt im Release: Abschnitt „Container-Image“ in den
+#   optional und ergänzt im Release: Abschnitt „Container-Image“ in den
 #   Notes, av-pilot-<version>-image.txt (Referenz + Digest) und
-#   av-pilot-<version>-release-notes.txt (Klartext, ≤ 64 KB, für das Portal).
+#   av-pilot-<version>-release-notes.txt (Klartext).
 # - Pull Request (Dockerfile/Workflow geändert) und manuell ohne Tag: nur bauen
 #   und prüfen, kein Push.
 # - Manuell mit Tag (Actions → Run workflow): Image für ein älteres Release nachreichen.
 #
-# Optional cosign (Verifikationsmodus digest+cosign im Portal): Repository-Secrets
-# COSIGN_PRIVATE_KEY (Inhalt von cosign.key) und COSIGN_PASSWORD anlegen und den
-# öffentlichen Schlüssel cosign.pub im Portal hinterlegen. Ohne Secret wird nicht signiert.
+# Optional Signatur: Repository-Secrets COSIGN_PRIVATE_KEY (Inhalt von
+# cosign.key) und COSIGN_PASSWORD anlegen. Ohne Secret wird nicht signiert.
 on:
   release:
     types: [published]
@@ -120,7 +116,7 @@ jobs:
           ref=$(docker image inspect "$IMAGE:$VERSION" --format '{{range .RepoDigests}}{{println .}}{{end}}' | grep "^$IMAGE@" | head -1)
           digest=${ref#*@}
           echo "$digest" | grep -Eq '^sha256:[0-9a-f]{64}$' || { echo "Kein gültiger Digest: '$ref'"; exit 1; }
-          # Der Digest muss eine einzelne Image-Instanz sein, kein Index (AppHub pinnt die Instanz)
+          # Der Digest muss eine einzelne Image-Instanz sein, kein Index
           media=$(docker buildx imagetools inspect --raw "$IMAGE@$digest" | jq -r .mediaType)
           echo "mediaType: $media"
           case "$media" in
@@ -139,14 +135,13 @@ jobs:
           DIGEST: ${{ steps.push.outputs.digest }}
         run: |
           if [ -z "$COSIGN_PRIVATE_KEY" ]; then
-            echo "Kein Secret COSIGN_PRIVATE_KEY – Image bleibt unsigniert (Verifikationsmodus digest)."
+            echo "Kein Secret COSIGN_PRIVATE_KEY – Image bleibt unsigniert."
             exit 0
           fi
           COSIGN_VERSION=v2.4.3
           curl -sSfL -o /tmp/cosign \
             "https://github.com/sigstore/cosign/releases/download/${COSIGN_VERSION}/cosign-linux-amd64"
           chmod +x /tmp/cosign
-          # Ohne Transparenz-Log (Rekor): AppHub prüft gegen den hinterlegten Schlüssel
           /tmp/cosign sign --yes --tlog-upload=false --key env://COSIGN_PRIVATE_KEY "$IMAGE@$DIGEST"
 
   release:

@@ -47,7 +47,7 @@ USER avpilot
 
 # Healthcheck folgt TLS_MODE (wie main.rs): off/both → HTTP auf PORT,
 # sonst (https, Standard) → HTTPS auf PORT; -k wegen selbstsigniertem Zertifikat.
-# Als App im Align AppHub (APP_ID gesetzt) ist der Standard TLS_MODE=off.
+# Mit APP_ID ist der Standard TLS_MODE=off (siehe appcfg::platform_default).
 # /health = einfache Lebendprüfung; die ausführliche Prüfung (Geräteabfrage,
 # Trap-Empfänger, Datenbanken, Speicherplatz, Uhr) liefert /healthz.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s \

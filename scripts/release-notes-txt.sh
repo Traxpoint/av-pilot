@@ -1,14 +1,13 @@
 #!/usr/bin/env bash
 # ---------------------------------------------------------------------------
-# Wandelt Release-Notes (Markdown) in Klartext um, z. B. für das Feld
-# „Release notes“ im NETGEAR-Align-AppHub-Portal (Klartext, UTF-8, ≤ 64 KB).
+# Wandelt Release-Notes (Markdown) in Klartext (UTF-8) um.
 #
 #   scripts/release-notes-txt.sh notes.md > notes.txt
 #   gh release view v1.61.0 --json body --jq .body | scripts/release-notes-txt.sh
 #
 # Entfernt HTML-Kommentare, Code-Zäune, Bilder, Überschriften-Rauten und
 # Hervorhebungen; Links werden zu „Text (URL)“. Längere Texte werden an einer
-# Zeilengrenze auf 64 KB gekürzt.
+# Zeilengrenze auf MAX Bytes gekürzt.
 # ---------------------------------------------------------------------------
 set -euo pipefail
 
