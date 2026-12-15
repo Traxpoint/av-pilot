@@ -1,0 +1,200 @@
+name: Container image (ghcr.io)
+
+# Baut das Docker-Image (linux/amd64) und veröffentlicht es in der GitHub
+# Container Registry: ghcr.io/traxpoint/av-pilot:<version>.
+#
+# Hintergrund: Der NETGEAR Align Controller installiert keine selbst gebauten
+# .app-Dateien. Apps kommen über das NETGEAR-Publisher-Portal (Align AppHub) auf
+# den Controller; das Portal braucht dafür eine Image-Referenz in einer
+# OCI-Registry und den sha256-Digest genau dieser Image-Instanz (amd64, kein
+# Multi-Arch-Index). Beides steht nach diesem Workflow im Release.
+#
+# - Veröffentlichtes Release: baut den Tag, prüft das Image mit einem
+#   Startversuch, pusht <version> (+ latest, außer bei Pre-Releases), signiert
+#   optional mit cosign und ergänzt im Release: Abschnitt „Container-Image“ in den
+#   Notes, av-pilot-<version>-image.txt (Referenz + Digest) und
+#   av-pilot-<version>-release-notes.txt (Klartext, ≤ 64 KB, für das Portal).
+# - Pull Request (Dockerfile/Workflow geändert) und manuell ohne Tag: nur bauen
+#   und prüfen, kein Push.
+# - Manuell mit Tag (Actions → Run workflow): Image für ein älteres Release nachreichen.
+#
+# Optional cosign (Verifikationsmodus digest+cosign im Portal): Repository-Secrets
+# COSIGN_PRIVATE_KEY (Inhalt von cosign.key) und COSIGN_PASSWORD anlegen und den
+# öffentlichen Schlüssel cosign.pub im Portal hinterlegen. Ohne Secret wird nicht signiert.
+on:
+  release:
+    types: [published]
+  pull_request:
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - scripts/release-notes-txt.sh
+      - .github/workflows/container.yml
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v1.60.1) to build, push and attach; empty = build only'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: container-${{ github.event.release.tag_name || inputs.tag || github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Registry-Namen müssen klein geschrieben sein
+  IMAGE: ghcr.io/traxpoint/av-pilot
+  REF: ${{ github.event.release.tag_name || inputs.tag || github.sha }}
+  PUBLISH: ${{ github.event_name == 'release' || inputs.tag != '' }}
+
+jobs:
+  image:
+    name: Build, test${{ (github.event_name == 'release' || inputs.tag != '') && ', push' || '' }} (linux/amd64)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.REF }}
+          persist-credentials: false
+
+      - name: Version
+        id: meta
+        run: |
+          version=$(grep '^version' Cargo.toml | head -1 | cut -d'"' -f2)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
+
+      # Klassischer Docker-Builder: ein einzelnes amd64-Manifest ohne
+      # Attestierungs-Index – der Digest ist damit direkt der der Image-Instanz.
+      - name: Build
+        run: |
+          docker build --platform linux/amd64 --provenance=false --sbom=false \
+            --build-arg VERSION="$VERSION" \
+            --build-arg SOURCE_DATE_EPOCH="$SOURCE_DATE_EPOCH" \
+            -t "$IMAGE:$VERSION" .
+          docker image inspect "$IMAGE:$VERSION" --format 'Architektur: {{.Os}}/{{.Architecture}}, Benutzer: {{.Config.User}}'
+          test "$(docker image inspect "$IMAGE:$VERSION" --format '{{.Architecture}}')" = amd64
+
+      - name: Smoke test (Nicht-Root, Web-UI und /healthz)
+        run: |
+          docker run -d --name avp -e TLS_MODE=off -p 18080:8080 "$IMAGE:$VERSION"
+          code=000
+          for i in $(seq 1 60); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/ || true)
+            [ "$code" = 200 ] && break
+            sleep 1
+          done
+          docker logs avp 2>&1 | tail -20
+          [ "$code" = 200 ] || { echo "Weboberfläche antwortet nicht ($code)"; exit 1; }
+          test "$(docker exec avp id -u)" != 0
+          docker exec avp test -f /data/auth.json
+          docker rm -f avp
+
+      - name: Log in to ghcr.io
+        if: env.PUBLISH == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "$GH_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Push
+        id: push
+        if: env.PUBLISH == 'true'
+        env:
+          PRERELEASE: ${{ github.event.release.prerelease || false }}
+        run: |
+          docker push "$IMAGE:$VERSION"
+          if [ "$PRERELEASE" != true ]; then
+            docker tag "$IMAGE:$VERSION" "$IMAGE:latest"
+            docker push "$IMAGE:latest"
+          fi
+          ref=$(docker image inspect "$IMAGE:$VERSION" --format '{{range .RepoDigests}}{{println .}}{{end}}' | grep "^$IMAGE@" | head -1)
+          digest=${ref#*@}
+          echo "$digest" | grep -Eq '^sha256:[0-9a-f]{64}$' || { echo "Kein gültiger Digest: '$ref'"; exit 1; }
+          # Der Digest muss eine einzelne Image-Instanz sein, kein Index (AppHub pinnt die Instanz)
+          media=$(docker buildx imagetools inspect --raw "$IMAGE@$digest" | jq -r .mediaType)
+          echo "mediaType: $media"
+          case "$media" in
+            application/vnd.oci.image.manifest.v1+json|application/vnd.docker.distribution.manifest.v2+json) ;;
+            *) echo "Unerwarteter Manifest-Typ $media"; exit 1 ;;
+          esac
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "### Container-Image" >> "$GITHUB_STEP_SUMMARY"
+          echo "\`$IMAGE:$VERSION@$digest\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: cosign signature (optional)
+        if: env.PUBLISH == 'true'
+        env:
+          COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
+          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          if [ -z "$COSIGN_PRIVATE_KEY" ]; then
+            echo "Kein Secret COSIGN_PRIVATE_KEY – Image bleibt unsigniert (Verifikationsmodus digest)."
+            exit 0
+          fi
+          COSIGN_VERSION=v2.4.3
+          curl -sSfL -o /tmp/cosign \
+            "https://github.com/sigstore/cosign/releases/download/${COSIGN_VERSION}/cosign-linux-amd64"
+          chmod +x /tmp/cosign
+          # Ohne Transparenz-Log (Rekor): AppHub prüft gegen den hinterlegten Schlüssel
+          /tmp/cosign sign --yes --tlog-upload=false --key env://COSIGN_PRIVATE_KEY "$IMAGE@$DIGEST"
+
+  release:
+    name: Attach image reference to release
+    needs: image
+    if: github.event_name == 'release' || inputs.tag != ''
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    # Gleiche Gruppe wie checksums.yml/packages.yml: alle bearbeiten die Release-Notes
+    concurrency:
+      group: release-checksums
+    steps:
+      # Skripte immer vom Standard-Branch
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Notes section, image.txt and plain-text release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          VERSION: ${{ needs.image.outputs.version }}
+          DIGEST: ${{ needs.image.outputs.digest }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          ref="$IMAGE:$VERSION@$DIGEST"
+          printf 'image=%s:%s\ndigest=%s\nreference=%s\narchitecture=linux/amd64\n' \
+            "$IMAGE" "$VERSION" "$DIGEST" "$ref" > "dist/av-pilot-$VERSION-image.txt"
+          cat "dist/av-pilot-$VERSION-image.txt"
+
+          # Abschnitt in den Notes einmalig ergänzen bzw. ersetzen
+          marker='<!-- container-image -->'
+          gh release view "$TAG" --json body --jq .body > dist/body.md
+          section=$(printf '%s\n### Container-Image\n\n`%s`\n\nDigest (sha256) der linux/amd64-Instanz: `%s`\n' "$marker" "$ref" "$DIGEST")
+          # vorhandenen Abschnitt (Marker bis zum nächsten Marker/Abschnitt) entfernen
+          awk -v m="$marker" '
+            $0 == m { skip = 1; next }
+            skip && (/^<!--/ || (/^#/ && $0 != "### Container-Image")) { skip = 0 }
+            !skip { print }
+          ' dist/body.md > dist/body.clean.md
+          mv dist/body.clean.md dist/body.md
+          printf '%s\n\n%s\n' "$(cat dist/body.md)" "$section" > dist/body.new.md
+          gh release edit "$TAG" --notes-file dist/body.new.md
+
+          ./scripts/release-notes-txt.sh dist/body.new.md > "dist/av-pilot-$VERSION-release-notes.txt"
+          wc -c "dist/av-pilot-$VERSION-release-notes.txt"
+          gh release upload "$TAG" "dist/av-pilot-$VERSION-image.txt" \
+            "dist/av-pilot-$VERSION-release-notes.txt" --clobber

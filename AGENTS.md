@@ -3,8 +3,9 @@
 ## Projekt
 Webbasierter SSH/Telnet/RDP/VNC-Verbindungsmanager mit Firmware-Verteilung (TFTP/SFTP)
 in Rust (GPL-3.0).
-Repo: https://github.com/Traxpoint/av-pilot Deployment als Docker-Image / .app-Datei
-(gzip-komprimierter `docker save`-Tarball) für den NETGEAR Align Controller (GB406); seit v1.60 zusätzlich
+Repo: https://github.com/Traxpoint/av-pilot Deployment als Docker-Image (ghcr.io/traxpoint/av-pilot, seit v1.60.1,
+Workflow container.yml) / .app-Datei (gzip-komprimierter `docker save`-Tarball, nur für Docker-Hosts: der
+NETGEAR Align Controller (GB406) nimmt nur vom Align AppHub erzeugte Pakete an); seit v1.60 zusätzlich
 als Linux-Pakete (.deb/.rpm/tar.gz) – siehe „Linux-Pakete“ unten. Windows/macOS: bewusst KEINE Pakete
 (Entscheidung des Inhabers 2026-12-14: unsigniert, nicht auf echten Geräten getestet); dort Docker.
 
@@ -344,6 +345,11 @@ als Linux-Pakete (.deb/.rpm/tar.gz) – siehe „Linux-Pakete“ unten. Windows/
   `SHA256SUMS` (beides aus `build-app.sh`). Workflow `checksums.yml` prüft
   SHA256SUMS beim Veröffentlichen bzw. ergänzt Datei und Notes-Abschnitt
   (`scripts/release-checksums.sh`, auch lokal; DRY_RUN=1 = nur prüfen).
+- Workflow `container.yml` (Release published): baut das Image linux/amd64 (ohne Attestierungs-Index), prüft es
+  per Startversuch, pusht `ghcr.io/traxpoint/av-pilot:<version>` (+ latest), signiert optional mit cosign
+  (Secrets COSIGN_PRIVATE_KEY/COSIGN_PASSWORD), ergänzt den Notes-Abschnitt „Container-Image“ (Referenz@Digest)
+  und hängt `av-pilot-<version>-image.txt` und `av-pilot-<version>-release-notes.txt`
+  (Klartext ≤ 64 KB, `scripts/release-notes-txt.sh`) an – beides für die Einreichung im Align AppHub.
 - Automatisierte Tests: `test/run.sh [unit|api|proto|sim|ui|docs|all]` (Doku docs/tests/README.md,
   Katalog docs/tests/testkatalog.md). Jeder Test hat eine ID (API-/PROTO-/SIM-/UI-…) am Namensanfang und
   eine Katalogzeile; neue Rust-Unit-Tests brauchen eine Beschreibung in test/tools/unit-beschreibungen.json

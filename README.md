@@ -11,8 +11,8 @@ AV Pilot bündelt alles, was Sie im Alltag mit AV- und Netzwerkgeräten brauchen
 Web-Oberfläche: **Zugang** zu jedem Gerät per SSH, Telnet, RDP oder VNC direkt im Browser,
 ein **Geräte-Inventar**, das AV-Standards wie Dante, NDI, AES67, ST 2110, IPMX oder SDVoE und Lichtsteuerung wie sACN und Art-Net erkennt, Codecs und Mediensteuerungen von Crestron (DM NVX), AMX SVSI, Matrox und Lightware zuordnet,
 **Überwachung** per SNMP mit Verlauf und **Benachrichtigung** per E-Mail bei SNMP-Traps.
-AV Pilot läuft als Docker-Container und lässt sich als `.app` auf dem **NETGEAR Align Controller
-(GB406)** installieren – oder ohne Docker als **Linux-Paket** (.deb/.rpm).
+AV Pilot läuft als Docker-Container (Image in der GitHub Container Registry, für den **NETGEAR Align
+Controller (GB406)** vorbereitet) – oder ohne Docker als **Linux-Paket** (.deb/.rpm).
 Geschrieben in Rust, läuft komplett offline.
 
 ![Geräte & Überwachung: Gerätebaum mit erkannten AV-Standards](docs/bilder/08-geraetebaum.png)
@@ -55,16 +55,19 @@ unter [Rollen auf einen Blick](docs/README.md#rollen-auf-einen-blick). Alle Funk
 
 ## Schnellstart (Docker)
 
-Fertige Images gibt es als `.app`-Datei in den [Releases](https://github.com/Traxpoint/av-pilot/releases)
-(ZIP entpacken). Die `.app` ist ein gzip-komprimierter `docker save`-Tarball:
+Fertige Images liegen ab v1.60.1 in der GitHub Container Registry (`ghcr.io/traxpoint/av-pilot`, linux/amd64):
 
 ```bash
-docker load -i av-pilot-1.41.1.app
 docker run -d --restart unless-stopped --name av-pilot \
   -p 8080:8080 \
   -v avpilot-data:/data \
-  av-pilot:1.41.1
+  ghcr.io/traxpoint/av-pilot:1.60.1
 ```
+
+Ohne Registry-Zugang (offline) gibt es dasselbe Image als `.app`-Datei in den
+[Releases](https://github.com/Traxpoint/av-pilot/releases) (ZIP entpacken). Die `.app` ist ein
+gzip-komprimierter `docker save`-Tarball für beliebige Docker-Hosts: `docker load -i av-pilot-<version>.app`,
+danach wie oben mit `av-pilot:<version>` starten.
 
 Alternativ selbst bauen: `docker build -t av-pilot .`
 
@@ -131,27 +134,30 @@ Der Align Controller (GB406) ist eine Docker-Appliance; Apps laufen dort je in e
 Docker-Container und werden unter **Apps** (Align AppHub) verwaltet. Fremd-Apps brauchen nach den ersten
 3 Monaten die App-Lizenz des Controllers (*Settings → Configuration → App Licenses*).
 
-1. Aus den [Releases](https://github.com/Traxpoint/av-pilot/releases) die Datei `av-pilot-<version>-app.zip` herunterladen und entpacken.
-2. Die enthaltene `.app`-Datei in der App-Verwaltung des Controllers hochladen (**Apps → Offline Install**).
-3. Die App unter **Apps → Installed Apps** auf **Running** stellen.
-4. Die Oberfläche unter `https://<controller-ip>:8080` öffnen und wie im Schnellstart anmelden.
+**Stand: AV Pilot ist noch nicht im Align AppHub und lässt sich deshalb noch nicht auf dem Controller
+installieren.** Der Controller nimmt nur Pakete an, die NETGEARs Align AppHub selbst erzeugt
+(*Export as USB Installed Image*, eigenes verschlüsseltes Format). Die `.app`-Datei aus den Releases ist
+ein gewöhnliches Docker-Image und wird unter **Apps → Offline Install** mit „Unable to install
+application“ abgelehnt (getestet auf einem GB406, Dezember 2026).
 
-Hinweis: Laut NETGEAR-Handbuch prüft der Controller App-Pakete vor der Installation per Signatur.
-Ein erster Test auf einem GB406 (Dezember 2026) hat das selbst gebaute Paket nicht angenommen: Der
-Controller erwartet NETGEARs eigenes, verschlüsseltes Paketformat. Bis dahin läuft AV Pilot auf einem
-anderen Rechner im selben Netz ([Linux-Paket](#installation-unter-linux-deb-rpm) oder Docker).
+Für die Aufnahme in den AppHub stellt jedes Release das Image mit festem sha256-Digest bereit:
+`ghcr.io/traxpoint/av-pilot:<version>` (linux/amd64); Referenz und Digest stehen in den Release-Notes und
+in `av-pilot-<version>-image.txt`, die Release-Notes als Klartext in `av-pilot-<version>-release-notes.txt`.
+Bis AV Pilot im AppHub verfügbar ist, läuft es auf einem anderen Rechner im selben Netz
+([Linux-Paket](#installation-unter-linux-deb-rpm) oder Docker).
 
-Die Datei `app.json` beschreibt Ports, Volume und Umgebungsvariablen für die App-Verwaltung.
+Die Datei `app.json` beschreibt Ports, Volume und Umgebungsvariablen und dient als Vorlage für die
+Angaben im AppHub.
 Alle Umgebungsvariablen lassen sich seit v1.59 auch im Admin-Menü **Einstellungen** (Zahnrad) setzen,
 ohne die App-Verwaltung des Controllers ([Anleitung 27](docs/anleitungen/27-einstellungen.md)).
 Welche Einstellungen per Umgebungsvariable gesetzt werden und wie, zeigt
 [Anleitung 12](docs/anleitungen/12-umgebungsvariablen.md).
 **Update:** vorher unter **Sicherung & Archiv** eine Komplett-Sicherung erstellen und herunterladen,
-dann die neue `.app` bei der **bestehenden** App einspielen (nicht vorher deinstallieren). Beim ersten
+dann die neue Version bei der **bestehenden** App einspielen (nicht vorher deinstallieren). Beim ersten
 Start sichert die neue Version die alten Daten automatisch und übernimmt sie dann. Ablauf, Prüfung und
 Rückweg: [Anleitung 22](docs/anleitungen/22-sicherung-und-update.md).
 
-Die `.app`-Datei selbst bauen:
+Die `.app`-Datei (für Docker-Hosts ohne Registry-Zugang) selbst bauen:
 
 ```bash
 ./build-app.sh        # erzeugt dist/av-pilot-<version>.app
