@@ -6,6 +6,21 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.61.2](https://github.com/Traxpoint/av-pilot/releases/tag/v1.61.2) – 2026-12-15
+
+Help and guides brought up to date / Hilfe und Anleitungen auf den aktuellen Stand gebracht
+
+- **F1-Hilfe (de/en/fr):** Anleitung „AV Pilot installieren: Linux-Paket oder Docker“ mit neuem Schritt Docker (Container-Image, Offline-Variante, Signaturprüfung, Reverse Proxy, `/health`, `NETWORK_MODE`) und neuen Schaubildern; der Align Controller steht dort nicht mehr mit der `.app`, sondern mit dem Hinweis „nur über den NETGEAR Align AppHub“. „App aktualisieren“ beschreibt Linux-Paket, Docker und AppHub sowie den Wartebetrieb aus v1.61.1.
+- **Nachschlagen:** neuer Abschnitt „Installation, Betrieb & Einstellungen“; „Sicherung, Archiv & Export“ mit Komplett-Sicherung, Sicherung vor Updates und Wartebetrieb; Zertifizierungsstelle bei den Schlüsseln; Symbolleiste mit dem Zahnrad an der richtigen Stelle.
+- **Systemzustand:** Hinweis nennt `/health` als Docker-Healthcheck und `/healthz` als ausführlichen Zustand.
+- **README (de/en):** Docker-Beispiele mit `ghcr.io/traxpoint/av-pilot` statt eines alten lokalen Tags, Funktionstabelle um Firmware-Installation, Handbücher, Sicherung & Update, Zertifikate und Demo-Szenarien ergänzt, Linux-Abschnitt ohne `.app` für den Align Controller.
+- **docs/:** Funktionsübersicht um Firmware-Installation, CA, Admin-Menü, Demo-Szenarien und Installation/Betrieb ergänzt; Symbolleisten- und Rollentabellen vervollständigt; Anleitungen 22 und 28 an „nur über den AppHub“ angepasst; zwei kaputte Links auf die Handbuch-Anleitung repariert; `/healthz` vs. `/health` in der Referenz korrigiert.
+- **F1 help (de/en/fr):** guide "Install AV Pilot: Linux package or Docker" with a new Docker step (container image, offline variant, signature check, reverse proxy, `/health`, `NETWORK_MODE`) and new diagrams; the Align Controller is no longer listed with the `.app` but with "only through the NETGEAR Align AppHub". "Update the app" covers Linux package, Docker and AppHub plus the waiting mode from v1.61.1.
+- **Reference:** new section "Installation, operation & settings"; "Backup, archive & export" with full backup, backup before updates and waiting mode; certificate authority with the keys; toolbar with the gear in the right place.
+- **System status:** hint names `/health` as the Docker health check and `/healthz` as the detailed state.
+- **README (de/en):** Docker examples use `ghcr.io/traxpoint/av-pilot` instead of an old local tag, feature table adds firmware installation, manuals, backup & update, certificates and demo scenarios, Linux section without the `.app` for the Align Controller.
+- **docs/:** feature overview adds firmware installation, CA, admin menu, demo scenarios and installation/operation; toolbar and roles tables completed; guides 22 and 28 follow "only through the AppHub"; two broken links to the manuals guide fixed; `/healthz` vs. `/health` corrected in the reference.
+
 ## [1.61.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.61.1) – 2026-12-15
 
 Waiting mode during the backup before an update / Wartebetrieb während der Sicherung vor einem Update

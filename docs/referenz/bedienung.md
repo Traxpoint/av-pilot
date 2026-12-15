@@ -7,13 +7,15 @@
 |---|---|
 | Seitenleiste | Seitenleiste ein- oder ausblenden |
 | **+ Verbindung** | Neue Verbindung anlegen (Alt+N) |
-| Schlüssel | SSH-Schlüssel erzeugen, importieren, auf Server kopieren |
+| Schlüssel | SSH-Schlüssel erzeugen, importieren, auf Server kopieren; Reiter Zertifizierungsstelle (Admins) |
 | Netzwerkbaum | Fenster Geräte & Überwachung: Inventar, SNMP, Traps (Admins; andere nur lesen) und Reiter Discovery (Admins) |
 | Blitz | Makros, Skripte & Multi-Exec: links die Bibliothek (Ordner, Import/Export, Freigabe), rechts Befehle, Makros und Skripte auf mehreren Geräten ausführen |
-| Festplatte mit Pfeil | Firmware-Ablage und Download-Adressen |
-| Archivbox | Export, Archive, Wiederherstellung |
-| Schild | Sicherheit: Konto, Benutzer und Gruppen, LDAP, SSO, Audit-Log |
+| Festplatte mit Pfeil | Firmware-Ablage, Download-Adressen, TFTP/SFTP je Schnittstelle; Installation auf Geräten und Installationsprotokoll (Admins) |
+| Archivbox | Sicherung & Archiv: Komplett-Sicherung und App-Update (Admins), Export, Archive, Wiederherstellung |
+| Schriftrolle | Logging: alle Aktivitäten der App (nur Admins) |
+| Schild | Sicherheit: Konto, Benutzer und Gruppen, LDAP, SSO, E-Mail-Server, Audit-Log |
 | Fragezeichen | Bedienungsanleitung (F1) |
+| Zahnrad | Einstellungen: alle Parameter und Umgebungsvariablen (nur für Mitglieder einer Admin-Gruppe, sonst ausgeblendet) |
 | **Abmelden** (rot) | Abmelden |
 | Sonne / Sonne-Mond / Mond | Hell, Systemvorgabe, Dunkel |
 

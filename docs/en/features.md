@@ -32,6 +32,7 @@ All features of AV Pilot in detail.
 - **Firmware repository** with device type, version, SHA-256 checksum and a recommended version (`current`) per device type.
 - **TFTP server** (read-only) and **SFTP server** (read-only, login with app user or own SSH key; users with 2FA only by key, same login throttling as the web UI, only the firmware visible to that user) to distribute files to devices.
 - The firmware dialog shows the **download addresses** per interface and ready-to-copy TFTP/SFTP URLs.
+- **Firmware installation** (admins, tab in the firmware dialog): up to 5 versions per device type; install command via SSH or HTTP API (templates with placeholders) right away or scheduled on selected devices, over LAN or Wi-Fi; TFTP/SFTP start by themselves when needed; every installation in the **installation log**, exportable as CSV, JSONL or .log ([guide 23](guides/23-firmware-installation.md)).
 
 ## Security and administration
 - **Sign-in is mandatory.** Local users with password and/or **TOTP 2FA**, **LDAP/Active Directory** and **single sign-on via OIDC** (Keycloak, Authentik, Entra ID).
@@ -43,9 +44,12 @@ All features of AV Pilot in detail.
 - **Logging** (admins only): all app activities (sign-ins, sessions with duration, changes, device status, traps, firmware, scans, maintenance, system messages) in a log viewer with filters by time range, level, category, event type, user and text; live view, CSV/JSONL export; at most 30 days or 1 GB; gzip-compressed archiving to a USB drive or additional SSD ([guide 10](guides/10-logging.md)).
 - **Thresholds & alerts:** SNMP values (CPU, RAM, storage/flash, temperature, fans, power supplies, utilisation, errors, multicast, PoE, IGMP querier, PTP) with warning/critical thresholds, hysteresis and debouncing; templates per device type, own rules and OIDs; polling interval globally, per group or per device; alerts with acknowledgement in the app and as digest e-mail; maintenance mode per device ([guide 11](guides/11-thresholds-and-alerts.md)).
 - **GDPR features:** retention period, pseudonymisation, data export, encrypted backups.
+- **Own certificate authority** (admins, key management → certificate authority): X.509 CA with name constraints, certificate for the web interface (no restart, renewed automatically) and certificates for devices by form or CSR; root certificate at `/ca.crt` ([guide 21](guides/21-certificate-authority.md)).
+- **Admin menu Settings** (admin groups only): all parameters and environment variables in the interface, precedence admin menu > environment > default, validation on save, restart with one click, lock-out protection ([guide 27](guides/27-settings.md)).
+- **Demo scenarios** (admins): 9 ready-made sample installations with simulated devices, history, alerts and traps; demo devices are never polled over the network and send no e-mails ([guide 19](guides/19-demo-scenarios.md)).
 - **Export and archive** as JSON; archives optionally encrypted with a passphrase.
-- **Full backup** (admins only): all data (users, connections, vaults, keys, CA, device inventory, optionally monitoring history, firmware, app log) in one AES-256-GCM encrypted file; download, copy to USB/SSD, upload and restore with automatic restart. Before every app update AV Pilot backs up the old state automatically ([guide 22](guides/22-backup-and-update.md)). Manuals are optional (with No, the links are removed in the backup).
-- **Manuals & datasheets** (device tab): documents per manufacturer/model by address (background download, one file at a time, bandwidth-limited, storage limits) or upload, links to support pages; the app does not search the internet by itself ([guide 23](guides/23-manuals.md)).
+- **Full backup** (admins only): all data (users, connections, vaults, keys, CA, device inventory, optionally monitoring history, firmware, app log) in one AES-256-GCM encrypted file; download, copy to USB/SSD, upload and restore with automatic restart. Before every app update AV Pilot backs up the old state automatically; until the backup is done it runs in waiting mode (`/health` answers, sign-in blocked), and a failed backup prevents a start with unsaved data ([guide 22](guides/22-backup-and-update.md)). Manuals are optional (with No, the links are removed in the backup).
+- **Manuals & datasheets** (device tab): documents per manufacturer/model by address (background download, one file at a time, bandwidth-limited, storage limits) or upload, links to support pages; the app does not search the internet by itself ([guide 23](guides/24-manuals.md)).
 
 ## Interface
 - Languages **German, English, French** (automatic, based on the browser language).
@@ -53,6 +57,11 @@ All features of AV Pilot in detail.
 - Resizable sidebar that can be hidden and docked left or right.
 - Fully **keyboard** operable; built-in manual via **F1**.
 - Runs completely **offline**: all libraries and icons are embedded.
+
+## Installation and operation
+- **Linux packages** (.deb, .rpm, .tar.gz) with a systemd service and a **container image** `ghcr.io/traxpoint/av-pilot` (linux/amd64, signed with cosign) with every release ([guide 28](guides/28-install-linux.md)). AV Pilot gets onto the NETGEAR Align Controller only through the NETGEAR Align AppHub ([guide 29](guides/29-align-apphub.md)).
+- **Reverse proxy:** interface under a sub-path (`BASE_PATH` or `X-Forwarded-Prefix`); `/health` as a simple liveness check, `/healthz` with the detailed state.
+- **Without host network** (`NETWORK_MODE`): detects container networks by itself, then skips multicast detection and shows a hint.
 
 ---
 [← Back to the manual](README.md)

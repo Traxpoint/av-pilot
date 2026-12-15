@@ -8415,7 +8415,7 @@ const Sidebar = {
 // ---------------------------------------------------------------------------
 // Hilfe / Bedienungsanleitung
 // ---------------------------------------------------------------------------
-const HELP_SECTIONS = 16;
+const HELP_SECTIONS = 17;
 
 // Nachschlagen: Inhaltsverzeichnis + alle Abschnitte
 function buildHelp() {
@@ -8465,7 +8465,7 @@ const HELP_GUIDES = [
   // Admin-Menü „Einstellungen“ (Bilder: scripts/doku-screenshots/m_appcfg.js)
   { id: "appcfg", icon: "settings", admin: true, steps: ["acfg-params", "acfg-edit", "acfg-guard", "acfg-more"] },
   // Installation unter Linux (Schaubilder: scripts/doku-screenshots/n_install.js)
-  { id: "install", icon: "download", admin: true, steps: ["inst-choose", "inst-linux"] },
+  { id: "install", icon: "download", admin: true, steps: ["inst-choose", "inst-linux", "inst-docker"] },
   // Einrichtung per Umgebungsvariablen (Schaubilder aus scripts/doku-screenshots/f_env.js,
   // Systemzustand-Fotos aus g_env.js)
   { id: "envbase", icon: "sliders-horizontal", admin: true, steps: ["env-where", "env-format", "env-check"] },

@@ -51,8 +51,12 @@ Geschrieben in Rust, läuft komplett offline.
 | **Logging** | alle Aktivitäten der App im Logviewer (nur Admins): Filter nach Kategorie, Level, Ereignistyp, Benutzer und Text, „nur gleichartige Einträge“ per Klick, Live-Ansicht, CSV-/JSONL-Export; höchstens 30 Tage oder 1 GB, ältere Logs gzip-komprimiert auf USB-Laufwerk oder zusätzliche SSD |
 | **Schwellwerte & Alarme** | SNMP-Messwerte (CPU, RAM, Flash, Temperatur, Lüfter, Netzteil, Bandbreite, Fehler, Multicast, PoE, IGMP, PTP) mit Warn-/Kritisch-Schwellen, Vorlagen je Gerätetyp (Switch, Audio, Video, DSP, Server), Abfrageintervall global, je Gruppe oder Gerät; Alarme in der App und per E-Mail mit Hysterese und Drosselung, Wartungsmodus |
 | **Alarmierung** | SNMP-Trap-Empfänger (v1/v2c/v3), nur verifizierte Traps, E-Mail-Benachrichtigung mit Filtern und Drosselung |
-| **Firmware** | Firmware-Ablage mit Prüfsummen, TFTP- und SFTP-Server (nur lesen) zur Verteilung an AV-Geräte |
+| **Firmware** | Firmware-Ablage mit Prüfsummen, TFTP- und SFTP-Server (nur lesen) je Netzwerkschnittstelle zur Verteilung an AV-Geräte; **Installation auf Geräten** per SSH oder HTTP-API, sofort oder geplant, über LAN oder WLAN, mit Installationsprotokoll |
+| **Handbücher** | Datenblätter und Handbücher je Hersteller und Modell als Reiter am Gerät, auch offline verfügbar |
 | **Sicherheit** | Login-Pflicht, Benutzergruppen mit Admin-Recht, 2FA (TOTP), LDAP/Active Directory, Single Sign-On (OIDC), verschlüsselter Tresor pro Benutzer, Audit-Log mit SIEM-Export, HTTPS, DSGVO-Funktionen |
+| **Sicherung & Update** | verschlüsselte Komplett-Sicherung (Download, USB/SSD, Wiederherstellung, Umzug); automatische Sicherung vor jedem Update mit Wartebetrieb, bis sie fertig ist; Export und Archive der Verbindungsdaten |
+| **Zertifikate** | eigene Zertifizierungsstelle (X.509) für die Weboberfläche und für Geräte, keine Browserwarnungen mehr |
+| **Demo-Szenarien** | fertige Beispiel-Installationen (Leitstelle, TV-Sender, Konferenz, Arena …) mit simulierten Geräten, Verlauf und Alarmen für Vorführungen und Schulungen |
 | **Einstellungen** | Admin-Menü mit allen Parametern der App, auch sämtlichen Umgebungsvariablen: Herkunft (Standard/Umgebung/Admin-Menü), Prüfung, Neustart per Klick; Änderungen am Netzwerkzugang müssen nach dem Neustart bestätigt werden, sonst kommen die alten Werte zurück |
 | **Oberfläche** | Deutsch, Englisch, Französisch; hell/dunkel; komplett per Tastatur bedienbar; Multi-LAN für die mehreren Netzwerkschnittstellen des Controllers, auch WLAN |
 
@@ -68,7 +72,7 @@ Fertige Images liegen ab v1.61.0 in der GitHub Container Registry (`ghcr.io/trax
 docker run -d --restart unless-stopped --name av-pilot \
   -p 8080:8080 \
   -v avpilot-data:/data \
-  ghcr.io/traxpoint/av-pilot:1.61.1
+  ghcr.io/traxpoint/av-pilot:1.61.2
 ```
 
 Ohne Registry-Zugang (offline) gibt es dasselbe Image als `.app`-Datei in den
@@ -104,7 +108,7 @@ und SNMP-Traps):
 docker run -d --restart unless-stopped --name av-pilot --network host \
   -e TFTP_SERVER=on -e SFTP_SERVER=on \
   -v avpilot-data:/data \
-  av-pilot:1.41.1
+  ghcr.io/traxpoint/av-pilot:1.61.2
 ```
 
 Eigenes Zertifikat, z. B. von der internen CA:
@@ -114,7 +118,7 @@ docker run -d --restart unless-stopped --name av-pilot -p 8080:8080 \
   -v avpilot-data:/data \
   -v /pfad/zu/certs:/certs:ro \
   -e TLS_CERT=/certs/server.crt -e TLS_KEY=/certs/server.key \
-  av-pilot:1.41.1
+  ghcr.io/traxpoint/av-pilot:1.61.2
 ```
 
 Log-Archiv auf einem USB-Laufwerk oder einer zusätzlichen SSD (Schreibrecht für UID 10001,
@@ -124,15 +128,15 @@ siehe [Anleitung 10](docs/anleitungen/10-logging.md#externen-speicher-einbinden-
 docker run -d --restart unless-stopped --name av-pilot -p 8080:8080 \
   -v avpilot-data:/data \
   -v /media/usb:/archive \
-  av-pilot:1.41.1
+  ghcr.io/traxpoint/av-pilot:1.61.2
 ```
 
 Alle Einstellungen: [Konfiguration](docs/referenz/konfiguration.md).
 
 ## Installation unter Linux (.deb, .rpm)
 
-Seit v1.60 hängt an jedem [Release](https://github.com/Traxpoint/av-pilot/releases) neben der `.app`
-für den Align Controller auch AV Pilot als Linux-Paket – ohne Docker, mit denselben Funktionen:
+Seit v1.60 hängt an jedem [Release](https://github.com/Traxpoint/av-pilot/releases) neben dem Container-Image
+auch AV Pilot als Linux-Paket – ohne Docker, mit denselben Funktionen:
 
 | System | Datei | Installation |
 |---|---|---|
@@ -141,7 +145,7 @@ für den Align Controller auch AV Pilot als Linux-Paket – ohne Docker, mit den
 | andere Linux (x86_64, glibc ≥ 2.28) | `av-pilot-<version>-linux-x86_64.tar.gz` | entpacken, `./av-pilot-starten.sh` |
 
 Danach `https://<rechner>:8080` öffnen und mit `admin` / `password` anmelden. Daten in `/var/lib/av-pilot`,
-Einstellungen in `/etc/av-pilot/av-pilot.env`. Windows und macOS: per Docker (Docker Desktop) mit der `.app`,
+Einstellungen in `/etc/av-pilot/av-pilot.env`. Windows und macOS: per Docker (Docker Desktop) mit dem Container-Image,
 siehe [Schnellstart](#schnellstart-docker). Schritt für Schritt: [Anleitung 28](docs/anleitungen/28-installation-linux.md).
 
 ## Installation auf dem NETGEAR Align Controller

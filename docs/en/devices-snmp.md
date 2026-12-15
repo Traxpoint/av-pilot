@@ -185,7 +185,7 @@ not reliably restart crashed containers, AV Pilot monitors itself:
   a supervisor. If a task ends (panic, error) or polling shows no sign of life for 60 s, it is logged
   and restarted. Locks stay usable after a panic. A single device poll takes at most 120 s. If
   binding the trap port fails, it is retried every 30 s.
-- **Health check:** `GET /healthz` (Docker HEALTHCHECK, 503 on fault) checks polling, trap receiver,
+- **Health check:** `GET /healthz` (detailed, 503 on fault; since v1.61.0 the Docker HEALTHCHECK uses the simple liveness check `GET /health`) checks polling, trap receiver,
   both databases, disk space, clock, task restarts and heartbeat. Admins see the system status at the
   top of the database view (`GET /api/health`).
 - **Self-alert:** if a check stays bad for more than 60 s, a mail goes to the alert recipients

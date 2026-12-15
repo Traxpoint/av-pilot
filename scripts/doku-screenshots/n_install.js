@@ -1,22 +1,31 @@
 // Schaubilder für die Anleitung „AV Pilot unter Linux installieren“
-// (static/help/<sprache>/inst-*.png). Keine laufende App nötig: Bilder aus HTML.
+// (static/help/<sprache>/inst-*.png: Dateiwahl, Linux-Pakete, Docker). Keine laufende App nötig: Bilder aus HTML.
 // Aufruf: node n_install.js de|en|fr   danach: python3 optimize.py static/help/<sprache> 1200
 const path = require('path');
 const { launch, mark, unmark } = require('./lib');
 const lang = process.argv[2] || 'de';
 const OUT = path.resolve(__dirname, '../../static/help', lang) + '/';
 require('fs').mkdirSync(OUT, { recursive: true });
-const V = '1.60.0';
+const V = '1.61.2';
 
 const T = {
   de: {
     choose: 'Welche Datei für welches System?', chooseSub: 'Assets jedes Releases auf GitHub · Beispiel Version ' + V,
     os: 'System', file: 'Datei', how: 'So geht es',
     rows: [
-      ['NETGEAR Align Controller', `av-pilot-${V}-app.zip`, 'App-Verwaltung (bzw. Docker: docker load)'],
+      ['Docker (auch Windows, macOS)', `ghcr.io/traxpoint/av-pilot:${V}`, 'docker run … (offline: …-app.zip, docker load)'],
+      ['NETGEAR Align Controller', '–', 'nur über den NETGEAR Align AppHub'],
       ['Debian, Ubuntu', `av-pilot_${V}-1_amd64.deb`, 'sudo apt install ./…deb → Dienst läuft'],
       ['Red Hat, Rocky, Alma, Fedora', `av-pilot-${V}-1.x86_64.rpm`, 'sudo dnf install ./…rpm → Dienst läuft'],
       ['andere Linux (x86_64)', `av-pilot-${V}-linux-x86_64.tar.gz`, 'entpacken, ./av-pilot-starten.sh'],
+    ],
+    docker: 'Docker (Container-Image)', dockerSub: 'ghcr.io/traxpoint/av-pilot · linux/amd64 · signiert mit cosign',
+    drows: [
+      ['docker run -d --name av-pilot -p 8080:8080 -v avpilot-data:/data ghcr.io/traxpoint/av-pilot:' + V, 'starten (Discovery mit Multicast: --network host)'],
+      ['docker load -i av-pilot-' + V + '.app', 'ohne Registry-Zugang: Image aus der ZIP laden'],
+      ['cosign verify --key cosign.pub … ghcr.io/traxpoint/av-pilot@sha256:<Digest>', 'Signatur prüfen (Digest aus …-image.txt)'],
+      ['BASE_PATH=/av-pilot  ·  GET /health', 'hinter Reverse Proxy · Lebendprüfung ohne Anmeldung'],
+      ['NETWORK_MODE=auto', 'ohne Host-Netz: keine Multicast-Erkennung, Hinweis in Discovery'],
     ],
     linux: 'Linux-Pakete (.deb / .rpm)', linuxSub: 'Dienst av-pilot (systemd) · startet sofort und bei jedem Hochfahren',
     cmd: 'Befehl', what: 'Wirkung',
@@ -32,10 +41,19 @@ const T = {
     choose: 'Which file for which system?', chooseSub: 'Assets of every release on GitHub · example version ' + V,
     os: 'System', file: 'File', how: 'How',
     rows: [
-      ['NETGEAR Align Controller', `av-pilot-${V}-app.zip`, 'app management (or Docker: docker load)'],
+      ['Docker (also Windows, macOS)', `ghcr.io/traxpoint/av-pilot:${V}`, 'docker run … (offline: …-app.zip, docker load)'],
+      ['NETGEAR Align Controller', '–', 'only through the NETGEAR Align AppHub'],
       ['Debian, Ubuntu', `av-pilot_${V}-1_amd64.deb`, 'sudo apt install ./…deb → service runs'],
       ['Red Hat, Rocky, Alma, Fedora', `av-pilot-${V}-1.x86_64.rpm`, 'sudo dnf install ./…rpm → service runs'],
       ['other Linux (x86_64)', `av-pilot-${V}-linux-x86_64.tar.gz`, 'extract, ./av-pilot-starten.sh'],
+    ],
+    docker: 'Docker (container image)', dockerSub: 'ghcr.io/traxpoint/av-pilot · linux/amd64 · signed with cosign',
+    drows: [
+      ['docker run -d --name av-pilot -p 8080:8080 -v avpilot-data:/data ghcr.io/traxpoint/av-pilot:' + V, 'start (discovery with multicast: --network host)'],
+      ['docker load -i av-pilot-' + V + '.app', 'without registry access: load the image from the ZIP'],
+      ['cosign verify --key cosign.pub … ghcr.io/traxpoint/av-pilot@sha256:<digest>', 'verify the signature (digest from …-image.txt)'],
+      ['BASE_PATH=/av-pilot  ·  GET /health', 'behind a reverse proxy · liveness check without sign-in'],
+      ['NETWORK_MODE=auto', 'without host network: no multicast detection, hint in discovery'],
     ],
     linux: 'Linux packages (.deb / .rpm)', linuxSub: 'service av-pilot (systemd) · starts right away and at every boot',
     cmd: 'Command', what: 'Effect',
@@ -51,10 +69,19 @@ const T = {
     choose: 'Quel fichier pour quel système ?', chooseSub: 'Fichiers de chaque version sur GitHub · exemple version ' + V,
     os: 'Système', file: 'Fichier', how: 'Procédure',
     rows: [
-      ['NETGEAR Align Controller', `av-pilot-${V}-app.zip`, 'gestion des apps (ou Docker : docker load)'],
+      ['Docker (aussi Windows, macOS)', `ghcr.io/traxpoint/av-pilot:${V}`, 'docker run … (hors ligne : …-app.zip, docker load)'],
+      ['NETGEAR Align Controller', '–', 'uniquement via le NETGEAR Align AppHub'],
       ['Debian, Ubuntu', `av-pilot_${V}-1_amd64.deb`, 'sudo apt install ./…deb → service actif'],
       ['Red Hat, Rocky, Alma, Fedora', `av-pilot-${V}-1.x86_64.rpm`, 'sudo dnf install ./…rpm → service actif'],
       ['autre Linux (x86_64)', `av-pilot-${V}-linux-x86_64.tar.gz`, 'extraire, ./av-pilot-starten.sh'],
+    ],
+    docker: 'Docker (image conteneur)', dockerSub: 'ghcr.io/traxpoint/av-pilot · linux/amd64 · signée avec cosign',
+    drows: [
+      ['docker run -d --name av-pilot -p 8080:8080 -v avpilot-data:/data ghcr.io/traxpoint/av-pilot:' + V, 'démarrer (découverte multicast : --network host)'],
+      ['docker load -i av-pilot-' + V + '.app', 'sans accès au registre : charger l’image du ZIP'],
+      ['cosign verify --key cosign.pub … ghcr.io/traxpoint/av-pilot@sha256:<digest>', 'vérifier la signature (digest dans …-image.txt)'],
+      ['BASE_PATH=/av-pilot  ·  GET /health', 'derrière un proxy inverse · contrôle de vie sans connexion'],
+      ['NETWORK_MODE=auto', 'sans réseau hôte : pas de détection multicast, avertissement'],
     ],
     linux: 'Paquets Linux (.deb / .rpm)', linuxSub: 'service av-pilot (systemd) · démarre aussitôt et à chaque démarrage',
     cmd: 'Commande', what: 'Effet',
@@ -116,10 +143,14 @@ const rowMarks = (n) => Array.from({ length: n }, (_, i) => ({ sel: `#r${i + 1}`
   await render(page, 'inst-choose', `<div class="card" id="cap" style="width:1060px"><h2>${esc(T.choose)}</h2><div class="sub">${esc(T.chooseSub)}</div>
     <table><tr><th>${esc(T.os)}</th><th>${esc(T.file)}</th><th>${esc(T.how)}</th></tr>${T.rows.map(([o, f, h], i) =>
       `<tr id="r${i + 1}"><td><b>${esc(o)}</b></td><td class="mono nm" style="font-size:13px">${esc(f)}</td><td class="nt">${esc(h)}</td></tr>`).join('')}</table></div>`,
-  rowMarks(4));
+  rowMarks(T.rows.length));
   await render(page, 'inst-linux', `<div class="card" id="cap" style="width:1060px"><h2>${esc(T.linux)}</h2><div class="sub">${esc(T.linuxSub)}</div>
     <table><tr><th>${esc(T.cmd)}</th><th>${esc(T.what)}</th></tr>${T.lrows.map(([c, w], i) =>
       `<tr id="r${i + 1}"><td class="mono nm" style="font-size:13px">${esc(c)}</td><td class="nt">${esc(w)}</td></tr>`).join('')}</table></div>`,
+  rowMarks(5));
+  await render(page, 'inst-docker', `<div class="card" id="cap" style="width:1060px"><h2>${esc(T.docker)}</h2><div class="sub">${esc(T.dockerSub)}</div>
+    <table><tr><th>${esc(T.cmd)}</th><th>${esc(T.what)}</th></tr>${T.drows.map(([c, w], i) =>
+      `<tr id="r${i + 1}"><td class="mono nm" style="font-size:12.5px">${esc(c)}</td><td class="nt">${esc(w)}</td></tr>`).join('')}</table></div>`,
   rowMarks(5));
   await browser.close();
 })();

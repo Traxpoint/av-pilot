@@ -50,8 +50,12 @@ Docker container (image in the GitHub Container Registry, prepared for the **NET
 | **Logging** | all app activities in a log viewer (admins only): filter by category, level, event type, user and text, "only entries of the same kind" with one click, live view, CSV/JSONL export; at most 30 days or 1 GB, older logs gzip-compressed to a USB drive or additional SSD |
 | **Thresholds & alerts** | SNMP values (CPU, RAM, flash, temperature, fans, power supplies, bandwidth, errors, multicast, PoE, IGMP, PTP) with warning/critical thresholds, templates per device type (switch, audio, video, DSP, server), polling interval globally, per group or per device; alerts in the app and by e-mail with hysteresis and throttling, maintenance mode |
 | **Alerting** | SNMP trap receiver (v1/v2c/v3), verified traps only, e-mail notification with filters and throttling |
-| **Firmware** | firmware store with checksums, read-only TFTP and SFTP servers for distribution to AV devices |
+| **Firmware** | firmware store with checksums, read-only TFTP and SFTP servers per network interface for distribution to AV devices; **installation on devices** via SSH or HTTP API, right away or scheduled, over LAN or Wi-Fi, with installation log |
+| **Manuals** | datasheets and manuals per manufacturer and model as a device tab, also available offline |
 | **Security** | mandatory login, user groups with admin flag, 2FA (TOTP), LDAP/Active Directory, single sign-on (OIDC), encrypted per-user vault, audit log with SIEM export, HTTPS, GDPR features |
+| **Backup & update** | encrypted full backup (download, USB/SSD, restore, move to new hardware); automatic backup before every update with waiting mode until it is done; export and archives of the connection data |
+| **Certificates** | own certificate authority (X.509) for the web interface and for devices, no more browser warnings |
+| **Demo scenarios** | ready-made sample installations (control room, TV station, conference, arena …) with simulated devices, history and alerts for demos and training |
 | **Settings** | admin menu with every app parameter, including all environment variables: source (default/environment/admin menu), validation, restart with one click; network access changes must be confirmed after the restart, otherwise the old values come back |
 | **Interface** | German, English, French; light/dark; fully keyboard operable; multi-LAN for the controller's several network interfaces, Wi-Fi included |
 
@@ -67,7 +71,7 @@ From v1.61.0 ready-made images are in the GitHub Container Registry (`ghcr.io/tr
 docker run -d --restart unless-stopped --name av-pilot \
   -p 8080:8080 \
   -v avpilot-data:/data \
-  ghcr.io/traxpoint/av-pilot:1.61.1
+  ghcr.io/traxpoint/av-pilot:1.61.2
 ```
 
 Without registry access (offline) the same image is available as an `.app` file in the
@@ -103,7 +107,7 @@ SNMP traps):
 docker run -d --restart unless-stopped --name av-pilot --network host \
   -e TFTP_SERVER=on -e SFTP_SERVER=on \
   -v avpilot-data:/data \
-  av-pilot:1.41.1
+  ghcr.io/traxpoint/av-pilot:1.61.2
 ```
 
 Your own certificate, e.g. from an internal CA:
@@ -113,7 +117,7 @@ docker run -d --restart unless-stopped --name av-pilot -p 8080:8080 \
   -v avpilot-data:/data \
   -v /path/to/certs:/certs:ro \
   -e TLS_CERT=/certs/server.crt -e TLS_KEY=/certs/server.key \
-  av-pilot:1.41.1
+  ghcr.io/traxpoint/av-pilot:1.61.2
 ```
 
 Log archive on a USB drive or additional SSD (writable for UID 10001, see
@@ -123,15 +127,15 @@ Log archive on a USB drive or additional SSD (writable for UID 10001, see
 docker run -d --restart unless-stopped --name av-pilot -p 8080:8080 \
   -v avpilot-data:/data \
   -v /media/usb:/archive \
-  av-pilot:1.41.1
+  ghcr.io/traxpoint/av-pilot:1.61.2
 ```
 
 All settings: [configuration](docs/en/configuration.md).
 
 ## Installation on Linux (.deb, .rpm)
 
-Since v1.60 every [release](https://github.com/Traxpoint/av-pilot/releases) ships, next to the `.app` for
-the Align Controller, AV Pilot as a Linux package – no Docker, same features:
+Since v1.60 every [release](https://github.com/Traxpoint/av-pilot/releases) ships, next to the container image,
+AV Pilot as a Linux package – no Docker, same features:
 
 | System | File | Installation |
 |---|---|---|
@@ -140,7 +144,7 @@ the Align Controller, AV Pilot as a Linux package – no Docker, same features:
 | other Linux (x86_64, glibc ≥ 2.28) | `av-pilot-<version>-linux-x86_64.tar.gz` | extract, `./av-pilot-starten.sh` |
 
 Then open `https://<computer>:8080` and sign in with `admin` / `password`. Data in `/var/lib/av-pilot`,
-settings in `/etc/av-pilot/av-pilot.env`. Windows and macOS: use Docker (Docker Desktop) with the `.app`, see the
+settings in `/etc/av-pilot/av-pilot.env`. Windows and macOS: use Docker (Docker Desktop) with the container image, see the
 [quick start](#quick-start-docker). Step by step: [guide 28](docs/en/guides/28-install-linux.md).
 
 ## Installation on the NETGEAR Align Controller

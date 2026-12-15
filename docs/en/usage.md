@@ -7,13 +7,15 @@
 |---|---|
 | Sidebar panel | Show or hide the sidebar |
 | **+ Connection** | Create a new connection (Alt+N) |
-| Key | Generate, import and copy SSH keys to servers |
+| Key | Generate, import and copy SSH keys to servers; certificate authority tab (admins) |
 | Network tree | Devices & monitoring window: inventory, SNMP, traps (admins; others read-only) and discovery tab (admins) |
 | Lightning bolt | Macros, scripts & Multi-Exec: library on the left (folders, import/export, sharing), on the right run commands, macros and scripts on several devices |
-| Drive with arrow | Firmware repository and download addresses |
-| Archive box | Export, archives, restore |
-| Shield | Security: account, users and groups, LDAP, SSO, audit log |
+| Drive with arrow | Firmware repository, download addresses, TFTP/SFTP per interface; installation on devices and installation log (admins) |
+| Archive box | Backup & archive: full backup and app update (admins), export, archives, restore |
+| Scroll | Logging: all app activity (admins only) |
+| Shield | Security: account, users and groups, LDAP, SSO, e-mail server, audit log |
 | Question mark | User manual (F1) |
+| Gear | Settings: all parameters and environment variables (members of an admin group only, hidden for everyone else) |
 | **Log out** (red) | Sign out |
 | Sun / sun-moon / moon | Light, system default, dark |
 

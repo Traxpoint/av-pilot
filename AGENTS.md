@@ -83,7 +83,7 @@ als Linux-Pakete (.deb/.rpm/tar.gz) – siehe „Linux-Pakete“ unten. Windows/
 - Sidebar (app.js `Sidebar`): Breite (Splitter), ausblendbar (panel-left/
   chevrons-left), rechts andockbar (arrow-left-right); Persistenz in localStorage
   (avpilot_sidebar_width/_hidden/_right). Filter-Input #sidebar-filter (/).
-- Hilfe-Modal: 14 Abschnitte help.s1..s14 (title+html) in i18n.js, Anzahl in
+- Hilfe-Modal: 17 Abschnitte help.s1..s17 (title+html) in i18n.js, Anzahl in
   app.js HELP_SECTIONS; Platzhalter [i:icon-name] im HTML → Lucide-Icon. Bei neuen
   Funktionen Hilfe (de/en/fr) und die Doku mitpflegen: README.md/README.en.md (Überblick,
   Schnellstart), Anleitungen mit Bildern in docs/anleitungen (de), Nachschlage-Teile in
