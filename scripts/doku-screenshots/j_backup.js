@@ -3,17 +3,17 @@
 // (Ordner anlegen), damit der Knopf „auf externen Speicher kopieren“ erscheint. Für eine automatische
 // Sicherung „vor Update“ die App einmal mit einer älteren Version in data/app-version.json starten:
 //   echo '{"version":"1.52.3","updated_at":1}' > /tmp/avdata/app-version.json   (dann App neu starten)
-// Aufruf: node j_backup.js de|en|fr
+// Aufruf: node j_backup.js de|en|fr|it|pl|es|cs|da|sv|fi
 //   de/en → docs/bilder/53-sicherung-erstellen(-en).png, 54-sicherung-liste(-en).png, 55-sicherung-neustart(-en).png
 //   alle  → static/help/<lang>/backup-create.png, backup-list.png, backup-restart.png (1200 px nach optimize.py)
 const path = require('path');
 const { launch, mark, unmark, shot, BASE } = require('./lib');
 const lang = process.argv[2] || 'de';
-const loc = { de: 'de-DE', en: 'en-US', fr: 'fr-FR' }[lang];
+const loc = require('./lib').LOCALES[lang];
 const sfx = lang === 'de' ? '' : `-${lang}`;
 const HELP = path.resolve(__dirname, '../../static/help', lang) + '/';
 const PASS = 'Demo-Sicherung-2026';
-const NOTE = { de: 'vor Update auf 1.54', en: 'before update to 1.54', fr: 'avant la mise à jour 1.54' }[lang];
+const NOTE = { de: 'vor Update auf 1.54', en: 'before update to 1.54', fr: 'avant la mise à jour 1.54' }[lang] || require('./bildtexte').bt(lang, 'misc').bk_note;
 (async () => {
   const r = await (await fetch(BASE + 'api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'admin', password: 'AvPilot-Demo-2026' }) })).json();
   const { browser, page } = await launch({ locale: loc });
@@ -36,7 +36,7 @@ const NOTE = { de: 'vor Update auf 1.54', en: 'before update to 1.54', fr: 'avan
     { sel: '#bk-section .bk-opts', n: 4, side: 'r' },
     { sel: '#btn-bk-create', n: 5, side: 'l' },
   ]);
-  if (lang !== 'fr') await shot(page, '53-sicherung-erstellen' + sfx, { el: '#modal-archive .modal' });
+  if (lang === 'de' || lang === 'en') await shot(page, '53-sicherung-erstellen' + sfx, { el: '#modal-archive .modal' });
   await helpShot('backup-create', '#modal-archive .modal');
   await unmark(page);
   // Bild 2: Liste mit Aktionen
@@ -50,7 +50,7 @@ const NOTE = { de: 'vor Update auf 1.54', en: 'before update to 1.54', fr: 'avan
     { sel: man + ' .btn.danger:not(:last-child)', n: 4, side: 'b' },
     { sel: '#bk-section .file-pick .file-btn', n: 5, side: 'b' },
   ]);
-  if (lang !== 'fr') await shot(page, '54-sicherung-liste' + sfx, { el: '#modal-archive .modal' });
+  if (lang === 'de' || lang === 'en') await shot(page, '54-sicherung-liste' + sfx, { el: '#modal-archive .modal' });
   await helpShot('backup-list', '#modal-archive .modal');
   await unmark(page);
   // Bild 3: Neustart-Anzeige (nur die Anzeige, ohne echte Wiederherstellung)
@@ -61,7 +61,7 @@ const NOTE = { de: 'vor Update auf 1.54', en: 'before update to 1.54', fr: 'avan
     document.body.appendChild(ov);
   });
   await page.waitForTimeout(300);
-  if (lang !== 'fr') await shot(page, '55-sicherung-neustart' + sfx, {});
+  if (lang === 'de' || lang === 'en') await shot(page, '55-sicherung-neustart' + sfx, {});
   await helpShot('backup-restart', '.bk-restart-box');
   await browser.close();
 })();

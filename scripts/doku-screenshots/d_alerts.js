@@ -4,7 +4,7 @@ const path = require('path');
 const lang = process.env.HELP;
 if (lang) {
   process.env.OUT = path.resolve(__dirname, '../../static/help', lang) + '/';
-  process.env.SHOT_LOCALE = { de: 'de-DE', en: 'en-US', fr: 'fr-FR' }[lang];
+  process.env.SHOT_LOCALE = require('./lib').LOCALES[lang];
 }
 const { launch, mark, unmark, shot, BASE } = require('./lib');
 const N = (de, help) => (lang ? help : de);

@@ -2,13 +2,13 @@
 // Braucht eine laufende Demo-Installation (Passwort wie seed.js, sonst env PASS). Lädt die Demo-Szenarien
 // „Leitstelle“ und „Konferenz“ (simulierte API-Antworten) und legt einen Crestron-NVX-Encoder mit
 // SSH-Verbindung an (für den Einrichtungsdialog; dieses Gerät wird nicht angesprochen).
-// Aufruf: node l_devapi.js de|en|fr
+// Aufruf: node l_devapi.js de|en|fr|it|pl|es|cs|da|sv|fi
 //   de/en → docs/bilder/63-geraete-api(-en).png, 64-geraete-api-einrichten(-en).png
 //   alle  → static/help/<lang>/da-exec.png, da-setup.png (1200 px nach optimize.py)
 const path = require('path');
 const { launch, mark, unmark, shot, BASE } = require('./lib');
 const lang = process.argv[2] || 'de';
-const loc = { de: 'de-DE', en: 'en-US', fr: 'fr-FR' }[lang];
+const loc = require('./lib').LOCALES[lang];
 const sfx = lang === 'de' ? '' : `-${lang}`;
 const HELP = path.resolve(__dirname, '../../static/help', lang) + '/';
 const PASS = process.env.PASS || 'AvPilot-Demo-2026';
@@ -54,7 +54,7 @@ const PASS = process.env.PASS || 'AvPilot-Demo-2026';
     { sel: '#mx-api-syntax', n: 5, side: 'tl' },
     { sel: '#multi-results .da-result', n: 6, side: 'tl' },
   ]);
-  if (lang !== 'fr') await shot(page, `63-geraete-api${sfx}`, { el: '#modal-multiexec .modal', pad: 0 });
+  if (lang === 'de' || lang === 'en') await shot(page, `63-geraete-api${sfx}`, { el: '#modal-multiexec .modal', pad: 0 });
   await helpShot('da-exec', '#modal-multiexec .modal');
   await unmark(page);
   // Bild 2: Einrichtungsdialog (Crestron, mit Einrichtung am Gerät)
@@ -70,7 +70,7 @@ const PASS = process.env.PASS || 'AvPilot-Demo-2026';
     { sel: '#btn-devapi-test', n: 5, side: 'tl' },
     { sel: '#btn-devapi-auto', n: 6, side: 'tr' },
   ]);
-  if (lang !== 'fr') await shot(page, `64-geraete-api-einrichten${sfx}`, { el: '#modal-devapi .modal', pad: 24 });
+  if (lang === 'de' || lang === 'en') await shot(page, `64-geraete-api-einrichten${sfx}`, { el: '#modal-devapi .modal', pad: 24 });
   await helpShot('da-setup', '#modal-devapi .modal');
   await browser.close();
 })();

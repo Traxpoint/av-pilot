@@ -30,6 +30,11 @@ python3 scripts/doku-screenshots/optimize.py docs/bilder
 
 ## Bilder für die eingebaute Hilfe (F1 → Anleitungen)
 
+Alle Skripte nehmen jede Oberflächensprache (`de en fr it pl es cs da sv fi`, Locale aus `LOCALES` in
+`lib.js`). Texte, die die Skripte selbst in Bilder schreiben (Schaubilder in `f_env.js`/`n_install.js`,
+Demo-Eingaben), stehen für de/en/fr in den Skripten und für it/pl/es/cs/da/sv/fi in `bildtexte.json`.
+Bilder für `docs/bilder` entstehen nur für de und en.
+
 Die Hilfe zeigt eigene, enger zugeschnittene Bilder in der jeweiligen Sprache unter
 [`static/help/<lang>`](../../static/help). Sie werden mit derselben Demo-Installation erzeugt:
 

@@ -1,10 +1,10 @@
 // Bilder zum Logging (Logviewer, Speicher & Archiv) – für die Hilfe je Sprache und für docs/bilder (de).
-// Aufruf: node d_logs.js de|en|fr   (vorher a_login.js + seed.js; App mit LOG_ARCHIVE_DIRS=<Verzeichnis>,
+// Aufruf: node d_logs.js de|en|fr|it|pl|es|cs|da|sv|fi   (vorher a_login.js + seed.js; App mit LOG_ARCHIVE_DIRS=<Verzeichnis>,
 // etwas Aktivität erzeugen und ggf. ältere Tage archivieren, siehe README.md)
 const path = require('path');
 const { launch, mark, unmark } = require('./lib');
 const lang = process.argv[2] || 'de';
-const locale = { de: 'de-DE', en: 'en-US', fr: 'fr-FR' }[lang];
+const locale = require('./lib').LOCALES[lang];
 const HELP = path.resolve(__dirname, '../../static/help', lang) + '/';
 const DOCS = path.resolve(__dirname, '../../docs/bilder') + '/';
 const BASE = process.env.BASE || 'http://localhost:8080/';

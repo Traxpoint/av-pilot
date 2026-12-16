@@ -49,8 +49,8 @@ oben wählen Sie hell, dunkel oder die Systemvorgabe.
 
 ## Kurzanleitung in der App
 
-**F1** oder das Fragezeichen öffnet die eingebaute Bedienungsanleitung (Deutsch, Englisch oder
-Französisch, je nach Browser-Sprache). Der Reiter **Über** zeigt Version, Erstellungsdatum (Build) und Lizenz.
+**F1** oder das Fragezeichen öffnet die eingebaute Bedienungsanleitung (in der Sprache der
+Oberfläche, je nach Browser-Sprache). Der Reiter **Über** zeigt Version, Erstellungsdatum (Build) und Lizenz.
 
 ![Eingebaute Bedienungsanleitung](../bilder/23-hilfe.png)
 

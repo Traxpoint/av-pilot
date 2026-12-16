@@ -4,7 +4,7 @@
 // Aufruf: node k_fwinstall.js de   → docs/bilder/56-fw-ablage.png, 57-fw-installation.png, 58-fw-vorlage.png, 59-fw-protokoll.png
 const { launch, mark, unmark, shot, BASE } = require('./lib');
 const lang = process.argv[2] || 'de';
-const loc = { de: 'de-DE', en: 'en-US', fr: 'fr-FR' }[lang];
+const loc = require('./lib').LOCALES[lang];
 const sfx = lang === 'de' ? '' : `-${lang}`;
 (async () => {
   const { browser, page } = await launch({ locale: loc, viewport: { width: 1440, height: 1000 } });

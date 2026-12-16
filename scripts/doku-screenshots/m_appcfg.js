@@ -3,13 +3,13 @@
 //   DATA_DIR=/tmp/avdata TLS_MODE=off PORT=8080 LOG_ARCHIVE_DIRS=/tmp/arch-usb TFTP_ALLOW=10.10.0.0/16
 // (zwei Werte aus der Umgebung). Das Skript speichert BACKUP_KEEP=5 und HEARTBEAT_INTERVAL=120 im Admin-Menü
 // (ohne Neustart → Hinweis „nach Neustart“).
-// Aufruf: node m_appcfg.js de|en|fr
+// Aufruf: node m_appcfg.js de|en|fr|it|pl|es|cs|da|sv|fi
 //   de/en → docs/bilder/68-einstellungen(-en).png, 69-einstellungen-aendern, 70-einstellungen-bestaetigen, 71-einstellungen-weitere
 //   alle  → static/help/<lang>/acfg-params.png, acfg-edit.png, acfg-guard.png, acfg-more.png (1200 px nach optimize.py)
 const path = require('path');
 const { launch, mark, unmark, shot, BASE } = require('./lib');
 const lang = process.argv[2] || 'de';
-const loc = { de: 'de-DE', en: 'en-US', fr: 'fr-FR' }[lang];
+const loc = require('./lib').LOCALES[lang];
 const sfx = lang === 'de' ? '' : `-${lang}`;
 const HELP = path.resolve(__dirname, '../../static/help', lang) + '/';
 (async () => {
@@ -34,7 +34,7 @@ const HELP = path.resolve(__dirname, '../../static/help', lang) + '/';
     { sel: '.acfg-tools', n: 3, side: 'b' },
     { sel: '#acfg-row-MONITORING_RAW_DAYS .acfg-head', n: 4, side: 'l' },
   ]);
-  if (lang !== 'fr') await shot(page, '68-einstellungen' + sfx, {});
+  if (lang === 'de' || lang === 'en') await shot(page, '68-einstellungen' + sfx, {});
   await helpShot('acfg-params', '#modal-appcfg .modal');
   await unmark(page);
   // Bild 2: ändern (ungespeichert), Netzwerkzugang, Speichern/Neustart
@@ -48,7 +48,7 @@ const HELP = path.resolve(__dirname, '../../static/help', lang) + '/';
     { sel: '#btn-acfg-save', n: 3, side: 'tr' },
     { sel: '#acfg-banners .acfg-banner.info', n: 4, side: 'l' },
   ]);
-  if (lang !== 'fr') await shot(page, '69-einstellungen-aendern' + sfx, {});
+  if (lang === 'de' || lang === 'en') await shot(page, '69-einstellungen-aendern' + sfx, {});
   await helpShot('acfg-edit', '#modal-appcfg .modal');
   await unmark(page);
   await page.click('#btn-acfg-discard');
@@ -64,7 +64,7 @@ const HELP = path.resolve(__dirname, '../../static/help', lang) + '/';
     { sel: '#btn-acfg-confirm', n: 2, side: 'b' },
     { sel: '#btn-acfg-revert', n: 3, side: 'b' },
   ]);
-  if (lang !== 'fr') await shot(page, '70-einstellungen-bestaetigen' + sfx, {});
+  if (lang === 'de' || lang === 'en') await shot(page, '70-einstellungen-bestaetigen' + sfx, {});
   await unmark(page);
   const g = await (await page.$('#acfg-guard')).boundingBox();
   await page.screenshot({ path: HELP + 'acfg-guard.png', clip: { x: Math.max(0, g.x - 30), y: 0, width: g.width + 60, height: g.height + 60 } });
@@ -75,7 +75,7 @@ const HELP = path.resolve(__dirname, '../../static/help', lang) + '/';
   await page.click('[data-acfg-tab=more]');
   await page.waitForTimeout(300);
   await mark(page, [{ sel: '.acfg-more-card', n: 1, side: 'l' }]);
-  if (lang !== 'fr') await shot(page, '71-einstellungen-weitere' + sfx, {});
+  if (lang === 'de' || lang === 'en') await shot(page, '71-einstellungen-weitere' + sfx, {});
   await helpShot('acfg-more', '#modal-appcfg .modal');
   await browser.close();
 })();

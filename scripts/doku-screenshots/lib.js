@@ -1,6 +1,8 @@
 const { chromium } = require('playwright');
 const OUT = process.env.OUT || require('path').resolve(__dirname, '../../docs/bilder') + '/';
 const BASE = process.env.BASE || 'http://localhost:8080/';
+// Browser-Locale je Oberflächensprache (wie I18N_LANGS in static/i18n.js)
+const LOCALES = { de: 'de-DE', en: 'en-US', fr: 'fr-FR', it: 'it-IT', pl: 'pl-PL', es: 'es-ES', cs: 'cs-CZ', da: 'da-DK', sv: 'sv-SE', fi: 'fi-FI' };
 async function launch(opts = {}) {
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, locale: process.env.SHOT_LOCALE || 'de-DE', colorScheme: 'light', ...opts });
@@ -42,4 +44,4 @@ async function shot(page, name, opts = {}) {
   await page.screenshot({ path: OUT + name + '.png', clip });
   console.log('shot', name);
 }
-module.exports = { launch, mark, unmark, shot, BASE, OUT };
+module.exports = { launch, mark, unmark, shot, BASE, OUT, LOCALES };

@@ -87,16 +87,17 @@ als Linux-Pakete (.deb/.rpm/tar.gz) – siehe „Linux-Pakete“ unten. Windows/
   (avpilot_sidebar_width/_hidden/_right). Filter-Input #sidebar-filter (/).
 - Hilfe-Modal: 17 Abschnitte help.s1..s17 (title+html) in i18n.js, Anzahl in
   app.js HELP_SECTIONS; Platzhalter [i:icon-name] im HTML → Lucide-Icon. Bei neuen
-  Funktionen Hilfe (de/en/fr) und die Doku mitpflegen: README.md/README.en.md (Überblick,
+  Funktionen Hilfe (alle zehn Sprachen) und die Doku mitpflegen: README.md/README.en.md (Überblick,
   Schnellstart), Anleitungen mit Bildern in docs/anleitungen (de), Nachschlage-Teile in
   docs/referenz (de) und docs/en (en, Anleitungen in docs/en/guides); Bilder in docs/bilder
   per scripts/doku-screenshots; F1 öffnet/schließt (in desktop.js NICHT abfangen!), Escape
   schließt (zuerst die Bild-Lightbox).
 - Hilfe-Reiter „Anleitungen“ (erster Reiter): app.js HELP_GUIDES (id, icon, admin, steps =
   Bildnamen) + HELP_FLOW, Texte help.g.<id>.title/desc/s<n>.t/s<n> und help.flow.* in
-  i18n.js (de/en/fr). Bilder pro Sprache in static/help/<lang>/<name>.png (1200 px,
+  i18n.js (alle zehn Sprachen). Bilder pro Sprache in static/help/<lang>/<name>.png (1200 px,
   256 Farben), erzeugt mit scripts/doku-screenshots/c_help.js <lang> und login_help.js
-  <lang>. Neuer Schritt = Bild in allen drei Sprachen + Texte in allen drei Sprachen.
+  <lang>. Neuer Schritt = Bild + Texte in allen zehn Sprachen (Skripte nehmen jede Sprache aus
+  lib.js LOCALES; Bildtexte für it/pl/es/cs/da/sv/fi in scripts/doku-screenshots/bildtexte.json; Hilfe-Bild fehlt → <img> lädt en).
   Anleitungen 12–17 (envbase, peer, h247, access, servers, storage) erklären die Umgebungsvariablen
   für Admins (seit v1.59 Hinweis auf Anleitung „appcfg“/27: alles im Admin-Menü Einstellungen); Bilder per f_env.js (Schaubilder) und g_env.js (Systemzustand). Neue Umgebungsvariable =
   appcfg::CATALOG + acfg.v.<KEY> (de/en/fr) + app.json + docs/referenz/konfiguration.md + docs/en/configuration.md + passende Anleitung (F1 de/en/fr,

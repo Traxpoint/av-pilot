@@ -7,7 +7,7 @@
 const { launch, mark, unmark, shot, BASE } = require('./lib');
 const lang = process.argv[2] || 'de';
 const help = process.argv[3] === 'help';
-const loc = { de: 'de-DE', en: 'en-US', fr: 'fr-FR' }[lang];
+const loc = require('./lib').LOCALES[lang];
 const SIM = process.env.SIM_IP || '127.0.0.10';
 (async () => {
   const { browser, page } = await launch({ locale: loc });
@@ -23,7 +23,7 @@ const SIM = process.env.SIM_IP || '127.0.0.10';
   const newTxt = await page.evaluate(() => t('cstd.new'));
   await page.locator('.cstd-view .btn', { hasText: newTxt }).click(); await page.waitForTimeout(400);
   await page.fill('#cs-name', 'VideoWall X');
-  await page.fill('#cs-desc', { de: 'Videowand-Controller (eigenes Protokoll, TCP 7000)', en: 'Video wall controller (proprietary protocol, TCP 7000)', fr: 'Contrôleur de mur vidéo (protocole propriétaire, TCP 7000)' }[lang]);
+  await page.fill('#cs-desc', { de: 'Videowand-Controller (eigenes Protokoll, TCP 7000)', en: 'Video wall controller (proprietary protocol, TCP 7000)', fr: 'Contrôleur de mur vidéo (protocole propriétaire, TCP 7000)' }[lang] || require('./bildtexte').bt(lang, 'misc').cstd_desc);
   await page.selectOption('#cs-icon', 'monitor');
   await page.selectOption('#cs-color', 'purple');
   await page.selectOption('#cs-kind', 'video');

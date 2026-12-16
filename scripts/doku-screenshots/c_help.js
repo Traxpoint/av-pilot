@@ -1,9 +1,9 @@
 // Bilder für die eingebaute Hilfe (static/help/<sprache>/): je Sprache, auf den Dialog zugeschnitten.
-// Aufruf: node c_help.js de|en|fr   (vorher seed.js; Demo-Passwort aus a_login.js)
+// Aufruf: node c_help.js de|en|fr|it|pl|es|cs|da|sv|fi   (vorher seed.js; Demo-Passwort aus a_login.js)
 const path = require('path');
 const { launch, mark, unmark } = require('./lib');
 const lang = process.argv[2] || 'de';
-const locale = { de: 'de-DE', en: 'en-US', fr: 'fr-FR' }[lang];
+const locale = require('./lib').LOCALES[lang];
 const OUT = path.resolve(__dirname, '../../static/help', lang) + '/';
 const BASE = process.env.BASE || 'http://localhost:8080/';
 const MODAL = '.modal-backdrop:not(.hidden) .modal, #win-devices:not(.hidden)';

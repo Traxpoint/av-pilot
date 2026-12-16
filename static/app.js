@@ -8478,9 +8478,9 @@ const HELP_GUIDES = [
 // Ablaufgrafik: Discovery → Inventar → Überwachung → Schwellwerte → Traps/E-Mail → Datenbank
 const HELP_FLOW = [["disc", "radar"], ["device", "network-tree"], ["monitor", "activity"], ["alerts", "bell-ring"], ["traps", "bell"], ["db", "database"]];
 
-function helpImg(name) {
-  const lang = ["de", "en", "fr"].includes(LANG) ? LANG : "en";
-  return `help/${lang}/${name}.png`;
+// Hilfe-Bilder je Sprache (static/help/<lang>/); fehlt ein Bild, nimmt das <img> das englische (onerror)
+function helpImg(name, lang = LANG) {
+  return `help/${I18N_STRINGS[lang] ? lang : "en"}/${name}.png`;
 }
 
 function helpHtml(key) {
@@ -8542,6 +8542,7 @@ function buildGuides(id) {
     sec.appendChild(el("h3", "", `${t(`help.g.${g.id}.s${i + 1}.t`)}`));
     const fig = el("figure", "help-fig");
     const im = el("img");
+    im.onerror = () => { im.onerror = null; im.src = helpImg(img, "en"); };
     im.src = helpImg(img);
     im.alt = t(`help.g.${g.id}.s${i + 1}.t`);
     im.loading = "lazy";
