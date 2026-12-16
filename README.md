@@ -145,7 +145,8 @@ auch AV Pilot als Linux-Paket – ohne Docker, mit denselben Funktionen:
 | andere Linux (x86_64, glibc ≥ 2.28) | `av-pilot-<version>-linux-x86_64.tar.gz` | entpacken, `./av-pilot-starten.sh` |
 
 Danach `https://<rechner>:8080` öffnen und mit `admin` / `password` anmelden. Daten in `/var/lib/av-pilot`,
-Einstellungen in `/etc/av-pilot/av-pilot.env`. Windows und macOS: per Docker (Docker Desktop) mit dem Container-Image,
+Einstellungen in `/etc/av-pilot/av-pilot.env`. Im Anwendungsmenü von KDE, GNOME und XFCE erscheint **AV Pilot**
+(öffnet die Oberfläche im Browser; tar.gz: einmal `./install-desktop.sh`). Windows und macOS: per Docker (Docker Desktop) mit dem Container-Image,
 siehe [Schnellstart](#schnellstart-docker). Schritt für Schritt: [Anleitung 28](docs/anleitungen/28-installation-linux.md).
 
 ## Installation auf dem NETGEAR Align Controller

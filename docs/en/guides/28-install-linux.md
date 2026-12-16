@@ -58,6 +58,29 @@ sudo dnf install ./av-pilot-<version>-1.x86_64.rpm
 **Other distributions:** extract `av-pilot-<version>-linux-x86_64.tar.gz` and run `./av-pilot-starten.sh`
 (data in the `data` folder next to it). `av-pilot.service.example` is included for a service.
 
+## Application menu entry (KDE, GNOME, XFCE)
+
+Since v1.62 AV Pilot adds itself to the application menu – in KDE Plasma, GNOME, XFCE and every other desktop
+following the freedesktop standard (Cinnamon, MATE, LXQt …). On servers without a desktop the entry does no harm.
+
+- **.deb/.rpm:** the package installs `/usr/share/applications/av-pilot.desktop`, the icon in all sizes
+  (`/usr/share/icons/hicolor/…/apps/av-pilot.png` and `.svg`) and the launcher `/usr/bin/av-pilot-open`. The
+  **AV Pilot** entry is under *Internet* or *Network* (GNOME: in the app overview, search "AV Pilot", "SNMP",
+  "SSH" …).
+- **What a click does:** AV Pilot runs as a background service; the entry opens the web interface in the default
+  browser. The service writes its address (port, HTTP/HTTPS, base path) to `/run/av-pilot/url` at start, so
+  changes in `av-pilot.env` or in the admin menu **Settings** also apply to the menu entry. If the service is not
+  running, the entry starts it; the desktop asks for the administrator password for that.
+- **Right-click → Restart service** (KDE, GNOME, XFCE): restarts the service and then opens the interface. From the
+  command line: `av-pilot-open --restart`.
+- Force a different address (e.g. a computer with several network cards): `AVPILOT_URL=https://… av-pilot-open`.
+- Removing the package removes the entry and icons again.
+- **tar.gz:** run `./install-desktop.sh` once in the extracted folder. It adds the entry for your own user under
+  `~/.local/share/applications` (with `sudo` for all users under `/usr/local/share`). A click starts AV Pilot in a
+  terminal window and opens the interface; if AV Pilot is already running it only opens the browser. Quit: close
+  the terminal window or press Ctrl+C. Remove: `./install-desktop.sh --uninstall`. Run the script again after
+  moving the folder.
+
 ## Update and moving
 
 - **.deb/.rpm:** install the new package the same way; the service restarts by itself.

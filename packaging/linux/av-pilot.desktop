@@ -1,0 +1,26 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=AV Pilot
+GenericName=AV Device Manager
+GenericName[de]=AV-Geräte-Verwaltung
+GenericName[fr]=Gestionnaire d’appareils AV
+Comment=AV device connection manager and monitoring – opens the web interface
+Comment[de]=AV-Geräte Verbindungsmanager und Überwachung – öffnet die Weboberfläche
+Comment[fr]=Gestionnaire de connexions et surveillance des appareils AV – ouvre l’interface web
+Exec=av-pilot-open
+TryExec=av-pilot-open
+Icon=av-pilot
+Terminal=false
+StartupNotify=false
+Categories=Network;RemoteAccess;Monitor;
+Keywords=SSH;Telnet;RDP;VNC;SNMP;AV;Firmware;Monitoring;NETGEAR;Align;
+Keywords[de]=SSH;Telnet;RDP;VNC;SNMP;AV;Firmware;Überwachung;Monitoring;NETGEAR;Align;
+Keywords[fr]=SSH;Telnet;RDP;VNC;SNMP;AV;Firmware;Surveillance;Monitoring;NETGEAR;Align;
+Actions=restart;
+
+[Desktop Action restart]
+Name=Restart service
+Name[de]=Dienst neu starten
+Name[fr]=Redémarrer le service
+Exec=av-pilot-open --restart
