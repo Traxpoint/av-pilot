@@ -75,10 +75,13 @@ als Linux-Pakete (.deb/.rpm/tar.gz) – siehe „Linux-Pakete“ unten. Windows/
   Firmware-Sichtbarkeit wie in der Web-UI (api::firmware_visible).
 - LDAP: Bind als Benutzer (bind_dn_template), dann memberOf-Suche
   (service_dn falls nötig – osixia-ACLs!), Auto-Provision + Mapping bei jedem Login.
-- i18n: nur Frontend (static/i18n.js). Sprache = navigator.language
-  (de/fr → sonst Englisch). Backend-Fehlermeldungen bleiben Deutsch;
+- i18n: nur Frontend (static/i18n.js). Sprache = navigator.language-Präfix, wenn
+  I18N_STRINGS ihn kennt (de/en/fr/it/pl/es/cs/da/sv/fi), sonst Englisch. I18N_LANGS =
+  [Code, Eigenname, Locale]; uiLocale() liefert die Locale für Datum/Zahlen. it/pl/es/cs/da/sv/fi
+  (seit v1.62.0) enthalten alle UI-Texte außer help.* (F1-Hilfe fällt auf Englisch zurück,
+  Hilfe-Bilder ebenfalls en). Backend-Fehlermeldungen bleiben Deutsch;
   Fehlercodes (login.err.*/err.*) werden im Frontend lokalisiert.
-- Neue UI-Texte: Schlüssel in allen drei Sprachen in i18n.js pflegen,
+- Neue UI-Texte: Schlüssel in allen zehn Sprachen in i18n.js pflegen (help.* nur de/en/fr),
   statische Texte via data-i18n / data-i18n-ph / data-i18n-title.
 - Sidebar (app.js `Sidebar`): Breite (Splitter), ausblendbar (panel-left/
   chevrons-left), rechts andockbar (arrow-left-right); Persistenz in localStorage
@@ -370,7 +373,7 @@ als Linux-Pakete (.deb/.rpm/tar.gz) – siehe „Linux-Pakete“ unten. Windows/
   (xrdp zeigt grafischen Login – NLA-Fallback; Passwort ins Login-Feld eingeben).
 
 ## Konventionen
-- UI-Sprachen: de/en/fr (i18n.js). Kommentare im Code: Deutsch.
+- UI-Sprachen: de/en/fr/it/pl/es/cs/da/sv/fi (i18n.js; F1-Hilfe nur de/en/fr). Kommentare im Code: Deutsch.
 - Blockierende libssh2-Aufrufe nie im Tokio-Executor: immer eigener Thread
   oder `tokio::task::spawn_blocking`.
 - `Session` (ssh2) ist `Send` aber nicht `Sync` → nie über Threads teilen;

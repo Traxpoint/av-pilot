@@ -52,7 +52,7 @@ All features of AV Pilot in detail.
 - **Manuals & datasheets** (device tab): documents per manufacturer/model by address (background download, one file at a time, bandwidth-limited, storage limits) or upload, links to support pages; the app does not search the internet by itself ([guide 23](guides/24-manuals.md)).
 
 ## Interface
-- Languages **German, English, French** (automatic, based on the browser language).
+- Languages **German, English, French, Italian, Polish, Spanish, Czech, Danish, Swedish, Finnish** (automatic, based on the browser language; the F1 help is German, English or French, otherwise English).
 - **Light/dark** following the system setting or manually; consistent [Lucide](https://lucide.dev) icons.
 - Resizable sidebar that can be hidden and docked left or right.
 - Fully **keyboard** operable; built-in manual via **F1**.

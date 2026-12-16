@@ -6,6 +6,13 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.62.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.62.0) – 2026-12-16
+
+Seven more interface languages / Sieben weitere Oberflächensprachen
+
+- **Neue Sprachen:** Italienisch, Polnisch, Spanisch, Tschechisch, Dänisch, Schwedisch, Finnisch – alle Oberflächentexte inkl. Tooltips; Erkennung über die Browser-Sprache, Rückfall Englisch; Datum/Uhrzeit im Format der Sprache. F1-Hilfe bleibt de/en/fr (sonst Englisch).
+- **New languages:** Italian, Polish, Spanish, Czech, Danish, Swedish, Finnish – all interface texts incl. tooltips; detected from the browser language, English fallback; date/time in the language's format. F1 help stays de/en/fr (otherwise English).
+
 ## [1.61.2](https://github.com/Traxpoint/av-pilot/releases/tag/v1.61.2) – 2026-12-15
 
 Help and guides brought up to date / Hilfe und Anleitungen auf den aktuellen Stand gebracht

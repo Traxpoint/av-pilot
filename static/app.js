@@ -2564,7 +2564,7 @@ function fwiJobTable(jobs, opts) {
     const tr = el("tr");
     if (opts.log) { tr.classList.add("clickable"); tr.classList.toggle("sel", FWI.sel === j.id); tr.onclick = () => showFwJob(j.id); }
     const dur = j.started ? fmtDur((j.finished || Date.now() / 1000) - j.started) : "";
-    const tm = (ts) => { const d = new Date(ts * 1000); return `${esc(d.toLocaleDateString(LANG === "de" ? "de-DE" : LANG === "fr" ? "fr-FR" : "en-US"))}<br>${esc(d.toLocaleTimeString(LANG === "de" ? "de-DE" : LANG === "fr" ? "fr-FR" : "en-US"))}`; };
+    const tm = (ts) => { const d = new Date(ts * 1000); return `${esc(d.toLocaleDateString(uiLocale()))}<br>${esc(d.toLocaleTimeString(uiLocale()))}`; };
     tr.innerHTML = `<td class="fwi-time">${tm(opts.log ? j.created : j.at)}${!opts.log || j.at === j.created ? "" : `<div class="muted small">${esc(t("fwi.col.at"))}: ${esc(fmtTime(j.at))}</div>`}</td>` +
       `<td>${esc(j.device_name)}<div class="muted small">${esc(j.host)}</div></td>` +
       `<td>${esc(j.fw_type)} <b>${esc(j.fw_version)}</b><div class="muted small">${esc(j.fw_file)}</div></td>` +
@@ -7229,7 +7229,7 @@ function fmtSize(n) {
 }
 function fmtTime(ts) {
   if (!ts) return "";
-  return new Date(ts * 1000).toLocaleString(LANG === "de" ? "de-DE" : LANG === "fr" ? "fr-FR" : "en-US");
+  return new Date(ts * 1000).toLocaleString(uiLocale());
 }
 function joinPath(base, name) {
   return (base.endsWith("/") ? base.slice(0, -1) : base) + "/" + name;
@@ -7777,7 +7777,7 @@ function openKeysModal(tab) {
 
 function caDate(ts) {
   if (!ts) return "";
-  return new Date(ts * 1000).toLocaleDateString(LANG === "de" ? "de-DE" : LANG === "fr" ? "fr-FR" : "en-US");
+  return new Date(ts * 1000).toLocaleDateString(uiLocale());
 }
 
 function caDaysLeft(ts) { return Math.floor((ts * 1000 - Date.now()) / 86400000); }
@@ -8685,7 +8685,7 @@ function logEvLabel(ev) {
 }
 function fmtTimeMs(ms) {
   if (!ms) return "";
-  return new Date(ms).toLocaleString(LANG === "de" ? "de-DE" : LANG === "fr" ? "fr-FR" : "en-US", {
+  return new Date(ms).toLocaleString(uiLocale(), {
     year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit",
   });
 }
