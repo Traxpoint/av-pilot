@@ -243,6 +243,14 @@ async fn main() -> anyhow::Result<()> {
 
     // Multi-LAN: optionale Adressliste (WEB_LISTEN_ADDRS, leer = 0.0.0.0)
     let addrs = listen_addrs("WEB_LISTEN_ADDRS");
+    // Adresse für den Menüeintrag der Linux-Pakete (AVPILOT_URL_FILE)
+    {
+        let tls_port: u16 = crate::appcfg::var("TLS_PORT")
+            .ok()
+            .and_then(|p| p.parse().ok())
+            .unwrap_or(8443);
+        apphub::write_url_file(&apphub::local_url(&mode, port, tls_port, &addrs));
+    }
     // Server bis zum Signal (SIGTERM bei docker stop/Update, SIGINT); dann geordnet beenden
     let serve = async {
         match mode.as_str() {
@@ -553,6 +561,7 @@ fn app_routes(state: Arc<AppState>) -> Router {
         .route("/api/auth/logout", post(api::auth_logout))
         .route("/api/auth/unlock", post(api::auth_unlock))
         .route("/api/auth/password", post(api::auth_change_password))
+        .route("/api/auth/prefs", put(api::auth_set_prefs))
         .route("/api/auth/totp/begin", post(api::totp_begin))
         .route("/api/auth/totp/enable", post(api::totp_enable))
         .route("/api/auth/totp/disable", post(api::totp_disable))

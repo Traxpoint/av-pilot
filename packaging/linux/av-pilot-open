@@ -1,0 +1,113 @@
+#!/bin/bash
+# AV Pilot – Menüeintrag „AV Pilot“ (KDE, GNOME, XFCE …): öffnet die Weboberfläche
+# des lokalen Dienstes im Standard-Browser.
+#
+# - Adresse: $AVPILOT_URL, sonst /run/av-pilot/url (schreibt der Dienst beim Start,
+#   berücksichtigt PORT/TLS_MODE/TLS_PORT/BASE_PATH aus av-pilot.env UND dem
+#   Admin-Menü „Einstellungen“), sonst https://localhost:8080/.
+# - Läuft der Dienst nicht, wird er gestartet (systemd fragt dabei grafisch nach
+#   dem Administrator-Passwort, wenn nötig).
+# - av-pilot-open --restart: Dienst neu starten, dann öffnen.
+#
+# Nur Lesen und xdg-open: das Skript ändert nichts am System außer Start/Neustart
+# des Dienstes av-pilot.
+set -u
+
+URL_FILE=/run/av-pilot/url
+SERVICE=av-pilot.service
+
+case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in
+  de*) L=de ;; fr*) L=fr ;; *) L=en ;;
+esac
+msg() { # msg <de> <en> <fr>
+  case $L in de) printf '%s' "$1" ;; fr) printf '%s' "$3" ;; *) printf '%s' "$2" ;; esac
+}
+
+# Meldung sichtbar machen: Desktop-Benachrichtigung bzw. Dialog, sonst Terminal
+notify() {
+  local text=$1
+  echo "AV Pilot: $text" >&2
+  if command -v notify-send >/dev/null 2>&1; then
+    notify-send -i av-pilot "AV Pilot" "$text" 2>/dev/null && return
+  fi
+  if command -v kdialog >/dev/null 2>&1; then
+    kdialog --title "AV Pilot" --sorry "$text" 2>/dev/null && return
+  fi
+  if command -v zenity >/dev/null 2>&1; then
+    zenity --warning --title="AV Pilot" --text="$text" 2>/dev/null && return
+  fi
+  if command -v xmessage >/dev/null 2>&1; then
+    xmessage -center "AV Pilot: $text" 2>/dev/null
+  fi
+}
+
+current_url() {
+  if [ -n "${AVPILOT_URL:-}" ]; then
+    printf '%s\n' "$AVPILOT_URL"
+    return
+  fi
+  local u=""
+  [ -r "$URL_FILE" ] && IFS= read -r u < "$URL_FILE"
+  case "$u" in
+    http://*|https://*) printf '%s\n' "$u" ;;
+    *) printf '%s\n' "https://localhost:8080/" ;;
+  esac
+}
+
+# Antwortet der Port der Adresse? (bash /dev/tcp, kein curl nötig)
+reachable() {
+  local rest host port
+  rest=${1#*://}
+  rest=${rest%%/*}
+  case "$rest" in
+    \[*\]:*) host=${rest%%]:*}; host=${host#[}; port=${rest##*]:} ;;
+    *:*) host=${rest%:*}; port=${rest##*:} ;;
+    *) host=$rest; case "$1" in https:*) port=443 ;; *) port=80 ;; esac ;;
+  esac
+  [ "$host" = localhost ] && host=127.0.0.1
+  timeout 2 bash -c "exec 3<>/dev/tcp/$host/$port" 2>/dev/null
+}
+
+wait_ready() { # bis zu 30 s auf Adress-Datei und Port warten
+  local i
+  for i in $(seq 1 60); do
+    if [ -n "${AVPILOT_URL:-}" ] || [ -r "$URL_FILE" ]; then
+      reachable "$(current_url)" && return 0
+    fi
+    sleep 0.5
+  done
+  return 1
+}
+
+have_systemd() { [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; }
+
+if [ "${1:-}" = "--restart" ]; then
+  if have_systemd; then
+    systemctl restart "$SERVICE" || {
+      notify "$(msg 'Dienst av-pilot konnte nicht neu gestartet werden.' \
+        'Could not restart the av-pilot service.' \
+        'Impossible de redémarrer le service av-pilot.')"
+      exit 1
+    }
+    sleep 1
+    wait_ready || true
+  fi
+elif ! reachable "$(current_url)"; then
+  if have_systemd && ! systemctl is-active --quiet "$SERVICE"; then
+    # Start durch einen normalen Benutzer: systemd/polkit fragt grafisch nach dem
+    # Administrator-Passwort (oder erlaubt es ohne Rückfrage, je nach Regeln)
+    systemctl start "$SERVICE" || true
+  fi
+  if ! wait_ready; then
+    notify "$(msg 'Die Weboberfläche antwortet nicht. Status prüfen: systemctl status av-pilot' \
+      'The web interface does not respond. Check: systemctl status av-pilot' \
+      'L’interface web ne répond pas. Vérifier : systemctl status av-pilot')"
+    exit 1
+  fi
+fi
+
+URL=$(current_url)
+if command -v xdg-open >/dev/null 2>&1; then
+  exec xdg-open "$URL"
+fi
+notify "$(msg "Im Browser öffnen: $URL" "Open in your browser: $URL" "Ouvrir dans le navigateur : $URL")"

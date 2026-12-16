@@ -57,7 +57,7 @@ Docker container (image in the GitHub Container Registry, prepared for the **NET
 | **Certificates** | own certificate authority (X.509) for the web interface and for devices, no more browser warnings |
 | **Demo scenarios** | ready-made sample installations (control room, TV station, conference, arena …) with simulated devices, history and alerts for demos and training |
 | **Settings** | admin menu with every app parameter, including all environment variables: source (default/environment/admin menu), validation, restart with one click; network access changes must be confirmed after the restart, otherwise the old values come back |
-| **Interface** | German, English, French; light/dark; fully keyboard operable; multi-LAN for the controller's several network interfaces, Wi-Fi included |
+| **Interface** | German, English, French; light/dark, both fixable per user ([guide 30](docs/en/guides/30-personal-settings.md)); fully keyboard operable; multi-LAN for the controller's several network interfaces, Wi-Fi included |
 
 Users without admin rights see devices, state, history and traps read-only; see
 [roles at a glance](docs/en/README.md#roles-at-a-glance). All features in detail:
@@ -71,7 +71,7 @@ From v1.61.0 ready-made images are in the GitHub Container Registry (`ghcr.io/tr
 docker run -d --restart unless-stopped --name av-pilot \
   -p 8080:8080 \
   -v avpilot-data:/data \
-  ghcr.io/traxpoint/av-pilot:1.61.2
+  ghcr.io/traxpoint/av-pilot:1.63.0
 ```
 
 Without registry access (offline) the same image is available as an `.app` file in the
@@ -107,7 +107,7 @@ SNMP traps):
 docker run -d --restart unless-stopped --name av-pilot --network host \
   -e TFTP_SERVER=on -e SFTP_SERVER=on \
   -v avpilot-data:/data \
-  ghcr.io/traxpoint/av-pilot:1.61.2
+  ghcr.io/traxpoint/av-pilot:1.63.0
 ```
 
 Your own certificate, e.g. from an internal CA:
@@ -117,7 +117,7 @@ docker run -d --restart unless-stopped --name av-pilot -p 8080:8080 \
   -v avpilot-data:/data \
   -v /path/to/certs:/certs:ro \
   -e TLS_CERT=/certs/server.crt -e TLS_KEY=/certs/server.key \
-  ghcr.io/traxpoint/av-pilot:1.61.2
+  ghcr.io/traxpoint/av-pilot:1.63.0
 ```
 
 Log archive on a USB drive or additional SSD (writable for UID 10001, see
@@ -127,7 +127,7 @@ Log archive on a USB drive or additional SSD (writable for UID 10001, see
 docker run -d --restart unless-stopped --name av-pilot -p 8080:8080 \
   -v avpilot-data:/data \
   -v /media/usb:/archive \
-  ghcr.io/traxpoint/av-pilot:1.61.2
+  ghcr.io/traxpoint/av-pilot:1.63.0
 ```
 
 All settings: [configuration](docs/en/configuration.md).
@@ -144,7 +144,8 @@ AV Pilot as a Linux package – no Docker, same features:
 | other Linux (x86_64, glibc ≥ 2.28) | `av-pilot-<version>-linux-x86_64.tar.gz` | extract, `./av-pilot-starten.sh` |
 
 Then open `https://<computer>:8080` and sign in with `admin` / `password`. Data in `/var/lib/av-pilot`,
-settings in `/etc/av-pilot/av-pilot.env`. Windows and macOS: use Docker (Docker Desktop) with the container image, see the
+settings in `/etc/av-pilot/av-pilot.env`. **AV Pilot** appears in the application menu of KDE, GNOME and XFCE
+(opens the interface in the browser; tar.gz: run `./install-desktop.sh` once). Windows and macOS: use Docker (Docker Desktop) with the container image, see the
 [quick start](#quick-start-docker). Step by step: [guide 28](docs/en/guides/28-install-linux.md).
 
 ## Installation on the NETGEAR Align Controller

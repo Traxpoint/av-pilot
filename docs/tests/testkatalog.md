@@ -208,7 +208,14 @@ Simulierte Geräte auf `127.0.0.1` (Node-Server im Test): Lightware LW3, SVSI, C
 | API-HUB-03 | `align-app.json` | `ALIGN_HOST_DIR` = Testordner, Datei nach dem Start lesen | `APP_NAME`, `APP_ID`, `CREATED_AT` (ms, Z), `WEB_PATH`, `NETWORK_MODE`, Version vorhanden |
 | API-HUB-04 | Netzwerkmodus `bridge` | App mit `NETWORK_MODE=bridge`, `/api/state`, `/api/firmware/servers` | `network_mode` = `bridge`, kein Präfix ohne AppHub; Firmware-Dienste `bridge_suspected` |
 
-### 1.15 Statusanzeige und Anzeige-Links – [`15-statusboard.test.mjs`](../../test/integration/15-statusboard.test.mjs)
+### 1.15 Persönliche Einstellungen – [`15-ui-prefs.test.mjs`](../../test/integration/15-ui-prefs.test.mjs)
+
+| ID | Was wird geprüft | Ablauf | Erwartetes Ergebnis |
+|---|---|---|---|
+| API-PREFS-01 | Sprache und Farbschema speichern | Benutzer setzt `fr`/`dark`, ändert nur das Farbschema, liest `/api/auth/status`, sendet ungültige Werte (`xx`, `time`, `<b>`), setzt leer zurück | Status liefert `ui_lang`/`ui_theme`; nur übergebene Felder ändern sich; ungültige Werte 400 ohne Änderung; leer = `null` (Browser-/OS-Vorgabe) |
+| API-PREFS-02 | Pro Benutzer, über Sitzungen hinweg | Zwei Benutzer mit verschiedenen Werten; neue Anmeldung; ohne Anmeldung speichern; Benutzerliste der Admins | Werte je Konto getrennt und in neuer Sitzung gleich; ohne Anmeldung 401; Benutzerliste ohne Feld `ui` |
+
+### 1.16 Statusanzeige und Anzeige-Links – [`16-statusboard.test.mjs`](../../test/integration/16-statusboard.test.mjs)
 
 | ID | Was wird geprüft | Ablauf | Erwartetes Ergebnis |
 |---|---|---|---|
@@ -400,5 +407,6 @@ Datei: [`30-ui.test.mjs`](../../test/ui/30-ui.test.mjs)
 | UI-27 | Reiter Handbücher | Gerät mit Hersteller/Modell und hochgeladenem PDF, Fenster Geräte & Überwachung, Reiter Handbücher, Link über das Formular hinzufügen; Komplett-Sicherung ohne/mit Antwort; als Betrachter öffnen | Reiter „Handbücher“ als letzter neben Traps mit Tooltip; Eintrag „Gespeichert“ mit Öffnen-Knopf, Statuszeile; Link erscheint; Sicherung startet erst nach Antwort auf die Handbuch-Frage (roter Rahmen); Betrachter ohne Formular, Einstellungen, Statuszeile und Löschen |
 | UI-28 | Einstellungen (Admin-Menü) | Zahnrad direkt rechts neben Hilfe, öffnen, suchen, `BACKUP_KEEP` ändern und speichern, ungültigen Wert speichern, verwerfen, zurücksetzen, Reiter „Weitere Einstellungen“ → Logging, Bestätigungsleiste anzeigen; als Betrachter anmelden | 11 Gruppen; `PORT` mit Herkunft Umgebung und Netzwerkzugang; Suche „PEER_“ = 5 Zeilen; Zeile markiert, Zähler; nach Speichern „nach Neustart“ + Neustart-Knopf, Wert im Backend; Fehlermeldung nennt `HEARTBEAT_INTERVAL`; nach Zurücksetzen kein eigener Wert; `DATA_DIR` gesperrt; 10 Karten, Logging-Einstellungen öffnen; Leiste mit Countdown; Betrachter ohne Zahnrad |
 | UI-29 | Hinter einem Proxy unter `/apps/av-pilot` | Zweite App mit `APP_NAME=av-pilot`, `NETWORK_MODE=bridge`; Mini-Proxy reicht nur `/apps/av-pilot/…` (ohne Präfix) weiter; Telnet-Gegenstelle mit Echo; über den Proxy anmelden, Telnet-Verbindung anklicken, tippen; Discovery-Reiter öffnen | Anmeldung und Terminal (WebSocket) funktionieren, Echo kommt an; Hinweis „ohne Host-Netz“ sichtbar; kein Aufruf außerhalb des Präfixes |
+| UI-30 | Hilfe → Persönlich | Benutzer meldet sich mit deutschem Browser an, Hilfe → Reiter „Persönlich“ (rechts neben „Über“), Sprache „English“ wählen, Farbschema „Dunkel“; neuer Browser mit französischer Sprache meldet sich an; Kopfleiste auf „Hell“ | Seite lädt neu und öffnet den Reiter wieder, jetzt Englisch; dunkel aktiv und am Konto gespeichert; im neuen Browser Englisch und dunkel; Kopfleisten-Schalter ändert dieselbe Einstellung (Knopf im Reiter aktiv, Konto `light`) |
 | UI-31 | Statusanzeige | Admin legt in Geräte & Überwachung → Statusanzeige einen Anzeige-Link an; zweiter Browser ohne Anmeldung öffnet ihn; Kachel „Ohne Schnittstelle“ per Tastatur filtern; Schrift größer, Farbschema bis „Hoher Kontrast“; Quittier-Anmeldung als Betrachter, dann mit Recht, abmelden; Link widerrufen, neu laden | Link `/status#key=…` (64 Hex), Schlüssel verschwindet aus der Adresszeile; Name und `lang="de"`; jeder Zustand mit Symbol und Text, jeder Knopf mit Namen; Filter `aria-pressed`, Ansage in der Live-Region; Schrift 20,25 px, `data-sb-theme="contrast"`; Betrachter abgewiesen („darf keine Alarme quittieren“), Quittierer angemeldet ohne gespeichertes Token; nach Widerruf „Kein Zugang … widerrufen“ |
 | UI-13 | Fehlerfreiheit | Sammelprüfung über alle Browser-Tests | keine `pageerror`-Ereignisse |

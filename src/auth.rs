@@ -59,7 +59,36 @@ pub struct User {
     /// IdP-Konto (Benutzernamen-Claims sind änderbar und kein Identitätsmerkmal).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub oidc_subject: Option<String>,
+    /// Persönliche Oberflächen-Einstellungen (Sprache, Farbschema). Liegen am
+    /// Konto, damit sie in jedem Browser gelten.
+    #[serde(default, skip_serializing_if = "UiPrefs::is_empty")]
+    pub ui: UiPrefs,
 }
+
+/// Persönliche Oberflächen-Einstellungen eines Benutzers. `None` = keine feste
+/// Vorgabe (Sprache des Browsers bzw. Farbschema des Betriebssystems).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UiPrefs {
+    /// "de", "en" oder "fr"
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lang: Option<String>,
+    /// "light", "dark" oder "auto"
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub theme: Option<String>,
+}
+
+impl UiPrefs {
+    pub fn is_empty(&self) -> bool {
+        self.lang.is_none() && self.theme.is_none()
+    }
+}
+
+/// Erlaubte Sprachen der Oberfläche (leer/None = Browsersprache). Enthält auch
+/// Sprachen, die static/i18n.js erst später bekommt; die Oberfläche bietet nur an,
+/// was i18n.js kennt.
+pub const UI_LANGS: &[&str] = &["de", "en", "fr", "it", "pl", "es", "cs", "da", "sv", "fi"];
+/// Erlaubte Farbschemata ("auto" = Vorgabe des Betriebssystems).
+pub const UI_THEMES: &[&str] = &["auto", "light", "dark"];
 
 /// OIDC-Konto aus Versionen vor 1.27.9 (noch ohne Subject-Bindung): extern,
 /// ohne lokales Passwort und mit stabilem Vault-Geheimnis. Nur solche Konten
@@ -80,7 +109,11 @@ fn is_false(b: &bool) -> bool {
 pub fn allowed_while_password_change_required(path: &str) -> bool {
     matches!(
         path,
-        "/api/auth/status" | "/api/auth/login" | "/api/auth/logout" | "/api/auth/password"
+        "/api/auth/status"
+            | "/api/auth/login"
+            | "/api/auth/logout"
+            | "/api/auth/password"
+            | "/api/auth/prefs"
     )
 }
 
@@ -269,6 +302,7 @@ impl Auth {
                         vault_secret: None,
                         must_change_password: false,
                         oidc_subject: None,
+                        ui: UiPrefs::default(),
                     });
                 }
             }
@@ -294,6 +328,7 @@ impl Auth {
                 vault_secret: None,
                 must_change_password: true,
                 oidc_subject: None,
+                ui: UiPrefs::default(),
             });
             tracing::warn!(
                 "Standardnutzer 'admin' mit Standardpasswort 'password' angelegt – \
@@ -429,6 +464,7 @@ impl Auth {
                 vault_secret: None,
                 must_change_password: false,
                 oidc_subject: None,
+                ui: UiPrefs::default(),
             });
         }
         if let Some(obj) = raw.get("sessions").and_then(|v| v.as_object()) {
@@ -890,6 +926,7 @@ impl Auth {
                 vault_secret: None,
                 must_change_password: false,
                 oidc_subject: None,
+                ui: UiPrefs::default(),
             });
         }
         drop(file);
@@ -1154,6 +1191,7 @@ impl Auth {
                     vault_secret: Some(uuid::Uuid::new_v4().simple().to_string()),
                     must_change_password: false,
                     oidc_subject: Some(subject.to_string()),
+                    ui: UiPrefs::default(),
                 });
                 username.to_string()
             }
@@ -1235,6 +1273,63 @@ impl Auth {
         }
         self.persist();
         Ok(())
+    }
+
+    /// Persönliche Oberflächen-Einstellungen eines Benutzers (leer, wenn unbekannt).
+    pub fn ui_prefs(&self, username: &str) -> UiPrefs {
+        self.file
+            .rd()
+            .users
+            .iter()
+            .find(|u| u.username == username)
+            .map(|u| u.ui.clone())
+            .unwrap_or_default()
+    }
+
+    /// Eigene Oberflächen-Einstellungen setzen. Nur übergebene Felder werden
+    /// geändert; ein leerer Text setzt das Feld auf "keine feste Vorgabe" zurück.
+    pub fn set_ui_prefs(
+        &self,
+        username: &str,
+        lang: Option<&str>,
+        theme: Option<&str>,
+    ) -> Result<UiPrefs, &'static str> {
+        let norm = |v: &str,
+                    allowed: &[&str],
+                    err: &'static str|
+         -> Result<Option<String>, &'static str> {
+            let v = v.trim();
+            if v.is_empty() {
+                Ok(None)
+            } else if allowed.contains(&v) {
+                Ok(Some(v.to_string()))
+            } else {
+                Err(err)
+            }
+        };
+        let lang = lang
+            .map(|v| norm(v, UI_LANGS, "invalid_lang"))
+            .transpose()?;
+        let theme = theme
+            .map(|v| norm(v, UI_THEMES, "invalid_theme"))
+            .transpose()?;
+        let prefs = {
+            let mut file = self.file.wr();
+            let user = file
+                .users
+                .iter_mut()
+                .find(|u| u.username == username)
+                .ok_or("user_not_found")?;
+            if let Some(l) = lang {
+                user.ui.lang = l;
+            }
+            if let Some(t) = theme {
+                user.ui.theme = t;
+            }
+            user.ui.clone()
+        };
+        self.persist();
+        Ok(prefs)
     }
 
     pub fn totp_begin(&self, username: &str) -> (String, String) {
@@ -1353,6 +1448,7 @@ impl Auth {
                 vault_secret: None,
                 must_change_password: false,
                 oidc_subject: None,
+                ui: UiPrefs::default(),
             };
             file.users.push(user.clone());
             user
@@ -2034,6 +2130,7 @@ mod tests {
             vault_secret: None,
             must_change_password: false,
             oidc_subject: None,
+            ui: UiPrefs::default(),
         }
     }
 
@@ -2078,6 +2175,42 @@ mod tests {
         // Flag überlebt Neustart (persistiert in auth.json)
         let auth = Auth::load(&dir.0).unwrap();
         assert!(auth.list_users()[0].must_change_password);
+    }
+
+    #[test]
+    fn ui_prefs_per_user_persist_and_validate() {
+        let dir = TempDir::new();
+        let auth = Auth::load(&dir.0).unwrap();
+        // Ohne Vorgabe: leer, wird nicht in auth.json geschrieben
+        assert!(auth.ui_prefs("admin").is_empty());
+        let p = auth
+            .set_ui_prefs("admin", Some("fr"), Some("dark"))
+            .unwrap();
+        assert_eq!(p.lang.as_deref(), Some("fr"));
+        assert_eq!(p.theme.as_deref(), Some("dark"));
+        // Nur übergebene Felder ändern sich
+        let p = auth.set_ui_prefs("admin", None, Some("light")).unwrap();
+        assert_eq!(p.lang.as_deref(), Some("fr"));
+        assert_eq!(p.theme.as_deref(), Some("light"));
+        // Ungültige Werte werden abgelehnt, nichts ändert sich
+        assert_eq!(
+            auth.set_ui_prefs("admin", Some("xx"), None),
+            Err("invalid_lang")
+        );
+        assert_eq!(
+            auth.set_ui_prefs("admin", None, Some("time")),
+            Err("invalid_theme")
+        );
+        assert_eq!(
+            auth.set_ui_prefs("nobody", Some("de"), None),
+            Err("user_not_found")
+        );
+        // Überlebt Neustart
+        let auth = Auth::load(&dir.0).unwrap();
+        assert_eq!(auth.ui_prefs("admin").lang.as_deref(), Some("fr"));
+        // Leerer Text = zurück auf Browser-/OS-Vorgabe
+        let p = auth.set_ui_prefs("admin", Some(""), Some("")).unwrap();
+        assert!(p.is_empty());
     }
 
     #[test]
@@ -2175,6 +2308,7 @@ mod tests {
             "/api/auth/login",
             "/api/auth/logout",
             "/api/auth/password",
+            "/api/auth/prefs",
         ] {
             assert!(allowed_while_password_change_required(p), "{p}");
         }

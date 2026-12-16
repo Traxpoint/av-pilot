@@ -831,6 +831,14 @@ label.switch:has(input:disabled) { cursor: not-allowed; }
 .about-list dt { color: var(--muted); }
 .about-list dd { margin: 0; overflow-wrap: anywhere; }
 .about-list a { color: var(--accent); }
+/* Hilfe → Persönlich: Sprache und Farbschema */
+.prefs-intro { margin: 0 0 16px; }
+.prefs-field { display: block; margin-bottom: 16px; max-width: 360px; }
+.prefs-field > span, .prefs-label { display: block; margin-bottom: 6px; font-size: 12px; color: var(--muted); }
+.prefs-field select { width: 100%; }
+.prefs-theme .btn { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.prefs-note { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: -6px 0 16px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--hover); }
+.prefs-where { margin: 4px 0 0; font-size: 12px; }
 #help-content h2 {
   font-size: 15px; margin: 18px 0 8px; color: var(--accent);
   padding-bottom: 4px; border-bottom: 1px solid var(--border);

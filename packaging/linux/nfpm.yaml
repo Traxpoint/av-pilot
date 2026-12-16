@@ -14,7 +14,8 @@ description: |
   AV-Geräte Verbindungsmanager und Überwachung
   Web-Oberfläche für SSH, Telnet, RDP und VNC, Geräte-Überwachung (SNMP,
   AV-Standards), Firmware-Verteilung (TFTP/SFTP) und Alarme. Läuft als
-  systemd-Dienst av-pilot auf Port 8080 (HTTPS).
+  systemd-Dienst av-pilot auf Port 8080 (HTTPS); der Eintrag „AV Pilot“ im
+  Anwendungsmenü öffnet die Oberfläche im Browser.
 vendor: AV Pilot
 homepage: https://github.com/Traxpoint/av-pilot
 license: GPL-3.0-or-later
@@ -33,6 +34,55 @@ contents:
     type: config|noreplace
     file_info:
       mode: 0640
+  # Anwendungsmenü (freedesktop): Eintrag „AV Pilot“ + Symbole + Starter
+  - src: packaging/linux/av-pilot-open
+    dst: /usr/bin/av-pilot-open
+    file_info:
+      mode: 0755
+  - src: packaging/linux/av-pilot.desktop
+    dst: /usr/share/applications/av-pilot.desktop
+    file_info:
+      mode: 0644
+  - src: packaging/linux/icons/hicolor/scalable/apps/av-pilot.svg
+    dst: /usr/share/icons/hicolor/scalable/apps/av-pilot.svg
+    file_info:
+      mode: 0644
+  - src: packaging/linux/icons/hicolor/16x16/apps/av-pilot.png
+    dst: /usr/share/icons/hicolor/16x16/apps/av-pilot.png
+    file_info:
+      mode: 0644
+  - src: packaging/linux/icons/hicolor/22x22/apps/av-pilot.png
+    dst: /usr/share/icons/hicolor/22x22/apps/av-pilot.png
+    file_info:
+      mode: 0644
+  - src: packaging/linux/icons/hicolor/24x24/apps/av-pilot.png
+    dst: /usr/share/icons/hicolor/24x24/apps/av-pilot.png
+    file_info:
+      mode: 0644
+  - src: packaging/linux/icons/hicolor/32x32/apps/av-pilot.png
+    dst: /usr/share/icons/hicolor/32x32/apps/av-pilot.png
+    file_info:
+      mode: 0644
+  - src: packaging/linux/icons/hicolor/48x48/apps/av-pilot.png
+    dst: /usr/share/icons/hicolor/48x48/apps/av-pilot.png
+    file_info:
+      mode: 0644
+  - src: packaging/linux/icons/hicolor/64x64/apps/av-pilot.png
+    dst: /usr/share/icons/hicolor/64x64/apps/av-pilot.png
+    file_info:
+      mode: 0644
+  - src: packaging/linux/icons/hicolor/128x128/apps/av-pilot.png
+    dst: /usr/share/icons/hicolor/128x128/apps/av-pilot.png
+    file_info:
+      mode: 0644
+  - src: packaging/linux/icons/hicolor/256x256/apps/av-pilot.png
+    dst: /usr/share/icons/hicolor/256x256/apps/av-pilot.png
+    file_info:
+      mode: 0644
+  - src: packaging/linux/icons/hicolor/512x512/apps/av-pilot.png
+    dst: /usr/share/icons/hicolor/512x512/apps/av-pilot.png
+    file_info:
+      mode: 0644
   - src: LICENSE
     dst: /usr/share/doc/av-pilot/LICENSE
   - src: packaging/LIESMICH.txt
@@ -50,10 +100,14 @@ overrides:
     depends:
       - libc6 (>= 2.28)
       - adduser | passwd
+    recommends:
+      - xdg-utils
   rpm:
     depends:
       - glibc >= 2.28
       - shadow-utils
+    recommends:
+      - xdg-utils
 
 rpm:
   group: Applications/Internet

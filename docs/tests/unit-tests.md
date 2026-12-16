@@ -7,17 +7,17 @@ Die Unit-Tests stehen direkt im Quelltext (`#[cfg(test)] mod tests` am Ende jede
 Sie laufen ohne Netz und ohne externe Dienste mit `cargo test --locked` (Stufe `unit`).
 Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Test im jeweiligen Modul.
 
-**Anzahl:** 255 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
+**Anzahl:** 258 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
 
 | Modul | Bereich | Tests |
 |---|---|---|
 | [`alerts`](#alerts) | Schwellwert-Regeln, Vorlagen je Gerätetyp, Hysterese/Entprellung, Intervalle | 9 |
 | [`api`](#api) | API-Hilfen: Eingabeprüfung, Rechte, Import-IDs, Client-IP, Weiterleitungsregeln | 9 |
 | [`appcfg`](#appcfg) |  | 8 |
-| [`apphub`](#apphub) |  | 5 |
+| [`apphub`](#apphub) |  | 7 |
 | [`applog`](#applog) | App-Log: Rotation, Filter, Grenzen, Archiv, Pseudonymisierung | 5 |
 | [`audit`](#audit) | Audit-Log: Rotation, Aufbewahrung, Pseudonymisierung | 5 |
-| [`auth`](#auth) | Anmeldung, Passwort-Hashing, TOTP, Sitzungen, Login-Bremse, Gruppenrechte | 23 |
+| [`auth`](#auth) | Anmeldung, Passwort-Hashing, TOTP, Sitzungen, Login-Bremse, Gruppenrechte | 24 |
 | [`av`](#av) | AV-/Licht-Erkennung aus mDNS, SAP/SDP, QDP, Ports, OUI, sysDescr, sACN/Art-Net | 13 |
 | [`backup`](#backup) |  | 12 |
 | [`ca`](#ca) |  | 4 |
@@ -111,8 +111,10 @@ Datei: [`src/apphub.rs`](../../src/apphub.rs) –
 | `align_info_has_required_keys` | align-app.json für den Align Controller enthält APP_NAME, APP_ID, CREATED_AT, Version und Pfad; atomar geschrieben |
 | `base_injected_into_meta` | Basis-Pfad wird in <meta name="avp-base"> der Oberfläche eingetragen |
 | `bridge_detected_from_veth_links` | Netzwerkmodus: im Container nur veth-Schnittstellen = bridge, echte Netzwerkkarte oder kein Container = host |
+| `local_url_for_menu_entry` | Adresse für den Menüeintrag der Linux-Pakete: http/https je TLS_MODE, TLS_PORT bei both, localhost bzw. erste eigene Adresse (IPv6 in Klammern) |
 | `prefix_normalized_and_validated` | Pfad-Präfix (BASE_PATH, X-Forwarded-Prefix) wird normalisiert; relative, ../, // und Sonderzeichen werden abgelehnt |
 | `timestamp_format` | CREATED_AT im Format YYYY-MM-DDTHH:mm:ss.sssZ |
+| `url_file_written_world_readable` | AVPILOT_URL_FILE wird atomar mit Zeilenende und Rechten 0644 geschrieben (für alle Benutzer lesbar) |
 
 ## applog
 
@@ -165,6 +167,7 @@ Datei: [`src/auth.rs`](../../src/auth.rs) – Anmeldung, Passwort-Hashing, TOTP,
 | `sftp_password_rules` | SFTP-Login: nur Konten mit Passwort, ohne TOTP und ohne Standardpasswort |
 | `totp_code_only_once_per_user` | TOTP: ein Code gilt je Benutzer nur einmal (kein Wiederverwenden mitgelesener Codes), unabhängig von Groß-/Kleinschreibung |
 | `totp_rfc6238_vector` | TOTP stimmt mit dem Testvektor aus RFC 6238 überein |
+| `ui_prefs_per_user_persist_and_validate` | Sprache und Farbschema pro Benutzer: nur erlaubte Werte, nur übergebene Felder ändern sich, bleiben nach Neustart erhalten, leer = Browser-/OS-Vorgabe |
 | `ws_ticket_expires` | WebSocket-Ticket läuft nach 60 s ab |
 | `ws_ticket_single_use` | WebSocket-Ticket gilt nur einmal |
 

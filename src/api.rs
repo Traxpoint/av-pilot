@@ -489,6 +489,10 @@ pub async fn auth_status(
     let vault_locked = bearer_token(&headers)
         .map(|t| state.auth.vault_locked(&t))
         .unwrap_or(false);
+    let ui = user
+        .as_deref()
+        .map(|u| state.auth.ui_prefs(u))
+        .unwrap_or_default();
     Json(json!({
         "open_access": open,
         "authenticated": open || user.is_some(),
@@ -501,7 +505,35 @@ pub async fn auth_status(
         "must_change_password": must_change_password,
         "ldap_enabled": state.auth.get_ldap_config().map(|l| l.enabled).unwrap_or(false),
         "oidc_enabled": state.auth.oidc_enabled(),
+        "ui_lang": ui.lang,
+        "ui_theme": ui.theme,
     }))
+}
+
+#[derive(Deserialize)]
+pub struct UiPrefsBody {
+    /// "de" | "en" | "fr"; "" = Browsersprache; fehlt = unverändert
+    pub lang: Option<String>,
+    /// "auto" | "light" | "dark"; "" = keine Vorgabe; fehlt = unverändert
+    pub theme: Option<String>,
+}
+
+/// Eigene Oberflächen-Einstellungen (Sprache, Farbschema) am Konto speichern.
+/// Jeder angemeldete Benutzer darf nur seine eigenen ändern.
+pub async fn auth_set_prefs(
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+    Json(body): Json<UiPrefsBody>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let user =
+        session_user(&state, &headers).ok_or_else(|| ApiError::unauthorized("not_authorized"))?;
+    let prefs = state
+        .auth
+        .set_ui_prefs(&user, body.lang.as_deref(), body.theme.as_deref())
+        .map_err(ApiError::bad_request)?;
+    Ok(Json(
+        json!({"ok": true, "ui_lang": prefs.lang, "ui_theme": prefs.theme}),
+    ))
 }
 
 #[derive(Deserialize)]
