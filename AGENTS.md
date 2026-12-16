@@ -332,6 +332,14 @@ als Linux-Pakete (.deb/.rpm/tar.gz) – siehe „Linux-Pakete“ unten. Windows/
   CAP_NET_BIND_SERVICE/CAP_NET_RAW, StateDirectory), /etc/av-pilot/av-pilot.env, pre/post-Skripte, Startskript).
   Datei-Namen: av-pilot_<v>-1_amd64.deb, av-pilot-<v>-1.x86_64.rpm, av-pilot-<v>-linux-x86_64.tar.gz.
   Doku: Anleitung 28, F1 „install“ (Schaubilder scripts/doku-screenshots/n_install.js).
+- Anwendungsmenü (seit v1.62): `packaging/linux/av-pilot.desktop` (Exec av-pilot-open, Icon av-pilot, Categories
+  Network;RemoteAccess;Monitor;, Aktion restart) + `icons/hicolor/<n>x<n>/apps/av-pilot.png` (aus static/icon.svg per
+  rsvg-convert, 16–512) + scalable SVG; Starter `packaging/linux/av-pilot-open` (bash: AVPILOT_URL > /run/av-pilot/url >
+  https://localhost:8080/, Port-Prüfung per /dev/tcp, startet den Dienst per `systemctl start` (polkit-Dialog), xdg-open).
+  Die Adress-Datei schreibt `apphub::write_url_file(local_url(...))` in main, wenn `AVPILOT_URL_FILE` gesetzt ist (nur Env,
+  bewusst nicht im appcfg::CATALOG; Dienst: RuntimeDirectory=av-pilot 0755). postinstall/postremove: update-desktop-database
+  + gtk-update-icon-cache (beides optional). tar.gz: `install-desktop.sh` (~/.local/share bzw. als root /usr/local/share,
+  --uninstall, Terminal=true auf av-pilot-starten.sh). Neue Dateien in .desktop immer mit `desktop-file-validate` prüfen.
 - Plattformcode: Schnittstellenbindung NUR über `netif::bind_tcp` (tokio) bzw. `netif::bind_socket`
   (socket2, `source_bind` nur für Sockets ohne eigenes bind) und `netif::reuse_port` – nie direkt
   `bind_device`/`set_reuse_port`. Unix-only APIs mit `#[cfg(unix)]` + Gegenstück; der Code baut (ungetestet)

@@ -5,6 +5,8 @@
 //! - **App-Betrieb:** `APP_ID` gesetzt ⇒ Standard `TLS_MODE=off`
 //!   (siehe `appcfg::platform_default`).
 //! - **Info-Datei:** `align-app.json` im Verzeichnis `ALIGN_HOST_DIR`.
+//! - **Adress-Datei:** lokale Adresse der Oberfläche in `AVPILOT_URL_FILE`
+//!   (Linux-Pakete: `/run/av-pilot/url`), gelesen vom Menüeintrag `av-pilot-open`.
 //! - **Netzwerkmodus:** Erkennt, ob der Container ohne Host-Netz läuft (Bridge/CNI).
 //!   Dann sind Multicast-Erkennung und Dienste je Netzwerkkarte nicht möglich; die
 //!   Oberfläche zeigt einen Hinweis, die passive Erkennung wird übersprungen.
@@ -256,9 +258,114 @@ fn write_align_info_to(dir: &Path, created_at: &str) -> std::io::Result<()> {
     std::fs::rename(&tmp, dir.join("align-app.json"))
 }
 
+// ---------------------------------------------------------------------------
+// Adress-Datei für den Menüeintrag (Linux-Pakete)
+// ---------------------------------------------------------------------------
+
+/// Adresse, unter der die Oberfläche auf diesem Rechner erreichbar ist: `localhost`,
+/// wenn auf allen Adressen oder Loopback gelauscht wird, sonst die erste Adresse.
+/// `both` = HTTPS auf `tls_port`.
+pub fn local_url(mode: &str, port: u16, tls_port: u16, addrs: &[std::net::IpAddr]) -> String {
+    let (scheme, port) = match mode {
+        "off" => ("http", port),
+        "both" => ("https", tls_port),
+        _ => ("https", port),
+    };
+    let host = match addrs
+        .iter()
+        .find(|ip| !(ip.is_unspecified() || ip.is_loopback()))
+    {
+        Some(ip)
+            if !addrs
+                .iter()
+                .any(|ip| ip.is_unspecified() || ip.is_loopback()) =>
+        {
+            match ip {
+                std::net::IpAddr::V6(v6) => format!("[{v6}]"),
+                std::net::IpAddr::V4(v4) => v4.to_string(),
+            }
+        }
+        _ => "localhost".to_string(),
+    };
+    format!("{scheme}://{host}:{port}{}/", base_path())
+}
+
+/// Schreibt die lokale Adresse nach `AVPILOT_URL_FILE` (nur wenn gesetzt), lesbar für
+/// alle Benutzer – der Menüeintrag „AV Pilot“ öffnet sie im Browser.
+pub fn write_url_file(url: &str) {
+    let Ok(path) = std::env::var("AVPILOT_URL_FILE") else {
+        return;
+    };
+    let path = PathBuf::from(path.trim());
+    if path.as_os_str().is_empty() {
+        return;
+    }
+    if let Err(e) = write_url_file_to(&path, url) {
+        tracing::warn!("AVPILOT_URL_FILE {}: nicht schreibbar: {e}", path.display());
+    }
+}
+
+fn write_url_file_to(path: &Path, url: &str) -> std::io::Result<()> {
+    let dir = path.parent().unwrap_or_else(|| Path::new("."));
+    let tmp = dir.join(".url.tmp");
+    std::fs::write(&tmp, format!("{url}\n"))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o644))?;
+    }
+    std::fs::rename(&tmp, path)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn local_url_for_menu_entry() {
+        let any = [std::net::IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED)];
+        assert_eq!(
+            local_url("https", 8080, 8443, &any),
+            "https://localhost:8080/"
+        );
+        assert_eq!(local_url("off", 9000, 8443, &any), "http://localhost:9000/");
+        assert_eq!(
+            local_url("both", 8080, 8443, &any),
+            "https://localhost:8443/"
+        );
+        let lan: Vec<std::net::IpAddr> = vec!["192.168.1.5".parse().unwrap()];
+        assert_eq!(
+            local_url("https", 8080, 8443, &lan),
+            "https://192.168.1.5:8080/"
+        );
+        let v6: Vec<std::net::IpAddr> = vec!["fd00::5".parse().unwrap()];
+        assert_eq!(local_url("off", 80, 8443, &v6), "http://[fd00::5]:80/");
+        let mixed: Vec<std::net::IpAddr> =
+            vec!["192.168.1.5".parse().unwrap(), "127.0.0.1".parse().unwrap()];
+        assert_eq!(
+            local_url("https", 8080, 8443, &mixed),
+            "https://localhost:8080/"
+        );
+    }
+
+    #[test]
+    fn url_file_written_world_readable() {
+        let d = std::env::temp_dir().join(format!("avp-url-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let f = d.join("url");
+        write_url_file_to(&f, "https://localhost:8080/").unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&f).unwrap(),
+            "https://localhost:8080/\n"
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&f).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o644);
+        }
+        std::fs::remove_dir_all(&d).ok();
+    }
 
     #[test]
     fn prefix_normalized_and_validated() {

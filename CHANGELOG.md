@@ -17,6 +17,19 @@ Language and color scheme per user / Sprache und Farbschema pro Benutzer
 - **Saved with the account** (`auth.json`, `PUT /api/auth/prefs`, `ui_lang`/`ui_theme` in `/api/auth/status`), applies in every browser and after sign-in; changing the language reloads the page, with open connections only after asking. The top-bar light/dark buttons change the same setting. Open access: browser only.
 - F1 guide "Language and color scheme" (de/en/fr), guide 30, tests API-PREFS-01/02 and UI-30.
 
+## [1.62.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.62.0) – 2026-12-16
+
+Application menu entry for the Linux packages / Eintrag im Anwendungsmenü für die Linux-Pakete
+
+- **Anwendungsmenü (KDE, GNOME, XFCE …):** Die Pakete .deb und .rpm tragen **AV Pilot** selbst ins Menü ein (freedesktop-Eintrag `/usr/share/applications/av-pilot.desktop`, Kategorie Internet/Netzwerk, Symbol in 9 Größen + SVG im hicolor-Thema). Ein Klick öffnet die Weboberfläche im Standard-Browser und startet den Dienst bei Bedarf (der Desktop fragt nach dem Administrator-Passwort); Rechtsklick → *Dienst neu starten*. Entfernen des Pakets entfernt auch den Eintrag.
+- **Richtige Adresse:** Der Dienst schreibt beim Start seine Adresse (Port, HTTP/HTTPS, Basis-Pfad – auch aus dem Admin-Menü Einstellungen) nach `/run/av-pilot/url` (neue Variable `AVPILOT_URL_FILE`, nur für die Pakete); der Starter `av-pilot-open` liest sie.
+- **tar.gz:** neues Skript `install-desktop.sh` legt den Eintrag für den eigenen Benutzer (`~/.local/share`) bzw. mit sudo für alle (`/usr/local/share`) an, `--uninstall` entfernt ihn. `av-pilot-starten.sh` öffnet nur den Browser, wenn AV Pilot schon läuft.
+- **Prüfung:** Der Paket-Workflow validiert den Eintrag mit `desktop-file-validate` und testet den Starter auf Debian, Ubuntu, Rocky, Alma und Fedora. Anleitung 28, F1-Hilfe (de/en/fr) und README ergänzt.
+- **Application menu (KDE, GNOME, XFCE …):** the .deb and .rpm packages add **AV Pilot** to the menu by themselves (freedesktop entry `/usr/share/applications/av-pilot.desktop`, category Internet/Network, icon in 9 sizes + SVG in the hicolor theme). A click opens the web interface in the default browser and starts the service if needed (the desktop asks for the administrator password); right-click → *Restart service*. Removing the package removes the entry too.
+- **Right address:** at start the service writes its address (port, HTTP/HTTPS, base path – also from the admin menu Settings) to `/run/av-pilot/url` (new variable `AVPILOT_URL_FILE`, packages only); the launcher `av-pilot-open` reads it.
+- **tar.gz:** new script `install-desktop.sh` adds the entry for your own user (`~/.local/share`) or with sudo for everyone (`/usr/local/share`); `--uninstall` removes it. `av-pilot-starten.sh` only opens the browser when AV Pilot is already running.
+- **Checks:** the packages workflow validates the entry with `desktop-file-validate` and tests the launcher on Debian, Ubuntu, Rocky, Alma and Fedora. Guide 28, F1 help (de/en/fr) and README updated.
+
 ## [1.61.2](https://github.com/Traxpoint/av-pilot/releases/tag/v1.61.2) – 2026-12-15
 
 Help and guides brought up to date / Hilfe und Anleitungen auf den aktuellen Stand gebracht

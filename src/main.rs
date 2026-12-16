@@ -241,6 +241,14 @@ async fn main() -> anyhow::Result<()> {
 
     // Multi-LAN: optionale Adressliste (WEB_LISTEN_ADDRS, leer = 0.0.0.0)
     let addrs = listen_addrs("WEB_LISTEN_ADDRS");
+    // Adresse für den Menüeintrag der Linux-Pakete (AVPILOT_URL_FILE)
+    {
+        let tls_port: u16 = crate::appcfg::var("TLS_PORT")
+            .ok()
+            .and_then(|p| p.parse().ok())
+            .unwrap_or(8443);
+        apphub::write_url_file(&apphub::local_url(&mode, port, tls_port, &addrs));
+    }
     // Server bis zum Signal (SIGTERM bei docker stop/Update, SIGINT); dann geordnet beenden
     let serve = async {
         match mode.as_str() {

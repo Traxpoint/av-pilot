@@ -61,6 +61,30 @@ sudo dnf install ./av-pilot-<version>-1.x86_64.rpm
 **Andere Distributionen:** `av-pilot-<version>-linux-x86_64.tar.gz` entpacken und `./av-pilot-starten.sh`
 ausführen (Daten im Ordner `data` daneben). Für einen Dienst liegt `av-pilot.service.example` bei.
 
+## Eintrag im Anwendungsmenü (KDE, GNOME, XFCE)
+
+Seit v1.62 trägt sich AV Pilot selbst ins Anwendungsmenü ein – in KDE Plasma, GNOME, XFCE und allen anderen
+Desktops nach dem freedesktop-Standard (Cinnamon, MATE, LXQt …). Auf Servern ohne Desktop stört der Eintrag nicht.
+
+- **.deb/.rpm:** Das Paket installiert `/usr/share/applications/av-pilot.desktop`, das Symbol in allen
+  Größen (`/usr/share/icons/hicolor/…/apps/av-pilot.png` und `.svg`) und den Starter `/usr/bin/av-pilot-open`.
+  Der Eintrag **AV Pilot** steht unter *Internet* bzw. *Netzwerk* (GNOME: in der Anwendungsübersicht, Suche
+  „AV Pilot“, „SNMP“, „SSH“ …).
+- **Was ein Klick macht:** AV Pilot läuft als Dienst im Hintergrund; der Eintrag öffnet die Weboberfläche im
+  Standard-Browser. Die Adresse (Port, HTTP/HTTPS, Basis-Pfad) schreibt der Dienst beim Start nach
+  `/run/av-pilot/url` – Änderungen in `av-pilot.env` oder im Admin-Menü **Einstellungen** gelten also auch für
+  den Menüeintrag. Läuft der Dienst nicht, startet ihn der Eintrag; der Desktop fragt dafür nach dem
+  Administrator-Passwort.
+- **Rechtsklick → Dienst neu starten** (KDE, GNOME, XFCE): startet den Dienst neu und öffnet danach die
+  Oberfläche. Von der Kommandozeile: `av-pilot-open --restart`.
+- Andere Adresse erzwingen (z. B. ein Rechner mit mehreren Netzwerkkarten): `AVPILOT_URL=https://… av-pilot-open`.
+- Beim Entfernen des Pakets verschwinden Eintrag und Symbole wieder.
+- **tar.gz:** Im entpackten Ordner einmal `./install-desktop.sh` ausführen. Das legt den Eintrag für den eigenen
+  Benutzer unter `~/.local/share/applications` an (mit `sudo` für alle Benutzer unter `/usr/local/share`).
+  Ein Klick startet AV Pilot in einem Terminalfenster und öffnet die Oberfläche; läuft AV Pilot schon, öffnet
+  er nur den Browser. Beenden: Terminalfenster schließen oder Strg+C. Entfernen: `./install-desktop.sh --uninstall`.
+  Nach dem Verschieben des Ordners das Skript erneut ausführen.
+
 ## Update und Umzug
 
 - **.deb/.rpm:** neues Paket genauso installieren; der Dienst startet automatisch neu.
