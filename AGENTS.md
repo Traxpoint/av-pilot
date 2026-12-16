@@ -39,7 +39,7 @@ als Linux-Pakete (.deb/.rpm/tar.gz) – siehe „Linux-Pakete“ unten. Windows/
   Erzwungener Passwortwechsel: User.must_change_password (Standard-Admin; beim
   Laden auch jeder lokale Benutzer mit Passwort "password"). auth_middleware
   antwortet dann 403 {"error":"password_change_required"} außer für
-  allowed_while_password_change_required() (status/login/logout/password);
+  allowed_while_password_change_required() (status/login/logout/password/prefs);
   Frontend zeigt #modal-pwchange. change_own_password setzt das Flag zurück.
   WICHTIG: async-Pfade dürfen KEINE std-Lock-Guards über Awaits halten
   (Guards garantiert vor await droppen, siehe login_inner/FirstStep);
@@ -75,10 +75,15 @@ als Linux-Pakete (.deb/.rpm/tar.gz) – siehe „Linux-Pakete“ unten. Windows/
   Firmware-Sichtbarkeit wie in der Web-UI (api::firmware_visible).
 - LDAP: Bind als Benutzer (bind_dn_template), dann memberOf-Suche
   (service_dn falls nötig – osixia-ACLs!), Auto-Provision + Mapping bei jedem Login.
-- i18n: nur Frontend (static/i18n.js). Sprache = navigator.language-Präfix, wenn
-  I18N_STRINGS ihn kennt (de/en/fr/it/pl/es/cs/da/sv/fi), sonst Englisch. I18N_LANGS =
-  [Code, Eigenname, Locale]; uiLocale() liefert die Locale für Datum/Zahlen. it/pl/es/cs/da/sv/fi
-  seit v1.64.0 inkl. F1-Hilfe und Hilfe-Bildern (static/help/<lang>/); fehlende Schlüssel fallen auf en zurück. Backend-Fehlermeldungen bleiben Deutsch;
+- i18n: nur Frontend (static/i18n.js). Sprache = localStorage avpilot_lang (feste Sprache des Benutzers),
+  sonst navigator.language-Präfix, wenn I18N_STRINGS ihn kennt (de/en/fr/it/pl/es/cs/da/sv/fi), sonst Englisch.
+  I18N_LANGS = [Code, Eigenname, Locale]; uiLocale() liefert die Locale für Datum/Zahlen. it/pl/es/cs/da/sv/fi
+  seit v1.64.0 inkl. F1-Hilfe und Hilfe-Bildern (static/help/<lang>/); fehlende Schlüssel fallen auf en zurück.
+  Persönliche Einstellungen (seit v1.63): User.ui (UiPrefs
+  lang/theme, auth.rs UI_LANGS/UI_THEMES) in auth.json, PUT /api/auth/prefs (eigene, auch bei ausstehendem
+  Passwortwechsel), /api/auth/status liefert ui_lang/ui_theme; refreshAuthStatus → applyAccountPrefs (Farbschema
+  sofort, Sprache per Neuladen nur ohne offene Tabs), Theme.set(mode, save) speichert am Konto. UI: Hilfe → Reiter
+  „Persönlich“ (#help-prefs, buildPrefs), F1-Anleitung „prefs“, Bilder scripts/doku-screenshots/o_prefs.js <lang>. Backend-Fehlermeldungen bleiben Deutsch;
   Fehlercodes (login.err.*/err.*) werden im Frontend lokalisiert.
 - Neue UI-Texte: Schlüssel in allen zehn Sprachen in i18n.js pflegen,
   statische Texte via data-i18n / data-i18n-ph / data-i18n-title.

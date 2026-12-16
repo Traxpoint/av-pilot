@@ -759,6 +759,46 @@ describe("Weboberfläche im Browser", opt, () => {
     }
   });
 
+  test("UI-30 Hilfe → Persönlich: Sprache und Farbschema am Konto, gelten in jedem Browser", async () => {
+    const admin = await setupAdminApi();
+    await createUser(admin, "ui-pers", "Ui-Pers-2026").catch(() => {});
+    const page = await newPage("de-DE");
+    await uiLogin(page, "ui-pers", "Ui-Pers-2026");
+    await page.click("#btn-help");
+    // Reiter direkt rechts neben „Über“
+    assert.equal(await page.evaluate(() => document.querySelector('[data-help-tab="about"]').nextElementSibling?.dataset.helpTab), "prefs");
+    await page.click('[data-help-tab="prefs"]');
+    await page.waitForSelector("#help-prefs:not(.hidden) #prefs-lang");
+    assert.match(await page.textContent("#prefs-lang option[value='']"), /Sprache des Browsers \(Deutsch\)/);
+    // Sprache wählen → Seite lädt neu, Reiter wieder offen, jetzt Englisch
+    await Promise.all([page.waitForEvent("load"), page.selectOption("#prefs-lang", "en")]);
+    await page.waitForSelector("#help-prefs:not(.hidden) #prefs-lang");
+    assert.equal(await page.textContent('[data-help-tab="prefs"]'), "Personal");
+    assert.equal(await page.inputValue("#prefs-lang"), "en");
+    // Farbschema dunkel
+    await page.click('[data-prefs-theme="dark"]');
+    assert.equal(await page.getAttribute("html", "data-theme"), "dark");
+    await page.waitForFunction(async () => (await (await fetch("/api/auth/status", { headers: { Authorization: "Bearer " + localStorage.getItem("avpilot_token") } })).json()).ui_theme === "dark");
+    await page.context().close();
+    // Anderer Browser (Französisch, ohne gespeicherte Werte): Konto-Vorgaben gelten
+    const p2 = await newPage("fr-FR");
+    await p2.goto(app.base + "/");
+    await p2.waitForSelector("#modal-login:not(.hidden)");
+    await p2.fill("#login-username", "ui-pers");
+    await p2.fill("#login-password", "Ui-Pers-2026");
+    await Promise.all([p2.waitForEvent("load"), p2.click("#btn-login")]);
+    await p2.waitForSelector("#welcome");
+    assert.equal(await p2.getAttribute("html", "lang"), "en");
+    assert.equal(await p2.getAttribute("html", "data-theme"), "dark");
+    // Kopfleisten-Schalter ändert dieselbe Einstellung
+    await p2.click('#theme-toggle [data-theme-val="light"]');
+    await p2.click("#btn-help");
+    await p2.click('[data-help-tab="prefs"]');
+    assert.ok(await p2.isVisible('[data-prefs-theme="light"].active'));
+    await p2.waitForFunction(async () => (await (await fetch("/api/auth/status", { headers: { Authorization: "Bearer " + localStorage.getItem("avpilot_token") } })).json()).ui_theme === "light");
+    await p2.context().close();
+  });
+
   test("UI-13 Keine JavaScript-Fehler über alle Browser-Tests", () => {
     assert.deepEqual(errors, []);
   });

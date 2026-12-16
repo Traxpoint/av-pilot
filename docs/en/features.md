@@ -53,7 +53,7 @@ All features of AV Pilot in detail.
 
 ## Interface
 - Languages **German, English, French, Italian, Polish, Spanish, Czech, Danish, Swedish, Finnish** (automatic, based on the browser language; also the F1 help with its pictures).
-- **Light/dark** following the system setting or manually; consistent [Lucide](https://lucide.dev) icons.
+- **Light/dark** following the system setting or manually; language and color scheme per user, stored with the account (Help → Personal); consistent [Lucide](https://lucide.dev) icons.
 - Resizable sidebar that can be hidden and docked left or right.
 - Fully **keyboard** operable; built-in manual via **F1**.
 - Runs completely **offline**: all libraries and icons are embedded.

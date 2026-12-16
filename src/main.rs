@@ -559,6 +559,7 @@ fn app_routes(state: Arc<AppState>) -> Router {
         .route("/api/auth/logout", post(api::auth_logout))
         .route("/api/auth/unlock", post(api::auth_unlock))
         .route("/api/auth/password", post(api::auth_change_password))
+        .route("/api/auth/prefs", put(api::auth_set_prefs))
         .route("/api/auth/totp/begin", post(api::totp_begin))
         .route("/api/auth/totp/enable", post(api::totp_enable))
         .route("/api/auth/totp/disable", post(api::totp_disable))
