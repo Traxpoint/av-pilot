@@ -816,6 +816,21 @@ describe("Weboberfläche im Browser", opt, () => {
     const url = await page.inputValue(".sbd-link input");
     assert.match(url, /\/status#key=[0-9a-f]{64}$/);
     assert.equal(await page.locator(".sbd-card", { hasText: "UI-Wand" }).count(), 1);
+    // LAN-Name und VLANs: Tabelle mit beschrifteten Feldern; Name für die erste Schnittstelle
+    const nets = (await admin.get("/api/status/displays")).json.interfaces;
+    let netName = null;
+    if (nets.length) {
+      netName = nets[0].name;
+      const row = page.locator(".sbd-nets-table tbody tr", { hasText: netName }).first();
+      await row.locator("input").nth(0).fill("UI-AV-Core");
+      await row.locator("input").nth(1).fill("10, 20-22");
+      await row.locator("button").click();
+      await page.waitForFunction(async (n) => {
+        const r = await fetch("/api/status/displays", { headers: { Authorization: "Bearer " + localStorage.getItem("avpilot_token") } });
+        return (await r.json()).interfaces.find((i) => i.name === n).label === "UI-AV-Core";
+      }, netName);
+      assert.ok(await row.locator("input").nth(0).getAttribute("aria-label"));
+    }
     await page.context().close();
     // Wandbildschirm: eigener Browser ohne Anmeldung
     const ctx = await browser.newContext({ locale: "de-DE", viewport: { width: 1600, height: 1000 } });
@@ -826,6 +841,13 @@ describe("Weboberfläche im Browser", opt, () => {
     assert.ok(!wall.url().includes("key="), "Schlüssel bleibt in der Adresszeile");
     assert.equal(await wall.textContent("#sb-name"), "UI-Wand");
     assert.equal(await wall.getAttribute("html", "lang"), "de");
+    // LAN-Name statt Schnittstellenname, VLANs zusammengefasst
+    if (netName) {
+      const lt = wall.locator(".sb-if", { hasText: "UI-AV-Core" });
+      assert.equal(await lt.count(), 1);
+      assert.match(await lt.textContent(), /VLANs 10, 20–22/);
+      assert.ok(!(await lt.locator(".sb-if-head").textContent()).includes(netName), "Schnittstellenname statt LAN-Name");
+    }
     // Gerät außerhalb der lokalen Netze → Kachel „Ohne Schnittstelle“; Zustand als Symbol UND Text
     const tile = wall.locator(".sb-if", { hasText: "Ohne Schnittstelle" });
     assert.equal(await tile.count(), 1);
