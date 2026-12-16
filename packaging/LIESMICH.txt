@@ -11,6 +11,10 @@ Red Hat/Rocky/Alma/Fedora: sudo dnf install ./av-pilot-<Version>-1.x86_64.rpm
 Andere Distributionen (x86_64, glibc ≥ 2.28): av-pilot-<Version>-linux-x86_64.tar.gz
   entpacken und ./av-pilot-starten.sh ausführen (Daten im Ordner "data" daneben).
 
+Anwendungsmenü (KDE, GNOME, XFCE …): Die Pakete tragen "AV Pilot" selbst ein
+(öffnet die Oberfläche im Browser, startet bei Bedarf den Dienst). tar.gz:
+einmal ./install-desktop.sh ausführen (entfernen: ./install-desktop.sh --uninstall).
+
 Danach https://<rechner>:8080 öffnen, Zertifikatswarnung bestätigen und mit
 admin / password anmelden (Wechsel wird erzwungen).
 

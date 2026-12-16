@@ -6,7 +6,7 @@ const { launch, mark, unmark } = require('./lib');
 const lang = process.argv[2] || 'de';
 const OUT = path.resolve(__dirname, '../../static/help', lang) + '/';
 require('fs').mkdirSync(OUT, { recursive: true });
-const V = '1.61.2';
+const V = '1.62.0';
 
 const T = {
   de: {
@@ -35,6 +35,7 @@ const T = {
       ['systemctl status av-pilot', 'läuft der Dienst?'],
       ['sudo nano /etc/av-pilot/av-pilot.env', 'Port, TLS … (danach systemctl restart av-pilot)'],
       ['/var/lib/av-pilot', 'Daten (bleiben beim Entfernen erhalten)'],
+      ['Menü → AV Pilot  ·  ./install-desktop.sh (tar.gz)', 'Eintrag in KDE, GNOME, XFCE: öffnet die Oberfläche'],
     ],
   },
   en: {
@@ -63,6 +64,7 @@ const T = {
       ['systemctl status av-pilot', 'is the service running?'],
       ['sudo nano /etc/av-pilot/av-pilot.env', 'port, TLS … (then systemctl restart av-pilot)'],
       ['/var/lib/av-pilot', 'data (kept when the package is removed)'],
+      ['Menu → AV Pilot  ·  ./install-desktop.sh (tar.gz)', 'entry in KDE, GNOME, XFCE: opens the interface'],
     ],
   },
   fr: {
@@ -91,6 +93,7 @@ const T = {
       ['systemctl status av-pilot', 'le service tourne-t-il ?'],
       ['sudo nano /etc/av-pilot/av-pilot.env', 'port, TLS … (puis systemctl restart av-pilot)'],
       ['/var/lib/av-pilot', 'données (conservées à la désinstallation)'],
+      ['Menu → AV Pilot  ·  ./install-desktop.sh (tar.gz)', 'entrée dans KDE, GNOME, XFCE : ouvre l’interface'],
     ],
   },
 }[lang];
@@ -147,7 +150,7 @@ const rowMarks = (n) => Array.from({ length: n }, (_, i) => ({ sel: `#r${i + 1}`
   await render(page, 'inst-linux', `<div class="card" id="cap" style="width:1060px"><h2>${esc(T.linux)}</h2><div class="sub">${esc(T.linuxSub)}</div>
     <table><tr><th>${esc(T.cmd)}</th><th>${esc(T.what)}</th></tr>${T.lrows.map(([c, w], i) =>
       `<tr id="r${i + 1}"><td class="mono nm" style="font-size:13px">${esc(c)}</td><td class="nt">${esc(w)}</td></tr>`).join('')}</table></div>`,
-  rowMarks(5));
+  rowMarks(T.lrows.length));
   await render(page, 'inst-docker', `<div class="card" id="cap" style="width:1060px"><h2>${esc(T.docker)}</h2><div class="sub">${esc(T.dockerSub)}</div>
     <table><tr><th>${esc(T.cmd)}</th><th>${esc(T.what)}</th></tr>${T.drows.map(([c, w], i) =>
       `<tr id="r${i + 1}"><td class="mono nm" style="font-size:12.5px">${esc(c)}</td><td class="nt">${esc(w)}</td></tr>`).join('')}</table></div>`,

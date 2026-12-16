@@ -15,6 +15,10 @@ Environment=DATA_DIR=/var/lib/av-pilot
 Environment=PORT=8080
 Environment=RUST_LOG=info
 Environment=LOG_ARCHIVE_DIRS=/var/lib/av-pilot/archive
+# Adresse der Oberfläche für den Menüeintrag „AV Pilot“ (av-pilot-open)
+Environment=AVPILOT_URL_FILE=/run/av-pilot/url
+RuntimeDirectory=av-pilot
+RuntimeDirectoryMode=0755
 EnvironmentFile=-/etc/av-pilot/av-pilot.env
 ExecStart=/usr/bin/av-pilot
 Restart=always

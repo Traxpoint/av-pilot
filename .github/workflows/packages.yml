@@ -77,7 +77,9 @@ jobs:
           d="av-pilot-${VERSION}-linux-x86_64"
           mkdir -p "/tmp/$d"
           cp target/release/av-pilot packaging/linux/av-pilot-starten.sh \
+             packaging/linux/install-desktop.sh \
              packaging/LIESMICH.txt packaging/README.txt LICENSE "/tmp/$d/"
+          cp -r packaging/linux/icons "/tmp/$d/icons"
           cp packaging/linux/av-pilot.service "/tmp/$d/av-pilot.service.example"
           tar -C /tmp -czf "dist/$d.tar.gz" "$d"
           ls -l dist
@@ -115,9 +117,22 @@ jobs:
           test -f /usr/lib/systemd/system/av-pilot.service
           test -f /etc/av-pilot/av-pilot.env
           test -d /var/lib/av-pilot
+      - name: Desktop menu entry (KDE, GNOME, XFCE)
+        run: |
+          test -x /usr/bin/av-pilot-open
+          test -f /usr/share/applications/av-pilot.desktop
+          test -f /usr/share/icons/hicolor/scalable/apps/av-pilot.svg
+          for s in 16 22 24 32 48 64 128 256 512; do test -f /usr/share/icons/hicolor/${s}x${s}/apps/av-pilot.png; done
+          if command -v apt-get >/dev/null; then
+            apt-get install -y -qq desktop-file-utils
+          else
+            dnf install -y desktop-file-utils
+          fi
+          desktop-file-validate /usr/share/applications/av-pilot.desktop
       - name: Start as service user (no systemd in containers)
         run: |
-          su -s /bin/sh avpilot -c 'DATA_DIR=/var/lib/av-pilot TLS_MODE=off PORT=18080 /usr/bin/av-pilot' > /tmp/avp.log 2>&1 &
+          install -d -o avpilot -g avpilot -m 0755 /run/av-pilot
+          su -s /bin/sh avpilot -c 'DATA_DIR=/var/lib/av-pilot TLS_MODE=off PORT=18080 AVPILOT_URL_FILE=/run/av-pilot/url /usr/bin/av-pilot' > /tmp/avp.log 2>&1 &
           for i in $(seq 1 60); do
             code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/ || true)
             [ "$code" = 200 ] && break
@@ -126,11 +141,23 @@ jobs:
           cat /tmp/avp.log | tail -20
           [ "$code" = 200 ] || { echo "Weboberfläche antwortet nicht ($code)"; exit 1; }
           test -f /var/lib/av-pilot/auth.json
+      - name: Menu launcher opens the running service
+        run: |
+          test "$(cat /run/av-pilot/url)" = "http://localhost:18080/"
+          # xdg-open ersetzen: zeigt nur, welche Adresse geöffnet würde
+          mkdir -p /tmp/fakebin
+          printf '#!/bin/sh\necho "$1" > /tmp/opened\n' > /tmp/fakebin/xdg-open
+          chmod +x /tmp/fakebin/xdg-open
+          command -v timeout >/dev/null || { dnf install -y coreutils || true; }
+          su -s /bin/bash nobody -c 'PATH=/tmp/fakebin:$PATH /usr/bin/av-pilot-open'
+          test "$(cat /tmp/opened)" = "http://localhost:18080/"
       - name: Remove package (data stays)
         run: |
           pkill av-pilot || true
           if command -v apt-get >/dev/null; then apt-get remove -y -qq av-pilot; else dnf remove -y av-pilot; fi
           test ! -e /usr/bin/av-pilot
+          test ! -e /usr/share/applications/av-pilot.desktop
+          test ! -e /usr/bin/av-pilot-open
           test -d /var/lib/av-pilot
 
   publish:
