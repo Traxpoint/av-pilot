@@ -58,7 +58,7 @@ Geschrieben in Rust, läuft komplett offline.
 | **Zertifikate** | eigene Zertifizierungsstelle (X.509) für die Weboberfläche und für Geräte, keine Browserwarnungen mehr |
 | **Demo-Szenarien** | fertige Beispiel-Installationen (Leitstelle, TV-Sender, Konferenz, Arena …) mit simulierten Geräten, Verlauf und Alarmen für Vorführungen und Schulungen |
 | **Einstellungen** | Admin-Menü mit allen Parametern der App, auch sämtlichen Umgebungsvariablen: Herkunft (Standard/Umgebung/Admin-Menü), Prüfung, Neustart per Klick; Änderungen am Netzwerkzugang müssen nach dem Neustart bestätigt werden, sonst kommen die alten Werte zurück |
-| **Oberfläche** | Deutsch, Englisch, Französisch; hell/dunkel; komplett per Tastatur bedienbar; Multi-LAN für die mehreren Netzwerkschnittstellen des Controllers, auch WLAN |
+| **Oberfläche** | Deutsch, Englisch, Französisch; hell/dunkel, beides pro Benutzer festlegbar ([Anleitung 30](docs/anleitungen/30-persoenliche-einstellungen.md)); komplett per Tastatur bedienbar; Multi-LAN für die mehreren Netzwerkschnittstellen des Controllers, auch WLAN |
 
 Benutzer ohne Admin-Recht sehen Geräte, Status, Verlauf und Traps nur lesend; alles Weitere
 unter [Rollen auf einen Blick](docs/README.md#rollen-auf-einen-blick). Alle Funktionen im Detail:
@@ -72,7 +72,7 @@ Fertige Images liegen ab v1.61.0 in der GitHub Container Registry (`ghcr.io/trax
 docker run -d --restart unless-stopped --name av-pilot \
   -p 8080:8080 \
   -v avpilot-data:/data \
-  ghcr.io/traxpoint/av-pilot:1.61.2
+  ghcr.io/traxpoint/av-pilot:1.63.0
 ```
 
 Ohne Registry-Zugang (offline) gibt es dasselbe Image als `.app`-Datei in den
@@ -108,7 +108,7 @@ und SNMP-Traps):
 docker run -d --restart unless-stopped --name av-pilot --network host \
   -e TFTP_SERVER=on -e SFTP_SERVER=on \
   -v avpilot-data:/data \
-  ghcr.io/traxpoint/av-pilot:1.61.2
+  ghcr.io/traxpoint/av-pilot:1.63.0
 ```
 
 Eigenes Zertifikat, z. B. von der internen CA:
@@ -118,7 +118,7 @@ docker run -d --restart unless-stopped --name av-pilot -p 8080:8080 \
   -v avpilot-data:/data \
   -v /pfad/zu/certs:/certs:ro \
   -e TLS_CERT=/certs/server.crt -e TLS_KEY=/certs/server.key \
-  ghcr.io/traxpoint/av-pilot:1.61.2
+  ghcr.io/traxpoint/av-pilot:1.63.0
 ```
 
 Log-Archiv auf einem USB-Laufwerk oder einer zusätzlichen SSD (Schreibrecht für UID 10001,
@@ -128,7 +128,7 @@ siehe [Anleitung 10](docs/anleitungen/10-logging.md#externen-speicher-einbinden-
 docker run -d --restart unless-stopped --name av-pilot -p 8080:8080 \
   -v avpilot-data:/data \
   -v /media/usb:/archive \
-  ghcr.io/traxpoint/av-pilot:1.61.2
+  ghcr.io/traxpoint/av-pilot:1.63.0
 ```
 
 Alle Einstellungen: [Konfiguration](docs/referenz/konfiguration.md).

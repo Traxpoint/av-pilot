@@ -153,6 +153,8 @@ async function refreshAuthStatus() {
     $("#btn-logout").classList.toggle("hidden", !showUser);
     $("#user-chip").classList.toggle("hidden", !showUser);
     if (showUser) $("#user-chip").innerHTML = inlineIcon("user", 16) + esc(S.username) + (S.isAdmin ? " (Admin)" : "");
+    S.uiPrefs = { lang: st.ui_lang || "", theme: st.ui_theme || "" };
+    if (showUser) applyAccountPrefs(S.uiPrefs);
     return st;
   } catch (_) {
     return { open_access: true, authenticated: true };
@@ -1751,6 +1753,131 @@ function closeTab(id) {
 }
 
 // ---------------------------------------------------------------------------
+// Persönliche Einstellungen (Sprache, Farbschema) – am Konto gespeichert
+// ---------------------------------------------------------------------------
+// Auswählbare Sprachen: alle in i18n.js vorhandenen (Name in der jeweiligen Sprache)
+const UI_LANG_NAMES = (() => {
+  const known = typeof I18N_LANGS !== "undefined" ? Object.fromEntries(I18N_LANGS) : {};
+  const fallback = { de: "Deutsch", en: "English", fr: "Français" };
+  const out = {};
+  for (const code of Object.keys(I18N_STRINGS)) out[code] = known[code] || fallback[code] || code;
+  return out;
+})();
+
+// Sprache des Browsers (ohne feste Vorgabe des Benutzers)
+function browserLang() {
+  const nav = (navigator.language || navigator.userLanguage || "en").toLowerCase();
+  const code = nav.split(/[-_]/)[0];
+  return I18N_STRINGS[code] ? code : "en";
+}
+
+// Persönliche Einstellungen gelten nur mit Benutzerkonto (nicht bei offenem Zugang)
+function prefsOnAccount() {
+  return !S.openAccess && !!S.username;
+}
+
+// Einstellungen des Kontos übernehmen (beim Login/Seitenstart): Farbschema sofort,
+// Sprache per Neuladen – aber nie, solange Verbindungen offen sind.
+function applyAccountPrefs(p) {
+  if (p.theme && p.theme !== Theme.mode) Theme.set(p.theme, false);
+  let cur = "";
+  try { cur = localStorage.getItem("avpilot_lang") || ""; } catch (_) { /* privat */ }
+  if ((p.lang || "") === cur) return;
+  try {
+    if (p.lang) localStorage.setItem("avpilot_lang", p.lang);
+    else localStorage.removeItem("avpilot_lang");
+  } catch (_) { return; }
+  if ((p.lang || browserLang()) !== LANG && !S.tabs.length) location.reload();
+}
+
+// Einzelne Einstellung am Konto speichern (bei offenem Zugang nur im Browser)
+async function savePrefs(change) {
+  if (!prefsOnAccount()) return;
+  const r = await api("/api/auth/prefs", { method: "PUT", json: change });
+  S.uiPrefs = { lang: r.ui_lang || "", theme: r.ui_theme || "" };
+}
+
+// Hilfe → Tab „Persönlich“: Sprache und Farbschema festlegen
+function buildPrefs() {
+  const wrap = $("#help-prefs");
+  wrap.innerHTML = "";
+  wrap.append(el("p", "prefs-intro", t(prefsOnAccount() ? "prefs.intro" : "prefs.intro.local")));
+
+  // Sprache
+  let fixed = "";
+  try { fixed = localStorage.getItem("avpilot_lang") || ""; } catch (_) { /* privat */ }
+  const langLbl = el("label", "prefs-field");
+  langLbl.append(el("span", "", t("prefs.lang")));
+  const sel = el("select");
+  sel.id = "prefs-lang";
+  sel.title = t("prefs.lang.title");
+  const optAuto = el("option", "", t("prefs.lang.auto", { lang: UI_LANG_NAMES[browserLang()] }));
+  optAuto.value = "";
+  sel.append(optAuto);
+  for (const [code, name] of Object.entries(UI_LANG_NAMES)) {
+    const o = el("option", "", name);
+    o.value = code;
+    o.lang = code;
+    sel.append(o);
+  }
+  sel.value = fixed;
+  langLbl.append(sel);
+  const reloadNote = el("div", "prefs-note hidden");
+  reloadNote.id = "prefs-reload";
+  sel.onchange = async () => {
+    const lang = sel.value;
+    try {
+      await savePrefs({ lang });
+    } catch (e) {
+      toast(e.message, "error");
+      sel.value = fixed;
+      return;
+    }
+    fixed = lang;
+    try {
+      if (lang) localStorage.setItem("avpilot_lang", lang);
+      else localStorage.removeItem("avpilot_lang");
+    } catch (_) { /* privat */ }
+    const target = lang || browserLang();
+    if (target === LANG) { reloadNote.classList.add("hidden"); toast(t("prefs.saved")); return; }
+    const doReload = () => {
+      try { sessionStorage.setItem("avpilot_open_prefs", "1"); } catch (_) { /* egal */ }
+      location.reload();
+    };
+    if (!S.tabs.length) { doReload(); return; }
+    // Offene Verbindungen nicht ungefragt trennen
+    reloadNote.innerHTML = "";
+    const btn = el("button", "btn primary", t("prefs.reload.btn"));
+    btn.type = "button";
+    btn.title = t("prefs.reload.title");
+    btn.onclick = doReload;
+    reloadNote.append(el("span", "", t("prefs.reload.hint", { n: S.tabs.length })), btn);
+    reloadNote.classList.remove("hidden");
+  };
+
+  // Farbschema
+  const themeLbl = el("div", "prefs-field");
+  themeLbl.append(el("span", "prefs-label", t("prefs.theme")));
+  const seg = el("div", "seg prefs-theme");
+  seg.setAttribute("role", "group");
+  seg.setAttribute("aria-label", t("prefs.theme"));
+  for (const [val, ic, key] of [["light", "sun", "theme.light"], ["auto", "sun-moon", "prefs.theme.auto"], ["dark", "moon", "theme.dark"]]) {
+    const b = el("button", "btn");
+    b.type = "button";
+    b.dataset.prefsTheme = val;
+    b.title = t(val === "auto" ? "theme.autoos" : key);
+    b.innerHTML = inlineIcon(ic, 16) + esc(t(key));
+    b.classList.toggle("active", Theme.mode === val);
+    b.onclick = () => Theme.set(val);
+    seg.append(b);
+  }
+  themeLbl.append(seg);
+
+  const where = el("p", "muted prefs-where", t(prefsOnAccount() ? "prefs.where.account" : "prefs.where.local"));
+  wrap.append(langLbl, reloadNote, themeLbl, where);
+}
+
+// ---------------------------------------------------------------------------
 // Farbschema (Auto = OS, Tageszeit, Hell, Dunkel)
 // ---------------------------------------------------------------------------
 const Theme = {
@@ -1777,14 +1904,22 @@ const Theme = {
     }
     this.updateButtons();
   },
-  set(mode) {
+  // save=false: nur übernehmen (z. B. Vorgabe des Kontos beim Login)
+  set(mode, save = true) {
     this.mode = mode;
     localStorage.setItem("avpilot_theme", mode);
     this.apply();
+    if (save && ["auto", "light", "dark"].includes(mode)) {
+      savePrefs({ theme: mode }).catch((e) => toast(e.message, "error"));
+    }
   },
   updateButtons() {
+    // Kopfleiste und Hilfe → Persönlich zeigen immer dasselbe
     document.querySelectorAll("#theme-toggle [data-theme-val]").forEach((b) => {
       b.classList.toggle("active", b.dataset.themeVal === this.mode);
+    });
+    document.querySelectorAll("[data-prefs-theme]").forEach((b) => {
+      b.classList.toggle("active", b.dataset.prefsTheme === this.mode);
     });
   },
   init() {
@@ -8456,6 +8591,8 @@ const HELP_GUIDES = [
   { id: "logs", icon: "scroll-text", admin: true, steps: ["logs", "logs-archive"] },
   { id: "users", icon: "users", admin: true, steps: ["users", "newuser", "readonly"] },
   { id: "pw", icon: "key-round", steps: ["pw"] },
+  // Hilfe → Persönlich (Bilder: scripts/doku-screenshots/o_prefs.js)
+  { id: "prefs", icon: "user", steps: ["prefs"] },
   { id: "ca", icon: "shield-check", admin: true, steps: ["ca-create", "ca-status", "ca-issue"] },
   { id: "backup", icon: "database", admin: true, steps: ["backup-create", "backup-list", "backup-restart"] },
   { id: "macros", icon: "square-code", steps: ["mx-lib", "mx-edit", "mx-export"] },
@@ -8635,7 +8772,9 @@ function showHelpTab(name) {
   $("#help-guides").classList.toggle("hidden", name !== "guides");
   $("#help-content").classList.toggle("hidden", name !== "manual");
   $("#help-about").classList.toggle("hidden", name !== "about");
+  $("#help-prefs").classList.toggle("hidden", name !== "prefs");
   if (name === "about") buildAbout();
+  if (name === "prefs") buildPrefs();
 }
 
 function toggleHelp(force) {
@@ -9750,6 +9889,10 @@ function init() {
     loadState().catch((e) => {
       if (!String(e.message).includes(t("login.err.required"))) toast(e.message, "error");
     });
+    // Nach Sprachwechsel neu geladen: Hilfe → Persönlich wieder öffnen
+    let reopen = false;
+    try { reopen = sessionStorage.getItem("avpilot_open_prefs") === "1"; sessionStorage.removeItem("avpilot_open_prefs"); } catch (_) { /* egal */ }
+    if (reopen) { toggleHelp(true); showHelpTab("prefs"); }
   })();
 
   setInterval(refreshForwards, 4000);

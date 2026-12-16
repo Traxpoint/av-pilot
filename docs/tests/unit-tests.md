@@ -7,7 +7,7 @@ Die Unit-Tests stehen direkt im Quelltext (`#[cfg(test)] mod tests` am Ende jede
 Sie laufen ohne Netz und ohne externe Dienste mit `cargo test --locked` (Stufe `unit`).
 Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Test im jeweiligen Modul.
 
-**Anzahl:** 252 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
+**Anzahl:** 253 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
 
 | Modul | Bereich | Tests |
 |---|---|---|
@@ -17,7 +17,7 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`apphub`](#apphub) |  | 7 |
 | [`applog`](#applog) | App-Log: Rotation, Filter, Grenzen, Archiv, Pseudonymisierung | 5 |
 | [`audit`](#audit) | Audit-Log: Rotation, Aufbewahrung, Pseudonymisierung | 5 |
-| [`auth`](#auth) | Anmeldung, Passwort-Hashing, TOTP, Sitzungen, Login-Bremse, Gruppenrechte | 23 |
+| [`auth`](#auth) | Anmeldung, Passwort-Hashing, TOTP, Sitzungen, Login-Bremse, Gruppenrechte | 24 |
 | [`av`](#av) | AV-/Licht-Erkennung aus mDNS, SAP/SDP, QDP, Ports, OUI, sysDescr, sACN/Art-Net | 13 |
 | [`backup`](#backup) |  | 12 |
 | [`ca`](#ca) |  | 4 |
@@ -166,6 +166,7 @@ Datei: [`src/auth.rs`](../../src/auth.rs) – Anmeldung, Passwort-Hashing, TOTP,
 | `sftp_password_rules` | SFTP-Login: nur Konten mit Passwort, ohne TOTP und ohne Standardpasswort |
 | `totp_code_only_once_per_user` | TOTP: ein Code gilt je Benutzer nur einmal (kein Wiederverwenden mitgelesener Codes), unabhängig von Groß-/Kleinschreibung |
 | `totp_rfc6238_vector` | TOTP stimmt mit dem Testvektor aus RFC 6238 überein |
+| `ui_prefs_per_user_persist_and_validate` | Sprache und Farbschema pro Benutzer: nur erlaubte Werte, nur übergebene Felder ändern sich, bleiben nach Neustart erhalten, leer = Browser-/OS-Vorgabe |
 | `ws_ticket_expires` | WebSocket-Ticket läuft nach 60 s ab |
 | `ws_ticket_single_use` | WebSocket-Ticket gilt nur einmal |
 

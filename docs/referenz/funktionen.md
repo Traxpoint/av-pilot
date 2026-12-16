@@ -53,7 +53,7 @@ Alle Funktionen von AV Pilot im Detail. Schritt-für-Schritt-Anleitungen stehen 
 
 ## Oberfläche
 - Sprachen **Deutsch, Englisch, Französisch** (automatisch nach Browser-Sprache).
-- **Hell/Dunkel** nach Systemeinstellung oder manuell; einheitliche [Lucide](https://lucide.dev)-Icons.
+- **Hell/Dunkel** nach Systemeinstellung oder manuell; Sprache und Farbschema pro Benutzer am Konto (Hilfe → Persönlich); einheitliche [Lucide](https://lucide.dev)-Icons.
 - Seitenleiste in der Breite verstellbar, ausblendbar, links oder rechts andockbar.
 - Vollständig per **Tastatur** bedienbar; eingebaute Anleitung per **F1**.
 - Läuft komplett **offline**: alle Bibliotheken und Icons sind eingebettet.
