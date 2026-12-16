@@ -78,7 +78,7 @@ als Linux-Pakete (.deb/.rpm/tar.gz) – siehe „Linux-Pakete“ unten. Windows/
 - i18n: nur Frontend (static/i18n.js). Sprache = localStorage avpilot_lang (feste Sprache des Benutzers),
   sonst navigator.language-Präfix, wenn I18N_STRINGS ihn kennt (de/en/fr/it/pl/es/cs/da/sv/fi), sonst Englisch.
   I18N_LANGS = [Code, Eigenname, Locale]; uiLocale() liefert die Locale für Datum/Zahlen. it/pl/es/cs/da/sv/fi
-  seit v1.64.0 inkl. F1-Hilfe und Hilfe-Bildern (static/help/<lang>/); fehlende Schlüssel fallen auf en zurück.
+  seit v1.66.0 inkl. F1-Hilfe und Hilfe-Bildern (static/help/<lang>/); fehlende Schlüssel fallen auf en zurück.
   Persönliche Einstellungen (seit v1.63): User.ui (UiPrefs
   lang/theme, auth.rs UI_LANGS/UI_THEMES) in auth.json, PUT /api/auth/prefs (eigene, auch bei ausstehendem
   Passwortwechsel), /api/auth/status liefert ui_lang/ui_theme; refreshAuthStatus → applyAccountPrefs (Farbschema

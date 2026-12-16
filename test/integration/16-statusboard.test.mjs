@@ -1,0 +1,138 @@
+// API-STAT: Statusanzeige (/status), Anzeige-Links und Recht „Alarme quittieren“ (seit v1.65.0).
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { startApp, setupAdmin, createUser, waitFor } from "../lib/harness.mjs";
+
+const DENIED = [401, 403];
+let app, admin, viewer, acker, ackGroup;
+
+before(async () => {
+  app = await startApp();
+  admin = await setupAdmin(app);
+  const g = await admin.post("/api/user-groups", { name: "Leitstelle", ack_alerts: true });
+  assert.equal(g.status, 200, g.text);
+  ackGroup = g.json;
+  viewer = await createUser(admin, "betrachter", "Betrachter-2026");
+  acker = await createUser(admin, "operator", "Operator-2026!", [ackGroup.id]);
+  const d = await admin.post("/api/demo/leitstelle/load", { days: 1 });
+  assert.equal(d.status, 200, d.text);
+});
+after(async () => app && (await app.stop()));
+
+const overview = (key) => fetch(app.base + "/api/status/overview", { headers: key ? { "x-display-key": key } : {} });
+
+test("API-STAT-01 Anzeige-Links: nur Admins verwalten, Schlüssel nur als Hash gespeichert, Widerruf wirkt sofort", async () => {
+  assert.ok(DENIED.includes((await viewer.get("/api/status/displays")).status), "Nicht-Admin liest Links");
+  assert.ok(DENIED.includes((await viewer.post("/api/status/displays", { name: "x" })).status), "Nicht-Admin legt an");
+  assert.equal((await admin.post("/api/status/displays", { name: "" })).status, 400);
+  assert.equal((await admin.post("/api/status/displays", { name: "Wand", allow: "10.0.0.0/33" })).status, 400);
+  const c = await admin.post("/api/status/displays", { name: "Wand links", allow: "127.0.0.1, 10.0.0.0/8", ifaces: [] });
+  assert.equal(c.status, 200, c.text);
+  const key = c.json.key;
+  assert.match(key, /^[0-9a-f]{64}$/);
+  assert.equal(c.json.display.allow, "127.0.0.1, 10.0.0.0/8");
+  assert.equal((await admin.post("/api/status/displays", { name: "wand LINKS" })).status, 400, "Name doppelt");
+  // Datei: nur Hash, kein Schlüssel; Liste ohne Schlüssel
+  const file = join(app.dataDir, "status-displays.json");
+  const raw = readFileSync(file, "utf8");
+  assert.ok(!raw.includes(key), "Schlüssel im Klartext gespeichert");
+  assert.equal(statSync(file).mode & 0o077, 0, "Datei nicht 0600");
+  const l = await admin.get("/api/status/displays");
+  assert.ok(!l.text.includes(key) && !l.text.includes("key_hash"), "Liste verrät Schlüssel/Hash");
+  // Benutzen: ohne Sitzung, Zuletzt-benutzt wird vermerkt
+  const r = await overview(key);
+  assert.equal(r.status, 200);
+  const ov = await r.json();
+  assert.equal(ov.mode, "display");
+  assert.equal(ov.title, "Wand links");
+  assert.equal(ov.can_ack, false);
+  assert.ok(ov.totals.total >= 40, JSON.stringify(ov.totals));
+  const after1 = (await admin.get("/api/status/displays")).json.displays[0];
+  assert.ok(after1.last_used && after1.last_ip === "127.0.0.1", JSON.stringify(after1));
+  // Adressbeschränkung
+  await admin.put(`/api/status/displays/${c.json.display.id}`, { allow: "10.0.0.0/8" });
+  const blocked = await overview(key);
+  assert.equal(blocked.status, 401);
+  assert.equal((await blocked.json()).error, "ip_not_allowed");
+  await admin.put(`/api/status/displays/${c.json.display.id}`, { allow: "" });
+  assert.equal((await overview(key)).status, 200);
+  // Neuer Schlüssel: alter gilt nicht mehr
+  const rn = await admin.post(`/api/status/displays/${c.json.display.id}/renew`);
+  assert.equal(rn.status, 200, rn.text);
+  assert.equal((await overview(key)).status, 401);
+  assert.equal((await overview(rn.json.key)).status, 200);
+  // Widerruf
+  assert.equal((await admin.del(`/api/status/displays/${c.json.display.id}`)).status, 200);
+  const gone = await overview(rn.json.key);
+  assert.equal(gone.status, 401);
+  assert.equal((await gone.json()).error, "invalid_key");
+  // Ohne Schlüssel und ohne Sitzung kein Zugang, kaputte Schlüssel ebenso
+  assert.equal((await overview(null)).status, 401);
+  assert.equal((await overview("abc")).status, 401);
+  // Audit
+  const audit = readFileSync(join(app.dataDir, "audit.jsonl"), "utf8");
+  for (const a of ["display.create", "display.update", "display.renew", "display.delete"]) assert.ok(audit.includes(a), a);
+});
+
+test("API-STAT-02 Übersicht je Schnittstelle: Zählung, Filter des Anzeige-Links, Sitzung jeder Rolle", async () => {
+  const v = await viewer.get("/api/status/overview");
+  assert.equal(v.status, 200, v.text);
+  assert.equal(v.json.mode, "session");
+  assert.equal(v.json.can_ack, false, "Betrachter darf nicht quittieren");
+  const o = await acker.get("/api/status/overview");
+  assert.equal(o.json.can_ack, true, "Gruppe mit Quittier-Recht");
+  const ov = v.json;
+  // Demo „Leitstelle“ verteilt ihre Geräte auf eth0…eth5
+  const names = ov.ifaces.map((i) => i.name);
+  for (const n of ["eth1", "eth2", "eth3", "eth4", "eth5"]) assert.ok(names.includes(n), `${n} fehlt: ${names}`);
+  const sum = ov.ifaces.reduce((a, i) => a + i.devices.total, 0);
+  assert.equal(sum, ov.totals.total, "jedes Gerät genau einer Schnittstelle zugeordnet");
+  assert.equal(ov.devices.length, ov.totals.total);
+  for (const i of ov.ifaces) assert.ok(["ok", "warn", "crit", "idle"].includes(i.level), i.level);
+  const e1 = ov.ifaces.find((i) => i.name === "eth1");
+  assert.equal(e1.devices.total, 13);
+  // Anzeige-Link nur für eth1
+  const c = await admin.post("/api/status/displays", { name: "Videowand", ifaces: ["eth1"] });
+  const f = await (await overview(c.json.key)).json();
+  assert.deepEqual(f.ifaces.map((i) => i.name), ["eth1"]);
+  assert.equal(f.devices.length, 13);
+  assert.ok(f.alerts.every((a) => a.iface === "eth1"));
+  assert.equal((await admin.post("/api/status/displays", { name: "Böse", ifaces: ["eth0;rm"] })).status, 400);
+  // Statusseite ist öffentlich erreichbar (die Daten nicht)
+  const page = await fetch(app.base + "/status");
+  assert.equal(page.status, 200);
+  assert.match(await page.text(), /status\.js/);
+});
+
+test("API-STAT-03 Recht „Alarme quittieren“: Gruppe statt Admin, Betrachter abgewiesen, Anzeige-Link quittiert nie", async () => {
+  // Gruppenrecht im Gruppen-JSON und im Anmeldestatus
+  const gl = (await admin.get("/api/user-groups")).json;
+  assert.equal(gl.find((g) => g.id === ackGroup.id).ack_alerts, true);
+  assert.equal((await acker.get("/api/auth/status")).json.can_ack, true);
+  assert.equal((await viewer.get("/api/auth/status")).json.can_ack, false);
+  assert.equal((await admin.get("/api/auth/status")).json.can_ack, true);
+  // Ein offener Alarm (Demo erzeugt welche)
+  let alert;
+  await waitFor(async () => {
+    const a = await admin.get("/api/alerts?active=1");
+    alert = (a.json.alerts || []).find((x) => !x.acked_at && !x.ended);
+    return !!alert;
+  }, { timeout: 90000, what: "offener Demo-Alarm" });
+  assert.equal((await viewer.get("/api/alerts?active=1")).json.read_only, true);
+  assert.equal((await acker.get("/api/alerts?active=1")).json.read_only, false);
+  assert.ok(DENIED.includes((await viewer.post(`/api/alerts/${alert.id}/ack`)).status), "Betrachter quittiert");
+  // Anzeige-Schlüssel ist kein Login
+  const c = await admin.post("/api/status/displays", { name: "Flur" });
+  const r = await fetch(`${app.base}/api/alerts/${alert.id}/ack`, { method: "POST", headers: { "x-display-key": c.json.key } });
+  assert.equal(r.status, 401);
+  const ok = await acker.post(`/api/alerts/${alert.id}/ack`);
+  assert.equal(ok.status, 200, ok.text);
+  const a2 = (await admin.get("/api/alerts?active=1")).json.alerts.find((x) => x.id === alert.id);
+  assert.equal(a2.acked_by, "operator");
+  // Recht entziehen wirkt sofort
+  await admin.put(`/api/user-groups/${ackGroup.id}`, { ack_alerts: false });
+  assert.equal((await acker.get("/api/auth/status")).json.can_ack, false);
+  assert.equal((await acker.get("/api/status/overview")).json.can_ack, false);
+});

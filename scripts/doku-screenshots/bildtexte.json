@@ -396,7 +396,8 @@
    "bk_note": "před aktualizací na 1.54",
    "man_title": "Průvodce API",
    "empty": "prázdné"
-  }
+  },
+  "status": "Velín – levá stěna"
  },
  "da": {
   "f_env": {
@@ -795,7 +796,8 @@
    "bk_note": "før opdatering til 1.54",
    "man_title": "API-vejledning",
    "empty": "tom"
-  }
+  },
+  "status": "Kontrolrum væg venstre"
  },
  "es": {
   "f_env": {
@@ -1194,7 +1196,8 @@
    "bk_note": "antes de actualizar a 1.54",
    "man_title": "Guía de la API",
    "empty": "vacío"
-  }
+  },
+  "status": "Sala de control pared izquierda"
  },
  "fi": {
   "f_env": {
@@ -1593,7 +1596,8 @@
    "bk_note": "ennen päivitystä versioon 1.54",
    "man_title": "API-opas",
    "empty": "tyhjä"
-  }
+  },
+  "status": "Valvomo vasen seinä"
  },
  "it": {
   "f_env": {
@@ -1992,7 +1996,8 @@
    "bk_note": "prima dell'aggiornamento a 1.54",
    "man_title": "Guida API",
    "empty": "vuoto"
-  }
+  },
+  "status": "Sala controllo parete sinistra"
  },
  "pl": {
   "f_env": {
@@ -2391,7 +2396,8 @@
    "bk_note": "przed aktualizacją do 1.54",
    "man_title": "Przewodnik po API",
    "empty": "puste"
-  }
+  },
+  "status": "Sterownia – ściana lewa"
  },
  "sv": {
   "f_env": {
@@ -2790,6 +2796,7 @@
    "bk_note": "före uppdatering till 1.54",
    "man_title": "API-guide",
    "empty": "tom"
-  }
+  },
+  "status": "Kontrollrum vägg vänster"
  }
 }

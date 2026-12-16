@@ -170,6 +170,9 @@ pub struct UserGroup {
     pub name: String,
     #[serde(default)]
     pub admin: bool,
+    /// Mitglieder dürfen Alarme quittieren (ohne Admin-Rechte, seit v1.62)
+    #[serde(default)]
+    pub ack_alerts: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -285,6 +288,7 @@ impl Auth {
                         id: gid.clone(),
                         name: "Administratoren".to_string(),
                         admin: true,
+                        ack_alerts: false,
                     });
                     file.users.push(User {
                         id: new_id(),
@@ -310,6 +314,7 @@ impl Auth {
                 id: gid.clone(),
                 name: "Administratoren".to_string(),
                 admin: true,
+                ack_alerts: false,
             });
             file.users.push(User {
                 id: new_id(),
@@ -445,6 +450,7 @@ impl Auth {
                 id: gid.clone(),
                 name: "Administratoren".to_string(),
                 admin: true,
+                ack_alerts: false,
             });
             f.users.push(User {
                 id: new_id(),
@@ -547,6 +553,24 @@ impl Auth {
                 }
             }
         }
+    }
+
+    /// Darf der Benutzer Alarme quittieren? Admins immer, sonst Mitglieder einer
+    /// Gruppe mit `ack_alerts`. Gesperrte/unbekannte Benutzer nie.
+    pub fn user_can_ack(&self, username: &str) -> bool {
+        let file = self.file.rd();
+        let Some(user) = file
+            .users
+            .iter()
+            .find(|u| u.username == username && u.enabled)
+        else {
+            return false;
+        };
+        user.groups.iter().any(|gid| {
+            file.groups
+                .iter()
+                .any(|g| &g.id == gid && (g.admin || g.ack_alerts))
+        })
     }
 
     fn user_is_admin(file: &AuthFile, username: &str) -> bool {
@@ -1593,7 +1617,12 @@ impl Auth {
     // Gruppenverwaltung (Admin)
     // -----------------------------------------------------------------------
 
-    pub fn create_group(&self, name: &str, admin: bool) -> Result<UserGroup, &'static str> {
+    pub fn create_group(
+        &self,
+        name: &str,
+        admin: bool,
+        ack_alerts: bool,
+    ) -> Result<UserGroup, &'static str> {
         let name = name.trim();
         if name.is_empty() {
             return Err("group_name_required");
@@ -1611,6 +1640,7 @@ impl Auth {
                 id: new_id(),
                 name: name.to_string(),
                 admin,
+                ack_alerts,
             };
             file.groups.push(group.clone());
             group
@@ -1624,6 +1654,7 @@ impl Auth {
         id: &str,
         name: Option<&str>,
         admin: Option<bool>,
+        ack_alerts: Option<bool>,
     ) -> Result<UserGroup, &'static str> {
         let mut work = self.file.rd().clone();
         let idx = work
@@ -1647,6 +1678,9 @@ impl Auth {
         }
         if let Some(a) = admin {
             work.groups[idx].admin = a;
+        }
+        if let Some(a) = ack_alerts {
+            work.groups[idx].ack_alerts = a;
         }
         if !work.users.is_empty() && !Self::has_admin(&work) {
             return Err("last_admin");

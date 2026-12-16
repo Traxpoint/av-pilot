@@ -1545,13 +1545,41 @@ pub struct AlertQuery {
     pub limit: Option<usize>,
 }
 
+/// Quittier-Recht verlangen: Admins oder Mitglieder einer Gruppe mit
+/// „Alarme quittieren“ (seit v1.62). Liefert den Benutzernamen.
+pub(crate) fn require_ack(
+    state: &AppState,
+    headers: &axum::http::HeaderMap,
+) -> Result<String, ApiError> {
+    if state.auth.open_access() {
+        return Ok(String::new());
+    }
+    let au = crate::api::auth_user(state, headers);
+    let Some(name) = au.username.clone() else {
+        return Err(ApiError::unauthorized("not_authorized"));
+    };
+    if au.is_admin || state.auth.user_can_ack(&name) {
+        Ok(name)
+    } else {
+        Err(ApiError::forbidden(
+            "Keine Berechtigung zum Quittieren von Alarmen",
+        ))
+    }
+}
+
+/// Darf der aktuelle Benutzer Alarme quittieren? (für read_only in den Listen)
+pub(crate) fn can_ack(state: &AppState, headers: &axum::http::HeaderMap) -> bool {
+    require_ack(state, headers).is_ok()
+}
+
 /// Alarme (jeder Angemeldete lesend, wie die Geräteverwaltung).
 pub async fn list_alerts(
     State(state): State<Arc<AppState>>,
     headers: axum::http::HeaderMap,
     Query(q): Query<AlertQuery>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let admin = crate::devices::require_viewer(&state, &headers)?;
+    crate::devices::require_viewer(&state, &headers)?;
+    let ackable = can_ack(&state, &headers);
     let active = q.active.unwrap_or(1) != 0;
     let limit = q.limit.unwrap_or(300).min(2000);
     let st = state.clone();
@@ -1567,7 +1595,7 @@ pub async fn list_alerts(
     let warn = open.iter().filter(|a| a.severity == 1).count();
     let unacked = open.iter().filter(|a| a.acked_at.is_none()).count();
     Ok(Json(
-        json!({ "alerts": alerts, "critical": crit, "warning": warn, "unacked": unacked, "read_only": !admin }),
+        json!({ "alerts": alerts, "critical": crit, "warning": warn, "unacked": unacked, "read_only": !ackable }),
     ))
 }
 
@@ -1610,7 +1638,7 @@ pub async fn ack_alert(
     headers: axum::http::HeaderMap,
     AxPath(id): AxPath<i64>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let user = crate::api::require_admin_pub(&state, &headers)?;
+    let user = require_ack(&state, &headers)?;
     let st = state.clone();
     let u = user.clone();
     let ok = tokio::task::spawn_blocking(move || st.devices.db.alert_ack(id, &u, now()))

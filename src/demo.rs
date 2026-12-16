@@ -125,6 +125,8 @@ pub struct DeviceSpec {
     pub sys_object_id: Option<String>,
     pub tcp_port: Option<u16>,
     pub access: Option<crate::devices::AccessSettings>,
+    /// Netzwerkschnittstelle (simuliert, z. B. „eth1“) – für die Statusanzeige
+    pub interface: Option<String>,
     pub sim: Sim,
     pub events: Vec<EventSpec>,
 }
@@ -675,6 +677,7 @@ fn build_devices(sc: &Scenario, now: i64) -> Vec<Device> {
                 sys_descr: d.sys_descr.clone(),
                 sys_object_id: d.sys_object_id.clone(),
                 sys_name: Some(fill(&d.name, n).to_lowercase().replace(' ', "-")),
+                interface: d.interface.clone(),
                 created: now - 45 * 86_400,
                 updated: now,
                 last_seen: Some(now),
