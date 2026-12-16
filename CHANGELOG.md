@@ -6,6 +6,17 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.63.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.63.0) – 2026-12-16
+
+Language and color scheme per user / Sprache und Farbschema pro Benutzer
+
+- **Neuer Hilfe-Reiter „Persönlich“** rechts neben „Über“: Sprache (Deutsch, English, Français oder Sprache des Browsers) und Farbschema (Hell, System, Dunkel) je Benutzer festlegen.
+- **Am Konto gespeichert** (`auth.json`, `PUT /api/auth/prefs`, `ui_lang`/`ui_theme` in `/api/auth/status`), gilt in jedem Browser und wird nach der Anmeldung übernommen; Sprachwechsel lädt neu, bei offenen Verbindungen erst nach Rückfrage. Die Hell/Dunkel-Schalter der Kopfleiste ändern dieselbe Einstellung. Offener Zugang: nur im Browser.
+- F1-Anleitung „Sprache und Farbschema“ (de/en/fr), Anleitung 30, Tests API-PREFS-01/02 und UI-30.
+- **New Help tab "Personal"** next to "About": set language (Deutsch, English, Français or browser language) and color scheme (light, system, dark) per user.
+- **Saved with the account** (`auth.json`, `PUT /api/auth/prefs`, `ui_lang`/`ui_theme` in `/api/auth/status`), applies in every browser and after sign-in; changing the language reloads the page, with open connections only after asking. The top-bar light/dark buttons change the same setting. Open access: browser only.
+- F1 guide "Language and color scheme" (de/en/fr), guide 30, tests API-PREFS-01/02 and UI-30.
+
 ## [1.61.2](https://github.com/Traxpoint/av-pilot/releases/tag/v1.61.2) – 2026-12-15
 
 Help and guides brought up to date / Hilfe und Anleitungen auf den aktuellen Stand gebracht

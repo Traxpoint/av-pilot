@@ -71,7 +71,7 @@ From v1.61.0 ready-made images are in the GitHub Container Registry (`ghcr.io/tr
 docker run -d --restart unless-stopped --name av-pilot \
   -p 8080:8080 \
   -v avpilot-data:/data \
-  ghcr.io/traxpoint/av-pilot:1.62.0
+  ghcr.io/traxpoint/av-pilot:1.63.0
 ```
 
 Without registry access (offline) the same image is available as an `.app` file in the
@@ -107,7 +107,7 @@ SNMP traps):
 docker run -d --restart unless-stopped --name av-pilot --network host \
   -e TFTP_SERVER=on -e SFTP_SERVER=on \
   -v avpilot-data:/data \
-  ghcr.io/traxpoint/av-pilot:1.62.0
+  ghcr.io/traxpoint/av-pilot:1.63.0
 ```
 
 Your own certificate, e.g. from an internal CA:
@@ -117,7 +117,7 @@ docker run -d --restart unless-stopped --name av-pilot -p 8080:8080 \
   -v avpilot-data:/data \
   -v /path/to/certs:/certs:ro \
   -e TLS_CERT=/certs/server.crt -e TLS_KEY=/certs/server.key \
-  ghcr.io/traxpoint/av-pilot:1.62.0
+  ghcr.io/traxpoint/av-pilot:1.63.0
 ```
 
 Log archive on a USB drive or additional SSD (writable for UID 10001, see
@@ -127,7 +127,7 @@ Log archive on a USB drive or additional SSD (writable for UID 10001, see
 docker run -d --restart unless-stopped --name av-pilot -p 8080:8080 \
   -v avpilot-data:/data \
   -v /media/usb:/archive \
-  ghcr.io/traxpoint/av-pilot:1.62.0
+  ghcr.io/traxpoint/av-pilot:1.63.0
 ```
 
 All settings: [configuration](docs/en/configuration.md).

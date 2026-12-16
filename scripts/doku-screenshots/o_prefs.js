@@ -1,4 +1,4 @@
-// Hilfe → Persönlich (v1.62): Sprache und Farbschema am Benutzerkonto.
+// Hilfe → Persönlich (v1.63): Sprache und Farbschema am Benutzerkonto.
 // Braucht eine Demo-Installation (Passwort wie seed.js), z. B. DATA_DIR=/tmp/avdata TLS_MODE=off PORT=8080.
 // Aufruf: node o_prefs.js de|en|fr
 //   de/en → docs/bilder/72-persoenlich(-en).png

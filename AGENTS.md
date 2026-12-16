@@ -76,7 +76,7 @@ als Linux-Pakete (.deb/.rpm/tar.gz) – siehe „Linux-Pakete“ unten. Windows/
 - LDAP: Bind als Benutzer (bind_dn_template), dann memberOf-Suche
   (service_dn falls nötig – osixia-ACLs!), Auto-Provision + Mapping bei jedem Login.
 - i18n: nur Frontend (static/i18n.js). Sprache = localStorage avpilot_lang (feste Sprache des Benutzers),
-  sonst navigator.language (de/fr → sonst Englisch). Persönliche Einstellungen (seit v1.62): User.ui (UiPrefs
+  sonst navigator.language (de/fr → sonst Englisch). Persönliche Einstellungen (seit v1.63): User.ui (UiPrefs
   lang/theme, auth.rs UI_LANGS/UI_THEMES) in auth.json, PUT /api/auth/prefs (eigene, auch bei ausstehendem
   Passwortwechsel), /api/auth/status liefert ui_lang/ui_theme; refreshAuthStatus → applyAccountPrefs (Farbschema
   sofort, Sprache per Neuladen nur ohne offene Tabs), Theme.set(mode, save) speichert am Konto. UI: Hilfe → Reiter

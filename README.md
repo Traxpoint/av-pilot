@@ -72,7 +72,7 @@ Fertige Images liegen ab v1.61.0 in der GitHub Container Registry (`ghcr.io/trax
 docker run -d --restart unless-stopped --name av-pilot \
   -p 8080:8080 \
   -v avpilot-data:/data \
-  ghcr.io/traxpoint/av-pilot:1.62.0
+  ghcr.io/traxpoint/av-pilot:1.63.0
 ```
 
 Ohne Registry-Zugang (offline) gibt es dasselbe Image als `.app`-Datei in den
@@ -108,7 +108,7 @@ und SNMP-Traps):
 docker run -d --restart unless-stopped --name av-pilot --network host \
   -e TFTP_SERVER=on -e SFTP_SERVER=on \
   -v avpilot-data:/data \
-  ghcr.io/traxpoint/av-pilot:1.62.0
+  ghcr.io/traxpoint/av-pilot:1.63.0
 ```
 
 Eigenes Zertifikat, z. B. von der internen CA:
@@ -118,7 +118,7 @@ docker run -d --restart unless-stopped --name av-pilot -p 8080:8080 \
   -v avpilot-data:/data \
   -v /pfad/zu/certs:/certs:ro \
   -e TLS_CERT=/certs/server.crt -e TLS_KEY=/certs/server.key \
-  ghcr.io/traxpoint/av-pilot:1.62.0
+  ghcr.io/traxpoint/av-pilot:1.63.0
 ```
 
 Log-Archiv auf einem USB-Laufwerk oder einer zusätzlichen SSD (Schreibrecht für UID 10001,
@@ -128,7 +128,7 @@ siehe [Anleitung 10](docs/anleitungen/10-logging.md#externen-speicher-einbinden-
 docker run -d --restart unless-stopped --name av-pilot -p 8080:8080 \
   -v avpilot-data:/data \
   -v /media/usb:/archive \
-  ghcr.io/traxpoint/av-pilot:1.62.0
+  ghcr.io/traxpoint/av-pilot:1.63.0
 ```
 
 Alle Einstellungen: [Konfiguration](docs/referenz/konfiguration.md).

@@ -1,4 +1,4 @@
-// API-PREFS: Persönliche Einstellungen (Sprache, Farbschema) am Benutzerkonto (seit v1.62.0).
+// API-PREFS: Persönliche Einstellungen (Sprache, Farbschema) am Benutzerkonto (seit v1.63.0).
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { startApp, setupAdmin, createUser, login, client } from "../lib/harness.mjs";
