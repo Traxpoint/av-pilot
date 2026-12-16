@@ -61,6 +61,7 @@
   "auth::tests::sftp_password_rules": "SFTP-Login: nur Konten mit Passwort, ohne TOTP und ohne Standardpasswort",
   "auth::tests::totp_code_only_once_per_user": "TOTP: ein Code gilt je Benutzer nur einmal (kein Wiederverwenden mitgelesener Codes), unabhängig von Groß-/Kleinschreibung",
   "auth::tests::totp_rfc6238_vector": "TOTP stimmt mit dem Testvektor aus RFC 6238 überein",
+  "auth::tests::ui_prefs_per_user_persist_and_validate": "Sprache und Farbschema pro Benutzer: nur erlaubte Werte, nur übergebene Felder ändern sich, bleiben nach Neustart erhalten, leer = Browser-/OS-Vorgabe",
   "auth::tests::ws_ticket_expires": "WebSocket-Ticket läuft nach 60 s ab",
   "auth::tests::ws_ticket_single_use": "WebSocket-Ticket gilt nur einmal",
   "av::tests::artnet_poll_and_reply": "Art-Net: ArtPoll wird gebaut, ArtPollReply ausgewertet",
