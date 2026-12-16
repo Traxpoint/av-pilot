@@ -12,6 +12,10 @@ Other distributions (x86_64, glibc ≥ 2.28): extract
   av-pilot-<version>-linux-x86_64.tar.gz and run ./av-pilot-starten.sh
   (data in the "data" folder next to it).
 
+Application menu (KDE, GNOME, XFCE …): the packages add "AV Pilot" by
+themselves (opens the interface in the browser, starts the service if needed).
+tar.gz: run ./install-desktop.sh once (remove: ./install-desktop.sh --uninstall).
+
 Then open https://<computer>:8080, accept the certificate warning and sign in
 with admin / password (you must change it).
 
