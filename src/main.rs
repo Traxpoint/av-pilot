@@ -40,6 +40,7 @@ mod snmp;
 mod ssh_client;
 mod startgate;
 mod state;
+mod statusboard;
 mod sync;
 mod telnet;
 mod terminal;
@@ -182,6 +183,7 @@ async fn main() -> anyhow::Result<()> {
     fwsvc::init(state.clone()).await;
     // Firmware-Installationen (Aufträge, Planer)
     fwjobs::init(state.clone());
+    statusboard::init(&state.data_dir);
 
     // SNMP: Hintergrund-Abfrage der Geräte + Trap-Empfänger (Default an, udp/1162,
     // da der Container ohne Root läuft; SNMP_TRAP=off schaltet ab)
@@ -791,6 +793,19 @@ fn app_routes(state: Arc<AppState>) -> Router {
         .route("/api/snmp/mail/test", post(devices::test_mail))
         .route("/api/alerts", get(alerts::list_alerts))
         .route("/api/alerts/summary", get(alerts::alert_summary))
+        .route("/api/status/overview", get(statusboard::overview))
+        .route(
+            "/api/status/displays",
+            get(statusboard::list_displays).post(statusboard::create_display),
+        )
+        .route(
+            "/api/status/displays/{id}",
+            put(statusboard::update_display).delete(statusboard::delete_display),
+        )
+        .route(
+            "/api/status/displays/{id}/renew",
+            post(statusboard::renew_display),
+        )
         .route(
             "/api/alerts/config",
             get(alerts::get_config).put(alerts::put_config),
@@ -844,6 +859,7 @@ fn app_routes(state: Arc<AppState>) -> Router {
         .route("/health", get(health_live))
         .route("/api/health", get(health::api_health))
         .route("/", get(index))
+        .route("/status", get(status_page))
         .route("/{*path}", get(serve_static))
         .layer(DefaultBodyLimit::max(DEFAULT_BODY_LIMIT))
         .layer(middleware::from_fn_with_state(
@@ -939,6 +955,8 @@ async fn auth_middleware(
         && path != "/api/auth/login"
         && path != "/api/auth/oidc/login"
         && path != "/api/auth/oidc/callback"
+        // Statusanzeige: Anzeige-Link ODER Sitzung – prüft der Handler selbst
+        && path != "/api/status/overview"
         && !path.starts_with("/api/peer/");
     if protected && !state.auth.open_access() {
         let header_token = req
@@ -994,6 +1012,11 @@ async fn health_live() -> Response {
 
 async fn index(headers: axum::http::HeaderMap) -> Response {
     serve_embedded("index.html", &apphub::request_base(&headers))
+}
+
+/// Statusanzeige (Wand-/Leitstellenbildschirm), siehe statusboard.rs
+async fn status_page(headers: axum::http::HeaderMap) -> Response {
+    serve_embedded("status.html", &apphub::request_base(&headers))
 }
 
 async fn serve_static(Path(path): Path<String>, headers: axum::http::HeaderMap) -> Response {

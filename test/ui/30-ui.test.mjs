@@ -757,6 +757,82 @@ describe("Weboberfläche im Browser", opt, () => {
     }
   });
 
+  test("UI-31 Statusanzeige: Anzeige-Link anlegen, Seite ohne Anmeldung, barrierearm bedienbar, Quittier-Anmeldung", async () => {
+    const admin = await setupAdminApi();
+    await admin.post("/api/devices", { name: "UI-Status-Encoder", host: "198.51.100.71", group: "Halle 2" });
+    const g = await admin.post("/api/user-groups", { name: "UI-Quittierer", ack_alerts: true });
+    await createUser(admin, "ui-quitt", "Ui-Quitt-2026!", [g.json.id]).catch(() => {});
+    await createUser(admin, "ui-nurlesen", "Ui-Lesen-2026!").catch(() => {});
+    const page = await newPage();
+    await uiLogin(page);
+    // Geräte & Überwachung → Statusanzeige → Anzeige-Link anlegen
+    await page.click("#btn-devices");
+    await page.waitForSelector("#win-devices:not(.hidden)");
+    await page.click("#btn-dev-status");
+    await page.waitForSelector(".sbd-view .sbd-form");
+    await page.fill(".sbd-view > .sbd-form input[type=text]", "UI-Wand");
+    await page.click(".sbd-view > .sbd-form .btn.primary");
+    await page.waitForSelector(".sbd-link:not(.hidden) input");
+    const url = await page.inputValue(".sbd-link input");
+    assert.match(url, /\/status#key=[0-9a-f]{64}$/);
+    assert.equal(await page.locator(".sbd-card", { hasText: "UI-Wand" }).count(), 1);
+    await page.context().close();
+    // Wandbildschirm: eigener Browser ohne Anmeldung
+    const ctx = await browser.newContext({ locale: "de-DE", viewport: { width: 1600, height: 1000 } });
+    const wall = await ctx.newPage();
+    wall.on("pageerror", (e) => errors.push(`status: ${e.message}`));
+    await wall.goto(url);
+    await wall.waitForSelector(".sb-if");
+    assert.ok(!wall.url().includes("key="), "Schlüssel bleibt in der Adresszeile");
+    assert.equal(await wall.textContent("#sb-name"), "UI-Wand");
+    assert.equal(await wall.getAttribute("html", "lang"), "de");
+    // Gerät außerhalb der lokalen Netze → Kachel „Ohne Schnittstelle“; Zustand als Symbol UND Text
+    const tile = wall.locator(".sb-if", { hasText: "Ohne Schnittstelle" });
+    assert.equal(await tile.count(), 1);
+    assert.match(await tile.textContent(), /Geräte/);
+    for (const st of await wall.locator(".sb-if-state, .sb-dev-state").all()) {
+      assert.ok((await st.locator("svg").count()) === 1 && (await st.textContent()).trim().length > 2, "Zustand ohne Symbol oder Text");
+    }
+    // Jeder Knopf hat einen zugänglichen Namen
+    const unnamed = await wall.evaluate(() => [...document.querySelectorAll("button")].filter((b) => b.offsetParent && !(b.getAttribute("aria-label") || b.textContent.trim())).map((b) => b.id || b.className));
+    assert.deepEqual(unnamed, []);
+    // Tastatur: Schnittstelle filtern
+    await tile.focus();
+    await wall.keyboard.press("Enter");
+    await wall.waitForFunction(() => document.querySelector('.sb-if[aria-pressed="true"]'));
+    assert.match(await wall.textContent("#sb-dev-scope"), /Ohne Schnittstelle/);
+    assert.ok(await wall.locator(".sb-dev", { hasText: "UI-Status-Encoder" }).count());
+    await wall.waitForFunction(() => /Ohne Schnittstelle/.test(document.querySelector("#sb-live").textContent));
+    // Schrift größer, Kontrast-Modus
+    await wall.click("#sb-larger");
+    assert.equal(await wall.evaluate(() => getComputedStyle(document.documentElement).fontSize), "20.25px");
+    await wall.click("#sb-theme");
+    await wall.click("#sb-theme");
+    assert.equal(await wall.getAttribute("html", "data-sb-theme"), "contrast");
+    // Quittier-Anmeldung: ohne Recht abgewiesen, mit Recht angemeldet (Token nur im Speicher)
+    await wall.click("#sb-login-btn");
+    await wall.fill("#sb-user", "ui-nurlesen");
+    await wall.fill("#sb-pass", "Ui-Lesen-2026!");
+    await wall.click("#sb-login-ok");
+    await wall.waitForFunction(() => document.querySelector("#sb-login-err").textContent.length > 5);
+    assert.match(await wall.textContent("#sb-login-err"), /darf keine Alarme quittieren/);
+    await wall.fill("#sb-user", "ui-quitt");
+    await wall.fill("#sb-pass", "Ui-Quitt-2026!");
+    await wall.click("#sb-login-ok");
+    await wall.waitForSelector("#sb-acker:not(.hidden)");
+    assert.match(await wall.textContent("#sb-acker"), /ui-quitt/);
+    assert.equal(await wall.evaluate(() => localStorage.getItem("avpilot_token")), null, "Quittier-Anmeldung gespeichert");
+    await wall.click("#sb-acker button");
+    await wall.waitForSelector("#sb-acker", { state: "hidden" });
+    // Widerruf: Seite zeigt „kein Zugang“
+    const id = (await admin.get("/api/status/displays")).json.displays.find((d) => d.name === "UI-Wand").id;
+    await admin.del(`/api/status/displays/${id}`);
+    await wall.reload();
+    await wall.waitForSelector("#sb-gate:not(.hidden)");
+    assert.match(await wall.textContent("#sb-gate"), /widerrufen/);
+    await ctx.close();
+  });
+
   test("UI-13 Keine JavaScript-Fehler über alle Browser-Tests", () => {
     assert.deepEqual(errors, []);
   });

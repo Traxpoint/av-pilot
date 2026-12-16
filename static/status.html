@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="avp-base" content="">
+<meta name="robots" content="noindex">
+<title>AV Pilot – Status</title>
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="alternate icon" type="image/png" href="favicon.png">
+<link rel="stylesheet" href="status.css">
+</head>
+<body>
+<a class="sb-skip" href="#sb-alerts-h" data-i18n="sb.skip">Skip to alerts</a>
+<header class="sb-top">
+  <div class="sb-brand">
+    <img src="icon.svg" alt="" width="32" height="32">
+    <div>
+      <h1 data-i18n="sb.title">Status display</h1>
+      <div class="sb-sub" id="sb-name"></div>
+    </div>
+  </div>
+  <div class="sb-overall" id="sb-overall" role="status" aria-live="polite"></div>
+  <div class="sb-clock" id="sb-clock" aria-hidden="true"></div>
+  <div class="sb-tools" role="toolbar" data-i18n-title="sb.tools" aria-label="Display settings">
+    <span class="sb-updated" id="sb-updated"></span>
+    <button class="sb-btn" id="sb-pause" aria-pressed="false" data-icon="pause" data-icon-size="20"><span data-i18n="sb.pause">Pause</span></button>
+    <button class="sb-btn" id="sb-smaller" data-icon="a-arrow-down" data-icon-size="20" data-i18n-title="sb.smaller" title="Smaller text" aria-label="Smaller text"></button>
+    <button class="sb-btn" id="sb-larger" data-icon="a-arrow-up" data-icon-size="20" data-i18n-title="sb.larger" title="Larger text" aria-label="Larger text"></button>
+    <button class="sb-btn" id="sb-theme" data-icon="sun-moon" data-icon-size="20"><span id="sb-theme-label">Dark</span></button>
+    <button class="sb-btn" id="sb-full" data-icon="maximize" data-icon-size="20" data-i18n-title="sb.fullscreen" title="Full screen" aria-label="Full screen"></button>
+    <button class="sb-btn hidden" id="sb-login-btn" data-icon="log-in" data-icon-size="20"><span data-i18n="sb.login">Sign in to acknowledge</span></button>
+    <span class="sb-acker hidden" id="sb-acker"></span>
+  </div>
+</header>
+<div class="sb-banner hidden" id="sb-banner" role="alert"></div>
+<main class="sb-main" id="sb-main">
+  <div class="sb-gate hidden" id="sb-gate"></div>
+  <section class="sb-totals" id="sb-totals" aria-labelledby="sb-totals-h">
+    <h2 id="sb-totals-h" class="sb-vh" data-i18n="sb.totals">Summary</h2>
+    <div id="sb-totals-body" class="sb-totals-body"></div>
+  </section>
+  <div class="sb-cols">
+    <div class="sb-left">
+      <section aria-labelledby="sb-if-h">
+        <h2 id="sb-if-h" data-i18n="sb.ifaces">Network interfaces</h2>
+        <p class="sb-hint" data-i18n="sb.ifaces.hint">Select an interface to show only its devices.</p>
+        <ul class="sb-ifaces" id="sb-ifaces"></ul>
+      </section>
+      <section aria-labelledby="sb-dev-h">
+        <div class="sb-sec-head">
+          <h2 id="sb-dev-h"><span data-i18n="sb.devices">Devices</span> <span id="sb-dev-scope" class="sb-scope"></span></h2>
+          <button class="sb-btn small" id="sb-only-problems" aria-pressed="false" data-icon="list-filter" data-icon-size="18"><span data-i18n="sb.only_problems">Only problems</span></button>
+        </div>
+        <ul class="sb-devices" id="sb-devices"></ul>
+      </section>
+    </div>
+    <section class="sb-right" aria-labelledby="sb-alerts-h">
+      <h2 id="sb-alerts-h" tabindex="-1"><span data-i18n="sb.alerts">Open alerts</span> <span id="sb-alert-count" class="sb-scope"></span></h2>
+      <div id="sb-alerts"></div>
+    </section>
+  </div>
+</main>
+<div class="sb-vh" id="sb-live" aria-live="assertive" aria-atomic="true"></div>
+
+<dialog id="sb-login" aria-labelledby="sb-login-h">
+  <form id="sb-login-form" method="dialog">
+    <h2 id="sb-login-h" data-i18n="sb.login.title">Sign in to acknowledge</h2>
+    <p class="sb-hint" data-i18n="sb.login.hint">Sign in with your own account. You are signed out automatically after two minutes without activity.</p>
+    <label for="sb-user" data-i18n="sb.login.user">User name</label>
+    <input id="sb-user" type="text" autocomplete="username" required>
+    <label for="sb-pass" data-i18n="sb.login.pass">Password</label>
+    <input id="sb-pass" type="password" autocomplete="current-password">
+    <label for="sb-totp" data-i18n="sb.login.totp">One-time code (only with two-factor sign-in)</label>
+    <input id="sb-totp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="8">
+    <div class="sb-err" id="sb-login-err" role="alert"></div>
+    <div class="sb-dlg-acts">
+      <button type="button" class="sb-btn" id="sb-login-cancel" data-i18n="common.cancel">Cancel</button>
+      <button type="submit" class="sb-btn primary" id="sb-login-ok" data-i18n="sb.login.ok">Sign in</button>
+    </div>
+  </form>
+</dialog>
+<script src="base.js"></script>
+<script src="i18n.js"></script>
+<script src="icons.js"></script>
+<script src="status.js"></script>
+</body>
+</html>

@@ -680,7 +680,7 @@ async function renderUserGroups() {
       } catch (err) { toast(authErrorText(err.message), "error"); }
     });
     const meta = el("div", "kmeta ucard");
-    meta.innerHTML = `<div class="ucard-head"><div class="kname ucard-name"><span class="ucard-uname" title="${esc(g.name)}">${esc(g.name)}</span>${g.admin ? '<span class="badge-admin">Admin</span>' : ""}</div></div>
+    meta.innerHTML = `<div class="ucard-head"><div class="kname ucard-name"><span class="ucard-uname" title="${esc(g.name)}">${esc(g.name)}</span>${g.admin ? '<span class="badge-admin">Admin</span>' : ""}${g.ack_alerts && !g.admin ? `<span class="badge-ack">${esc(t("sec.groups.ack.badge"))}</span>` : ""}</div></div>
       <div class="kfp ucard-status">${t("sec.groups.col.members")}: ${g.members}</div>`;
     row.appendChild(meta);
     const acts = el("div", "ucard-actions");
@@ -692,6 +692,18 @@ async function renderUserGroups() {
       catch (err) { toast(authErrorText(err.message), "error"); }
     };
     acts.appendChild(bToggle);
+    // Recht „Alarme quittieren“ (Admins dürfen es immer)
+    if (!g.admin) {
+      const bAck = iconButton("btn small", g.ack_alerts ? "bell-off" : "check-check",
+        t(g.ack_alerts ? "sec.groups.ack.revoke.title" : "sec.groups.ack.grant.title"),
+        t(g.ack_alerts ? "sec.groups.ack.revoke" : "sec.groups.ack.grant"), 14);
+      bAck.setAttribute("aria-pressed", String(!!g.ack_alerts));
+      bAck.onclick = async () => {
+        try { await api(`/api/user-groups/${g.id}`, { method: "PUT", json: { ack_alerts: !g.ack_alerts } }); renderUserGroups(); }
+        catch (err) { toast(authErrorText(err.message), "error"); }
+      };
+      acts.appendChild(bAck);
+    }
     meta.appendChild(acts);
     const bDel = iconEl("button", "btn small danger", "trash-2");
     bDel.title = t("sec.groups.delete.title");
@@ -722,11 +734,11 @@ async function renderGroupPicker() {
 }
 
 async function createUserGroup() {
-  const body = { name: $("#ug-name").value.trim(), admin: $("#ug-admin").checked };
+  const body = { name: $("#ug-name").value.trim(), admin: $("#ug-admin").checked, ack_alerts: $("#ug-ack").checked };
   if (!body.name) { toast(t("err.group_name_required"), "error"); return; }
   try {
     await api("/api/user-groups", { method: "POST", json: body });
-    $("#ug-name").value = ""; $("#ug-admin").checked = false;
+    $("#ug-name").value = ""; $("#ug-admin").checked = false; $("#ug-ack").checked = false;
     toast(t("sec.groups.created", { name: body.name }));
     renderUserGroups(); renderGroupPicker(); renderLdapGroupPickers();
   } catch (err) { toast(authErrorText(err.message), "error"); }
@@ -4242,6 +4254,7 @@ function renderDevDetail() {
   if (DEV.view === "thresholds") return renderThresholdView(pane);
   if (DEV.view === "customstd") return renderCustomStdView(pane);
   if (DEV.view === "demo") return renderDemoView(pane);
+  if (DEV.view === "statusboard") return renderStatusboardView(pane);
   const d = DEV.view === "new" ? { id: null, name: "", host: "", group: "", standards: [], evidence: [], snmp: { enabled: false, version: "v2c", port: 161, auth: "sha256", privp: "aes", poll_interval: 300, poll_inherit: true, v3_user: "", context: "" }, access: {}, monitor: {}, standards_manual: [], standards_excluded: [] } : DEV.list.find((x) => x.id === DEV.sel);
   if (!d) {
     pane.appendChild(el("div", "muted dev-placeholder", t("dev.select")));
@@ -5877,6 +5890,154 @@ function alertTable(alerts, ro, reload, showDevice = true) {
   }
   table.appendChild(tb);
   return table;
+}
+
+// --- Statusanzeige (/status) und Anzeige-Links (seit v1.62, statusboard.rs) ----------
+function statusPageUrl(key) {
+  return location.origin + u("/status") + (key ? "#key=" + key : "");
+}
+
+function showDisplayLink(box, name, key) {
+  box.innerHTML = "";
+  box.classList.remove("hidden");
+  box.appendChild(el("div", "sbd-link-title", t("sbd.link.title", { name })));
+  const row = el("div", "sbd-link-row");
+  const inp = el("input");
+  inp.type = "text"; inp.readOnly = true; inp.value = statusPageUrl(key);
+  inp.setAttribute("aria-label", t("sbd.link.aria"));
+  inp.onfocus = () => inp.select();
+  const bCopy = iconButton("btn small with-icon", "copy", t("sbd.link.copy"), t("sbd.link.copy"), 14);
+  bCopy.onclick = async () => {
+    try { await navigator.clipboard.writeText(inp.value); toast(t("sbd.link.copied")); }
+    catch (_) { inp.select(); prompt(t("sbd.link.copy"), inp.value); }
+  };
+  row.append(inp, bCopy);
+  box.appendChild(row);
+  box.appendChild(el("div", "muted small", t("sbd.link.once")));
+  inp.focus();
+}
+
+async function renderStatusboardView(pane) {
+  const head = el("div", "dev-head");
+  const big = el("div", "dev-head-icon");
+  big.innerHTML = icon("monitor", 28);
+  head.appendChild(big);
+  const ht = el("div", "dev-head-text");
+  ht.appendChild(el("div", "dev-head-name", t("sbd.title")));
+  ht.appendChild(el("div", "muted", t("sbd.subtitle")));
+  head.appendChild(ht);
+  pane.appendChild(head);
+  const body = el("div", "dev-form sbd-view");
+  pane.appendChild(body);
+  body.appendChild(el("p", "muted", t("sbd.intro")));
+  const bar = el("div", "archive-actions");
+  const bOpen = iconButton("btn primary with-icon", "external-link", t("sbd.open.title"), t("sbd.open"), 16);
+  bOpen.onclick = () => window.open(u("/status"), "_blank", "noopener");
+  bar.appendChild(bOpen);
+  body.appendChild(bar);
+  if (!S.isAdmin) {
+    body.appendChild(el("p", "muted small", t("sbd.admin_only")));
+    return;
+  }
+  body.appendChild(el("h3", "sbd-h", t("sbd.links")));
+  body.appendChild(el("p", "muted small", t("sbd.links.hint")));
+  const linkBox = el("div", "sbd-link hidden");
+  linkBox.setAttribute("role", "status");
+  body.appendChild(linkBox);
+  const list = el("div", "sbd-list");
+  body.appendChild(list);
+  let r;
+  try { r = await api("/api/status/displays"); } catch (e) { list.appendChild(el("div", "err", e.message)); return; }
+  if (DEV.view !== "statusboard") return;
+  const ifaceNames = (r.interfaces || []).map((i) => i.name);
+  const ifacePicker = (selected) => {
+    const w = el("fieldset", "sbd-ifaces");
+    const lg = el("legend", "", t("sbd.ifaces"));
+    w.appendChild(lg);
+    if (!ifaceNames.length) w.appendChild(el("span", "muted small", t("sbd.ifaces.none")));
+    for (const n of ifaceNames) {
+      const lbl = el("label", "radio");
+      const cb = el("input");
+      cb.type = "checkbox"; cb.value = n; cb.checked = selected.includes(n);
+      lbl.append(cb, document.createTextNode(" " + n));
+      w.appendChild(lbl);
+    }
+    w.appendChild(el("div", "muted small", t("sbd.ifaces.hint")));
+    return w;
+  };
+  const pickedIfaces = (w) => [...w.querySelectorAll("input:checked")].map((c) => c.value);
+  const editForm = (d, onSave, onCancel) => {
+    const f = el("div", "sbd-form");
+    const lName = el("label", "", t("sbd.name"));
+    const iName = el("input"); iName.type = "text"; iName.maxLength = 60; iName.value = d.name || "";
+    iName.placeholder = t("sbd.name.ph");
+    lName.appendChild(iName);
+    const lAllow = el("label", "", t("sbd.allow"));
+    const iAllow = el("textarea"); iAllow.rows = 2; iAllow.value = d.allow || "";
+    iAllow.placeholder = t("sbd.allow.ph");
+    lAllow.appendChild(iAllow);
+    const ifs = ifacePicker(d.ifaces || []);
+    const acts = el("div", "archive-actions");
+    const bSave = el("button", "btn primary small", t(d.id ? "common.save" : "sbd.create"));
+    bSave.onclick = () => onSave({ name: iName.value.trim(), allow: iAllow.value, ifaces: pickedIfaces(ifs) }, bSave);
+    acts.appendChild(bSave);
+    if (onCancel) { const bC = el("button", "btn small", t("common.cancel")); bC.onclick = onCancel; acts.appendChild(bC); }
+    f.append(lName, lAllow, el("div", "muted small", t("sbd.allow.hint")), ifs, acts);
+    return f;
+  };
+  const reload = () => { if (DEV.view === "statusboard") renderDevDetail(); };
+  if (!r.displays.length) list.appendChild(el("div", "muted dev-placeholder", t("sbd.none")));
+  for (const d of r.displays) {
+    const card = el("div", "sbd-card");
+    const h = el("div", "sbd-card-head");
+    h.innerHTML = `${icon("monitor", 18)}<b>${esc(d.name)}</b>`;
+    card.appendChild(h);
+    const info = el("div", "muted small");
+    info.innerHTML = [
+      esc(t("sbd.allow.show", { v: d.allow || t("sbd.allow.all") })),
+      esc(t("sbd.ifaces.show", { v: (d.ifaces || []).length ? d.ifaces.join(", ") : t("sbd.ifaces.all") })),
+      esc(d.last_used ? t("sbd.last_used", { time: fmtTime(d.last_used), ip: d.last_ip || "?" }) : t("sbd.never_used")),
+      esc(t("sbd.created", { time: fmtTime(d.created_at), user: d.created_by || "-" })),
+    ].join("<br>");
+    card.appendChild(info);
+    const acts = el("div", "archive-actions");
+    const bEdit = iconButton("btn small with-icon", "pencil", t("sbd.edit"), t("sbd.edit"), 14);
+    bEdit.onclick = () => {
+      const f = editForm(d, async (body, b) => {
+        b.disabled = true;
+        try { await api(`/api/status/displays/${d.id}`, { method: "PUT", json: body }); toast(t("sbd.saved")); reload(); }
+        catch (e) { toast(e.message, "error"); b.disabled = false; }
+      }, () => f.remove());
+      card.appendChild(f);
+      f.querySelector("input").focus();
+    };
+    const bRenew = iconButton("btn small with-icon", "refresh-cw", t("sbd.renew.title"), t("sbd.renew"), 14);
+    bRenew.onclick = async () => {
+      if (!confirm(t("sbd.renew.confirm", { name: d.name }))) return;
+      try { const x = await api(`/api/status/displays/${d.id}/renew`, { method: "POST" }); showDisplayLink(linkBox, d.name, x.key); }
+      catch (e) { toast(e.message, "error"); }
+    };
+    const bDel = iconButton("btn small danger with-icon", "trash-2", t("sbd.delete.title"), t("sbd.delete"), 14);
+    bDel.onclick = async () => {
+      if (!confirm(t("sbd.delete.confirm", { name: d.name }))) return;
+      try { await api(`/api/status/displays/${d.id}`, { method: "DELETE" }); toast(t("sbd.deleted")); reload(); }
+      catch (e) { toast(e.message, "error"); }
+    };
+    acts.append(bEdit, bRenew, bDel);
+    card.appendChild(acts);
+    list.appendChild(card);
+  }
+  body.appendChild(el("h3", "sbd-h", t("sbd.new")));
+  body.appendChild(editForm({}, async (b, btn) => {
+    if (!b.name) { toast(t("sbd.name.required"), "error"); return; }
+    btn.disabled = true;
+    try {
+      const x = await api("/api/status/displays", { method: "POST", json: b });
+      await renderDevDetail();
+      const box = document.querySelector(".sbd-link");
+      if (box) showDisplayLink(box, x.display.name, x.key);
+    } catch (e) { toast(e.message, "error"); btn.disabled = false; }
+  }));
 }
 
 function renderAlertView(pane) {
@@ -8446,6 +8607,7 @@ const HELP_GUIDES = [
   { id: "start", icon: "log-in", steps: ["login", "pwchange", "main"] },
   { id: "conn", icon: "plus", steps: ["conn"] },
   { id: "devview", icon: "activity", steps: ["devview", "devview2"] },
+  { id: "status", icon: "monitor", steps: ["status", "status-links", "status-ack"] },
   { id: "device", icon: "network-tree", admin: true, steps: ["dev-new", "tree", "access"] },
   { id: "disc", icon: "radar", admin: true, steps: ["disc", "disc2", "disc-light", "disc-plat"] },
   { id: "cstd", icon: "star", admin: true, steps: ["cstd", "cstd-test", "cstd-disc"] },
@@ -9638,6 +9800,7 @@ function init() {
   $("#btn-dev-thresholds").onclick = () => { DEV.view = "thresholds"; renderDevTree(); renderDevDetail(); };
   $("#btn-dev-stds").onclick = () => { DEV.view = "customstd"; DEV.cstdSel = null; renderDevTree(); renderDevDetail(); };
   $("#btn-dev-demo").onclick = () => { DEV.view = "demo"; renderDevTree(); renderDevDetail(); };
+  $("#btn-dev-status").onclick = () => { DEV.view = "statusboard"; renderDevTree(); renderDevDetail(); };
   $("#btn-macro-save").onclick = saveMacroEditor;
   $("#btn-macro-folder-ok").onclick = saveMacroFolderDialog;
   $("#macro-folder-path").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); saveMacroFolderDialog(); } };

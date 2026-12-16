@@ -554,6 +554,11 @@ impl Devices {
         self.store.rd().devices.clone()
     }
 
+    /// Letzter Prüfstatus eines Geräts (Kopie).
+    pub fn status_of(&self, id: &str) -> Option<DeviceStatus> {
+        self.status.lk().get(id).cloned()
+    }
+
     pub fn status_online(&self, id: &str) -> String {
         self.status
             .lk()

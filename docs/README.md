@@ -38,6 +38,7 @@ eintragen; die Nummern entsprechen den Schritten im Text.
 | 27 | [Einstellungen: alle Parameter im Admin-Menü](anleitungen/27-einstellungen.md) | Admins |
 | 28 | [AV Pilot unter Linux installieren (.deb, .rpm)](anleitungen/28-installation-linux.md) | Admins |
 | 29 | [AV Pilot und der NETGEAR Align AppHub](anleitungen/29-align-apphub.md) | Admins |
+| 31 | [Statusanzeige für Wand- und Leitstellenbildschirme](anleitungen/31-statusanzeige.md) | alle (Anzeige-Links: Admins) |
 
 **Einrichtung per Umgebungsvariablen** (seit v1.59 einfacher im Admin-Menü **Einstellungen**, Anleitung 27; sonst am Align Controller in der App-Verwaltung):
 

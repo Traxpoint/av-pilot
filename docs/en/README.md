@@ -35,6 +35,7 @@ app: press **F1** and open the **Guides** tab.
 | 27 | [Settings: all parameters in the admin menu](guides/27-settings.md) | admins |
 | 28 | [Install AV Pilot on Linux (.deb, .rpm)](guides/28-install-linux.md) | admins |
 | 29 | [AV Pilot and the NETGEAR Align AppHub](guides/29-align-apphub.md) | admins |
+| 31 | [Status display for wall and control-room screens](guides/31-status-display.md) | all (display links: admins) |
 
 **Setup with environment variables** (since v1.59 easier in the admin menu **Settings**, guide 27; otherwise on the Align Controller in the app management):
 

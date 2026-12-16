@@ -475,6 +475,12 @@ pub async fn auth_status(
         .or_else(|| session_user(&state, &headers));
     let is_admin = au.as_ref().map(|a| a.is_admin).unwrap_or(open);
     let groups = au.as_ref().map(|a| a.groups.clone()).unwrap_or_default();
+    let can_ack = is_admin
+        || au
+            .as_ref()
+            .and_then(|a| a.username.as_deref())
+            .map(|u| state.auth.user_can_ack(u))
+            .unwrap_or(false);
     let must_change_password = au.as_ref().map(|a| a.must_change_password).unwrap_or(false);
     let totp = user
         .as_deref()
@@ -488,6 +494,7 @@ pub async fn auth_status(
         "authenticated": open || user.is_some(),
         "username": user,
         "is_admin": is_admin,
+        "can_ack": can_ack,
         "groups": groups,
         "totp_enabled": totp,
         "vault_locked": vault_locked,
@@ -1181,6 +1188,7 @@ fn group_json(state: &AppState, g: &crate::auth::UserGroup) -> serde_json::Value
         "id": g.id,
         "name": g.name,
         "admin": g.admin,
+        "ack_alerts": g.ack_alerts,
         "members": members,
     })
 }
@@ -1203,6 +1211,7 @@ pub async fn list_user_groups(
 pub struct CreateUserGroupBody {
     pub name: String,
     pub admin: Option<bool>,
+    pub ack_alerts: Option<bool>,
 }
 
 pub async fn create_user_group(
@@ -1213,7 +1222,11 @@ pub async fn create_user_group(
     require_admin(&state, &headers)?;
     let g = state
         .auth
-        .create_group(&body.name, body.admin.unwrap_or(false))
+        .create_group(
+            &body.name,
+            body.admin.unwrap_or(false),
+            body.ack_alerts.unwrap_or(false),
+        )
         .map_err(ApiError::bad_request)?;
     Ok(Json(group_json(&state, &g)))
 }
@@ -1222,6 +1235,7 @@ pub async fn create_user_group(
 pub struct UpdateUserGroupBody {
     pub name: Option<String>,
     pub admin: Option<bool>,
+    pub ack_alerts: Option<bool>,
 }
 
 pub async fn update_user_group(
@@ -1233,7 +1247,7 @@ pub async fn update_user_group(
     require_admin(&state, &headers)?;
     let g = state
         .auth
-        .update_group(&id, body.name.as_deref(), body.admin)
+        .update_group(&id, body.name.as_deref(), body.admin, body.ack_alerts)
         .map_err(ApiError::bad_request)?;
     Ok(Json(group_json(&state, &g)))
 }
