@@ -60,7 +60,7 @@ tmp="${TMPDIR:-/tmp}/av-pilot-install-$$.desktop"
 cat > "$tmp" <<DESKTOP_END
 [Desktop Entry]
 Type=Application
-Version=1.5
+Version=1.4
 Name=AV Pilot
 GenericName=AV Device Manager
 GenericName[de]=AV-Geräte-Verwaltung
