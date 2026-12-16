@@ -1,0 +1,70 @@
+# 31 · Status display for wall and control-room screens
+
+The state of all devices and of the AV LAN per network interface, with the open alerts, on one full-screen page –
+also on a screen without sign-in through a **display link**. The guide is also in the app: **F1** → **Guides** →
+*Status display for wall and control-room screens*.
+
+The page is at `/status` (with `BASE_PATH` set, at `<BASE_PATH>/status`) and refreshes itself every 10 seconds. It is
+built for large screens and distance: large text, high contrast, every state as a symbol **and** text (never by colour
+alone), fully keyboard-operable and labelled for screen readers.
+
+## Reading the status display
+
+![Status display](../../bilder/73-statusanzeige-en.png)
+
+1. **Overall state** at the top: *All OK*, *Warnings* or *n problem(s)*. The number of open critical alerts is also in
+   the browser tab title.
+2. **Overview**: devices in total, reachable, unreachable, unknown/stale plus open critical alerts and warnings.
+3. **Network interfaces**: per LAN/Wi-Fi interface the link state and speed (from the operating system), addresses,
+   number of devices and alerts. AV Pilot assigns devices by their configured interface, otherwise by the matching
+   subnet; the rest is listed under *Without interface*. An interface set on devices but missing on the host is shown with
+   a warning. Click or Enter on an interface shows only its devices and alerts; click again to clear the filter.
+4. **Devices**: problems first; *Only problems* hides reachable devices.
+5. **Open alerts**: unacknowledged first, with device, value, duration and acknowledgement.
+6. **Controls** at the top right: pause/resume refresh, text smaller/larger (75–250 %), colour scheme *Dark*, *Light*
+   or *High contrast*, full screen. The browser remembers these settings.
+
+If the connection to AV Pilot is lost, a red notice with the time appears and the display fades. Screen readers
+announce new critical alerts automatically. The page follows the system settings for *reduce motion* and *high
+contrast* (Windows).
+
+**Open the status display:** *Devices & monitoring* → **Status display** → **Open status display**. It opens in a new
+tab with your own sign-in – this works for all users.
+
+## Creating a display link for a screen (admins)
+
+![Display links](../../bilder/74-anzeige-links-en.png)
+
+A display link opens the status display **without sign-in** and **read-only**, e.g. on a wall screen or a kiosk PC.
+
+1. *Devices & monitoring* → **Status display**. Under **New display link** enter a name (e.g. the screen's location).
+2. Optional **Allowed addresses**: IP addresses or networks (CIDR), e.g. the screen's IP. Empty = any device that
+   reaches the web interface.
+3. Optional **Show only these interfaces**: e.g. only the interface of one building section. Nothing selected = all.
+4. **Create link**. The link is shown **only once**: copy it and open it once in the screen's browser. The browser
+   remembers the key; the address bar no longer shows it.
+5. Each link shows addresses, interfaces and when it was last used from which address. **Edit** changes name,
+   addresses and interfaces; **New key** and **Revoke** block the old link immediately.
+
+AV Pilot stores only a SHA-256 hash of the key (`/data/status-displays.json`, mode 0600). Attempts with a wrong key are
+rate-limited like sign-in attempts and recorded in the audit log (`display.key_invalid`); so are create, edit, new key
+and revoke (`display.create`, `display.update`, `display.renew`, `display.delete`).
+
+> For the screen PC: start the browser in kiosk or full-screen mode (e.g. `chromium --kiosk "<link>"`) and turn off
+> the screen saver. With a self-signed certificate, install your own CA's root certificate on the PC
+> ([guide 21](21-certificate-authority.md)).
+
+## Acknowledging alerts on the status display
+
+![Acknowledging](../../bilder/75-quittieren-en.png)
+
+1. With a display link, **Acknowledge** on an alert (or **Sign in to acknowledge** at the top) opens the sign-in.
+2. Sign in with your **own** account, with a one-time code if two-factor sign-in is on.
+3. Admins and members of groups with the right **May acknowledge alerts** may acknowledge. An admin grants it under
+   *Security → Users & groups* with the button **Allow acknowledging** on the group (or when creating the group). Such
+   members need no admin rights; they may also acknowledge in the main window under **Alerts**.
+
+The sign-in applies to this tab only, is not stored and ends after **two minutes** without activity, with **Sign out**
+or when the tab is closed. The top bar shows who acknowledges and when the sign-out follows. Every acknowledgement is
+recorded with the user name in the alert and in the audit log. Anyone who opens the status display with their own
+session acknowledges directly – provided they have the right.

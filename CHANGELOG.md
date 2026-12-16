@@ -6,6 +6,23 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.65.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.65.0) – 2026-12-16
+
+Status display for wall and control-room screens / Statusanzeige für Wand- und Leitstellenbildschirme
+
+- **Statusanzeige `/status`:** Vollbildseite mit Gesamtzustand, Übersicht (Geräte gesamt/erreichbar/nicht erreichbar/unbekannt, offene kritische Alarme und Warnungen), dem AV-LAN je Netzwerkschnittstelle (Link-Zustand und Geschwindigkeit aus dem System, Adressen, Geräte, Alarme; Zuordnung über die eingestellte Schnittstelle, sonst über das Subnetz), Geräten (Störungen zuerst) und offenen Alarmen; Aktualisierung alle 10 s, Filter je Schnittstelle. Öffnen unter *Geräte & Überwachung* → **Statusanzeige**.
+- **Barrierefreiheit:** Zustand immer als Symbol und Text, Kontraste nach WCAG AA (Schema *Hoher Kontrast* AAA), Schriftgröße 75–250 %, Farbschemata Dunkel/Hell/Hoher Kontrast, vollständig per Tastatur mit deutlichem Fokus, Sprunglink, Beschriftungen und Live-Ansagen für Bildschirmleser (neue kritische Alarme, Verbindungsabbruch), Tabellen mit Überschriften, *Bewegung reduzieren* und Windows-Kontrastmodus werden beachtet.
+- **Anzeige-Links (Admins):** nur lesender Zugang ohne Anmeldung für Bildschirme, optional auf Adressen (CIDR) und Schnittstellen beschränkt, mit „zuletzt benutzt“, neuem Schlüssel und Widerruf. Gespeichert wird nur ein SHA-256-Hash; der Schlüssel steht nur im Fragment des Links und danach im Browser; Fehlversuche werden gebremst und protokolliert.
+- **Quittieren an der Statusanzeige** mit persönlicher Anmeldung (auch Zwei-Faktor), nur für diesen Tab, automatische Abmeldung nach 2 Minuten ohne Aktivität.
+- **Neues Gruppenrecht „Darf Alarme quittieren“** (*Sicherheit → Benutzer & Gruppen*): Mitglieder quittieren Alarme ohne Admin-Rechte, auch im Hauptfenster.
+- Demo-Szenario *Leitstelle* verteilt seine Geräte auf sechs simulierte Schnittstellen. Neue F1-Anleitung und Anleitung 31 (de/en), Tests API-STAT-01..03, UI-31 und 5 Unit-Tests.
+- **Status display `/status`:** full-screen page with overall state, overview (devices total/reachable/unreachable/unknown, open critical alerts and warnings), the AV LAN per network interface (link state and speed from the system, addresses, devices, alerts; assigned by the configured interface, otherwise by subnet), devices (problems first) and open alerts; refresh every 10 s, filter per interface. Open it under *Devices & monitoring* → **Status display**.
+- **Accessibility:** state always as symbol and text, WCAG AA contrast (*High contrast* scheme AAA), text size 75–250 %, colour schemes dark/light/high contrast, fully keyboard-operable with a clear focus, skip link, labels and live announcements for screen readers (new critical alerts, connection loss), tables with headers, *reduce motion* and Windows contrast mode respected.
+- **Display links (admins):** read-only access without sign-in for screens, optionally restricted to addresses (CIDR) and interfaces, with "last used", new key and revoke. Only a SHA-256 hash is stored; the key is only in the link fragment and then in the browser; failed attempts are rate-limited and logged.
+- **Acknowledging on the status display** with a personal sign-in (two-factor too), for this tab only, automatic sign-out after 2 minutes without activity.
+- **New group right "May acknowledge alerts"** (*Security → Users & groups*): members acknowledge alerts without admin rights, also in the main window.
+- Demo scenario *control room* spreads its devices over six simulated interfaces. New F1 guide and guide 31 (de/en), tests API-STAT-01..03, UI-31 and 5 unit tests.
+
 ## [1.63.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.63.0) – 2026-12-16
 
 Language and color scheme per user / Sprache und Farbschema pro Benutzer
@@ -29,7 +46,6 @@ Application menu entry for the Linux packages / Eintrag im Anwendungsmenü für 
 - **Right address:** at start the service writes its address (port, HTTP/HTTPS, base path – also from the admin menu Settings) to `/run/av-pilot/url` (new variable `AVPILOT_URL_FILE`, packages only); the launcher `av-pilot-open` reads it.
 - **tar.gz:** new script `install-desktop.sh` adds the entry for your own user (`~/.local/share`) or with sudo for everyone (`/usr/local/share`); `--uninstall` removes it. `av-pilot-starten.sh` only opens the browser when AV Pilot is already running.
 - **Checks:** the packages workflow validates the entry with `desktop-file-validate` and tests the launcher on Debian, Ubuntu, Rocky, Alma and Fedora. Guide 28, F1 help (de/en/fr) and README updated.
-
 ## [1.61.2](https://github.com/Traxpoint/av-pilot/releases/tag/v1.61.2) – 2026-12-15
 
 Help and guides brought up to date / Hilfe und Anleitungen auf den aktuellen Stand gebracht
