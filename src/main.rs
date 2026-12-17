@@ -68,6 +68,11 @@ use tracing_subscriber::EnvFilter;
 
 use crate::state::AppState;
 
+// Statisches musl-Binary (Container-Image): mimalloc statt des musl-Allokators
+#[cfg(target_env = "musl")]
+#[global_allocator]
+static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 static STATIC_DIR: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/static");
 
 /// Legt den rustls-Krypto-Provider prozessweit fest. Ohne diesen Aufruf

@@ -1,6 +1,6 @@
 [package]
 name = "av-pilot"
-version = "1.68.1"
+version = "1.69.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
 description = "AV-Geräte Verbindungsmanager und Überwachung für den NETGEAR Align Controller"
@@ -67,6 +67,11 @@ lettre = { version = "0.11.25", default-features = false, features = ["builder",
 # OpenSSL statisch einbauen (libssh2/LDAP): für die Linux-Pakete (.deb/.rpm/.tar.gz),
 # damit kein bestimmtes System-OpenSSL nötig ist. Docker-Image: aus.
 vendored-openssl = ["ssh2/vendored-openssl"]
+
+# Statisches Binary für das Container-Image (musl): der Speicher-Allokator von musl
+# ist bei vielen Threads langsam, daher dort mimalloc
+[target.'cfg(target_env = "musl")'.dependencies]
+mimalloc = { version = "0.1", default-features = false }
 
 # Plattformabhängig: der Code baut auch unter Windows (keine Pakete dafür)
 [target.'cfg(windows)'.dependencies]

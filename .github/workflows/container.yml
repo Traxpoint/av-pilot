@@ -103,11 +103,26 @@ jobs:
           done
           docker logs avp 2>&1 | tail -20
           [ "$code" = 200 ] || { echo "Weboberfläche antwortet nicht ($code)"; exit 1; }
-          test "$(docker exec avp id -u)" != 0
-          docker exec avp test -f /data/auth.json
-          # Healthcheck ohne curl: eingebauter Unterbefehl, curl nicht mehr im Image
+          # Nicht-Root (USER 10001), Daten angelegt – ohne Shell im Image von außen geprüft
+          user=$(docker inspect avp --format '{{.Config.User}}')
+          echo "Benutzer: $user"
+          case "$user" in ""|0|0:*|root|root:*) echo "Image läuft als root"; exit 1 ;; esac
+          docker cp avp:/data/auth.json /tmp/auth.json && test -s /tmp/auth.json
+          # Healthcheck: eingebauter Unterbefehl (kein curl, keine Shell im Image)
           docker exec avp /app/av-pilot healthcheck
-          if docker exec avp sh -c 'command -v curl'; then echo "curl ist noch im Image"; exit 1; fi
+          if docker exec avp /bin/sh -c true 2>/dev/null; then echo "Shell im Image gefunden"; exit 1; fi
+          if docker cp avp:/usr/bin/curl /tmp/curl 2>/dev/null; then echo "curl ist noch im Image"; exit 1; fi
+          # Docker-HEALTHCHECK wird „healthy“ (Intervall 30 s)
+          for i in $(seq 1 45); do
+            h=$(docker inspect avp --format '{{.State.Health.Status}}')
+            [ "$h" = healthy ] && break
+            sleep 2
+          done
+          echo "Health: $h"; [ "$h" = healthy ]
+          # Geordnetes Beenden als PID 1 (ohne tini): docker stop darf nicht ins Timeout laufen
+          start=$(date +%s); docker stop -t 20 avp >/dev/null; dur=$(( $(date +%s) - start ))
+          echo "docker stop: ${dur}s, Exit-Code $(docker inspect avp --format '{{.State.ExitCode}}')"
+          [ "$dur" -lt 15 ]
           docker rm -f avp
 
       - name: Log in to ghcr.io

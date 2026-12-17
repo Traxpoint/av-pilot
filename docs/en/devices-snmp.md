@@ -212,7 +212,7 @@ not reliably restart crashed containers, AV Pilot monitors itself:
   raw values day by day (the latest day stays), then the oldest hourly values (7 days stay) down to
   90 % of the limit; event `monitoring.size_trim`. Shown in the database view, warning in the system
   status from 95 %. The values of one poll are written in one transaction.
-- **Shutdown:** `tini` as PID 1; on SIGTERM (update, `docker stop`) AV Pilot flushes the app log and
+- **Shutdown:** AV Pilot runs directly as PID 1 (since v1.69.0 without `tini`); on SIGTERM (update, `docker stop`) AV Pilot flushes the app log and
   checkpoints the WAL of both databases before exiting.
 - **Restart policy:** set `--restart unless-stopped` where possible (Docker/Compose). The app does not
   rely on it; a complete outage is detected via the heartbeat.

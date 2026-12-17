@@ -225,7 +225,7 @@ Controller abgestürzte Container nicht zuverlässig neu startet, überwacht sic
   Stundenwerte (7 Tage bleiben) bis auf 90 % der Grenze; Ereignis `monitoring.size_trim`. Anzeige in
   der Datenbank-Ansicht, Warnung im Systemzustand ab 95 %. Messwerte einer Abfrage werden in einer
   Transaktion geschrieben.
-- **Herunterfahren:** `tini` als PID 1; bei SIGTERM (Update, `docker stop`) schreibt AV Pilot das
+- **Herunterfahren:** AV Pilot läuft direkt als PID 1 (seit v1.69.0 ohne `tini`); bei SIGTERM (Update, `docker stop`) schreibt AV Pilot das
   App-Log zu Ende und übernimmt das WAL beider Datenbanken, bevor der Prozess endet.
 - **Restart-Policy:** Wo möglich `--restart unless-stopped` setzen (Docker/Compose). Darauf verlässt
   sich die App nicht; ein Totalausfall fällt über den Heartbeat auf.
