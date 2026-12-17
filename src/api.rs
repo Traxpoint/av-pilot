@@ -73,7 +73,7 @@ impl IntoResponse for ApiError {
 // Authentifizierung (Login, Benutzer, Gruppen, TOTP, Sessions)
 // ---------------------------------------------------------------------------
 
-fn bearer_token(headers: &axum::http::HeaderMap) -> Option<String> {
+pub(crate) fn bearer_token(headers: &axum::http::HeaderMap) -> Option<String> {
     headers
         .get("authorization")
         .and_then(|v| v.to_str().ok())

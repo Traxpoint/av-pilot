@@ -750,6 +750,21 @@ impl Auth {
         Some(())
     }
 
+    /// Gilt die Anmeldung noch? Wie `is_authenticated`, aber ohne die Sitzung
+    /// als „benutzt“ zu markieren – für laufende WebSocket-Sitzungen, die enden
+    /// sollen, wenn die Anmeldung endet, sie aber nicht selbst am Leben halten.
+    pub fn session_alive(&self, token: Option<&str>) -> bool {
+        if self.open_access() {
+            return true;
+        }
+        let Some(token) = token else { return false };
+        let (_, idle) = session_limits();
+        let file = self.file.rd();
+        file.sessions
+            .get(&session_key(token))
+            .is_some_and(|s| session_valid(s, now_epoch(), idle))
+    }
+
     /// Alle anderen Sitzungen eines Benutzers beenden (nach Passwortwechsel).
     /// `keep_token` = die Sitzung, in der gewechselt wurde.
     pub fn end_other_sessions(&self, username: &str, keep_token: Option<&str>) -> usize {

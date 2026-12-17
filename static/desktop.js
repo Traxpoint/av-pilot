@@ -54,7 +54,8 @@ function openDesktopTab(conn) {
 
   (async () => {
     const url = `${proto}://${location.host}${await wsAuthedUrl(
-      `/ws/desktop?connection_id=${conn.id}&width=${wrap.clientWidth || 1280}&height=${wrap.clientHeight || 800}`
+      // lang: Sprache des Browsers/Betriebssystems – daraus wählt der Server das RDP-Tastaturlayout
+      `/ws/desktop?connection_id=${conn.id}&width=${wrap.clientWidth || 1280}&height=${wrap.clientHeight || 800}&lang=${encodeURIComponent(navigator.language || (typeof LANG !== "undefined" ? LANG : "de"))}`
     )}`;
     ws = new WebSocket(url);
     ws.binaryType = "arraybuffer";

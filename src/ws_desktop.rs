@@ -20,6 +20,8 @@ pub struct DesktopQuery {
     pub connection_id: String,
     pub width: Option<u16>,
     pub height: Option<u16>,
+    /// Sprache der Oberfläche (z. B. "de", "fr") – bestimmt das RDP-Tastaturlayout
+    pub lang: Option<String>,
 }
 
 pub async fn ws_desktop(
@@ -33,18 +35,22 @@ pub async fn ws_desktop(
         return Err(ApiError::bad_request("Keine Remote-Desktop-Verbindung"));
     }
     let user = crate::api::audit_session(&state, &headers, "session.desktop", &conn);
+    let token = crate::api::bearer_token(&headers);
     let width = q.width.unwrap_or(1280).clamp(200, 7680);
     let height = q.height.unwrap_or(800).clamp(200, 4320);
-    Ok(ws.on_upgrade(move |socket| desktop_session(socket, state, conn, width, height, user)))
+    let kbd = desktop::keyboard_layout(q.lang.as_deref());
+    Ok(ws.on_upgrade(move |socket| {
+        desktop_session(socket, state, conn, (width, height, kbd), user, token)
+    }))
 }
 
 async fn desktop_session(
     socket: WebSocket,
     state: Arc<AppState>,
     conn: crate::models::Connection,
-    width: u16,
-    height: u16,
+    (width, height, kbd): (u16, u16, u32),
     user: String,
+    token: Option<String>,
 ) {
     let started = std::time::Instant::now();
     let kind = if conn.protocol == Protocol::Vnc {
@@ -58,7 +64,8 @@ async fn desktop_session(
     );
     let (mut ws_tx, mut ws_rx) = socket.split();
     let (in_tx, in_rx) = tokmpsc::unbounded_channel::<DesktopIn>();
-    let (out_tx, mut out_rx) = tokmpsc::unbounded_channel::<Vec<u8>>();
+    let (out_tx, mut out_rx) = desktop::DesktopOut::channel();
+    let notice_tx = out_tx.clone();
 
     match conn.protocol {
         Protocol::Vnc => {
@@ -67,14 +74,14 @@ async fn desktop_session(
         }
         Protocol::Rdp => {
             let (st, c) = (state.clone(), conn.clone());
-            tokio::spawn(async move { rdp::run(st, c, width, height, in_rx, out_tx).await });
+            tokio::spawn(async move { rdp::run(st, c, (width, height, kbd), in_rx, out_tx).await });
         }
         Protocol::Ssh | Protocol::Telnet => return,
     }
 
     // WebSocket -> Protokoll-Backend
     let in_tx_ws = in_tx.clone();
-    let recv_task = tokio::spawn(async move {
+    let mut recv_task = tokio::spawn(async move {
         while let Some(msg) = ws_rx.next().await {
             match msg {
                 Ok(Message::Text(t)) => {
@@ -90,7 +97,7 @@ async fn desktop_session(
     });
 
     // Protokoll-Backend -> WebSocket (JSON-Text vs. Binär-Kachel)
-    let send_task = tokio::spawn(async move {
+    let mut send_task = tokio::spawn(async move {
         while let Some(data) = out_rx.recv().await {
             let msg = if data.first() == Some(&b'{') {
                 Message::Text(String::from_utf8_lossy(&data).to_string().into())
@@ -104,9 +111,20 @@ async fn desktop_session(
     });
 
     tokio::select! {
-        _ = recv_task => {},
-        _ = send_task => {},
+        _ = &mut recv_task => {},
+        _ = &mut send_task => {},
+        _ = crate::pace::session_ended(state.clone(), token) => {
+            desktop::send_status(
+                &notice_tx,
+                "error",
+                "Sitzung beendet: Anmeldung ist nicht mehr gültig",
+            );
+            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        },
     }
+    // Beide Hälften des WebSockets freigeben, damit die Verbindung wirklich schließt
+    recv_task.abort();
+    send_task.abort();
     let _ = in_tx.send(DesktopIn::Close);
     crate::applog::session_end(kind, &user, &label, started);
 }

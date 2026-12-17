@@ -35,9 +35,10 @@ pub async fn ws_terminal(
 ) -> Result<Response, crate::api::ApiError> {
     let conn = crate::api::visible_conn_for_use(&state, &headers, &q.connection_id)?;
     let user = crate::api::audit_session(&state, &headers, "session.ssh", &conn);
+    let token = crate::api::bearer_token(&headers);
     let cols = q.cols.unwrap_or(120).max(2);
     let rows = q.rows.unwrap_or(30).max(2);
-    Ok(ws.on_upgrade(move |socket| terminal_session(socket, state, conn, cols, rows, user)))
+    Ok(ws.on_upgrade(move |socket| terminal_session(socket, state, conn, cols, rows, user, token)))
 }
 
 async fn terminal_session(
@@ -47,6 +48,7 @@ async fn terminal_session(
     cols: u16,
     rows: u16,
     user: String,
+    token: Option<String>,
 ) {
     let started = std::time::Instant::now();
     let label = format!(
@@ -55,14 +57,18 @@ async fn terminal_session(
     );
     let (mut ws_tx, mut ws_rx) = socket.split();
     let (in_tx, in_rx) = stdmpsc::channel::<TermIn>();
-    let (out_tx, mut out_rx) = tokmpsc::unbounded_channel::<Vec<u8>>();
+    // Begrenzt: liest der Browser langsamer als das Gerät liefert, wartet der
+    // SSH-Thread, statt dass die Warteschlange den Speicher füllt.
+    let (out_tx, mut out_rx) = tokmpsc::channel::<Vec<u8>>(crate::pace::TERM_QUEUE);
+    let notice_tx = out_tx.clone();
+    let watch_state = state.clone();
 
     // SSH-Thread (blockierendes libssh2)
     std::thread::spawn(move || run_ssh_terminal(state, conn, cols, rows, in_rx, out_tx));
 
     // WebSocket -> SSH
     let in_tx_ws = in_tx.clone();
-    let recv_task = tokio::spawn(async move {
+    let mut recv_task = tokio::spawn(async move {
         while let Some(msg) = ws_rx.next().await {
             match msg {
                 Ok(Message::Binary(b)) => {
@@ -85,7 +91,7 @@ async fn terminal_session(
     });
 
     // SSH -> WebSocket
-    let send_task = tokio::spawn(async move {
+    let mut send_task = tokio::spawn(async move {
         while let Some(data) = out_rx.recv().await {
             if ws_tx.send(Message::Binary(data.into())).await.is_err() {
                 break;
@@ -94,9 +100,19 @@ async fn terminal_session(
     });
 
     tokio::select! {
-        _ = recv_task => {},
-        _ = send_task => {},
+        _ = &mut recv_task => {},
+        _ = &mut send_task => {},
+        _ = crate::pace::session_ended(watch_state, token) => {
+            // Abgemeldet, abgelaufen oder Passwort geändert: Sitzung beenden
+            let _ = notice_tx.try_send(
+                b"\r\n\x1b[1;33m[Sitzung beendet: Anmeldung ist nicht mehr g\xc3\xbcltig]\x1b[0m\r\n".to_vec(),
+            );
+            tokio::time::sleep(Duration::from_millis(300)).await;
+        },
     }
+    // Beide Hälften des WebSockets freigeben, damit die Verbindung wirklich schließt
+    recv_task.abort();
+    send_task.abort();
     let _ = in_tx.send(TermIn::Close); // SSH-Thread beenden
     crate::applog::session_end("SSH", &user, &label, started);
 }
@@ -107,10 +123,10 @@ fn run_ssh_terminal(
     cols: u16,
     rows: u16,
     in_rx: stdmpsc::Receiver<TermIn>,
-    out: tokmpsc::UnboundedSender<Vec<u8>>,
+    out: tokmpsc::Sender<Vec<u8>>,
 ) {
-    let send_text = |out: &tokmpsc::UnboundedSender<Vec<u8>>, s: &str| {
-        let _ = out.send(s.as_bytes().to_vec());
+    let send_text = |out: &tokmpsc::Sender<Vec<u8>>, s: &str| {
+        let _ = out.blocking_send(s.as_bytes().to_vec());
     };
 
     let (sess, mut chan) = match open_session(&conn, &state.data_dir) {
@@ -198,12 +214,23 @@ fn run_ssh_terminal(
         );
     }
     let mut pending_resize: Option<(u16, u16)> = None;
+    let mut last_activity = std::time::Instant::now();
+    // Eingabe, die während der Leerlauf-Wartezeit eintraf
+    let mut carry: Option<TermIn> = None;
 
     loop {
+        let mut progress = false;
         // Eingaben vom Browser
         loop {
-            match in_rx.try_recv() {
-                Ok(TermIn::Data(mut d)) => pending_in.append(&mut d),
+            let msg = match carry.take() {
+                Some(m) => Ok(m),
+                None => in_rx.try_recv(),
+            };
+            match msg {
+                Ok(TermIn::Data(mut d)) => {
+                    pending_in.append(&mut d);
+                    progress = true;
+                }
                 Ok(TermIn::Resize(c, r)) => pending_resize = Some((c, r)),
                 Ok(TermIn::Close) | Err(stdmpsc::TryRecvError::Disconnected) => {
                     let _ = chan.send_eof();
@@ -227,6 +254,7 @@ fn run_ssh_terminal(
             match chan.write(&pending_in) {
                 Ok(n) => {
                     pending_in.drain(..n);
+                    progress = true;
                 }
                 Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {}
                 Err(_) => return,
@@ -243,7 +271,8 @@ fn run_ssh_terminal(
                 }
             }
             Ok(n) => {
-                if out.send(buf[..n].to_vec()).is_err() {
+                progress = true;
+                if out.blocking_send(buf[..n].to_vec()).is_err() {
                     return;
                 }
             }
@@ -263,6 +292,15 @@ fn run_ssh_terminal(
             return;
         }
 
-        std::thread::sleep(Duration::from_millis(5));
+        if progress {
+            last_activity = std::time::Instant::now();
+            continue;
+        }
+        // Nichts zu tun: auf Eingaben warten (weckt sofort), sonst kurz ruhen
+        match in_rx.recv_timeout(crate::pace::idle_wait(last_activity)) {
+            Ok(m) => carry = Some(m),
+            Err(stdmpsc::RecvTimeoutError::Timeout) => {}
+            Err(stdmpsc::RecvTimeoutError::Disconnected) => carry = Some(TermIn::Close),
+        }
     }
 }

@@ -41,6 +41,9 @@ fn run_inner(
         .with_context(|| format!("TCP-Verbindung zu {addr_str} fehlgeschlagen"))?;
     let _ = sock.set_nodelay(true);
     sock.set_read_timeout(Some(Duration::from_secs(15)))?;
+    // Auch Schreiben begrenzen: ein Server, der nichts mehr abnimmt, darf den
+    // Thread nicht dauerhaft festhalten.
+    sock.set_write_timeout(Some(Duration::from_secs(15)))?;
 
     // --- RFB-Handshake (Version + Sicherheit) -------------------------------
     let password = conn.password.clone().unwrap_or_default();
@@ -55,8 +58,14 @@ fn run_inner(
     let mut fb_width = u16::from_be_bytes([si[0], si[1]]);
     let mut fb_height = u16::from_be_bytes([si[2], si[3]]);
     let name_len = u32::from_be_bytes([si[20], si[21], si[22], si[23]]) as usize;
+    // Name vollständig abholen (sonst wäre der Datenstrom verschoben), aber
+    // nur die ersten 1024 Byte behalten
+    if name_len > 1024 * 1024 {
+        bail!("VNC-Server meldet einen unplausibel langen Namen ({name_len} Byte)");
+    }
     let mut name = vec![0u8; name_len.min(1024)];
     sock.read_exact(&mut name)?;
+    skip_bytes(&mut sock, name_len - name.len())?;
 
     // SetPixelFormat: 32 bpp, Tiefe 24, TrueColor, Little-Endian,
     // max 255/255/255, Shifts R=16 G=8 B=0 → Wire-Bytes [B,G,R,X]
@@ -101,59 +110,67 @@ fn run_inner(
     tracing::debug!("VNC: Handshake abgeschlossen, {fb_width}x{fb_height}, Update angefordert");
     let mut update_outstanding = true;
 
-    sock.set_read_timeout(Some(Duration::from_millis(5)))?;
+    let mut last_activity = Instant::now();
+    let mut poll = crate::pace::idle_wait(last_activity);
+    sock.set_read_timeout(Some(poll))?;
 
     let mut mouse_buttons: u8 = 0;
     let mut last_flush = Instant::now();
 
     loop {
+        // Im Leerlauf seltener nachsehen (siehe pace::idle_wait)
+        poll = crate::pace::idle_wait(last_activity);
+        sock.set_read_timeout(Some(poll))?;
         // --- Eingaben vom Browser ------------------------------------------
         loop {
             match in_rx.try_recv() {
-                Ok(msg) => match msg {
-                    DesktopIn::MouseMove { x, y } => {
-                        send_pointer(&mut sock, mouse_buttons, x, y)?;
-                    }
-                    DesktopIn::MouseButton { button, down, x, y } => {
-                        let bit = 1u8 << button.min(7);
-                        if down {
-                            mouse_buttons |= bit;
-                        } else {
-                            mouse_buttons &= !bit;
-                        }
-                        send_pointer(&mut sock, mouse_buttons, x, y)?;
-                    }
-                    DesktopIn::Wheel { x, y, delta } => {
-                        // Button 4 = hoch, 5 = runter
-                        let bit = if delta < 0 { 1u8 << 4 } else { 1u8 << 3 };
-                        let steps = (delta.unsigned_abs() / 120).clamp(1, 10);
-                        for _ in 0..steps {
-                            send_pointer(&mut sock, mouse_buttons | bit, x, y)?;
+                Ok(msg) => {
+                    last_activity = Instant::now();
+                    match msg {
+                        DesktopIn::MouseMove { x, y } => {
                             send_pointer(&mut sock, mouse_buttons, x, y)?;
                         }
-                    }
-                    DesktopIn::Key { code, down } => {
-                        if let Some(sym) = keysym_for_code(&code) {
-                            send_key(&mut sock, down, sym)?;
+                        DesktopIn::MouseButton { button, down, x, y } => {
+                            let bit = 1u8 << button.min(7);
+                            if down {
+                                mouse_buttons |= bit;
+                            } else {
+                                mouse_buttons &= !bit;
+                            }
+                            send_pointer(&mut sock, mouse_buttons, x, y)?;
                         }
-                    }
-                    DesktopIn::Text { text } => {
-                        for ch in text.chars() {
-                            let sym = char_to_keysym(ch);
-                            send_key(&mut sock, true, sym)?;
-                            send_key(&mut sock, false, sym)?;
+                        DesktopIn::Wheel { x, y, delta } => {
+                            // Button 4 = hoch, 5 = runter
+                            let bit = if delta < 0 { 1u8 << 4 } else { 1u8 << 3 };
+                            let steps = (delta.unsigned_abs() / 120).clamp(1, 10);
+                            for _ in 0..steps {
+                                send_pointer(&mut sock, mouse_buttons | bit, x, y)?;
+                                send_pointer(&mut sock, mouse_buttons, x, y)?;
+                            }
                         }
+                        DesktopIn::Key { code, down } => {
+                            if let Some(sym) = keysym_for_code(&code) {
+                                send_key(&mut sock, down, sym)?;
+                            }
+                        }
+                        DesktopIn::Text { text } => {
+                            for ch in text.chars() {
+                                let sym = char_to_keysym(ch);
+                                send_key(&mut sock, true, sym)?;
+                                send_key(&mut sock, false, sym)?;
+                            }
+                        }
+                        DesktopIn::Clipboard { text } => {
+                            let bytes = text.as_bytes();
+                            let mut m = Vec::with_capacity(8 + bytes.len());
+                            m.extend_from_slice(&[6, 0, 0, 0]);
+                            m.extend_from_slice(&(bytes.len() as u32).to_be_bytes());
+                            m.extend_from_slice(bytes);
+                            sock.write_all(&m)?;
+                        }
+                        DesktopIn::Close => return Ok(()),
                     }
-                    DesktopIn::Clipboard { text } => {
-                        let bytes = text.as_bytes();
-                        let mut m = Vec::with_capacity(8 + bytes.len());
-                        m.extend_from_slice(&[6, 0, 0, 0]);
-                        m.extend_from_slice(&(bytes.len() as u32).to_be_bytes());
-                        m.extend_from_slice(bytes);
-                        sock.write_all(&m)?;
-                    }
-                    DesktopIn::Close => return Ok(()),
-                },
+                }
                 Err(tokio::sync::mpsc::error::TryRecvError::Empty) => break,
                 Err(tokio::sync::mpsc::error::TryRecvError::Disconnected) => return Ok(()),
             }
@@ -167,6 +184,7 @@ fn run_inner(
         match sock.read_exact(&mut t) {
             Ok(()) => {
                 tracing::debug!("VNC: Server-Nachricht Typ {}", t[0]);
+                last_activity = Instant::now();
                 sock.set_read_timeout(Some(Duration::from_secs(10)))?;
                 let r = handle_server_message(
                     &mut sock,
@@ -177,7 +195,7 @@ fn run_inner(
                     t[0],
                     out,
                 );
-                sock.set_read_timeout(Some(Duration::from_millis(5)))?;
+                sock.set_read_timeout(Some(poll))?;
                 match r {
                     Ok(true) => update_outstanding = false,
                     Ok(false) => {}
@@ -191,8 +209,16 @@ fn run_inner(
         }
 
         // --- Kachel-Flush (gedrosselt) --------------------------------------
-        if last_flush.elapsed() >= Duration::from_millis(FLUSH_INTERVAL_MS) {
+        // Nur wenn der Browser mitkommt; sonst sammeln sich die Änderungen im
+        // Änderungsbereich und gehen später als eine Kachel hinaus.
+        if last_flush.elapsed() >= Duration::from_millis(FLUSH_INTERVAL_MS) && out.tile_room() {
             if let Some((x, y, w, h)) = dirty.take() {
+                // Nach einem Auflösungswechsel kann ein älterer Bereich über das
+                // (kleinere) Bild hinausragen: auf die aktuelle Größe beschneiden
+                if x >= fb_width || y >= fb_height {
+                    continue;
+                }
+                let (w, h) = (w.min(fb_width - x), h.min(fb_height - y));
                 tracing::debug!("VNC: Flush Kachel {x},{y} {w}x{h}");
                 let stride = fb_width as usize * 4;
                 let offset = y as usize * stride + x as usize * 4;
@@ -364,12 +390,14 @@ fn handle_server_message(
                         dirty.add(x, y, w, h);
                     }
                     -223 => {
-                        // DesktopSize: Server hat Auflösung geändert
+                        // DesktopSize: Server hat Auflösung geändert. Der bisher
+                        // gesammelte Änderungsbereich gehört zum alten Bild.
                         check_fb_size(w, h)?;
                         *fb_width = w;
                         *fb_height = h;
                         *fb = vec![0u8; w as usize * h as usize * 4];
                         send_resize(out, w, h);
+                        *dirty = DirtyRegion::default();
                         dirty.add(0, 0, w, h);
                     }
                     other => bail!("Nicht unterstütztes VNC-Encoding: {other}"),
@@ -397,8 +425,9 @@ fn handle_server_message(
                 sock.read_exact(&mut txt)?;
                 send_clipboard(out, String::from_utf8_lossy(&txt).to_string());
             } else {
-                let mut skip = vec![0u8; len.min(64 * 1024 * 1024)];
-                sock.read_exact(&mut skip)?;
+                // Zu groß für die Zwischenablage: vollständig überlesen, damit
+                // die nächste Nachricht wieder an der richtigen Stelle beginnt
+                skip_bytes(sock, len)?;
             }
             Ok(false)
         }
@@ -448,11 +477,17 @@ fn send_key(sock: &mut TcpStream, down: bool, keysym: u32) -> Result<()> {
 /// Höchste akzeptierte Framebuffer-Größe. Ein böswilliger oder defekter
 /// Server könnte sonst 65535×65535 melden (≈17 GB) – eine gescheiterte
 /// Allokation beendet den ganzen Prozess.
-const MAX_FB_DIM: u16 = 8192;
-
 fn check_fb_size(w: u16, h: u16) -> Result<()> {
-    if w == 0 || h == 0 || w > MAX_FB_DIM || h > MAX_FB_DIM {
-        bail!("VNC-Server meldet ungültige Auflösung {w}x{h} (max. {MAX_FB_DIM}x{MAX_FB_DIM})");
+    crate::desktop::check_fb_size("VNC", w, h)
+}
+
+/// Liest und verwirft `n` Bytes in kleinen Blöcken.
+fn skip_bytes<S: Read>(sock: &mut S, mut n: usize) -> Result<()> {
+    let mut buf = [0u8; 16384];
+    while n > 0 {
+        let k = n.min(buf.len());
+        sock.read_exact(&mut buf[..k])?;
+        n -= k;
     }
     Ok(())
 }
@@ -763,6 +798,15 @@ mod handshake_tests {
 #[cfg(test)]
 mod bounds_tests {
     use super::*;
+
+    #[test]
+    fn skip_bytes_consumes_exactly() {
+        let data = vec![7u8; 40_000];
+        let mut cur = std::io::Cursor::new(data);
+        skip_bytes(&mut cur, 39_999).unwrap();
+        assert_eq!(cur.position(), 39_999);
+        assert!(skip_bytes(&mut cur, 2).is_err());
+    }
 
     #[test]
     fn rejects_huge_or_empty_framebuffer() {
