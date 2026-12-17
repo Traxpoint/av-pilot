@@ -28,6 +28,14 @@ export async function oidcIdp({ clientId = "avpilot" } = {}) {
     if (req.method === "GET" && u.pathname === "/authorize") {
       // „Benutzer meldet sich am IdP an“: Code = state, Nonce an den Code binden
       nonces.set(u.searchParams.get("state"), u.searchParams.get("nonce"));
+      // Echter Browser (Navigation): wie ein IdP direkt zur App zurückleiten
+      if ((req.headers.accept || "").includes("text/html")) {
+        const back = new URL(u.searchParams.get("redirect_uri"));
+        back.searchParams.set("code", u.searchParams.get("state"));
+        back.searchParams.set("state", u.searchParams.get("state"));
+        res.writeHead(302, { location: back.toString() });
+        return res.end();
+      }
       return json({ code: u.searchParams.get("state") });
     }
     if (req.method === "POST" && u.pathname === "/token") {

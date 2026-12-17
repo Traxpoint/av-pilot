@@ -137,6 +137,9 @@ fn run_telnet_inner(
     let mut postlogin_sent = false;
     let mut buf = [0u8; 8192];
     let mut tail = String::new();
+    let mut filter = TelnetFilter::new();
+    let started = std::time::Instant::now();
+    let mut seen_bytes: usize = 0;
 
     loop {
         // Eingaben vom Browser
@@ -160,27 +163,39 @@ fn run_telnet_inner(
                 return Ok(());
             }
             Ok(n) => {
-                let chunk = filter_iac(&buf[..n]);
+                let (chunk, reply) = filter.feed(&buf[..n]);
+                // Antworten auf die Optionsaushandlung gehen an das Gerät
+                if !reply.is_empty() {
+                    sock.write_all(&reply)?;
+                }
                 if !chunk.is_empty() {
                     let _ = out.send(chunk.clone());
-                    tail = (tail + &String::from_utf8_lossy(&chunk))
-                        .chars()
-                        .take(64)
-                        .collect();
+                    push_tail(&mut tail, &String::from_utf8_lossy(&chunk));
+                    seen_bytes = seen_bytes.saturating_add(chunk.len());
                 }
-                // Expect-Login (sobald Prompts erkannt werden)
+                // Expect-Login (sobald Prompts erkannt werden) – nur am Sitzungsanfang
+                let autologin =
+                    started.elapsed() < AUTOLOGIN_WINDOW && seen_bytes <= AUTOLOGIN_MAX_BYTES;
                 let lower = tail.to_lowercase();
-                if !auth_sent_user && (lower.contains("login:") || lower.contains("username:")) {
+                if autologin
+                    && !auth_sent_user
+                    && (lower.contains("login:") || lower.contains("username:"))
+                {
                     let user = conn.username.as_str();
                     sock.write_all(user.as_bytes())?;
                     sock.write_all(b"\r\n")?;
                     auth_sent_user = true;
+                    tail.clear();
                 }
-                if !auth_sent_pass && (lower.contains("password:") || lower.contains("passwort:")) {
+                if autologin
+                    && !auth_sent_pass
+                    && (lower.contains("password:") || lower.contains("passwort:"))
+                {
                     let pw = conn.password.as_deref().unwrap_or("");
                     sock.write_all(pw.as_bytes())?;
                     sock.write_all(b"\r\n")?;
                     auth_sent_pass = true;
+                    tail.clear();
                 }
                 // Post-Login-Befehle: nach dem ersten Shell-Prompt ausführen
                 if !postlogin_sent && auth_sent_pass {
@@ -219,64 +234,200 @@ fn run_telnet_inner(
     }
 }
 
-/// IAC-Sequenzen (0xFF) herausfiltern und mit DONT beantworten, damit keine
-/// Aushandlungsschleifen entstehen. NUL-Bytes entfernen.
-fn filter_iac(data: &[u8]) -> Vec<u8> {
-    const IAC: u8 = 0xFF;
-    const DO: u8 = 0xFD;
-    const DONT: u8 = 0xFE;
-    const WILL: u8 = 0xFB;
-    const WONT: u8 = 0xFC;
-    const SB: u8 = 0xFA;
-    const SE: u8 = 0xF0;
-    const GA: u8 = 0xF9;
-    const NOP: u8 = 0xF1;
+const IAC: u8 = 0xFF;
+const DONT: u8 = 0xFE;
+const DO: u8 = 0xFD;
+const WONT: u8 = 0xFC;
+const WILL: u8 = 0xFB;
+const SB: u8 = 0xFA;
+const SE: u8 = 0xF0;
+const OPT_ECHO: u8 = 1;
+const OPT_SGA: u8 = 3;
 
-    let mut out = Vec::with_capacity(data.len());
-    let mut i = 0;
-    while i < data.len() {
-        let b = data[i];
-        if b != IAC {
-            if b != 0 {
-                out.push(b);
-            }
-            i += 1;
-            continue;
-        }
-        // IAC IAC = Literal
-        if i + 1 < data.len() && data[i + 1] == IAC {
-            out.push(IAC);
-            i += 2;
-            continue;
-        }
-        if i + 1 >= data.len() {
-            break; // unvollständige Sequenz – verwerfen
-        }
-        let cmd = data[i + 1];
-        match cmd {
-            DO | WILL => {
-                out.extend_from_slice(&[IAC, DONT]);
-                i += 2;
-            }
-            DONT | WONT | GA | NOP => {
-                i += 2;
-            }
-            SB => {
-                // Subnegotiation: bis SE überspringen
-                i += 2;
-                while i + 1 < data.len() && data[i] != SE {
-                    i += 1;
-                }
-                if i + 1 < data.len() {
-                    i += 2;
-                } else {
-                    i = data.len();
-                }
-            }
-            _ => {
-                i += 2;
-            }
+/// Automatische Anmeldung nur am Sitzungsanfang: danach löst ein angezeigter Text
+/// mit „Password:“ (z. B. aus einer Datei) das gespeicherte Passwort nicht mehr aus.
+const AUTOLOGIN_WINDOW: Duration = Duration::from_secs(60);
+const AUTOLOGIN_MAX_BYTES: usize = 16 * 1024;
+/// So viele Zeichen vom Ende der Ausgabe werden für die Prompt-Erkennung behalten.
+const TAIL_CHARS: usize = 64;
+
+/// Die letzten `TAIL_CHARS` Zeichen von `tail + add`.
+fn push_tail(tail: &mut String, add: &str) {
+    tail.push_str(add);
+    let n = tail.chars().count();
+    if n > TAIL_CHARS {
+        *tail = tail.chars().skip(n - TAIL_CHARS).collect();
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum IacState {
+    Data,
+    /// IAC gelesen
+    Iac,
+    /// IAC DO/DONT/WILL/WONT gelesen, Optionsbyte fehlt noch
+    Neg(u8),
+    /// in einer Subnegotiation (IAC SB … IAC SE)
+    Sub,
+    /// in einer Subnegotiation, IAC gelesen
+    SubIac,
+}
+
+/// Telnet-Filter (RFC 854/855) mit Zustand über Lesegrenzen hinweg: trennt Nutzdaten
+/// von IAC-Sequenzen und erzeugt die Antworten auf die Optionsaushandlung.
+///
+/// Angenommen werden nur ECHO und SUPPRESS-GO-AHEAD der Gegenseite (das Gerät gibt
+/// die Eingaben zurück, zeichenweise Übertragung) sowie SUPPRESS-GO-AHEAD für uns;
+/// alles andere (Fenstergröße, Terminaltyp, Linemode …) wird mit WONT/DONT abgelehnt.
+struct TelnetFilter {
+    state: IacState,
+    /// bereits beantwortete (Befehl, Option) – verhindert Aushandlungsschleifen
+    answered: Vec<(u8, u8)>,
+}
+
+impl TelnetFilter {
+    fn new() -> Self {
+        Self {
+            state: IacState::Data,
+            answered: Vec::new(),
         }
     }
-    out
+
+    /// Verarbeitet einen Block vom Gerät. Rückgabe: (Nutzdaten für das Terminal,
+    /// Antwort-Bytes an das Gerät).
+    fn feed(&mut self, data: &[u8]) -> (Vec<u8>, Vec<u8>) {
+        let mut out = Vec::with_capacity(data.len());
+        let mut reply = Vec::new();
+        for &b in data {
+            self.state = match self.state {
+                IacState::Data => {
+                    if b == IAC {
+                        IacState::Iac
+                    } else {
+                        if b != 0 {
+                            out.push(b); // NUL (z. B. aus CR NUL) entfällt
+                        }
+                        IacState::Data
+                    }
+                }
+                IacState::Iac => match b {
+                    IAC => {
+                        out.push(IAC); // IAC IAC = Datenbyte 0xFF
+                        IacState::Data
+                    }
+                    DO | DONT | WILL | WONT => IacState::Neg(b),
+                    SB => IacState::Sub,
+                    _ => IacState::Data, // NOP, GA, … (Zwei-Byte-Befehle)
+                },
+                IacState::Neg(cmd) => {
+                    self.negotiate(cmd, b, &mut reply);
+                    IacState::Data
+                }
+                IacState::Sub => {
+                    if b == IAC {
+                        IacState::SubIac
+                    } else {
+                        IacState::Sub
+                    }
+                }
+                IacState::SubIac => {
+                    if b == SE {
+                        IacState::Data
+                    } else {
+                        IacState::Sub // IAC IAC oder anderes innerhalb der Subnegotiation
+                    }
+                }
+            };
+        }
+        (out, reply)
+    }
+
+    fn negotiate(&mut self, cmd: u8, opt: u8, reply: &mut Vec<u8>) {
+        let answer = match (cmd, opt) {
+            (WILL, OPT_ECHO) | (WILL, OPT_SGA) => DO,
+            (WILL, _) => DONT,
+            (DO, OPT_SGA) => WILL,
+            (DO, _) => WONT,
+            // DONT/WONT: nichts zu bestätigen (wir haben nie etwas angeboten)
+            _ => return,
+        };
+        if self.answered.contains(&(cmd, opt)) {
+            return;
+        }
+        if self.answered.len() < 256 {
+            self.answered.push((cmd, opt));
+        }
+        reply.extend_from_slice(&[IAC, answer, opt]);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn negotiation_is_answered_and_removed_from_output() {
+        let mut f = TelnetFilter::new();
+        // IAC DO TERMINAL-TYPE(24), IAC WILL ECHO, IAC WILL SGA, IAC DO NAWS(31), dann Text
+        let (out, reply) = f.feed(&[
+            IAC, DO, 24, IAC, WILL, 1, IAC, WILL, 3, IAC, DO, 31, b'l', b'o', b'g', b'i', b'n',
+            b':',
+        ]);
+        assert_eq!(out, b"login:");
+        assert_eq!(
+            reply,
+            [IAC, WONT, 24, IAC, DO, 1, IAC, DO, 3, IAC, WONT, 31]
+        );
+        // Wiederholung wird nicht erneut beantwortet (keine Schleife)
+        let (out, reply) = f.feed(&[IAC, WILL, 1]);
+        assert!(out.is_empty() && reply.is_empty());
+    }
+
+    #[test]
+    fn sequences_split_across_reads() {
+        let mut f = TelnetFilter::new();
+        let mut out = Vec::new();
+        let mut reply = Vec::new();
+        for chunk in [
+            &[b'a', IAC][..],
+            &[DO][..],
+            &[24, b'b', IAC][..],
+            &[SB, 24, 1, IAC][..],
+            &[SE, b'c'][..],
+        ] {
+            let (o, r) = f.feed(chunk);
+            out.extend(o);
+            reply.extend(r);
+        }
+        assert_eq!(out, b"abc");
+        assert_eq!(reply, [IAC, WONT, 24]);
+    }
+
+    #[test]
+    fn subnegotiation_ends_only_at_iac_se() {
+        let mut f = TelnetFilter::new();
+        // 0xF0 als Datenbyte in der Subnegotiation beendet sie nicht
+        let (out, _) = f.feed(&[IAC, SB, 31, 0, SE, 0, 24, IAC, SE, b'x']);
+        assert_eq!(out, b"x");
+    }
+
+    #[test]
+    fn literal_ff_and_nul() {
+        let mut f = TelnetFilter::new();
+        let (out, reply) = f.feed(&[b'a', IAC, IAC, b'\r', 0, b'b', IAC, 0xF1, b'c']);
+        assert_eq!(out, [b'a', 0xFF, b'\r', b'b', b'c']);
+        assert!(reply.is_empty());
+    }
+
+    #[test]
+    fn tail_keeps_the_end() {
+        let mut t = String::new();
+        push_tail(&mut t, &"x".repeat(200));
+        push_tail(&mut t, "\r\nhost login: ");
+        assert_eq!(t.chars().count(), TAIL_CHARS);
+        assert!(t.ends_with("login: "));
+        // Mehrbyte-Zeichen zerbrechen nicht
+        push_tail(&mut t, &"ä".repeat(100));
+        assert_eq!(t.chars().count(), TAIL_CHARS);
+    }
 }

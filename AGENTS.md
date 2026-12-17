@@ -147,7 +147,7 @@ als Linux-Pakete (.deb/.rpm/tar.gz) – siehe „Linux-Pakete“ unten. Windows/
   Teil-Nachrichten (Stream-Desync!).
 - `terminal.rs`/`telnet.rs`: WS ↔ SSH-PTY bzw. Telnet (IAC-Filter, Expect-Login).
 - `ssh_client.rs`: tcp_connect (bind_device = SO_BINDTODEVICE), Bastion/ProxyJump, TOFU.
-- `oidc.rs`: Authorization Code + PKCE, JWKS; Callback /api/auth/oidc/callback.
+- `oidc.rs`: Authorization Code + PKCE, JWKS; Callback /api/auth/oidc/callback leitet auf `/#oidc=<Einmal-Code>` weiter (kein Inline-Skript wegen CSP), Frontend tauscht ihn über POST /api/auth/oidc/exchange.
 - `applog.rs`: App-Log (Logging, nur Admins) in data/logs/app-YYYY-MM-DD-NNN.jsonl (Teile à 16 MB),
   Einträge {ts ms, lvl, cat, ev, msg, user, ip, src}; globale Instanz (applog::init in main), Schreiben
   über Thread + sync_channel (record()/app() blockieren nie). Quellen: audit::log → from_audit (jedes

@@ -872,6 +872,7 @@ fn app_routes(state: Arc<AppState>) -> Router {
         .route("/api/peer/ca/revoke", post(peer::api_ca_revoke))
         .route("/api/auth/oidc/login", get(api::oidc_login_start))
         .route("/api/auth/oidc/callback", get(api::oidc_callback))
+        .route("/api/auth/oidc/exchange", post(api::oidc_exchange))
         .route(
             "/api/oidc",
             get(api::get_oidc_config).put(api::set_oidc_config),
@@ -997,6 +998,7 @@ async fn auth_middleware(
         && path != "/api/auth/login"
         && path != "/api/auth/oidc/login"
         && path != "/api/auth/oidc/callback"
+        && path != "/api/auth/oidc/exchange"
         // Statusanzeige: Anzeige-Link ODER Sitzung – prüft der Handler selbst
         && path != "/api/status/overview"
         && !path.starts_with("/api/peer/");
