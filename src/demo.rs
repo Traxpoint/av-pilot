@@ -74,7 +74,96 @@ pub struct Scenario {
     pub conn_groups: Vec<ConnGroupSpec>,
     pub connections: Vec<ConnSpec>,
     pub custom_standards: Vec<serde_json::Value>,
+    /// Netze an den (simulierten) Schnittstellen: LAN-Name, VLANs, Zuordnung der Geräte
+    pub networks: Vec<NetSpec>,
+    /// Anzeige-Link für die Statusanzeige (Schlüssel wird beim Laden einmal gezeigt)
+    pub display: Option<DisplaySpec>,
+    /// Benutzergruppe mit dem Recht „Alarme quittieren“
+    pub ack_group: String,
+    /// Makros/Skripte (Multi-Exec), für alle freigegeben
+    pub macros: Vec<MacroSpec>,
+    /// Firmware-Ablage mit Installationsverlauf
+    pub firmware: Vec<FwSpec>,
+    /// Handbücher/Datenblätter (als kleine PDF erzeugt)
+    pub manuals: Vec<ManualSpec>,
     pub devices: Vec<DeviceSpec>,
+}
+
+/// Netz an einer Schnittstelle des Controllers (eth0 … eth5, wlan0)
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(default)]
+pub struct NetSpec {
+    pub iface: String,
+    /// LAN-Name in der Statusanzeige
+    pub name: String,
+    pub vlans: Vec<u16>,
+    /// Gerätegruppen (relativ zur Szenario-Gruppe, längster Treffer gewinnt)
+    pub groups: Vec<String>,
+    /// einzelne Gerätevorlagen (Schlüssel), gehen den Gruppen vor
+    pub keys: Vec<String>,
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(default)]
+pub struct DisplaySpec {
+    pub name: String,
+    /// nur diese Schnittstellen (leer = alle)
+    pub ifaces: Vec<String>,
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(default)]
+pub struct MacroSpec {
+    /// Ordner unterhalb von „Demo <Szenario>“
+    pub folder: String,
+    pub name: String,
+    pub kind: String,
+    pub description: String,
+    pub commands: Vec<String>,
+    pub variables: Vec<crate::models::MacroVar>,
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(default)]
+pub struct FwSpec {
+    #[serde(rename = "type")]
+    pub fw_type: String,
+    pub version: String,
+    pub file: String,
+    pub notes: String,
+    /// empfohlene Version des Gerätetyps
+    pub current: bool,
+    /// ssh | http
+    pub method: String,
+    /// tftp | sftp | http
+    pub transfer: String,
+    pub installs: Vec<InstallSpec>,
+}
+
+/// Installationen einer Firmware: vor `ago` Tagen (erledigt) oder in `in` Stunden (geplant)
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(default)]
+pub struct InstallSpec {
+    /// Gerätevorlage (Schlüssel)
+    pub devices: String,
+    pub ago: f64,
+    #[serde(rename = "in")]
+    pub in_hours: f64,
+    /// nur diese Exemplare (leer = alle)
+    pub only: Vec<u32>,
+    /// diese Exemplare schlagen fehl
+    pub failed: Vec<u32>,
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(default)]
+pub struct ManualSpec {
+    pub vendor: String,
+    pub model: String,
+    pub title: String,
+    pub kind: String,
+    /// Inhalt (eine Zeile je Eintrag)
+    pub lines: Vec<String>,
 }
 
 #[derive(Debug, Clone, Deserialize, Default)]
@@ -677,7 +766,7 @@ fn build_devices(sc: &Scenario, now: i64) -> Vec<Device> {
                 sys_descr: d.sys_descr.clone(),
                 sys_object_id: d.sys_object_id.clone(),
                 sys_name: Some(fill(&d.name, n).to_lowercase().replace(' ', "-")),
-                interface: d.interface.clone(),
+                interface: device_iface(sc, d),
                 created: now - 45 * 86_400,
                 updated: now,
                 last_seen: Some(now),
@@ -710,6 +799,30 @@ fn build_devices(sc: &Scenario, now: i64) -> Vec<Device> {
         }
     }
     out
+}
+
+/// Schnittstelle einer Gerätevorlage: fest am Gerät, sonst über `networks`
+/// (Schlüssel vor Gruppe, längster Gruppenpfad gewinnt).
+fn device_iface(sc: &Scenario, d: &DeviceSpec) -> Option<String> {
+    if let Some(i) = d.interface.as_deref().filter(|i| !i.is_empty()) {
+        return Some(i.to_string());
+    }
+    if let Some(n) = sc
+        .networks
+        .iter()
+        .find(|n| n.keys.iter().any(|k| k == &d.key))
+    {
+        return Some(n.iface.clone());
+    }
+    let mut best: Option<(&NetSpec, usize)> = None;
+    for n in &sc.networks {
+        for g in &n.groups {
+            if crate::macros::in_folder(&d.group, g) && best.is_none_or(|(_, l)| g.len() > l) {
+                best = Some((n, g.len()));
+            }
+        }
+    }
+    best.map(|(n, _)| n.iface.clone())
 }
 
 /// „c_museum“ im Szenario → „c_demo_museum_museum“ (eigene Standards bekommen das Szenario-Präfix)
@@ -779,10 +892,712 @@ fn build_custom(sc: &Scenario, now: i64) -> Vec<crate::customstd::CustomStandard
         .collect()
 }
 
+// ---------------------------------------------------------------------------
+// Weitere Demo-Daten: LAN-Namen, Anzeige-Link, Quittier-Gruppe, Makros,
+// Firmware mit Installationsverlauf, Handbücher
+// ---------------------------------------------------------------------------
+
+/// Kennung, unter der Demo-Handbücher abgelegt werden („Hinzugefügt von“)
+fn demo_adder(sc: &Scenario) -> String {
+    format!("demo:{}", sc.id)
+}
+
+/// ID der Quittier-Gruppe eines Szenarios
+fn ack_group_id(sc: &Scenario) -> String {
+    format!("{}ack", id_prefix(sc))
+}
+
+fn build_macros(sc: &Scenario, owner: Option<String>, now: i64) -> Vec<crate::models::Snippet> {
+    let p = id_prefix(sc);
+    sc.macros
+        .iter()
+        .enumerate()
+        .filter_map(|(i, m)| {
+            let mut s = crate::models::Snippet {
+                id: format!("{p}m{:02}", i + 1),
+                name: m.name.clone(),
+                category: format!("{}/{}", sc.group, m.folder),
+                commands: m.commands.clone(),
+                owner: owner.clone(),
+                created_at: now - 30 * 86_400,
+                description: m.description.clone(),
+                kind: m.kind.clone(),
+                variables: m.variables.clone(),
+                shared: true,
+                allowed_groups: Vec::new(),
+                updated_at: now - 30 * 86_400,
+            };
+            crate::macros::validate(&mut s).ok().map(|_| s)
+        })
+        .collect()
+}
+
+/// Inhalt einer Demo-Firmware-Datei (keine echte Firmware)
+fn fw_content(sc: &Scenario, f: &FwSpec) -> Vec<u8> {
+    format!(
+        "AV Pilot – Demo-Firmware (keine echte Firmware, nur für Vorführungen)\n\
+         Szenario: {}\nGerätetyp: {}\nVersion: {}\nDatei: {}\n",
+        sc.title.de, f.fw_type, f.version, f.file
+    )
+    .into_bytes()
+}
+
+fn sha256_hex(b: &[u8]) -> String {
+    use sha2::Digest;
+    sha2::Sha256::digest(b)
+        .iter()
+        .map(|x| format!("{x:02x}"))
+        .collect()
+}
+
+fn build_firmware(
+    sc: &Scenario,
+    owner: &str,
+    now: i64,
+) -> Vec<(crate::models::FirmwareFile, Vec<u8>)> {
+    let p = id_prefix(sc);
+    sc.firmware
+        .iter()
+        .enumerate()
+        .map(|(i, f)| {
+            let content = fw_content(sc, f);
+            let oldest = f.installs.iter().map(|x| x.ago).fold(0.0_f64, f64::max);
+            let rec = crate::models::FirmwareFile {
+                id: format!("{p}fw{:02}", i + 1),
+                device_type: f.fw_type.clone(),
+                version: f.version.clone(),
+                filename: f.file.clone(),
+                size: content.len() as u64,
+                sha256: sha256_hex(&content),
+                notes: if f.notes.is_empty() {
+                    "Demo-Datei – keine echte Firmware".into()
+                } else {
+                    format!("{} (Demo-Datei – keine echte Firmware)", f.notes)
+                },
+                allowed_groups: Vec::new(),
+                uploaded_by: owner.to_string(),
+                uploaded_at: now - ((oldest + 2.0) * 86_400.0) as i64,
+                is_current: f.current,
+            };
+            (rec, content)
+        })
+        .collect()
+}
+
+fn fw_dir(state: &AppState, f: &crate::models::FirmwareFile) -> std::path::PathBuf {
+    state
+        .data_dir
+        .join("firmware")
+        .join(&f.device_type)
+        .join(&f.version)
+}
+
+fn method_of(s: &str) -> crate::fwjobs::Method {
+    if s == "http" {
+        crate::fwjobs::Method::Http
+    } else {
+        crate::fwjobs::Method::Ssh
+    }
+}
+
+fn transfer_of(s: &str) -> crate::fwjobs::Transfer {
+    match s {
+        "sftp" => crate::fwjobs::Transfer::Sftp,
+        "http" => crate::fwjobs::Transfer::Http,
+        _ => crate::fwjobs::Transfer::Tftp,
+    }
+}
+
+fn template_for(sc: &Scenario, f: &FwSpec, now: i64) -> crate::fwjobs::Template {
+    let method = method_of(&f.method);
+    let transfer = transfer_of(&f.transfer);
+    let m = if method == crate::fwjobs::Method::Http {
+        "http"
+    } else {
+        "ssh"
+    };
+    let t = match transfer {
+        crate::fwjobs::Transfer::Sftp => "sftp",
+        crate::fwjobs::Transfer::Http => "http",
+        crate::fwjobs::Transfer::Tftp => "tftp",
+    };
+    let mut tpl = crate::fwjobs::Template {
+        id: format!("{}t-{m}-{t}", id_prefix(sc)),
+        name: format!(
+            "{} · {} + {}",
+            sc.group,
+            if m == "http" { "HTTP-API" } else { "SSH" },
+            t.to_uppercase()
+        ),
+        method,
+        transfer,
+        timeout_s: 600,
+        notes: "Demo-Vorlage mit erfundenen Befehlen – nur für Demo-Geräte".into(),
+        updated: now - 40 * 86_400,
+        updated_by: "demo".into(),
+        ..Default::default()
+    };
+    if method == crate::fwjobs::Method::Http {
+        tpl.http_method = "POST".into();
+        tpl.http_url = "https://{host}/api/v1/firmware/update".into();
+        tpl.http_body =
+            "{\"url\":\"{url}\",\"version\":\"{version}\",\"sha256\":\"{sha256}\"}".into();
+        tpl.http_content_type = "application/json".into();
+        tpl.http_auth = true;
+        tpl.insecure_tls = true;
+        tpl.ok_text = "accepted".into();
+    } else {
+        tpl.command = "firmware download {url}\nfirmware verify {file} sha256 {sha256}\nfirmware install {file}\nreload in 1".into();
+        tpl.ok_text = "Installation abgeschlossen".into();
+        tpl.fail_text = "ERROR".into();
+    }
+    tpl
+}
+
+/// Felder eines (simulierten) Installationsauftrags
+#[derive(Default)]
+pub struct InstallFields {
+    pub server_iface: Option<String>,
+    pub server_kind: Option<String>,
+    pub server_addr: Option<String>,
+    pub url: Option<String>,
+    pub exit_code: Option<i32>,
+    pub http_status: Option<u16>,
+    pub downloads: u32,
+}
+
+/// Simulierte Adresse des Controllers im Netz des Geräts (x.y.z.250)
+fn controller_addr(host: &str) -> String {
+    match host.parse::<std::net::Ipv4Addr>() {
+        Ok(ip) => {
+            let o = ip.octets();
+            format!("{}.{}.{}.250", o[0], o[1], o[2])
+        }
+        Err(_) => "10.200.0.250".into(),
+    }
+}
+
+pub fn install_fields(
+    job: &crate::fwjobs::Job,
+    dev: &Device,
+    fw: &crate::models::FirmwareFile,
+    ok: bool,
+) -> InstallFields {
+    let iface = dev.interface.clone().unwrap_or_else(|| "eth0".into());
+    let kind = if iface.starts_with("wl") {
+        "WLAN"
+    } else {
+        "LAN"
+    };
+    let srv = controller_addr(&dev.host);
+    let path = format!("{}/{}/{}", fw.device_type, fw.version, fw.filename).replace(' ', "%20");
+    let url = match job.template.transfer {
+        crate::fwjobs::Transfer::Tftp => format!("tftp://{srv}:69/{path}"),
+        crate::fwjobs::Transfer::Sftp => format!("sftp://{srv}:2222/{path}"),
+        crate::fwjobs::Transfer::Http => {
+            format!("https://{srv}/fwdl/demo/{}", fw.filename)
+        }
+    };
+    let http = job.template.method == crate::fwjobs::Method::Http;
+    InstallFields {
+        server_iface: Some(iface),
+        server_kind: Some(kind.into()),
+        server_addr: Some(srv),
+        url: Some(url),
+        exit_code: (!http).then_some(if ok { 0 } else { 1 }),
+        http_status: http.then_some(if ok { 200 } else { 500 }),
+        downloads: u32::from(ok),
+    }
+}
+
+/// Simulierter Ablauf einer Installation an einem Demo-Gerät: Protokollzeilen und Ergebnis.
+pub fn install_steps(
+    job: &crate::fwjobs::Job,
+    dev: &Device,
+    fw: &crate::models::FirmwareFile,
+    ok: bool,
+) -> (Vec<(&'static str, String)>, Result<(), String>) {
+    let f = install_fields(job, dev, fw, ok);
+    let iface = f.server_iface.clone().unwrap_or_default();
+    let kind = f.server_kind.clone().unwrap_or_default();
+    let srv = f.server_addr.clone().unwrap_or_default();
+    let url = f.url.clone().unwrap_or_default();
+    let mut l: Vec<(&'static str, String)> = vec![
+        (
+            "info",
+            "Demo-Gerät: Ablauf wird simuliert, das Gerät wird nicht angesprochen".into(),
+        ),
+        (
+            "info",
+            format!(
+                "Gerät {} ({}), Firmware {}/{} – {} ({} Byte, sha256 {})",
+                dev.name, dev.host, fw.device_type, fw.version, fw.filename, fw.size, fw.sha256
+            ),
+        ),
+        (
+            "info",
+            format!("Server-Adresse {srv} auf {iface} ({kind}) – automatisch (Weg zum Gerät)"),
+        ),
+    ];
+    match job.template.transfer {
+        crate::fwjobs::Transfer::Tftp => {
+            l.push(("info", format!("TFTP läuft auf {iface} (Port 69)")))
+        }
+        crate::fwjobs::Transfer::Sftp => {
+            l.push(("info", format!("SFTP läuft auf {iface} (Port 2222)")))
+        }
+        crate::fwjobs::Transfer::Http => l.push((
+            "info",
+            "HTTP-Einmal-Link erstellt (gültig bis 2 h nach Auftragsende)".into(),
+        )),
+    }
+    let http = job.template.method == crate::fwjobs::Method::Http;
+    if http {
+        l.push((
+            "info",
+            format!("POST https://{}/api/v1/firmware/update", dev.host),
+        ));
+        l.push((
+            "out",
+            format!("{{\"status\":\"accepted\",\"url\":\"{url}\"}}"),
+        ));
+    } else {
+        l.push(("info", format!("SSH-Anmeldung an {} als admin", dev.host)));
+        l.push(("info", format!("$ firmware download {url}")));
+        l.push(("out", format!("Lade {} … 100 %", fw.filename)));
+    }
+    let result = if ok {
+        l.push((
+            "info",
+            format!("Download der Datei durch das Gerät: {}", url),
+        ));
+        if http {
+            l.push((
+                "out",
+                format!("{{\"state\":\"installed\",\"version\":\"{}\"}}", fw.version),
+            ));
+            l.push(("info", "HTTP-Status 200".into()));
+        } else {
+            l.push((
+                "out",
+                format!("Prüfsumme in Ordnung – Version {} installiert", fw.version),
+            ));
+            l.push((
+                "out",
+                "Installation abgeschlossen – Neustart in 1 min".into(),
+            ));
+            l.push(("info", "Exit-Code 0".into()));
+        }
+        Ok(())
+    } else if http {
+        l.push((
+            "out",
+            "{\"state\":\"error\",\"reason\":\"flash write failed\"}".into(),
+        ));
+        l.push(("error", "HTTP-Status 500".into()));
+        Err("Gerät meldet Fehler beim Schreiben (HTTP 500)".into())
+    } else {
+        l.push((
+            "out",
+            "ERROR: download incomplete (timeout after 120 s)".into(),
+        ));
+        l.push(("error", "Exit-Code 1, Ausgabe enthält „ERROR“".into()));
+        Err("Download unvollständig – Gerät meldet Zeitüberschreitung".into())
+    };
+    (l, result)
+}
+
+/// Installationsaufträge eines Szenarios (erledigte mit Protokoll, geplante)
+fn build_jobs(
+    sc: &Scenario,
+    devices: &[Device],
+    fws: &[(crate::models::FirmwareFile, Vec<u8>)],
+    owner: &str,
+    now: i64,
+) -> (Vec<crate::fwjobs::Template>, Vec<crate::fwjobs::Job>) {
+    use crate::fwjobs::{Job, LogLine, Status};
+    let mut templates: Vec<crate::fwjobs::Template> = Vec::new();
+    let mut jobs = Vec::new();
+    let mut k = 0;
+    for (spec, (fw, _)) in sc.firmware.iter().zip(fws) {
+        let tpl = template_for(sc, spec, now);
+        if !templates.iter().any(|t| t.id == tpl.id) {
+            templates.push(tpl.clone());
+        }
+        for inst in &spec.installs {
+            let Some(dspec) = sc.devices.iter().find(|d| d.key == inst.devices) else {
+                continue;
+            };
+            for n in 1..=dspec.count.max(1) {
+                if !inst.only.is_empty() && !inst.only.contains(&n) {
+                    continue;
+                }
+                let Some(dev) = devices.iter().find(|d| d.id == device_id(sc, dspec, n)) else {
+                    continue;
+                };
+                k += 1;
+                let planned = inst.in_hours > 0.0;
+                let at = if planned {
+                    now + (inst.in_hours * 3600.0) as i64 + (n as i64 - 1) * 120
+                } else {
+                    now - (inst.ago * 86_400.0) as i64 + (n as i64 - 1) * 90
+                };
+                let mut j = Job {
+                    id: format!("{}j{k:03}", id_prefix(sc)),
+                    created: if planned { now - 3_600 } else { at - 86_400 },
+                    created_by: owner.to_string(),
+                    device_id: dev.id.clone(),
+                    device_name: dev.name.clone(),
+                    host: dev.host.clone(),
+                    firmware_id: fw.id.clone(),
+                    fw_type: fw.device_type.clone(),
+                    fw_version: fw.version.clone(),
+                    fw_file: fw.filename.clone(),
+                    fw_sha256: fw.sha256.clone(),
+                    template: tpl.clone(),
+                    at,
+                    ..Default::default()
+                };
+                let created_line = format!(
+                    "Auftrag angelegt von {owner}: {} {} → {} ({}), Vorlage „{}“, Server-Schnittstelle automatisch, geplant für {}",
+                    fw.device_type,
+                    fw.version,
+                    dev.name,
+                    dev.host,
+                    tpl.name,
+                    crate::fwjobs::fmt_time(at)
+                );
+                j.log.push(LogLine {
+                    ts: j.created * 1000,
+                    lvl: "info".into(),
+                    msg: created_line,
+                });
+                if planned {
+                    j.status = Status::Scheduled;
+                } else {
+                    let ok = !inst.failed.contains(&n);
+                    let (lines, res) = install_steps(&j, dev, fw, ok);
+                    let f = install_fields(&j, dev, fw, ok);
+                    let mut ts = at * 1000;
+                    j.log.push(LogLine {
+                        ts,
+                        lvl: "info".into(),
+                        msg: "Installation gestartet".into(),
+                    });
+                    for (lvl, msg) in lines {
+                        ts += 2_000 + ((noise(&j.id, &msg, at) + 1.0) * 20_000.0) as i64;
+                        j.log.push(LogLine {
+                            ts,
+                            lvl: lvl.into(),
+                            msg,
+                        });
+                    }
+                    let fin = ts / 1000 + 5;
+                    j.started = Some(at);
+                    j.finished = Some(fin);
+                    j.server_iface = f.server_iface;
+                    j.server_kind = f.server_kind;
+                    j.server_addr = f.server_addr;
+                    j.url = f.url;
+                    j.exit_code = f.exit_code;
+                    j.http_status = f.http_status;
+                    j.downloads = f.downloads;
+                    let dur = fin - at;
+                    match res {
+                        Ok(()) => {
+                            j.status = Status::Ok;
+                            j.log.push(LogLine {
+                                ts: fin * 1000,
+                                lvl: "info".into(),
+                                msg: format!("Ergebnis: erfolgreich (Dauer {dur} s)"),
+                            });
+                        }
+                        Err(e) => {
+                            j.status = Status::Failed;
+                            j.log.push(LogLine {
+                                ts: fin * 1000,
+                                lvl: "error".into(),
+                                msg: format!("Ergebnis: fehlgeschlagen – {e} (Dauer {dur} s)"),
+                            });
+                            j.error = Some(e);
+                        }
+                    }
+                }
+                jobs.push(j);
+            }
+        }
+    }
+    (templates, jobs)
+}
+
+/// Einfache einseitige PDF (Helvetica, WinAnsi) für Demo-Handbücher.
+pub fn mini_pdf(title: &str, lines: &[String]) -> Vec<u8> {
+    fn enc(s: &str) -> Vec<u8> {
+        let mut out = Vec::new();
+        for c in s.chars() {
+            let b: u8 = match c {
+                '(' | ')' | '\\' => {
+                    out.push(b'\\');
+                    c as u8
+                }
+                '€' => 0x80,
+                '„' => 0x84,
+                '…' => 0x85,
+                '•' => 0x95,
+                '–' => 0x96,
+                '—' => 0x97,
+                '‘' => 0x91,
+                '’' => 0x92,
+                '“' => 0x93,
+                '”' => 0x94,
+                '→' => b'>',
+                c if (c as u32) < 0x20 => b' ',
+                c if (c as u32) < 0x7f => c as u8,
+                c if (0xa0..=0xff).contains(&(c as u32)) => c as u32 as u8,
+                _ => b'?',
+            };
+            out.push(b);
+        }
+        out
+    }
+    let mut stream: Vec<u8> = Vec::new();
+    stream.extend_from_slice(b"BT /F1 18 Tf 56 780 Td (");
+    stream.extend(enc(title));
+    stream.extend_from_slice(b") Tj /F1 10 Tf 0 -22 Td (");
+    stream.extend(enc(
+        "Demo-Dokument von AV Pilot - erfundener Inhalt, nur fuer Vorfuehrungen",
+    ));
+    stream.extend_from_slice(b") Tj /F1 11 Tf 0 -30 Td 16 TL");
+    for l in lines.iter().take(40) {
+        stream.extend_from_slice(b" (");
+        stream.extend(enc(&format!("- {l}")));
+        stream.extend_from_slice(b") '");
+    }
+    stream.extend_from_slice(b" ET");
+    let objs: Vec<Vec<u8>> = vec![
+        b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec(),
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>".to_vec(),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>".to_vec(),
+        {
+            let mut v = format!("<< /Length {} >>\nstream\n", stream.len()).into_bytes();
+            v.extend_from_slice(&stream);
+            v.extend_from_slice(b"\nendstream");
+            v
+        },
+    ];
+    let mut out: Vec<u8> = b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n".to_vec();
+    let mut offs = Vec::new();
+    for (i, o) in objs.iter().enumerate() {
+        offs.push(out.len());
+        out.extend_from_slice(format!("{} 0 obj\n", i + 1).as_bytes());
+        out.extend_from_slice(o);
+        out.extend_from_slice(b"\nendobj\n");
+    }
+    let xref = out.len();
+    out.extend_from_slice(format!("xref\n0 {}\n0000000000 65535 f \n", objs.len() + 1).as_bytes());
+    for o in offs {
+        out.extend_from_slice(format!("{o:010} 00000 n \n").as_bytes());
+    }
+    out.extend_from_slice(
+        format!(
+            "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n",
+            objs.len() + 1
+        )
+        .as_bytes(),
+    );
+    out
+}
+
+/// Dateiname eines Demo-Handbuchs
+fn manual_file(m: &ManualSpec) -> String {
+    let base: String = m
+        .title
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() {
+                c.to_ascii_lowercase()
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    let base = base
+        .split('-')
+        .filter(|p| !p.is_empty())
+        .collect::<Vec<_>>()
+        .join("-");
+    format!("{base}-demo.pdf")
+}
+
+/// Zusätzliche Demo-Daten laden. Schreibt die Zähler in `sum`.
+fn load_extras(
+    state: &AppState,
+    sc: &Scenario,
+    devices: &[Device],
+    owner: Option<String>,
+    now: i64,
+    sum: &mut LoadSummary,
+) -> anyhow::Result<()> {
+    let user = owner.clone().unwrap_or_else(|| "admin".into());
+    // LAN-Namen und VLANs der Schnittstellen (eigene Einträge des Admins bleiben)
+    let nets: Vec<(String, String, Vec<u16>)> = sc
+        .networks
+        .iter()
+        .map(|n| (n.iface.clone(), n.name.clone(), n.vlans.clone()))
+        .collect();
+    sum.networks = crate::statusboard::demo_apply(&sc.id, &nets);
+    // Anzeige-Link (Schlüssel nur in dieser Antwort)
+    if let Some(d) = &sc.display {
+        if let Some(key) = crate::statusboard::demo_display(
+            &sc.id,
+            &format!("{}sb", id_prefix(sc)),
+            &d.name,
+            &d.ifaces,
+            &user,
+        ) {
+            sum.display = Some(json!({ "name": d.name, "key": key }));
+        }
+    }
+    // Gruppe mit Recht „Alarme quittieren“
+    if !sc.ack_group.is_empty()
+        && state
+            .auth
+            .demo_group(&ack_group_id(sc), &sc.ack_group)
+            .is_ok()
+    {
+        sum.ack_group = Some(sc.ack_group.clone());
+    }
+    // Makros/Skripte
+    let macros = build_macros(sc, owner.clone(), now);
+    sum.macros = macros.len();
+    // Firmware-Ablage (Platz frei, keine fremde Datei gleicher Version)
+    let mut fws = Vec::new();
+    {
+        let store = state.store.rd();
+        for (rec, content) in build_firmware(sc, &user, now) {
+            let same_type = store
+                .firmware
+                .iter()
+                .filter(|f| f.device_type == rec.device_type)
+                .count()
+                + fws
+                    .iter()
+                    .filter(|(f, _): &&(crate::models::FirmwareFile, Vec<u8>)| {
+                        f.device_type == rec.device_type
+                    })
+                    .count();
+            let taken = store
+                .firmware
+                .iter()
+                .any(|f| f.device_type == rec.device_type && f.version == rec.version);
+            if same_type < crate::fwjobs::MAX_VERSIONS_PER_TYPE && !taken {
+                fws.push((rec, content));
+            }
+        }
+    }
+    for (rec, content) in &fws {
+        let dir = fw_dir(state, rec);
+        std::fs::create_dir_all(&dir)?;
+        crate::fsutil::atomic_write(&dir.join(&rec.filename), content)?;
+    }
+    {
+        let mut store = state.store.wr();
+        store.snippets.extend(macros);
+        for (rec, _) in fws.iter_mut() {
+            // eine schon empfohlene Version (auch eine eigene des Admins) bleibt empfohlen
+            if store
+                .firmware
+                .iter()
+                .any(|f| f.device_type == rec.device_type && f.is_current)
+            {
+                rec.is_current = false;
+            }
+            store.firmware.push(rec.clone());
+        }
+    }
+    state.save()?;
+    sum.firmware = fws.len();
+    let used: Vec<FwSpec> = sc
+        .firmware
+        .iter()
+        .zip(build_firmware(sc, &user, now))
+        .filter(|(_, (r, _))| fws.iter().any(|(f, _)| f.id == r.id))
+        .map(|(s, _)| s.clone())
+        .collect();
+    let sc_used = Scenario {
+        firmware: used,
+        ..sc.clone()
+    };
+    let (templates, jobs) = build_jobs(&sc_used, devices, &fws, &user, now);
+    sum.installs = crate::fwjobs::demo_replace(&id_prefix(sc), templates, jobs);
+    // Handbücher (kleine PDF, je Hersteller/Modell/Titel nur einmal)
+    for m in &sc.manuals {
+        let exists = state
+            .manuals
+            .list_for(&m.vendor, &m.model)
+            .map(|l| l.iter().any(|d| d.title == m.title))
+            .unwrap_or(false);
+        if exists {
+            continue;
+        }
+        let pdf = mini_pdf(&m.title, &m.lines);
+        let n = crate::manuals::NewDoc {
+            vendor: m.vendor.clone(),
+            model: m.model.clone(),
+            title: m.title.clone(),
+            kind: if crate::manuals::KINDS.contains(&m.kind.as_str()) {
+                m.kind.clone()
+            } else {
+                "other".into()
+            },
+            source: "upload".into(),
+            url: String::new(),
+            added_by: demo_adder(sc),
+        };
+        if state.manuals.demo_add(n, &pdf, &manual_file(m)).is_ok() {
+            sum.manuals += 1;
+        }
+    }
+    Ok(())
+}
+
+/// Zusätzliche Demo-Daten eines Szenarios entfernen.
+fn remove_extras(state: &AppState, sc: &Scenario) -> std::io::Result<()> {
+    let p = id_prefix(sc);
+    crate::statusboard::demo_remove(&sc.id, &p);
+    let _ = state.auth.delete_group(&ack_group_id(sc));
+    crate::fwjobs::demo_replace(&p, Vec::new(), Vec::new());
+    let gone: Vec<crate::models::FirmwareFile> = {
+        let mut store = state.store.wr();
+        store.snippets.retain(|s| !s.id.starts_with(&p));
+        let gone = store
+            .firmware
+            .iter()
+            .filter(|f| f.id.starts_with(&p))
+            .cloned()
+            .collect();
+        store.firmware.retain(|f| !f.id.starts_with(&p));
+        gone
+    };
+    for f in &gone {
+        let dir = fw_dir(state, f);
+        let _ = std::fs::remove_file(dir.join(&f.filename));
+        // leere Ordner (Version, Typ) aufräumen
+        let _ = std::fs::remove_dir(&dir);
+        if let Some(parent) = dir.parent() {
+            let _ = std::fs::remove_dir(parent);
+        }
+    }
+    state.manuals.delete_added_by(&demo_adder(sc));
+    Ok(())
+}
+
 /// Entfernt alle Daten eines Szenarios (Verbindungen, Gruppen, Geräte, Verlauf, Alarme, Traps,
 /// eigene Standards, Gruppen-Intervall). Liefert die Zahl entfernter Geräte.
 pub fn remove(state: &AppState, sc: &Scenario) -> std::io::Result<usize> {
     let p = id_prefix(sc);
+    remove_extras(state, sc)?;
     {
         let mut store = state.store.wr();
         store.connections.retain(|c| !c.id.starts_with(&p));
@@ -820,6 +1635,15 @@ pub struct LoadSummary {
     pub alerts: usize,
     pub open_alerts: usize,
     pub traps: usize,
+    /// benannte Schnittstellen (LAN-Name/VLANs)
+    pub networks: usize,
+    pub macros: usize,
+    pub firmware: usize,
+    pub installs: usize,
+    pub manuals: usize,
+    pub ack_group: Option<String>,
+    /// Anzeige-Link {name, key} – der Schlüssel erscheint nur hier
+    pub display: Option<serde_json::Value>,
 }
 
 /// Lädt ein Szenario (vorher vorhandene Daten desselben Szenarios werden ersetzt) und erzeugt
@@ -834,6 +1658,7 @@ pub fn load_scenario(
     let now = crate::models::now_epoch();
     let mut sum = LoadSummary::default();
     // Verbindungen
+    let owner_extra = owner.clone();
     let (groups, conns) = build_connections(sc, owner);
     sum.connections = conns.len();
     {
@@ -885,6 +1710,7 @@ pub fn load_scenario(
         .collect();
     state.devices.alerts.lk().restore(&open);
     state.devices.demo_status(bf.last_status);
+    load_extras(state, sc, &devices, owner_extra, now, &mut sum)?;
     Ok(sum)
 }
 
@@ -1278,6 +2104,198 @@ mod tests {
                 assert!(crate::av::CustomId::new(&c.id).is_some(), "{}", c.id);
             }
         }
+    }
+
+    #[test]
+    fn networks_assign_every_device() {
+        let ok_name = |n: &str| {
+            !n.is_empty()
+                && n.len() <= 32
+                && n.chars()
+                    .all(|c| c.is_ascii_alphanumeric() || "-_.:@".contains(c))
+        };
+        for sc in SCENARIOS.iter() {
+            assert!(sc.networks.len() >= 5, "{}: zu wenige Netze", sc.id);
+            let names: Vec<&str> = sc.networks.iter().map(|n| n.iface.as_str()).collect();
+            for n in &sc.networks {
+                assert!(ok_name(&n.iface), "{}: {}", sc.id, n.iface);
+                assert!(
+                    !n.name.is_empty() && n.name.chars().count() <= 60,
+                    "{}",
+                    sc.id
+                );
+                assert!(!n.vlans.is_empty(), "{}: {} ohne VLAN", sc.id, n.iface);
+                assert!(n.vlans.iter().all(|v| (1..=4094).contains(v)), "{}", sc.id);
+                assert_eq!(
+                    names.iter().filter(|x| **x == n.iface).count(),
+                    1,
+                    "{}",
+                    sc.id
+                );
+                for k in &n.keys {
+                    assert!(
+                        sc.devices.iter().any(|d| &d.key == k),
+                        "{}: Schlüssel {k}",
+                        sc.id
+                    );
+                }
+            }
+            for d in build_devices(sc, 1_700_000_000) {
+                let i = d.interface.as_deref().unwrap_or("");
+                assert!(
+                    names.contains(&i),
+                    "{}: {} ohne Netz ({i:?})",
+                    sc.id,
+                    d.name
+                );
+            }
+            // jedes Netz hat Geräte
+            for n in &names {
+                assert!(
+                    build_devices(sc, 0)
+                        .iter()
+                        .any(|d| d.interface.as_deref() == Some(n)),
+                    "{}: {n} ohne Geräte",
+                    sc.id
+                );
+            }
+            if let Some(disp) = &sc.display {
+                assert!(
+                    !disp.name.is_empty() && disp.name.starts_with("Demo "),
+                    "{}",
+                    sc.id
+                );
+                for i in &disp.ifaces {
+                    assert!(names.contains(&i.as_str()), "{}: Anzeige {i}", sc.id);
+                }
+            }
+            assert!(sc.ack_group.starts_with("Demo "), "{}", sc.id);
+        }
+    }
+
+    #[test]
+    fn macros_firmware_and_manuals_are_valid() {
+        let now = 1_700_000_000;
+        let mut fw_ids = std::collections::HashSet::new();
+        // Typ + Version über alle Szenarien eindeutig (sonst fehlt sie beim zweiten Szenario)
+        let mut fw_versions = std::collections::HashSet::new();
+        for sc in SCENARIOS.iter() {
+            for f in &sc.firmware {
+                assert!(
+                    fw_versions.insert((f.fw_type.clone(), f.version.clone())),
+                    "{}: {} {} doppelt",
+                    sc.id,
+                    f.fw_type,
+                    f.version
+                );
+            }
+        }
+        for sc in SCENARIOS.iter() {
+            let m = build_macros(sc, Some("admin".into()), now);
+            assert_eq!(m.len(), sc.macros.len(), "{}: Makro ungültig", sc.id);
+            assert!(m
+                .iter()
+                .all(|x| x.shared && x.category.starts_with(&sc.group)));
+            assert!(!sc.firmware.is_empty(), "{}: keine Firmware", sc.id);
+            let fws = build_firmware(sc, "admin", now);
+            for (f, content) in &fws {
+                assert!(fw_ids.insert(f.id.clone()));
+                for part in [&f.device_type, &f.version, &f.filename] {
+                    assert!(
+                        !part.is_empty()
+                            && part.len() <= 64
+                            && !part.starts_with('.')
+                            && part
+                                .chars()
+                                .all(|c| c.is_ascii_alphanumeric() || "-_.() ".contains(c)),
+                        "{}: {part}",
+                        sc.id
+                    );
+                }
+                assert_eq!(f.size as usize, content.len());
+                assert_eq!(f.sha256, sha256_hex(content));
+            }
+            for f in &sc.firmware {
+                for i in &f.installs {
+                    let d = sc.devices.iter().find(|d| d.key == i.devices);
+                    let d = d.unwrap_or_else(|| panic!("{}: Gerät {}", sc.id, i.devices));
+                    for n in i.only.iter().chain(&i.failed) {
+                        assert!(*n >= 1 && *n <= d.count.max(1), "{}: Exemplar {n}", sc.id);
+                    }
+                    assert!(
+                        (i.ago > 0.0) != (i.in_hours > 0.0),
+                        "{}: ago oder in",
+                        sc.id
+                    );
+                }
+            }
+            let devs = build_devices(sc, now);
+            let (tpls, jobs) = build_jobs(sc, &devs, &fws, "admin", now);
+            assert!(!tpls.is_empty() && !jobs.is_empty(), "{}", sc.id);
+            for j in &jobs {
+                assert!(
+                    j.id.starts_with(&id_prefix(sc)) && tpls.iter().any(|t| t.id == j.template.id)
+                );
+                assert!(devs.iter().any(|d| d.id == j.device_id));
+                match j.status {
+                    crate::fwjobs::Status::Scheduled => assert!(j.at > now && j.started.is_none()),
+                    crate::fwjobs::Status::Ok => {
+                        assert!(j.at < now && j.error.is_none() && j.downloads == 1);
+                        assert!(j.log.last().unwrap().msg.contains("erfolgreich"));
+                    }
+                    crate::fwjobs::Status::Failed => {
+                        assert!(j.error.is_some() && j.log.iter().any(|l| l.lvl == "error"))
+                    }
+                    s => panic!("unerwarteter Status {s:?}"),
+                }
+                assert!(
+                    j.log.windows(2).all(|w| w[0].ts <= w[1].ts),
+                    "{}: Zeitfolge",
+                    j.id
+                );
+            }
+            for m in &sc.manuals {
+                assert!(
+                    crate::manuals::KINDS.contains(&m.kind.as_str()),
+                    "{}: {}",
+                    sc.id,
+                    m.kind
+                );
+                assert!(
+                    sc.devices
+                        .iter()
+                        .any(|d| d.vendor.as_deref() == Some(m.vendor.as_str())
+                            && d.model.as_deref() == Some(m.model.as_str())),
+                    "{}: kein Gerät für {}",
+                    sc.id,
+                    m.title
+                );
+                assert!(manual_file(m).ends_with("-demo.pdf"));
+            }
+        }
+    }
+
+    #[test]
+    fn mini_pdf_is_wellformed() {
+        let pdf = mini_pdf(
+            "Größe (Test) – „Demo“",
+            &["Zeile 1: 0–40 °C".into(), "Pfad C:\\x".into()],
+        );
+        assert!(pdf.starts_with(b"%PDF-1.4"));
+        assert!(pdf.ends_with(b"%%EOF\n"));
+        let t = String::from_utf8_lossy(&pdf);
+        let sx: usize = t
+            .rsplit("startxref\n")
+            .next()
+            .and_then(|r| r.lines().next())
+            .and_then(|n| n.trim().parse().ok())
+            .unwrap();
+        assert!(pdf[sx..].starts_with(b"xref"));
+        // Klammern maskiert, Umlaute als WinAnsi-Byte
+        assert!(t.contains("\\(Test\\)"));
+        assert!(pdf.windows(3).any(|w| w == [b'G', b'r', 0xf6]));
+        let (ext, mime) = crate::manuals::classify(&pdf, "", "x.pdf").unwrap();
+        assert_eq!((ext.as_str(), mime.as_str()), ("pdf", "application/pdf"));
     }
 
     #[test]

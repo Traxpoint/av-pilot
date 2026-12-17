@@ -5367,6 +5367,35 @@ async function renderDemoView(pane) {
   bAll.onclick = () => demoAction("all", "remove", t("demo.removeall.confirm"));
   bar.appendChild(bAll);
   body.appendChild(bar);
+  // Ergebnis des letzten Ladens: was zusätzlich angelegt wurde, Anzeige-Link (Schlüssel nur jetzt)
+  const last = DEV.demoLast;
+  if (last && (r.scenarios || []).some((x) => x.id === last.id && x.loaded_devices > 0)) {
+    const sc0 = (r.scenarios || []).find((x) => x.id === last.id);
+    const s = last.summary || {};
+    const res = el("section", "demo-result");
+    res.setAttribute("aria-label", t("demo.result.title", { name: tr(sc0.title) }));
+    res.appendChild(el("div", "demo-result-title", t("demo.result.title", { name: tr(sc0.title) })));
+    const ul = el("ul", "demo-result-list");
+    const items = [
+      t("demo.loaded.toast", { d: s.devices, c: s.connections, a: s.alerts, o: s.open_alerts }),
+      t("demo.result.nets", { n: s.networks || 0, where: t("dev.title") + " → " + t("sbd.btn") }),
+      s.ack_group ? t("demo.result.group", { name: s.ack_group }) : "",
+      t("demo.result.macros", { n: s.macros || 0 }),
+      t("demo.result.fw", { f: s.firmware || 0, j: s.installs || 0, lib: t("fw.title"), log: t("fwi.tab.log") }),
+      t("demo.result.manuals", { n: s.manuals || 0, tab: t("dev.tab.manuals") }),
+    ].filter(Boolean);
+    for (const x of items) ul.appendChild(el("li", "", x));
+    res.appendChild(ul);
+    if (s.display && s.display.key) {
+      const box = el("div", "sbd-link");
+      res.appendChild(box);
+      showDisplayLink(box, s.display.name, s.display.key);
+    }
+    const bHide = el("button", "btn small", t("common.close"));
+    bHide.onclick = () => { DEV.demoLast = null; res.remove(); };
+    res.appendChild(bHide);
+    body.appendChild(res);
+  }
   const grid = el("div", "demo-grid");
   for (const sc of r.scenarios || []) {
     const loaded = sc.loaded_devices > 0 || sc.loaded_connections > 0;
@@ -5408,8 +5437,10 @@ async function demoAction(id, what, question, btn) {
     if (what === "load") {
       const r = await api(`/api/demo/${encodeURIComponent(id)}/load`, { method: "POST", json: { days: DEV.demoDays || 7 } });
       const s = r.summary || {};
+      DEV.demoLast = { id, summary: s };
       toast(t("demo.loaded.toast", { d: s.devices, c: s.connections, a: s.alerts, o: s.open_alerts }));
     } else {
+      if (DEV.demoLast && (id === "all" || DEV.demoLast.id === id)) DEV.demoLast = null;
       const r = await api(`/api/demo/${encodeURIComponent(id)}/remove`, { method: "POST" });
       toast(t("demo.removed.toast", { d: r.devices }));
     }
@@ -6190,7 +6221,7 @@ function renderSbNetworks(box, ifaces) {
   for (const i of ifaces) {
     const tr = el("tr");
     const c0 = el("td");
-    c0.innerHTML = `<b>${esc(i.name)}</b><div class="muted small">${esc([t("sb.kind." + i.kind), ...(i.addrs || [])].join(" · "))}</div>` +
+    c0.innerHTML = `<b>${esc(i.name)}</b>` + (i.demo ? ` <span class="demo-badge" title="${esc(t("sbd.nets.demo"))}">${esc(t("demo.badge"))}</span>` : "") + `<div class="muted small">${esc([t("sb.kind." + i.kind), ...(i.addrs || [])].join(" · "))}</div>` +
       ((i.vlans_auto || []).length ? `<div class="muted small">${esc(t("sbd.nets.auto", { v: i.vlans_auto.join(", ") }))}</div>` : "");
     const iName = el("input"); iName.type = "text"; iName.maxLength = 60; iName.value = i.label || "";
     iName.placeholder = t("sbd.nets.name.ph");

@@ -24,6 +24,30 @@
     { "name": "Raumsteuerung Saal", "group": "kz", "protocol": "ssh", "host": "10.203.30.10", "username": "admin" },
     { "name": "Raumbuchung / Signage-Server", "group": "kz", "protocol": "rdp", "host": "10.203.40.10", "username": "facility" }
   ],
+  "networks": [
+    {"iface": "eth0", "name": "Netz-Management", "vlans": [1], "groups": ["Netz"]},
+    {"iface": "eth1", "name": "Audio Dante", "vlans": [10, 11], "groups": ["Audio"]},
+    {"iface": "eth2", "name": "Video & Kameras", "vlans": [20, 21], "groups": ["Video"]},
+    {"iface": "eth3", "name": "Raumsteuerung", "vlans": [30], "groups": ["Steuerung"]},
+    {"iface": "eth4", "name": "Präsentation", "vlans": [31, 32], "groups": ["Präsentation"]},
+    {"iface": "eth5", "name": "Server", "vlans": [40], "groups": ["Server"]}
+  ],
+  "display": {"name": "Demo Konferenz · Empfang", "ifaces": []},
+  "ack_group": "Demo Konferenz · Haustechnik",
+  "macros": [
+    {"folder": "Netz", "name": "Switch: Version und Laufzeit", "kind": "macro", "description": "Firmware-Stand, Seriennummer und Laufzeit des Switches anzeigen", "commands": ["show version", "show hardware"]},
+    {"folder": "Netz", "name": "Switch: IGMP-Snooping prüfen", "kind": "macro", "description": "Querier und Multicast-Gruppen im VLAN prüfen (vor Störungen bei Videoströmen)", "commands": ["show igmpsnooping {VLAN}", "show igmpsnooping querier vlan {VLAN}", "show mac-address-table multicast"], "variables": [{"name": "VLAN", "default": "20", "label": "VLAN-ID"}]},
+    {"folder": "Audio", "name": "Q-SYS: Core-Status (QRC)", "kind": "macro", "description": "Status des Q-SYS Core über das QRC-Protokoll abfragen (Telnet-Verbindung Port 1702)", "commands": ["{\"jsonrpc\":\"2.0\",\"method\":\"StatusGet\",\"params\":0,\"id\":1}"]},
+    {"folder": "Steuerung", "name": "Crestron: Programmstatus", "kind": "macro", "description": "Laufende Programme und Uptime eines Crestron-Prozessors anzeigen", "commands": ["progcomments", "uptime", "ipconfig"]}
+  ],
+  "firmware": [
+    {"type": "Crestron Control Processor", "version": "2.8001.00042", "file": "cp-2.8001.00042.puf", "current": true, "method": "ssh", "transfer": "sftp", "installs": [{"devices": "ctrl", "ago": 14, "failed": [5]}]},
+    {"type": "Aurion Displays UHD 86 Pro", "version": "1.12", "file": "uhd86-1.12.bin", "current": true, "method": "http", "transfer": "http", "installs": [{"devices": "disp", "in": 20}]}
+  ],
+  "manuals": [
+    {"vendor": "Presento", "model": "Share One", "title": "Share One Kurzanleitung", "kind": "quickstart", "lines": ["Gast-WLAN oder Kabel: Bildschirm über AirPlay/Miracast teilen", "PIN steht auf dem Raumdisplay", "Admin-Oberfläche Port 443"]},
+    {"vendor": "Nordwind Audio", "model": "CM-8 Array Dante", "title": "CM-8 Datenblatt", "kind": "datasheet", "lines": ["Deckenmikrofon mit 8 Keulen", "Dante/AES67, PoE Klasse 2", "Automixer und AEC im DSP"]}
+  ],
   "devices": [
     {
       "key": "core", "name": "Core-Switch Konferenz", "host": "10.203.0.2", "group": "Netz",

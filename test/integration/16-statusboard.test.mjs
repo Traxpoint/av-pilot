@@ -49,7 +49,7 @@ test("API-STAT-01 Anzeige-Links: nur Admins verwalten, Schlüssel nur als Hash g
   assert.equal(ov.title, "Wand links");
   assert.equal(ov.can_ack, false);
   assert.ok(ov.totals.total >= 40, JSON.stringify(ov.totals));
-  const after1 = (await admin.get("/api/status/displays")).json.displays[0];
+  const after1 = (await admin.get("/api/status/displays")).json.displays.find((x) => x.id === c.json.display.id);
   assert.ok(after1.last_used && after1.last_ip === "127.0.0.1", JSON.stringify(after1));
   // Adressbeschränkung
   await admin.put(`/api/status/displays/${c.json.display.id}`, { allow: "10.0.0.0/8" });
@@ -156,7 +156,8 @@ test("API-STAT-04 LAN-Namen und VLAN-IDs je Schnittstelle: nur Admins, geprüft,
   const t1 = ov.ifaces.find((i) => i.name === "eth1");
   assert.equal(t1.label, "Video-Wand");
   assert.deepEqual(t1.vlans, [10, 11, 12, 20]);
-  assert.equal(ov.ifaces.find((i) => i.name === "eth2").label, "");
+  // eth2 hat den LAN-Namen aus dem Demo-Szenario
+  assert.equal(ov.ifaces.find((i) => i.name === "eth2").label, "Arbeitsplätze IPMX");
   // Beides leer = Eintrag entfernt
   assert.equal((await admin.put("/api/status/networks/eth1", { name: "", vlans: "" })).status, 200);
   const ov2 = (await viewer.get("/api/status/overview")).json;

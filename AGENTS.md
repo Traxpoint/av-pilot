@@ -258,6 +258,12 @@ als Linux-Pakete (.deb/.rpm/tar.gz) – siehe „Linux-Pakete“ unten. Windows/
   Ereignisse, deterministisch) simuliert; Traps via `traps_between()`; alerts::process verschickt für sie keine Mails/Webhooks.
   Laden: Verlauf per Offline-`alerts::Engine` im 5-min-Raster (`backfill`, Rohwerte ≤48 h, ältere als Stundenwerte), Schreiben
   in einer Transaktion (`MonitorDb::demo_insert`). API /api/demo, /api/demo/{id}/load|remove (nur Admins). UI: Geräte → Demo.
+  Seit v1.68 zusätzlich je Szenario (`load_extras`/`remove_extras`): `networks` (LAN-Name/VLANs → statusboard::demo_apply,
+  NetLabel.demo = Szenario, eigene Einträge nie ersetzt; Geräte-Schnittstelle über keys/groups → `device_iface`), Anzeige-Link
+  `demo-<sz>-sb` (Schlüssel nur in der Lade-Antwort), Gruppe `demo-<sz>-ack` (ack_alerts), Makros `demo-<sz>-mNN` (shared),
+  Firmware `demo-<sz>-fwNN` (Demo-Dateien unter firmware/) + Vorlagen/Aufträge `demo-<sz>-t…/j…` (fwjobs::demo_replace;
+  fwjobs::execute simuliert Installationen an Demo-Geräten), Handbücher als `mini_pdf` (added_by `demo:<sz>`).
+  Bilder: scripts/doku-screenshots/q_demo_extras.js <lang>. Tests: API-DEMO-01..03.
 - `https_redirect.rs`: HTTP→HTTPS auf demselben Port (siehe TLS).
 - `ca.rs` (seit v1.50): eigene X.509-CA (Schlüsselverwaltung → Reiter Zertifizierungsstelle, `#keys-pane-ca`, app.js CA/
   loadCa/renderCa). data/ca/: ca.json (Metadaten, Liste issued, Cache je data_dir), root.key.enc (AES-256-GCM, PBKDF2 600k aus

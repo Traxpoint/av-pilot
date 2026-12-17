@@ -22,6 +22,29 @@
     { "name": "Bordfernsehen Playout", "group": "ent", "protocol": "rdp", "host": "10.209.30.10", "username": "tv" },
     { "name": "Q-SYS Core Schiff", "group": "ent", "protocol": "telnet", "host": "10.209.20.10", "port": 1702, "username": "" }
   ],
+  "networks": [
+    {"iface": "eth0", "name": "Entertainment-Core", "vlans": [1, 99], "groups": ["Netz"]},
+    {"iface": "eth1", "name": "Theater Licht", "vlans": [10], "groups": ["Theater/Licht"]},
+    {"iface": "eth2", "name": "Theater Ton", "vlans": [11], "groups": ["Theater/Ton"]},
+    {"iface": "eth3", "name": "Atrium SDVoE", "vlans": [12], "groups": ["Atrium"]},
+    {"iface": "eth4", "name": "Bordfernsehen", "vlans": [30], "groups": ["Bordfernsehen"]},
+    {"iface": "eth5", "name": "Lounges & Konferenz", "vlans": [20, 40], "groups": ["Lounges & Durchsagen", "Konferenzdeck"]}
+  ],
+  "display": {"name": "Demo MS Nordlicht · Brücke", "ifaces": []},
+  "ack_group": "Demo MS Nordlicht · Bordtechnik",
+  "macros": [
+    {"folder": "Netz", "name": "Switch: Version und Laufzeit", "kind": "macro", "description": "Firmware-Stand, Seriennummer und Laufzeit des Switches anzeigen", "commands": ["show version", "show hardware"]},
+    {"folder": "Netz", "name": "Switch: IGMP-Snooping prüfen", "kind": "macro", "description": "Querier und Multicast-Gruppen im VLAN prüfen (vor Störungen bei Videoströmen)", "commands": ["show igmpsnooping {VLAN}", "show igmpsnooping querier vlan {VLAN}", "show mac-address-table multicast"], "variables": [{"name": "VLAN", "default": "20", "label": "VLAN-ID"}]},
+    {"folder": "Audio", "name": "Q-SYS: Core-Status (QRC)", "kind": "macro", "description": "Status des Q-SYS Core über das QRC-Protokoll abfragen (Telnet-Verbindung Port 1702)", "commands": ["{\"jsonrpc\":\"2.0\",\"method\":\"StatusGet\",\"params\":0,\"id\":1}"]},
+    {"folder": "Diagnose", "name": "Erreichbarkeit Atrium-LED-Wand", "kind": "script", "description": "Pingt alle Geräte im Bereich 10.209.12.{VON}–{BIS} und listet die nicht erreichbaren (auf einem Linux-Rechner im AV-Netz ausführen)", "commands": ["#!/bin/bash", "# Demo-Skript – Adressen sind erfunden", "for i in $(seq {VON} {BIS}); do", "  ip=\"10.209.12.$i\"", "  ping -c1 -W1 \"$ip\" >/dev/null || echo \"nicht erreichbar: $ip\"", "done"], "variables": [{"name": "VON", "default": "11", "label": "erste Adresse"}, {"name": "BIS", "default": "30", "label": "letzte Adresse"}]}
+  ],
+  "firmware": [
+    {"type": "Polaris BR-TX 10G", "version": "2.5.0", "file": "br-tx-2.5.0.bin", "current": true, "method": "ssh", "transfer": "tftp", "installs": [{"devices": "tx", "ago": 16}]},
+    {"type": "Polaris BR-RX 10G", "version": "2.5.0", "file": "br-rx-2.5.0.bin", "current": true, "method": "ssh", "transfer": "tftp", "installs": [{"devices": "rx", "ago": 16, "failed": [5]}, {"devices": "rx", "in": 10, "only": [5]}]}
+  ],
+  "manuals": [
+    {"vendor": "Polaris Vision", "model": "BR-TX 10G", "title": "BR-TX 10G Kurzanleitung", "kind": "quickstart", "lines": ["SDVoE-Sender, 4K60 4:4:4", "HDMI-Durchschleifung lokal", "Werkseinstellung: Taste 15 s"]}
+  ],
   "devices": [
     {
       "key": "core", "count": 2, "name": "Core-Switch Entertainment {n}", "host": "10.209.0.2", "group": "Netz/Core",

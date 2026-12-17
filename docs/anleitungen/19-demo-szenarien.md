@@ -72,10 +72,50 @@ selbst an einen Hersteller gebunden ist (NETGEAR-Switches, Q-SYS, Crestron, AMX,
 alle anderen Geräte haben fiktive Hersteller. Die Szenarien nutzen die Netze 10.201.0.0/16 bis
 10.209.0.0/16. Logos werden nicht verwendet.
 
+## Was ein Szenario zusätzlich anlegt
+
+Damit eine Vorführung auch die neueren Funktionen zeigt, legt jedes Szenario beim Laden außerdem an:
+
+![Ergebnis nach dem Laden](../bilder/77-demo-ergebnis.png)
+
+1. **Ergebnis** – nach dem Laden steht über den Szenarien, was angelegt wurde.
+2. **Anzeige-Link** – ein Link für die [Statusanzeige](31-statusanzeige.md) (Name „Demo …“). Der
+   Schlüssel erscheint **nur hier, einmalig**; mit **Kopieren** übernehmen und auf dem Wandbildschirm
+   öffnen. Später lässt er sich unter *Statusanzeige* erneuern oder widerrufen.
+
+- **LAN-Namen und VLAN-IDs** für die Schnittstellen (`eth0` … `eth5`, bei Kirche, Hotel und Campus auch
+  `wlan0` für ein WLAN). Jedes Demo-Gerät liegt in einem dieser Netze; die Statusanzeige zeigt die
+  Namen statt `eth0`. In der Tabelle *LAN-Namen und VLANs* tragen diese Einträge das Kennzeichen
+  **Demo**. Eigene Einträge ersetzt ein Szenario nie; laden Sie mehrere Szenarien, behält das zuerst
+  geladene eine Schnittstelle. Ändern Sie einen Demo-Eintrag, wird er zu Ihrem eigenen und bleibt beim
+  Entfernen erhalten.
+- **Benutzergruppe mit dem Recht „Darf Alarme quittieren“** (z. B. *Demo Leitstelle · Schichtführung*)
+  – Benutzer hinzufügen, und sie können in der Statusanzeige und Alarmliste quittieren.
+- **Makros und Skripte** in Multi-Exec im Ordner des Szenarios, für alle freigegeben, teils mit
+  Variablen (z. B. VLAN-ID) und als Bash-Skript.
+- **Firmware-Ablage** mit zwei bis drei Versionen (Demo-Dateien, keine echte Firmware), eine davon
+  empfohlen, plus **Installationsprotokoll**: erledigte und fehlgeschlagene Installationen der letzten
+  Wochen mit vollständigem Protokoll sowie geplante Installationen in den nächsten Tagen. Eine neue
+  Installation an einem Demo-Gerät wird ebenfalls nur simuliert – das Gerät wird nie angesprochen.
+- **Handbücher/Datenblätter** als kleine PDF im Reiter *Handbücher* der passenden Geräte.
+
+| Szenario | Netze an den Schnittstellen | Anzeige-Link |
+|---|---|---|
+| Leitstelle / Kontrollraum | `eth0` Netz & Zeit (VLAN 10, 99) · `eth1` Videowand IPMX (VLAN 20) · `eth2` Arbeitsplätze IPMX (VLAN 21) · `eth3` Lagekameras NDI (VLAN 22) · `eth4` Audio Dante (VLAN 30, 31) · `eth5` Steuerung & Server (VLAN 40, 50) | Demo Leitstelle · Videowand |
+| TV-Sender / Broadcast | `eth0` Media-Netz Rot (ST 2110) (VLAN 100, 101) · `eth1` Studio 1 (VLAN 110) · `eth2` Regie & Multiviewer (VLAN 120) · `eth3` Ton & Intercom (AES67) (VLAN 130) · `eth4` Playout & Verteilung (VLAN 140) · `eth5` Steuerung & Newsroom (VLAN 150, 200) | Demo Sender · Sendeabwicklung |
+| Konferenzbereich | `eth0` Netz-Management (VLAN 1) · `eth1` Audio Dante (VLAN 10, 11) · `eth2` Video & Kameras (VLAN 20, 21) · `eth3` Raumsteuerung (VLAN 30) · `eth4` Präsentation (VLAN 31, 32) · `eth5` Server (VLAN 40) | Demo Konferenz · Empfang |
+| Event-Arena | `eth0` Show-Netz Core (VLAN 1, 99) · `eth1` Licht (sACN/Art-Net) (VLAN 10, 11) · `eth2` Audio Dante (VLAN 20, 21) · `eth3` Video SDVoE (VLAN 30) · `eth4` Kameras NDI (VLAN 31) · `eth5` Hausbeschallung (VLAN 25) | Demo Arena · Produktionsbüro |
+| Hochschul-Campus | `eth0` Campus-Backbone (VLAN 1) · `eth1` Audimax Dante (VLAN 10) · `eth2` Hörsaal-Steuerung (VLAN 20) · `eth3` Kameras & Aufzeichnung (VLAN 22, 23) · `eth4` Server & Signage (VLAN 40, 41) · `wlan0` Campus-WLAN Präsentation (VLAN 21) | Demo Campus · Medienzentrum |
+| Museum / Ausstellung | `eth0` Haus-Netz (VLAN 1) · `eth1` Show-Steuerung (VLAN 10) · `eth2` Medienstationen (VLAN 20) · `eth3` Projektion & Kino (VLAN 21, 30) · `eth4` Licht sACN (VLAN 22) · `eth5` Audio Dante (VLAN 23) | Demo Museum · Aufsicht |
+| Kirche / Gemeindezentrum | `eth0` Gemeinde-Netz (VLAN 1) · `eth1` Ton Dante (VLAN 10) · `eth2` Livestream (VLAN 20) · `eth3` Projektion (VLAN 30) · `eth4` Licht sACN (VLAN 40) · `wlan0` Gemeinde-WLAN (VLAN 50) | Demo St. Lukas · Sakristei |
+| Hotel & Kongresszentrum | `eth0` Hotel-Netz (VLAN 1) · `eth1` Audio Dante (VLAN 10) · `eth2` Mediensteuerung (VLAN 20) · `eth3` Video SVSI (VLAN 21, 22) · `eth4` Digital Signage (VLAN 30) · `wlan0` Tagungs-WLAN (VLAN 31) | Demo Hotel · Rezeption |
+| Kreuzfahrtschiff | `eth0` Entertainment-Core (VLAN 1, 99) · `eth1` Theater Licht (VLAN 10) · `eth2` Theater Ton (VLAN 11) · `eth3` Atrium SDVoE (VLAN 12) · `eth4` Bordfernsehen (VLAN 30) · `eth5` Lounges & Konferenz (VLAN 20, 40) | Demo MS Nordlicht · Brücke |
+
 ## Gut zu wissen
 
 - **Entfernen** löscht alles, was das Szenario angelegt hat: Geräte, Verlauf, Messwerte, Alarme,
-  Traps, Verbindungen, Verbindungsgruppen, eigene Standards und das Gruppen-Abfrageintervall. Eigene
+  Traps, Verbindungen, Verbindungsgruppen, eigene Standards, das Gruppen-Abfrageintervall, LAN-Namen,
+  Anzeige-Link, Benutzergruppe, Makros, Firmware-Dateien, Installationsaufträge und Handbücher. Eigene
   Geräte und Einstellungen bleiben unberührt.
 - **Neu laden** ersetzt die Daten des Szenarios; eigene Änderungen an Demo-Geräten gehen dabei verloren.
 - Demo-Geräte zählen beim Partner-Abgleich (Active-Active) wie normale Geräte und werden auf beiden

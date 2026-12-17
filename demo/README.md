@@ -15,7 +15,9 @@ Liste `FILES`). Ein neues Szenario = neue Datei + Eintrag in `FILES`; der Unit-T
   Lightware); sonst fiktive Hersteller (Nordwind Audio, Polaris Vision, Lumenhaus, Aurion …).
 - Je Szenario ein eigenes Netz 10.2xx.0.0/16 (belegt: 10.201 bis 10.209). Hosts müssen über alle
   Szenarien eindeutig sein.
-- Wurzelgruppe beginnt mit „Demo “.
+- Wurzelgruppe, Anzeige-Link und Quittier-Gruppe beginnen mit „Demo “.
+- Jedes Gerät liegt in einem der `networks` (Unit-Test `demo::tests::networks_assign_every_device`);
+  Firmware-Typ + Version sind über alle Szenarien eindeutig.
 
 ## Format
 
@@ -31,6 +33,19 @@ Liste `FILES`). Ein neues Szenario = neue Datei + Eintrag in `FILES`; der Unit-T
   "conn_groups": [ { "key": "netz", "name": "…", "color": "#16a34a" } ],
   "connections": [ { "name": "…", "group": "netz", "protocol": "ssh|telnet|rdp|vnc", "host": "10.201.0.2", "port": 22, "username": "admin", "domain": "…", "notes": "…" } ],
   "custom_standards": [ { "id": "signage", "name": "Digital Signage", "keywords": ["signage"], "tcp_ports": [8090], "icon": "screen-share", "color": "teal", "kind": "other", "enabled": true } ],
+  // Netze an den Schnittstellen des Controllers: LAN-Name + VLANs für die Statusanzeige; Geräte über
+  // "keys" (Gerätevorlagen) oder "groups" (Gerätegruppe, längster Treffer) zugeordnet, "interface" am Gerät geht vor
+  "networks": [ { "iface": "eth1", "name": "Videowand IPMX", "vlans": [20], "groups": ["Videowand"], "keys": [] } ],
+  "display": { "name": "Demo Leitstelle · Videowand", "ifaces": ["eth1"] },   // Anzeige-Link (leer = alle Schnittstellen)
+  "ack_group": "Demo Leitstelle · Schichtführung",                            // Gruppe mit „Darf Alarme quittieren“
+  "macros": [ { "folder": "Netz", "name": "…", "kind": "macro|script", "description": "…", "commands": ["show version"],
+                "variables": [ { "name": "VLAN", "default": "20", "label": "VLAN-ID" } ] } ],
+  // Firmware-Ablage (Demo-Datei) + Installationsaufträge: "ago" Tage zurück (erledigt) oder "in" Stunden (geplant)
+  "firmware": [ { "type": "Polaris PV-D400 IPMX", "version": "4.2.1", "file": "pv-d400-4.2.1.bin", "notes": "…", "current": true,
+                  "method": "ssh|http", "transfer": "tftp|sftp|http",
+                  "installs": [ { "devices": "dec", "ago": 9.4, "failed": [7] }, { "devices": "dec", "in": 26, "only": [7] } ] } ],
+  // Handbücher als kleine PDF (Hersteller + Modell wie an den Geräten)
+  "manuals": [ { "vendor": "Polaris Vision", "model": "PV-D400 IPMX", "title": "…", "kind": "quickstart", "lines": ["…"] } ],
   "devices": [
     {
       "key": "dec", "count": 12,                 // count > 1: {n}/{nn} im Text, Host zählt hoch

@@ -85,6 +85,10 @@ pub struct NetLabel {
     /// VLAN-IDs (1–4094); leer = automatisch erkannte zeigen
     #[serde(default)]
     pub vlans: Vec<u16>,
+    /// Von diesem Demo-Szenario eingetragen (wird mit ihm entfernt; Ändern durch
+    /// den Admin macht den Eintrag zu einem eigenen)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub demo: Option<String>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -278,6 +282,107 @@ fn display_for_key(key: &str, ip: IpAddr) -> Result<Display, &'static str> {
         }
     }
     Ok(out)
+}
+
+// ---------------------------------------------------------------------------
+// Demo-Szenarien (demo.rs)
+// ---------------------------------------------------------------------------
+
+/// Demo-LAN-Namen in `map` eintragen, wo noch kein Eintrag besteht. Liefert die Zahl.
+fn apply_demo_labels(
+    map: &mut BTreeMap<String, NetLabel>,
+    scenario: &str,
+    nets: &[(String, String, Vec<u16>)],
+) -> usize {
+    let mut n = 0;
+    for (iface, name, vlans) in nets {
+        if iface.is_empty() || map.contains_key(iface) || map.len() >= 64 {
+            continue;
+        }
+        let mut v: Vec<u16> = vlans
+            .iter()
+            .copied()
+            .filter(|v| (1..=4094).contains(v))
+            .collect();
+        v.sort_unstable();
+        v.dedup();
+        map.insert(
+            iface.clone(),
+            NetLabel {
+                name: name.chars().take(MAX_NAME).collect(),
+                vlans: v,
+                demo: Some(scenario.to_string()),
+            },
+        );
+        n += 1;
+    }
+    n
+}
+
+/// LAN-Namen/VLANs eines Demo-Szenarios übernehmen (eigene Einträge bleiben).
+pub fn demo_apply(scenario: &str, nets: &[(String, String, Vec<u16>)]) -> usize {
+    let Ok(i) = inner() else { return 0 };
+    let mut d = i.data.lk();
+    let n = apply_demo_labels(&mut d.networks, scenario, nets);
+    if n > 0 {
+        if let Err(e) = save(i, &d) {
+            tracing::warn!("status-displays.json: {}", e.msg);
+        }
+    }
+    n
+}
+
+/// Anzeige-Link eines Demo-Szenarios anlegen (ersetzt einen alten mit derselben ID).
+/// Liefert den Schlüssel (nur jetzt sichtbar).
+pub fn demo_display(
+    _scenario: &str,
+    id: &str,
+    name: &str,
+    ifaces: &[String],
+    user: &str,
+) -> Option<String> {
+    let i = inner().ok()?;
+    let ifaces = normalize_ifaces(ifaces).ok()?;
+    let name = normalize_name(name).ok()?;
+    let mut d = i.data.lk();
+    d.displays.retain(|x| x.id != id);
+    if d.displays.len() >= MAX_DISPLAYS
+        || d.displays
+            .iter()
+            .any(|x| x.name.eq_ignore_ascii_case(&name))
+    {
+        return None;
+    }
+    let key = new_key();
+    d.displays.push(Display {
+        id: id.to_string(),
+        name,
+        key_hash: hash_key(&key),
+        created_at: now(),
+        created_by: user.to_string(),
+        allow: String::new(),
+        ifaces,
+        last_used: None,
+        last_ip: None,
+    });
+    save(i, &d).ok()?;
+    Some(key)
+}
+
+/// Daten eines Demo-Szenarios entfernen: Anzeige-Links mit ID-Präfix und unveränderte
+/// LAN-Namen des Szenarios.
+pub fn demo_remove(scenario: &str, id_prefix: &str) {
+    let Ok(i) = inner() else { return };
+    let mut d = i.data.lk();
+    let before = (d.displays.len(), d.networks.len());
+    d.displays.retain(|x| !x.id.starts_with(id_prefix));
+    d.networks
+        .retain(|_, l| l.demo.as_deref() != Some(scenario));
+    if (d.displays.len(), d.networks.len()) != before {
+        if let Err(e) = save(i, &d) {
+            tracing::warn!("status-displays.json: {}", e.msg);
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -907,6 +1012,7 @@ pub async fn list_displays(
             json!({
                 "name": i.name, "kind": i.kind, "addrs": i.addrs, "mac": i.mac,
                 "vlans_auto": i.vlans, "label": l.name, "vlans": l.vlans,
+                "demo": l.demo.is_some(),
             })
         })
         .collect();
@@ -1106,7 +1212,11 @@ pub async fn set_network(
     }
     let vlans = parse_vlans(&body.vlans)?;
     let i = inner()?;
-    let label = NetLabel { name, vlans };
+    let label = NetLabel {
+        name,
+        vlans,
+        demo: None,
+    };
     {
         let mut d = i.data.lk();
         if label.name.is_empty() && label.vlans.is_empty() {
@@ -1251,6 +1361,39 @@ mod tests {
     }
 
     #[test]
+    fn demo_labels_never_replace_own_ones() {
+        let mut m: BTreeMap<String, NetLabel> = BTreeMap::new();
+        m.insert(
+            "eth1".into(),
+            NetLabel {
+                name: "Eigenes LAN".into(),
+                vlans: vec![5],
+                demo: None,
+            },
+        );
+        let nets = vec![
+            (
+                "eth0".to_string(),
+                "AV-Core".to_string(),
+                vec![20, 10, 10, 5000],
+            ),
+            ("eth1".to_string(), "Videowand".to_string(), vec![20]),
+            (String::new(), "leer".to_string(), vec![]),
+        ];
+        assert_eq!(apply_demo_labels(&mut m, "leitstelle", &nets), 1);
+        assert_eq!(m["eth1"].name, "Eigenes LAN");
+        assert_eq!(m["eth1"].demo, None);
+        assert_eq!(m["eth0"].vlans, vec![10, 20]);
+        assert_eq!(m["eth0"].demo.as_deref(), Some("leitstelle"));
+        // zweites Szenario: eth0 bleibt beim ersten
+        assert_eq!(apply_demo_labels(&mut m, "tv", &nets), 0);
+        assert_eq!(m["eth0"].demo.as_deref(), Some("leitstelle"));
+        // Speichern: Markierung nur bei Demo-Einträgen
+        let j = serde_json::to_string(&m).unwrap();
+        assert_eq!(j.matches("\"demo\"").count(), 1);
+    }
+
+    #[test]
     fn lan_names_and_vlans() {
         // Eingabe: Liste, Bereiche, Grenzen
         assert_eq!(
@@ -1281,6 +1424,7 @@ mod tests {
             NetLabel {
                 name: "AV-Core".into(),
                 vlans: vec![],
+                demo: None,
             },
         );
         labels.insert(
@@ -1288,6 +1432,7 @@ mod tests {
             NetLabel {
                 name: String::new(),
                 vlans: vec![120],
+                demo: None,
             },
         );
         let v = build_overview(&ifaces, &[], &[], &[], &labels);
