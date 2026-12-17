@@ -1,5 +1,5 @@
 // Anmeldung + erzwungener Passwortwechsel für die Hilfe (frische Installation nötig).
-// Aufruf: BASE=http://localhost:8081/ node login_help.js de|en|fr|it|pl|es|cs|da|sv|fi
+// Aufruf: BASE=http://localhost:8081/ node login_help.js de|en|fr|it|pl|es|cs|da|sv|fi|nl
 const path = require('path');
 const { launch, mark, unmark } = require('./lib');
 const lang = process.argv[2] || 'de';

@@ -69,7 +69,7 @@ Typischer Ablauf bei einer neuen Installation: **1 → 8** (Benutzer anlegen) **
 | [Entwicklung](referenz/entwicklung.md) | bauen, testen, Architektur |
 | [Automatisierte Tests](tests/README.md) | Teststufen, Testkatalog, Tests ausführen und ergänzen |
 
-In der App öffnet **F1** (oder das Fragezeichen in der Symbolleiste) die Hilfe mit den Reitern **Anleitungen** (bebilderte Abläufe in allen zehn Oberflächensprachen, mit Ablaufgrafik und Bild-Zoom) und **Nachschlagen**.
+In der App öffnet **F1** (oder das Fragezeichen in der Symbolleiste) die Hilfe mit den Reitern **Anleitungen** (bebilderte Abläufe in allen elf Oberflächensprachen, mit Ablaufgrafik und Bild-Zoom) und **Nachschlagen**.
 
 ## Rollen auf einen Blick
 

@@ -1,7 +1,7 @@
 // Statusanzeige (v1.65): Bilder für Anleitung 31 und die eingebaute Hilfe.
 // Lädt das Demo-Szenario „Leitstelle“ (verteilt auf eth0…eth5), legt die Gruppe „Leitstand“ mit dem
 // Recht „Alarme quittieren“, den Benutzer „leitstand“ und einen Anzeige-Link an (falls nicht vorhanden).
-// Aufruf: node p_status.js de|en|fr|it|pl|es|cs|da|sv|fi
+// Aufruf: node p_status.js de|en|fr|it|pl|es|cs|da|sv|fi|nl
 //   de/en → docs/bilder/73-statusanzeige(-en).png, 74-anzeige-links(-en).png, 75-quittieren(-en).png, 76-lan-namen(-en).png
 //   alle  → static/help/<lang>/status.png, status-links.png, status-ack.png, status-nets.png (1200 px nach optimize.py)
 const path = require('path');

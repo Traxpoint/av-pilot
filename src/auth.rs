@@ -86,7 +86,9 @@ impl UiPrefs {
 /// Erlaubte Sprachen der Oberfläche (leer/None = Browsersprache). Enthält auch
 /// Sprachen, die static/i18n.js erst später bekommt; die Oberfläche bietet nur an,
 /// was i18n.js kennt.
-pub const UI_LANGS: &[&str] = &["de", "en", "fr", "it", "pl", "es", "cs", "da", "sv", "fi"];
+pub const UI_LANGS: &[&str] = &[
+    "de", "en", "fr", "it", "pl", "es", "cs", "da", "sv", "fi", "nl",
+];
 /// Erlaubte Farbschemata ("auto" = Vorgabe des Betriebssystems).
 pub const UI_THEMES: &[&str] = &["auto", "light", "dark"];
 

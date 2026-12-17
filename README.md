@@ -58,7 +58,7 @@ Geschrieben in Rust, läuft komplett offline.
 | **Zertifikate** | eigene Zertifizierungsstelle (X.509) für die Weboberfläche und für Geräte, keine Browserwarnungen mehr |
 | **Demo-Szenarien** | fertige Beispiel-Installationen (Leitstelle, TV-Sender, Konferenz, Arena …) mit simulierten Geräten, Verlauf und Alarmen für Vorführungen und Schulungen |
 | **Einstellungen** | Admin-Menü mit allen Parametern der App, auch sämtlichen Umgebungsvariablen: Herkunft (Standard/Umgebung/Admin-Menü), Prüfung, Neustart per Klick; Änderungen am Netzwerkzugang müssen nach dem Neustart bestätigt werden, sonst kommen die alten Werte zurück |
-| **Oberfläche** | Deutsch, Englisch, Französisch, Italienisch, Polnisch, Spanisch, Tschechisch, Dänisch, Schwedisch, Finnisch; hell/dunkel, beides pro Benutzer festlegbar ([Anleitung 30](docs/anleitungen/30-persoenliche-einstellungen.md)); komplett per Tastatur bedienbar; Multi-LAN für die mehreren Netzwerkschnittstellen des Controllers, auch WLAN |
+| **Oberfläche** | Deutsch, Englisch, Französisch, Italienisch, Polnisch, Spanisch, Tschechisch, Dänisch, Schwedisch, Finnisch, Niederländisch; hell/dunkel, beides pro Benutzer festlegbar ([Anleitung 30](docs/anleitungen/30-persoenliche-einstellungen.md)); komplett per Tastatur bedienbar; Multi-LAN für die mehreren Netzwerkschnittstellen des Controllers, auch WLAN |
 
 Benutzer ohne Admin-Recht sehen Geräte, Status, Verlauf und Traps nur lesend; alles Weitere
 unter [Rollen auf einen Blick](docs/README.md#rollen-auf-einen-blick). Alle Funktionen im Detail:

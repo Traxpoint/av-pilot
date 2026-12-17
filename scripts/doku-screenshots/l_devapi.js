@@ -2,7 +2,7 @@
 // Braucht eine laufende Demo-Installation (Passwort wie seed.js, sonst env PASS). Lädt die Demo-Szenarien
 // „Leitstelle“ und „Konferenz“ (simulierte API-Antworten) und legt einen Crestron-NVX-Encoder mit
 // SSH-Verbindung an (für den Einrichtungsdialog; dieses Gerät wird nicht angesprochen).
-// Aufruf: node l_devapi.js de|en|fr|it|pl|es|cs|da|sv|fi
+// Aufruf: node l_devapi.js de|en|fr|it|pl|es|cs|da|sv|fi|nl
 //   de/en → docs/bilder/63-geraete-api(-en).png, 64-geraete-api-einrichten(-en).png
 //   alle  → static/help/<lang>/da-exec.png, da-setup.png (1200 px nach optimize.py)
 const path = require('path');
