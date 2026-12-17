@@ -98,6 +98,7 @@ Values saved in the UI (`logs/settings.json`) take precedence. See [guide 10](gu
 | `PEER_KEY` | *(empty)* | Active-active: shared key of both nodes, at least 32 characters |
 | `PEER_ADOPT` | `off` | Active-active: `on` = this node takes over the partner's configuration at the first sync and discards its own devices including history. Only needed if both nodes already had devices; set back to `off` afterwards |
 | `PEER_ALLOW_HTTP` | `off` | Active-active: `on` allows `PEER_URL` with `http://` (isolated networks only; content is still signed and the configuration encrypted) |
+| `PEER_TLS_VERIFY` | `auto` | Active-active: verify the partner's TLS certificate against the root of the own CA. `auto` = once both nodes use a certificate of this CA, `on` = always (no connection without a shared CA), `off` = never (content stays signed). See [guide 21](guides/21-certificate-authority.md) |
 | `PEER_TRAPS` | `local` | Active-active: `local` (traps to one node only), `both` (to both, only the responsible node notifies), `relay` (forward to the partner) |
 
 ## Data directory

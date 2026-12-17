@@ -1383,6 +1383,14 @@ a.btn.with-icon, button.btn.with-icon { display: inline-flex; align-items: cente
 .ca-howto-body code { font-size: 12px; }
 .ca-mode { display: flex; gap: 18px; flex-wrap: wrap; margin-bottom: 8px; }
 .ca-result { border: 1px dashed var(--accent); border-radius: var(--radius); padding: 10px 12px; margin-top: 10px; }
+.ca-revoked .kname { text-decoration: line-through; text-decoration-color: var(--red); }
+.ca-revoked { opacity: .85; }
+.ca-list-head { display: flex; justify-content: flex-end; margin-bottom: 6px; }
+.ca-list-head label { display: flex; align-items: center; gap: 8px; font-size: 13px; margin: 0; }
+.ca-list-head select { width: auto; }
+.ca-restore { border-top: 1px solid var(--border); margin-top: 14px; padding-top: 10px; }
+#ca-cas { margin-top: 12px; }
+#ca-cas .ca-title { margin-top: 6px; }
 #ca-constraints, #ca-csr, #ca-sans { font-family: ui-monospace, monospace; font-size: 12px; }
 @media (max-width: 600px) { .ca-kv { flex-direction: column; gap: 0; } }
 #modal-keys .keys-tabs .help-tab { display: inline-flex; align-items: center; gap: 6px; }

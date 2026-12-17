@@ -52,7 +52,7 @@ const PASS = 'Demo-CA-Passphrase-2026';
   await page.evaluate(() => { document.querySelector('#ca-status .ca-howto').open = true; document.querySelector('#ca-issue-details').open = false; document.querySelector('#ca-list-details').open = false; });
   await page.waitForTimeout(300);
   await mark(page, [
-    { sel: '#ca-status .ca-kv:nth-of-type(3)', n: 1, side: 'r' },
+    { sel: '#ca-status .ca-kv:nth-of-type(4)', n: 1, side: 'r' },
     { sel: '#ca-status .btn-row', n: 2, side: 'r' },
     { sel: '#ca-status .ca-howto', n: 3, side: 'tl' },
   ]);

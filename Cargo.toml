@@ -1,6 +1,6 @@
 [package]
 name = "av-pilot"
-version = "1.70.0"
+version = "1.71.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
 description = "AV-Geräte Verbindungsmanager und Überwachung für den NETGEAR Align Controller"
@@ -45,7 +45,7 @@ axum-server = { version = "0.9.2", features = ["tls-rustls"] }
 rcgen = { version = "0.14.10", features = ["x509-parser"] }
 # PKCS#12 (.pfx) für ausgestellte Zertifikate der eigenen CA (AES-256 oder 3DES)
 p12-keystore = "0.4.2"
-x509-parser = "0.18"
+x509-parser = { version = "0.18", features = ["verify"] }
 # Expliziter Krypto-Provider: aws-lc-rs (russh) und ring (IronRDP) sind beide
 # aktiv, rustls kann dann keinen Standard-Provider mehr selbst wählen.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }

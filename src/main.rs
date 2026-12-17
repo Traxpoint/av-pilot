@@ -650,6 +650,14 @@ fn app_routes(state: Arc<AppState>) -> Router {
                 .delete(ca::api_delete),
         )
         .route("/api/ca/intermediate", post(ca::api_renew))
+        .route("/api/ca/issued/{serial}/revoke", post(ca::api_revoke))
+        .route("/api/ca/revoke-ca", post(ca::api_revoke_ca))
+        .route("/api/ca/root-crl", post(ca::api_root_crl))
+        .route("/api/ca/import/csr", post(ca::api_import_csr))
+        .route("/api/ca/import", post(ca::api_import))
+        .route("/api/ca/backup", post(ca::api_backup))
+        .route("/api/ca/restore", post(ca::api_restore))
+        .route("/api/ca/partner", post(ca::api_partner))
         .route("/api/ca/settings", put(ca::api_settings))
         .route("/api/ca/issue", post(ca::api_issue))
         .route("/api/ca/sign", post(ca::api_sign))
@@ -659,6 +667,8 @@ fn app_routes(state: Arc<AppState>) -> Router {
         )
         .route("/ca.crt", get(ca::public_root))
         .route("/ca.der", get(ca::public_root))
+        .route("/ca.crl", get(ca::public_crl))
+        .route("/ca/crl/{name}", get(ca::public_crl_named))
         .route("/api/export", get(api::export_connections))
         .route(
             "/api/import/archive",
@@ -856,6 +866,10 @@ fn app_routes(state: Arc<AppState>) -> Router {
         .route("/api/peer/config", get(peer::api_config))
         .route("/api/peer/ack", post(peer::api_ack))
         .route("/api/peer/trap", post(peer::api_trap))
+        .route("/api/peer/ca", get(peer::api_ca_state))
+        .route("/api/peer/ca/csr", post(peer::api_ca_csr))
+        .route("/api/peer/ca/install", post(peer::api_ca_install))
+        .route("/api/peer/ca/revoke", post(peer::api_ca_revoke))
         .route("/api/auth/oidc/login", get(api::oidc_login_start))
         .route("/api/auth/oidc/callback", get(api::oidc_callback))
         .route(

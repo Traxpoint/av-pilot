@@ -223,6 +223,32 @@
         <label class="radio"><input type="checkbox" id="ca-app-new" checked> <span data-i18n="ca.app">Use a certificate of this CA for the AV Pilot web interface</span></label>
         <button class="btn primary" id="btn-ca-create" data-i18n="ca.create.btn">Create CA</button>
       </details>
+      <details class="key-details ca-only-new" id="ca-import-details">
+        <summary data-i18n="ca.imp">Import an existing CA</summary>
+        <p class="form-hint" data-i18n="ca.imp.hint">Use the certificate authority of your company. Recommended: let the company CA issue an intermediate CA for AV Pilot (create a CSR here, the key stays on this device).</p>
+        <div class="ca-mode">
+          <label class="radio"><input type="radio" name="ca-imp-kind" id="ca-imp-int" checked> <span data-i18n="ca.imp.int">Intermediate CA from the company CA</span></label>
+          <label class="radio"><input type="radio" name="ca-imp-kind" id="ca-imp-root"> <span data-i18n="ca.imp.root">Root CA with private key</span></label>
+        </div>
+        <div class="form-grid">
+          <label><span data-i18n="ca.name">Name</span><input id="ca-imp-name" type="text" maxlength="64" placeholder="AV Pilot"></label>
+        </div>
+        <div class="ca-imp-int-only" id="ca-imp-csr-box">
+          <p class="form-hint" data-i18n="ca.imp.csr.hint">1. Create a CSR and have it signed by the company CA as an intermediate CA (CA:true, pathlen 0). 2. Paste the issued certificate and the chain up to the root below, leave the key field empty.</p>
+          <div class="btn-row"><button class="btn small with-icon" id="btn-ca-imp-csr" data-icon="download"><span data-i18n="ca.imp.csr.btn">Create CSR for the intermediate CA</span></button><span class="muted" id="ca-imp-pending"></span></div>
+        </div>
+        <label><span data-i18n="ca.imp.cert">Certificate (PEM)</span><textarea id="ca-imp-cert" rows="4" spellcheck="false" placeholder="-----BEGIN CERTIFICATE-----"></textarea></label>
+        <label><span id="ca-imp-key-label" data-i18n="ca.imp.key.int">Private key (PEM, PKCS#8; empty = key of the CSR)</span><textarea id="ca-imp-key" rows="4" spellcheck="false" placeholder="-----BEGIN PRIVATE KEY-----"></textarea></label>
+        <label class="ca-imp-int-only"><span data-i18n="ca.imp.chain">Chain up to the root (PEM, root certificate included)</span><textarea id="ca-imp-chain" rows="4" spellcheck="false" placeholder="-----BEGIN CERTIFICATE-----"></textarea></label>
+        <div class="form-grid ca-imp-root-only hidden">
+          <label><span data-i18n="ca.pass">CA passphrase (min. 12 characters)</span><span class="pw-field"><input id="ca-imp-pass" type="password" autocomplete="new-password"><button type="button" class="pw-eye" data-pw-eye="ca-imp-pass" data-i18n-title="conn.password.show" title="Show password" data-icon="eye" data-icon-size="16"></button></span></label>
+          <label><span data-i18n="ca.pass2">Repeat passphrase</span><span class="pw-field"><input id="ca-imp-pass2" type="password" autocomplete="new-password"><button type="button" class="pw-eye" data-pw-eye="ca-imp-pass2" data-i18n-title="conn.password.show" title="Show password" data-icon="eye" data-icon-size="16"></button></span></label>
+        </div>
+        <label><span data-i18n="ca.constraints">Allowed networks and domains (name constraints, one per line)</span><textarea id="ca-imp-constraints" rows="4" spellcheck="false"></textarea></label>
+        <p class="form-hint" data-i18n="ca.imp.constraints.hint">AV Pilot only issues certificates for these networks and domains, even if the company CA allows more.</p>
+        <label class="radio"><input type="checkbox" id="ca-imp-app" checked> <span data-i18n="ca.app">Use a certificate of this CA for the AV Pilot web interface</span></label>
+        <button class="btn primary" id="btn-ca-import" data-i18n="ca.imp.btn">Import CA</button>
+      </details>
       <details class="key-details ca-only-exists admin-only" id="ca-issue-details" open>
         <summary data-i18n="ca.issue">Issue certificate</summary>
         <div class="ca-mode">
@@ -250,6 +276,49 @@
         <summary data-i18n="ca.list">Issued certificates</summary>
         <div id="ca-list"></div>
       </details>
+      <details class="key-details ca-only-exists admin-only" id="ca-crl-details">
+        <summary data-i18n="ca.crl">Revocation lists</summary>
+        <div id="ca-crl-status"></div>
+        <label><span data-i18n="ca.crl.urls">Addresses for the revocation list (one per line, e.g. http://192.168.1.250:8080)</span><textarea id="ca-crl-urls" rows="2" spellcheck="false"></textarea></label>
+        <p class="form-hint" data-i18n="ca.crl.urls.hint">Certificates issued from now on point to /ca/crl/… at these addresses so that clients can check for revocation. Plain http:// also works on the HTTPS port. Empty = no reference (the lists can still be downloaded and imported on devices).</p>
+        <div class="btn-row"><button class="btn" id="btn-ca-crl-save" data-i18n="ca.crl.save">Save addresses</button><button class="btn hidden" id="btn-ca-crl-suggest" data-i18n="ca.crl.suggest">Use this address</button></div>
+      </details>
+      <details class="key-details admin-only hidden" id="ca-partner-details">
+        <summary data-i18n="ca.peer">Active-active partner</summary>
+        <div id="ca-partner-status"></div>
+        <div class="ca-partner-issue hidden">
+          <p class="form-hint" data-i18n="ca.peer.issue.hint">The partner creates its own key and a request; the root signs it here. The private keys never leave the nodes. Afterwards both nodes check each other's TLS certificate against the root.</p>
+          <div class="form-grid"><label><span data-i18n="ca.pass.current">CA passphrase</span><span class="pw-field"><input id="ca-partner-pass" type="password" autocomplete="off"><button type="button" class="pw-eye" data-pw-eye="ca-partner-pass" data-i18n-title="conn.password.show" title="Show password" data-icon="eye" data-icon-size="16"></button></span></label></div>
+          <button class="btn primary" id="btn-ca-partner" data-i18n="ca.peer.issue">Issue intermediate CA for the partner</button>
+        </div>
+      </details>
+      <details class="key-details admin-only" id="ca-backup-details">
+        <summary data-i18n="ca.bk">Backup and restore</summary>
+        <div class="ca-only-exists">
+          <p class="form-hint" data-i18n="ca.bk.hint">Saves the complete CA (root key still encrypted, intermediate keys, list, revocation lists) in a file encrypted with its own password. Keep the file and password apart from the device: without a backup, losing the device means rolling out a new root to all clients.</p>
+          <div class="form-grid">
+            <span class="ca-bk-pass"><label><span data-i18n="ca.pass.current">CA passphrase</span><span class="pw-field"><input id="ca-bk-pass" type="password" autocomplete="off"><button type="button" class="pw-eye" data-pw-eye="ca-bk-pass" data-i18n-title="conn.password.show" title="Show password" data-icon="eye" data-icon-size="16"></button></span></label></span>
+            <label><span data-i18n="ca.bk.pw">Backup password (min. 12 characters)</span><span class="pw-field"><input id="ca-bk-pw" type="password" autocomplete="new-password"><button type="button" class="pw-eye" data-pw-eye="ca-bk-pw" data-i18n-title="conn.password.show" title="Show password" data-icon="eye" data-icon-size="16"></button></span></label>
+            <label><span data-i18n="ca.bk.pw2">Repeat backup password</span><span class="pw-field"><input id="ca-bk-pw2" type="password" autocomplete="new-password"><button type="button" class="pw-eye" data-pw-eye="ca-bk-pw2" data-i18n-title="conn.password.show" title="Show password" data-icon="eye" data-icon-size="16"></button></span></label>
+          </div>
+          <button class="btn primary with-icon" id="btn-ca-backup" data-icon="download"><span data-i18n="ca.bk.btn">Download CA backup</span></button>
+        </div>
+        <div class="ca-restore">
+          <div class="ca-title" data-i18n="ca.rs">Restore from backup</div>
+          <div class="form-grid">
+            <span class="file-pick">
+              <input id="ca-rs-file" type="file" class="file-input" accept=".avpca,application/json">
+              <span class="btn with-icon file-btn" data-icon="upload" data-icon-size="15"><span data-i18n="ca.rs.file">Choose backup file…</span></span>
+              <span class="file-name" aria-live="polite">No file selected</span>
+            </span>
+            <label><span data-i18n="ca.rs.pw">Backup password</span><span class="pw-field"><input id="ca-rs-pw" type="password" autocomplete="off"><button type="button" class="pw-eye" data-pw-eye="ca-rs-pw" data-i18n-title="conn.password.show" title="Show password" data-icon="eye" data-icon-size="16"></button></span></label>
+          </div>
+          <div class="ca-only-exists">
+            <label class="radio"><input type="checkbox" id="ca-rs-replace"> <span data-i18n="ca.rs.replace">Replace the existing CA (needs its passphrase in “Manage CA”)</span></label>
+          </div>
+          <button class="btn" id="btn-ca-restore" data-i18n="ca.rs.btn">Restore CA</button>
+        </div>
+      </details>
       <details class="key-details ca-only-exists admin-only" id="ca-admin-details">
         <summary data-i18n="ca.manage">Manage CA</summary>
         <label class="radio"><input type="checkbox" id="ca-app"> <span data-i18n="ca.app">Use a certificate of this CA for the AV Pilot web interface</span></label>
@@ -257,10 +326,13 @@
         <div class="form-grid">
           <label><span data-i18n="ca.pass.current">CA passphrase</span><span class="pw-field"><input id="ca-pass-cur" type="password" autocomplete="off"><button type="button" class="pw-eye" data-pw-eye="ca-pass-cur" data-i18n-title="conn.password.show" title="Show password" data-icon="eye" data-icon-size="16"></button></span></label>
         </div>
+        <label class="radio ca-root-only"><input type="checkbox" id="ca-revoke-old"> <span data-i18n="ca.renew.revoke">Revoke the old intermediate CA (its certificates become invalid)</span></label>
         <div class="btn-row">
-          <button class="btn" id="btn-ca-renew" data-i18n="ca.renew">Renew intermediate CA</button>
+          <button class="btn ca-root-only" id="btn-ca-renew" data-i18n="ca.renew">Renew intermediate CA</button>
+          <button class="btn ca-root-only" id="btn-ca-root-crl" data-i18n="ca.rootcrl.renew">Renew root revocation list</button>
           <button class="btn danger" id="btn-ca-delete" data-i18n="ca.delete">Delete CA</button>
         </div>
+        <div id="ca-cas"></div>
       </details>
     </div>
     <div class="modal-footer">

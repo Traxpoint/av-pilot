@@ -1,14 +1,14 @@
 {
   "name": "av-pilot",
   "displayName": "AV Pilot",
-  "version": "1.70.0",
+  "version": "1.71.0",
   "description": "AV-Geräte Verbindungsmanager und Überwachung für den NETGEAR Align Controller.",
   "license": "GPL-3.0-or-later",
   "homepage": "https://github.com/Traxpoint/av-pilot",
   "architectures": [
     "amd64"
   ],
-  "image": "av-pilot:1.70.0",
+  "image": "av-pilot:1.71.0",
   "ports": [
     {
       "container": 8080,
@@ -301,6 +301,11 @@
       "name": "PEER_ALLOW_HTTP",
       "default": "off",
       "description": "Active-Active: on erlaubt PEER_URL mit http:// (nur in abgeschotteten Netzen)"
+    },
+    {
+      "name": "PEER_TLS_VERIFY",
+      "default": "auto",
+      "description": "Active-Active: TLS-Zertifikat des Partners gegen die Root der eigenen CA prüfen (auto = sobald beide Knoten ein Zertifikat dieser CA nutzen, on = immer, off = nie)"
     },
     {
       "name": "RUST_LOG",

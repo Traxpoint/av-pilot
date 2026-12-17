@@ -151,6 +151,10 @@ Jeder Test startet eine eigene Instanz mit den genannten Umgebungsvariablen.
 | API-CA-03 | Ablaufwarnung | Zertifikat mit 5 Tagen Laufzeit ausstellen, `/api/health` | Prüfung `certs` = warn mit dem Namen |
 | API-CA-04 | Erneuern und Löschen | Zwischen-CA mit falscher/richtiger Passphrase erneuern, CA löschen | nur mit richtiger Passphrase; danach `/ca.crt` 404 |
 | API-CA-05 | Weboberfläche mit CA-Zertifikat | `TLS_MODE=https`, CA mit `app_cert` anlegen, streng gegen die Root verbinden, wieder ausschalten | ohne Neustart gültiges Zertifikat der Zwischen-CA (SAN 127.0.0.1); nach dem Ausschalten wieder selbstsigniert |
+| API-CA-06 | Sperren und Sperrliste | Zertifikat mit CRL-Adresse ausstellen, sperren (Grund), Sperrliste laden | CDP im Zertifikat, Seriennummer in `/ca.crl` (DER und PEM), `openssl verify -crl_check` lehnt das gesperrte ab, Entfernen gesperrter Zertifikate abgelehnt |
+| API-CA-07 | CA-Sicherung | Sicherung mit Passphrase und Passwort, CA löschen, wiederherstellen; falsches Passwort | Sicherung ohne Klartext-Schlüssel; Root-Fingerabdruck, Liste und Sperrungen danach unverändert; falsche Passphrase, falsches Passwort und Wiederherstellen über eine bestehende CA ohne Ersetzen abgelehnt |
+| API-CA-08 | Firmen-CA importieren | Zwischen-CA per CSR von einer openssl-Root (EC) signieren lassen und importieren; zweite Installation mit RSA-Root + Schlüssel | Import gelingt, ausgestellte Zertifikate verifizieren gegen die Firmen-Root, Kette ohne Root abgelehnt, ohne Root-Schlüssel kein Erneuern |
+| API-CA-09 | Sperrliste per Klartext-HTTP | `TLS_MODE=https`, `http://` auf `/ca.crl` und `/ca.crt`, andere Pfade | CRL/Root-Zertifikat ohne TLS, andere Pfade 301 auf https:// |
 
 ### 1.9 Komplett-Sicherung und Update – [`09-backup.test.mjs`](../../test/integration/09-backup.test.mjs)
 
@@ -328,6 +332,7 @@ Ohne Container. Die Active-Active-Tests starten zwei Instanzen mit HTTPS und dau
 | PROTO-PEER-03 | Beide Knoten befüllt | Knoten B allein mit eigenem Gerät betreiben, dann mit Knoten A (eigenes Gerät) koppeln | Abgleich angehalten (`sync_blocked`, Prüfung `peer` warnt); beide behalten ihr Gerät |
 | PROTO-PEER-04 | Unsignierte Antwort | falscher Partner (Node-HTTP-Server) beantwortet Heartbeats ohne Signatur, `PEER_ALLOW_HTTP=on` | Fehler „ohne gültige Signatur“, kein Partner übernommen |
 | PROTO-PEER-05 | Klartext-HTTP | `PEER_URL=http://…` ohne `PEER_ALLOW_HTTP` | Redundanz aus, Log nennt `PEER_ALLOW_HTTP` |
+| PROTO-PEER-06 | CA auf beiden Knoten | zwei Knoten (`TLS_MODE=https`), A legt CA an und stellt B die Zwischen-CA aus, Zertifikat auf B ausstellen, von A sperren | beide `tls_verified`, Heartbeat ok, B sieht dasselbe Root, A zeigt B-Zertifikate, Sperrung landet in B's Sperrliste, A liefert B's CRL aus |
 
 ### 2.6 Single Sign-on (OIDC) – [`15-oidc.test.mjs`](../../test/protocols/15-oidc.test.mjs)
 

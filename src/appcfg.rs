@@ -254,6 +254,12 @@ pub const CATALOG: &[Def] = &[
     ),
     d("PEER_ADOPT", "peer", ON_OFF, "off"),
     d("PEER_ALLOW_HTTP", "peer", ON_OFF, "off"),
+    d(
+        "PEER_TLS_VERIFY",
+        "peer",
+        Kind::Choice(&["auto", "on", "off"]),
+        "auto",
+    ),
     // Sicherung
     d("BACKUP_AUTO", "backup", ON_OFF, "on"),
     d("BACKUP_KEEP", "backup", int(1, 20), "3"),

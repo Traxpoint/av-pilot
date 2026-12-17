@@ -24,12 +24,15 @@ Root-Zertifikat. Diese Anleitung steht auch in der App: **F1** → **Anleitungen
   AV Pilot den anderen Typ ganz.
 - Private Schlüssel von **ausgestellten** Zertifikaten speichert AV Pilot nicht: Sie werden nur einmal
   mit dem Download ausgeliefert. Beim CSR-Verfahren verlässt der Schlüssel das Gerät gar nicht.
-- **Sicherung**: Das Verzeichnis `/data/ca` gehört in die Datensicherung (in der
-  [Komplett-Sicherung](22-sicherung-und-update.md) immer enthalten). Geht es verloren, muss die
-  CA neu angelegt und ihr neues Root-Zertifikat auf allen Arbeitsplätzen verteilt werden.
-- **Active-Active**: Die CA wird **nicht** mit dem Partnerknoten abgeglichen (Schlüssel verlassen das
-  Gerät nicht). Legen Sie die CA auf einem Knoten an; eine Zwischen-CA je Knoten ist für eine spätere
-  Version vorgesehen.
+- **Sicherung**: Das Verzeichnis `/data/ca` ist in der
+  [Komplett-Sicherung](22-sicherung-und-update.md) immer enthalten; zusätzlich gibt es eine eigene,
+  verschlüsselte **CA-Sicherung** (siehe unten). Geht die CA verloren, muss sie neu angelegt und ihr
+  neues Root-Zertifikat auf allen Arbeitsplätzen verteilt werden.
+- **Active-Active** (seit v1.71): Jeder Knoten bekommt eine eigene Zwischen-CA unter derselben Root;
+  die Knoten prüfen sich gegenseitig gegen die Root (siehe unten). Private Schlüssel verlassen die
+  Knoten nie.
+- **Sperren** (seit v1.71): Zertifikate und Zwischen-CAs lassen sich widerrufen; AV Pilot
+  veröffentlicht Sperrlisten (CRL).
 
 ## CA anlegen
 
@@ -82,17 +85,109 @@ Root-Zertifikat. Diese Anleitung steht auch in der App: **F1** → **Anleitungen
    danach nicht erneut laden.
 6. **Ausgestellte Zertifikate** mit Namen, Adressen und Ablaufdatum (orange: unter 30 Tagen, rot:
    abgelaufen). ⤓ lädt das Zertifikat mit Kette erneut (ohne Schlüssel), 🗑 entfernt es aus der Liste.
-   Entfernen **widerruft nicht** – das Zertifikat bleibt bis zum Ablauf gültig. Sperrlisten (CRL)
-   folgen in einer späteren Version.
+   Entfernen **widerruft nicht** – dafür **Sperren** (nächster Abschnitt).
+
+## Zertifikate sperren (Sperrliste, CRL)
+
+![Zertifikate sperren und Sperrlisten](../bilder/78-ca-sperren.png)
+
+1. **Sperrgrund** wählen (z. B. *Schlüssel kompromittiert*, *Gerät außer Betrieb*, *ersetzt*).
+2. **Sperren** neben dem Zertifikat. Das lässt sich nicht rückgängig machen; die CA veröffentlicht
+   sofort eine neue Sperrliste.
+3. **Gesperrte Zertifikate** bleiben durchgestrichen in der Liste, mit Zeitpunkt und Grund. Entfernen
+   lassen sie sich erst nach Ablauf.
+4. **Sperrlisten**: Die Liste der Zwischen-CA wird automatisch erneuert (gültig 7 Tage, neu 2 Tage vor
+   Ablauf und nach jeder Sperrung). Download als `.crl` (DER) oder PEM, ohne Anmeldung unter
+   `/ca.crl` bzw. `/ca/crl/<name>.crl`. Die Sperrliste der **Root** (für gesperrte Zwischen-CAs) gilt
+   ein Jahr und braucht zum Erneuern die Passphrase (*CA verwalten* → **Sperrliste der Root erneuern**).
+5. **Adressen der Sperrliste** (CRL Distribution Point, höchstens 4): Ab jetzt ausgestellte
+   Zertifikate verweisen auf `<Adresse>/ca/crl/…`, damit Browser und Geräte die Sperrung prüfen
+   können. Klartext-`http://` funktioniert auch am HTTPS-Port (AV Pilot liefert die Listen dort
+   unverschlüsselt aus, wie bei CRLs üblich). Leer = kein Verweis; die Listen lassen sich trotzdem
+   herunterladen und auf Geräten einspielen.
+
+Hinweis: Viele AV-Geräte prüfen Sperrlisten gar nicht. Bei einem kompromittierten Schlüssel deshalb
+zusätzlich das Zertifikat auf dem Gerät ersetzen.
+
+## CA sichern und wiederherstellen
+
+![CA-Sicherung und Wiederherstellung](../bilder/79-ca-sicherung.png)
+
+1. **CA-Passphrase** – die Sicherung prüft sie, damit keine unbrauchbare Sicherung entsteht.
+2. **Passwort der Sicherung** (mind. 12 Zeichen) zweimal. Die Datei wird damit zusätzlich verschlüsselt
+   (AES-256-GCM, PBKDF2 600 000 Runden); der Root-Schlüssel bleibt darin weiterhin mit der Passphrase
+   verschlüsselt.
+3. **CA-Sicherung herunterladen** – eine Datei mit Root, Zwischen-CAs (auch abgelöste, für deren
+   Sperrlisten), Liste der ausgestellten Zertifikate und Sperrlisten. Datei und Passwort getrennt vom
+   Gerät aufbewahren.
+4. **Wiederherstellen**: Sicherungsdatei wählen und ihr Passwort eingeben. Geht auf einem neuen Gerät
+   ohne CA ohne Passphrase.
+5. Ist schon eine CA vorhanden, **Vorhandene CA ersetzen** anhaken; dafür ist deren Passphrase im
+   Bereich *CA verwalten* nötig.
+
+Die [Komplett-Sicherung](22-sicherung-und-update.md) enthält `/data/ca` ebenfalls. Die CA-Sicherung ist
+klein und eignet sich für den Passwortmanager oder einen Tresor.
+
+## Firmen-CA importieren
+
+![Vorhandene CA importieren](../bilder/80-ca-import.png)
+
+Statt einer eigenen Root kann AV Pilot unter der **Zertifizierungsstelle der Firma** arbeiten. Dann
+vertrauen alle Firmenrechner den Zertifikaten sofort. Nur möglich, solange noch keine CA angelegt ist.
+
+1. Art wählen: **Zwischen-CA von der Firmen-CA** (empfohlen) oder **Root-CA mit privatem Schlüssel**.
+2. **CSR für die Zwischen-CA erzeugen** – AV Pilot erzeugt den Schlüssel und lädt die Anforderung
+   herunter. Die Firmen-CA signiert sie als Zwischen-CA (`CA:true`, `pathlen:0`, Schlüsselverwendung
+   *keyCertSign* und *cRLSign*). Der Schlüssel verlässt AV Pilot nicht.
+3. **Zertifikat (PEM)** der neuen Zwischen-CA einfügen. Das Schlüsselfeld leer lassen (es gilt der
+   Schlüssel des CSR). Alternativ Zertifikat und Schlüssel (PEM, PKCS#8, unverschlüsselt) einer
+   vorhandenen Zwischen-CA einfügen.
+4. **Kette bis zur Root** einfügen, Root-Zertifikat eingeschlossen. AV Pilot prüft jede Signatur bis
+   zur Root.
+5. **CA importieren**.
+
+Die **Namensbeschränkung** gilt zusätzlich: AV Pilot stellt nur für die eingetragenen Netze und Domains
+aus, auch wenn die Firmen-CA mehr erlaubt. Bei einer importierten Zwischen-CA kann AV Pilot weder die
+Zwischen-CA erneuern noch einem Partnerknoten eine ausstellen; Sperrlisten für die eigenen Zertifikate
+erzeugt AV Pilot trotzdem. RSA- und ECDSA-Schlüssel werden angenommen.
+
+## Active-Active: CA auf beiden Knoten
+
+![CA mit Active-Active-Partner](../bilder/81-ca-partner.png)
+
+Mit einem [Partnerknoten](13-active-active.md) bekommt jeder Knoten eine **eigene Zwischen-CA unter
+derselben Root**. Die Root liegt nur auf dem Knoten, auf dem die CA angelegt wurde.
+
+1. **CA des Partners** – der Partner hat noch keine CA, hat eine Zwischen-CA dieser Root oder eine
+   fremde Root (dann dort erst die CA löschen).
+2. **Zwischen-CA des Partners** mit Ablaufdatum.
+3. **TLS-Zertifikat des Partners** – sobald beide Knoten ein Zertifikat dieser CA für die
+   Weboberfläche nutzen, prüfen sie die Verbindung zum Partner **gegen die Root** statt jedes Zertifikat
+   blind anzunehmen.
+4. **CA-Passphrase** der Root.
+5. **Zwischen-CA für den Partner ausstellen** (später: *erneuern*). Der Partner erzeugt Schlüssel und
+   Anforderung selbst, die Root signiert hier; private Schlüssel verlassen die Knoten nie.
+
+Danach gleichen die Knoten ausgestellte Zertifikate und Sperrungen ab: Jeder Knoten zeigt auch die
+Zertifikate des Partners (mit Knotennamen), Sperren geht auf beiden Knoten, und jeder Knoten liefert
+auch die Sperrliste des Partners aus. Die Prüfung steuert `PEER_TLS_VERIFY`
+([Konfiguration](../referenz/konfiguration.md)): `auto` (Standard: prüfen, sobald beide Knoten ein
+Zertifikat dieser CA haben), `on` (immer prüfen, ohne gemeinsame CA keine Verbindung) oder `off`
+(nie prüfen; die Nachrichten bleiben per `PEER_KEY` signiert).
 
 ## Überwachung und Pflege
 
 - Die **Selbstüberwachung** (Prüfung *Zertifikate*, Systemzustand unter *Datenbank*) warnt, wenn
   ausgestellte Zertifikate in 30 Tagen ablaufen oder abgelaufen sind, wenn Root oder Zwischen-CA in
-  60 Tagen ablaufen und wenn das Zertifikat der Weboberfläche nicht ausgestellt werden konnte. Die
+  60 Tagen ablaufen, wenn das Zertifikat der Weboberfläche nicht ausgestellt werden konnte, wenn eine
+  Sperrliste nicht erneuert werden konnte und 30 Tage bevor die Sperrliste der Root abläuft. Die
   Warnung läuft wie jede andere über die Selbst-Alarm-Mail.
 - **CA verwalten** (aufklappen): Weboberflächen-Zertifikat ein-/ausschalten, **Zwischen-CA erneuern**
-  (mit Passphrase; bisherige Zertifikate bleiben gültig) und **CA löschen** (mit Passphrase; die
+  (mit Passphrase; bisherige Zertifikate bleiben gültig, außer **Alte Zwischen-CA sperren** ist
+  angehakt), **Sperrliste der Root erneuern**, Zwischen-CAs mit der Root **sperren** (Liste *Weitere Zwischen-CAs dieser Root*)
+  und **CA löschen** (mit Passphrase, falls der Root-Schlüssel auf diesem Knoten liegt; die
   Weboberfläche fällt auf das selbstsignierte Zertifikat zurück).
 - Alle Aktionen stehen im Audit-Log (`ca.create`, `ca.issue`, `ca.sign`, `ca.intermediate.renew`,
-  `ca.app_cert`, `ca.issued.remove`, `ca.delete`).
+  `ca.app_cert`, `ca.issued.remove`, `ca.delete`, `ca.revoke`, `ca.revoke_ca`, `ca.root_crl`,
+  `ca.crl_urls`, `ca.import`, `ca.import.csr`, `ca.backup`, `ca.restore`, `ca.partner`,
+  `ca.partner.install`).
