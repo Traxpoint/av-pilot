@@ -1,7 +1,7 @@
 // Makro-/Skript-Bibliothek in Multi-Exec (v1.56): Bilder für Anleitung 25 und die eingebaute Hilfe.
 // Braucht eine laufende Demo-Installation (Passwort wie seed.js, sonst env PASS). Legt bei Bedarf drei
 // SSH-Verbindungen (Gruppe „Leitstelle“) und Beispiel-Makros in der jeweiligen Sprache an.
-// Aufruf: node k_macros.js de|en|fr|it|pl|es|cs|da|sv|fi
+// Aufruf: node k_macros.js de|en|fr|it|pl|es|cs|da|sv|fi|nl
 //   de/en → docs/bilder/60-makro-bibliothek(-en).png, 61-makro-bearbeiten(-en).png, 62-makro-export(-en).png
 //   alle  → static/help/<lang>/mx-lib.png, mx-edit.png, mx-export.png (1200 px nach optimize.py)
 const path = require('path');

@@ -394,7 +394,7 @@ Datei: [`30-ui.test.mjs`](../../test/ui/30-ui.test.mjs)
 |---|---|---|---|
 | UI-01 | Erste Anmeldung | `admin`/`password`, Passwortwechsel-Dialog ausfüllen, Augen-Schalter, speichern | Dialog erscheint; Auge zeigt das Passwort (`type=text`); danach Startseite |
 | UI-02 | Fehlermeldung | falsches Passwort | Fehlertext sichtbar |
-| UI-03 | Sprachen | Browser-Sprache de-DE, en-US, fr-FR, it-IT, pl-PL, es-ES, cs-CZ, da-DK, sv-SE, fi-FI und ja-JP (elf Tests) | Titel „Anmelden“, „Sign in“, „Connexion“, „Accedi“, „Logowanie“, „Iniciar sesión“, „Přihlásit se“, „Log på“, „Logga in“, „Kirjaudu sisään“; nicht unterstützte Sprache (ja-JP) → „Sign in“ |
+| UI-03 | Sprachen | Browser-Sprache de-DE, en-US, fr-FR, it-IT, pl-PL, es-ES, cs-CZ, da-DK, sv-SE, fi-FI, nl-NL und ja-JP (zwölf Tests) | Titel „Anmelden“, „Sign in“, „Connexion“, „Accedi“, „Logowanie“, „Iniciar sesión“, „Přihlásit se“, „Log på“, „Logga in“, „Kirjaudu sisään“, „Aanmelden“; nicht unterstützte Sprache (ja-JP) → „Sign in“ |
 | UI-04 | Verbindung anlegen | Dialog „Neue Verbindung“ ausfüllen, speichern, Seitenleiste filtern | Eintrag erscheint; Filter blendet aus und wieder ein |
 | UI-05 | Pflichtfelder | ohne Host speichern | Dialog bleibt offen |
 | UI-06 | Hilfe | F1, dann Escape | Hilfe öffnet mit Inhalt und schließt |

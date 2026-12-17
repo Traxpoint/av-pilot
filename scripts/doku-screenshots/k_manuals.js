@@ -6,7 +6,7 @@
 // mit PV-E400_Datasheet.pdf, PV-E400_User_Manual.pdf (einige MB), PV-E400_Quick_Install.pdf,
 // release-notes.html. Lädt das Demo-Szenario „Leitstelle“ und hinterlegt Dokumente für den
 // Encoder „Polaris Vision PV-E400 IPMX“ (falls noch keine da sind).
-// Aufruf: node k_manuals.js de|en|fr|it|pl|es|cs|da|sv|fi
+// Aufruf: node k_manuals.js de|en|fr|it|pl|es|cs|da|sv|fi|nl
 //   de/en → docs/bilder/65-handbuecher(-en).png, 66-handbuch-hinzufuegen(-en).png, 67-sicherung-handbuecher(-en).png
 //   alle  → static/help/<lang>/manuals.png, manuals-add.png, manuals-backup.png (1200 px nach optimize.py)
 const fs = require('fs');

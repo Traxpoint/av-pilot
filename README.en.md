@@ -57,7 +57,7 @@ Docker container (image in the GitHub Container Registry, prepared for the **NET
 | **Certificates** | own certificate authority (X.509) for the web interface and for devices, no more browser warnings |
 | **Demo scenarios** | ready-made sample installations (control room, TV station, conference, arena …) with simulated devices, history and alerts for demos and training |
 | **Settings** | admin menu with every app parameter, including all environment variables: source (default/environment/admin menu), validation, restart with one click; network access changes must be confirmed after the restart, otherwise the old values come back |
-| **Interface** | German, English, French, Italian, Polish, Spanish, Czech, Danish, Swedish, Finnish; light/dark, both fixable per user ([guide 30](docs/en/guides/30-personal-settings.md)); fully keyboard operable; multi-LAN for the controller's several network interfaces, Wi-Fi included |
+| **Interface** | German, English, French, Italian, Polish, Spanish, Czech, Danish, Swedish, Finnish, Dutch; light/dark, both fixable per user ([guide 30](docs/en/guides/30-personal-settings.md)); fully keyboard operable; multi-LAN for the controller's several network interfaces, Wi-Fi included |
 
 Users without admin rights see devices, state, history and traps read-only; see
 [roles at a glance](docs/en/README.md#roles-at-a-glance). All features in detail:

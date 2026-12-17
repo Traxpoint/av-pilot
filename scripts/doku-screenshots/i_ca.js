@@ -2,7 +2,7 @@
 // eingebaute Hilfe. Braucht eine Demo-Installation (Passwort wie seed.js, Demo „Leitstelle“ für
 // die Geräteauswahl). Legt beim ersten Aufruf eine CA an (Passphrase siehe unten) und stellt
 // zwei Beispielzertifikate aus; weitere Aufrufe (andere Sprache) nutzen dieselbe CA.
-// Aufruf: node i_ca.js de|en|fr|it|pl|es|cs|da|sv|fi
+// Aufruf: node i_ca.js de|en|fr|it|pl|es|cs|da|sv|fi|nl
 //   de/en → docs/bilder/49-ca-anlegen(-en).png, 50-ca-status(-en).png, 51-ca-ausstellen(-en).png
 //   alle  → static/help/<lang>/ca-create.png, ca-status.png, ca-issue.png (1200 px nach optimize.py)
 const path = require('path');

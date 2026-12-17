@@ -3,7 +3,7 @@
 // (Ordner anlegen), damit der Knopf „auf externen Speicher kopieren“ erscheint. Für eine automatische
 // Sicherung „vor Update“ die App einmal mit einer älteren Version in data/app-version.json starten:
 //   echo '{"version":"1.52.3","updated_at":1}' > /tmp/avdata/app-version.json   (dann App neu starten)
-// Aufruf: node j_backup.js de|en|fr|it|pl|es|cs|da|sv|fi
+// Aufruf: node j_backup.js de|en|fr|it|pl|es|cs|da|sv|fi|nl
 //   de/en → docs/bilder/53-sicherung-erstellen(-en).png, 54-sicherung-liste(-en).png, 55-sicherung-neustart(-en).png
 //   alle  → static/help/<lang>/backup-create.png, backup-list.png, backup-restart.png (1200 px nach optimize.py)
 const path = require('path');

@@ -53,7 +53,7 @@ src/
 
 static/                Frontend (vanilla JS), embedded into the binary at compile time
 ├── index.html, app.js, style.css
-├── i18n.js            Translations (10 languages) and built-in manual
+├── i18n.js            Translations (11 languages) and built-in manual
 ├── icons.js           Lucide icons (embedded)
 ├── desktop.js         Remote desktop canvas
 ├── solo.html, solo.js Terminal in a separate browser tab
