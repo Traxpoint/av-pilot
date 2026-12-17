@@ -72,8 +72,10 @@ Nachrichten in derselben Sitzung und meldet sich wieder ab.
 5. **Verbindung prüfen**: eine harmlose Lese-Abfrage (`GET /.ProductName`, `getStatus`,
    `GET /Device/DeviceInfo`, `GET /`) mit Antwort.
 6. **Automatisch einrichten**: AV Pilot sucht den offenen Port (bei Crestron erst 443, dann 80; bei
-   HTTP 80, 443, 8080), speichert Art, Port und TLS sowie die eingetragenen Zugangsdaten und prüft die
-   Verbindung. **Am Gerät wird dabei nichts verändert.**
+   HTTP 443, 80, 8080), speichert Art, Port und TLS sowie die eingetragenen Zugangsdaten und prüft die
+   Verbindung. **Am Gerät wird dabei nichts verändert.** Ist nur ein Port ohne Verschlüsselung offen
+   und würden Zugangsdaten gesendet, fragt die App vorher nach: Benutzername und Passwort gingen dann
+   im Klartext über das Netz. Ohne Bestätigung wird nichts gespeichert und nichts gesendet.
 
 ## Was am Gerät eingestellt sein muss
 
@@ -90,7 +92,15 @@ Nachrichten in derselben Sitzung und meldet sich wieder ab.
 - Nur Admins sehen den Umschalter und dürfen Nachrichten senden.
 - Jede Sendung, jede Einstellungsänderung und jede Einrichtung (in der App und am Gerät) steht im
   Audit-Log (`devapi.exec`, `devapi.settings`, `devapi.setup`, `devapi.device_setup`).
-- AV-Geräte haben fast immer selbstsignierte Zertifikate; AV Pilot prüft sie bei Geräte-APIs nicht.
+- **Zertifikate (HTTPS):** AV-Geräte haben fast immer selbstsignierte Zertifikate. AV Pilot merkt sich
+  das Zertifikat beim ersten Kontakt (wie bei SSH-Schlüsseln und RDP) und zeigt den Fingerabdruck im
+  Dialog „Geräte-API einrichten“. Meldet sich später eine Gegenstelle mit einem anderen Zertifikat,
+  bricht die App mit „Zertifikat hat sich geändert“ ab, **bevor** Benutzername und Passwort gesendet
+  werden. Wurde das Zertifikat am Gerät erneuert (Firmware-Update, Werksreset), im Dialog **Gemerktes
+  Zertifikat verwerfen** wählen; der nächste Kontakt merkt das neue (Audit-Log `devapi.cert.forget`).
+  Der erste Kontakt selbst ist nicht geschützt: Geräte deshalb in einem vertrauenswürdigen Netz
+  einrichten.
+- Antworten werden bis 64 KiB gelesen; eine Crestron-Sitzung wird auch nach einem Abbruch abgemeldet.
 - Demo-Geräte (Demo-Szenarien) antworten simuliert; an ihnen ändert die Einrichtung am Gerät nichts.
 - Die Antworten folgen den Hersteller-Dokumentationen und wurden mit Simulatoren getestet; echte
   Geräte und Firmware-Stände können abweichen.

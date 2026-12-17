@@ -266,31 +266,66 @@ pub fn check_url(s: &str) -> Result<reqwest::Url, String> {
     if host == "localhost" || host.ends_with(".localhost") {
         return Err("Adressen auf dem Controller selbst sind nicht erlaubt".into());
     }
-    if let Ok(ip) = host
+    // Die geparste Form der Adresse prüfen: Sie erfasst auch Schreibweisen wie
+    // „2130706433“, „0x7f.1“ oder „[::ffff:127.0.0.1]“. Namen werden beim Verbinden
+    // geprüft (siehe `GuardedResolver`).
+    let ip = host
         .trim_start_matches('[')
         .trim_end_matches(']')
         .parse::<std::net::IpAddr>()
-    {
-        let bad = match ip {
-            std::net::IpAddr::V4(v) => {
-                v.is_loopback()
-                    || v.is_unspecified()
-                    || v.is_link_local()
-                    || v.is_multicast()
-                    || v.is_broadcast()
-            }
-            std::net::IpAddr::V6(v) => {
+        .ok();
+    if ip.is_some_and(ip_blocked) {
+        return Err("Diese Adresse ist nicht erlaubt (Loopback/Link-Local/Multicast)".into());
+    }
+    Ok(u)
+}
+
+/// Adressen, von denen keine Handbücher geladen werden: der Controller selbst
+/// (Loopback, unbestimmt), Link-Local, Multicast und Broadcast. IPv6-Adressen, die
+/// eine IPv4-Adresse einbetten (`::ffff:a.b.c.d`), zählen wie diese.
+pub fn ip_blocked(ip: std::net::IpAddr) -> bool {
+    match ip {
+        std::net::IpAddr::V4(v) => {
+            v.is_loopback()
+                || v.is_unspecified()
+                || v.is_link_local()
+                || v.is_multicast()
+                || v.is_broadcast()
+        }
+        std::net::IpAddr::V6(v) => match v.to_ipv4_mapped() {
+            Some(v4) => ip_blocked(std::net::IpAddr::V4(v4)),
+            None => {
                 v.is_loopback()
                     || v.is_unspecified()
                     || v.is_multicast()
                     || (v.segments()[0] & 0xffc0) == 0xfe80
             }
-        };
-        if bad {
-            return Err("Diese Adresse ist nicht erlaubt (Loopback/Link-Local/Multicast)".into());
-        }
+        },
     }
-    Ok(u)
+}
+
+/// Namensauflösung für den Handbuch-Download: verwirft gesperrte Adressen. So führt
+/// auch ein Name, der auf 127.0.0.1 zeigt (oder nach der Prüfung umgebogen wird), nicht
+/// auf den Controller selbst.
+struct GuardedResolver;
+
+impl reqwest::dns::Resolve for GuardedResolver {
+    fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
+        Box::pin(async move {
+            let host = name.as_str().to_string();
+            let addrs: Vec<std::net::SocketAddr> = tokio::net::lookup_host((host.as_str(), 0))
+                .await?
+                .filter(|a| !ip_blocked(a.ip()))
+                .collect();
+            if addrs.is_empty() {
+                return Err(format!(
+                    "{host}: Name zeigt auf eine nicht erlaubte Adresse (Loopback/Link-Local/Multicast)"
+                )
+                .into());
+            }
+            Ok(Box::new(addrs.into_iter()) as reqwest::dns::Addrs)
+        })
+    }
 }
 
 /// Dateiart anhand der ersten Bytes, des Content-Type und des Namens bestimmen.
@@ -1002,6 +1037,7 @@ fn client() -> anyhow::Result<reqwest::Client> {
         .connect_timeout(Duration::from_secs(15))
         .read_timeout(Duration::from_secs(60))
         .redirect(policy)
+        .dns_resolver(std::sync::Arc::new(GuardedResolver))
         .user_agent(concat!(
             "AV-Pilot/",
             env!("CARGO_PKG_VERSION"),
@@ -1818,6 +1854,20 @@ mod tests {
     }
 
     #[test]
+    fn resolver_drops_names_pointing_to_this_host() {
+        use reqwest::dns::Resolve;
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        // „localhost“ löst nur auf Loopback-Adressen auf: nichts bleibt übrig
+        let name: reqwest::dns::Name = "localhost".parse().unwrap();
+        let r = rt.block_on(GuardedResolver.resolve(name));
+        let err = r.err().expect("Loopback-Name wurde aufgelöst").to_string();
+        assert!(err.contains("nicht erlaubte Adresse"), "{err}");
+    }
+
+    #[test]
     fn url_rules() {
         assert!(check_url("https://example.com/x.pdf").is_ok());
         assert!(check_url("http://10.0.0.5/doc.pdf").is_ok());
@@ -1825,6 +1875,14 @@ mod tests {
         assert!(check_url("javascript:alert(1)").is_err());
         assert!(check_url("https://user:pw@example.com/x").is_err());
         assert!(check_url("http://127.0.0.1:8080/api").is_err());
+        // andere Schreibweisen derselben Adresse
+        assert!(check_url("http://2130706433/x.pdf").is_err());
+        assert!(check_url("http://0x7f.1/x.pdf").is_err());
+        assert!(check_url("http://[::ffff:127.0.0.1]/x.pdf").is_err());
+        assert!(check_url("http://[::ffff:169.254.1.1]/x.pdf").is_err());
+        assert!(check_url("http://[::ffff:10.0.0.5]/x.pdf").is_ok());
+        assert!(ip_blocked("::1".parse().unwrap()));
+        assert!(!ip_blocked("192.168.1.250".parse().unwrap()));
         assert!(check_url("http://localhost/x").is_err());
         assert!(check_url("http://169.254.169.254/latest").is_err());
         assert!(check_url("http://[::1]/x").is_err());

@@ -70,8 +70,9 @@ Ohne Herstellerangabe zeigt der Reiter nur einen Hinweis.
   immer mindestens **1 GB frei** – der GB406 hat rund 37 GB App-Speicher, den sich Monitoring-Verlauf,
   Logs, Firmware und Sicherungen teilen.
 - Erlaubt sind nur `http://` und `https://`; Adressen mit Zugangsdaten sowie Loopback-, Link-Local-
-  und Multicast-Adressen lehnt AV Pilot ab. Ein HTTP-Proxy wird über `HTTPS_PROXY`/`HTTP_PROXY`
-  berücksichtigt.
+  und Multicast-Adressen lehnt AV Pilot ab, auch wenn ein Name dorthin auflöst oder die Adresse anders
+  geschrieben ist (`[::ffff:127.0.0.1]`). Ein HTTP-Proxy wird über `HTTPS_PROXY`/`HTTP_PROXY`
+  berücksichtigt; dann löst der Proxy die Namen auf.
 - Downloads und Fehler stehen im App-Log (Kategorie `manuals`), Hinzufügen/Löschen/Einstellungen im
   Audit-Log.
 

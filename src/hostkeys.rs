@@ -18,6 +18,9 @@ use base64ct::{Base64Unpadded, Encoding};
 use sha2::{Digest, Sha256};
 
 const RDP_FILE: &str = "rdp_known_hosts.json";
+/// Zertifikate der Geräte-APIs (HTTPS: Crestron REST, allgemeine HTTP-API), SHA-256
+/// über das ganze Zertifikat, pro "adresse:port"
+const API_FILE: &str = "api_known_hosts.json";
 
 /// Serialisiert Lesen/Schreiben der Datei (mehrere RDP-Sitzungen parallel).
 static LOCK: Mutex<()> = Mutex::new(());
@@ -41,13 +44,17 @@ fn host_key(host: &str, port: u16) -> String {
 /// Bekannte RDP-Schlüssel. Eine unlesbare Datei führt zu einem Fehler (Verbindung wird
 /// abgelehnt), statt alle bekannten Schlüssel zu vergessen und neu zu lernen (TOFU).
 fn load(data_dir: &Path) -> Result<BTreeMap<String, String>> {
-    let path = data_dir.join(RDP_FILE);
+    load_file(data_dir, RDP_FILE, "RDP-Verbindungen")
+}
+
+fn load_file(data_dir: &Path, file: &str, what: &str) -> Result<BTreeMap<String, String>> {
+    let path = data_dir.join(file);
     match std::fs::read(&path) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(BTreeMap::new()),
         Err(e) => bail!("{}: {e}", path.display()),
         Ok(b) => serde_json::from_slice(&b).map_err(|e| {
             let msg = format!(
-                "{} beschädigt ({e}) – RDP-Verbindungen werden abgelehnt, bis die Datei repariert oder gelöscht ist",
+                "{} beschädigt ({e}) – {what} werden abgelehnt, bis die Datei repariert oder gelöscht ist",
                 path.display()
             );
             tracing::error!("{msg}");
@@ -58,9 +65,66 @@ fn load(data_dir: &Path) -> Result<BTreeMap<String, String>> {
 }
 
 fn save(data_dir: &Path, map: &BTreeMap<String, String>) -> Result<()> {
+    save_file(data_dir, RDP_FILE, map)
+}
+
+fn save_file(data_dir: &Path, file: &str, map: &BTreeMap<String, String>) -> Result<()> {
     let json = serde_json::to_vec_pretty(map)?;
-    crate::ssh_client::write_private_file(&data_dir.join(RDP_FILE), &json)?;
+    crate::ssh_client::write_private_file(&data_dir.join(file), &json)?;
     Ok(())
+}
+
+/// Ergebnis der Zertifikatsprüfung einer Geräte-API.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ApiCertCheck {
+    /// bekannt und gleich
+    Match,
+    /// erster Kontakt: gemerkt
+    Learned(String),
+    /// anderes Zertifikat als gemerkt: Verbindung abbrechen
+    Changed { known: String, now: String },
+}
+
+/// Prüft das TLS-Zertifikat einer Geräte-API gegen data/api_known_hosts.json (TOFU).
+/// AV-Geräte haben fast immer selbstsignierte Zertifikate; statt jedes anzunehmen,
+/// wird das erste gemerkt und jede Änderung gemeldet, bevor Zugangsdaten fließen.
+pub fn check_api(data_dir: &Path, host: &str, port: u16, cert_der: &[u8]) -> Result<ApiCertCheck> {
+    let fp = fingerprint(cert_der);
+    let key = host_key(host, port);
+    let _g = LOCK.lk();
+    let mut map = load_file(data_dir, API_FILE, "HTTPS-Verbindungen zu Geräte-APIs")?;
+    match map.get(&key) {
+        Some(known) if *known == fp => Ok(ApiCertCheck::Match),
+        Some(known) => Ok(ApiCertCheck::Changed {
+            known: known.clone(),
+            now: fp,
+        }),
+        None => {
+            map.insert(key, fp.clone());
+            save_file(data_dir, API_FILE, &map)?;
+            Ok(ApiCertCheck::Learned(fp))
+        }
+    }
+}
+
+/// Gemerktes Zertifikat einer Geräte-API entfernen. true = es gab eines.
+pub fn forget_api(data_dir: &Path, host: &str, port: u16) -> Result<bool> {
+    let _g = LOCK.lk();
+    let mut map = load_file(data_dir, API_FILE, "HTTPS-Verbindungen zu Geräte-APIs")?;
+    let removed = map.remove(&host_key(host, port)).is_some();
+    if removed {
+        save_file(data_dir, API_FILE, &map)?;
+    }
+    Ok(removed)
+}
+
+/// Gemerkter Fingerprint einer Geräte-API, falls vorhanden.
+pub fn api_fingerprint(data_dir: &Path, host: &str, port: u16) -> Option<String> {
+    let _g = LOCK.lk();
+    load_file(data_dir, API_FILE, "HTTPS-Verbindungen zu Geräte-APIs")
+        .ok()?
+        .get(&host_key(host, port))
+        .cloned()
 }
 
 /// Ergebnis der Prüfung, damit der Aufrufer den Benutzer informieren kann.
@@ -185,6 +249,44 @@ mod tests {
             check_rdp(&d, "win01", 3389, k2).unwrap(),
             RdpCheck::Learned(_)
         ));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn api_cert_tofu_learn_match_changed_forget() {
+        let d = tmpdir("api");
+        assert!(matches!(
+            check_api(&d, "10.0.0.7", 443, b"cert-1").unwrap(),
+            ApiCertCheck::Learned(_)
+        ));
+        assert_eq!(
+            check_api(&d, "10.0.0.7", 443, b"cert-1").unwrap(),
+            ApiCertCheck::Match
+        );
+        // anderes Zertifikat: gemeldet, das gemerkte bleibt
+        let ch = check_api(&d, "10.0.0.7", 443, b"cert-2").unwrap();
+        assert_eq!(
+            ch,
+            ApiCertCheck::Changed {
+                known: fingerprint(b"cert-1"),
+                now: fingerprint(b"cert-2")
+            }
+        );
+        assert_eq!(
+            api_fingerprint(&d, "10.0.0.7", 443),
+            Some(fingerprint(b"cert-1"))
+        );
+        // eigener Speicher: RDP-Einträge bleiben unberührt
+        assert_eq!(rdp_fingerprint(&d, "10.0.0.7", 443), None);
+        assert!(forget_api(&d, "10.0.0.7", 443).unwrap());
+        assert!(!forget_api(&d, "10.0.0.7", 443).unwrap());
+        assert!(matches!(
+            check_api(&d, "10.0.0.7", 443, b"cert-2").unwrap(),
+            ApiCertCheck::Learned(_)
+        ));
+        // beschädigte Datei: Fehler statt neu lernen
+        std::fs::write(d.join(API_FILE), b"{kaputt").unwrap();
+        assert!(check_api(&d, "10.0.0.7", 443, b"cert-3").is_err());
         let _ = std::fs::remove_dir_all(&d);
     }
 

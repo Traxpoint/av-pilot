@@ -69,9 +69,11 @@ session and logs out again.
    authentication was already on, AV Pilot changes nothing.
 5. **Test connection**: a harmless read request (`GET /.ProductName`, `getStatus`,
    `GET /Device/DeviceInfo`, `GET /`) with its reply.
-6. **Set up automatically**: AV Pilot looks for the open port (Crestron 443, then 80; HTTP 80, 443,
+6. **Set up automatically**: AV Pilot looks for the open port (Crestron 443, then 80; HTTP 443, 80,
    8080), stores type, port and TLS plus the credentials entered and tests the connection. **Nothing is
-   changed on the device.**
+   changed on the device.** If only an unencrypted port is open and credentials would be sent, the app
+   asks first: user name and password would then cross the network in plain text. Without confirmation
+   nothing is stored and nothing is sent.
 
 ## What must be set on the device
 
@@ -88,7 +90,14 @@ session and logs out again.
 - Only admins see the switch and may send messages.
 - Every send, settings change and setup (in the app and on the device) is in the audit log
   (`devapi.exec`, `devapi.settings`, `devapi.setup`, `devapi.device_setup`).
-- AV devices almost always use self-signed certificates; AV Pilot does not verify them for device APIs.
+- **Certificates (HTTPS):** AV devices almost always use self-signed certificates. AV Pilot remembers
+  the certificate on first contact (as with SSH keys and RDP) and shows its fingerprint in the “Set up
+  device API” dialog. If a peer later presents a different certificate, the app stops with “certificate
+  has changed” **before** user name and password are sent. If the certificate was renewed on the device
+  (firmware update, factory reset), choose **Discard remembered certificate** in the dialog; the next
+  contact remembers the new one (audit log `devapi.cert.forget`). The first contact itself is not
+  protected, so set devices up in a trusted network.
+- Replies are read up to 64 KiB; a Crestron session is logged out even after an aborted run.
 - Demo devices (demo scenarios) answer with simulated replies; setup on the device changes nothing there.
 - The replies follow the vendor documentation and were tested with simulators; real devices and firmware
   versions may differ.

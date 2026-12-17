@@ -65,7 +65,9 @@ manufacturer. Without a manufacturer the tab only shows a hint.
   **1 GB always stays free** – the GB406 has about 37 GB of app storage shared by monitoring history,
   logs, firmware and backups.
 - Only `http://` and `https://`; addresses with credentials and loopback, link-local and multicast
-  addresses are rejected. An HTTP proxy is used via `HTTPS_PROXY`/`HTTP_PROXY`.
+  addresses are rejected, also when a name resolves there or the address is written differently
+  (`[::ffff:127.0.0.1]`). An HTTP proxy is used via `HTTPS_PROXY`/`HTTP_PROXY`; the proxy then
+  resolves the names.
 - Downloads and errors are in the app log (category `manuals`), adding/deleting/settings in the audit
   log.
 

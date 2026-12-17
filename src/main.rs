@@ -811,6 +811,7 @@ fn app_routes(state: Arc<AppState>) -> Router {
         .route("/api/devapi/{id}", put(devapi::update))
         .route("/api/devapi/{id}/test", post(devapi::test))
         .route("/api/devapi/{id}/setup", post(devapi::setup))
+        .route("/api/devapi/{id}/cert", delete(devapi::forget_cert))
         .route("/api/devapi/{id}/device-setup", post(devapi::device_setup))
         .route("/api/demo", get(demo::list))
         .route("/api/demo/{id}/load", post(demo::load))
