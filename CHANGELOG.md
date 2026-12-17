@@ -13,6 +13,17 @@ Seven more interface languages / Sieben weitere Oberflächensprachen
 - **Neue Sprachen:** Italienisch, Polnisch, Spanisch, Tschechisch, Dänisch, Schwedisch, Finnisch – alle Oberflächentexte inkl. Tooltips und die komplette F1-Hilfe mit Bildern in der jeweiligen Sprache; Erkennung über die Browser-Sprache, Rückfall Englisch; Datum/Uhrzeit im Format der Sprache.
 - **New languages:** Italian, Polish, Spanish, Czech, Danish, Swedish, Finnish – all interface texts incl. tooltips and the complete F1 help with pictures in each language; detected from the browser language, English fallback; date/time in the language's format.
 
+## [1.65.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.65.1) – 2026-12-17
+
+LAN names and VLAN IDs on the status display / LAN-Namen und VLAN-IDs in der Statusanzeige
+
+- **Statusanzeige:** Die Kacheln zeigen den Namen des LANs und seine VLAN-IDs (z. B. „AV-Core · VLAN 10“, Bereiche zusammengefasst „VLANs 20–22“) statt `eth0` … `eth5`; auch in Geräte- und Alarmliste, Filteransage und bei den Anzeige-Links. Der Schnittstellenname steht im Tooltip.
+- **LAN-Namen und VLANs (Admins):** neue Tabelle unter *Geräte & Überwachung* → **Statusanzeige** mit Name und VLAN-IDs je Schnittstelle (1–4094, Bereiche, geprüft, Audit `display.network`). Ohne Eingabe zeigt AV Pilot die selbst erkannten VLANs (VLAN-Schnittstellen des Hosts).
+- F1-Anleitung „Statusanzeige“ um Schritt 4 ergänzt (de/en/fr), Anleitung 31 (de/en), Tests API-STAT-04, UI-31 erweitert, Unit-Test `lan_names_and_vlans`.
+- **Status display:** tiles show the LAN name and its VLAN IDs (e.g. "AV-Core · VLAN 10", ranges merged as "VLANs 20–22") instead of `eth0` … `eth5`; also in the device and alert lists, the filter announcement and the display links. The interface name is in the tooltip.
+- **LAN names and VLANs (admins):** new table under *Devices & monitoring* → **Status display** with name and VLAN IDs per interface (1–4094, ranges, validated, audit `display.network`). Without input AV Pilot shows the VLANs it detects itself (VLAN interfaces of the host).
+- F1 guide "Status display" gets step 4 (de/en/fr), guide 31 (de/en), tests API-STAT-04, UI-31 extended, unit test `lan_names_and_vlans`.
+
 ## [1.65.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.65.0) – 2026-12-16
 
 Status display for wall and control-room screens / Statusanzeige für Wand- und Leitstellenbildschirme

@@ -14,7 +14,7 @@
 //! Quittieren geht nie über den Anzeige-Link: dafür meldet sich ein Benutzer mit
 //! dem Recht „Alarme quittieren“ (Admin oder Gruppenhaken) kurz persönlich an.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::net::IpAddr;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -76,11 +76,28 @@ impl Display {
     }
 }
 
+/// Bezeichnung eines Netzes an einer Schnittstelle (vom Admin gepflegt)
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
+pub struct NetLabel {
+    /// Name des LANs, z. B. „AV-Core“ (leer = Schnittstellenname zeigen)
+    #[serde(default)]
+    pub name: String,
+    /// VLAN-IDs (1–4094); leer = automatisch erkannte zeigen
+    #[serde(default)]
+    pub vlans: Vec<u16>,
+}
+
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct FileData {
     #[serde(default)]
     displays: Vec<Display>,
+    /// Schnittstellenname → LAN-Name und VLAN-IDs
+    #[serde(default)]
+    networks: BTreeMap<String, NetLabel>,
 }
+
+/// Höchstzahl VLAN-IDs je Schnittstelle
+const MAX_VLANS: usize = 64;
 
 struct Inner {
     path: PathBuf,
@@ -279,6 +296,10 @@ pub struct IfInfo {
     pub oper: String,
     /// Mbit/s, falls der Treiber es meldet
     pub speed: Option<u32>,
+    /// Vom System erkannte VLAN-IDs (VLAN-Schnittstelle selbst oder ihre
+    /// VLAN-Unterschnittstellen, /proc/net/vlan/config)
+    #[serde(default)]
+    pub vlans: Vec<u16>,
 }
 
 /// LAN-/WLAN-Schnittstellen des Hosts (ohne Loopback/virtuelle), auch ohne Adresse.
@@ -295,6 +316,7 @@ pub fn interfaces() -> Vec<IfInfo> {
             mac: None,
             oper: "unknown".into(),
             speed: None,
+            vlans: Vec::new(),
         });
         let a = match n.prefix {
             Some(p) => format!("{}/{p}", n.addr),
@@ -330,6 +352,7 @@ pub fn interfaces() -> Vec<IfInfo> {
                     mac: None,
                     oper: "unknown".into(),
                     speed: None,
+                    vlans: Vec::new(),
                 });
                 let rd1 = |f: &str| {
                     std::fs::read_to_string(base.join(&name).join(f))
@@ -345,7 +368,85 @@ pub fn interfaces() -> Vec<IfInfo> {
             }
         }
     }
+    #[cfg(target_os = "linux")]
+    if let Ok(t) = std::fs::read_to_string("/proc/net/vlan/config") {
+        apply_vlan_config(&mut map, &t);
+    }
     map.into_values().collect()
+}
+
+/// /proc/net/vlan/config auswerten: „eth0.20 | 20 | eth0“ → eth0.20 hat VLAN 20,
+/// die Eltern-Schnittstelle eth0 trägt VLAN 20.
+fn apply_vlan_config(map: &mut BTreeMap<String, IfInfo>, text: &str) {
+    for line in text.lines() {
+        let parts: Vec<&str> = line.split('|').map(str::trim).collect();
+        if parts.len() < 3 {
+            continue;
+        }
+        let Ok(id) = parts[1].parse::<u16>() else {
+            continue;
+        };
+        if !(1..=4094).contains(&id) {
+            continue;
+        }
+        for n in [parts[0], parts[2]] {
+            if let Some(e) = map.get_mut(n) {
+                if !e.vlans.contains(&id) {
+                    e.vlans.push(id);
+                    e.vlans.sort_unstable();
+                }
+            }
+        }
+    }
+}
+
+/// VLAN-Liste aus Eingabe wie „10, 20-22 30“ (1–4094, höchstens MAX_VLANS).
+fn parse_vlans(raw: &str) -> Result<Vec<u16>, ApiError> {
+    let mut out: Vec<u16> = Vec::new();
+    let bad = |p: &str| ApiError::bad_request(format!("Ungültige VLAN-ID: {p} (erlaubt 1–4094)"));
+    for p in raw
+        .split(|c: char| c == ',' || c == ';' || c.is_whitespace())
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+    {
+        let num = |x: &str| {
+            x.trim()
+                .parse::<u16>()
+                .ok()
+                .filter(|v| (1..=4094).contains(v))
+                .ok_or_else(|| bad(p))
+        };
+        let (a, b) = match p.split_once('-') {
+            Some((a, b)) => (num(a)?, num(b)?),
+            None => {
+                let v = num(p)?;
+                (v, v)
+            }
+        };
+        if a > b {
+            return Err(bad(p));
+        }
+        for v in a..=b {
+            if !out.contains(&v) {
+                out.push(v);
+            }
+            if out.len() > MAX_VLANS {
+                return Err(ApiError::bad_request(format!(
+                    "Höchstens {MAX_VLANS} VLAN-IDs je Schnittstelle"
+                )));
+            }
+        }
+    }
+    out.sort_unstable();
+    Ok(out)
+}
+
+fn net_labels() -> BTreeMap<String, NetLabel> {
+    INNER
+        .get()
+        .filter(|i| !i.broken)
+        .map(|i| i.data.lk().networks.clone())
+        .unwrap_or_default()
 }
 
 fn kind_str(k: IfKind) -> &'static str {
@@ -384,6 +485,7 @@ fn add_referenced(ifaces: &[IfInfo], devices: &[DevRow]) -> Vec<IfInfo> {
             mac: None,
             oper: if demo { "up" } else { "unknown" }.into(),
             speed: if demo { Some(10_000) } else { None },
+            vlans: Vec::new(),
         });
     }
     out
@@ -505,6 +607,7 @@ pub fn build_overview(
     devices: &[DevRow],
     alerts: &[crate::alerts::Alert],
     filter: &[String],
+    labels: &BTreeMap<String, NetLabel>,
 ) -> Value {
     let ifaces = &add_referenced(ifaces, devices);
     let shown = |name: &str| filter.is_empty() || filter.iter().any(|f| f == name);
@@ -575,8 +678,16 @@ pub fn build_overview(
             if i.kind == "missing" && matches!(lv, "ok" | "idle") {
                 lv = "warn";
             }
+            let lab = labels.get(&i.name);
+            let label = lab.map(|l| l.name.clone()).unwrap_or_default();
+            let vlans = match lab.filter(|l| !l.vlans.is_empty()) {
+                Some(l) => l.vlans.clone(),
+                None => i.vlans.clone(),
+            };
             json!({
                 "name": i.name,
+                "label": label,
+                "vlans": vlans,
                 "kind": i.kind,
                 "addrs": i.addrs,
                 "mac": i.mac,
@@ -590,6 +701,8 @@ pub fn build_overview(
     if let Some(c) = per_if.get("").filter(|c| c.total > 0) {
         if_out.push(json!({
             "name": "",
+            "label": "",
+            "vlans": [],
             "kind": "other",
             "addrs": [],
             "mac": null,
@@ -759,7 +872,7 @@ pub async fn overview(
     })
     .await
     .map_err(|e| ApiError::internal(e.into()))?;
-    let mut v = build_overview(&ifaces, &devices, &alerts, &filter);
+    let mut v = build_overview(&ifaces, &devices, &alerts, &filter, &net_labels());
     v["generated"] = json!(now());
     v["version"] = json!(env!("CARGO_PKG_VERSION"));
     v["mode"] = json!(mode);
@@ -778,10 +891,24 @@ pub async fn list_displays(
 ) -> Result<Json<Value>, ApiError> {
     crate::api::require_admin_pub(&state, &headers)?;
     let i = inner()?;
-    let list: Vec<Value> = i.data.lk().displays.iter().map(Display::public).collect();
-    let ifaces: Vec<Value> = interfaces()
+    let (list, networks) = {
+        let d = i.data.lk();
+        let l: Vec<Value> = d.displays.iter().map(Display::public).collect();
+        (l, d.networks.clone())
+    };
+    let st = state.clone();
+    let all = tokio::task::spawn_blocking(move || add_referenced(&interfaces(), &device_rows(&st)))
+        .await
+        .map_err(|e| ApiError::internal(e.into()))?;
+    let ifaces: Vec<Value> = all
         .iter()
-        .map(|i| json!({"name": i.name, "kind": i.kind, "addrs": i.addrs}))
+        .map(|i| {
+            let l = networks.get(&i.name).cloned().unwrap_or_default();
+            json!({
+                "name": i.name, "kind": i.kind, "addrs": i.addrs, "mac": i.mac,
+                "vlans_auto": i.vlans, "label": l.name, "vlans": l.vlans,
+            })
+        })
         .collect();
     Ok(Json(
         json!({ "displays": list, "interfaces": ifaces, "max": MAX_DISPLAYS }),
@@ -940,6 +1067,70 @@ pub async fn delete_display(
     Ok(Json(json!({ "ok": true })))
 }
 
+#[derive(Deserialize, Default)]
+#[serde(default)]
+pub struct NetworkBody {
+    pub name: String,
+    /// z. B. „10, 20-22“
+    pub vlans: String,
+}
+
+/// PUT /api/status/networks/{iface} (Admin) – LAN-Name und VLAN-IDs einer
+/// Schnittstelle; beides leer = Eintrag entfernen.
+pub async fn set_network(
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+    AxPath(iface): AxPath<String>,
+    Json(body): Json<NetworkBody>,
+) -> Result<Json<Value>, ApiError> {
+    crate::api::require_admin_pub(&state, &headers)?;
+    let iface = iface.trim().to_string();
+    if iface.is_empty()
+        || iface.len() > 32
+        || !iface
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | '@' | ':'))
+    {
+        return Err(ApiError::bad_request("Ungültiger Schnittstellenname"));
+    }
+    let name: String = body
+        .name
+        .trim()
+        .chars()
+        .filter(|c| !c.is_control())
+        .collect();
+    if name.chars().count() > MAX_NAME {
+        return Err(ApiError::bad_request(format!(
+            "Name zu lang (höchstens {MAX_NAME} Zeichen)"
+        )));
+    }
+    let vlans = parse_vlans(&body.vlans)?;
+    let i = inner()?;
+    let label = NetLabel { name, vlans };
+    {
+        let mut d = i.data.lk();
+        if label.name.is_empty() && label.vlans.is_empty() {
+            d.networks.remove(&iface);
+        } else {
+            if !d.networks.contains_key(&iface) && d.networks.len() >= 64 {
+                return Err(ApiError::bad_request("Zu viele Schnittstellen benannt"));
+            }
+            d.networks.insert(iface.clone(), label.clone());
+        }
+        save(i, &d)?;
+    }
+    let vl: Vec<String> = label.vlans.iter().map(|v| v.to_string()).collect();
+    crate::api::audit_pub(
+        &state,
+        &headers,
+        "display.network",
+        &format!("{iface}: „{}“ VLAN {}", label.name, vl.join(",")),
+    );
+    Ok(Json(
+        json!({ "iface": iface, "label": label.name, "vlans": label.vlans }),
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -993,6 +1184,7 @@ mod tests {
             mac: None,
             oper: oper.into(),
             speed: Some(1000),
+            vlans: vec![],
         }
     }
 
@@ -1007,7 +1199,7 @@ mod tests {
             dev("e", Some("docker0"), "up"),
         ];
         let alerts = vec![alert(1, "b", 2, false), alert(2, "a", 1, true)];
-        let v = build_overview(&ifaces, &devs, &alerts, &[]);
+        let v = build_overview(&ifaces, &devs, &alerts, &[], &BTreeMap::new());
         let e0 = &v["ifaces"][0];
         assert_eq!(e0["name"], "eth0");
         assert_eq!(e0["devices"]["total"], 2);
@@ -1034,7 +1226,13 @@ mod tests {
         let ifaces = vec![ifi("eth0", "up"), ifi("eth1", "up")];
         let devs = vec![dev("a", Some("eth0"), "up"), dev("b", Some("eth1"), "down")];
         let alerts = vec![alert(1, "b", 2, false)];
-        let v = build_overview(&ifaces, &devs, &alerts, &["eth0".to_string()]);
+        let v = build_overview(
+            &ifaces,
+            &devs,
+            &alerts,
+            &["eth0".to_string()],
+            &BTreeMap::new(),
+        );
         assert_eq!(v["ifaces"].as_array().unwrap().len(), 1);
         assert_eq!(v["devices"].as_array().unwrap().len(), 1);
         assert_eq!(v["alerts"].as_array().unwrap().len(), 0);
@@ -1045,11 +1243,70 @@ mod tests {
     fn demo_interfaces_are_simulated() {
         let mut a = dev("a", Some("eth3"), "up");
         a.demo = true;
-        let v = build_overview(&[ifi("eth0", "up")], &[a], &[], &[]);
+        let v = build_overview(&[ifi("eth0", "up")], &[a], &[], &[], &BTreeMap::new());
         assert_eq!(v["ifaces"][1]["name"], "eth3");
         assert_eq!(v["ifaces"][1]["kind"], "demo");
         assert_eq!(v["ifaces"][1]["oper"], "up");
         assert_eq!(v["ifaces"][1]["level"], "ok");
+    }
+
+    #[test]
+    fn lan_names_and_vlans() {
+        // Eingabe: Liste, Bereiche, Grenzen
+        assert_eq!(
+            parse_vlans("10, 20-22 30;10").ok().unwrap(),
+            vec![10, 20, 21, 22, 30]
+        );
+        assert!(parse_vlans("").ok().unwrap().is_empty());
+        assert!(parse_vlans("0").is_err());
+        assert!(parse_vlans("4095").is_err());
+        assert!(parse_vlans("30-20").is_err());
+        assert!(parse_vlans("abc").is_err());
+        assert!(parse_vlans("1-100").is_err());
+        // /proc/net/vlan/config: Eltern-Schnittstelle trägt die VLANs
+        let mut map = BTreeMap::new();
+        map.insert("eth0".to_string(), ifi("eth0", "up"));
+        map.insert("eth0.20".to_string(), ifi("eth0.20", "up"));
+        apply_vlan_config(
+            &mut map,
+            "VLAN Dev name | VLAN ID\nName-Type: VLAN_NAME_TYPE_RAW_PLUS_VID_NO_PAD\neth0.20 | 20 | eth0\neth0.30 | 30 | eth0\n",
+        );
+        assert_eq!(map["eth0"].vlans, vec![20, 30]);
+        assert_eq!(map["eth0.20"].vlans, vec![20]);
+        // Übersicht: Admin-Name und -VLANs vor automatisch erkannten
+        let ifaces: Vec<IfInfo> = map.into_values().collect();
+        let mut labels = BTreeMap::new();
+        labels.insert(
+            "eth0".to_string(),
+            NetLabel {
+                name: "AV-Core".into(),
+                vlans: vec![],
+            },
+        );
+        labels.insert(
+            "eth0.20".to_string(),
+            NetLabel {
+                name: String::new(),
+                vlans: vec![120],
+            },
+        );
+        let v = build_overview(&ifaces, &[], &[], &[], &labels);
+        let e0 = v["ifaces"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|i| i["name"] == "eth0")
+            .unwrap();
+        assert_eq!(e0["label"], "AV-Core");
+        assert_eq!(e0["vlans"], json!([20, 30]));
+        let e20 = v["ifaces"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|i| i["name"] == "eth0.20")
+            .unwrap();
+        assert_eq!(e20["label"], "");
+        assert_eq!(e20["vlans"], json!([120]));
     }
 
     #[test]

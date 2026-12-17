@@ -16,7 +16,8 @@ als Symbol **und** Text (nie nur über die Farbe), vollständig per Tastatur bed
    Alarme steht zusätzlich im Titel des Browser-Tabs.
 2. **Übersicht**: Geräte gesamt, erreichbar, nicht erreichbar, unbekannt/veraltet sowie offene kritische Alarme und
    Warnungen.
-3. **Netzwerkschnittstellen**: je LAN-/WLAN-Schnittstelle Link-Zustand und Geschwindigkeit (aus dem Betriebssystem),
+3. **Netzwerkschnittstellen**: je LAN-/WLAN-Schnittstelle der LAN-Name und die VLAN-IDs (siehe unten; ohne Namen
+   der Schnittstellenname wie `eth0`), Link-Zustand und Geschwindigkeit (aus dem Betriebssystem),
    Adressen, Zahl der Geräte und Alarme. Geräte ordnet AV Pilot über ihre eingestellte Schnittstelle zu, sonst über
    das passende Subnetz; der Rest steht unter *Ohne Schnittstelle*. Eine Schnittstelle, die an Geräten eingestellt ist,
    aber auf dem Host fehlt, erscheint mit Warnung. Klick oder Enter auf eine Schnittstelle zeigt nur ihre Geräte und
@@ -32,6 +33,27 @@ Neue kritische Alarme sagt ein Bildschirmleser automatisch an. Die Seite folgt d
 
 **Statusanzeige öffnen:** *Geräte & Überwachung* → **Statusanzeige** → **Statusanzeige öffnen**. Sie öffnet sich in
 einem neuen Tab mit Ihrer eigenen Anmeldung – das geht für alle Benutzer.
+
+## LANs und VLANs benennen (Admins)
+
+![LAN-Namen und VLANs](../bilder/76-lan-namen.png)
+
+Die Statusanzeige zeigt statt `eth0` … `eth5` den Namen des LANs und seine VLAN-IDs.
+
+1. *Geräte & Überwachung* → **Statusanzeige** → **LAN-Namen und VLANs**. Die Tabelle nennt jede Schnittstelle mit Art
+   und Adresse.
+2. **LAN-Name**, z. B. *AV-Core* (höchstens 60 Zeichen).
+3. **VLAN-IDs**, z. B. `10, 20-22` (1–4094, Bereiche mit Bindestrich, höchstens 64). Leer = die VLANs, die AV Pilot
+   selbst erkennt (VLAN-Schnittstellen des Hosts, `/proc/net/vlan/config`); sie stehen als *Erkannt* unter dem Namen der
+   Schnittstelle.
+4. **Speichern** (oder Enter). Beides leer = wieder der Schnittstellenname.
+
+Die Namen erscheinen auch bei den Anzeige-Links sowie in der Geräte- und Alarmliste der Statusanzeige; der
+Schnittstellenname steht im Tooltip der Kachel. Gespeichert in `/data/status-displays.json`, Änderungen im Audit-Log
+(`display.network`).
+
+> Auf dem Align Controller vergibt der Controller die Netze; AV Pilot sieht im Container nur die Schnittstellen. Tragen
+> Sie deshalb Namen und VLAN-IDs so ein, wie sie im Controller für die jeweilige Schnittstelle eingerichtet sind.
 
 ## Anzeige-Link für einen Bildschirm anlegen (Admins)
 
