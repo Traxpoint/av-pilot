@@ -3061,6 +3061,18 @@ function updateMultiCount() {
   });
 }
 
+// Ergebnis einer Verbindung als Text: Ausgabe, Fehlerausgabe, Hinweise (Exit-Status, Zeitlimit, gekürzt)
+function multiResultText(res) {
+  if (res.error) return res.error;
+  const parts = [];
+  if (res.timed_out) parts.push(t("multi.timeout", { s: res.timeout_secs }));
+  else if (res.exit_status !== undefined && res.exit_status !== 0) parts.push(t("multi.exit", { code: res.exit_status }));
+  if (res.output) parts.push(res.output.replace(/\n+$/, ""));
+  if (res.stderr) parts.push("--- " + t("multi.stderr") + " ---\n" + res.stderr.replace(/\n+$/, ""));
+  if (res.truncated) parts.push(t("multi.truncated"));
+  return parts.join("\n");
+}
+
 async function runMultiExec() {
   if (DA.mode === "api") return runApiExec();
   const ids = [...document.querySelectorAll("#multi-conn-list .dev-pick-row input:checked")].map((c) => c.value);
@@ -3088,7 +3100,7 @@ async function runMultiExec() {
       const sum = el("summary");
       sum.innerHTML = inlineIcon(res.ok ? "circle-check" : "circle-x") + esc(res.name);
       const pre = el("pre", "multi-output");
-      pre.textContent = res.ok ? res.output : res.error;
+      pre.textContent = multiResultText(res);
       det.append(sum, pre);
       wrap.appendChild(det);
     }

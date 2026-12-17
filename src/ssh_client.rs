@@ -7,6 +7,9 @@ use std::time::Duration;
 
 use crate::models::{AuthMethod, Connection};
 
+/// Zeitlimit für blockierende libssh2-Aufrufe (Handshake, Anmeldung, Lesen).
+const SSH_TIMEOUT_MS: u32 = 15000;
+
 /// TCP-Verbindung mit optionaler Schnittstellenbindung (SO_BINDTODEVICE)
 /// für Multi-LAN-Setups. Ohne bind_device = bisheriges Verhalten.
 pub fn tcp_connect(
@@ -66,11 +69,13 @@ pub fn open_session(conn: &Connection, data_dir: &Path) -> Result<Session> {
         let _ = tcp.set_nodelay(true);
         sess.set_tcp_stream(tcp);
     }
+    // Zeitlimit schon für den Handshake: eine Gegenstelle, die TCP annimmt und
+    // dann schweigt, würde den Thread sonst dauerhaft blockieren.
+    sess.set_timeout(SSH_TIMEOUT_MS);
     sess.handshake().context("SSH-Handshake fehlgeschlagen")?;
 
     check_host_key(&sess, &conn.host, conn.port, data_dir)?;
 
-    sess.set_timeout(15000);
     match conn.auth_method {
         AuthMethod::Password => {
             sess.userauth_password(&conn.username, conn.password.as_deref().unwrap_or(""))
@@ -125,7 +130,7 @@ fn local_bridge(jsess: Session, mut dch: ssh2::Channel) -> Result<TcpStream> {
             match tcp.read(&mut b1) {
                 Ok(0) => return,
                 Ok(n) => {
-                    if dch.write_all(&b1[..n]).is_err() {
+                    if write_all_retry(&mut dch, &b1[..n]).is_err() {
                         return;
                     }
                     progress = true;
@@ -136,7 +141,7 @@ fn local_bridge(jsess: Session, mut dch: ssh2::Channel) -> Result<TcpStream> {
             match dch.read(&mut b2) {
                 Ok(0) => return,
                 Ok(n) => {
-                    if tcp.write_all(&b2[..n]).is_err() {
+                    if write_all_retry(&mut tcp, &b2[..n]).is_err() {
                         return;
                     }
                     progress = true;
@@ -152,6 +157,37 @@ fn local_bridge(jsess: Session, mut dch: ssh2::Channel) -> Result<TcpStream> {
     Ok(TcpStream::connect(("127.0.0.1", port))?)
 }
 
+/// Schreibt alles auf ein nicht blockierendes Ziel: `WouldBlock` heißt nur
+/// „gerade nicht aufnahmefähig“ und wird kurz abgewartet statt als Fehler
+/// gewertet (`write_all` bräche ab und verlöre den Rest). Gibt nach
+/// `BRIDGE_STALL` ohne Fortschritt auf.
+fn write_all_retry<W: Write>(w: &mut W, mut buf: &[u8]) -> std::io::Result<()> {
+    const BRIDGE_STALL: Duration = Duration::from_secs(60);
+    let mut last_progress = std::time::Instant::now();
+    while !buf.is_empty() {
+        match w.write(buf) {
+            Ok(0) => return Err(std::io::ErrorKind::WriteZero.into()),
+            Ok(n) => {
+                buf = &buf[n..];
+                last_progress = std::time::Instant::now();
+            }
+            Err(ref e)
+                if matches!(
+                    e.kind(),
+                    std::io::ErrorKind::WouldBlock | std::io::ErrorKind::Interrupted
+                ) =>
+            {
+                if last_progress.elapsed() > BRIDGE_STALL {
+                    return Err(std::io::ErrorKind::TimedOut.into());
+                }
+                std::thread::sleep(Duration::from_millis(2));
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(())
+}
+
 /// Host-Key-Verifizierung mit Trust-On-First-Use gegen data/known_hosts.
 fn check_host_key(sess: &Session, host: &str, port: u16, data_dir: &Path) -> Result<()> {
     let (key, kind) = sess
@@ -164,9 +200,21 @@ fn check_host_key(sess: &Session, host: &str, port: u16, data_dir: &Path) -> Res
         bail!("Host-Key-Typ des Servers wird nicht unterstützt – Verbindung abgelehnt (keine Prüfung möglich)");
     }
     let kh_path = data_dir.join("known_hosts");
+    // Lesen, Prüfen, Ergänzen und Schreiben unter derselben Sperre wie das
+    // Entfernen in hostkeys.rs: parallele Sitzungen (Multi-Exec, Tunnel)
+    // überschreiben sich sonst gegenseitig.
+    let _guard = crate::hostkeys::lock();
     let mut kh = sess.known_hosts()?;
     if kh_path.exists() {
-        let _ = kh.read_file(&kh_path, KnownHostFileKind::OpenSSH);
+        // Eine unlesbare Datei darf nicht als „leer“ gelten: sonst würden alle
+        // Hosts neu gelernt – auch solche mit geändertem Schlüssel.
+        kh.read_file(&kh_path, KnownHostFileKind::OpenSSH)
+            .map_err(|e| {
+                anyhow!(
+                    "data/known_hosts ist nicht lesbar ({e}) – Verbindung abgelehnt. \
+                     Datei prüfen oder entfernen, dann werden die Host-Keys neu gelernt."
+                )
+            })?;
     }
     match kh.check_port(host, port, key) {
         CheckResult::Match => Ok(()),
@@ -177,7 +225,17 @@ fn check_host_key(sess: &Session, host: &str, port: u16, data_dir: &Path) -> Res
                 format!("[{host}]:{port}")
             };
             kh.add(&display_host, key, "av-pilot", fmt)?;
-            kh.write_file(&kh_path, KnownHostFileKind::OpenSSH)?;
+            // Erst vollständig in eine Nachbardatei, dann umbenennen: ein
+            // Absturz mitten im Schreiben hinterlässt keine halbe Datei.
+            let tmp = data_dir.join("known_hosts.tmp");
+            let _ = std::fs::remove_file(&tmp);
+            kh.write_file(&tmp, KnownHostFileKind::OpenSSH)?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600));
+            }
+            std::fs::rename(&tmp, &kh_path)?;
             Ok(())
         }
         CheckResult::Mismatch => bail!(
@@ -215,17 +273,104 @@ pub fn install_public_key(conn: &Connection, data_dir: &Path, public_key: &str) 
     }
 }
 
+/// Ergebnis eines Befehls über einen `exec`-Kanal.
+#[derive(Debug, Default)]
+pub struct ExecResult {
+    pub stdout: String,
+    pub stderr: String,
+    /// Exit-Status des Befehls (bei mehreren Zeilen: der letzten); -1, wenn keiner vorliegt.
+    pub status: i32,
+    /// Ausgabe war größer als `EXEC_MAX_OUTPUT` und wurde gekürzt.
+    pub truncated: bool,
+    /// Laufzeitgrenze erreicht; der Befehl läuft am Gerät möglicherweise weiter.
+    pub timed_out: bool,
+}
+
+/// Höchstmenge je Ausgabekanal (stdout/stderr), die behalten wird.
+pub const EXEC_MAX_OUTPUT: usize = 1024 * 1024;
+
 /// Führt ein Kommando aus und gibt (stdout, exit_status) zurück. Genutzt für Verbindungstests.
 pub fn run_command(conn: &Connection, data_dir: &Path, cmd: &str) -> Result<(String, i32)> {
+    let r = run_command_full(conn, data_dir, cmd, Duration::from_secs(15))?;
+    if r.timed_out {
+        bail!("Zeitlimit überschritten – keine vollständige Antwort innerhalb von 15 s");
+    }
+    Ok((r.stdout, r.status))
+}
+
+/// Führt ein Kommando aus und liefert stdout, stderr und den Exit-Status.
+/// `max_runtime` begrenzt die Gesamtlaufzeit (nicht die Pause zwischen zwei
+/// Ausgaben); beide Kanäle werden abwechselnd gelesen, damit ein voller
+/// stderr-Puffer den Befehl nicht anhält.
+pub fn run_command_full(
+    conn: &Connection,
+    data_dir: &Path,
+    cmd: &str,
+    max_runtime: Duration,
+) -> Result<ExecResult> {
     let sess = open_session(conn, data_dir)?;
     let mut ch = sess.channel_session()?;
     ch.exec(cmd)?;
-    let mut out = String::new();
-    ch.read_to_string(&mut out)?;
-    ch.wait_close()?;
-    let status = ch.exit_status().unwrap_or(-1);
+    let mut res = ExecResult::default();
+    let mut out = Vec::new();
+    let mut err = Vec::new();
+    let deadline = std::time::Instant::now() + max_runtime;
+    let mut buf = [0u8; 16384];
+    sess.set_blocking(false);
+    loop {
+        let mut progress = false;
+        for stderr in [false, true] {
+            let r = if stderr {
+                ch.stderr().read(&mut buf)
+            } else {
+                ch.read(&mut buf)
+            };
+            match r {
+                Ok(0) => {}
+                Ok(n) => {
+                    progress = true;
+                    let dst = if stderr { &mut err } else { &mut out };
+                    let room = EXEC_MAX_OUTPUT.saturating_sub(dst.len());
+                    if n > room {
+                        res.truncated = true;
+                    }
+                    dst.extend_from_slice(&buf[..n.min(room)]);
+                }
+                Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {}
+                Err(e) => {
+                    sess.set_blocking(true);
+                    return Err(anyhow!(e).context("Lesen der Befehlsausgabe fehlgeschlagen"));
+                }
+            }
+        }
+        if progress {
+            continue;
+        }
+        if ch.eof() {
+            break;
+        }
+        if std::time::Instant::now() >= deadline {
+            res.timed_out = true;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    sess.set_blocking(true);
+    res.stdout = String::from_utf8_lossy(&out).into_owned();
+    res.stderr = String::from_utf8_lossy(&err).into_owned();
+    if res.timed_out {
+        res.status = -1;
+        // Nicht auf die Gegenseite warten: sie bestätigt das Schließen erst,
+        // wenn der Befehl dort endet.
+        sess.set_timeout(500);
+        let _ = ch.close();
+    } else {
+        let _ = ch.wait_close();
+        res.status = ch.exit_status().unwrap_or(-1);
+    }
+    drop(ch);
     let _ = sess.disconnect(None, "", None);
-    Ok((out, status))
+    Ok(res)
 }
 
 /// Interaktive Konsole (Shell mit PTY): Zeilen senden und auf Eingabeaufforderungen
@@ -304,4 +449,55 @@ impl Console {
 /// Atomar und mit 0600 ab dem Anlegen (kein Zeitfenster mit lesbarer Datei).
 pub fn write_private_file(path: &Path, content: &[u8]) -> std::io::Result<()> {
     crate::fsutil::atomic_write(path, content)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Ziel, das nur häppchenweise annimmt und zwischendurch „nicht bereit“ meldet.
+    struct Choppy {
+        got: Vec<u8>,
+        calls: usize,
+    }
+
+    impl Write for Choppy {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.calls += 1;
+            if self.calls.is_multiple_of(3) {
+                return Err(std::io::ErrorKind::WouldBlock.into());
+            }
+            let n = buf.len().min(7);
+            self.got.extend_from_slice(&buf[..n]);
+            Ok(n)
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn bridge_write_survives_would_block_and_partial_writes() {
+        let data: Vec<u8> = (0..1000u32).map(|i| (i % 251) as u8).collect();
+        let mut w = Choppy {
+            got: Vec::new(),
+            calls: 0,
+        };
+        write_all_retry(&mut w, &data).expect("WouldBlock ist kein Fehler");
+        assert_eq!(w.got, data);
+    }
+
+    #[test]
+    fn bridge_write_reports_real_errors() {
+        struct Broken;
+        impl Write for Broken {
+            fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+                Err(std::io::ErrorKind::BrokenPipe.into())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        assert!(write_all_retry(&mut Broken, b"x").is_err());
+    }
 }
