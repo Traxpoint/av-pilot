@@ -540,6 +540,13 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus
   display: grid; grid-template-columns: 1fr 180px auto; gap: 6px;
   align-items: center; margin-bottom: 6px;
 }
+.ldap-map-row.legacy { grid-template-columns: 1fr 180px auto auto auto; }
+.ldap-map-row.legacy input { border-color: var(--orange, #e5a50a); }
+.map-legacy-badge {
+  background: #e5a50a; color: #1d1d1d; font-size: 10px; font-weight: 700;
+  padding: 2px 7px; border-radius: 10px; white-space: nowrap;
+}
+.map-legacy-warn { border-left: 3px solid #e5a50a; padding: 6px 10px; margin: 6px 0; font-size: 12px; }
 .vis-label { display: block; font-size: 12px; color: var(--muted); margin: 12px 0 6px; }
 input.invalid { border-color: var(--red) !important; }
 .btn:disabled { opacity: .5; cursor: default; }

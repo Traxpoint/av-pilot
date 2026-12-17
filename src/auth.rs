@@ -154,12 +154,160 @@ pub struct LdapConfig {
     /// Gruppen, die jeder LDAP-Benutzer erhält (lokale Gruppen-IDs)
     #[serde(default)]
     pub default_groups: Vec<String>,
-    /// Mapping LDAP-Gruppen-DN (Teilstring, case-insensitiv) → lokale Gruppen-ID
+    /// ALTE Zuordnungen (bis v1.72): LDAP-Gruppen-DN als Teilstring → lokale Gruppen-ID.
+    /// Bleiben wirksam, können aber nicht mehr neu angelegt werden (siehe
+    /// `sanitize_mappings`); die Oberfläche markiert sie als unsicher.
     #[serde(default)]
     pub group_mapping: Vec<(String, String)>,
+    /// Zuordnungen mit genauem Vergleich: vollständiger DN oder Gruppenname (erster
+    /// Namensteil des DN), Groß-/Kleinschreibung egal → lokale Gruppen-ID
+    #[serde(default)]
+    pub group_mapping_exact: Vec<(String, String)>,
     /// Unbekannte LDAP-Benutzer automatisch anlegen
     #[serde(default = "default_true")]
     pub auto_provision: bool,
+    /// StartTLS auf dem Klartext-Port (389) statt LDAPS
+    #[serde(default)]
+    pub starttls: bool,
+    /// Eigene Zertifizierungsstelle(n) des LDAP-Servers (PEM); leer = Systemspeicher
+    #[serde(default)]
+    pub ca_pem: String,
+}
+
+/// Liste von Zuordnungen (Suchtext der externen Gruppe, lokale Gruppen-ID)
+pub(crate) type GroupMappings = Vec<(String, String)>;
+
+/// Zuordnungslisten vor dem Speichern bereinigen. Einträge ohne Suchtext oder ohne
+/// Gruppe entfallen (ein leerer Suchtext passte früher auf JEDE Gruppe). Teilstring-
+/// Einträge bleiben nur erhalten, wenn es sie schon gab; alles Neue wird genau verglichen.
+pub(crate) fn sanitize_mappings(
+    stored_legacy: &[(String, String)],
+    legacy_in: Vec<(String, String)>,
+    exact_in: Vec<(String, String)>,
+) -> (GroupMappings, GroupMappings) {
+    let clean = |list: Vec<(String, String)>| {
+        list.into_iter()
+            .map(|(n, g)| (n.trim().to_string(), g.trim().to_string()))
+            .filter(|(n, g)| !n.is_empty() && !g.is_empty())
+            .collect::<Vec<_>>()
+    };
+    let mut legacy: Vec<(String, String)> = Vec::new();
+    let mut exact: Vec<(String, String)> = Vec::new();
+    for e in clean(exact_in) {
+        if !exact.contains(&e) {
+            exact.push(e);
+        }
+    }
+    for e in clean(legacy_in) {
+        let known = stored_legacy
+            .iter()
+            .any(|(n, g)| n.trim() == e.0 && g.trim() == e.1);
+        let list = if known { &mut legacy } else { &mut exact };
+        if !list.contains(&e) {
+            list.push(e);
+        }
+    }
+    (legacy, exact)
+}
+
+/// DN in Vergleichsform: Kleinbuchstaben, ohne Leerzeichen um "," und "=".
+fn dn_norm(dn: &str) -> String {
+    dn_parts(dn)
+        .iter()
+        .map(|rdn| match rdn.split_once('=') {
+            Some((k, v)) => format!("{}={}", k.trim(), v.trim()),
+            None => rdn.trim().to_string(),
+        })
+        .collect::<Vec<_>>()
+        .join(",")
+        .to_lowercase()
+}
+
+/// DN an nicht maskierten Kommas teilen.
+fn dn_parts(dn: &str) -> Vec<String> {
+    let mut parts = vec![String::new()];
+    let mut esc = false;
+    for c in dn.chars() {
+        if esc {
+            esc = false;
+        } else if c == '\\' {
+            esc = true;
+        } else if c == ',' {
+            parts.push(String::new());
+            continue;
+        }
+        if let Some(last) = parts.last_mut() {
+            last.push(c);
+        }
+    }
+    parts
+}
+
+/// Genauer Vergleich einer LDAP-Zuordnung: vollständiger DN oder Gruppenname
+/// (Wert des ersten Namensteils, z. B. "AV-Admins" bei "CN=AV-Admins,OU=…").
+pub(crate) fn ldap_group_matches(entry: &str, member_of_dn: &str) -> bool {
+    let entry = entry.trim();
+    if entry.is_empty() {
+        return false;
+    }
+    if dn_norm(entry) == dn_norm(member_of_dn) {
+        return true;
+    }
+    dn_parts(member_of_dn)
+        .first()
+        .and_then(|rdn| rdn.split_once('='))
+        .is_some_and(|(_, v)| v.trim().to_lowercase() == entry.to_lowercase())
+}
+
+/// Genauer Vergleich einer OIDC-Zuordnung: ganzer Gruppenwert, Groß-/Kleinschreibung egal.
+pub(crate) fn oidc_group_matches(entry: &str, claim_group: &str) -> bool {
+    let entry = entry.trim();
+    !entry.is_empty() && entry.to_lowercase() == claim_group.trim().to_lowercase()
+}
+
+/// Lokale Gruppen eines extern angemeldeten Benutzers bestimmen.
+fn resolve_external_groups(
+    local_groups: &[UserGroup],
+    default_groups: &[String],
+    legacy: &[(String, String)],
+    exact: &[(String, String)],
+    memberships: &[String],
+    exact_match: fn(&str, &str) -> bool,
+    source: &str,
+) -> Vec<String> {
+    let exists = |gid: &String| local_groups.iter().any(|g| &g.id == gid);
+    let mut groups: Vec<String> = Vec::new();
+    for gid in default_groups {
+        if exists(gid) && !groups.contains(gid) {
+            groups.push(gid.clone());
+        }
+    }
+    for (entry, gid) in exact {
+        if exists(gid) && !groups.contains(gid) && memberships.iter().any(|m| exact_match(entry, m))
+        {
+            groups.push(gid.clone());
+        }
+    }
+    for (entry, gid) in legacy {
+        let needle = entry.trim().to_lowercase();
+        // leerer Suchtext passte früher auf alles: nie mehr auswerten
+        if needle.is_empty() || !exists(gid) || groups.contains(gid) {
+            continue;
+        }
+        if let Some(hit) = memberships
+            .iter()
+            .find(|m| m.to_lowercase().contains(&needle))
+        {
+            if !exact_match(entry, hit) {
+                tracing::warn!(
+                    "{source}: alte Teilstring-Zuordnung \"{entry}\" trifft auf \"{hit}\" \
+                     (nur als Teil des Namens). Bitte in den Einstellungen auf genauen Vergleich umstellen."
+                );
+            }
+            groups.push(gid.clone());
+        }
+    }
+    groups
 }
 
 fn default_ldap_port() -> u16 {
@@ -264,9 +412,13 @@ pub struct OidcConfig {
     pub auto_provision: bool,
     #[serde(default)]
     pub default_groups: Vec<String>,
-    /// Mapping: Teilstring des Gruppen-Claims → lokale Gruppen-ID
+    /// ALTE Zuordnungen (bis v1.72): Teilstring eines Gruppenwerts → lokale Gruppen-ID.
+    /// Bleiben wirksam, können aber nicht mehr neu angelegt werden.
     #[serde(default)]
     pub group_mapping: Vec<(String, String)>,
+    /// Zuordnungen mit genauem Vergleich (ganzer Gruppenwert) → lokale Gruppen-ID
+    #[serde(default)]
+    pub group_mapping_exact: Vec<(String, String)>,
 }
 
 fn default_oidc_scopes() -> String {
@@ -1008,13 +1160,31 @@ impl Auth {
                             .build();
                         match rt {
                             Ok(rt) => rt.block_on(ldap_bind_and_groups(&cfg2, &u, &pw)),
-                            Err(e) => Err(anyhow::anyhow!("Runtime: {e}")),
+                            Err(e) => {
+                                Err(LdapFail::new("ldap_unavailable", format!("Runtime: {e}")))
+                            }
                         }
                     })
                     .await
                     {
-                        Ok(r) => r.map_err(|_| "invalid_credentials")?,
-                        Err(_) => return Err("invalid_credentials"),
+                        Ok(Ok(groups)) => groups,
+                        Ok(Err(fail)) => {
+                            // Ursache ins Protokoll; die Antwort unterscheidet nur
+                            // "falsche Zugangsdaten" von "Server/Einrichtung"
+                            if fail.code == "invalid_credentials" {
+                                tracing::info!("LDAP-Anmeldung {username:?} abgelehnt: {fail}");
+                            } else {
+                                tracing::warn!(
+                                    "LDAP-Anmeldung {username:?} nicht möglich ({}): {fail}",
+                                    fail.code
+                                );
+                            }
+                            return Err(fail.code);
+                        }
+                        Err(e) => {
+                            tracing::warn!("LDAP-Anmeldung {username:?}: interner Fehler: {e}");
+                            return Err("ldap_unavailable");
+                        }
                     },
                 );
             }
@@ -1116,23 +1286,15 @@ impl Auth {
             return Err("invalid_credentials");
         }
         // Gruppen-Mapping auflösen
-        let mut groups: Vec<String> = cfg
-            .default_groups
-            .iter()
-            .filter(|gid| file.groups.iter().any(|g| &g.id == *gid))
-            .cloned()
-            .collect();
-        for (ldap_dn, local_id) in &cfg.group_mapping {
-            let needle = ldap_dn.to_lowercase();
-            if member_of
-                .iter()
-                .any(|dn| dn.to_lowercase().contains(&needle))
-                && file.groups.iter().any(|g| &g.id == local_id)
-                && !groups.contains(local_id)
-            {
-                groups.push(local_id.clone());
-            }
-        }
+        let groups = resolve_external_groups(
+            &file.groups,
+            &cfg.default_groups,
+            &cfg.group_mapping,
+            &cfg.group_mapping_exact,
+            member_of,
+            ldap_group_matches,
+            "LDAP",
+        );
         if let Some(u) = file
             .users
             .iter_mut()
@@ -1173,8 +1335,20 @@ impl Auth {
         self.file.rd().ldap.clone()
     }
 
-    pub fn set_ldap_config(&self, cfg: LdapConfig) {
-        self.file.wr().ldap = Some(cfg);
+    pub fn set_ldap_config(&self, mut cfg: LdapConfig) {
+        let mut file = self.file.wr();
+        let stored = file
+            .ldap
+            .as_ref()
+            .map(|c| c.group_mapping.clone())
+            .unwrap_or_default();
+        (cfg.group_mapping, cfg.group_mapping_exact) = sanitize_mappings(
+            &stored,
+            std::mem::take(&mut cfg.group_mapping),
+            std::mem::take(&mut cfg.group_mapping_exact),
+        );
+        file.ldap = Some(cfg);
+        drop(file);
         self.persist();
     }
 
@@ -1291,8 +1465,20 @@ impl Auth {
         self.file.rd().oidc.clone()
     }
 
-    pub fn set_oidc_config(&self, cfg: OidcConfig) {
-        self.file.wr().oidc = Some(cfg);
+    pub fn set_oidc_config(&self, mut cfg: OidcConfig) {
+        let mut file = self.file.wr();
+        let stored = file
+            .oidc
+            .as_ref()
+            .map(|c| c.group_mapping.clone())
+            .unwrap_or_default();
+        (cfg.group_mapping, cfg.group_mapping_exact) = sanitize_mappings(
+            &stored,
+            std::mem::take(&mut cfg.group_mapping),
+            std::mem::take(&mut cfg.group_mapping_exact),
+        );
+        file.oidc = Some(cfg);
+        drop(file);
         self.persist();
     }
 
@@ -1362,22 +1548,21 @@ impl Auth {
         {
             return Err("invalid_credentials");
         }
-        let mut work = self.file.rd().clone();
-        let mut groups: Vec<String> = cfg
-            .default_groups
-            .iter()
-            .filter(|gid| work.groups.iter().any(|g| &g.id == *gid))
-            .cloned()
-            .collect();
-        for (needle, local_id) in &cfg.group_mapping {
-            let n = needle.to_lowercase();
-            if claim_groups.iter().any(|g| g.to_lowercase().contains(&n))
-                && work.groups.iter().any(|g| &g.id == local_id)
-                && !groups.contains(local_id)
-            {
-                groups.push(local_id.clone());
-            }
-        }
+        // Die Schreibsperre gilt vom Lesen bis zum Zurückschreiben: sonst überschriebe
+        // diese Anmeldung alles, was gleichzeitig geändert wurde (neue Sitzungen,
+        // Benutzer, Einstellungen). Geändert wird eine Kopie, damit ein Abbruch
+        // (letzter Admin, gesperrt) nichts halb Geändertes hinterlässt.
+        let mut guard = self.file.wr();
+        let mut work = guard.clone();
+        let groups = resolve_external_groups(
+            &work.groups,
+            &cfg.default_groups,
+            &cfg.group_mapping,
+            &cfg.group_mapping_exact,
+            claim_groups,
+            oidc_group_matches,
+            "OIDC",
+        );
         let idx = match work
             .users
             .iter()
@@ -1433,7 +1618,8 @@ impl Auth {
         if !Self::has_admin(&work) {
             return Err("last_admin");
         }
-        *self.file.wr() = work;
+        *guard = work;
+        drop(guard);
         self.persist();
         Ok(uname)
     }
@@ -1986,30 +2172,137 @@ impl Auth {
 // LDAP-Bind (Active Directory / Entra ID Secure LDAP / OpenLDAP)
 // ---------------------------------------------------------------------------
 
+/// Warum eine LDAP-Anmeldung scheiterte. `code` geht an die Oberfläche
+/// (invalid_credentials | ldap_unavailable | ldap_config), `detail` nur ins Protokoll
+/// bzw. an den Admin in der Testfunktion.
+#[derive(Debug)]
+pub(crate) struct LdapFail {
+    pub code: &'static str,
+    pub detail: String,
+}
+
+impl LdapFail {
+    fn new(code: &'static str, detail: impl Into<String>) -> Self {
+        Self {
+            code,
+            detail: detail.into(),
+        }
+    }
+    /// Fehler der LDAP-Bibliothek einordnen. `user_bind`: Ergebniscode 49 bedeutet hier
+    /// "Benutzername/Passwort falsch"; beim Dienstkonto ist derselbe Code ein
+    /// Einrichtungsfehler.
+    pub(crate) fn from_ldap(e: ldap3::LdapError, what: &str, user_bind: bool) -> Self {
+        match &e {
+            ldap3::LdapError::LdapResult { result } => {
+                let code = if result.rc == 49 && user_bind {
+                    "invalid_credentials"
+                } else {
+                    "ldap_config"
+                };
+                Self::new(code, format!("{what}: {e}"))
+            }
+            _ => Self::new("ldap_unavailable", format!("{what}: {e}")),
+        }
+    }
+}
+
+impl std::fmt::Display for LdapFail {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.detail)
+    }
+}
+
+impl std::error::Error for LdapFail {}
+
+/// Einzelne Zertifikate aus einem PEM-Text.
+fn pem_certificates(pem: &str) -> Vec<String> {
+    const BEGIN: &str = "-----BEGIN CERTIFICATE-----";
+    const END: &str = "-----END CERTIFICATE-----";
+    let mut out = Vec::new();
+    let mut rest = pem;
+    while let Some(a) = rest.find(BEGIN) {
+        let Some(len) = rest[a..].find(END) else {
+            break;
+        };
+        let end = a + len + END.len();
+        out.push(format!("{}\n", &rest[a..end]));
+        rest = &rest[end..];
+    }
+    out
+}
+
+/// Verbindung zum LDAP-Server aufbauen: LDAPS, StartTLS oder Klartext; mit eigener
+/// Zertifizierungsstelle, falls hinterlegt. Zertifikate werden immer geprüft.
+pub(crate) async fn ldap_connect(cfg: &LdapConfig) -> Result<ldap3::Ldap, LdapFail> {
+    use ldap3::{LdapConnAsync, LdapConnSettings};
+    use std::time::Duration;
+
+    if cfg.server.trim().is_empty() {
+        return Err(LdapFail::new(
+            "ldap_config",
+            "LDAP-Server nicht konfiguriert",
+        ));
+    }
+    let scheme = if cfg.ldaps { "ldaps" } else { "ldap" };
+    let url = format!("{scheme}://{}:{}", cfg.server.trim(), cfg.port);
+    let mut settings = LdapConnSettings::new()
+        .set_conn_timeout(Duration::from_secs(10))
+        .set_starttls(cfg.starttls && !cfg.ldaps);
+    if !cfg.ca_pem.trim().is_empty() {
+        let certs = pem_certificates(&cfg.ca_pem);
+        if certs.is_empty() {
+            return Err(LdapFail::new(
+                "ldap_config",
+                "Zertifizierungsstelle: kein PEM-Zertifikat gefunden",
+            ));
+        }
+        let mut builder = native_tls::TlsConnector::builder();
+        for pem in &certs {
+            let cert = native_tls::Certificate::from_pem(pem.as_bytes()).map_err(|e| {
+                LdapFail::new(
+                    "ldap_config",
+                    format!("Zertifizierungsstelle ungültig: {e}"),
+                )
+            })?;
+            builder.add_root_certificate(cert);
+        }
+        let connector = builder
+            .build()
+            .map_err(|e| LdapFail::new("ldap_config", format!("TLS-Einrichtung: {e}")))?;
+        settings = settings.set_connector(connector);
+    }
+    let (conn, ldap) = tokio::time::timeout(
+        Duration::from_secs(15),
+        LdapConnAsync::with_settings(settings, &url),
+    )
+    .await
+    .map_err(|_| LdapFail::new("ldap_unavailable", format!("Zeitüberschreitung bei {url}")))?
+    .map_err(|e| LdapFail::from_ldap(e, &format!("Verbindung zu {url}"), false))?;
+    tokio::spawn(async move {
+        let _ = conn.drive().await;
+    });
+    Ok(ldap)
+}
+
 /// Bindet als Benutzer und liest dessen Gruppenmitgliedschaften (memberOf).
 pub(crate) async fn ldap_bind_and_groups(
     cfg: &LdapConfig,
     username: &str,
     password: &str,
-) -> anyhow::Result<Vec<String>> {
-    use ldap3::{LdapConnAsync, Scope};
+) -> Result<Vec<String>, LdapFail> {
+    use ldap3::Scope;
     use std::time::Duration;
 
     if password.is_empty() {
         // Schutz gegen "unauthenticated bind" (RFC 4513, 5.1.2)
-        anyhow::bail!("Leeres Passwort ist für LDAP nicht zulässig");
+        return Err(LdapFail::new(
+            "invalid_credentials",
+            "Leeres Passwort ist für LDAP nicht zulässig",
+        ));
     }
-    if cfg.server.trim().is_empty() {
-        anyhow::bail!("LDAP-Server nicht konfiguriert");
-    }
-    let scheme = if cfg.ldaps { "ldaps" } else { "ldap" };
-    let url = format!("{scheme}://{}:{}", cfg.server.trim(), cfg.port);
-    let (conn, mut ldap) = tokio::time::timeout(Duration::from_secs(10), LdapConnAsync::new(&url))
-        .await
-        .map_err(|_| anyhow::anyhow!("LDAP-Timeout"))??;
-    tokio::spawn(async move {
-        let _ = conn.drive().await;
-    });
+    let mut ldap = ldap_connect(cfg).await?;
+    // Jede Anfrage endet nach 15 s (ein hängender Server blockiert sonst die Anmeldung)
+    ldap.with_timeout(Duration::from_secs(15));
 
     // Benutzer-Bind (Domain\\user, user@domain oder DN-Template)
     let bind_dn = if cfg.bind_dn_template.trim().is_empty() {
@@ -2018,13 +2311,18 @@ pub(crate) async fn ldap_bind_and_groups(
         cfg.bind_dn_template
             .replace("{username}", &ldap_dn_escape(username))
     };
-    ldap.simple_bind(&bind_dn, password).await?.success()?;
+    ldap.simple_bind(&bind_dn, password)
+        .await
+        .and_then(|r| r.success())
+        .map_err(|e| LdapFail::from_ldap(e, "Benutzer-Bind", true))?;
 
     // Gruppensuche: mit Dienstkonto (falls konfiguriert) oder im Kontext des Benutzers
     if !cfg.service_dn.trim().is_empty() {
+        ldap.with_timeout(Duration::from_secs(15));
         ldap.simple_bind(cfg.service_dn.trim(), &cfg.service_password)
-            .await?
-            .success()?;
+            .await
+            .and_then(|r| r.success())
+            .map_err(|e| LdapFail::from_ldap(e, "Dienstkonto-Bind", false))?;
     }
     let filter = if cfg.user_filter.trim().is_empty() {
         format!("(sAMAccountName={})", ldap_filter_escape(username))
@@ -2037,10 +2335,12 @@ pub(crate) async fn ldap_bind_and_groups(
     } else {
         cfg.base_dn.trim().to_string()
     };
+    ldap.with_timeout(Duration::from_secs(15));
     let (entries, _res) = ldap
         .search(&base, Scope::Subtree, &filter, vec!["memberOf"])
-        .await?
-        .success()?;
+        .await
+        .and_then(|r| r.success())
+        .map_err(|e| LdapFail::from_ldap(e, "Gruppensuche", false))?;
     let member_of = entries
         .first()
         .map(|e| ldap3::SearchEntry::construct(e.clone()))
@@ -2282,6 +2582,95 @@ mod tests {
             .block_on(ldap_bind_and_groups(&cfg, "alice", ""))
             .unwrap_err();
         assert!(err.to_string().contains("Leeres Passwort"), "{err}");
+    }
+
+    #[test]
+    fn mapping_lists_are_cleaned_and_new_substring_rules_refused() {
+        let pair = |a: &str, b: &str| (a.to_string(), b.to_string());
+        let stored = vec![pair("admin", "g1")];
+        let (legacy, exact) = sanitize_mappings(
+            &stored,
+            vec![pair(" admin ", "g1"), pair("neu", "g2"), pair("", "g1")],
+            vec![
+                pair("AV-Admins", "g1"),
+                pair("AV-Admins", "g1"),
+                pair("x", " "),
+            ],
+        );
+        // nur der schon vorhandene Eintrag bleibt Teilstring-Regel
+        assert_eq!(legacy, vec![pair("admin", "g1")]);
+        // neuer Eintrag aus der alten Liste wird genau verglichen; Doppelte und Leere entfallen
+        assert_eq!(exact, vec![pair("AV-Admins", "g1"), pair("neu", "g2")]);
+    }
+
+    #[test]
+    fn ldap_group_match_is_exact() {
+        let dn = "CN=AV-Admins, OU=Gruppen,DC=firma,DC=de";
+        assert!(ldap_group_matches(
+            "cn=av-admins,ou=gruppen,dc=firma,dc=de",
+            dn
+        ));
+        assert!(ldap_group_matches(
+            " CN = AV-Admins ,OU=Gruppen , DC=firma,DC=de",
+            dn
+        ));
+        assert!(ldap_group_matches("av-admins", dn));
+        assert!(!ldap_group_matches("admins", dn));
+        assert!(!ldap_group_matches("cn=av-admins", dn));
+        assert!(!ldap_group_matches("gruppen", dn));
+        assert!(!ldap_group_matches("", dn));
+        // maskiertes Komma gehört zum Namen
+        assert!(ldap_group_matches(
+            "Licht\\, Halle 2",
+            "CN=Licht\\, Halle 2,OU=x"
+        ));
+        assert!(oidc_group_matches("AV-Admins", "av-admins"));
+        assert!(!oidc_group_matches("admins", "av-admins"));
+        assert!(!oidc_group_matches("", ""));
+    }
+
+    #[test]
+    fn external_groups_exact_and_old_substring_rules() {
+        let g = |id: &str| UserGroup {
+            id: id.into(),
+            name: id.into(),
+            admin: false,
+            ack_alerts: false,
+        };
+        let local = vec![g("g-admin"), g("g-licht"), g("g-std")];
+        let pair = |a: &str, b: &str| (a.to_string(), b.to_string());
+        let member = vec!["keine-av-admins".to_string(), "licht".to_string()];
+        // genauer Vergleich: "av-admins" trifft "keine-av-admins" nicht
+        let exact = resolve_external_groups(
+            &local,
+            &["g-std".into(), "gibt-es-nicht".into()],
+            &[],
+            &[pair("av-admins", "g-admin"), pair("LICHT", "g-licht")],
+            &member,
+            oidc_group_matches,
+            "Test",
+        );
+        assert_eq!(exact, ["g-std", "g-licht"]);
+        // alte Teilstring-Regel wirkt weiter; leerer Suchtext trifft nichts mehr
+        let legacy = resolve_external_groups(
+            &local,
+            &[],
+            &[pair("av-admins", "g-admin"), pair("", "g-licht")],
+            &[],
+            &member,
+            oidc_group_matches,
+            "Test",
+        );
+        assert_eq!(legacy, ["g-admin"]);
+    }
+
+    #[test]
+    fn pem_text_is_split_into_certificates() {
+        let pem = "Kommentar\n-----BEGIN CERTIFICATE-----\nAAA\n-----END CERTIFICATE-----\n\n-----BEGIN CERTIFICATE-----\nBBB\n-----END CERTIFICATE-----\n-----BEGIN CERTIFICATE-----\nabgeschnitten";
+        let certs = pem_certificates(pem);
+        assert_eq!(certs.len(), 2);
+        assert!(certs[0].contains("AAA") && certs[1].contains("BBB"));
+        assert!(pem_certificates("kein PEM").is_empty());
     }
 
     #[test]

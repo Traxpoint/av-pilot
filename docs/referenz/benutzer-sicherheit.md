@@ -23,8 +23,26 @@ Unter **Sicherheit → Benutzer & Gruppen** (Admins):
 Unter **Sicherheit → LDAP / Active Directory**: Server und Port (LDAPS möglich), Bind-DN-Vorlage
 (z. B. `DOMAIN\{username}` oder `cn={username},ou=users,dc=firma,dc=de`), Base-DN, Benutzerfilter,
 optionales Dienstkonto für die Gruppensuche, **automatisches Anlegen** von Benutzern und
-**Gruppen-Mapping** (LDAP-Gruppe → lokale Gruppe). Getestet mit Active Directory, Entra ID
-(Secure LDAP) und OpenLDAP. Der Test-Button prüft Bind und Gruppensuche.
+**Gruppen-Mapping** (LDAP-Gruppe → lokale Gruppe). Der Test-Button prüft Bind und Gruppensuche.
+
+- **Verschlüsselung:** LDAPS (meist Port 636) oder **StartTLS** auf Port 389. Nutzt der Server ein
+  Zertifikat einer eigenen Zertifizierungsstelle, deren Zertifikat als PEM-Text eintragen; sonst gilt
+  der Zertifikatsspeicher des Systems. Zertifikate werden immer geprüft. Ohne LDAPS und StartTLS gehen
+  Passwörter unverschlüsselt über das Netz.
+- **Gruppen-Mapping vergleicht genau:** Eintragen lässt sich der vollständige DN der Gruppe
+  (`CN=AV-Admins,OU=Gruppen,DC=firma,DC=de`) oder nur ihr Name (`AV-Admins`); Groß-/Kleinschreibung
+  spielt keine Rolle. Der DN ist eindeutiger, weil derselbe Gruppenname in mehreren Bereichen des
+  Verzeichnisses vorkommen kann.
+- **Regeln aus Versionen bis 1.72** verglichen nur einen Teil des Namens (`admin` traf auch
+  `keine-admins`). Sie wirken nach dem Update unverändert weiter, sind in der Liste gelb als
+  „Teilstring (alt)“ markiert und lassen sich mit **Genau vergleichen** umstellen; dabei den
+  vollständigen Gruppennamen eintragen. Neue Teilstring-Regeln lassen sich nicht mehr anlegen.
+- **Fehler bei der Anmeldung:** Die Anmeldeseite unterscheidet falsche Zugangsdaten, „Verzeichnisserver
+  nicht erreichbar“ und „LDAP nicht richtig eingerichtet“; die genaue Ursache steht im Protokoll.
+- Der Test mit einem geänderten Server oder Dienstkonto verlangt das Dienstkonto-Passwort erneut;
+  das gespeicherte Passwort geht nur an den gespeicherten Server.
+
+Die App ist gegen einen LDAP-Simulator getestet, nicht gegen ein echtes Active Directory.
 
 ### Single Sign-On (OIDC)
 Unter **Sicherheit → Single Sign-On (OIDC)**: Issuer-URL, Client-ID, optional Client-Secret (leer =
@@ -36,7 +54,17 @@ https://<adresse-der-app>:8080/api/auth/oidc/callback
 ```
 
 Ablauf: Authorization Code Flow mit **PKCE**, Prüfung der Signatur (JWKS), von Nonce, Issuer,
-Audience und Ablaufzeit. Lokaler Login und LDAP bleiben parallel möglich.
+Audience und Ablaufzeit. Lokaler Login und LDAP bleiben parallel möglich. Die Anmeldung ist über
+ein Cookie an den Browser gebunden, der sie begonnen hat (10 Minuten gültig).
+
+- **Gruppen-Claim:** Name des Claims mit den Gruppen, auch verschachtelt (`realm_access.roles`).
+  Der Wert darf eine Liste oder ein durch Komma/Leerzeichen getrennter Text sein.
+- **Gruppen-Mapping vergleicht genau** (ganzer Gruppenwert, Groß-/Kleinschreibung egal), eine Regel
+  je Zeile: `av-admins=Administratoren`. Regeln aus Versionen bis 1.72 stehen mit `~` am
+  Zeilenanfang in der Liste und vergleichen weiter nur einen Teil des Namens; `~` entfernen, um genau
+  zu vergleichen. Neue `~`-Zeilen übernimmt die App nicht.
+- Änderungen an der Konfiguration gelten sofort; tauscht der Identity Provider seine
+  Signaturschlüssel, lädt die App sie bei der nächsten Anmeldung neu.
 
 Konten werden fest über **Issuer + `sub`** zugeordnet, nicht über den Namen. Der Benutzername
 eines neuen Kontos kommt aus `preferred_username`, sonst aus der E-Mail (nur mit

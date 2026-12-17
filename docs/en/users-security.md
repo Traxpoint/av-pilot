@@ -23,8 +23,26 @@ Under **Security → Users & groups** (admins):
 Under **Security → LDAP / Active Directory**: server and port (LDAPS supported), bind DN template
 (e.g. `DOMAIN\{username}` or `cn={username},ou=users,dc=company,dc=com`), base DN, user filter,
 optional service account for the group search, **automatic provisioning** of users and
-**group mapping** (LDAP group → local group). Tested with Active Directory, Entra ID
-(Secure LDAP) and OpenLDAP. The test button checks bind and group search.
+**group mapping** (LDAP group → local group). The test button checks bind and group search.
+
+- **Encryption:** LDAPS (usually port 636) or **StartTLS** on port 389. If the server uses a
+  certificate from your own certificate authority, paste that CA certificate as PEM text; otherwise
+  the system certificate store applies. Certificates are always verified. Without LDAPS or StartTLS,
+  passwords cross the network unencrypted.
+- **Group mapping compares exactly:** enter the group's full DN
+  (`CN=AV-Admins,OU=Groups,DC=company,DC=com`) or just its name (`AV-Admins`); case does not
+  matter. The DN is more precise because the same group name can exist in several parts of the
+  directory.
+- **Rules from versions up to 1.72** only compared part of the name (`admin` also matched
+  `no-admins`). They keep working unchanged after the update, are marked yellow as
+  "Substring (old)" and can be switched with **Compare exactly**; enter the full group name when
+  you do. New substring rules can no longer be created.
+- **Sign-in errors:** the sign-in page distinguishes wrong credentials, "directory server cannot be
+  reached" and "LDAP is not set up correctly"; the exact cause is in the log.
+- Testing against a changed server or service account asks for the service password again; the
+  stored password is only ever sent to the stored server.
+
+The app is tested against an LDAP simulator, not against a real Active Directory.
 
 ### Single sign-on (OIDC)
 Under **Security → Single Sign-On (OIDC)**: issuer URL, client ID, optional client secret (empty =
@@ -36,7 +54,17 @@ https://<app-address>:8080/api/auth/oidc/callback
 ```
 
 Flow: authorization code flow with **PKCE**, verification of the signature (JWKS), nonce,
-issuer, audience and expiry. Local sign-in and LDAP remain available in parallel.
+issuer, audience and expiry. Local sign-in and LDAP remain available in parallel. The sign-in is
+bound by a cookie to the browser that started it (valid for 10 minutes).
+
+- **Group claim:** name of the claim holding the groups, nested names work (`realm_access.roles`).
+  The value may be a list or a text separated by commas/spaces.
+- **Group mapping compares exactly** (whole group value, case-insensitive), one rule per line:
+  `av-admins=Administrators`. Rules from versions up to 1.72 appear with a leading `~` and still
+  compare only part of the name; remove the `~` to compare exactly. The app does not accept new
+  `~` lines.
+- Configuration changes apply immediately; if the identity provider rotates its signing keys, the
+  app reloads them on the next sign-in.
 
 Accounts are bound to **issuer + `sub`**, not to the name. A new account's user name comes from
 `preferred_username`, otherwise the e-mail (only with `email_verified`), otherwise `sub`. An

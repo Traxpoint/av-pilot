@@ -732,10 +732,28 @@ pub async fn oidc_login_start(
         external_base(&headers),
         crate::apphub::request_base(&headers)
     );
-    let url = crate::oidc::begin(&state.auth, &state.oidc, &redirect)
+    let start = crate::oidc::begin(&state.auth, &state.oidc, &redirect)
         .await
         .map_err(ApiError::internal)?;
-    Ok(axum::response::Redirect::temporary(&url).into_response())
+    // Bindet die Anmeldung an diesen Browser (10 Minuten, für Skripte unsichtbar).
+    // SameSite=Lax: Das Cookie kommt bei der Rückkehr vom IdP (Seitenwechsel) mit.
+    let secure = if external_base(&headers).starts_with("https://") {
+        "; Secure"
+    } else {
+        ""
+    };
+    let cookie = format!(
+        "{}={}; Path=/; Max-Age=600; HttpOnly; SameSite=Lax{secure}",
+        start.cookie_name, start.cookie_value
+    );
+    Ok((
+        [
+            (axum::http::header::SET_COOKIE, cookie),
+            (axum::http::header::CACHE_CONTROL, "no-store".to_string()),
+        ],
+        axum::response::Redirect::temporary(&start.url),
+    )
+        .into_response())
 }
 
 #[derive(Deserialize)]
@@ -755,12 +773,20 @@ pub async fn oidc_callback(
     let state_id = q
         .state
         .ok_or_else(|| ApiError::bad_request("state fehlt"))?;
-    let ident = crate::oidc::finish(&state.auth, &state.oidc, &code, &state_id)
-        .await
-        .map_err(|e| {
-            tracing::warn!("OIDC-Callback fehlgeschlagen: {e:#}");
-            ApiError::unauthorized("oidc_failed")
-        })?;
+    let cookie_name = crate::oidc::binder_cookie_name(&state_id);
+    let binder = cookie_value(&headers, &cookie_name);
+    let ident = crate::oidc::finish(
+        &state.auth,
+        &state.oidc,
+        &code,
+        &state_id,
+        binder.as_deref(),
+    )
+    .await
+    .map_err(|e| {
+        tracing::warn!("OIDC-Callback fehlgeschlagen: {e:#}");
+        ApiError::unauthorized("oidc_failed")
+    })?;
     let username =
         match state
             .auth
@@ -790,10 +816,29 @@ pub async fn oidc_callback(
     let ticket = state.auth.issue_ws_ticket(&token);
     let home = format!("{}/#oidc={ticket}", crate::apphub::request_base(&headers));
     Ok((
-        [(axum::http::header::CACHE_CONTROL, "no-store")],
+        [
+            (axum::http::header::CACHE_CONTROL, "no-store".to_string()),
+            // Bindungs-Cookie ist verbraucht
+            (
+                axum::http::header::SET_COOKIE,
+                format!("{cookie_name}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax"),
+            ),
+        ],
         axum::response::Redirect::to(&home),
     )
         .into_response())
+}
+
+/// Wert eines Cookies aus der Anfrage.
+fn cookie_value(headers: &axum::http::HeaderMap, name: &str) -> Option<String> {
+    headers
+        .get_all(axum::http::header::COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(';'))
+        .filter_map(|pair| pair.trim().split_once('='))
+        .find(|(k, _)| *k == name)
+        .map(|(_, v)| v.to_string())
 }
 
 #[derive(Deserialize)]
@@ -857,6 +902,8 @@ pub async fn set_oidc_config(
         body.client_secret = old.client_secret.clone();
     }
     state.auth.set_oidc_config(body.clone());
+    // Adressen und Schlüssel des bisherigen Ausstellers nicht weiterverwenden
+    state.oidc.reset();
     audit(
         &state,
         &headers,
@@ -1032,6 +1079,18 @@ pub async fn put_ldap_config(
     Ok(Json(json!({"ok": true})))
 }
 
+/// Zeigen zwei LDAP-Konfigurationen auf denselben Server (gleiche Verschlüsselung)?
+fn same_ldap_server(a: &crate::auth::LdapConfig, b: &crate::auth::LdapConfig) -> bool {
+    a.server.trim().eq_ignore_ascii_case(b.server.trim())
+        && a.port == b.port
+        && a.ldaps == b.ldaps
+        && a.starttls == b.starttls
+        && a.ca_pem.trim() == b.ca_pem.trim()
+        && a.service_dn
+            .trim()
+            .eq_ignore_ascii_case(b.service_dn.trim())
+}
+
 /// Testet Bind (mit Dienstkonto falls konfiguriert, sonst nur Verbindung+Template).
 pub async fn test_ldap_config(
     State(state): State<Arc<AppState>>,
@@ -1039,16 +1098,24 @@ pub async fn test_ldap_config(
     Json(body): Json<serde_json::Value>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     require_admin(&state, &headers)?;
-    let mut cfg = state.auth.get_ldap_config().unwrap_or_default();
+    let stored = state.auth.get_ldap_config().unwrap_or_default();
+    let mut cfg = stored.clone();
     if let Some(c) = body.get("config") {
         if let Ok(c) = serde_json::from_value::<crate::auth::LdapConfig>(c.clone()) {
             cfg = c;
-            if cfg.service_password.is_empty() {
-                cfg.service_password = state
-                    .auth
-                    .get_ldap_config()
-                    .map(|o| o.service_password)
-                    .unwrap_or_default();
+            if cfg.service_password.is_empty() && !cfg.service_dn.trim().is_empty() {
+                // Das gespeicherte Dienstpasswort geht nur an den gespeicherten Server
+                // (gleiche Adresse, Verschlüsselung und gleiches Konto). Sonst ließe es
+                // sich mit einer Testanfrage an einen beliebigen Server ausleiten.
+                if same_ldap_server(&cfg, &stored) {
+                    cfg.service_password = stored.service_password.clone();
+                } else {
+                    return Ok(Json(json!({
+                        "ok": false,
+                        "error": "ldap_password_required",
+                        "message": "Server oder Dienstkonto geändert: Dienstkonto-Passwort bitte erneut eingeben",
+                    })));
+                }
             }
         }
     }
@@ -1072,36 +1139,44 @@ pub async fn test_ldap_config(
     .await;
     match result {
         Ok(Ok(msg)) => Ok(Json(json!({"ok": true, "message": msg}))),
-        Ok(Err(e)) => Ok(Json(json!({"ok": false, "message": format!("{e:#}")}))),
+        Ok(Err(e)) => Ok(Json(
+            json!({"ok": false, "error": e.code, "message": e.detail}),
+        )),
         Err(e) => Ok(Json(json!({"ok": false, "message": format!("{e}")}))),
     }
 }
 
-async fn ldap_bind_test_service(cfg: &crate::auth::LdapConfig) -> anyhow::Result<String> {
-    use ldap3::LdapConnAsync;
-    use std::time::Duration;
-    let scheme = if cfg.ldaps { "ldaps" } else { "ldap" };
-    let url = format!("{scheme}://{}:{}", cfg.server.trim(), cfg.port);
-    let (conn, mut ldap) = tokio::time::timeout(Duration::from_secs(10), LdapConnAsync::new(&url))
-        .await
-        .map_err(|_| anyhow::anyhow!("Timeout"))??;
-    tokio::spawn(async move {
-        let _ = conn.drive().await;
-    });
+async fn ldap_bind_test_service(
+    cfg: &crate::auth::LdapConfig,
+) -> Result<String, crate::auth::LdapFail> {
+    let mut ldap = crate::auth::ldap_connect(cfg).await?;
     if !cfg.service_dn.trim().is_empty() {
+        ldap.with_timeout(std::time::Duration::from_secs(15));
         ldap.simple_bind(cfg.service_dn.trim(), &cfg.service_password)
-            .await?
-            .success()?;
+            .await
+            .and_then(|r| r.success())
+            .map_err(|e| crate::auth::LdapFail::from_ldap(e, "Dienstkonto-Bind", false))?;
     }
     let _ = ldap.unbind().await;
-    Ok(format!("Verbindung zu {url} erfolgreich"))
+    let how = if cfg.ldaps {
+        "LDAPS"
+    } else if cfg.starttls {
+        "StartTLS"
+    } else {
+        "unverschlüsselt"
+    };
+    Ok(format!(
+        "Verbindung zu {}:{} erfolgreich ({how})",
+        cfg.server.trim(),
+        cfg.port
+    ))
 }
 
 async fn ldap_bind_test_with_user(
     cfg: &crate::auth::LdapConfig,
     username: &str,
     password: &str,
-) -> anyhow::Result<String> {
+) -> Result<String, crate::auth::LdapFail> {
     // Nutzt intern dieselbe Routine wie der Login
     let groups = crate::auth::ldap_bind_and_groups(cfg, username, password).await?;
     Ok(format!(

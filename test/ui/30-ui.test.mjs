@@ -4,7 +4,9 @@
 import { describe, test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { startApp, setupAdmin, ADMIN_PASSWORD, createUser } from "../lib/harness.mjs";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { startApp, setupAdmin, ADMIN_PASSWORD, createUser, login, client } from "../lib/harness.mjs";
 import { T, targetsUp } from "../lib/targets.mjs";
 import { oidcIdp } from "../lib/oidc-idp.mjs";
 
@@ -831,6 +833,69 @@ describe("Weboberfläche im Browser", opt, () => {
     } finally {
       await app2.stop();
       await idp.close();
+    }
+  });
+
+  test("UI-33 Alte Gruppenzuordnungen (Teilstring) sind markiert und lassen sich auf genauen Vergleich umstellen", async () => {
+    let app2 = await startApp();
+    try {
+      let admin = await setupAdmin(app2);
+      const g = (await admin.post("/api/user-groups", { name: "UI-Verzeichnis-Admins", admin: true })).json;
+      await admin.put("/api/ldap/config", { enabled: false, server: "ad.example.test", port: 389, group_mapping_exact: [["Technik", g.id]] });
+      await admin.put("/api/oidc", { enabled: false, issuer: "", client_id: "", group_mapping_exact: [["technik", g.id]] });
+      // Stand wie vor dem Update: je eine Teilstring-Regel in auth.json
+      await app2.stop({ keepData: true });
+      const file = join(app2.dataDir, "auth.json");
+      const auth = JSON.parse(readFileSync(file, "utf8"));
+      auth.ldap.group_mapping = [["admin", g.id]];
+      auth.oidc.group_mapping = [["admin", g.id]];
+      writeFileSync(file, JSON.stringify(auth));
+      app2 = await startApp({ dataDir: app2.dataDir });
+      admin = client(app2.base, (await login(app2.base, "admin", ADMIN_PASSWORD)).json.token);
+      const page = await newPage();
+      await page.goto(app2.base + "/");
+      await page.waitForSelector("#modal-login:not(.hidden)");
+      await page.fill("#login-username", "admin");
+      await page.fill("#login-password", ADMIN_PASSWORD);
+      await page.click("#btn-login");
+      await page.waitForSelector("#modal-login", { state: "hidden" });
+      await page.click("#btn-security");
+      // LDAP: alte Regel gelb markiert mit Hinweis, neue ohne Markierung
+      await page.click("#sec-ldap-details > summary");
+      await page.waitForSelector("#ldap-mapping-list .ldap-map-row.legacy");
+      assert.equal(await page.locator("#ldap-mapping-list .ldap-map-row").count(), 2);
+      assert.equal(await page.locator("#ldap-mapping-list .ldap-map-row.legacy").count(), 1);
+      assert.match(await page.locator(".map-legacy-badge").innerText(), /Teilstring \(alt\)/);
+      assert.equal(await page.locator("#ldap-map-legacy").isVisible(), true);
+      // „Genau vergleichen“ → Markierung und Hinweis verschwinden; nach dem Speichern steht die Regel in der neuen Liste
+      await page.locator("#ldap-mapping-list .ldap-map-row.legacy button", { hasText: "Genau vergleichen" }).click();
+      await page.waitForFunction(() => !document.querySelector("#ldap-mapping-list .ldap-map-row.legacy") && document.querySelectorAll("#ldap-mapping-list .ldap-map-row").length === 2);
+      assert.equal(await page.locator("#ldap-map-legacy").isVisible(), false);
+      await page.click("#btn-ldap-save");
+      await page.waitForFunction(() => [...document.querySelectorAll(".toast")].some((t) => /gespeichert/i.test(t.textContent)), null, { timeout: 10000 }).catch(() => {});
+      let ldap;
+      for (let i = 0; i < 40; i++) {
+        ldap = (await admin.get("/api/ldap/config")).json.config;
+        if (ldap.group_mapping.length === 0) break;
+        await new Promise((r) => setTimeout(r, 250));
+      }
+      assert.deepEqual(ldap.group_mapping, []);
+      assert.deepEqual(ldap.group_mapping_exact.map((m) => m[0]).sort(), ["Technik", "admin"]);
+      // OIDC: alte Regel mit ~ am Zeilenanfang und Hinweis; ~ entfernen stellt um, neue ~-Zeile wird nicht übernommen
+      await page.click("#sec-oidc-details > summary");
+      await page.waitForFunction(() => document.querySelector("#oidc-group-mapping").value.includes("~admin="));
+      assert.equal(await page.locator("#oidc-map-legacy").isVisible(), true);
+      assert.equal(await page.inputValue("#oidc-group-mapping"), "~admin=UI-Verzeichnis-Admins\ntechnik=UI-Verzeichnis-Admins");
+      await page.fill("#oidc-group-mapping", "admin=UI-Verzeichnis-Admins\n~neu=UI-Verzeichnis-Admins");
+      await page.click("#btn-oidc-save");
+      await page.waitForFunction(() => !document.querySelector("#oidc-group-mapping").value.includes("~"), null, { timeout: 10000 });
+      assert.equal(await page.locator("#oidc-map-legacy").isVisible(), false);
+      const oidc = (await admin.get("/api/oidc")).json;
+      assert.deepEqual(oidc.group_mapping, []);
+      assert.deepEqual(oidc.group_mapping_exact.map((m) => m[0]), ["admin", "neu"]);
+      await page.context().close();
+    } finally {
+      await app2.stop();
     }
   });
 

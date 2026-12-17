@@ -426,20 +426,30 @@ async function renderOidc() {
   try { groups = await api("/api/user-groups"); } catch (_) {}
   S.oidcGroups = groups;
   const byId = Object.fromEntries(groups.map((g) => [g.id, g.name]));
-  $("#oidc-group-mapping").value = (cfg.group_mapping || [])
-    .map(([needle, gid]) => `${needle}=${byId[gid] || gid}`)
-    .join("\n");
+  // Alte Teilstring-Regeln tragen ein ~ am Zeilenanfang; alles andere wird genau verglichen
+  const legacy = cfg.group_mapping || [];
+  $("#oidc-group-mapping").value = [
+    ...legacy.map(([needle, gid]) => `~${needle}=${byId[gid] || gid}`),
+    ...(cfg.group_mapping_exact || []).map(([needle, gid]) => `${needle}=${byId[gid] || gid}`),
+  ].join("\n");
+  $("#oidc-map-legacy").hidden = legacy.length === 0;
 }
 
 async function saveOidc() {
   const byName = Object.fromEntries((S.oidcGroups || []).map((g) => [g.name.toLowerCase(), g.id]));
-  const mapping = $("#oidc-group-mapping").value
-    .split("\n").map((s) => s.trim()).filter(Boolean)
-    .map((line) => {
-      const [needle, gname] = line.split("=").map((s) => s.trim());
-      return [needle, byName[(gname || "").toLowerCase()] || gname];
-    })
-    .filter(([n, g]) => n && g);
+  const mapping = [], mappingExact = [];
+  for (const raw of $("#oidc-group-mapping").value.split("\n")) {
+    const line = raw.trim();
+    if (!line) continue;
+    const old = line.startsWith("~");
+    // am LETZTEN "=" teilen: Gruppenwerte dürfen selbst "=" enthalten (z. B. ein DN)
+    const cut = line.lastIndexOf("=");
+    if (cut < 0) continue;
+    const needle = line.slice(old ? 1 : 0, cut).trim();
+    const gname = line.slice(cut + 1).trim();
+    const gid = byName[gname.toLowerCase()] || gname;
+    if (needle && gid) (old ? mapping : mappingExact).push([needle, gid]);
+  }
   const body = {
     enabled: $("#oidc-enabled").checked,
     issuer: $("#oidc-issuer").value.trim(),
@@ -450,11 +460,13 @@ async function saveOidc() {
     auto_provision: $("#oidc-auto-provision").checked,
     default_groups: (S.oidcCfg && S.oidcCfg.default_groups) || [],
     group_mapping: mapping,
+    group_mapping_exact: mappingExact,
   };
   try {
     await api("/api/oidc", { method: "PUT", json: body });
-    S.oidcCfg = body;
     toast(t("toast.saved.conn"));
+    // neu laden: der Server übernimmt ~-Zeilen nur, wenn es sie schon gab
+    await renderOidc();
     await refreshAuthStatus();
   } catch (e) { toast(t("toast.error.prefix.save") + e.message, "error"); }
 }
@@ -791,7 +803,13 @@ async function renderLdap() {
   $("#ldap-svdn").value = cfg.service_dn || "";
   $("#ldap-svpw").value = "";
   $("#ldap-svpw").placeholder = hasPw ? t("sec.ldap.svpw.ph") : "";
-  ldapMappingRows = (cfg.group_mapping || []).map(([dn, gid]) => ({ dn, gid }));
+  $("#ldap-starttls").checked = !!cfg.starttls;
+  $("#ldap-ca").value = cfg.ca_pem || "";
+  // alte Teilstring-Regeln (legacy) zuerst, dann die genau verglichenen
+  ldapMappingRows = [
+    ...(cfg.group_mapping || []).map(([dn, gid]) => ({ dn, gid, legacy: true })),
+    ...(cfg.group_mapping_exact || []).map(([dn, gid]) => ({ dn, gid, legacy: false })),
+  ];
   await renderLdapGroupPickers(cfg.default_groups || []);
   drawLdapMapping();
 }
@@ -820,7 +838,7 @@ async function drawLdapMapping() {
     const div = el("div", "ldap-map-row");
     const dn = el("input");
     dn.type = "text"; dn.value = row.dn || "";
-    dn.placeholder = "cn=ssh-admins,ou=groups,dc=firma,dc=de";
+    dn.placeholder = "cn=av-admins,ou=groups,dc=firma,dc=de";
     dn.oninput = () => (row.dn = dn.value);
     const sel = el("select");
     const none = el("option", "", "–"); none.value = "";
@@ -833,9 +851,20 @@ async function drawLdapMapping() {
     sel.onchange = () => (row.gid = sel.value);
     const del = iconEl("button", "btn icon danger", "trash-2");
     del.onclick = () => { ldapMappingRows.splice(i, 1); drawLdapMapping(); };
-    div.append(dn, sel, del);
+    div.append(dn, sel);
+    if (row.legacy) {
+      div.classList.add("legacy");
+      const badge = el("span", "map-legacy-badge", t("sec.map.legacy"));
+      badge.title = t("sec.map.legacywarn");
+      const fix = el("button", "btn small", t("sec.map.makeexact"));
+      fix.type = "button";
+      fix.onclick = () => { row.legacy = false; drawLdapMapping(); };
+      div.append(badge, fix);
+    }
+    div.append(del);
     wrap.appendChild(div);
   });
+  $("#ldap-map-legacy").hidden = !ldapMappingRows.some((r) => r.legacy);
 }
 
 async function saveLdap() {
@@ -851,7 +880,10 @@ async function saveLdap() {
     service_dn: $("#ldap-svdn").value.trim(),
     service_password: $("#ldap-svpw").value,
     default_groups: [...document.querySelectorAll('#ldap-defgroups input[type="checkbox"]:checked')].map((c) => c.value),
-    group_mapping: ldapMappingRows.filter((r) => r.dn.trim() && r.gid).map((r) => [r.dn.trim(), r.gid]),
+    starttls: $("#ldap-starttls").checked,
+    ca_pem: $("#ldap-ca").value.trim(),
+    group_mapping: ldapMappingRows.filter((r) => r.legacy && r.dn.trim() && r.gid).map((r) => [r.dn.trim(), r.gid]),
+    group_mapping_exact: ldapMappingRows.filter((r) => !r.legacy && r.dn.trim() && r.gid).map((r) => [r.dn.trim(), r.gid]),
   };
   try {
     await api("/api/ldap/config", { method: "PUT", json: body });
