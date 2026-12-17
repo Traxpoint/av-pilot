@@ -1604,7 +1604,7 @@ pub fn remove(state: &AppState, sc: &Scenario) -> std::io::Result<usize> {
         store.groups.retain(|g| !g.id.starts_with(&p));
     }
     state.save()?;
-    let removed = state.devices.demo_replace(&p, Vec::new())?;
+    let removed = state.devices.demo_replace(&p, &mut Vec::new())?;
     for id in &removed {
         state.devices.db.delete_device(id);
         state.devices.db.delete_traps_of(id);
@@ -1630,6 +1630,8 @@ pub fn remove(state: &AppState, sc: &Scenario) -> std::io::Result<usize> {
 #[derive(Debug, Default, serde::Serialize)]
 pub struct LoadSummary {
     pub devices: usize,
+    /// wegen der festen Geräte-Obergrenze nicht geladene Geräte
+    pub devices_skipped: usize,
     pub connections: usize,
     pub samples: usize,
     pub alerts: usize,
@@ -1690,11 +1692,12 @@ pub fn load_scenario(
         });
         state.devices.set_alert_settings(a)?;
     }
-    let devices = build_devices(sc, now);
+    let mut devices = build_devices(sc, now);
+    let wanted = devices.len();
+    // kürzt auf den freien Platz bis zur festen Geräte-Obergrenze
+    state.devices.demo_replace(&id_prefix(sc), &mut devices)?;
     sum.devices = devices.len();
-    state
-        .devices
-        .demo_replace(&id_prefix(sc), devices.clone())?;
+    sum.devices_skipped = wanted - devices.len();
     // Verlauf, Alarme und Traps nachträglich erzeugen
     let bf = backfill(state, &devices, now, days.clamp(1, 31));
     sum.samples = bf.samples.len();

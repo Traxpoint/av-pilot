@@ -240,6 +240,16 @@ Simulierte Geräte auf `127.0.0.1` (Node-Server im Test): Lightware LW3, SVSI, C
 | API-DEMO-02 | Demo entfernen | Szenario entfernen | Anzeige-Link, Demo-LAN-Namen, Gruppe, Makros, Firmware (samt Ordner), Aufträge, Vorlagen und Handbücher weg; eigener LAN-Name bleibt |
 | API-DEMO-03 | Alle Szenarien zusammen | Alle 9 Szenarien laden, Übersicht, Gruppen, „Alle entfernen“ | Jedes Laden 200 mit Anzeige-Link, Gruppe, Firmware und Installationen; kein Demo-Gerät ohne Netz; `wlan0` mit LAN-Namen; 9 Demo-Gruppen; danach keine Demo-Gruppen, -Firmware, -Anzeige-Links |
 
+### 1.18 Feste Geräte-Obergrenze – [`18-device-limit.test.mjs`](../../test/integration/18-device-limit.test.mjs)
+
+| ID | Was wird geprüft | Ablauf | Erwartetes Ergebnis |
+|---|---|---|---|
+| API-LIMIT-01 | Grenze in der Geräteliste | `GET /api/devices` als Admin und Betrachter | `device_limit: 500` |
+| API-LIMIT-02 | Import bis zur Grenze | 520 neue Geräte per `/api/devices/import` | `created` 500, `skipped` 20, `device_count` 500, Liste hat 500 Geräte |
+| API-LIMIT-03 | Volle Grenze | Gerät von Hand anlegen; Import mit einem bekannten und einem neuen Gerät | 400 `device_limit`; Import: 0 neu, 1 aktualisiert (Hersteller geändert), 1 übersprungen |
+| API-LIMIT-04 | Demo bei voller Grenze | Demo „Leitstelle“ laden, danach entfernen | Zusammenfassung `devices` 0, `devices_skipped` > 0, weiterhin 500 Geräte |
+| API-LIMIT-05 | Platz nach dem Löschen | ein Gerät löschen, zwei anlegen | erstes Anlegen 200, zweites 400; wieder 500 Geräte |
+
 ---
 
 ## 2. Protokolle (Stufe `proto`)
@@ -409,7 +419,7 @@ Datei: [`30-ui.test.mjs`](../../test/ui/30-ui.test.mjs)
 | UI-06 | Hilfe | F1, dann Escape | Hilfe öffnet mit Inhalt und schließt |
 | UI-07 | Design | dunkel, dann hell wählen | `data-theme` wechselt |
 | UI-08 | Alle Dialoge | Schlüssel, Snippets, Geräte, Mehrfachausführung, Firmware, Archiv, Logging, Sicherheit öffnen; im Fenster Geräte & Überwachung den Reiter Discovery öffnen | kein Discovery-Knopf mehr in der Kopfleiste; Discovery-Formular sichtbar; keine JavaScript-Fehler |
-| UI-09 | Geräteansicht | Gerät per API anlegen, Geräte öffnen | Gerät im Baum |
+| UI-09 | Geräteansicht | Gerät per API anlegen, Geräte öffnen | Gerät im Baum, Zähler „x / 500 Geräte“, „+ Gerät“ frei |
 | UI-10 | Oberfläche für Nicht-Admins | als Betrachter anmelden | kein Logging-Knopf; Geräte mit Hinweis „nur lesen“, ohne Schwellwert-/Standard-/DB-Knöpfe und ohne Reiter Discovery; Sicherheit ohne Admin-Bereiche |
 | UI-11 | Abmelden | Abmelden-Knopf | Anmeldedialog |
 | UI-12 | SSH-Terminal im Browser | Verbindung zum SSH-Container anklicken, im xterm tippen | Prompt `pilot@…`, Ausgabe `UI-42` |

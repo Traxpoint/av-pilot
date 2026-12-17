@@ -9,6 +9,13 @@ There are two ways to get devices into the inventory:
 - **automatically** with the network discovery ([guide 4](04-discovery-snmp.md)), recommended for many devices,
 - **manually**, as described here.
 
+> **At most 500 devices.** The inventory holds a fixed maximum of 500 devices; the limit cannot be
+> changed (since v1.73.0). The counter below the buttons shows **x / 500 devices** (orange from 450,
+> red at 500). At the limit **+ Device** is locked; discovery, import and demo scenarios add no new
+> devices but still update known ones. Delete devices you no longer need to make room. If an inventory
+> already holds more than 500 devices (e.g. from an older version or a backup), nothing is deleted –
+> only new devices are blocked.
+
 ## Add a device manually
 
 ![Add a new device](../../../static/help/en/dev-new.png)
