@@ -54,6 +54,7 @@ Meldungen und was zu tun ist:
 - *Konfigurationsabgleich angehalten: beide Knoten haben eigene Geräte*: Beide Knoten wurden schon vor der Kopplung befüllt. Auf dem Knoten, dessen Geräte verworfen werden dürfen, `PEER_ADOPT=on` setzen und neu starten; nach dem ersten Abgleich wieder `off`.
 - *Antwort des Partners ohne gültige Signatur*: Partner läuft mit einer Version vor 1.49.0 oder die Verbindung wird umgeleitet. Beide Knoten aktualisieren; bis dahin gilt der Partner als ausgefallen und dieser Knoten benachrichtigt allein.
 - *Partner hat dieselbe Knoten-ID*: Das Datenverzeichnis wurde kopiert. Knoten B neu und leer installieren (oder dort `data/peer-node.id` löschen) und neu starten.
+- *TLS-Zertifikat des Partners passt nicht zur eigenen CA*: `PEER_TLS_VERIFY` prüft das Zertifikat des Partners gegen die Root der eigenen CA ([Anleitung 21](21-zertifizierungsstelle.md#active-active-ca-auf-beiden-knoten)). Die Adresse aus `PEER_URL` muss im Weboberflächen-Zertifikat des Partners stehen (Namensbeschränkung der CA prüfen); notfalls `PEER_TLS_VERIFY=off`.
 
 Fällt ein Knoten aus, meldet der andere nach 90 s eine Warnung per Mail und übernimmt alle Benachrichtigungen. Ein geordneter Neustart (Update) gilt 10 min lang als Wartung ohne Alarm.
 

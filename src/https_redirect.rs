@@ -8,6 +8,11 @@
 //! Ohne diese Weiche zeigt der Browser bei http:// eine rohe TLS-Alert-Antwort
 //! (Bytes 15 03 03 00 02 02 32) als wirre Zeichen an.
 //! Abschaltbar mit HTTPS_REDIRECT=off.
+//!
+//! Ausnahme (seit v1.71.0): Die öffentlichen Dateien der eigenen Zertifizierungsstelle
+//! (`/ca.crt`, `/ca.der`, `/ca.crl`, `/ca/crl/…`) werden auch per Klartext-HTTP
+//! ausgeliefert, weil Betriebssysteme Sperrlisten nur per http:// abrufen. Sie sind
+//! öffentlich und signiert.
 
 use std::future::Future;
 use std::io;
@@ -72,7 +77,10 @@ async fn redirect(mut stream: TcpStream) {
     let fallback = local
         .map(|a| a.to_string())
         .unwrap_or_else(|| "localhost".to_string());
-    let response = build_redirect(&head, &fallback);
+    let response = match ca_file(&head) {
+        Some((ct, body, head_only)) => plain_response(ct, &body, head_only),
+        None => build_redirect(&head, &fallback),
+    };
     let _ = stream.write_all(&response).await;
     let _ = stream.shutdown().await;
 }
@@ -105,6 +113,42 @@ pub fn build_redirect(head: &[u8], fallback_host: &str) -> Vec<u8> {
         body.len()
     )
     .into_bytes()
+}
+
+/// GET/HEAD auf eine öffentliche CA-Datei? (Content-Type, Inhalt, nur Kopf)
+fn ca_file(head: &[u8]) -> Option<(&'static str, Vec<u8>, bool)> {
+    let text = String::from_utf8_lossy(head);
+    let mut parts = text.split("\r\n").next()?.split_whitespace();
+    let method = parts.next()?;
+    let path = parts.next().filter(|p| valid_path(p))?;
+    if !(method == "GET" || method == "HEAD") || !is_ca_path(path) {
+        return None;
+    }
+    let (ct, body) = crate::ca::plain_get(path)?;
+    Some((ct, body, method == "HEAD"))
+}
+
+/// Pfade, die ohne TLS ausgeliefert werden dürfen.
+pub fn is_ca_path(path: &str) -> bool {
+    let p = path.split('?').next().unwrap_or(path);
+    matches!(p, "/ca.crt" | "/ca.der" | "/ca.crl")
+        || p.strip_prefix("/ca/crl/").is_some_and(|f| {
+            !f.is_empty()
+                && f.len() <= 80
+                && f.chars().all(|c| c.is_ascii_alphanumeric() || c == '.')
+        })
+}
+
+fn plain_response(ct: &str, body: &[u8], head_only: bool) -> Vec<u8> {
+    let mut out = format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: {ct}\r\nContent-Length: {}\r\nCache-Control: max-age=3600\r\nConnection: close\r\n\r\n",
+        body.len()
+    )
+    .into_bytes();
+    if !head_only {
+        out.extend_from_slice(body);
+    }
+    out
 }
 
 /// Host-Header: Hostname/IPv4/[IPv6] mit optionalem Port – nichts anderes.
@@ -153,6 +197,20 @@ mod tests {
             location(&build_redirect(req, "192.168.50.20:8080")),
             "https://192.168.50.20:8080/"
         );
+    }
+
+    #[test]
+    fn ca_paths_only() {
+        assert!(is_ca_path("/ca.crl"));
+        assert!(is_ca_path("/ca.crt"));
+        assert!(is_ca_path("/ca/crl/0A1B.crl"));
+        assert!(is_ca_path("/ca/crl/root.crl"));
+        assert!(!is_ca_path("/ca/crl/../auth.json"));
+        assert!(!is_ca_path("/api/ca"));
+        assert!(!is_ca_path("/"));
+        // ohne eingerichtete CA: normale Umleitung
+        assert!(ca_file(b"GET /index.html HTTP/1.1\r\n\r\n").is_none());
+        assert!(ca_file(b"POST /ca.crl HTTP/1.1\r\n\r\n").is_none());
     }
 
     #[test]

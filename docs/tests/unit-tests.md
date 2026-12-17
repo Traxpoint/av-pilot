@@ -7,7 +7,7 @@ Die Unit-Tests stehen direkt im Quelltext (`#[cfg(test)] mod tests` am Ende jede
 Sie laufen ohne Netz und ohne externe Dienste mit `cargo test --locked` (Stufe `unit`).
 Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Test im jeweiligen Modul.
 
-**Anzahl:** 265 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
+**Anzahl:** 271 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
 
 | Modul | Bereich | Tests |
 |---|---|---|
@@ -20,7 +20,7 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`auth`](#auth) | Anmeldung, Passwort-Hashing, TOTP, Sitzungen, Login-Bremse, Gruppenrechte | 24 |
 | [`av`](#av) | AV-/Licht-Erkennung aus mDNS, SAP/SDP, QDP, Ports, OUI, sysDescr, sACN/Art-Net | 13 |
 | [`backup`](#backup) |  | 12 |
-| [`ca`](#ca) |  | 4 |
+| [`ca`](#ca) |  | 8 |
 | [`crypto_tests`](#cryptotests) | TLS-Krypto-Provider (main.rs) | 1 |
 | [`customstd`](#customstd) | Eigene AV-Standards: Prüfung, Grenzen, Merkmalsabgleich | 6 |
 | [`demo`](#demo) |  | 8 |
@@ -34,7 +34,7 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`health`](#health) | Selbstüberwachung: Prüfungen, Herzschlag, Uhr, Pausen-Erkennung | 7 |
 | [`healthcheck`](#healthcheck) | Docker-Healthcheck (Unterbefehl av-pilot healthcheck) | 1 |
 | [`hostkeys`](#hostkeys) | Host-Key-Speicher (TOFU) | 3 |
-| [`https_redirect`](#httpsredirect) | HTTP→HTTPS-Umleitung auf demselben Port | 3 |
+| [`https_redirect`](#httpsredirect) | HTTP→HTTPS-Umleitung auf demselben Port | 4 |
 | [`inventory`](#inventory) | SQLite-Inventar: Migration, Diff-Speichern | 2 |
 | [`macros`](#macros) |  | 7 |
 | [`manuals`](#manuals) |  | 11 |
@@ -44,7 +44,7 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`netif`](#netif) | Netzwerkschnittstellen: Art (LAN/WLAN/virtuell), Subnetz-Zuordnung | 3 |
 | [`notify`](#notify) | Benachrichtigungs-Warteschlange (Mail/Webhook/Syslog), Backoff | 2 |
 | [`oidc`](#oidc) | OpenID Connect: PKCE, Token-Prüfung | 1 |
-| [`peer`](#peer) | Active-Active: Signatur, Verschlüsselung, Zuständigkeit, Konfig-Abgleich | 7 |
+| [`peer`](#peer) | Active-Active: Signatur, Verschlüsselung, Zuständigkeit, Konfig-Abgleich | 8 |
 | [`platforms`](#platforms) | Hersteller-Plattformen: Crestron, AMX/SVSI, Lightware, Matrox | 6 |
 | [`rng`](#rng) | Systemzufall (getrandom) für Schlüssel, Salze, Nonces | 1 |
 | [`siem`](#siem) | SIEM-Export (Syslog/Webhook) | 2 |
@@ -219,9 +219,13 @@ Datei: [`src/ca.rs`](../../src/ca.rs) –
 | Test | Geprüftes Verhalten |
 |---|---|
 | `app_certificate_and_health` | Zertifikat der Weboberfläche von der eigenen CA: nur erlaubte Adressen, neu nur bei geänderten Adressen, Ablaufwarnung in der Selbstüberwachung |
+| `backup_and_restore` | CA-Sicherung: nur mit richtiger Passphrase, mit eigenem Passwort verschlüsselt, Wiederherstellung auf leerem Verzeichnis, Ersetzen nur mit Passphrase, falsches Passwort abgelehnt |
 | `constraints_parse_and_match` | CA-Namensbeschränkung: Netze/Domains werden geprüft und normalisiert, IPs und Namen korrekt als erlaubt/verboten erkannt |
 | `create_issue_sign_and_verify_chain` | Eigene CA: anlegen (Root-Schlüssel nur verschlüsselt), ausstellen per Formular und CSR, Kette und Signaturen gültig, PKCS#12 (AES und 3DES), Erneuern und Löschen nur mit Passphrase |
+| `import_company_ca` | Firmen-CA importieren: Zwischen-CA per CSR mit Kette bis zur Root, Root mit Schlüssel, Prüfung von Kette, Signaturen und CA-Eigenschaft |
 | `missing_type_is_blocked` | CA-Namensbeschränkung: fehlt IP oder DNS in der Liste, wird dieser Namenstyp ganz gesperrt (sonst nach RFC 5280 unbeschränkt) |
+| `partner_intermediate_and_sync` | Active-Active-CA: Zwischen-CA für den Partner unter derselben Root, Partner-Spiegel mit geprüfter Sperrliste, fremde Root abgelehnt |
+| `revoke_and_crl` | CA-Sperren: Zertifikat sperren (Grund, Zeitpunkt), Sperrliste signiert von der Zwischen-CA mit Seriennummer, CDP in neuen Zertifikaten, Root-Sperrliste, gesperrte Zertifikate nicht entfernbar |
 
 ## crypto_tests
 
@@ -388,6 +392,7 @@ Datei: [`src/https_redirect.rs`](../../src/https_redirect.rs) – HTTP→HTTPS-U
 
 | Test | Geprüftes Verhalten |
 |---|---|
+| `ca_paths_only` | Klartext-HTTP am HTTPS-Port: nur /ca.crt, /ca.der, /ca.crl und /ca/crl/* werden ausgeliefert, alles andere umgeleitet |
 | `falls_back_to_local_address_without_host` | Umleitung ohne Host-Header nutzt die lokale Adresse |
 | `redirects_to_https_with_host_and_path` | Umleitung auf https:// mit Host und Pfad |
 | `rejects_injection_and_open_redirect` | Keine Header-Injektion und keine offene Umleitung |
@@ -510,6 +515,7 @@ Datei: [`src/peer.rs`](../../src/peer.rs) – Active-Active: Signatur, Verschlü
 | `seal_roundtrip_and_aad` | Verschlüsselte Konfiguration (AES-GCM) mit Zusatzdaten |
 | `signature_checks` | HMAC-Signatur, Zeitfenster und Wiederholungsschutz |
 | `sync_guard_blocks_risky_merges` | Konfigurationsabgleich wird bei unterschiedlicher Version oder zwei befüllten, nie abgeglichenen Knoten angehalten (außer PEER_ADOPT) |
+| `tls_verify_decision` | PEER_TLS_VERIFY: auto prüft nur bei gemeinsamer Root mit CA-Zertifikat des Partners, on erzwingt die Prüfung, off nie |
 
 ## platforms
 

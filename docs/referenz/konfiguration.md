@@ -99,6 +99,7 @@ Die in der Oberfläche gespeicherten Werte (`logs/settings.json`) haben Vorrang.
 | `PEER_KEY` | *(leer)* | Active-Active: gemeinsamer Schlüssel beider Knoten, mind. 32 Zeichen |
 | `PEER_ADOPT` | `off` | Active-Active: `on` = dieser Knoten übernimmt beim ersten Abgleich die Konfiguration des Partners und verwirft seine eigenen Geräte samt Verlauf. Nur nötig, wenn beide Knoten schon Geräte hatten; danach wieder `off` |
 | `PEER_ALLOW_HTTP` | `off` | Active-Active: `on` erlaubt `PEER_URL` mit `http://` (nur in abgeschotteten Netzen; Inhalte sind trotzdem signiert und die Konfiguration verschlüsselt) |
+| `PEER_TLS_VERIFY` | `auto` | Active-Active: TLS-Zertifikat des Partners gegen die Root der eigenen CA prüfen. `auto` = sobald beide Knoten ein Zertifikat dieser CA nutzen, `on` = immer (ohne gemeinsame CA keine Verbindung), `off` = nie (Inhalte bleiben signiert). Siehe [Anleitung 21](../anleitungen/21-zertifizierungsstelle.md) |
 | `PEER_TRAPS` | `local` | Active-Active: `local` (Traps nur an einen Knoten), `both` (an beide, nur der zuständige benachrichtigt), `relay` (an den Partner weiterreichen) |
 
 ## Datenverzeichnis

@@ -8185,9 +8185,18 @@ function renderCa() {
   document.querySelectorAll("#keys-pane-ca .ca-only-exists").forEach((n) => n.classList.toggle("hidden", !c.exists || !admin));
   const box = $("#ca-status");
   box.innerHTML = "";
+  $("#ca-backup-details").classList.toggle("hidden", !admin);
+  $("#ca-partner-details").classList.toggle("hidden", !admin || !c.peer);
+  document.querySelectorAll("#keys-pane-ca .ca-root-only").forEach((n) => n.classList.toggle("hidden", !c.root_key));
+  $("#keys-pane-ca .ca-bk-pass").classList.toggle("hidden", !c.root_key);
+  if (admin) renderCaPartner();
   if (!c.exists) {
     box.appendChild(el("div", "empty-hint", t(admin ? "ca.none.admin" : "ca.none")));
+    if (admin && c.peer) box.appendChild(el("div", "form-hint", t("ca.peer.none.hint")));
     if (admin && !$("#ca-constraints").value.trim()) $("#ca-constraints").value = (c.defaults || []).join("\n");
+    if (admin && !$("#ca-imp-constraints").value.trim()) $("#ca-imp-constraints").value = (c.defaults || []).join("\n");
+    $("#ca-imp-pending").textContent = c.pending_import ? t("ca.imp.pending", { date: fmtTime(c.pending_import.created_at) }) : "";
+    caSyncImport();
     return;
   }
   const card = el("div", "ca-card");
@@ -8199,6 +8208,7 @@ function renderCa() {
     return r;
   };
   card.append(el("div", "ca-title", c.name));
+  card.append(row(t("ca.origin"), t("ca.origin." + (c.origin || "own"))));
   card.append(row(t("ca.root"), c.root.subject));
   card.append(row(t("ca.fp"), c.root.fingerprint, "mono"));
   card.append(row(t("ca.valid.root"), caDate(c.root.not_after), caLeftCls(c.root.not_after, 60)));
@@ -8224,27 +8234,284 @@ function renderCa() {
   $("#ca-app-hint").textContent = c.tls_env ? t("ca.app.env.hint") : t("ca.app.hint");
   $("#ca-days").max = c.max_days || 825;
   renderCaList();
+  renderCaCrl();
+  renderCaCas();
+}
+
+const CA_ORIGIN_HINT = { "import-int": "ca.origin.hint.int", partner: "ca.origin.hint.partner" };
+
+// Sperrlisten: Stand, Downloads, Adressen für den Verweis in neuen Zertifikaten
+function renderCaCrl() {
+  const c = CA.st;
+  const box = $("#ca-crl-status");
+  box.innerHTML = "";
+  const card = el("div", "ca-card");
+  const kv = (k, v, cls) => { const r = el("div", "ca-kv"); r.append(el("span", "ca-k", k), el("span", "ca-v" + (cls ? " " + cls : ""), v)); return r; };
+  if (c.crl_error) card.append(kv(t("ca.crl.state"), c.crl_error, "ca-expired"));
+  else card.append(kv(t("ca.crl.state"), c.crl_updated ? t("ca.crl.updated", { date: fmtTime(c.crl_updated), next: caDate(c.crl_next) }) : t("ca.crl.none")));
+  if (c.root_key) {
+    card.append(kv(t("ca.rootcrl"), c.root_crl_next ? caDate(c.root_crl_next) : t("ca.crl.none"), c.root_crl_next ? caLeftCls(c.root_crl_next) : ""));
+  }
+  const revoked = (c.issued || []).filter((i) => i.revoked_at && !i.node).length;
+  card.append(kv(t("ca.crl.count"), String(revoked)));
+  const btns = el("div", "btn-row");
+  const link = (href, label) => { const a = el("a", "btn small with-icon"); a.href = u(href); a.download = ""; a.innerHTML = icon("download", 14) + " " + esc(label); return a; };
+  if (c.crl) btns.append(link(c.crl, t("ca.crl.dl")), link(c.crl.replace(/\.crl$/, ".pem"), t("ca.crl.dl.pem")));
+  if (c.root_crl_next) btns.append(link("/ca/crl/root.crl", t("ca.rootcrl.dl")));
+  card.append(btns);
+  box.append(card);
+  const ta = $("#ca-crl-urls");
+  if (document.activeElement !== ta) ta.value = (c.crl_urls || []).join("\n");
+  const sug = $("#btn-ca-crl-suggest");
+  sug.classList.toggle("hidden", (c.crl_urls || []).length > 0);
+  sug.textContent = t("ca.crl.suggest", { url: caCrlSuggest() });
+}
+
+function caCrlSuggest() {
+  return "http://" + location.host;
+}
+
+async function caSaveCrlUrls() {
+  try {
+    CA.st = await api("/api/ca/settings", { method: "PUT", json: { crl_urls: caLines($("#ca-crl-urls").value) } });
+    renderCa();
+    toast(t("ca.crl.saved"));
+  } catch (err) { toast(err.message, "error"); }
+}
+
+// Frühere Zwischen-CAs und die des Partners: mit der Root sperrbar
+function renderCaCas() {
+  const c = CA.st;
+  const box = $("#ca-cas");
+  box.innerHTML = "";
+  const hint = CA_ORIGIN_HINT[c.origin];
+  if (hint) box.append(el("p", "form-hint", t(hint)));
+  const cas = c.cas || [];
+  if (!cas.length) return;
+  box.append(el("div", "ca-title", t("ca.cas")));
+  for (const x of cas) {
+    const r = el("div", "key-row ca-row");
+    const meta = el("div", "kmeta");
+    const kind = x.kind === "node" ? t("ca.cas.node", { node: x.node }) : t("ca.cas.retired");
+    meta.innerHTML = `<div class="kname">${esc(x.subject)} <span class="kfp">${esc(kind)}</span></div>`
+      + `<div class="kfp ${x.revoked ? "ca-expired" : caLeftCls(x.not_after, 60)}">${esc(x.revoked ? t("ca.revoked.short") : t("ca.valid.until", { date: caDate(x.not_after), days: caDaysLeft(x.not_after) }))}</div>`;
+    meta.title = t("ca.serial") + " " + x.serial + "\n" + t("ca.fp") + " " + x.fingerprint;
+    r.append(meta);
+    if (!x.revoked && c.root_key) {
+      const b = el("button", "btn small danger", t("ca.revoke"));
+      b.onclick = () => caRevokeCa(x);
+      r.append(b);
+    }
+    box.append(r);
+  }
+}
+
+async function caRevokeCa(x) {
+  const pass = $("#ca-pass-cur").value;
+  if (!pass) { toast(t("ca.err.pass.cur"), "error"); $("#ca-pass-cur").focus(); return; }
+  if (!confirm(t("ca.revoke.ca.confirm", { name: x.subject }))) return;
+  try {
+    CA.st = await api("/api/ca/revoke-ca", { method: "POST", json: { serial: x.serial, reason: x.kind === "node" ? "cessationOfOperation" : "superseded", passphrase: pass } });
+    $("#ca-pass-cur").value = "";
+    renderCa();
+    toast(t("ca.revoked.toast"));
+  } catch (err) { toast(err.message, "error"); }
+}
+
+async function caRootCrl() {
+  const pass = $("#ca-pass-cur").value;
+  if (!pass) { toast(t("ca.err.pass.cur"), "error"); $("#ca-pass-cur").focus(); return; }
+  try {
+    CA.st = await api("/api/ca/root-crl", { method: "POST", json: { passphrase: pass } });
+    $("#ca-pass-cur").value = "";
+    renderCa();
+    toast(t("ca.rootcrl.done"));
+  } catch (err) { toast(err.message, "error"); }
+}
+
+// Active-Active: Zwischen-CA für den Partner, geprüftes Partner-TLS
+function renderCaPartner() {
+  const c = CA.st;
+  const p = c.peer;
+  const box = $("#ca-partner-status");
+  box.innerHTML = "";
+  if (!p) return;
+  const card = el("div", "ca-card");
+  const kv = (k, v, cls) => { const r = el("div", "ca-kv"); r.append(el("span", "ca-k", k), el("span", "ca-v" + (cls ? " " + cls : ""), v)); return r; };
+  card.append(kv(t("ca.peer.host"), p.peer_host + (p.peer_alive ? "" : " · " + t("ca.peer.down")), p.peer_alive ? "" : "ca-soon"));
+  let st;
+  if (!p.peer_ca_root) st = t("ca.peer.st.none");
+  else if (p.same_root) st = t("ca.peer.st.same");
+  else st = t("ca.peer.st.other");
+  card.append(kv(t("ca.peer.ca"), st, p.peer_ca_root && !p.same_root ? "ca-soon" : ""));
+  if (p.partner_intermediate) card.append(kv(t("ca.peer.int"), t("ca.valid.until", { date: caDate(p.partner_intermediate.not_after), days: caDaysLeft(p.partner_intermediate.not_after) }), caLeftCls(p.partner_intermediate.not_after, 60)));
+  const tls = p.tls_verified ? t("ca.peer.tls.on") : p.tls_mode === "off" ? t("ca.peer.tls.off") : t("ca.peer.tls.auto");
+  card.append(kv(t("ca.peer.tls"), tls, p.tls_verified ? "" : "ca-soon"));
+  box.append(card);
+  const canIssue = !!(c.exists && c.root_key && p.can_issue && (!p.peer_ca_root || p.same_root));
+  document.querySelector("#ca-partner-details .ca-partner-issue").classList.toggle("hidden", !canIssue);
+  $("#btn-ca-partner").textContent = t(p.same_root ? "ca.peer.renew" : "ca.peer.issue");
+  if (!c.exists) box.append(el("p", "form-hint", t("ca.peer.none.hint")));
+  else if (!c.root_key && !p.same_root) box.append(el("p", "form-hint", t("ca.peer.noroot")));
+}
+
+async function caPartner() {
+  const pass = $("#ca-partner-pass").value;
+  if (!pass) { toast(t("ca.err.pass.cur"), "error"); return; }
+  if (!confirm(t("ca.peer.confirm"))) return;
+  const btn = $("#btn-ca-partner");
+  btn.disabled = true;
+  try {
+    CA.st = await api("/api/ca/partner", { method: "POST", json: { passphrase: pass } });
+    $("#ca-partner-pass").value = "";
+    renderCa();
+    toast(t("ca.peer.done"));
+  } catch (err) { toast(err.message, "error"); }
+  finally { btn.disabled = false; }
+}
+
+// Import einer Firmen-CA
+function caImpKind() { return $("#ca-imp-root").checked ? "root" : "intermediate"; }
+
+function caSyncImport() {
+  const root = caImpKind() === "root";
+  document.querySelectorAll("#ca-import-details .ca-imp-int-only").forEach((n) => n.classList.toggle("hidden", root));
+  document.querySelectorAll("#ca-import-details .ca-imp-root-only").forEach((n) => n.classList.toggle("hidden", !root));
+  $("#ca-imp-key-label").textContent = t(root ? "ca.imp.key.root" : "ca.imp.key.int");
+}
+
+async function caImportCsr() {
+  try {
+    const r = await api("/api/ca/import/csr", { method: "POST", json: { name: $("#ca-imp-name").value.trim() } });
+    caSaveFile({ name: r.file, mime: "application/pkcs10", text: r.csr });
+    CA.st = await api("/api/ca");
+    renderCa();
+    toast(t("ca.imp.csr.done"));
+  } catch (err) { toast(err.message, "error"); }
+}
+
+async function caImport() {
+  const kind = caImpKind();
+  const body = {
+    kind,
+    name: $("#ca-imp-name").value.trim(),
+    cert: $("#ca-imp-cert").value,
+    key: $("#ca-imp-key").value,
+    chain: $("#ca-imp-chain").value,
+    constraints: caLines($("#ca-imp-constraints").value),
+    app_cert: $("#ca-imp-app").checked,
+  };
+  if (!body.cert.trim()) { toast(t("ca.err.imp.cert"), "error"); return; }
+  if (kind === "root") {
+    body.passphrase = $("#ca-imp-pass").value;
+    if (!body.key.trim()) { toast(t("ca.err.imp.key"), "error"); return; }
+    if (body.passphrase.length < 12) { toast(t("ca.err.pass"), "error"); return; }
+    if (body.passphrase !== $("#ca-imp-pass2").value) { toast(t("ca.err.pass2"), "error"); return; }
+  }
+  if (!body.constraints.length && !confirm(t("ca.constraints.empty.confirm"))) return;
+  const btn = $("#btn-ca-import");
+  btn.disabled = true;
+  try {
+    CA.st = await api("/api/ca/import", { method: "POST", json: body });
+    for (const id of ["ca-imp-cert", "ca-imp-key", "ca-imp-chain", "ca-imp-pass", "ca-imp-pass2"]) $("#" + id).value = "";
+    toast(t("ca.imp.done"));
+    renderCa();
+    loadCaDevices();
+  } catch (err) { toast(err.message, "error"); }
+  finally { btn.disabled = false; }
+}
+
+// Sicherung und Wiederherstellung
+async function caBackup() {
+  const pw = $("#ca-bk-pw").value;
+  if (pw.length < 12) { toast(t("ca.err.bk.pw"), "error"); return; }
+  if (pw !== $("#ca-bk-pw2").value) { toast(t("ca.err.pass2"), "error"); return; }
+  const body = { password: pw, passphrase: $("#ca-bk-pass").value };
+  if (CA.st.root_key && !body.passphrase) { toast(t("ca.err.pass.cur"), "error"); return; }
+  const btn = $("#btn-ca-backup");
+  btn.disabled = true;
+  try {
+    const r = await api("/api/ca/backup", { method: "POST", json: body });
+    caSaveFile(r);
+    for (const id of ["ca-bk-pw", "ca-bk-pw2", "ca-bk-pass"]) $("#" + id).value = "";
+    toast(t("ca.bk.done"));
+  } catch (err) { toast(err.message, "error"); }
+  finally { btn.disabled = false; }
+}
+
+async function caRestore() {
+  const f = $("#ca-rs-file").files[0];
+  if (!f) { toast(t("ca.err.rs.file"), "error"); return; }
+  const password = $("#ca-rs-pw").value;
+  if (!password) { toast(t("ca.err.rs.pw"), "error"); return; }
+  const replace = !!(CA.st.exists && $("#ca-rs-replace").checked);
+  if (CA.st.exists && !replace) { toast(t("ca.err.rs.replace"), "error"); return; }
+  if (replace && CA.st.root_key && !$("#ca-pass-cur").value) { toast(t("ca.err.pass.cur"), "error"); $("#ca-admin-details").open = true; $("#ca-pass-cur").focus(); return; }
+  if (replace && !confirm(t("ca.rs.confirm"))) return;
+  const btn = $("#btn-ca-restore");
+  btn.disabled = true;
+  try {
+    const data = await f.text();
+    CA.st = await api("/api/ca/restore", { method: "POST", json: { data, password, replace, passphrase: $("#ca-pass-cur").value } });
+    $("#ca-rs-pw").value = ""; $("#ca-pass-cur").value = ""; $("#ca-rs-replace").checked = false;
+    $("#ca-rs-file").value = ""; updateFilePick($("#ca-rs-file"));
+    toast(t("ca.rs.done"));
+    renderCa();
+    loadCaDevices();
+  } catch (err) { toast(err.message, "error"); }
+  finally { btn.disabled = false; }
 }
 
 function renderCaList() {
   const wrap = $("#ca-list");
   wrap.innerHTML = "";
-  const list = (CA.st.issued || []).slice().sort((a, b) => a.not_after - b.not_after);
+  const list = (CA.st.issued || []).slice().sort((a, b) => (!!a.revoked_at - !!b.revoked_at) || a.not_after - b.not_after);
   if (!list.length) { wrap.appendChild(el("div", "empty-hint", t("ca.list.empty"))); return; }
+  const head = el("div", "ca-list-head");
+  const lab = el("label", "", "");
+  lab.append(el("span", "", t("ca.reason")));
+  const sel = el("select", "");
+  sel.id = "ca-reason";
+  for (const r of CA.st.reasons || ["unspecified"]) sel.appendChild(new Option(t("ca.reason." + r), r));
+  if (CA.reason) sel.value = CA.reason;
+  sel.onchange = () => { CA.reason = sel.value; };
+  lab.append(sel);
+  head.append(lab);
+  wrap.append(head);
   for (const i of list) {
-    const r = el("div", "key-row ca-row");
+    const r = el("div", "key-row ca-row" + (i.revoked_at ? " ca-revoked" : ""));
     const meta = el("div", "kmeta");
     const src = t("ca.src." + i.source);
-    meta.innerHTML = `<div class="kname">${esc(i.common_name)} <span class="kfp">${esc(t("ca.usage." + i.usage))} · ${esc(src)}</span></div>`
-      + `<div class="kfp">${esc((i.sans || []).join(", "))}</div>`
-      + `<div class="kfp ${caLeftCls(i.not_after)}">${esc(t("ca.valid.until", { date: caDate(i.not_after), days: caDaysLeft(i.not_after) }))}</div>`;
-    meta.title = t("ca.serial") + " " + i.serial + "\n" + t("ca.fp") + " " + i.fingerprint + "\n" + t("ca.by", { user: i.created_by, date: fmtTime(i.created_at) });
+    const node = i.node ? " · " + t("ca.node", { node: i.node }) : "";
+    const state = i.revoked_at
+      ? `<div class="kfp ca-expired">${esc(t("ca.revoked.at", { date: fmtTime(i.revoked_at), reason: t("ca.reason." + (i.revoke_reason || "unspecified")) }))}</div>`
+      : `<div class="kfp ${caLeftCls(i.not_after)}">${esc(t("ca.valid.until", { date: caDate(i.not_after), days: caDaysLeft(i.not_after) }))}</div>`;
+    meta.innerHTML = `<div class="kname">${esc(i.common_name)} <span class="kfp">${esc(t("ca.usage." + i.usage))} · ${esc(src)}${esc(node)}</span></div>`
+      + `<div class="kfp">${esc((i.sans || []).join(", "))}</div>` + state;
+    meta.title = t("ca.serial") + " " + i.serial + "\n" + t("ca.fp") + " " + i.fingerprint + "\n" + t("ca.by", { user: i.created_by, date: fmtTime(i.created_at) })
+      + (i.revoked_at ? "\n" + t("ca.revoked.by", { user: i.revoked_by }) : "");
     r.appendChild(meta);
-    const bDl = iconEl("button", "btn small", "download");
-    bDl.title = t("ca.dl.cert");
-    bDl.onclick = () => download(`/api/ca/issued/${encodeURIComponent(i.serial)}`);
-    r.appendChild(bDl);
-    if (i.source !== "app") {
+    if (!i.node) {
+      const bDl = iconEl("button", "btn small", "download");
+      bDl.title = t("ca.dl.cert");
+      bDl.onclick = () => download(`/api/ca/issued/${encodeURIComponent(i.serial)}`);
+      r.appendChild(bDl);
+    }
+    if (!i.revoked_at && caDaysLeft(i.not_after) >= 0) {
+      const bRv = el("button", "btn small danger", t("ca.revoke"));
+      bRv.title = t("ca.revoke.tip");
+      bRv.onclick = async () => {
+        const reason = $("#ca-reason") ? $("#ca-reason").value : "unspecified";
+        if (!confirm(t("ca.revoke.confirm", { name: i.common_name, reason: t("ca.reason." + reason) }))) return;
+        try {
+          CA.st = await api(`/api/ca/issued/${encodeURIComponent(i.serial)}/revoke`, { method: "POST", json: { reason, node: i.node || "" } });
+          renderCa();
+          toast(t("ca.revoked.toast"));
+        } catch (err) { toast(err.message, "error"); }
+      };
+      r.appendChild(bRv);
+    }
+    if (i.source !== "app" && !i.node && (!i.revoked_at || caDaysLeft(i.not_after) < 0)) {
       const bDel = iconEl("button", "btn small danger", "trash-2");
       bDel.title = t("ca.remove");
       bDel.onclick = async () => {
@@ -8384,9 +8651,11 @@ async function caSetApp() {
 async function caRenew() {
   const pass = $("#ca-pass-cur").value;
   if (!pass) { toast(t("ca.err.pass.cur"), "error"); return; }
-  if (!confirm(t("ca.renew.confirm"))) return;
+  const revokeOld = $("#ca-revoke-old").checked;
+  if (!confirm(t(revokeOld ? "ca.renew.confirm.revoke" : "ca.renew.confirm"))) return;
   try {
-    CA.st = await api("/api/ca/intermediate", { method: "POST", json: { passphrase: pass } });
+    CA.st = await api("/api/ca/intermediate", { method: "POST", json: { passphrase: pass, revoke_old: revokeOld } });
+    $("#ca-revoke-old").checked = false;
     $("#ca-pass-cur").value = "";
     renderCa();
     toast(t("ca.renewed"));
@@ -8395,7 +8664,7 @@ async function caRenew() {
 
 async function caDelete() {
   const pass = $("#ca-pass-cur").value;
-  if (!pass) { toast(t("ca.err.pass.cur"), "error"); return; }
+  if (!pass && CA.st.root_key) { toast(t("ca.err.pass.cur"), "error"); return; }
   if (!confirm(t("ca.delete.confirm"))) return;
   try {
     CA.st = await api("/api/ca", { method: "DELETE", json: { passphrase: pass } });
@@ -8417,7 +8686,18 @@ function setupCa() {
   $("#ca-app").onchange = caSetApp;
   $("#btn-ca-renew").onclick = caRenew;
   $("#btn-ca-delete").onclick = caDelete;
+  $("#btn-ca-root-crl").onclick = caRootCrl;
+  $("#btn-ca-crl-save").onclick = caSaveCrlUrls;
+  $("#btn-ca-crl-suggest").onclick = () => { $("#ca-crl-urls").value = caCrlSuggest(); caSaveCrlUrls(); };
+  $("#btn-ca-partner").onclick = caPartner;
+  $("#ca-imp-int").onchange = caSyncImport;
+  $("#ca-imp-root").onchange = caSyncImport;
+  $("#btn-ca-imp-csr").onclick = caImportCsr;
+  $("#btn-ca-import").onclick = caImport;
+  $("#btn-ca-backup").onclick = caBackup;
+  $("#btn-ca-restore").onclick = caRestore;
   caSyncForm();
+  caSyncImport();
 }
 
 // ---------------------------------------------------------------------------
@@ -8831,7 +9111,7 @@ const HELP_GUIDES = [
   { id: "pw", icon: "key-round", steps: ["pw"] },
   // Hilfe → Persönlich (Bilder: scripts/doku-screenshots/o_prefs.js)
   { id: "prefs", icon: "user", steps: ["prefs"] },
-  { id: "ca", icon: "shield-check", admin: true, steps: ["ca-create", "ca-status", "ca-issue"] },
+  { id: "ca", icon: "shield-check", admin: true, steps: ["ca-create", "ca-status", "ca-issue", "ca-revoke", "ca-backup", "ca-import", "ca-partner"] },
   { id: "backup", icon: "database", admin: true, steps: ["backup-create", "backup-list", "backup-restart"] },
   { id: "macros", icon: "square-code", steps: ["mx-lib", "mx-edit", "mx-export"] },
   { id: "devapi", icon: "plug", steps: ["da-exec", "da-setup"] },

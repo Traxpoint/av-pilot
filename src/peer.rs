@@ -22,8 +22,13 @@
 //! Sicherheit: Beide Knoten teilen einen Schlüssel (PEER_KEY, mind. 32 Zeichen). Jede
 //! Anfrage ist mit HMAC-SHA256 über Methode, Pfad, Zeit, Knoten und Inhalt signiert
 //! (±15 min, Wiederholungen werden abgewiesen). Die Konfiguration samt Zugangsdaten wird
-//! zusätzlich mit AES-256-GCM verschlüsselt übertragen. Deshalb wird das (meist
-//! selbstsignierte) TLS-Zertifikat des Partners nicht geprüft.
+//! zusätzlich mit AES-256-GCM verschlüsselt übertragen. Das TLS-Zertifikat des Partners
+//! wird geprüft, sobald beide Knoten Zertifikate derselben eigenen CA verwenden
+//! (`PEER_TLS_VERIFY=auto`, seit v1.71.0; `on` erzwingt die Prüfung, `off` schaltet sie ab).
+//! Vorher (meist selbstsigniert) schützen nur Signatur und Verschlüsselung.
+//! - **CA-Abgleich** (seit v1.71.0): Zwischen-CA für den Partner unter derselben Root
+//!   (`/api/peer/ca/csr`, `/api/peer/ca/install`), öffentliche CA-Daten (`/api/peer/ca`)
+//!   und Sperren von Zertifikaten des Partners (`/api/peer/ca/revoke`), siehe ca.rs.
 //!
 //! Nicht abgeglichen: Benutzerkonten, Sitzungen, Verbindungs-Tresore, Messwerte und
 //! Alarmverläufe (jeder Knoten misst selbst).
@@ -124,6 +129,22 @@ pub struct PeerStatus {
     pub sync_blocked: Option<String>,
     /// Partner meldet hängende Benachrichtigungen: dieser Knoten stellt alles zu
     pub peer_notify_problem: bool,
+    /// Fingerabdruck der Root-CA des Partners (leer = keine CA)
+    pub peer_ca_root: String,
+    pub peer_ca_rev: u64,
+    /// Partner nutzt ein Zertifikat seiner CA für HTTPS
+    pub peer_ca_tls: bool,
+    /// TLS-Zertifikat des Partners wird gegen die eigene Root geprüft
+    pub tls_verified: bool,
+    /// PEER_TLS_VERIFY: auto | on | off
+    pub tls_mode: String,
+}
+
+impl PeerStatus {
+    /// Partner aktiv (Lebenszeichen innerhalb von 90 s, nicht abgemeldet)?
+    pub fn peer_alive(&self) -> bool {
+        peer_active(self, now()).is_some()
+    }
 }
 
 pub struct Peer {
@@ -139,7 +160,10 @@ pub struct Peer {
     /// höchster vom Partner übernommener Stand, auf dem die eigene Konfiguration aufbaut
     base: AtomicU64,
     leaving: AtomicBool,
-    client: OnceLock<reqwest::Client>,
+    /// HTTP-Client, je nach TLS-Prüfung (Fingerabdruck der Root oder leer)
+    client: Mutex<Option<(String, reqwest::Client)>>,
+    /// Abgleich der CA-Daten läuft
+    ca_pull: AtomicBool,
 }
 
 static P: OnceLock<Peer> = OnceLock::new();
@@ -250,7 +274,8 @@ pub fn init(state: &AppState) {
         origin: Mutex::new(origin),
         base: AtomicU64::new(base),
         leaving: AtomicBool::new(false),
-        client: OnceLock::new(),
+        client: Mutex::new(None),
+        ca_pull: AtomicBool::new(false),
     });
 }
 
@@ -589,17 +614,89 @@ fn open(enc: &[u8; 32], aad: &str, sealed: &str) -> anyhow::Result<Vec<u8>> {
         })
 }
 
-fn client(p: &Peer) -> &reqwest::Client {
-    p.client.get_or_init(|| {
-        reqwest::Client::builder()
-            .timeout(Duration::from_secs(10))
-            .connect_timeout(Duration::from_secs(5))
-            // Authentisierung über HMAC, Inhalte zusätzlich verschlüsselt (siehe Modulkopf)
-            .danger_accept_invalid_certs(true)
-            .user_agent(concat!("AV-Pilot-Peer/", env!("CARGO_PKG_VERSION")))
-            .build()
-            .unwrap_or_default()
+/// PEER_TLS_VERIFY: auto (Standard) | on | off
+fn tls_mode() -> String {
+    match crate::appcfg::var("PEER_TLS_VERIFY")
+        .unwrap_or_default()
+        .trim()
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "on" | "1" | "true" | "yes" | "ja" | "an" => "on".into(),
+        "off" | "0" | "false" | "no" | "nein" | "aus" => "off".into(),
+        _ => "auto".into(),
+    }
+}
+
+/// Soll das TLS-Zertifikat des Partners gegen diese Root geprüft werden?
+/// auto: nur wenn der Partner (laut signiertem Heartbeat) ein Zertifikat derselben Root nutzt.
+fn verify_root(
+    mode: &str,
+    trust: Option<(String, String)>,
+    peer_root: &str,
+    peer_tls: bool,
+) -> anyhow::Result<Option<(String, String)>> {
+    Ok(match mode {
+        "off" => None,
+        "on" => Some(trust.ok_or_else(|| {
+            anyhow::anyhow!(
+                "PEER_TLS_VERIFY=on, aber dieser Knoten hat keine eigene Zertifizierungsstelle"
+            )
+        })?),
+        _ => trust.filter(|(fp, _)| peer_tls && peer_root == fp),
     })
+}
+
+fn client(p: &Peer) -> anyhow::Result<(reqwest::Client, bool)> {
+    let mode = tls_mode();
+    let (peer_root, peer_tls) = {
+        let st = p.status.lk();
+        (st.peer_ca_root.clone(), st.peer_ca_tls)
+    };
+    let trust = crate::ca::data_dir().and_then(crate::ca::trust_root);
+    let root = verify_root(&mode, trust, &peer_root, peer_tls)?;
+    let key = root.as_ref().map(|r| r.0.clone()).unwrap_or_default();
+    {
+        let mut st = p.status.lk();
+        st.tls_verified = root.is_some();
+        st.tls_mode = mode;
+    }
+    let mut g = p.client.lk();
+    if let Some((k, c)) = g.as_ref() {
+        if *k == key {
+            return Ok((c.clone(), root.is_some()));
+        }
+    }
+    let b = reqwest::Client::builder()
+        .timeout(Duration::from_secs(10))
+        .connect_timeout(Duration::from_secs(5))
+        .user_agent(concat!("AV-Pilot-Peer/", env!("CARGO_PKG_VERSION")));
+    let b = match &root {
+        Some((_, pem)) => b.tls_built_in_root_certs(false).add_root_certificate(
+            reqwest::Certificate::from_pem(pem.as_bytes())
+                .map_err(|e| anyhow::anyhow!("Root-Zertifikat unlesbar: {e}"))?,
+        ),
+        // Authentisierung über HMAC, Inhalte zusätzlich verschlüsselt (siehe Modulkopf)
+        None => b.danger_accept_invalid_certs(true),
+    };
+    let c = b.build().map_err(|e| anyhow::anyhow!("{e}"))?;
+    *g = Some((key, c.clone()));
+    Ok((c, root.is_some()))
+}
+
+/// Fehlertext samt Ursachen (reqwest verschachtelt die TLS-Fehler).
+fn err_chain(e: &(dyn std::error::Error + 'static)) -> String {
+    let mut out = e.to_string();
+    let mut src = e.source();
+    while let Some(s) = src {
+        let t = s.to_string();
+        if !out.contains(&t) {
+            out.push_str(": ");
+            out.push_str(&t);
+        }
+        src = s.source();
+    }
+    out
 }
 
 /// Signierte Anfrage an den Partner.
@@ -615,7 +712,8 @@ async fn call(
         .ok_or_else(|| anyhow::anyhow!("Redundanz nicht eingerichtet"))?;
     let ts = now();
     let sig = hex(&sign(&cfg.key, method.as_str(), path, ts, &p.node, &body));
-    let resp = client(p)
+    let (client, verified) = client(p)?;
+    let resp = client
         .request(method, format!("{}{path}", cfg.url))
         .header(H_NODE, &p.node)
         .header(H_TS, ts.to_string())
@@ -624,7 +722,14 @@ async fn call(
         .body(body)
         .send()
         .await
-        .map_err(|e| anyhow::anyhow!("{}", e.without_url()))?;
+        .map_err(|e| {
+            let msg = err_chain(&e.without_url());
+            if verified && msg.to_ascii_lowercase().contains("certificate") {
+                anyhow::anyhow!("{msg} – TLS-Zertifikat des Partners passt nicht zur eigenen CA (Adresse in PEER_URL im App-Zertifikat des Partners? sonst PEER_TLS_VERIFY=off)")
+            } else {
+                anyhow::anyhow!("{msg}")
+            }
+        })?;
     let code = resp.status();
     let rsig = resp
         .headers()
@@ -698,11 +803,19 @@ struct Beat {
     devices: usize,
     /// Benachrichtigungen hängen (älteste wartet > 10 min): Partner soll mit zustellen
     notify_problem: bool,
+    /// eigene CA: Fingerabdruck der Root, Änderungsstand, Zertifikat für HTTPS
+    ca_root: String,
+    ca_rev: u64,
+    ca_tls: bool,
 }
 
 fn my_beat(state: &AppState, p: &Peer) -> Beat {
     let checks = crate::health::evaluate(state);
+    let (ca_root, ca_rev, ca_tls) = crate::ca::beat_info(&state.data_dir);
     Beat {
+        ca_root,
+        ca_rev,
+        ca_tls,
         node: p.node.clone(),
         version: env!("CARGO_PKG_VERSION").into(),
         health: crate::health::overall_pub(&checks).into(),
@@ -758,6 +871,9 @@ fn note_peer(p: &Peer, b: &Beat) {
     st.peer_rev = Some(b.rev);
     st.peer_notify_problem = b.notify_problem;
     st.clock_offset_s = Some(b.time - t);
+    st.peer_ca_root = b.ca_root.clone();
+    st.peer_ca_rev = b.ca_rev;
+    st.peer_ca_tls = b.ca_tls;
     if b.leaving {
         if st.leaving_since.is_none() {
             st.leaving_since = Some(t);
@@ -833,6 +949,7 @@ async fn beat_once(state: &Arc<AppState>, p: &'static Peer) -> bool {
     if theirs.node == p.node {
         return true;
     }
+    ca_sync(state, p, &theirs);
     // Konfigurationsabgleich: älterer Stand holt sich den neueren
     let local = (p.rev.load(Ordering::SeqCst), p.origin.lk().clone());
     let adopt = env_on("PEER_ADOPT");
@@ -885,6 +1002,79 @@ async fn beat_once(state: &Arc<AppState>, p: &'static Peer) -> bool {
         }
     }
     true
+}
+
+/// Öffentliche CA-Daten des Partners holen, wenn er dieselbe Root hat und sich etwas
+/// geändert hat (im Hintergrund, höchstens ein Abruf gleichzeitig).
+fn ca_sync(state: &Arc<AppState>, p: &'static Peer, theirs: &Beat) {
+    let dd = state.data_dir.clone();
+    let mine = crate::ca::trust_root(&dd).map(|r| r.0).unwrap_or_default();
+    if mine.is_empty() || theirs.ca_root != mine {
+        if crate::ca::partner(&dd).is_some() {
+            crate::ca::clear_partner(&dd);
+        }
+        return;
+    }
+    let have = crate::ca::partner(&dd);
+    if have
+        .as_ref()
+        .is_some_and(|h| h.rev == theirs.ca_rev && h.node == theirs.node)
+    {
+        return;
+    }
+    if p.ca_pull.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let node = theirs.node.clone();
+    tokio::spawn(async move {
+        let r = async {
+            let b = call(p, reqwest::Method::GET, "/api/peer/ca", Vec::new()).await?;
+            let v: serde_json::Value = serde_json::from_slice(&b)?;
+            tokio::task::spawn_blocking(move || crate::ca::store_partner(&dd, &node, &v)).await??;
+            anyhow::Ok(())
+        }
+        .await;
+        if let Err(e) = r {
+            tracing::warn!("CA-Daten des Partners nicht übernommen: {e:#}");
+        }
+        p.ca_pull.store(false, Ordering::SeqCst);
+    });
+}
+
+/// Signierte Anfrage an den Partner (für ca.rs); Antwort als JSON.
+pub async fn call_json(
+    method: reqwest::Method,
+    path: &str,
+    body: &serde_json::Value,
+) -> anyhow::Result<serde_json::Value> {
+    let p = get().filter(|p| p.cfg.is_some()).ok_or_else(|| {
+        anyhow::anyhow!("Active-Active-Redundanz ist nicht eingerichtet (PEER_URL)")
+    })?;
+    let body = if body.is_null() {
+        Vec::new()
+    } else {
+        serde_json::to_vec(body)?
+    };
+    let b = call(p, method, path, body).await?;
+    Ok(serde_json::from_slice(&b)?)
+}
+
+/// CA-Daten des Partners sofort neu holen (nach Ausstellen/Sperren).
+pub async fn ca_refresh(state: &Arc<AppState>) {
+    let Some(p) = get().filter(|p| p.cfg.is_some()) else {
+        return;
+    };
+    let node = p.status.lk().peer_node.clone().unwrap_or_default();
+    if let Ok(v) = call_json(
+        reqwest::Method::GET,
+        "/api/peer/ca",
+        &serde_json::Value::Null,
+    )
+    .await
+    {
+        let dd = state.data_dir.clone();
+        let _ = tokio::task::spawn_blocking(move || crate::ca::store_partner(&dd, &node, &v)).await;
+    }
 }
 
 /// Geordnetes Beenden: Partner informieren, damit er sofort alles übernimmt.
@@ -1273,9 +1463,188 @@ pub async fn api_trap(
     signed(p, &rsig, StatusCode::OK, &json!({"ok": true}))
 }
 
+/// Fehlerantwort an den Partner (signiert, damit der Text beim Partner ankommt).
+fn peer_err(p: &Peer, rsig: &str, e: anyhow::Error) -> Response {
+    signed(
+        p,
+        rsig,
+        StatusCode::BAD_REQUEST,
+        &json!({"error": format!("{e:#}")}),
+    )
+}
+
+/// `GET /api/peer/ca`: öffentliche CA-Daten dieses Knotens.
+pub async fn api_ca_state(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    let p = match need() {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    let rsig = match verify(p, "GET", "/api/peer/ca", &headers, &body) {
+        Ok((_, sig)) => sig,
+        Err(r) => return r,
+    };
+    let dd = state.data_dir.clone();
+    match tokio::task::spawn_blocking(move || crate::ca::peer_state(&dd)).await {
+        Ok(v) => signed(p, &rsig, StatusCode::OK, &v),
+        Err(e) => peer_err(p, &rsig, anyhow::anyhow!("{e}")),
+    }
+}
+
+/// `POST /api/peer/ca/csr`: Schlüssel + CSR für eine Zwischen-CA erzeugen.
+pub async fn api_ca_csr(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    let p = match need() {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    let (node, rsig) = match verify(p, "POST", "/api/peer/ca/csr", &headers, &body) {
+        Ok(x) => x,
+        Err(r) => return r,
+    };
+    let v: serde_json::Value = serde_json::from_slice(&body).unwrap_or_default();
+    let name = v["name"].as_str().unwrap_or("").to_string();
+    let dd = state.data_dir.clone();
+    match tokio::task::spawn_blocking(move || crate::ca::peer_csr(&dd, &name)).await {
+        Ok(Ok(csr)) => {
+            crate::applog::app(
+                crate::applog::Level::Info,
+                "security",
+                "ca.partner.csr",
+                &format!("Partner {node} fordert eine Zwischen-CA an: Schlüssel erzeugt"),
+                None,
+            );
+            signed(
+                p,
+                &rsig,
+                StatusCode::OK,
+                &json!({"csr": csr, "node": p.node}),
+            )
+        }
+        Ok(Err(e)) => peer_err(p, &rsig, e),
+        Err(e) => peer_err(p, &rsig, anyhow::anyhow!("{e}")),
+    }
+}
+
+/// `POST /api/peer/ca/install`: vom Partner ausgestellte Zwischen-CA übernehmen.
+pub async fn api_ca_install(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    let p = match need() {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    let (node, rsig) = match verify(p, "POST", "/api/peer/ca/install", &headers, &body) {
+        Ok(x) => x,
+        Err(r) => return r,
+    };
+    let b: crate::ca::InstallBody = match serde_json::from_slice(&body) {
+        Ok(b) => b,
+        Err(e) => return peer_err(p, &rsig, anyhow::anyhow!("Inhalt ungültig: {e}")),
+    };
+    let dd = state.data_dir.clone();
+    let by = b.by.clone();
+    match tokio::task::spawn_blocking(move || crate::ca::peer_install(&dd, &b)).await {
+        Ok(Ok(m)) => {
+            let fp = m
+                .intermediate
+                .as_ref()
+                .map(|c| c.fingerprint.clone())
+                .unwrap_or_default();
+            crate::applog::app(
+                crate::applog::Level::Info,
+                "security",
+                "ca.partner.install",
+                &format!("Zwischen-CA vom Partner {node} übernommen (ausgestellt von {by}); {fp}"),
+                None,
+            );
+            crate::ca::reload_tls(&state).await;
+            signed(
+                p,
+                &rsig,
+                StatusCode::OK,
+                &json!({"ok": true, "fingerprint": fp}),
+            )
+        }
+        Ok(Err(e)) => peer_err(p, &rsig, e),
+        Err(e) => peer_err(p, &rsig, anyhow::anyhow!("{e}")),
+    }
+}
+
+/// `POST /api/peer/ca/revoke`: Zertifikat dieses Knotens im Auftrag des Partners sperren.
+pub async fn api_ca_revoke(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    let p = match need() {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    let (node, rsig) = match verify(p, "POST", "/api/peer/ca/revoke", &headers, &body) {
+        Ok(x) => x,
+        Err(r) => return r,
+    };
+    let v: serde_json::Value = serde_json::from_slice(&body).unwrap_or_default();
+    let serial = v["serial"].as_str().unwrap_or("").to_string();
+    let reason = v["reason"].as_str().unwrap_or("").to_string();
+    let user = format!("{} (Partner)", v["user"].as_str().unwrap_or("?"));
+    let dd = state.data_dir.clone();
+    let s2 = serial.clone();
+    let u2 = user.clone();
+    match tokio::task::spawn_blocking(move || crate::ca::revoke(&dd, &s2, &reason, &u2)).await {
+        Ok(Ok(i)) => {
+            crate::applog::app(
+                crate::applog::Level::Info,
+                "security",
+                "ca.revoke",
+                &format!(
+                    "{} Serien-Nr. {serial} gesperrt durch {user} über Partner {node}",
+                    i.common_name
+                ),
+                None,
+            );
+            if i.source == "app" {
+                crate::ca::reload_tls(&state).await;
+            }
+            signed(p, &rsig, StatusCode::OK, &json!({"ok": true}))
+        }
+        Ok(Err(e)) => peer_err(p, &rsig, e),
+        Err(e) => peer_err(p, &rsig, anyhow::anyhow!("{e}")),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tls_verify_decision() {
+        let t = Some(("FP".to_string(), "PEM".to_string()));
+        assert!(verify_root("off", t.clone(), "FP", true).unwrap().is_none());
+        assert!(verify_root("auto", t.clone(), "FP", true)
+            .unwrap()
+            .is_some());
+        // Partner nutzt kein CA-Zertifikat oder hat eine andere Root → (noch) nicht prüfen
+        assert!(verify_root("auto", t.clone(), "FP", false)
+            .unwrap()
+            .is_none());
+        assert!(verify_root("auto", t.clone(), "ANDERE", true)
+            .unwrap()
+            .is_none());
+        assert!(verify_root("auto", None, "FP", true).unwrap().is_none());
+        // on erzwingt die Prüfung, ohne eigene CA ist das ein Fehler
+        assert!(verify_root("on", t, "", false).unwrap().is_some());
+        assert!(verify_root("on", None, "", false).is_err());
+    }
 
     #[test]
     fn owner_is_stable_and_splits() {
@@ -1329,7 +1698,8 @@ mod tests {
             origin: Mutex::new(String::new()),
             base: AtomicU64::new(0),
             leaving: AtomicBool::new(false),
-            client: OnceLock::new(),
+            client: Mutex::new(None),
+            ca_pull: AtomicBool::new(false),
         }
     }
 

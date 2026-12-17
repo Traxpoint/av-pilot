@@ -272,8 +272,15 @@ als Linux-Pakete (.deb/.rpm/tar.gz) – siehe „Linux-Pakete“ unten. Windows/
   Formular (Schlüssel nur in der Antwort, nie gespeichert; PKCS#12 über p12-keystore) oder CSR (`CertificateSigningRequestParams`,
   nur CN/SANs übernommen). App-Zertifikat: main.rs `tls_material()` (TLS_CERT/KEY > CA > selbstsigniert), `ca::remember_tls` +
   `reload_tls` (RustlsConfig::reload_from_pem, ohne Neustart), stündlich `spawn_renewal`. Health-Prüfung `certs` (nur warn).
-  API /api/ca* (GET alle Angemeldeten, gefiltert; Rest require_admin), öffentlich /ca.crt und /ca.der. Nicht im Peer-Abgleich.
-  Bilder: scripts/doku-screenshots/i_ca.js <lang>.
+  API /api/ca* (GET alle Angemeldeten, gefiltert; Rest require_admin), öffentlich /ca.crt, /ca.der, /ca.crl, /ca/crl/{name}
+  (https_redirect liefert diese Pfade auch als Klartext-HTTP am HTTPS-Port). Stufe 2 (seit v1.71): Sperren (Issued.revoked_at/
+  revoke_reason, CRL je Zwischen-CA 7 Tage, crl_tick stündlich, Root-CRL 1 Jahr mit Passphrase, abgelöste Zwischen-CAs in data/ca/old/
+  für ihre CRLs, CDP aus crl_urls), Import (origin import-root|import-int, CSR über pending.key, Kette in m.chain, nur ohne CA),
+  CA-Sicherung (Format avpilot-ca-backup-v1, eigenes Passwort, restore mit replace), Active-Active (origin partner: Knoten B erzeugt
+  Schlüssel + CSR, A signiert mit der Root – POST /api/peer/ca/csr + /install; partner.json = Spiegel der Partner-CA inkl. CRL;
+  Abgleich über Beat.ca_root/ca_rev → peer::ca_sync; Sperren fremder Zertifikate über /api/peer/ca/revoke). peer::client() prüft das
+  Partner-TLS gegen die eigene Root (PEER_TLS_VERIFY auto|on|off, verify_root). Bilder: scripts/doku-screenshots/i_ca.js <lang> und
+  i2_ca.js <lang> [local|partner].
 - `backup.rs` (seit v1.53): Komplett-Sicherung von DATA_DIR in data/backups/*.avpbak (Kopf `AVPILOT-BACKUP 1` + JSON-Zeile
   + tar.gz; mit Passphrase STREAM-verschlüsselt: AES-256-GCM in 1-MiB-Blöcken, Nonce = 7 B Präfix + Zähler + Schluss-Flag,
   Kopf als AAD, PBKDF2 600k). SQLite (monitoring.db, devices/inventory.db) per `VACUUM INTO`; nie gesichert: backups/,

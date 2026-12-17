@@ -54,6 +54,7 @@ Messages (shown in German) and what to do:
 - *Konfigurationsabgleich angehalten: beide Knoten haben eigene Geräte* (both nodes have their own devices): both nodes were filled before pairing. On the node whose devices may be discarded, set `PEER_ADOPT=on` and restart; set it back to `off` after the first sync.
 - *Antwort des Partners ohne gültige Signatur* (partner reply not signed): the partner runs a version before 1.49.0 or the connection is redirected. Update both nodes; until then the partner counts as down and this node notifies alone.
 - *Partner hat dieselbe Knoten-ID* (same node ID): the data directory was copied. Reinstall node B new and empty (or delete `data/peer-node.id` there) and restart.
+- *TLS-Zertifikat des Partners passt nicht zur eigenen CA* (partner TLS certificate does not match the own CA): `PEER_TLS_VERIFY` checks the partner's certificate against the root of the own CA ([guide 21](21-certificate-authority.md#active-active-ca-on-both-nodes)). The address from `PEER_URL` must be in the partner's web interface certificate (check the CA's name constraints); if necessary set `PEER_TLS_VERIFY=off`.
 
 If a node fails, the other one sends a warning mail after 90 s and takes over all notifications. An orderly restart (update) counts as maintenance for 10 min without an alarm.
 

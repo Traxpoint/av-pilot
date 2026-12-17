@@ -6,6 +6,23 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.71.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.71.0) – 2026-12-17
+
+Certificate authority stage 2: revocation, company CA, CA backup, active-active / Zertifizierungsstelle Stufe 2: Sperren, Firmen-CA, CA-Sicherung, Active-Active
+
+- **Zertifikate sperren:** ausgestellte Zertifikate mit Grund widerrufen; AV Pilot veröffentlicht Sperrlisten (CRL, 7 Tage gültig, automatisch erneuert) unter `/ca.crl` und `/ca/crl/<name>.crl`, auch per Klartext-HTTP am HTTPS-Port. Optional tragen neue Zertifikate die Adresse der Sperrliste (CRL Distribution Point). Zwischen-CAs lassen sich mit der Root sperren (Root-Sperrliste, 1 Jahr).
+- **Firmen-CA importieren:** AV Pilot arbeitet als Zwischen-CA unter der Zertifizierungsstelle der Firma (CSR wird hier erzeugt, der Schlüssel bleibt im Gerät) oder übernimmt eine vorhandene Root mit Schlüssel. Kette und Signaturen werden geprüft, die eigene Namensbeschränkung gilt zusätzlich.
+- **CA-Sicherung:** komplette CA als eigene, mit Passwort verschlüsselte Datei herunterladen und wiederherstellen.
+- **Active-Active:** jeder Knoten bekommt eine eigene Zwischen-CA unter derselben Root; ausgestellte Zertifikate und Sperrungen werden abgeglichen. Die Knoten prüfen das TLS-Zertifikat des Partners gegen die Root, sobald beide ein Zertifikat der CA nutzen (neu: `PEER_TLS_VERIFY` auto/on/off).
+- Zwischen-CA erneuern kann die alte Zwischen-CA gleich sperren. Selbstüberwachung warnt bei Problemen mit Sperrlisten.
+- F1-Hilfe (11 Sprachen) und Anleitung 21 um vier Abschnitte mit Bildern erweitert.
+- **Revoke certificates:** revoke issued certificates with a reason; AV Pilot publishes revocation lists (CRL, valid 7 days, renewed automatically) at `/ca.crl` and `/ca/crl/<name>.crl`, also over plain HTTP on the HTTPS port. Optionally new certificates carry the revocation list address (CRL distribution point). Intermediate CAs can be revoked with the root (root revocation list, 1 year).
+- **Import a company CA:** AV Pilot works as an intermediate CA under the company's certificate authority (the CSR is created here, the key stays on the device) or takes over an existing root with key. Chain and signatures are checked, the own name constraints apply in addition.
+- **CA backup:** download the complete CA as a separate password-encrypted file and restore it.
+- **Active-active:** each node gets its own intermediate CA under the same root; issued certificates and revocations are synchronised. The nodes verify the partner's TLS certificate against the root once both use a certificate of the CA (new: `PEER_TLS_VERIFY` auto/on/off).
+- Renewing the intermediate CA can revoke the old one right away. Self-monitoring warns about revocation list problems.
+- F1 help (11 languages) and guide 21 extended by four illustrated sections.
+
 ## [1.70.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.70.0) – 2026-12-17
 
 Updated cryptography libraries / Aktualisierte Kryptografie-Bibliotheken

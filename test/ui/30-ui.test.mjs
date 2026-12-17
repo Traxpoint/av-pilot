@@ -652,7 +652,7 @@ describe("Weboberfläche im Browser", opt, () => {
     assert.equal(await page.inputValue("#acfg-row-PORT input"), String(app.port));
     // Suche
     await page.fill("#acfg-filter", "PEER_");
-    assert.equal(await page.locator(".acfg-row").count(), 5);
+    assert.equal(await page.locator(".acfg-row").count(), 6);
     await page.fill("#acfg-filter", "");
     // Ändern, speichern → „nach Neustart“, Neustart-Knopf; Wert landet im Backend
     await page.fill("#acfg-row-BACKUP_KEEP input", "6");
