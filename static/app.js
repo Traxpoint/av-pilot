@@ -6074,6 +6074,8 @@ async function renderStatusboardView(pane) {
     body.appendChild(el("p", "muted small", t("sbd.admin_only")));
     return;
   }
+  const netBox = el("div", "sbd-nets");
+  body.appendChild(netBox);
   body.appendChild(el("h3", "sbd-h", t("sbd.links")));
   body.appendChild(el("p", "muted small", t("sbd.links.hint")));
   const linkBox = el("div", "sbd-link hidden");
@@ -6084,7 +6086,9 @@ async function renderStatusboardView(pane) {
   let r;
   try { r = await api("/api/status/displays"); } catch (e) { list.appendChild(el("div", "err", e.message)); return; }
   if (DEV.view !== "statusboard") return;
+  renderSbNetworks(netBox, r.interfaces || []);
   const ifaceNames = (r.interfaces || []).map((i) => i.name);
+  const ifaceText = (n) => { const x = (r.interfaces || []).find((i) => i.name === n); return x && x.label ? `${x.label} (${n})` : n; };
   const ifacePicker = (selected) => {
     const w = el("fieldset", "sbd-ifaces");
     const lg = el("legend", "", t("sbd.ifaces"));
@@ -6094,7 +6098,7 @@ async function renderStatusboardView(pane) {
       const lbl = el("label", "radio");
       const cb = el("input");
       cb.type = "checkbox"; cb.value = n; cb.checked = selected.includes(n);
-      lbl.append(cb, document.createTextNode(" " + n));
+      lbl.append(cb, document.createTextNode(" " + ifaceText(n)));
       w.appendChild(lbl);
     }
     w.appendChild(el("div", "muted small", t("sbd.ifaces.hint")));
@@ -6130,7 +6134,7 @@ async function renderStatusboardView(pane) {
     const info = el("div", "muted small");
     info.innerHTML = [
       esc(t("sbd.allow.show", { v: d.allow || t("sbd.allow.all") })),
-      esc(t("sbd.ifaces.show", { v: (d.ifaces || []).length ? d.ifaces.join(", ") : t("sbd.ifaces.all") })),
+      esc(t("sbd.ifaces.show", { v: (d.ifaces || []).length ? d.ifaces.map(ifaceText).join(", ") : t("sbd.ifaces.all") })),
       esc(d.last_used ? t("sbd.last_used", { time: fmtTime(d.last_used), ip: d.last_ip || "?" }) : t("sbd.never_used")),
       esc(t("sbd.created", { time: fmtTime(d.created_at), user: d.created_by || "-" })),
     ].join("<br>");
@@ -6173,6 +6177,47 @@ async function renderStatusboardView(pane) {
       if (box) showDisplayLink(box, x.display.name, x.key);
     } catch (e) { toast(e.message, "error"); btn.disabled = false; }
   }));
+}
+
+// LAN-Name und VLAN-IDs je Schnittstelle (Admins) – erscheinen in der Statusanzeige statt eth0 …
+function renderSbNetworks(box, ifaces) {
+  box.appendChild(el("h3", "sbd-h", t("sbd.nets")));
+  box.appendChild(el("p", "muted small", t("sbd.nets.hint")));
+  if (!ifaces.length) { box.appendChild(el("div", "muted small", t("sbd.ifaces.none"))); return; }
+  const tbl = el("table", "sbd-nets-table");
+  tbl.innerHTML = `<caption class="sr-only">${esc(t("sbd.nets"))}</caption><thead><tr><th scope="col">${esc(t("sbd.nets.iface"))}</th><th scope="col">${esc(t("sbd.nets.name"))}</th><th scope="col">${esc(t("sbd.nets.vlans"))}</th><th scope="col"><span class="sr-only">${esc(t("common.save"))}</span></th></tr></thead>`;
+  const tb = el("tbody");
+  for (const i of ifaces) {
+    const tr = el("tr");
+    const c0 = el("td");
+    c0.innerHTML = `<b>${esc(i.name)}</b><div class="muted small">${esc([t("sb.kind." + i.kind), ...(i.addrs || [])].join(" · "))}</div>` +
+      ((i.vlans_auto || []).length ? `<div class="muted small">${esc(t("sbd.nets.auto", { v: i.vlans_auto.join(", ") }))}</div>` : "");
+    const iName = el("input"); iName.type = "text"; iName.maxLength = 60; iName.value = i.label || "";
+    iName.placeholder = t("sbd.nets.name.ph");
+    iName.setAttribute("aria-label", t("sbd.nets.name.aria", { iface: i.name }));
+    const iVl = el("input"); iVl.type = "text"; iVl.maxLength = 300; iVl.value = (i.vlans || []).join(", ");
+    iVl.placeholder = (i.vlans_auto || []).length ? i.vlans_auto.join(", ") : t("sbd.nets.vlans.ph");
+    iVl.setAttribute("aria-label", t("sbd.nets.vlans.aria", { iface: i.name }));
+    const bSave = el("button", "btn small", t("common.save"));
+    bSave.setAttribute("aria-label", t("sbd.nets.save.aria", { iface: i.name }));
+    bSave.onclick = async () => {
+      bSave.disabled = true;
+      try {
+        const x = await api(`/api/status/networks/${encodeURIComponent(i.name)}`, { method: "PUT", json: { name: iName.value, vlans: iVl.value } });
+        iName.value = x.label; iVl.value = (x.vlans || []).join(", ");
+        toast(t("sbd.nets.saved", { iface: i.name }));
+      } catch (e) { toast(e.message, "error"); }
+      bSave.disabled = false;
+    };
+    for (const inp of [iName, iVl]) inp.addEventListener("keydown", (e) => { if (e.key === "Enter") bSave.click(); });
+    const c1 = el("td"); c1.appendChild(iName);
+    const c2 = el("td"); c2.appendChild(iVl);
+    const c3 = el("td"); c3.appendChild(bSave);
+    tr.append(c0, c1, c2, c3);
+    tb.appendChild(tr);
+  }
+  tbl.appendChild(tb);
+  box.appendChild(tbl);
 }
 
 function renderAlertView(pane) {
@@ -8742,7 +8787,7 @@ const HELP_GUIDES = [
   { id: "start", icon: "log-in", steps: ["login", "pwchange", "main"] },
   { id: "conn", icon: "plus", steps: ["conn"] },
   { id: "devview", icon: "activity", steps: ["devview", "devview2"] },
-  { id: "status", icon: "monitor", steps: ["status", "status-links", "status-ack"] },
+  { id: "status", icon: "monitor", steps: ["status", "status-links", "status-ack", "status-nets"] },
   { id: "device", icon: "network-tree", admin: true, steps: ["dev-new", "tree", "access"] },
   { id: "disc", icon: "radar", admin: true, steps: ["disc", "disc2", "disc-light", "disc-plat"] },
   { id: "cstd", icon: "star", admin: true, steps: ["cstd", "cstd-test", "cstd-disc"] },

@@ -136,3 +136,30 @@ test("API-STAT-03 Recht „Alarme quittieren“: Gruppe statt Admin, Betrachter 
   assert.equal((await acker.get("/api/auth/status")).json.can_ack, false);
   assert.equal((await acker.get("/api/status/overview")).json.can_ack, false);
 });
+
+test("API-STAT-04 LAN-Namen und VLAN-IDs je Schnittstelle: nur Admins, geprüft, in der Übersicht statt eth…", async () => {
+  assert.ok(DENIED.includes((await viewer.put("/api/status/networks/eth1", { name: "X", vlans: "" })).status), "Nicht-Admin benennt");
+  assert.equal((await admin.put("/api/status/networks/eth1", { name: "AV-Core", vlans: "4095" })).status, 400);
+  assert.equal((await admin.put("/api/status/networks/eth1", { name: "AV-Core", vlans: "30-20" })).status, 400);
+  assert.equal((await admin.put("/api/status/networks/eth%2F1", { name: "x", vlans: "" })).status, 400, "Schrägstrich im Namen");
+  const r = await admin.put("/api/status/networks/eth1", { name: "  Video-Wand  ", vlans: "20, 10 11-12" });
+  assert.equal(r.status, 200, r.text);
+  assert.equal(r.json.label, "Video-Wand");
+  assert.deepEqual(r.json.vlans, [10, 11, 12, 20]);
+  // Admin-Liste nennt Name und VLANs, auch für simulierte Demo-Schnittstellen
+  const l = (await admin.get("/api/status/displays")).json;
+  const e1 = l.interfaces.find((i) => i.name === "eth1");
+  assert.ok(e1, "Demo-Schnittstelle eth1 fehlt in der Admin-Liste");
+  assert.equal(e1.label, "Video-Wand");
+  // Übersicht (Sitzung und Anzeige-Link) liefert label + vlans
+  const ov = (await viewer.get("/api/status/overview")).json;
+  const t1 = ov.ifaces.find((i) => i.name === "eth1");
+  assert.equal(t1.label, "Video-Wand");
+  assert.deepEqual(t1.vlans, [10, 11, 12, 20]);
+  assert.equal(ov.ifaces.find((i) => i.name === "eth2").label, "");
+  // Beides leer = Eintrag entfernt
+  assert.equal((await admin.put("/api/status/networks/eth1", { name: "", vlans: "" })).status, 200);
+  const ov2 = (await viewer.get("/api/status/overview")).json;
+  assert.equal(ov2.ifaces.find((i) => i.name === "eth1").label, "");
+  assert.deepEqual(ov2.ifaces.find((i) => i.name === "eth1").vlans, []);
+});

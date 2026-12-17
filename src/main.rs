@@ -816,6 +816,10 @@ fn app_routes(state: Arc<AppState>) -> Router {
             post(statusboard::renew_display),
         )
         .route(
+            "/api/status/networks/{iface}",
+            put(statusboard::set_network),
+        )
+        .route(
             "/api/alerts/config",
             get(alerts::get_config).put(alerts::put_config),
         )

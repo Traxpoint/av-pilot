@@ -1653,3 +1653,7 @@ textarea.mono, input.mono, .mono { font-family: ui-monospace, monospace; font-si
 .sbd-link-row { display: flex; gap: 8px; }
 .sbd-link-row input { flex: 1; min-width: 0; font-family: monospace; font-size: 12px; }
 .sbd-form .sbd-ifaces label { flex-direction: row; align-items: center; gap: 6px; font-size: 13px; }
+.sbd-nets-table { width: 100%; max-width: 900px; border-collapse: collapse; font-size: 13px; }
+.sbd-nets-table th { text-align: left; font-weight: 600; padding: 4px 6px; border-bottom: 1px solid var(--border); }
+.sbd-nets-table td { padding: 6px; vertical-align: top; border-bottom: 1px solid var(--border); }
+.sbd-nets-table input { width: 100%; min-width: 120px; }

@@ -68,7 +68,24 @@ function devStateText(d) {
   if (d.stale) return ["circle-help", t("sb.dev.stale")];
   return ["circle-check", t("sb.dev.up")];
 }
-const ifLabel = (name) => (name ? name : t("sb.if.none"));
+// LAN-Name (vom Admin vergeben) statt Schnittstellenname; ohne Namen der Schnittstellenname
+const ifLabel = (name) => {
+  if (!name) return t("sb.if.none");
+  const i = SB.data && SB.data.ifaces ? SB.data.ifaces.find((x) => x.name === name) : null;
+  return i && i.label ? i.label : name;
+};
+// [10,20,21,22,30] → "10, 20–22, 30"
+function fmtVlans(list) {
+  const out = [];
+  for (let k = 0; k < list.length; k++) {
+    let j = k;
+    while (j + 1 < list.length && list[j + 1] === list[j] + 1) j++;
+    out.push(j - k >= 2 ? `${list[k]}–${list[j]}` : j > k ? `${list[k]}, ${list[j]}` : String(list[k]));
+    k = j;
+  }
+  return out.join(", ");
+}
+const vlanText = (i) => (i.vlans && i.vlans.length ? t(i.vlans.length === 1 ? "sb.vlan.one" : "sb.vlan.many", { v: fmtVlans(i.vlans) }) : "");
 
 // --- Einstellungen der Anzeige ------------------------------------------------
 function applyLook() {
@@ -265,6 +282,7 @@ function renderIfaces(d) {
     const c = i.devices;
     b.innerHTML =
       `<span class="sb-if-head">${icon(kindIc, 24)}<span>${esc(ifLabel(i.name))}</span></span>` +
+      (vlanText(i) ? `<span class="sb-if-vlan">${icon("tag", 18)}<span>${esc(vlanText(i))}</span></span>` : "") +
       `<span class="sb-if-state ${cls}">${icon(ic, 20)}<span>${esc(t(lvKey))}</span></span>` +
       (link ? `<span class="sb-if-line">${link}</span>` : "") +
       `<span class="sb-if-line m">${esc(kindTxt)}${i.addrs && i.addrs.length ? " · " + esc(i.addrs.join(", ")) : ""}</span>` +
@@ -278,8 +296,9 @@ function renderIfaces(d) {
       `<span class="${c.crit ? "lv-crit" : ""}">${icon("bell-ring", 16)}${esc(t("sb.n.crit", { n: c.crit }))}</span>` +
       `<span class="${c.warn ? "lv-warn" : ""}">${icon("triangle-alert", 16)}${esc(t("sb.n.warn", { n: c.warn }))}</span>` +
       `</span>`;
+    if (i.name && i.label) b.title = t("sb.if.port", { name: i.name });
     b.setAttribute("aria-label", t("sb.if.aria", {
-      name: ifLabel(i.name), state: t(lvKey), link: i.kind === "other" || i.kind === "missing" ? t("sb.kind." + i.kind) : t("sb.link." + i.oper),
+      name: ifLabel(i.name) + (vlanText(i) ? ", " + vlanText(i) : ""), state: t(lvKey), link: i.kind === "other" || i.kind === "missing" ? t("sb.kind." + i.kind) : t("sb.link." + i.oper),
       n: c.total, up: c.up, down: c.down, crit: c.crit, warn: c.warn,
     }));
     b.onclick = () => {
@@ -315,7 +334,7 @@ function renderDevices(d) {
     parts.push(
       `<li class="sb-dev lv-${lv}"><div class="sb-dev-name" title="${esc(x.name)}">${esc(x.name)}</div>` +
       `<div class="sb-dev-state ${stCls}">${icon(ic, 18)}<span>${esc(txt)}${extra}</span></div>` +
-      `<div class="sb-dev-meta" title="${esc(x.host)}">${esc(x.host)}${x.iface ? " · " + esc(x.iface) : ""}${x.group ? " · " + esc(x.group) : ""}</div></li>`
+      `<div class="sb-dev-meta" title="${esc(x.host)}">${esc(x.host)}${x.iface ? " · " + esc(ifLabel(x.iface)) : ""}${x.group ? " · " + esc(x.group) : ""}</div></li>`
     );
   }
   ul.innerHTML = parts.join("");
@@ -356,7 +375,7 @@ function renderAlerts(d) {
     else ack = `<span class="sb-alert-sub">${esc(t("sb.alert.open"))}</span>`;
     const val = alertValue(a);
     return `<tr class="lv-${lv}"><td><span class="sb-sev lv-${lv}">${icon(sev[0], 20)}${esc(sev[1])}</span></td>` +
-      `<td><div class="sb-alert-dev">${esc(a.device_name)}</div><div class="sb-alert-what">${esc(alertWhat(a))}</div>${val ? `<div class="sb-alert-sub">${esc(val)}</div>` : ""}${a.iface ? `<div class="sb-alert-sub">${esc(a.iface)}</div>` : ""}</td>` +
+      `<td><div class="sb-alert-dev">${esc(a.device_name)}</div><div class="sb-alert-what">${esc(alertWhat(a))}</div>${val ? `<div class="sb-alert-sub">${esc(val)}</div>` : ""}${a.iface ? `<div class="sb-alert-sub">${esc(ifLabel(a.iface))}</div>` : ""}</td>` +
       `<td><div>${esc(fmtDur(now - a.started))}</div><div class="sb-alert-sub">${esc(fmtTime(a.started))}</div></td>` +
       `<td>${ack}</td></tr>`;
   });

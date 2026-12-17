@@ -256,5 +256,6 @@
   "vault::tests::roundtrip": "Tresor: verschlüsseln und entschlüsseln (AES-256-GCM)",
   "vault::tests::team_key_is_created_once_under_contention": "Team-Schlüssel entsteht bei gleichzeitigen Aufrufen genau einmal",
   "vnc::bounds_tests::rejects_huge_or_empty_framebuffer": "VNC: zu große oder leere Bildschirme werden abgelehnt",
-  "vnc::bounds_tests::rejects_rect_outside_framebuffer": "VNC: Rechtecke außerhalb des Bildschirms werden abgelehnt"
+  "vnc::bounds_tests::rejects_rect_outside_framebuffer": "VNC: Rechtecke außerhalb des Bildschirms werden abgelehnt",
+  "statusboard::tests::lan_names_and_vlans": "VLAN-Eingabe (Liste, Bereiche, 1–4094, Höchstzahl), Auswertung von /proc/net/vlan/config (Eltern- und VLAN-Schnittstelle), Übersicht nimmt LAN-Name und VLANs des Admins vor den erkannten"
 }

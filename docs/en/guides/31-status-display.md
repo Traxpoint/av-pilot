@@ -15,7 +15,8 @@ alone), fully keyboard-operable and labelled for screen readers.
 1. **Overall state** at the top: *All OK*, *Warnings* or *n problem(s)*. The number of open critical alerts is also in
    the browser tab title.
 2. **Overview**: devices in total, reachable, unreachable, unknown/stale plus open critical alerts and warnings.
-3. **Network interfaces**: per LAN/Wi-Fi interface the link state and speed (from the operating system), addresses,
+3. **Network interfaces**: per LAN/Wi-Fi interface the LAN name and VLAN IDs (see below; without a name the
+   interface name such as `eth0`), the link state and speed (from the operating system), addresses,
    number of devices and alerts. AV Pilot assigns devices by their configured interface, otherwise by the matching
    subnet; the rest is listed under *Without interface*. An interface set on devices but missing on the host is shown with
    a warning. Click or Enter on an interface shows only its devices and alerts; click again to clear the filter.
@@ -30,6 +31,25 @@ contrast* (Windows).
 
 **Open the status display:** *Devices & monitoring* → **Status display** → **Open status display**. It opens in a new
 tab with your own sign-in – this works for all users.
+
+## Naming LANs and VLANs (admins)
+
+![LAN names and VLANs](../../bilder/76-lan-namen-en.png)
+
+The status display shows the LAN name and its VLAN IDs instead of `eth0` … `eth5`.
+
+1. *Devices & monitoring* → **Status display** → **LAN names and VLANs**. The table lists every interface with its kind
+   and address.
+2. **LAN name**, e.g. *AV-Core* (at most 60 characters).
+3. **VLAN IDs**, e.g. `10, 20-22` (1–4094, ranges with a hyphen, at most 64). Empty = the VLANs AV Pilot detects itself
+   (VLAN interfaces of the host, `/proc/net/vlan/config`); they are listed as *Detected* under the interface name.
+4. **Save** (or Enter). Both empty = interface name again.
+
+The names also appear in the display links and in the device and alert lists of the status display; the interface
+name is in the tile's tooltip. Stored in `/data/status-displays.json`, changes in the audit log (`display.network`).
+
+> On the Align Controller the controller assigns the networks; inside the container AV Pilot only sees the interfaces.
+> So enter names and VLAN IDs as they are set up in the controller for each interface.
 
 ## Creating a display link for a screen (admins)
 
