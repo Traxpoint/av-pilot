@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { startApp, setupAdmin, ADMIN_PASSWORD, createUser } from "../lib/harness.mjs";
 import { T, targetsUp } from "../lib/targets.mjs";
+import { oidcIdp } from "../lib/oidc-idp.mjs";
 
 const require = createRequire(import.meta.url);
 let chromium;
@@ -797,6 +798,37 @@ describe("Weboberfläche im Browser", opt, () => {
     assert.ok(await p2.isVisible('[data-prefs-theme="light"].active'));
     await p2.waitForFunction(async () => (await (await fetch("/api/auth/status", { headers: { Authorization: "Bearer " + localStorage.getItem("avpilot_token") } })).json()).ui_theme === "light");
     await p2.context().close();
+  });
+
+  test("UI-32 SSO-Anmeldung (OIDC) im echten Browser: Rückkehr vom IdP meldet an, ohne Inline-Skript", async () => {
+    const idp = await oidcIdp();
+    const app2 = await startApp();
+    try {
+      const admin = await setupAdmin(app2);
+      const r = await admin.put("/api/oidc", { enabled: true, issuer: idp.issuer, client_id: idp.clientId, client_secret: null, scopes: "openid profile email", group_claim: "groups", auto_provision: true, default_groups: [], group_mapping: [] });
+      assert.equal(r.status, 200, r.text);
+      const page = await newPage();
+      const csp = [];
+      page.on("console", (m) => /Content Security Policy/i.test(m.text()) && csp.push(m.text()));
+      await page.goto(app2.base + "/");
+      await page.waitForSelector("#modal-login:not(.hidden)");
+      await page.click("#btn-oidc-login");
+      // IdP leitet zurück → Callback → App: Anmeldefenster verschwindet, Sitzung gehört alice
+      await page.waitForURL((u) => u.origin === new URL(app2.base).origin && !u.pathname.startsWith("/api/"), { timeout: 20000 });
+      await page.waitForFunction(() => !!localStorage.getItem("avpilot_token"), null, { timeout: 20000 }).catch(() => {});
+      await page.waitForSelector("#modal-login", { state: "hidden", timeout: 20000 });
+      const token = await page.evaluate(() => localStorage.getItem("avpilot_token"));
+      assert.match(token || "", /^[0-9a-f]{32,}$/, "kein Sitzungs-Token im Browser");
+      const st = await page.evaluate(async () => (await fetch("/api/auth/status", { headers: { Authorization: "Bearer " + localStorage.getItem("avpilot_token") } })).json());
+      assert.equal(st.username, "alice");
+      // Einmal-Code steht nicht mehr in der Adresszeile, keine CSP-Verstöße
+      assert.doesNotMatch(page.url(), /oidc=/);
+      assert.deepEqual(csp, []);
+      await page.context().close();
+    } finally {
+      await app2.stop();
+      await idp.close();
+    }
   });
 
   test("UI-31 Statusanzeige: Anzeige-Link anlegen, Seite ohne Anmeldung, barrierearm bedienbar, Quittier-Anmeldung", async () => {

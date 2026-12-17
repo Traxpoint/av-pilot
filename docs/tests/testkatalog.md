@@ -240,6 +240,17 @@ Simulierte Geräte auf `127.0.0.1` (Node-Server im Test): Lightware LW3, SVSI, C
 | API-DEMO-02 | Demo entfernen | Szenario entfernen | Anzeige-Link, Demo-LAN-Namen, Gruppe, Makros, Firmware (samt Ordner), Aufträge, Vorlagen und Handbücher weg; eigener LAN-Name bleibt |
 | API-DEMO-03 | Alle Szenarien zusammen | Alle 9 Szenarien laden, Übersicht, Gruppen, „Alle entfernen“ | Jedes Laden 200 mit Anzeige-Link, Gruppe, Firmware und Installationen; kein Demo-Gerät ohne Netz; `wlan0` mit LAN-Namen; 9 Demo-Gruppen; danach keine Demo-Gruppen, -Firmware, -Anzeige-Links |
 
+### 1.18 Telnet- und VNC-Handshake – [`18-terminal-protocols.test.mjs`](../../test/integration/18-terminal-protocols.test.mjs)
+
+Gegenstellen sind kleine Simulatoren im Test selbst (kein Docker nötig): ein Telnet-Gerät, das wie echte
+Geräte Optionen aushandelt, und VNC-Server ohne Passwort in den Protokollversionen 3.8 und 3.3.
+
+| ID | Was wird geprüft | Ablauf | Erwartetes Ergebnis |
+|---|---|---|---|
+| API-TERM-01 | Telnet mit Options-Aushandlung | Simulator sendet `IAC DO/WILL …` (über zwei Pakete geteilt), ein Banner mit mehr als 64 Zeichen, dann `login:`/`Password:`; danach ein Befehl nach der Anmeldung | Antworten auf die Aushandlung kommen beim Gerät an (nicht im Browser), keine Steuerbytes im Terminal; automatische Anmeldung trotz langem Banner; Befehl nach der Anmeldung wird gesendet |
+| API-TERM-02 | VNC ohne Passwort, RFB 3.8 | Simulator bietet nur „None“ an und sendet danach das SecurityResult | Verbindung steht, Bildschirmgröße und erstes Bild kommen an |
+| API-TERM-03 | VNC ohne Passwort, RFB 3.3 | Simulator meldet `RFB 003.003` und gibt den Sicherheitstyp selbst vor | Verbindung steht, Bildschirmgröße kommt an |
+
 ---
 
 ## 2. Protokolle (Stufe `proto`)
@@ -345,9 +356,9 @@ JWKS und RS256-signierte ID-Tokens.
 
 | ID | Was wird geprüft | Ablauf | Erwartetes Ergebnis |
 |---|---|---|---|
-| PROTO-OIDC-01 | SSO-Login | OIDC konfigurieren (Gruppe `av-admins` → Admin-Gruppe), Login-Redirect, IdP, Callback | Redirect mit PKCE (S256); Benutzer `alice` angelegt, angemeldet, Admin |
+| PROTO-OIDC-01 | SSO-Login | OIDC konfigurieren (Gruppe `av-admins` → Admin-Gruppe), Login-Redirect, IdP, Callback, Einmal-Code gegen Token tauschen, Code ein zweites Mal einlösen | Redirect mit PKCE (S256); Callback leitet ohne Inline-Skript auf `/#oidc=<Einmal-Code>` weiter; Benutzer `alice` angelegt, angemeldet, Admin; zweites Einlösen 401 |
 | PROTO-OIDC-02 | Tresor bei SSO | Verbindung mit Passwort anlegen, erneut per SSO anmelden | Passwort nach zweitem Login entschlüsselbar |
-| PROTO-OIDC-03 | Gefälschter state | Callback mit unbekanntem `state` | kein Token |
+| PROTO-OIDC-03 | Gefälschter state | Callback mit unbekanntem `state` | 401, kein Einmal-Code |
 | PROTO-OIDC-04 | Manipulierte ID-Tokens | falsche Signatur; falsche audience | jeweils kein Token |
 | PROTO-OIDC-05 | Keine Kontoübernahme | lokaler Benutzer `bob`, SSO-Login mit gleichem Namen | SSO-Sitzung ist nicht das lokale Konto `bob` |
 
@@ -427,4 +438,5 @@ Datei: [`30-ui.test.mjs`](../../test/ui/30-ui.test.mjs)
 | UI-29 | Hinter einem Proxy unter `/apps/av-pilot` | Zweite App mit `APP_NAME=av-pilot`, `NETWORK_MODE=bridge`; Mini-Proxy reicht nur `/apps/av-pilot/…` (ohne Präfix) weiter; Telnet-Gegenstelle mit Echo; über den Proxy anmelden, Telnet-Verbindung anklicken, tippen; Discovery-Reiter öffnen | Anmeldung und Terminal (WebSocket) funktionieren, Echo kommt an; Hinweis „ohne Host-Netz“ sichtbar; kein Aufruf außerhalb des Präfixes |
 | UI-30 | Hilfe → Persönlich | Benutzer meldet sich mit deutschem Browser an, Hilfe → Reiter „Persönlich“ (rechts neben „Über“), Sprache „English“ wählen, Farbschema „Dunkel“; neuer Browser mit französischer Sprache meldet sich an; Kopfleiste auf „Hell“ | Seite lädt neu und öffnet den Reiter wieder, jetzt Englisch; dunkel aktiv und am Konto gespeichert; im neuen Browser Englisch und dunkel; Kopfleisten-Schalter ändert dieselbe Einstellung (Knopf im Reiter aktiv, Konto `light`) |
 | UI-31 | Statusanzeige | Admin legt in Geräte & Überwachung → Statusanzeige einen Anzeige-Link an und gibt der ersten Schnittstelle LAN-Name „UI-AV-Core“ und VLANs `10, 20-22`; zweiter Browser ohne Anmeldung öffnet ihn; Kachel „Ohne Schnittstelle“ per Tastatur filtern; Schrift größer, Farbschema bis „Hoher Kontrast“; Quittier-Anmeldung als Betrachter, dann mit Recht, abmelden; Link widerrufen, neu laden | Link `/status#key=…` (64 Hex), Schlüssel verschwindet aus der Adresszeile; Kachel zeigt „UI-AV-Core“ statt des Schnittstellennamens und „VLANs 10, 20–22“; Name und `lang="de"`; jeder Zustand mit Symbol und Text, jeder Knopf mit Namen; Filter `aria-pressed`, Ansage in der Live-Region; Schrift 20,25 px, `data-sb-theme="contrast"`; Betrachter abgewiesen („darf keine Alarme quittieren“), Quittierer angemeldet ohne gespeichertes Token; nach Widerruf „Kein Zugang … widerrufen“ |
+| UI-32 | SSO-Anmeldung im Browser | Eigene App-Instanz mit OIDC und Test-IdP; Anmeldefenster → „Single Sign-on“; IdP leitet zurück | Browser ist als `alice` angemeldet (Token im Browser-Speicher), Einmal-Code steht nicht mehr in der Adresszeile, keine Verstöße gegen die Content-Security-Policy |
 | UI-13 | Fehlerfreiheit | Sammelprüfung über alle Browser-Tests | keine `pageerror`-Ereignisse |

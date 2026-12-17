@@ -29,10 +29,21 @@ async function ssoLogin() {
   assert.equal(loc.searchParams.get("code_challenge_method"), "S256");
   await fetch(loc); // IdP: Benutzer meldet sich an
   const state = loc.searchParams.get("state");
-  const cb = await fetch(`${app.base}/api/auth/oidc/callback?code=${state}&state=${state}`);
+  // Callback leitet auf die App um (kein Inline-Skript: CSP script-src 'self');
+  // der Einmal-Code im Fragment wird wie in app.js gegen das Token getauscht.
+  const cb = await fetch(`${app.base}/api/auth/oidc/callback?code=${state}&state=${state}`, { redirect: "manual" });
   const html = await cb.text();
-  const m = html.match(/avpilot_token","([0-9a-f]+)"/);
-  return { status: cb.status, token: m && m[1], html };
+  assert.doesNotMatch(html, /<script/i, "Callback darf kein Inline-Skript enthalten");
+  const m = (cb.headers.get("location") || "").match(/#oidc=([0-9a-f]+)$/);
+  let token = null;
+  if (m) {
+    const ex = await fetch(`${app.base}/api/auth/oidc/exchange`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ticket: m[1] }) });
+    token = ex.ok ? (await ex.json()).token : null;
+    // Einmal-Code ist verbraucht
+    const again = await fetch(`${app.base}/api/auth/oidc/exchange`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ticket: m[1] }) });
+    assert.equal(again.status, 401, "Einmal-Code zweimal einlösbar");
+  }
+  return { status: cb.status, token, html: html + " " + (cb.headers.get("location") || "") };
 }
 
 test("PROTO-OIDC-01 Login per SSO: Benutzer wird angelegt, Gruppen-Mapping macht ihn zum Admin", async () => {
@@ -55,9 +66,9 @@ test("PROTO-OIDC-02 Tresor eines SSO-Benutzers bleibt über zwei Logins entschl�
 });
 
 test("PROTO-OIDC-03 Callback mit unbekanntem state wird abgewiesen", async () => {
-  const cb = await fetch(`${app.base}/api/auth/oidc/callback?code=x&state=gefaelscht`);
-  const html = await cb.text();
-  assert.doesNotMatch(html, /avpilot_token","[0-9a-f]+"/, "Token trotz gefälschtem state");
+  const cb = await fetch(`${app.base}/api/auth/oidc/callback?code=x&state=gefaelscht`, { redirect: "manual" });
+  assert.equal(cb.status, 401);
+  assert.doesNotMatch(cb.headers.get("location") || "", /#oidc=/, "Einmal-Code trotz gefälschtem state");
 });
 
 test("PROTO-OIDC-04 ID-Token mit falscher Signatur oder falscher audience wird abgewiesen", async () => {

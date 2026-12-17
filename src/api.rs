@@ -730,7 +730,7 @@ pub struct OidcCallbackQuery {
 }
 
 /// IdP-Callback: Code einlösen, validieren, provisionieren, Session ausstellen.
-/// Liefert eine kleine HTML-Seite, die das Session-Token ins localStorage legt.
+/// Leitet auf die App um; das Session-Token holt app.js mit einem Einmal-Code ab.
 pub async fn oidc_callback(
     State(state): State<Arc<AppState>>,
     headers: axum::http::HeaderMap,
@@ -768,17 +768,37 @@ pub async fn oidc_callback(
         "SSO erfolgreich",
         None,
     );
-    let html = format!(
-        "<!doctype html><html><head><meta charset=\"utf-8\"><title>SSO Login</title></head>\
-         <body><p>Anmeldung erfolgreich – Weiterleitung …</p><script>\
-         localStorage.setItem(\"avpilot_token\",{token:?});location.replace({home:?});\
-         </script></body></html>",
-        token = token,
-        home = format!("{}/", crate::apphub::request_base(&headers))
-    );
+    // Kein Inline-Skript (die CSP erlaubt nur script-src 'self'): Der Browser wird auf
+    // die App umgeleitet und bekommt im URL-Fragment einen Einmal-Code (60 s), den
+    // app.js per POST /api/auth/oidc/exchange gegen das Sitzungs-Token tauscht. Das
+    // Fragment wird nicht an Server/Proxys gesendet und landet in keinem Log.
+    let ticket = state.auth.issue_ws_ticket(&token);
+    let home = format!("{}/#oidc={ticket}", crate::apphub::request_base(&headers));
     Ok((
-        [(axum::http::header::CONTENT_TYPE, "text/html; charset=utf-8")],
-        html,
+        [(axum::http::header::CACHE_CONTROL, "no-store")],
+        axum::response::Redirect::to(&home),
+    )
+        .into_response())
+}
+
+#[derive(Deserialize)]
+pub struct OidcExchangeBody {
+    pub ticket: String,
+}
+
+/// Einmal-Code aus dem OIDC-Callback gegen das Sitzungs-Token tauschen (öffentlich;
+/// der Code ist zufällig, 60 s gültig und wird beim ersten Versuch verbraucht).
+pub async fn oidc_exchange(
+    State(state): State<Arc<AppState>>,
+    Json(b): Json<OidcExchangeBody>,
+) -> Result<axum::response::Response, ApiError> {
+    let token = state
+        .auth
+        .consume_ws_ticket(b.ticket.trim())
+        .ok_or_else(|| ApiError::unauthorized("oidc_failed"))?;
+    Ok((
+        [(axum::http::header::CACHE_CONTROL, "no-store")],
+        Json(json!({ "token": token })),
     )
         .into_response())
 }
