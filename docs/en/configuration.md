@@ -23,6 +23,14 @@ shown in guides [12 to 17](guides/12-environment-variables.md), e.g.
 | `WEB_LISTEN_ADDRS` | `0.0.0.0` | Listen only on these IP addresses (comma-separated) |
 | `BASE_PATH` | *(empty = `/`)* | Path under which a reverse proxy serves the interface, e.g. `/av-pilot`. Requests are accepted with and without the prefix ([guide 29](guides/29-align-apphub.md)) |
 
+## Sign-in & permissions
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `SESSION_IDLE_HOURS` | `8` | Hours without use after which a sign-in ends (e.g. browser closed). An open tab keeps the session active. `0` = no idle timeout |
+| `SESSION_MAX_DAYS` | `7` | Maximum lifetime of a sign-in in days (1–90), even while it is used |
+| `USER_IFACES` | *(empty = all)* | Interfaces regular users may bind connections to (field "Interface" in the connection dialog), e.g. `eth0,wlan0`. Admins may always choose any existing interface |
+
 ## Port forwarding
 
 | Variable | Default | Meaning |

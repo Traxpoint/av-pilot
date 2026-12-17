@@ -23,6 +23,14 @@ zeigen die Anleitungen [12 bis 17](../anleitungen/12-umgebungsvariablen.md), z. 
 | `WEB_LISTEN_ADDRS` | `0.0.0.0` | Nur auf diesen IP-Adressen lauschen (kommagetrennt) |
 | `BASE_PATH` | *(leer = `/`)* | Pfad, unter dem ein Reverse-Proxy die Oberfläche ausliefert, z. B. `/av-pilot`. Anfragen werden mit und ohne Präfix angenommen ([Anleitung 29](../anleitungen/29-align-apphub.md)) |
 
+## Anmeldung & Rechte
+
+| Variable | Standard | Bedeutung |
+|---|---|---|
+| `SESSION_IDLE_HOURS` | `8` | Stunden ohne Nutzung, nach denen eine Anmeldung endet (z. B. Browser geschlossen). Ein offener Tab hält die Sitzung aktiv. `0` = kein Leerlauf-Timeout |
+| `SESSION_MAX_DAYS` | `7` | Höchstdauer einer Anmeldung in Tagen (1–90), auch wenn sie laufend genutzt wird |
+| `USER_IFACES` | *(leer = alle)* | Schnittstellen, an die normale Benutzer Verbindungen binden dürfen (Feld „Schnittstelle“ im Verbindungsdialog), z. B. `eth0,wlan0`. Admins dürfen immer jede vorhandene Schnittstelle wählen |
+
 ## Port-Weiterleitungen
 
 | Variable | Standard | Bedeutung |

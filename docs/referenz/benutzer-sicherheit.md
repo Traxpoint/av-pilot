@@ -11,10 +11,12 @@ gesetzt, dient dessen Wert als Startpasswort (ohne erzwungenen Wechsel).
 ### Lokale Benutzer und 2FA
 Unter **Sicherheit → Benutzer & Gruppen** (Admins):
 - **Gruppen** mit **Admin-Flag**. Nur Admins verwalten Benutzer, Gruppen, LDAP und SSO. Der letzte aktive Admin ist geschützt.
-- **Passwort** (PBKDF2-HMAC-SHA256, 100.000 Runden) und/oder **TOTP** (RFC 6238, Einrichtung per QR-Code). Mit beidem gilt klassische 2FA. Nach Aktivierung von TOTP kann das Passwort entfernt werden; dann meldet sich der Benutzer nur mit dem Einmalcode an.
+- **Passwort** (PBKDF2-HMAC-SHA256, 600.000 Runden) und/oder **TOTP** (RFC 6238, Einrichtung per QR-Code). Mit beidem gilt klassische 2FA. Nach Aktivierung von TOTP kann das Passwort entfernt werden; dann meldet sich der Benutzer nur mit dem Einmalcode an.
 - Benutzer per **Drag & Drop** am Griff auf eine Gruppe ziehen.
 - Admins setzen Passwörter und 2FA zurück und deaktivieren Benutzer.
-- Sitzungen laufen nach 7 Tagen ab.
+- **Sitzungen** enden nach 8 Stunden ohne Nutzung (Browser geschlossen; ein offener Tab hält sie aktiv) und spätestens nach 7 Tagen. Beides ist unter **Einstellungen → Anmeldung & Rechte** änderbar (`SESSION_IDLE_HOURS`, `SESSION_MAX_DAYS`). In `auth.json` steht nur ein Hash des Sitzungs-Tokens.
+- Wer sein Passwort ändert, beendet damit alle **anderen** eigenen Sitzungen (z. B. einen vergessenen Browser); die aktuelle bleibt angemeldet.
+- Falscher Einmalcode und falsches Passwort ergeben dieselbe Meldung, unbekannte Benutzernamen brauchen gleich lange wie bekannte.
 - **Login-Bremse:** 10 Fehlversuche sperren den Benutzernamen für 60 Sekunden; zusätzlich gilt eine Grenze von 20 Fehlversuchen pro Client-IP.
 
 ### LDAP / Active Directory
@@ -50,7 +52,7 @@ Benutzer unsichtbar.
 ### Verschlüsselter Tresor
 - Jede Verbindung hat einen **Besitzer** (den Ersteller, Schloss-Icon in der Liste). Nur er sieht und ändert die Zugangsdaten; auch Admins können sie nicht lesen.
 - Passwörter und Passphrasen liegen in `data/vaults/<benutzer>.json`, verschlüsselt mit AES-256-GCM.
-- Der Schlüssel wird aus dem Benutzerpasswort abgeleitet (PBKDF2) und liegt **nur im Arbeitsspeicher**. Nach einem Neustart der App entsperrt jeder Benutzer seinen Tresor einmal mit seinem Passwort.
+- Der Schlüssel wird aus dem Benutzerpasswort abgeleitet (PBKDF2, 600.000 Runden; Tresore aus Versionen bis 1.71 werden bei der nächsten Anmeldung automatisch umgeschlüsselt) und liegt **nur im Arbeitsspeicher**. Nach einem Neustart der App entsperrt jeder Benutzer seinen Tresor einmal mit seinem Passwort.
 - Eine Passwortänderung verschlüsselt den Tresor neu. Setzt ein Admin das Passwort zurück oder löscht er den Benutzer, wird der Tresor vernichtet. Das ist Absicht: Ohne Passwort ist nichts wiederherstellbar.
 - Bei TOTP-only- und SSO-Benutzern wird der Schlüssel aus einem in `auth.json` gespeicherten Geheimnis abgeleitet. Ihr Tresor ist dann so gut geschützt wie das Datenverzeichnis.
 
@@ -69,7 +71,7 @@ Zugangsdaten (diese nur verschlüsselt im Tresor).
 - **Speicherbegrenzung:** Audit-Ereignisse werden nach `AUDIT_RETENTION_DAYS` (Standard 90) automatisch gelöscht, Traps (enthalten Quelladressen und ggf. SNMPv3-Benutzernamen) nach `TRAP_RETENTION_DAYS` (Standard wie Audit), Monitoring-Werte nach `MONITORING_RETENTION_DAYS`, das App-Log (Logging) nach höchstens 30 Tagen bzw. 1 GB. Beim Löschen eines Benutzers werden auch seine App-Log-Einträge pseudonymisiert; der Datenexport enthält sie.
 - **Löschung (Art. 17 DSGVO):** Beim Löschen eines Benutzers werden seine Audit-Einträge pseudonymisiert (Name durch Hash ersetzt, IP-Adressen entfernt) und sein Tresor vernichtet.
 - **Auskunft (Art. 15/20 DSGVO):** Jeder Benutzer exportiert unter **Sicherheit → Mein Konto** seine Daten als JSON (ohne Passwörter und private Schlüssel).
-- **Verschlüsselte Backups:** Archive optional mit Passphrase (AES-256-GCM); Wiederherstellung und Import verlangen dieselbe Passphrase.
+- **Verschlüsselte Backups:** Archive werden immer mit Passphrase (mind. 8 Zeichen, AES-256-GCM) verschlüsselt, weil sie private Schlüssel enthalten; Wiederherstellung und Import verlangen dieselbe Passphrase. Ältere, unverschlüsselte Archive lassen sich weiter einspielen.
 - **Härtung:** Security-Header (CSP, HSTS), Einmal-Tickets für WebSocket-Verbindungen und Downloads (keine Sitzungs-Tokens in URLs oder Logs), Login-Bremse, IP-Allowlist.
 - **SIEM:** Audit-Ereignisse per Syslog oder Webhook an Wazuh oder andere Systeme, mit erhöhter Priorität bei fehlgeschlagenen Logins.
 - **Lieferkette:** Dependabot, `cargo audit` und eine SBOM werden in GitHub Actions erzeugt.

@@ -1,6 +1,7 @@
 // API-AUTH: Anmeldung, erzwungener Passwortwechsel, Sitzungen, Login-Bremse, TOTP, WS-Tickets.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { startApp, client, login, setupAdmin, createUser, totp, ADMIN_PASSWORD, openWs } from "../lib/harness.mjs";
 
 let app;
@@ -119,6 +120,31 @@ test("API-AUTH-08 Gesperrter Benutzer kann sich nicht anmelden, bestehende Sitzu
   assert.equal(upd.status, 200, upd.text);
   assert.equal((await login(app.base, "gesperrt", "Gesperrt-2026-x")).status, 401);
   assert.equal((await u.get("/api/state")).status, 401, "Sitzung eines gesperrten Benutzers gilt noch");
+});
+
+test("API-AUTH-10 Sitzungen: Token nie im Klartext gespeichert, Passwortwechsel beendet andere Sitzungen", async () => {
+  const admin = await setupAdminOrLogin();
+  const u = await createUser(admin, "zweisitz", "Zwei-Sitzungen-1");
+  const other = client(app.base, (await login(app.base, "zweisitz", "Zwei-Sitzungen-1")).json.token);
+  const authJson = readFileSync(`${app.dataDir}/auth.json`, "utf8");
+  assert.ok(authJson.includes("sha256:"), "Sitzungen nicht gehasht");
+  assert.ok(!authJson.includes(other.token || "§"), "Token im Klartext in auth.json");
+  const ch = await u.post("/api/auth/password", { current_password: "Zwei-Sitzungen-1", new_password: "Zwei-Sitzungen-2" });
+  assert.equal(ch.status, 200, ch.text);
+  assert.equal((await u.get("/api/state")).status, 200, "eigene Sitzung muss weiter gelten");
+  assert.equal((await other.get("/api/state")).status, 401, "andere Sitzung gilt nach Passwortwechsel noch");
+});
+
+test("API-AUTH-11 Richtiges Passwort, falscher TOTP-Code: gleiche Antwort wie falsches Passwort", async () => {
+  const admin = await setupAdminOrLogin();
+  const u = await createUser(admin, "totp2", "Totp-Zwei-2026");
+  const b = await u.post("/api/auth/totp/begin", {});
+  assert.equal((await u.post("/api/auth/totp/enable", { code: totp(b.json.secret) })).status, 200);
+  const wrongCode = await login(app.base, "totp2", "Totp-Zwei-2026", "000000");
+  const wrongPw = await login(app.base, "totp2", "Falsch-Falsch-1", "000000");
+  assert.equal(wrongCode.status, 401);
+  assert.equal(wrongCode.status, wrongPw.status);
+  assert.equal(wrongCode.json.error, wrongPw.json.error, "Antwort verrät, dass das Passwort stimmt");
 });
 
 let adminClient;

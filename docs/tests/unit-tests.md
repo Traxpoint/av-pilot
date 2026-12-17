@@ -7,17 +7,17 @@ Die Unit-Tests stehen direkt im Quelltext (`#[cfg(test)] mod tests` am Ende jede
 Sie laufen ohne Netz und ohne externe Dienste mit `cargo test --locked` (Stufe `unit`).
 Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Test im jeweiligen Modul.
 
-**Anzahl:** 271 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
+**Anzahl:** 282 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
 
 | Modul | Bereich | Tests |
 |---|---|---|
 | [`alerts`](#alerts) | Schwellwert-Regeln, Vorlagen je Gerätetyp, Hysterese/Entprellung, Intervalle | 9 |
-| [`api`](#api) | API-Hilfen: Eingabeprüfung, Rechte, Import-IDs, Client-IP, Weiterleitungsregeln | 9 |
+| [`api`](#api) | API-Hilfen: Eingabeprüfung, Rechte, Import-IDs, Client-IP, Weiterleitungsregeln | 10 |
 | [`appcfg`](#appcfg) |  | 8 |
 | [`apphub`](#apphub) |  | 7 |
 | [`applog`](#applog) | App-Log: Rotation, Filter, Grenzen, Archiv, Pseudonymisierung | 5 |
 | [`audit`](#audit) | Audit-Log: Rotation, Aufbewahrung, Pseudonymisierung | 5 |
-| [`auth`](#auth) | Anmeldung, Passwort-Hashing, TOTP, Sitzungen, Login-Bremse, Gruppenrechte | 24 |
+| [`auth`](#auth) | Anmeldung, Passwort-Hashing, TOTP, Sitzungen, Login-Bremse, Gruppenrechte | 29 |
 | [`av`](#av) | AV-/Licht-Erkennung aus mDNS, SAP/SDP, QDP, Ports, OUI, sysDescr, sACN/Art-Net | 13 |
 | [`backup`](#backup) |  | 12 |
 | [`ca`](#ca) |  | 8 |
@@ -27,7 +27,7 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`devapi`](#devapi) |  | 5 |
 | [`devices`](#devices) | Geräte-Inventar, Eingaben, Rechte für Betrachter, Trap-Verarbeitung | 11 |
 | [`discovery`](#discovery) | Discovery: Ziel-Parser, Grenzen, Schnittstellenprüfung | 6 |
-| [`forward`](#forward) | Port-Weiterleitungen: CIDR-Listen, Bind-Regeln, SOCKS5 | 5 |
+| [`forward`](#forward) | Port-Weiterleitungen: CIDR-Listen, Bind-Regeln, SOCKS5 | 6 |
 | [`fsutil`](#fsutil) |  | 3 |
 | [`fwjobs`](#fwjobs) |  | 5 |
 | [`fwsvc`](#fwsvc) |  | 7 |
@@ -54,7 +54,7 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`sync`](#sync) | Sperren ohne Vergiftung (lk/rd/wr) | 1 |
 | [`tftp`](#tftp) | TFTP-Server: Anfragen, Pfade, Sitzungsgrenzen | 5 |
 | [`trapmail`](#trapmail) | Trap-Mails: Filter, Drosselung | 5 |
-| [`vault`](#vault) | Tresor: AES-GCM, Schlüsselableitung, Team-Schlüssel | 5 |
+| [`vault`](#vault) | Tresor: AES-GCM, Schlüsselableitung, Team-Schlüssel | 9 |
 | [`vnc`](#vnc) | VNC/RFB: Größenprüfungen, Kodierungen | 2 |
 
 ## alerts
@@ -86,6 +86,7 @@ Datei: [`src/api.rs`](../../src/api.rs) – API-Hilfen: Eingabeprüfung, Rechte,
 | `api::client_ip_tests::x_real_ip_only_from_trusted_proxy` | X-Real-IP wird nur von vertrauenswürdigen Proxys übernommen |
 | `api::import_tests::import_accepts_normal_ids` | Import nimmt normale IDs an |
 | `api::import_tests::import_rejects_path_traversal_key_id` | Import weist Schlüssel-IDs mit Pfadanteilen (../) ab |
+| `api::ownership_tests::bind_device_checked` | Schnittstelle einer Verbindung: gültiger Name, vorhanden, Freigabeliste USER_IFACES für Nicht-Admins |
 | `api::ownership_tests::foreign_keys_are_not_usable` | Fremde SSH-Schlüssel können nicht für eigene Verbindungen benutzt werden |
 | `api::ownership_tests::legacy_connections_are_migrated_to_team_vault` | Alte Verbindungen ohne Besitzer wandern in den Team-Tresor |
 
@@ -157,6 +158,7 @@ Datei: [`src/auth.rs`](../../src/auth.rs) – Anmeldung, Passwort-Hashing, TOTP,
 | `ip_rate_limit_locks_after_max_fails` | IP-Login-Bremse sperrt nach der Höchstzahl an Fehlversuchen |
 | `ldap_provision_never_takes_over_or_reenables` | LDAP-Anmeldung übernimmt keine lokalen Konten und reaktiviert keine gesperrten |
 | `ldap_rejects_empty_password_before_bind` | LDAP mit leerem Passwort wird vor dem Bind abgelehnt (kein anonymer Bind) |
+| `legacy_vault_rekeyed_to_new_rounds_on_login` | Tresor mit 100 000 PBKDF2-Runden wird beim Login auf 600 000 umgeschlüsselt, Einträge bleiben lesbar |
 | `migration_empty_keeps_open` | Migration ohne alte Daten |
 | `migration_old_format` | Altes auth.json-Format wird übernommen |
 | `must_change_password_serde` | Kennzeichen „Passwort ändern“ wird gespeichert und geladen |
@@ -164,12 +166,16 @@ Datei: [`src/auth.rs`](../../src/auth.rs) – Anmeldung, Passwort-Hashing, TOTP,
 | `oidc_disabled_account_stays_disabled` | Gesperrtes OIDC-Konto bleibt gesperrt |
 | `oidc_maps_by_subject_not_by_name` | OIDC ordnet über issuer|sub zu, nie über den Namen |
 | `oidc_never_takes_over_local_accounts` | OIDC übernimmt nie lokale Konten mit gleichem Namen |
+| `password_change_can_end_other_sessions` | Nach dem Passwortwechsel enden die anderen Sitzungen des Benutzers, die aktuelle bleibt |
 | `password_roundtrip` | Passwort-Hash (PBKDF2, 600 000 Runden) prüft richtiges und falsches Passwort; alte Hashes mit 100 000 Runden gelten weiter und werden als erneuerungsbedürftig erkannt |
+| `session_ends_after_idle_time_and_max_age` | Sitzung endet nach 8 h ohne Nutzung bzw. nach der Höchstdauer; Nutzung wird vermerkt |
 | `session_restricted_until_password_changed` | Sitzung bleibt bis zum Passwortwechsel eingeschränkt |
+| `sessions_stored_hashed_and_legacy_tokens_migrated` | auth.json enthält nur SHA-256 der Sitzungs-Tokens; Sitzungen im Altformat werden beim Laden umgestellt und gelten weiter |
 | `sftp_password_rules` | SFTP-Login: nur Konten mit Passwort, ohne TOTP und ohne Standardpasswort |
 | `totp_code_only_once_per_user` | TOTP: ein Code gilt je Benutzer nur einmal (kein Wiederverwenden mitgelesener Codes), unabhängig von Groß-/Kleinschreibung |
 | `totp_rfc6238_vector` | TOTP stimmt mit dem Testvektor aus RFC 6238 überein |
 | `ui_prefs_per_user_persist_and_validate` | Sprache und Farbschema pro Benutzer: nur erlaubte Werte, nur übergebene Felder ändern sich, bleiben nach Neustart erhalten, leer = Browser-/OS-Vorgabe |
+| `wrong_totp_gives_same_error_as_wrong_password` | Falscher TOTP-Code bei richtigem Passwort liefert dieselbe Meldung wie ein falsches Passwort |
 | `ws_ticket_expires` | WebSocket-Ticket läuft nach 60 s ab |
 | `ws_ticket_single_use` | WebSocket-Ticket gilt nur einmal |
 
@@ -315,6 +321,7 @@ Datei: [`src/forward.rs`](../../src/forward.rs) – Port-Weiterleitungen: CIDR-L
 | `bind_addr_parsing` | Bind-Adressen von Weiterleitungen werden geprüft |
 | `cidr_allowlist` | CIDR-Freigabelisten (FORWARD_ALLOW/WEB_ALLOW) treffen richtig |
 | `policy_parsing` | Freigabe-Richtlinie für Weiterleitungen wird gelesen |
+| `remote_target_loopback_admin_only` | Remote-Weiterleitung auf Loopback/localhost/0.0.0.0 nur für Admins |
 | `rule_checks` | Weiterleitungsregeln: offene SOCKS-Proxys ohne Anmeldung werden abgelehnt |
 | `socks_handshake_auth` | SOCKS5-Handshake mit Benutzername/Passwort (RFC 1929) |
 
@@ -631,8 +638,12 @@ Datei: [`src/vault.rs`](../../src/vault.rs) – Tresor: AES-GCM, Schlüsselablei
 | `corrupt_files_are_never_overwritten` | Beschädigte Geheimnisdatei wird beiseitegelegt statt überschrieben; beschädigter Team-Schlüssel wird nie ersetzt |
 | `device_secrets_encrypted` | Geräte-Geheimnisse liegen verschlüsselt auf der Platte |
 | `encrypted_export_roundtrip_and_legacy_format` | Verschlüsselter Export/Archiv, auch altes Format |
+| `export_uses_new_rounds_and_reads_old` | Verschlüsselte Exporte/Archive nutzen 600 000 Runden, unsinnige Rundenzahlen werden abgelehnt |
+| `old_vault_file_names_migrated_only_when_unambiguous` | Alte Tresor-Dateinamen werden nur umbenannt, wenn sie eindeutig einem Benutzer gehören |
+| `rekey_is_all_or_nothing` | Umschlüsseln ändert nichts, wenn ein Eintrag nicht lesbar ist; beim Passwortwechsel bleiben solche Einträge stehen |
 | `roundtrip` | Tresor: verschlüsseln und entschlüsseln (AES-256-GCM) |
 | `team_key_is_created_once_under_contention` | Team-Schlüssel entsteht bei gleichzeitigen Aufrufen genau einmal |
+| `vault_names_unique_and_team_vault_separate` | Tresor-Dateinamen eindeutig („a b“ ≠ „a_b“); Benutzer „_team“ berührt den Team-Tresor nicht |
 
 ## vnc
 

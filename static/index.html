@@ -392,8 +392,8 @@
           <button class="btn primary" id="btn-create-archive" data-i18n="arch.create">+ Create archive now</button>
           <span class="muted" data-i18n="arch.create.note">Archives always contain all data including credentials</span>
         </div>
-        <label><span data-i18n="arch.passphrase">Passphrase (optional, for encrypted backups)</span>
-          <input id="arc-passphrase" type="password" autocomplete="new-password" data-i18n-ph="arch.passphrase.ph" placeholder="(unencrypted if empty)">
+        <label><span data-i18n="arch.passphrase">Passphrase (required for new archives, min. 8 characters)</span>
+          <input id="arc-passphrase" type="password" autocomplete="new-password" data-i18n-ph="arch.passphrase.ph" placeholder="min. 8 characters">
           <span class="form-hint" data-i18n="arch.passphrase.hint">With a passphrase the archive is encrypted (AES-256-GCM). Restore/import requires the same passphrase.</span>
         </label>
       </details>
@@ -404,8 +404,8 @@
           <label class="radio"><input type="radio" name="arc-mode" id="arc-merge" checked> <span data-i18n="arch.import.merge">Merge (skip duplicates)</span></label>
           <label class="radio"><input type="radio" name="arc-mode" id="arc-replace"> <span data-i18n="arch.import.replace">Replace (deletes existing data!)</span></label>
         </div>
-        <label><span data-i18n="arch.passphrase">Passphrase (optional, for encrypted backups)</span>
-          <input id="arc-import-pass" type="password" autocomplete="new-password" data-i18n-ph="arch.passphrase.ph" placeholder="(unencrypted if empty)">
+        <label><span data-i18n="arch.passphrase">Passphrase (required for new archives, min. 8 characters)</span>
+          <input id="arc-import-pass" type="password" autocomplete="new-password" data-i18n-ph="arch.passphrase.ph" placeholder="min. 8 characters">
         </label>
         <button class="btn primary" id="btn-do-arc-import" data-i18n="arch.import.btn">Import</button>
       </details>

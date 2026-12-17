@@ -149,6 +149,7 @@ const fn int0(min: i64, max: i64) -> Kind {
 /// Gruppen in Anzeigereihenfolge.
 pub const GROUPS: &[&str] = &[
     "web",
+    "security",
     "forward",
     "firmware",
     "snmp",
@@ -174,6 +175,10 @@ pub const CATALOG: &[Def] = &[
     crit("WEB_ALLOW", Kind::CidrList, ""),
     crit("TRUSTED_PROXIES", Kind::CidrList, ""),
     crit("BASE_PATH", Kind::Text, ""),
+    // Anmeldung & Rechte
+    d("SESSION_IDLE_HOURS", "security", int0(1, 720), "8"),
+    d("SESSION_MAX_DAYS", "security", int(1, 90), "7"),
+    d("USER_IFACES", "security", Kind::Text, ""),
     // Port-Weiterleitungen
     d(
         "FORWARD_PUBLIC",

@@ -1606,23 +1606,11 @@ pub async fn alert_summary(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     crate::devices::require_viewer(&state, &headers)?;
     let st = state.clone();
-    let open = tokio::task::spawn_blocking(move || st.devices.db.list_alerts(true, None, 2000))
-        .await
-        .map_err(|e| ApiError::internal(e.into()))?;
-    let crit = open.iter().filter(|a| a.severity == 2).count();
-    let warn = open.iter().filter(|a| a.severity == 1).count();
-    let unacked = open.iter().filter(|a| a.acked_at.is_none()).count();
-    // Für das Zahlen-Symbol zählen nur unquittierte Alarme: sind alle quittiert,
-    // verschwindet es, bis ein neuer Alarm auftritt (oder einer eskaliert).
-    let crit_unacked = open
-        .iter()
-        .filter(|a| a.severity == 2 && a.acked_at.is_none())
-        .count();
-    let warn_unacked = open
-        .iter()
-        .filter(|a| a.severity == 1 && a.acked_at.is_none())
-        .count();
-    let newest = open.iter().map(|a| a.updated).max();
+    // Zählen per SQL: auch bei sehr vielen offenen Alarmen schnell und vollständig
+    let (crit, warn, unacked, crit_unacked, warn_unacked, newest) =
+        tokio::task::spawn_blocking(move || st.devices.db.open_alert_counts())
+            .await
+            .map_err(|e| ApiError::internal(e.into()))?;
     Ok(Json(json!({
         "critical": crit,
         "warning": warn,

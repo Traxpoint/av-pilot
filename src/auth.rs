@@ -19,12 +19,19 @@ use sha2::Sha256;
 
 use crate::models::{new_id, now_epoch};
 
-const SESSION_TTL_SECS: i64 = 7 * 24 * 3600;
+/// Höchstdauer einer Sitzung (Standard, Einstellung SESSION_MAX_DAYS).
+const SESSION_MAX_DAYS_DEFAULT: i64 = 7;
+/// Leerlauf bis zum Abmelden (Standard, Einstellung SESSION_IDLE_HOURS; 0 = aus).
+const SESSION_IDLE_HOURS_DEFAULT: i64 = 8;
+/// „Zuletzt genutzt“ wird höchstens so oft aktualisiert (Sekunden).
+const SESSION_TOUCH_SECS: i64 = 60;
+/// Präfix der gespeicherten Sitzungsschlüssel: in auth.json steht nur der
+/// SHA-256 des Tokens, nie das Token selbst (Audit N4).
+const SESSION_KEY_PREFIX: &str = "sha256:";
 const TOTP_STEP_SECS: u64 = 30;
-const PBKDF2_ITERATIONS: u32 = 100_000;
 /// Passwort-Hashes (OWASP-Empfehlung für PBKDF2-HMAC-SHA256). Ältere Hashes mit weniger
-/// Runden werden bei der nächsten erfolgreichen Anmeldung neu berechnet. Die Ableitung
-/// des Tresor-Schlüssels bleibt bei PBKDF2_ITERATIONS (sonst wären Tresore unlesbar).
+/// Runden werden bei der nächsten erfolgreichen Anmeldung neu berechnet. Der
+/// Tresor-Schlüssel hat eigene Runden (vault::KDF_ITER, Umschlüsselung beim Login).
 const PASSWORD_ITERATIONS: u32 = 600_000;
 const TOTP_PENDING_TTL_SECS: i64 = 600;
 
@@ -180,7 +187,47 @@ pub struct UserGroup {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Session {
     pub username: String,
+    /// Ablauf (Anmeldung + SESSION_MAX_DAYS)
     pub exp: i64,
+    /// Letzte Nutzung (für das Leerlauf-Timeout; 0 = unbekannt/Altformat)
+    #[serde(default)]
+    pub last_seen: i64,
+}
+
+/// Sitzungsdauer aus den Einstellungen: (Höchstdauer, Leerlauf; 0 = kein Leerlauf-Timeout).
+fn session_limits() -> (i64, i64) {
+    let num = |k: &str, d: i64| {
+        crate::appcfg::var(k)
+            .ok()
+            .and_then(|v| v.trim().parse::<i64>().ok())
+            .filter(|v| *v >= 0)
+            .unwrap_or(d)
+    };
+    let max_days = num("SESSION_MAX_DAYS", SESSION_MAX_DAYS_DEFAULT).clamp(1, 90);
+    let idle_h = num("SESSION_IDLE_HOURS", SESSION_IDLE_HOURS_DEFAULT).min(720);
+    (max_days * 86_400, idle_h * 3_600)
+}
+
+/// Vergleichs-Hash für unbekannte/gesperrte Benutzer: dieselbe PBKDF2-Arbeit wie
+/// eine echte Prüfung, damit die Antwortzeit keine Benutzernamen verrät (N5).
+fn dummy_password_check(password: Option<&str>) {
+    static DUMMY: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    let h = DUMMY.get_or_init(|| hash_password("av-pilot-dummy"));
+    let _ = verify_password(password.unwrap_or(""), h);
+}
+
+/// Schlüssel einer Sitzung in auth.json und im RAM: SHA-256 des Tokens.
+pub fn session_key(token: &str) -> String {
+    use sha2::Digest;
+    format!(
+        "{SESSION_KEY_PREFIX}{}",
+        hex_encode(&Sha256::digest(token.as_bytes()))
+    )
+}
+
+/// Ist die Sitzung (noch) gültig? Ablauf und Leerlauf.
+fn session_valid(s: &Session, now: i64, idle: i64) -> bool {
+    s.exp > now && (idle == 0 || s.last_seen == 0 || now - s.last_seen <= idle)
 }
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
@@ -341,6 +388,24 @@ impl Auth {
         Self::flag_default_passwords(&mut file);
         let now = now_epoch();
         file.sessions.retain(|_, s| s.exp > now);
+        // Sitzungen aus Versionen bis 1.71 (Token im Klartext) auf SHA-256 umstellen;
+        // Höchstdauer gilt ab jetzt auch für sie. Leerlauf zählt ab dem Start neu.
+        let (max_secs, _) = session_limits();
+        file.sessions = std::mem::take(&mut file.sessions)
+            .into_iter()
+            .map(|(k, mut s)| {
+                s.exp = s.exp.min(now + max_secs);
+                s.last_seen = now;
+                if k.starts_with(SESSION_KEY_PREFIX) {
+                    (k, s)
+                } else {
+                    (session_key(&k), s)
+                }
+            })
+            .collect();
+        // Tresordateien aus dem alten Namensschema (Audit N2)
+        let names: Vec<String> = file.users.iter().map(|u| u.username.clone()).collect();
+        crate::vault::migrate_file_names(path.parent().unwrap_or(Path::new(".")), &names);
         let auth = Self {
             path,
             file: RwLock::new(file),
@@ -362,8 +427,76 @@ impl Auth {
     // Vault-Schlüsselverwaltung (nur RAM)
     // -----------------------------------------------------------------------
 
-    /// Leitet den Vault-Schlüssel eines Benutzers ab (Passwort; TOTP-only: Secret).
+    /// Leitet den Vault-Schlüssel eines Benutzers ab (Passwort; TOTP-only: Secret),
+    /// mit den Runden, die im Tresor vermerkt sind.
     fn derive_vault_key(&self, username: &str, password: Option<&str>) -> Option<[u8; 32]> {
+        let iter = {
+            let file = self.file.rd();
+            let user = file
+                .users
+                .iter()
+                .find(|u| u.username.eq_ignore_ascii_case(username))?;
+            crate::vault::kdf_iter(self.data_dir(), &user.username)
+        };
+        self.derive_vault_key_iter(username, password, iter)
+    }
+
+    /// Wie [`Self::derive_vault_key`]; ist der Tresor noch mit weniger Runden
+    /// verschlüsselt (bis v1.71: 100 000), wird er gleich auf
+    /// [`crate::vault::KDF_ITER`] umgeschlüsselt. Nur nach erfolgreicher Anmeldung
+    /// bzw. Entsperrung aufrufen.
+    fn vault_key_upgraded(&self, username: &str, password: Option<&str>) -> Option<[u8; 32]> {
+        let (canon, iter) = {
+            let file = self.file.rd();
+            let user = file
+                .users
+                .iter()
+                .find(|u| u.username.eq_ignore_ascii_case(username))?;
+            (
+                user.username.clone(),
+                crate::vault::kdf_iter(self.data_dir(), &user.username),
+            )
+        };
+        let key = self.derive_vault_key_iter(&canon, password, iter)?;
+        if iter >= crate::vault::KDF_ITER {
+            return Some(key);
+        }
+        let new_key = self.derive_vault_key_iter(&canon, password, crate::vault::KDF_ITER)?;
+        match crate::vault::rekey(
+            self.data_dir(),
+            &canon,
+            &key,
+            &new_key,
+            crate::vault::KDF_ITER,
+            false,
+        ) {
+            Ok(n) => {
+                tracing::info!(
+                    "Tresor von {canon} auf {} PBKDF2-Runden umgeschlüsselt ({n} Einträge)",
+                    crate::vault::KDF_ITER
+                );
+                // Andere offene Sitzungen dieses Benutzers nutzen ab jetzt den neuen Schlüssel
+                let mut keys = self.vault_keys.lk();
+                for v in keys.values_mut() {
+                    if *v == key {
+                        *v = new_key;
+                    }
+                }
+                Some(new_key)
+            }
+            Err(e) => {
+                tracing::warn!("Tresor von {canon} nicht umgeschlüsselt: {e}");
+                Some(key)
+            }
+        }
+    }
+
+    fn derive_vault_key_iter(
+        &self,
+        username: &str,
+        password: Option<&str>,
+        iter: u32,
+    ) -> Option<[u8; 32]> {
         let file = self.file.rd();
         let user = file
             .users
@@ -371,20 +504,20 @@ impl Auth {
             .find(|u| u.username.eq_ignore_ascii_case(username))?;
         let salt = crate::vault::salt(self.data_dir(), &user.username);
         match password {
-            Some(pw) => Some(pbkdf2_sha256(pw.as_bytes(), &salt, PBKDF2_ITERATIONS)),
+            Some(pw) => Some(pbkdf2_sha256(pw.as_bytes(), &salt, iter)),
             None => {
                 // TOTP-only-Benutzer: Ableitung aus dem TOTP-Secret; externe
                 // Benutzer (OIDC): aus dem stabilen vault_secret
                 user.totp_secret
                     .as_ref()
                     .or(user.vault_secret.as_ref())
-                    .map(|s| pbkdf2_sha256(s.as_bytes(), &salt, PBKDF2_ITERATIONS))
+                    .map(|s| pbkdf2_sha256(s.as_bytes(), &salt, iter))
             }
         }
     }
 
     pub fn vault_key_for(&self, token: &str) -> Option<[u8; 32]> {
-        self.vault_keys.lk().get(token).copied()
+        self.vault_keys.lk().get(&session_key(token)).copied()
     }
 
     /// Vault nach Login entsperren (Passwort neu eingeben).
@@ -405,12 +538,12 @@ impl Auth {
         };
         // Bei TOTP-only-Benutzern reicht die Session selbst (Schlüssel aus Secret)
         let key = if user_has_pw {
-            self.derive_vault_key(&username, Some(password))
+            self.vault_key_upgraded(&username, Some(password))
         } else {
-            self.derive_vault_key(&username, None)
+            self.vault_key_upgraded(&username, None)
         };
         let key = key.ok_or("invalid_credentials")?;
-        self.vault_keys.lk().insert(token.to_string(), key);
+        self.vault_keys.lk().insert(session_key(token), key);
         Ok(())
     }
 
@@ -423,7 +556,7 @@ impl Auth {
         };
         // Gesperrt, wenn der Benutzer eine nicht-leere Vault hat und kein Schlüssel im RAM liegt
         !crate::vault::is_empty(self.data_dir(), &username)
-            && !self.vault_keys.lk().contains_key(token)
+            && !self.vault_keys.lk().contains_key(&session_key(token))
     }
 
     /// Liest das aktuelle Format; migriert das alte Einzel-Passwort-Format.
@@ -477,6 +610,7 @@ impl Auth {
                         Session {
                             username: "admin".to_string(),
                             exp,
+                            last_seen: 0,
                         },
                     );
                 } else if let Some(o) = v.as_object() {
@@ -486,7 +620,14 @@ impl Auth {
                         .unwrap_or("admin")
                         .to_string();
                     let exp = o.get("exp").and_then(|e| e.as_i64()).unwrap_or(0);
-                    f.sessions.insert(k.clone(), Session { username, exp });
+                    f.sessions.insert(
+                        k.clone(),
+                        Session {
+                            username,
+                            exp,
+                            last_seen: 0,
+                        },
+                    );
                 }
             }
         }
@@ -525,11 +666,10 @@ impl Auth {
             });
         }
         let token = token?;
+        let key = session_key(token);
+        self.touch_session(&key)?;
         let file = self.file.rd();
-        let session = file.sessions.get(token)?;
-        if session.exp <= now_epoch() {
-            return None;
-        }
+        let session = file.sessions.get(&key)?;
         let is_admin = Self::user_is_admin(&file, &session.username);
         let user = file.users.iter().find(|u| u.username == session.username);
         let groups = user.map(|u| u.groups.clone()).unwrap_or_default();
@@ -584,12 +724,67 @@ impl Auth {
             .any(|gid| file.groups.iter().any(|g| &g.id == gid && g.admin))
     }
 
-    pub fn session_username(&self, token: &str) -> Option<String> {
-        let file = self.file.rd();
-        let s = file.sessions.get(token)?;
-        if s.exp <= now_epoch() {
+    /// Prüft Ablauf und Leerlauf einer Sitzung und vermerkt die Nutzung
+    /// (höchstens einmal pro Minute). Abgelaufene Sitzungen werden entfernt.
+    fn touch_session(&self, key: &str) -> Option<()> {
+        let now = now_epoch();
+        let (_, idle) = session_limits();
+        let (valid, stale) = {
+            let file = self.file.rd();
+            let s = file.sessions.get(key)?;
+            (
+                session_valid(s, now, idle),
+                now - s.last_seen >= SESSION_TOUCH_SECS,
+            )
+        };
+        if !valid {
+            self.file.wr().sessions.remove(key);
+            self.vault_keys.lk().remove(key);
             return None;
         }
+        if stale {
+            if let Some(s) = self.file.wr().sessions.get_mut(key) {
+                s.last_seen = now;
+            }
+        }
+        Some(())
+    }
+
+    /// Alle anderen Sitzungen eines Benutzers beenden (nach Passwortwechsel).
+    /// `keep_token` = die Sitzung, in der gewechselt wurde.
+    pub fn end_other_sessions(&self, username: &str, keep_token: Option<&str>) -> usize {
+        let keep = keep_token.map(session_key);
+        let removed: Vec<String> = {
+            let mut file = self.file.wr();
+            let ids: Vec<String> = file
+                .sessions
+                .iter()
+                .filter(|(k, s)| {
+                    s.username.eq_ignore_ascii_case(username) && Some(k.as_str()) != keep.as_deref()
+                })
+                .map(|(k, _)| k.clone())
+                .collect();
+            for k in &ids {
+                file.sessions.remove(k);
+            }
+            ids
+        };
+        if !removed.is_empty() {
+            let mut keys = self.vault_keys.lk();
+            for k in &removed {
+                keys.remove(k);
+            }
+            drop(keys);
+            self.persist();
+        }
+        removed.len()
+    }
+
+    pub fn session_username(&self, token: &str) -> Option<String> {
+        let key = session_key(token);
+        self.touch_session(&key)?;
+        let file = self.file.rd();
+        let s = file.sessions.get(&key)?;
         Some(s.username.clone())
     }
 
@@ -726,7 +921,10 @@ impl Auth {
                     .iter()
                     .find(|u| u.username.eq_ignore_ascii_case(username));
                 match user {
-                    Some(u) if !u.enabled => FirstStep::Invalid,
+                    Some(u) if !u.enabled => {
+                        dummy_password_check(password);
+                        FirstStep::Invalid
+                    }
                     Some(u) if !u.ldap => {
                         // Lokale Authentifizierung
                         match &u.password_hash {
@@ -758,6 +956,8 @@ impl Auth {
                                 _ => FirstStep::Invalid,
                             }
                         } else if user.is_none() {
+                            // gleiche Rechenzeit wie bei bekannten Benutzern (N5)
+                            dummy_password_check(password);
                             FirstStep::Invalid
                         } else {
                             FirstStep::LdapNotEnabled
@@ -812,7 +1012,9 @@ impl Auth {
                         .map(|c| verify_totp_once(&user.username, secret, c))
                         .unwrap_or(false);
                     if !ok {
-                        return Err("invalid_totp");
+                        // Gleiche Meldung wie bei falschem Passwort: sonst verriete
+                        // die Antwort, dass das Passwort stimmt (N5)
+                        return Err("invalid_credentials");
                     }
                 }
             }
@@ -845,7 +1047,8 @@ impl Auth {
             uuid::Uuid::new_v4().simple(),
             uuid::Uuid::new_v4().simple()
         );
-        let exp = now_epoch() + SESSION_TTL_SECS;
+        let now = now_epoch();
+        let exp = now + session_limits().0;
         let mut file = self.file.wr();
         let uname = file
             .users
@@ -855,16 +1058,17 @@ impl Auth {
             .unwrap_or_else(|| username.to_string());
         let is_admin = Self::user_is_admin(&file, &uname);
         file.sessions.insert(
-            token.clone(),
+            session_key(&token),
             Session {
                 username: uname.clone(),
                 exp,
+                last_seen: now,
             },
         );
         drop(file);
         // Vault-Schlüssel für diese Session ableiten und im RAM halten
-        if let Some(key) = self.derive_vault_key(&uname, password) {
-            self.vault_keys.lk().insert(token.clone(), key);
+        if let Some(key) = self.vault_key_upgraded(&uname, password) {
+            self.vault_keys.lk().insert(session_key(&token), key);
         }
         self.persist();
         Ok((token, exp, is_admin))
@@ -1082,7 +1286,8 @@ impl Auth {
             uuid::Uuid::new_v4().simple(),
             uuid::Uuid::new_v4().simple()
         );
-        let exp = now_epoch() + SESSION_TTL_SECS;
+        let now = now_epoch();
+        let exp = now + session_limits().0;
         let mut file = self.file.wr();
         let user = file
             .users
@@ -1092,15 +1297,16 @@ impl Auth {
         let uname = user.username.clone();
         let is_admin = Self::user_is_admin(&file, &uname);
         file.sessions.insert(
-            token.clone(),
+            session_key(&token),
             Session {
                 username: uname.clone(),
                 exp,
+                last_seen: now,
             },
         );
         drop(file);
-        if let Some(key) = self.derive_vault_key(&uname, None) {
-            self.vault_keys.lk().insert(token.clone(), key);
+        if let Some(key) = self.vault_key_upgraded(&uname, None) {
+            self.vault_keys.lk().insert(session_key(&token), key);
         }
         self.persist();
         Ok((token, exp, is_admin))
@@ -1208,8 +1414,9 @@ impl Auth {
     }
 
     pub fn logout(&self, token: &str) {
-        self.file.wr().sessions.remove(token);
-        self.vault_keys.lk().remove(token);
+        let key = session_key(token);
+        self.file.wr().sessions.remove(&key);
+        self.vault_keys.lk().remove(&key);
         self.persist();
     }
 
@@ -1253,9 +1460,10 @@ impl Auth {
             user.must_change_password = false;
         }
         // Tresor mit neuem Schlüssel neu verschlüsseln
-        if let (Some(old_key), Some(new_key)) =
-            (old_key, self.derive_vault_key(username, Some(new)))
-        {
+        if let (Some(old_key), Some(new_key)) = (
+            old_key,
+            self.derive_vault_key_iter(username, Some(new), crate::vault::KDF_ITER),
+        ) {
             let _ = crate::vault::reencrypt(self.data_dir(), username, &old_key, &new_key);
             // RAM-Schlüssel aller Sessions dieses Benutzers austauschen
             let sessions: Vec<String> = {
@@ -2263,6 +2471,138 @@ mod tests {
         assert!(!auth.list_users()[0].must_change_password);
         assert!(block_on(auth.login("admin", Some(DEFAULT_ADMIN_PASSWORD), None)).is_err());
         assert!(block_on(auth.login("admin", Some("neues-geheimnis"), None)).is_ok());
+    }
+
+    #[test]
+    fn sessions_stored_hashed_and_legacy_tokens_migrated() {
+        let dir = TempDir::new();
+        let auth = Auth::load(&dir.0).unwrap();
+        let (token, _, _) =
+            block_on(auth.login("admin", Some(DEFAULT_ADMIN_PASSWORD), None)).unwrap();
+        let raw = std::fs::read_to_string(dir.0.join("auth.json")).unwrap();
+        assert!(!raw.contains(&token), "Token im Klartext in auth.json");
+        assert!(raw.contains(&session_key(&token)));
+        // Sitzung im Altformat (Token als Schlüssel) wird beim Laden gehasht
+        {
+            let mut f = auth.file.wr();
+            let s = f.sessions.remove(&session_key(&token)).unwrap();
+            f.sessions.insert(token.clone(), s);
+        }
+        auth.persist();
+        let auth = Auth::load(&dir.0).unwrap();
+        assert!(auth.is_authenticated(Some(&token)).is_some());
+        let raw = std::fs::read_to_string(dir.0.join("auth.json")).unwrap();
+        assert!(!raw.contains(&format!("\"{token}\"")));
+    }
+
+    #[test]
+    fn session_ends_after_idle_time_and_max_age() {
+        let dir = TempDir::new();
+        let auth = Auth::load(&dir.0).unwrap();
+        let (token, exp, _) =
+            block_on(auth.login("admin", Some(DEFAULT_ADMIN_PASSWORD), None)).unwrap();
+        let now = now_epoch();
+        assert!(exp <= now + 7 * 86_400 && exp > now + 6 * 86_400);
+        // 7 Stunden ohne Nutzung: noch gültig, Nutzung wird vermerkt
+        auth.file
+            .wr()
+            .sessions
+            .get_mut(&session_key(&token))
+            .unwrap()
+            .last_seen = now - 7 * 3600;
+        assert!(auth.is_authenticated(Some(&token)).is_some());
+        let seen = auth.file.rd().sessions[&session_key(&token)].last_seen;
+        assert!(seen >= now, "Nutzung nicht vermerkt");
+        // 9 Stunden ohne Nutzung: abgemeldet und entfernt
+        auth.file
+            .wr()
+            .sessions
+            .get_mut(&session_key(&token))
+            .unwrap()
+            .last_seen = now - 9 * 3600;
+        assert!(auth.is_authenticated(Some(&token)).is_none());
+        assert!(auth.session_username(&token).is_none());
+        assert!(auth.file.rd().sessions.is_empty());
+        // Höchstdauer abgelaufen, obwohl eben genutzt
+        let (t2, _, _) = block_on(auth.login("admin", Some(DEFAULT_ADMIN_PASSWORD), None)).unwrap();
+        auth.file
+            .wr()
+            .sessions
+            .get_mut(&session_key(&t2))
+            .unwrap()
+            .exp = now - 1;
+        assert!(auth.is_authenticated(Some(&t2)).is_none());
+    }
+
+    #[test]
+    fn password_change_can_end_other_sessions() {
+        let dir = TempDir::new();
+        let auth = Auth::load(&dir.0).unwrap();
+        let (t1, _, _) = block_on(auth.login("admin", Some(DEFAULT_ADMIN_PASSWORD), None)).unwrap();
+        let (t2, _, _) = block_on(auth.login("admin", Some(DEFAULT_ADMIN_PASSWORD), None)).unwrap();
+        auth.change_own_password("admin", Some(DEFAULT_ADMIN_PASSWORD), "neues-geheimnis")
+            .unwrap();
+        assert_eq!(auth.end_other_sessions("admin", Some(&t1)), 1);
+        assert!(auth.is_authenticated(Some(&t1)).is_some());
+        assert!(auth.is_authenticated(Some(&t2)).is_none());
+    }
+
+    #[test]
+    fn wrong_totp_gives_same_error_as_wrong_password() {
+        let dir = TempDir::new();
+        let auth = Auth::load(&dir.0).unwrap();
+        let mut u = local_user("tina", "geheim-12345");
+        u.totp_secret = Some(base32_encode(b"tina-totp-secret-0123"));
+        auth.file.wr().users.push(u);
+        assert_eq!(
+            block_on(auth.login("tina", Some("geheim-12345"), Some("000000"))).map(|_| ()),
+            Err("invalid_credentials")
+        );
+        assert_eq!(
+            block_on(auth.login("tina", Some("falsch-falsch"), Some("000000"))).map(|_| ()),
+            Err("invalid_credentials")
+        );
+    }
+
+    #[test]
+    fn legacy_vault_rekeyed_to_new_rounds_on_login() {
+        let dir = TempDir::new();
+        let auth = Auth::load(&dir.0).unwrap();
+        auth.file
+            .wr()
+            .users
+            .push(local_user("vera", "geheim-12345"));
+        // Tresor wie bis v1.71: Schlüssel mit 100 000 Runden, Datei ohne "iter"
+        let salt = crate::vault::salt(&dir.0, "vera");
+        let old = pbkdf2_sha256(b"geheim-12345", &salt, crate::vault::LEGACY_KDF_ITER);
+        let entry = crate::vault::VaultEntry {
+            password: Some("geraete-pw".into()),
+            key_passphrase: None,
+        };
+        crate::vault::set(&dir.0, "vera", &old, "c1", &entry).unwrap();
+        let path = crate::vault::vault_path(&dir.0, "vera");
+        let mut v: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        v.as_object_mut().unwrap().remove("iter");
+        std::fs::write(&path, v.to_string()).unwrap();
+        assert_eq!(
+            crate::vault::kdf_iter(&dir.0, "vera"),
+            crate::vault::LEGACY_KDF_ITER
+        );
+
+        let (token, _, _) = block_on(auth.login("vera", Some("geheim-12345"), None)).unwrap();
+        assert_eq!(
+            crate::vault::kdf_iter(&dir.0, "vera"),
+            crate::vault::KDF_ITER
+        );
+        let key = auth.vault_key_for(&token).unwrap();
+        assert_ne!(key, old);
+        let got = crate::vault::get(&dir.0, "vera", &key, "c1").unwrap();
+        assert_eq!(got.password.as_deref(), Some("geraete-pw"));
+        assert!(crate::vault::get(&dir.0, "vera", &old, "c1").is_none());
+        // Nächste Anmeldung: gleicher Schlüssel, keine erneute Umschlüsselung
+        let (t2, _, _) = block_on(auth.login("vera", Some("geheim-12345"), None)).unwrap();
+        assert_eq!(auth.vault_key_for(&t2), Some(key));
     }
 
     #[test]

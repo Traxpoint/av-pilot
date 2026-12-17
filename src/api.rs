@@ -888,7 +888,16 @@ pub async fn auth_change_password(
         .auth
         .change_own_password(&user, body.current_password.as_deref(), &body.new_password)
         .map_err(ApiError::bad_request)?;
-    audit(&state, &headers, "password.change", &user);
+    // Andere Sitzungen (z. B. ein vergessener Browser) nach dem Wechsel beenden (N4)
+    let ended = state
+        .auth
+        .end_other_sessions(&user, bearer_token(&headers).as_deref());
+    audit(
+        &state,
+        &headers,
+        "password.change",
+        &format!("{user} ({ended} andere Sitzungen beendet)"),
+    );
     Ok(Json(json!({"ok": true})))
 }
 
@@ -1621,6 +1630,7 @@ pub async fn create_connection(
     let au = auth_user(&state, &headers);
     require_key_usable(&state, &au, body.key_id.as_deref())?;
     validate_jump(&state, &au, &body)?;
+    check_bind_device(&au, None, &mut body)?;
     if !au.is_admin {
         // Nicht-Admins dürfen keine Sichtbarkeitsbeschränkung setzen
         body.allowed_groups = Vec::new();
@@ -1664,6 +1674,7 @@ pub async fn update_connection(
     validate_jump(&state, &au, &body)?;
     body.id = id.clone();
     validate_connection(&body)?;
+    check_bind_device(&au, old.bind_device.as_deref(), &mut body)?;
     body.owner = old.owner.clone();
     if !au.is_admin {
         body.allowed_groups = old.allowed_groups.clone();
@@ -2636,6 +2647,9 @@ pub struct CreateArchiveBody {
 
 /// Legt ein Archiv (vollständiger Stand inkl. Zugangsdaten) in data/archives ab.
 /// Nur Admins: Archive enthalten Legacy-Zugangsdaten und private Schlüssel.
+/// Mindestlänge der Archiv-Passphrase.
+const ARCHIVE_MIN_PASS: usize = 8;
+
 pub async fn create_archive(
     State(state): State<Arc<AppState>>,
     headers: axum::http::HeaderMap,
@@ -2672,12 +2686,19 @@ pub async fn create_archive(
     let au = auth_user(&state, &headers);
     let ef = build_export(&state, true, &au);
     let json = serde_json::to_string_pretty(&ef).map_err(|e| ApiError::internal(e.into()))?;
-    // Optional mit Passphrase verschlüsseln (empfohlen für externe Backups)
-    let content = match body.passphrase.as_deref().filter(|p| !p.is_empty()) {
-        Some(pp) => serde_json::to_string_pretty(&crate::vault::encrypt_export(&json, pp))
-            .map_err(|e| ApiError::internal(e.into()))?,
-        None => json,
-    };
+    // Archive enthalten private Schlüssel und Legacy-Zugangsdaten: immer mit
+    // Passphrase verschlüsseln (Audit N10), nie im Klartext ablegen.
+    let pp = body
+        .passphrase
+        .as_deref()
+        .filter(|p| p.chars().count() >= ARCHIVE_MIN_PASS)
+        .ok_or_else(|| {
+            ApiError::bad_request(format!(
+                "Archive werden immer verschlüsselt: Passphrase mit mindestens {ARCHIVE_MIN_PASS} Zeichen angeben"
+            ))
+        })?;
+    let content = serde_json::to_string_pretty(&crate::vault::encrypt_export(&json, pp))
+        .map_err(|e| ApiError::internal(e.into()))?;
     crate::fsutil::atomic_write(&dir.join(&name), content.as_bytes())
         .map_err(|e| ApiError::internal(e.into()))?;
     audit(&state, &headers, "archive.create", &name);
@@ -3484,9 +3505,76 @@ pub async fn set_firmware_service(
 }
 
 /// GET /api/netifs – lokale Schnittstellen (Multi-LAN-Dropdown im Editor).
-pub async fn list_netifs(State(state): State<Arc<AppState>>) -> Json<serde_json::Value> {
-    let _ = state;
-    Json(json!(crate::netif::list()))
+pub async fn list_netifs(
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+) -> Json<serde_json::Value> {
+    let au = auth_user(&state, &headers);
+    let allowed = user_ifaces();
+    let list: Vec<crate::netif::NetIf> = crate::netif::list()
+        .into_iter()
+        .filter(|i| iface_allowed_for(&au, &allowed, &i.name))
+        .collect();
+    Json(json!(list))
+}
+
+/// Schnittstellen, an die Nicht-Admins Verbindungen binden dürfen
+/// (`USER_IFACES`, Komma-Liste; leer = alle vorhandenen).
+fn user_ifaces() -> Vec<String> {
+    crate::appcfg::var("USER_IFACES")
+        .unwrap_or_default()
+        .split(',')
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect()
+}
+
+fn iface_allowed_for(au: &crate::auth::AuthUser, allowed: &[String], name: &str) -> bool {
+    au.is_admin || allowed.is_empty() || allowed.iter().any(|a| a == name)
+}
+
+/// Gültiger Schnittstellenname (Zeichen wie bei Linux/macOS, max. 64 Zeichen).
+fn valid_iface_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 64
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "._-:@".contains(c))
+}
+
+/// N1: `bind_device` einer Verbindung prüfen. Neu gesetzte Schnittstellen müssen
+/// existieren; Nicht-Admins nur freigegebene (`USER_IFACES`). Ein unveränderter
+/// Wert bleibt erlaubt (z. B. Schnittstelle gerade nicht aktiv).
+fn check_bind_device(
+    au: &crate::auth::AuthUser,
+    old: Option<&str>,
+    body: &mut Connection,
+) -> Result<(), ApiError> {
+    body.bind_device = body
+        .bind_device
+        .take()
+        .map(|d| d.trim().to_string())
+        .filter(|d| !d.is_empty());
+    let Some(dev) = body.bind_device.as_deref() else {
+        return Ok(());
+    };
+    if !valid_iface_name(dev) {
+        return Err(ApiError::bad_request("Ungültiger Schnittstellenname"));
+    }
+    if old == Some(dev) {
+        return Ok(());
+    }
+    if !crate::netif::exists(dev) {
+        return Err(ApiError::bad_request(format!(
+            "Schnittstelle {dev} gibt es auf diesem Gerät nicht"
+        )));
+    }
+    if !iface_allowed_for(au, &user_ifaces(), dev) {
+        return Err(ApiError::forbidden(format!(
+            "Schnittstelle {dev} ist für Ihr Konto nicht freigegeben (Einstellung USER_IFACES)"
+        )));
+    }
+    Ok(())
 }
 
 // ---------------------------------------------------------------------------
@@ -4161,6 +4249,46 @@ mod ownership_tests {
             groups: Vec::new(),
             must_change_password: false,
         }
+    }
+
+    #[test]
+    fn bind_device_checked() {
+        let lo = crate::netif::list()
+            .into_iter()
+            .map(|i| i.name)
+            .next()
+            .unwrap_or_else(|| "lo".into());
+        let mk = |dev: Option<&str>| {
+            conn(serde_json::json!({
+                "id": "c", "name": "x", "host": "10.0.0.1", "username": "root",
+                "bind_device": dev
+            }))
+        };
+        let u = user("bob", false);
+        // leer/Leerzeichen = automatisch
+        let mut c = mk(Some("  "));
+        assert!(check_bind_device(&u, None, &mut c).is_ok());
+        assert!(c.bind_device.is_none());
+        // ungültige Namen und unbekannte Schnittstellen
+        for bad in ["eth0;rm", "../x", "a b"] {
+            assert!(
+                check_bind_device(&u, None, &mut mk(Some(bad))).is_err(),
+                "{bad}"
+            );
+        }
+        assert!(check_bind_device(&u, None, &mut mk(Some("gibtsnicht9"))).is_err());
+        // unveränderter Wert bleibt erlaubt (Schnittstelle gerade weg)
+        assert!(check_bind_device(&u, Some("gibtsnicht9"), &mut mk(Some("gibtsnicht9"))).is_ok());
+        // vorhandene Schnittstelle (USER_IFACES leer = alle)
+        assert!(check_bind_device(&u, None, &mut mk(Some(&lo))).is_ok());
+        // Freigabeliste
+        assert!(iface_allowed_for(&u, &["eth1".into()], "eth1"));
+        assert!(!iface_allowed_for(&u, &["eth1".into()], "eth2"));
+        assert!(iface_allowed_for(
+            &user("adm", true),
+            &["eth1".into()],
+            "eth2"
+        ));
     }
 
     #[test]

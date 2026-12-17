@@ -33,6 +33,10 @@ fn handle_key(h: &SftpHandle) -> String {
 }
 
 const MAX_FILE_BYTES: usize = 256 * 1024 * 1024;
+/// Höchstens so viele offene Handles pro SFTP-Sitzung (Audit N9).
+const MAX_HANDLES: usize = 32;
+/// Größter Block pro READ-Anfrage (Clients fragen üblich 32–256 KiB an).
+const MAX_READ_CHUNK: u32 = 256 * 1024;
 
 // ---------------------------------------------------------------------------
 // Host-Key
@@ -243,7 +247,9 @@ struct Vfs {
     username: String,
     /// Adresse des Geräts (Zuordnung zu Firmware-Installationen)
     peer_ip: String,
-    files: HashMap<String, (Vec<u8>, String)>,
+    /// Offene Dateien: (Datei, Größe). Gelesen wird blockweise direkt aus der
+    /// Datei – nie die ganze Firmware in den RAM (Audit N9).
+    files: HashMap<String, (std::fs::File, u64)>,
     dirs: HashMap<String, (Vec<DirEntry>, usize)>,
     next_handle: u64,
 }
@@ -258,6 +264,11 @@ impl Vfs {
             dirs: HashMap::new(),
             next_handle: 1,
         }
+    }
+
+    /// Grenze für gleichzeitig offene Handles pro Sitzung (Datei + Verzeichnis).
+    fn handle_available(&self) -> bool {
+        self.files.len() + self.dirs.len() < MAX_HANDLES
     }
 
     fn handle(&mut self) -> String {
@@ -382,19 +393,21 @@ impl Vfs {
         }
     }
 
-    fn resolve(&self, path: &str) -> Result<(Vec<u8>, String), StatusCode> {
+    fn resolve(&self, path: &str) -> Result<(std::fs::File, u64, String), StatusCode> {
         let clean = path.trim_start_matches('/');
         let (rec, fs_path) =
             crate::tftp::resolve_firmware(&self.state, clean).ok_or(StatusCode::NoSuchFile)?;
         if !self.visible().iter().any(|f| f.id == rec.id) {
             return Err(StatusCode::NoSuchFile);
         }
-        let data = std::fs::read(&fs_path).map_err(|_| StatusCode::Failure)?;
-        if data.len() > MAX_FILE_BYTES {
+        let file = std::fs::File::open(&fs_path).map_err(|_| StatusCode::Failure)?;
+        let size = file.metadata().map_err(|_| StatusCode::Failure)?.len();
+        if size > MAX_FILE_BYTES as u64 {
             return Err(StatusCode::Failure);
         }
         Ok((
-            data,
+            file,
+            size,
             format!("{}/{}: {}", rec.device_type, rec.version, rec.filename),
         ))
     }
@@ -434,7 +447,10 @@ impl SftpHandler for Vfs {
         _pflags: OpenFlags,
         _attrs: FileAttributes,
     ) -> Result<Handle, Self::Error> {
-        let (data, audit_path) = self.resolve(&filename)?;
+        if !self.handle_available() {
+            return Err(StatusCode::Failure);
+        }
+        let (file, size, audit_path) = self.resolve(&filename)?;
         if let (Ok(ip), Some((rec, _))) = (
             self.peer_ip.parse::<std::net::IpAddr>(),
             crate::tftp::resolve_firmware(&self.state, filename.trim_start_matches('/')),
@@ -449,7 +465,7 @@ impl SftpHandler for Vfs {
             None,
         );
         let handle = self.handle();
-        self.files.insert(handle.clone(), (data, filename));
+        self.files.insert(handle.clone(), (file, size));
         Ok(Handle {
             id,
             handle: handle.into(),
@@ -464,25 +480,37 @@ impl SftpHandler for Vfs {
         len: u32,
     ) -> Result<Data, Self::Error> {
         let handle = handle_key(&handle);
-        let (data, _) = self.files.get(&handle).ok_or(StatusCode::NoSuchFile)?;
+        let (file, size) = self.files.get_mut(&handle).ok_or(StatusCode::NoSuchFile)?;
         // Dateiende: mit Eof-Status antworten (nicht mit leerem DATA-Paket)
-        if offset as usize >= data.len() {
+        if offset >= *size {
             return Err(StatusCode::Eof);
         }
-        let start = offset as usize;
-        let end = (start + len as usize).min(data.len());
-        Ok(Data {
-            id,
-            data: data[start..end].to_vec(),
-        })
+        let want = (len.min(MAX_READ_CHUNK) as u64).min(*size - offset) as usize;
+        let mut buf = vec![0u8; want];
+        use std::io::{Read, Seek, SeekFrom};
+        file.seek(SeekFrom::Start(offset))
+            .map_err(|_| StatusCode::Failure)?;
+        let mut got = 0;
+        while got < want {
+            match file.read(&mut buf[got..]) {
+                Ok(0) => break,
+                Ok(n) => got += n,
+                Err(_) => return Err(StatusCode::Failure),
+            }
+        }
+        if got == 0 {
+            return Err(StatusCode::Eof);
+        }
+        buf.truncate(got);
+        Ok(Data { id, data: buf })
     }
 
     async fn fstat(&mut self, id: u32, handle: SftpHandle) -> Result<Attrs, Self::Error> {
         let handle = handle_key(&handle);
-        let (data, _) = self.files.get(&handle).ok_or(StatusCode::NoSuchFile)?;
+        let (_, size) = self.files.get(&handle).ok_or(StatusCode::NoSuchFile)?;
         Ok(Attrs {
             id,
-            attrs: Self::file_attrs(data.len() as u64),
+            attrs: Self::file_attrs(*size),
         })
     }
 
@@ -511,6 +539,9 @@ impl SftpHandler for Vfs {
     }
 
     async fn opendir(&mut self, id: u32, path: String) -> Result<Handle, Self::Error> {
+        if !self.handle_available() {
+            return Err(StatusCode::Failure);
+        }
         let entries = self.list_dir(&path)?;
         let handle = self.handle();
         self.dirs.insert(handle.clone(), (entries, 0));

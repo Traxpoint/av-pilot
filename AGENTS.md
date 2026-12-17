@@ -33,8 +33,8 @@ als Linux-Pakete (.deb/.rpm/tar.gz) – siehe „Linux-Pakete“ unten. Windows/
   (LdapConfig) + oidc (OidcConfig) in auth.json. Login ist Pflicht: ohne Benutzer
   wird admin/password angelegt (erzwungener Wechsel). Pro Benutzer
   Passwort und/oder TOTP (beides = 2FA, nur TOTP = Passwort-Alternative),
-  ldap-Flag für LDAP-Benutzer (kein lokales Passwort). PBKDF2-HMAC-SHA256 (100k),
-  TOTP RFC 6238, Sessions 7 Tage. Migration aus Altformat + AVPILOT_TOKEN (Fallback SSHPILOT_TOKEN).
+  ldap-Flag für LDAP-Benutzer (kein lokales Passwort). PBKDF2-HMAC-SHA256 (600k),
+  TOTP RFC 6238. Sessions: Schlüssel in auth.json = session_key(token) ("sha256:<hex>", nie Klartext), Leerlauf SESSION_IDLE_HOURS (8) + Höchstdauer SESSION_MAX_DAYS (7), Passwortwechsel beendet andere Sessions (end_other_sessions). Tresor-KDF eigene Runden vault::KDF_ITER (600k, "iter" in der Tresordatei, Altdateien 100k → Umschlüsselung beim Login via vault_key_upgraded). Tresor-Dateiname vault_stem (eindeutig, "_u_<hex>" für Sondernamen; Team-Tresor nur über team_*). Migration aus Altformat + AVPILOT_TOKEN (Fallback SSHPILOT_TOKEN).
   Login-Bremse (10 Fehler → 60 s, login_fails in-memory).
   Erzwungener Passwortwechsel: User.must_change_password (Standard-Admin; beim
   Laden auch jeder lokale Benutzer mit Passwort "password"). auth_middleware
