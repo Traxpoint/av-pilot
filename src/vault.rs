@@ -4,6 +4,8 @@
 //! - Schlüssel: PBKDF2-HMAC-SHA256 aus dem Benutzerpasswort (+ Salz pro Tresor)
 //! - Pro Eintrag zufällige 96-Bit-Nonce; Format: {salt, entries: {conn_id: {nonce, ct}}}
 //! - Der Schlüssel liegt NUR im RAM der aktiven Session (nie auf Platte).
+//! - KDF-Runden stehen im Tresor (`iter`, fehlt = 100 000 aus Versionen bis 1.71);
+//!   ältere Tresore werden bei der nächsten Anmeldung auf [`KDF_ITER`] umgeschlüsselt.
 
 use std::collections::HashMap;
 use std::fs;
@@ -21,10 +23,18 @@ pub struct VaultEntry {
     pub key_passphrase: Option<String>,
 }
 
+/// PBKDF2-Runden für neue bzw. umgeschlüsselte Tresore (seit v1.72.0).
+pub const KDF_ITER: u32 = 600_000;
+/// Runden der Tresore bis v1.71 (Datei ohne `iter`).
+pub const LEGACY_KDF_ITER: u32 = 100_000;
+
 #[derive(Debug, serde::Serialize, serde::Deserialize, Default)]
 struct VaultFile {
     #[serde(default)]
     salt: String,
+    /// PBKDF2-Runden des Tresorschlüssels (0 = Altformat, 100 000)
+    #[serde(default, skip_serializing_if = "is_zero")]
+    iter: u32,
     #[serde(default)]
     entries: HashMap<String, EntryEnc>,
 }
@@ -35,8 +45,32 @@ struct EntryEnc {
     ct: String,
 }
 
-pub fn vault_path(data_dir: &Path, username: &str) -> PathBuf {
-    let safe: String = username
+fn is_zero(v: &u32) -> bool {
+    *v == 0
+}
+
+/// Dateiname des Tresors (ohne Endung), eindeutig je Benutzername (Audit N2).
+///
+/// Namen nur aus `A-Z a-z 0-9 - _ .`, die nicht mit `_` oder `.` beginnen, bleiben
+/// wie bisher. Alle anderen werden hex-kodiert mit Präfix `_u_` – so kann weder ein
+/// Benutzer „_team“ den Team-Tresor treffen noch „a b“ den Tresor von „a_b“.
+fn vault_stem(username: &str) -> String {
+    let plain = !username.is_empty()
+        && !username.starts_with('_')
+        && !username.starts_with('.')
+        && username
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c));
+    if plain {
+        username.to_string()
+    } else {
+        format!("_u_{}", hex_encode(username.as_bytes()))
+    }
+}
+
+/// Dateiname nach dem Schema bis v1.71 (unsichere Zeichen → `_`).
+fn legacy_stem(username: &str) -> String {
+    username
         .chars()
         .map(|c| {
             if c.is_ascii_alphanumeric() || "-_.".contains(c) {
@@ -45,8 +79,53 @@ pub fn vault_path(data_dir: &Path, username: &str) -> PathBuf {
                 '_'
             }
         })
-        .collect();
-    data_dir.join("vaults").join(format!("{safe}.json"))
+        .collect()
+}
+
+pub fn vault_path(data_dir: &Path, username: &str) -> PathBuf {
+    data_dir
+        .join("vaults")
+        .join(format!("{}.json", vault_stem(username)))
+}
+
+/// Tresore aus dem alten Namensschema umbenennen (einmalig beim Start).
+///
+/// Verschoben wird nur, wenn die alte Datei eindeutig diesem Benutzer gehört:
+/// nicht der Team-Tresor (`_team`) und nicht der Tresor eines anderen Benutzers,
+/// dessen Name unverändert so heißt (z. B. „a_b“ für den Benutzer „a b“).
+pub fn migrate_file_names(data_dir: &Path, usernames: &[String]) -> usize {
+    let _g = write_guard();
+    let dir = data_dir.join("vaults");
+    let mut moved = 0;
+    for name in usernames {
+        let old_stem = legacy_stem(name);
+        let new_stem = vault_stem(name);
+        if old_stem == new_stem || old_stem == "_team" {
+            continue;
+        }
+        if usernames
+            .iter()
+            .any(|o| o != name && vault_stem(o) == old_stem)
+        {
+            continue; // gehört einem anderen Benutzer
+        }
+        // Mehrere Benutzer mit demselben alten Namen: nicht eindeutig zuzuordnen
+        if usernames
+            .iter()
+            .filter(|o| legacy_stem(o) == old_stem)
+            .count()
+            > 1
+        {
+            continue;
+        }
+        let old = dir.join(format!("{old_stem}.json"));
+        let new = dir.join(format!("{new_stem}.json"));
+        if old.exists() && !new.exists() && fs::rename(&old, &new).is_ok() {
+            tracing::info!("Tresor von {name} umbenannt: {old_stem}.json → {new_stem}.json");
+            moved += 1;
+        }
+    }
+    moved
 }
 
 /// 12-Byte-Nonce aus einem (vorher auf Länge geprüften) Slice. `from_slice` ist in
@@ -136,21 +215,84 @@ fn salt_locked(data_dir: &Path, username: &str) -> [u8; 16] {
     let mut salt = [0u8; 16];
     OsRng.fill_bytes(&mut salt);
     f.salt = hex_encode(&salt);
+    // Neuer Tresor (bzw. ohne Einträge): gleich mit aktuellen Runden
+    if f.entries.is_empty() {
+        f.iter = KDF_ITER;
+    }
     let _ = write_file(&path, &f);
     salt
 }
 
-/// Eintrag lesen und entschlüsseln.
-pub fn get(data_dir: &Path, username: &str, key: &[u8; 32], conn_id: &str) -> Option<VaultEntry> {
+/// PBKDF2-Runden, mit denen der Tresorschlüssel abgeleitet wird.
+pub fn kdf_iter(data_dir: &Path, username: &str) -> u32 {
     let f = read_file(&vault_path(data_dir, username));
-    let enc = f.entries.get(conn_id)?;
+    if f.iter > 0 {
+        f.iter
+    } else if f.entries.is_empty() {
+        KDF_ITER
+    } else {
+        LEGACY_KDF_ITER
+    }
+}
+
+/// Ganzen Tresor in einem Schritt mit neuem Schlüssel verschlüsseln und die
+/// Runden vermerken. Lässt sich ein Eintrag mit dem alten Schlüssel nicht
+/// entschlüsseln, wird NICHTS geändert (Err) – sonst ginge er verloren; mit
+/// `keep_bad` bleibt so ein Eintrag stattdessen unverändert stehen (Passwortwechsel).
+pub fn rekey(
+    data_dir: &Path,
+    username: &str,
+    old_key: &[u8; 32],
+    new_key: &[u8; 32],
+    new_iter: u32,
+    keep_bad: bool,
+) -> io::Result<usize> {
+    let _g = write_guard();
+    let path = vault_path(data_dir, username);
+    let mut f = read_file_for_update(&path)?;
+    let mut out = HashMap::new();
+    let mut n = 0;
+    for (conn_id, enc) in &f.entries {
+        match decrypt_entry(old_key, conn_id, enc) {
+            Some(plain) => {
+                out.insert(conn_id.clone(), encrypt_entry(new_key, conn_id, &plain)?);
+                n += 1;
+            }
+            None if keep_bad => {
+                out.insert(
+                    conn_id.clone(),
+                    EntryEnc {
+                        nonce: enc.nonce.clone(),
+                        ct: enc.ct.clone(),
+                    },
+                );
+            }
+            None => {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "Tresor-Eintrag nicht entschlüsselbar",
+                ))
+            }
+        }
+    }
+    f.entries = out;
+    f.iter = new_iter;
+    if f.salt.is_empty() {
+        let mut salt = [0u8; 16];
+        OsRng.fill_bytes(&mut salt);
+        f.salt = hex_encode(&salt);
+    }
+    write_file(&path, &f)?;
+    Ok(n)
+}
+
+fn decrypt_entry(key: &[u8; 32], conn_id: &str, enc: &EntryEnc) -> Option<Vec<u8>> {
     let nonce_bytes = hex_decode(&enc.nonce)?;
     let ct = hex_decode(&enc.ct)?;
     if nonce_bytes.len() != 12 {
         return None;
     }
-    let cipher = Aes256Gcm::new(key.into());
-    let plain = cipher
+    Aes256Gcm::new(key.into())
         .decrypt(
             nonce_of(&nonce_bytes),
             Payload {
@@ -158,7 +300,40 @@ pub fn get(data_dir: &Path, username: &str, key: &[u8; 32], conn_id: &str) -> Op
                 aad: conn_id.as_bytes(),
             },
         )
-        .ok()?;
+        .ok()
+}
+
+fn encrypt_entry(key: &[u8; 32], conn_id: &str, plain: &[u8]) -> io::Result<EntryEnc> {
+    let mut nonce_bytes = [0u8; 12];
+    OsRng.fill_bytes(&mut nonce_bytes);
+    let ct = Aes256Gcm::new(key.into())
+        .encrypt(
+            nonce_of(&nonce_bytes),
+            Payload {
+                msg: plain,
+                aad: conn_id.as_bytes(),
+            },
+        )
+        .map_err(|e| io::Error::other(format!("{e}")))?;
+    Ok(EntryEnc {
+        nonce: hex_encode(&nonce_bytes),
+        ct: hex_encode(&ct),
+    })
+}
+
+fn team_path(data_dir: &Path) -> PathBuf {
+    data_dir.join("vaults").join("_team.json")
+}
+
+/// Eintrag lesen und entschlüsseln.
+pub fn get(data_dir: &Path, username: &str, key: &[u8; 32], conn_id: &str) -> Option<VaultEntry> {
+    get_at(&vault_path(data_dir, username), key, conn_id)
+}
+
+fn get_at(path: &Path, key: &[u8; 32], conn_id: &str) -> Option<VaultEntry> {
+    let f = read_file(path);
+    let enc = f.entries.get(conn_id)?;
+    let plain = decrypt_entry(key, conn_id, enc)?;
     let text = String::from_utf8(plain).ok()?;
     let mut parts = text.splitn(2, '\u{1}');
     let password = parts.next().unwrap_or("").to_string();
@@ -187,10 +362,15 @@ pub fn set(
 ) -> io::Result<()> {
     let _g = write_guard();
     let path = vault_path(data_dir, username);
-    let mut f = read_file_for_update(&path)?;
-    if f.salt.is_empty() {
-        f.salt = hex_encode(&salt_locked(data_dir, username));
+    if read_file_for_update(&path)?.salt.is_empty() {
+        salt_locked(data_dir, username);
     }
+    set_at(&path, key, conn_id, entry)
+}
+
+/// Schreibt einen Eintrag in die Datei `path` (Aufrufer hält den Schreib-Guard).
+fn set_at(path: &Path, key: &[u8; 32], conn_id: &str, entry: &VaultEntry) -> io::Result<()> {
+    let mut f = read_file_for_update(path)?;
     let empty = entry.password.is_none() && entry.key_passphrase.is_none();
     if empty {
         f.entries.remove(conn_id);
@@ -201,35 +381,23 @@ pub fn set(
             entry.key_passphrase.as_deref().unwrap_or("")
         );
         // Frische 96-Bit-Nonce aus OsRng (GCM: Nonce-Reuse verboten)
-        let mut nonce_bytes = [0u8; 12];
-        OsRng.fill_bytes(&mut nonce_bytes);
-        let cipher = Aes256Gcm::new(key.into());
-        let ct = cipher
-            .encrypt(
-                nonce_of(&nonce_bytes),
-                Payload {
-                    msg: plain.as_bytes(),
-                    aad: conn_id.as_bytes(),
-                },
-            )
-            .map_err(|e| io::Error::other(format!("{e}")))?;
         f.entries.insert(
             conn_id.to_string(),
-            EntryEnc {
-                nonce: hex_encode(&nonce_bytes),
-                ct: hex_encode(&ct),
-            },
+            encrypt_entry(key, conn_id, plain.as_bytes())?,
         );
     }
-    write_file(&path, &f)
+    write_file(path, &f)
 }
 
 pub fn delete(data_dir: &Path, username: &str, conn_id: &str) -> io::Result<()> {
     let _g = write_guard();
-    let path = vault_path(data_dir, username);
-    let mut f = read_file_for_update(&path)?;
+    delete_at(&vault_path(data_dir, username), conn_id)
+}
+
+fn delete_at(path: &Path, conn_id: &str) -> io::Result<()> {
+    let mut f = read_file_for_update(path)?;
     f.entries.remove(conn_id);
-    write_file(&path, &f)
+    write_file(path, &f)
 }
 
 pub fn delete_vault(data_dir: &Path, username: &str) {
@@ -263,7 +431,7 @@ pub fn encrypt_export(plain: &str, passphrase: &str) -> serde_json::Value {
     let mut nonce_bytes = [0u8; 12];
     OsRng.fill_bytes(&mut salt);
     OsRng.fill_bytes(&mut nonce_bytes);
-    let key = crate::auth::pbkdf2_sha256(passphrase.as_bytes(), &salt, 100_000);
+    let key = crate::auth::pbkdf2_sha256(passphrase.as_bytes(), &salt, KDF_ITER);
     let cipher = Aes256Gcm::new(&key.into());
     let ct = cipher
         .encrypt(
@@ -276,7 +444,7 @@ pub fn encrypt_export(plain: &str, passphrase: &str) -> serde_json::Value {
         .expect("AES-256-GCM");
     serde_json::json!({
         "format": ENC_FORMAT,
-        "kdf": "pbkdf2-sha256-100000",
+        "kdf": format!("pbkdf2-sha256-{KDF_ITER}"),
         "salt": hex_encode(&salt),
         "nonce": hex_encode(&nonce_bytes),
         "ct": hex_encode(&ct),
@@ -295,7 +463,17 @@ pub fn decrypt_export(v: &serde_json::Value, passphrase: &str) -> Result<String,
     if salt.len() != 16 || nonce_bytes.len() != 12 {
         return Err("Ungültige Parameter".to_string());
     }
-    let key = crate::auth::pbkdf2_sha256(passphrase.as_bytes(), &salt, 100_000);
+    // Runden aus dem Feld "kdf" (bis v1.71: 100 000); nur sinnvolle Werte annehmen
+    let iter = get("kdf")
+        .and_then(|k| {
+            k.strip_prefix("pbkdf2-sha256-")
+                .and_then(|n| n.parse::<u32>().ok())
+        })
+        .unwrap_or(LEGACY_KDF_ITER);
+    if !(LEGACY_KDF_ITER..=10_000_000).contains(&iter) {
+        return Err("Ungültige Parameter".to_string());
+    }
+    let key = crate::auth::pbkdf2_sha256(passphrase.as_bytes(), &salt, iter);
     let cipher = Aes256Gcm::new(&key.into());
     let plain = cipher
         .decrypt(
@@ -386,18 +564,20 @@ fn team_key(data_dir: &Path) -> io::Result<[u8; 32]> {
 /// Team-Eintrag lesen (nur serverseitig verwenden, nie an die API ausliefern).
 pub fn team_get(data_dir: &Path, conn_id: &str) -> Option<VaultEntry> {
     let key = team_key(data_dir).ok()?;
-    get(data_dir, "_team", &key, conn_id)
+    get_at(&team_path(data_dir), &key, conn_id)
 }
 
 /// Team-Eintrag schreiben (leere Werte = löschen).
 pub fn team_set(data_dir: &Path, conn_id: &str, entry: &VaultEntry) -> io::Result<()> {
     let key = team_key(data_dir)?;
-    set(data_dir, "_team", &key, conn_id, entry)
+    let _g = write_guard();
+    set_at(&team_path(data_dir), &key, conn_id, entry)
 }
 
 /// Team-Eintrag entfernen.
 pub fn team_delete(data_dir: &Path, conn_id: &str) -> io::Result<()> {
-    delete(data_dir, "_team", conn_id)
+    let _g = write_guard();
+    delete_at(&team_path(data_dir), conn_id)
 }
 
 // ---------------------------------------------------------------------------
@@ -509,23 +689,15 @@ pub fn device_secret_set(data_dir: &Path, id: &str, plain: Option<&str>) -> io::
     r
 }
 
-/// Gesamten Tresor mit neuem Schlüssel neu verschlüsseln (Passwortänderung).
+/// Gesamten Tresor mit neuem Schlüssel neu verschlüsseln (Passwortänderung);
+/// der neue Schlüssel ist mit [`KDF_ITER`] Runden abgeleitet.
 pub fn reencrypt(
     data_dir: &Path,
     username: &str,
     old_key: &[u8; 32],
     new_key: &[u8; 32],
 ) -> io::Result<usize> {
-    let path = vault_path(data_dir, username);
-    let f = read_file(&path);
-    let mut count = 0;
-    for conn_id in f.entries.keys().cloned().collect::<Vec<_>>() {
-        if let Some(entry) = get(data_dir, username, old_key, &conn_id) {
-            set(data_dir, username, new_key, &conn_id, &entry)?;
-            count += 1;
-        }
-    }
-    Ok(count)
+    rekey(data_dir, username, old_key, new_key, KDF_ITER, true)
 }
 
 fn hex_encode(bytes: &[u8]) -> String {
@@ -574,6 +746,95 @@ mod tests {
         });
         assert!(is_encrypted_export(&legacy.to_string()));
         assert_eq!(decrypt_export(&legacy, "pw").unwrap(), "alt");
+    }
+
+    #[test]
+    fn vault_names_unique_and_team_vault_separate() {
+        assert_eq!(vault_stem("alice"), "alice");
+        assert_eq!(vault_stem("a_b"), "a_b");
+        assert_ne!(vault_stem("a b"), vault_stem("a_b"));
+        assert_ne!(vault_stem("_team"), "_team");
+        assert!(vault_stem("_team").starts_with("_u_"));
+        assert_ne!(vault_stem(".."), "..");
+        assert!(vault_stem("../x")
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_'));
+
+        // Benutzer "_team" berührt den Team-Tresor nicht
+        let dir = std::env::temp_dir().join(format!("vault-team-{}", uuid::Uuid::new_v4()));
+        team_set(
+            &dir,
+            "c1",
+            &VaultEntry {
+                password: Some("team-pw".into()),
+                key_passphrase: None,
+            },
+        )
+        .unwrap();
+        delete_vault(&dir, "_team");
+        assert_eq!(
+            team_get(&dir, "c1").unwrap().password.as_deref(),
+            Some("team-pw")
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn old_vault_file_names_migrated_only_when_unambiguous() {
+        let dir = std::env::temp_dir().join(format!("vault-mig-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(dir.join("vaults")).unwrap();
+        for f in ["max_muster.json", "a_b.json", "_team.json"] {
+            fs::write(dir.join("vaults").join(f), "{\"salt\":\"\",\"entries\":{}}").unwrap();
+        }
+        let users: Vec<String> = ["max muster", "a b", "a_b", "_team"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        assert_eq!(migrate_file_names(&dir, &users), 1);
+        // "max muster" eindeutig → umbenannt
+        assert!(vault_path(&dir, "max muster").exists());
+        assert!(!dir.join("vaults").join("max_muster.json").exists());
+        // "a_b.json" gehört dem Benutzer "a_b", Team-Tresor bleibt
+        assert!(vault_path(&dir, "a_b").exists());
+        assert!(!vault_path(&dir, "a b").exists());
+        assert!(dir.join("vaults").join("_team.json").exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rekey_is_all_or_nothing() {
+        let dir = std::env::temp_dir().join(format!("vault-rekey-{}", uuid::Uuid::new_v4()));
+        let k1 = [1u8; 32];
+        let k2 = [2u8; 32];
+        let e = |p: &str| VaultEntry {
+            password: Some(p.into()),
+            key_passphrase: None,
+        };
+        set(&dir, "u", &k1, "a", &e("pa")).unwrap();
+        set(&dir, "u", &k2, "b", &e("pb")).unwrap(); // mit anderem Schlüssel
+        assert!(rekey(&dir, "u", &k1, &k2, KDF_ITER, false).is_err());
+        assert!(get(&dir, "u", &k1, "a").is_some(), "darf nichts ändern");
+        // Passwortwechsel: nicht lesbare Einträge bleiben unverändert stehen
+        assert_eq!(rekey(&dir, "u", &k1, &k2, KDF_ITER, true).unwrap(), 1);
+        assert_eq!(
+            get(&dir, "u", &k2, "a").unwrap().password.as_deref(),
+            Some("pa")
+        );
+        assert_eq!(
+            get(&dir, "u", &k2, "b").unwrap().password.as_deref(),
+            Some("pb")
+        );
+        assert_eq!(kdf_iter(&dir, "u"), KDF_ITER);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn export_uses_new_rounds_and_reads_old() {
+        let v = encrypt_export("x", "pw");
+        assert_eq!(v["kdf"], format!("pbkdf2-sha256-{KDF_ITER}"));
+        let mut bad = v.clone();
+        bad["kdf"] = "pbkdf2-sha256-5".into();
+        assert!(decrypt_export(&bad, "pw").is_err());
     }
 
     #[test]

@@ -159,7 +159,9 @@ fn check_host_key(sess: &Session, host: &str, port: u16, data_dir: &Path) -> Res
         .ok_or_else(|| anyhow!("Server hat keinen Host-Key gesendet"))?;
     let fmt: ssh2::KnownHostKeyFormat = kind.into();
     if matches!(fmt, ssh2::KnownHostKeyFormat::Unknown) {
-        return Ok(()); // Schlüsseltyp kann nicht abgelegt werden – nichts zu prüfen
+        // Ohne ablegbaren Typ wäre jeder Schlüssel „passend“ (kein Schutz vor
+        // Man-in-the-Middle) – solche Server lehnen wir ab (Audit N6).
+        bail!("Host-Key-Typ des Servers wird nicht unterstützt – Verbindung abgelehnt (keine Prüfung möglich)");
     }
     let kh_path = data_dir.join("known_hosts");
     let mut kh = sess.known_hosts()?;

@@ -6,6 +6,25 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.72.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.72.0) – 2026-12-17
+
+Security hardening: sessions, vault, archives, interfaces / Sicherheits-Härtung: Sitzungen, Tresor, Archive, Schnittstellen
+
+- **Sitzungen:** Eine Anmeldung endet nach 8 Stunden ohne Nutzung und spätestens nach 7 Tagen (neu: `SESSION_IDLE_HOURS`, `SESSION_MAX_DAYS` unter Einstellungen → Anmeldung & Rechte). In `auth.json` steht nur noch ein SHA-256 des Tokens; bestehende Sitzungen werden beim Start umgestellt. Ein Passwortwechsel beendet die anderen Sitzungen des Benutzers.
+- **Tresor:** Schlüssel jetzt mit 600 000 PBKDF2-Runden (vorher 100 000); vorhandene Tresore werden bei der nächsten Anmeldung automatisch umgeschlüsselt. Tresor-Dateinamen sind eindeutig (ein Benutzer „_team“ oder „a b“/„a_b“ kollidieren nicht mehr).
+- **Archive** werden immer mit Passphrase (mind. 8 Zeichen) verschlüsselt; Exporte/Archive nutzen 600 000 Runden, ältere lassen sich weiter einspielen.
+- **Anmeldung:** falscher TOTP-Code und falsches Passwort geben dieselbe Meldung; unbekannte Benutzer brauchen gleich lange wie bekannte.
+- **Schnittstelle einer Verbindung** wird geprüft (vorhanden, gültiger Name); mit `USER_IFACES` lassen sich die Schnittstellen für normale Benutzer einschränken.
+- **Remote-Weiterleitung (-R)** auf 127.0.0.1/localhost des Controllers nur noch für Admins. SSH-Server mit nicht prüfbarem Host-Key-Typ werden abgelehnt.
+- **SFTP:** Firmware-Server liest Dateien blockweise statt ganz in den Speicher (max. 32 offene Handles), Web-Download bricht bei Übergröße ab, auch wenn der Server eine falsche Größe meldet. Alarmzähler per SQL statt bis zu 2000 geladener Alarme.
+- **Sessions:** a sign-in ends after 8 hours without use and after 7 days at the latest (new: `SESSION_IDLE_HOURS`, `SESSION_MAX_DAYS` under Settings → Sign-in & permissions). `auth.json` now only stores a SHA-256 of the token; existing sessions are converted at start. Changing the password ends the user's other sessions.
+- **Vault:** key now derived with 600,000 PBKDF2 rounds (was 100,000); existing vaults are re-encrypted automatically at the next sign-in. Vault file names are unique (a user "_team" or "a b"/"a_b" no longer collide).
+- **Archives** are always encrypted with a passphrase (at least 8 characters); exports/archives use 600,000 rounds, older ones can still be imported.
+- **Sign-in:** a wrong TOTP code and a wrong password give the same message; unknown users take as long as known ones.
+- **Connection interface** is validated (must exist, valid name); `USER_IFACES` restricts the interfaces regular users may choose.
+- **Remote forwarding (-R)** to the controller's 127.0.0.1/localhost is admin-only. SSH servers with a host key type that cannot be checked are rejected.
+- **SFTP:** the firmware server reads files in blocks instead of loading them whole (max. 32 open handles); web downloads stop at the size limit even if the server reports a wrong size. Alert counters via SQL instead of loading up to 2000 alerts.
+
 ## [1.71.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.71.0) – 2026-12-17
 
 Certificate authority stage 2: revocation, company CA, CA backup, active-active / Zertifizierungsstelle Stufe 2: Sperren, Firmen-CA, CA-Sicherung, Active-Active

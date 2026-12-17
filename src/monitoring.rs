@@ -823,6 +823,33 @@ impl MonitorDb {
     }
 
     /// Alarme, neueste zuerst; `active` = nur offene.
+    /// Zahlen offener Alarme direkt per SQL (statt bis zu 2000 Zeilen zu laden):
+    /// (kritisch, Warnung, unquittiert, kritisch unquittiert, Warnung unquittiert, neueste Änderung).
+    pub fn open_alert_counts(&self) -> (i64, i64, i64, i64, i64, Option<i64>) {
+        self.with(|c| {
+            c.query_row(
+                "SELECT COALESCE(SUM(severity = 2), 0), COALESCE(SUM(severity = 1), 0),
+                        COALESCE(SUM(acked_at IS NULL), 0),
+                        COALESCE(SUM(severity = 2 AND acked_at IS NULL), 0),
+                        COALESCE(SUM(severity = 1 AND acked_at IS NULL), 0),
+                        MAX(updated)
+                 FROM alerts WHERE ended IS NULL",
+                [],
+                |r| {
+                    Ok((
+                        r.get(0)?,
+                        r.get(1)?,
+                        r.get(2)?,
+                        r.get(3)?,
+                        r.get(4)?,
+                        r.get(5)?,
+                    ))
+                },
+            )
+        })
+        .unwrap_or((0, 0, 0, 0, 0, None))
+    }
+
     pub fn list_alerts(
         &self,
         active: bool,

@@ -11,10 +11,12 @@ password (without a forced change).
 ### Local users and 2FA
 Under **Security → Users & groups** (admins):
 - **Groups** with an **admin flag**. Only admins manage users, groups, LDAP and SSO. The last active admin is protected.
-- **Password** (PBKDF2-HMAC-SHA256, 100,000 rounds) and/or **TOTP** (RFC 6238, set up via QR code). With both, classic 2FA applies. Once TOTP is enabled the password can be removed; the user then signs in with the one-time code only.
+- **Password** (PBKDF2-HMAC-SHA256, 600,000 rounds) and/or **TOTP** (RFC 6238, set up via QR code). With both, classic 2FA applies. Once TOTP is enabled the password can be removed; the user then signs in with the one-time code only.
 - Drag users by their handle onto a group (**drag & drop**).
 - Admins reset passwords and 2FA and disable users.
-- Sessions expire after 7 days.
+- **Sessions** end after 8 hours without use (browser closed; an open tab keeps them active) and after 7 days at the latest. Both can be changed under **Settings → Sign-in & permissions** (`SESSION_IDLE_HOURS`, `SESSION_MAX_DAYS`). `auth.json` only stores a hash of the session token.
+- Changing your password ends all your **other** sessions (e.g. a forgotten browser); the current one stays signed in.
+- A wrong one-time code and a wrong password give the same message; unknown user names take as long as known ones.
 - **Login throttling:** 10 failed attempts lock the user name for 60 seconds; in addition, a limit of 20 failed attempts per client IP applies.
 
 ### LDAP / Active Directory
@@ -49,7 +51,7 @@ this on the server in all functions; connections that are not shared are invisib
 ### Encrypted vault
 - Every connection has an **owner** (its creator, lock icon in the list). Only the owner sees and changes the credentials; admins cannot read them either.
 - Passwords and passphrases are stored in `data/vaults/<user>.json`, encrypted with AES-256-GCM.
-- The key is derived from the user's password (PBKDF2) and is held **in memory only**. After an app restart each user unlocks their vault once with their password.
+- The key is derived from the user's password (PBKDF2, 600,000 rounds; vaults from versions up to 1.71 are re-encrypted automatically at the next sign-in) and is held **in memory only**. After an app restart each user unlocks their vault once with their password.
 - A password change re-encrypts the vault. If an admin resets the password or deletes the user, the vault is destroyed. This is intentional: without the password nothing can be recovered.
 - For TOTP-only and SSO users the key is derived from a secret stored in `auth.json`. Their vault is then as well protected as the data directory.
 
@@ -67,7 +69,7 @@ only encrypted in the vault).
 - **Storage limitation:** audit events are deleted automatically after `AUDIT_RETENTION_DAYS` (default 90), traps (contain source addresses and possibly SNMPv3 user names) after `TRAP_RETENTION_DAYS` (default like audit), monitoring values after `MONITORING_RETENTION_DAYS`, the app log (Logging) after at most 30 days or 1 GB. Deleting a user also pseudonymises their app log entries; the data export contains them.
 - **Erasure (GDPR Art. 17):** deleting a user pseudonymises their audit entries (name replaced by a hash, IP addresses removed) and destroys their vault.
 - **Access (GDPR Art. 15/20):** each user can export their data as JSON under **Security → My account** (without passwords and private keys).
-- **Encrypted backups:** archives optionally with a passphrase (AES-256-GCM); restore and import require the same passphrase.
+- **Encrypted backups:** archives are always encrypted with a passphrase (at least 8 characters, AES-256-GCM) because they contain private keys; restore and import require the same passphrase. Older unencrypted archives can still be imported.
 - **Hardening:** security headers (CSP, HSTS), one-time tickets for WebSocket connections and downloads (no session tokens in URLs or logs), login throttling, IP allowlist.
 - **SIEM:** audit events via syslog or webhook to Wazuh or other systems, with raised severity for failed sign-ins.
 - **Supply chain:** Dependabot, `cargo audit` and an SBOM are produced in GitHub Actions.

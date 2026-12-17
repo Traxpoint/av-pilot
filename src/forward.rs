@@ -143,6 +143,22 @@ pub fn source_allowed(ip: IpAddr, list: &[(IpAddr, u8)]) -> bool {
         .any(|(base, prefix)| crate::tftp::ip_in_cidr(ip, *base, *prefix))
 }
 
+/// Zielname zeigt auf dieses Gerät (Loopback, „alle Adressen“ oder localhost)?
+pub fn target_is_local_name(host: &str) -> bool {
+    let h = host.trim().trim_start_matches('[').trim_end_matches(']');
+    let lower = h.to_ascii_lowercase();
+    if lower == "localhost" || lower.ends_with(".localhost") || lower == "localhost.localdomain" {
+        return true;
+    }
+    h.parse::<IpAddr>().map(target_is_local_ip).unwrap_or(false)
+}
+
+/// Aufgelöste Zieladresse liegt auf diesem Gerät (Loopback/unspezifiziert)?
+pub fn target_is_local_ip(ip: IpAddr) -> bool {
+    let ip = ip.to_canonical();
+    ip.is_loopback() || ip.is_unspecified()
+}
+
 /// Prüft eine Regel vor dem Start/Speichern. `owner_admin` = Besitzer der
 /// Verbindung bzw. handelnder Benutzer hat Admin-Rechte.
 pub fn check_rule(rule: &ForwardRule, owner_admin: bool) -> Result<()> {
@@ -152,6 +168,17 @@ pub fn check_rule(rule: &ForwardRule, owner_admin: bool) -> Result<()> {
 fn check_rule_with(rule: &ForwardRule, owner_admin: bool, policy: PublicPolicy) -> Result<()> {
     if rule.bind_port == 0 {
         bail!("Ungültiger Port in Weiterleitungsregel");
+    }
+    // Remote (-R): Ziel ist ein Dienst, den AV Pilot selbst ansteuert. Loopback
+    // (127.0.0.1, ::1, localhost, 0.0.0.0) wären die lokalen Dienste des
+    // Controllers – das dürfen nur Admins zum SSH-Server freigeben (Audit N8).
+    if rule.ftype == ForwardType::Remote && !owner_admin && target_is_local_name(&rule.target_host)
+    {
+        bail!(
+            "Remote-Weiterleitung auf {} nicht erlaubt: Ziele auf diesem Gerät \
+             (127.0.0.1/localhost) dürfen nur Admins freigeben",
+            rule.target_host
+        );
     }
     if !has_local_listener(rule) {
         return Ok(());
@@ -221,7 +248,8 @@ pub fn start_forward(
         None => true,
         Some(o) => state.auth.open_access() || state.auth.is_admin_user(o),
     };
-    check_rule(&rule, actor_admin || owner_admin)?;
+    let may_local = actor_admin || owner_admin;
+    check_rule(&rule, may_local)?;
 
     let handle = Arc::new(ForwardHandle {
         stop: Arc::new(AtomicBool::new(false)),
@@ -238,7 +266,7 @@ pub fn start_forward(
 
     let data_dir: PathBuf = state.data_dir.clone();
     let conn = conn.clone();
-    thread::spawn(move || run_forward(data_dir, conn, rule, handle));
+    thread::spawn(move || run_forward(data_dir, conn, rule, handle, may_local));
     Ok(())
 }
 
@@ -366,10 +394,16 @@ fn autostart_conns(state: &Arc<AppState>, conns: Vec<Connection>) {
     }
 }
 
-fn run_forward(data_dir: PathBuf, conn: Connection, rule: ForwardRule, handle: Arc<ForwardHandle>) {
+fn run_forward(
+    data_dir: PathBuf,
+    conn: Connection,
+    rule: ForwardRule,
+    handle: Arc<ForwardHandle>,
+    may_local: bool,
+) {
     let result = match rule.ftype {
         ForwardType::Local | ForwardType::Dynamic => run_listener(&data_dir, &conn, &rule, &handle),
-        ForwardType::Remote => run_remote(&data_dir, &conn, &rule, &handle),
+        ForwardType::Remote => run_remote(&data_dir, &conn, &rule, &handle, may_local),
     };
     if let Err(e) = result {
         set_status(&handle.status, "error", format!("{e:#}"));
@@ -660,6 +694,7 @@ fn run_remote(
     conn: &Connection,
     rule: &ForwardRule,
     handle: &Arc<ForwardHandle>,
+    may_local: bool,
 ) -> Result<()> {
     let sess = open_session(conn, data_dir)?;
     let (mut listener, bound_port) = sess
@@ -693,6 +728,9 @@ fn run_remote(
                     .to_socket_addrs()
                     .ok()
                     .and_then(|mut a| a.next())
+                    // Name, der auf Loopback auflöst (z. B. per DNS), wie ein
+                    // Loopback-Ziel behandeln: nur mit Admin-Rechten (N8)
+                    .filter(|addr| may_local || !target_is_local_ip(addr.ip()))
                     .map(|addr| crate::ssh_client::tcp_connect(addr, conn.bind_device.as_deref()))
                 {
                     Some(Ok(sock)) => {
@@ -714,7 +752,7 @@ fn run_remote(
                     }
                     None => {
                         tracing::warn!(
-                            "Remote-Forward: Ziel {} kann nicht aufgelöst werden",
+                            "Remote-Forward: Ziel {} kann nicht aufgelöst werden oder liegt auf diesem Gerät (nur Admins)",
                             rule.target_host
                         );
                     }
@@ -863,6 +901,35 @@ mod tests {
         assert!(!is_loopback_bind("192.168.1.10"));
         assert!(parse_bind_addr("evil.example.com").is_err());
         assert!(!is_loopback_bind("evil.example.com"));
+    }
+
+    #[test]
+    fn remote_target_loopback_admin_only() {
+        for host in [
+            "127.0.0.1",
+            "localhost",
+            "LOCALHOST",
+            "::1",
+            "[::1]",
+            "0.0.0.0",
+            "127.8.9.1",
+            "db.localhost",
+        ] {
+            let mut r = rule(ForwardType::Remote, "");
+            r.target_host = host.into();
+            assert!(
+                check_rule_with(&r, false, PublicPolicy::Admin).is_err(),
+                "{host} muss für Normalbenutzer abgelehnt werden"
+            );
+            assert!(
+                check_rule_with(&r, true, PublicPolicy::Admin).is_ok(),
+                "{host} Admin"
+            );
+        }
+        let r = rule(ForwardType::Remote, "");
+        assert!(check_rule_with(&r, false, PublicPolicy::Admin).is_ok());
+        assert!(target_is_local_ip("::ffff:127.0.0.1".parse().unwrap()));
+        assert!(!target_is_local_ip("192.168.1.10".parse().unwrap()));
     }
 
     #[test]

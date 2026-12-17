@@ -155,6 +155,27 @@ test("API-CONN-11 Archiv anlegen (verschlüsselt), auflisten, wiederherstellen",
   assert.equal((await admin.del(`/api/archives/${encodeURIComponent(name)}`)).status, 200);
 });
 
+test("API-CONN-15 Archiv ohne oder mit zu kurzer Passphrase wird abgelehnt", async () => {
+  for (const passphrase of [undefined, "", "kurz"]) {
+    const r = await admin.post("/api/archives", { name: "ohnepass", passphrase });
+    assert.equal(r.status, 400, `Archiv ohne gültige Passphrase angelegt: ${r.text}`);
+  }
+  assert.ok(!existsSync(`${app.dataDir}/archives/ohnepass.json`), "unverschlüsseltes Archiv auf der Platte");
+});
+
+test("API-CONN-16 Schnittstelle (bind_device): nur vorhandene, gültige Namen", async () => {
+  const bad = await bob.post("/api/connections", conn({ name: "Bind falsch", bind_device: "gibtsnicht9" }));
+  assert.equal(bad.status, 400, bad.text);
+  const inj = await bob.post("/api/connections", conn({ name: "Bind Name", bind_device: "eth0;reboot" }));
+  assert.equal(inj.status, 400, inj.text);
+  const ifs = (await bob.get("/api/netifs")).json;
+  assert.ok(Array.isArray(ifs) && ifs.length > 0, "keine Schnittstellen gemeldet");
+  const ok = await bob.post("/api/connections", conn({ name: "Bind ok", bind_device: ifs[0].name }));
+  assert.equal(ok.status, 200, ok.text);
+  assert.equal(ok.json.bind_device, ifs[0].name);
+  assert.equal((await bob.del(`/api/connections/${ok.json.id}`)).status, 200);
+});
+
 test("API-CONN-12 Archiv-Namen mit Pfadanteilen werden abgewiesen", async () => {
   for (const n of ["../auth.json", "..%2Fauth.json", "x/../../auth.json"]) {
     const r = await admin.post(`/api/archives/${n}/restore`, { mode: "merge" });

@@ -55,6 +55,8 @@ Voraussetzung: gebaute App (`cargo build --locked`), Node.js 22. Keine Container
 | API-AUTH-07 | WebSocket-Tickets | Ticket ohne Anmeldung; WebSocket ohne Ticket; Ticket mit Anmeldung | 401; WebSocket abgewiesen; Ticket 64 Hex-Zeichen, 60 s gültig |
 | API-AUTH-08 | Benutzer sperren | Benutzer anlegen und anmelden, dann sperren | neuer Login 401, laufende Sitzung sofort ungültig |
 | API-AUTH-09 | Login-Bremse je IP-Adresse | eigene Instanz: 20 Fehlversuche mit wechselnden Namen, dann Admin-Login | Admin-Login gesperrt (`too_many_attempts`), bestehende Sitzungen gelten weiter |
+| API-AUTH-10 | Sitzungen sicher speichern und beenden | Benutzer mit zwei Sitzungen, `auth.json` lesen, Passwort in einer Sitzung ändern | `auth.json` enthält nur `sha256:`-Schlüssel, kein Token; eigene Sitzung gilt weiter, die andere ist ungültig (401) |
+| API-AUTH-11 | TOTP verrät das Passwort nicht | TOTP einrichten, Login mit richtigem Passwort + falschem Code und mit falschem Passwort | beide 401 mit derselben Fehlermeldung |
 
 ### 1.3 Benutzer und Rechte – [`03-users.test.mjs`](../../test/integration/03-users.test.mjs)
 
@@ -90,6 +92,8 @@ Testbenutzer: Admin, `bob` (Gruppe „Team-Bob“), `carol` (ohne Gruppe).
 | API-CONN-12 | Archiv-Pfade | Wiederherstellen mit `../auth.json` u. Ä. | abgelehnt, `auth.json` unverändert |
 | API-CONN-13 | Ordner löschen | anlegen und löschen | Ordner weg |
 | API-CONN-14 | Ordner-Rechte | Admin-Ordner von Benutzer ändern/löschen; eigener Ordner mit Verbindung eines anderen Benutzers | fremder Ordner 403; eigener änderbar, mit fremder Verbindung nicht löschbar (403); Admin darf |
+| API-CONN-15 | Archive nur verschlüsselt | Archiv ohne, mit leerer und mit zu kurzer Passphrase anlegen | jeweils 400, keine Archivdatei |
+| API-CONN-16 | Schnittstelle einer Verbindung | Verbindung mit unbekannter Schnittstelle, mit ungültigem Namen, mit Schnittstelle aus `/api/netifs` | die ersten beiden 400; vorhandene Schnittstelle wird gespeichert |
 
 ### 1.5 Geräte, eigene Standards, Monitoring – [`05-devices.test.mjs`](../../test/integration/05-devices.test.mjs)
 

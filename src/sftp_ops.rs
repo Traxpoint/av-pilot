@@ -131,9 +131,13 @@ pub async fn sftp_download(
         if stat.size.unwrap_or(0) > MAX_TRANSFER {
             anyhow::bail!("Datei zu groß (max. 512 MB)");
         }
-        let mut f = sftp.open(&p)?;
+        let f = sftp.open(&p)?;
+        // Der Server kann bei der Größe lügen: höchstens MAX_TRANSFER lesen (N9)
         let mut buf = Vec::new();
-        f.read_to_end(&mut buf)?;
+        f.take(MAX_TRANSFER + 1).read_to_end(&mut buf)?;
+        if buf.len() as u64 > MAX_TRANSFER {
+            anyhow::bail!("Datei zu groß (max. 512 MB)");
+        }
         let fname = p
             .file_name()
             .map(|n| n.to_string_lossy().to_string())
