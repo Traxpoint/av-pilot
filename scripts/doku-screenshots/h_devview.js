@@ -1,13 +1,13 @@
 // Geräteansicht im Hauptfenster (v1.48): Bilder für Anleitung 20 und die eingebaute Hilfe.
 // Lädt das Demo-Szenario „Leitstelle“ mit 31 Tagen Verlauf (falls nicht geladen) und zeigt den
 // Videowandprozessor (Demo-Ausfälle alle drei Tage).
-// Aufruf: node h_devview.js de|en|fr
+// Aufruf: node h_devview.js de|en|fr|it|pl|es|cs|da|sv|fi
 //   de/en → docs/bilder/47-geraeteansicht(-en).png, 48-geraeteansicht-auswertung(-en).png
 //   alle  → static/help/<lang>/devview.png, devview2.png (1200 px nach optimize.py)
 const path = require('path');
 const { launch, mark, unmark, shot, BASE } = require('./lib');
 const lang = process.argv[2] || 'de';
-const loc = { de: 'de-DE', en: 'en-US', fr: 'fr-FR' }[lang];
+const loc = require('./lib').LOCALES[lang];
 const sfx = lang === 'de' ? '' : `-${lang}`;
 const HELP = path.resolve(__dirname, '../../static/help', lang) + '/';
 (async () => {
@@ -40,7 +40,7 @@ const HELP = path.resolve(__dirname, '../../static/help', lang) + '/';
     { sel: '.pane.active .devview-actions', n: 4, side: 'b' },
     { sel: '.pane.active .devview-state', n: 5, side: 'r' },
   ]);
-  if (lang !== 'fr') await shot(page, '47-geraeteansicht' + sfx);
+  if (lang === 'de' || lang === 'en') await shot(page, '47-geraeteansicht' + sfx);
   await page.screenshot({ path: HELP + 'devview.png' }); console.log('help', lang, 'devview');
   await unmark(page);
   // Bild 2: Auswertung (Kennzahlen, 24 h, 30 Tage, Ausfälle)
@@ -53,7 +53,7 @@ const HELP = path.resolve(__dirname, '../../static/help', lang) + '/';
     { sel: '.pane.active .avail-days', n: 4, side: 'tl' },
     { sel: '.pane.active .outage-table thead', n: 5, side: 'tl' },
   ]);
-  if (lang !== 'fr') await shot(page, '48-geraeteansicht-auswertung' + sfx);
+  if (lang === 'de' || lang === 'en') await shot(page, '48-geraeteansicht-auswertung' + sfx);
   await helpShot('devview2', '.pane.active .devview-avail');
   await unmark(page);
   await page.fill('#sidebar-filter', '');

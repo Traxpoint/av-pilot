@@ -1,12 +1,12 @@
 // Hilfe → Persönlich (v1.63): Sprache und Farbschema am Benutzerkonto.
 // Braucht eine Demo-Installation (Passwort wie seed.js), z. B. DATA_DIR=/tmp/avdata TLS_MODE=off PORT=8080.
-// Aufruf: node o_prefs.js de|en|fr
+// Aufruf: node o_prefs.js de|en|fr|it|pl|es|cs|da|sv|fi
 //   de/en → docs/bilder/72-persoenlich(-en).png
 //   alle  → static/help/<lang>/prefs.png (1200 px nach optimize.py)
 const path = require('path');
 const { launch, mark, unmark, shot, BASE } = require('./lib');
 const lang = process.argv[2] || 'de';
-const loc = { de: 'de-DE', en: 'en-US', fr: 'fr-FR' }[lang];
+const loc = require('./lib').LOCALES[lang];
 const sfx = lang === 'de' ? '' : `-${lang}`;
 const HELP = path.resolve(__dirname, '../../static/help', lang) + '/';
 (async () => {
@@ -28,7 +28,7 @@ const HELP = path.resolve(__dirname, '../../static/help', lang) + '/';
     { sel: '.prefs-theme', n: 4, side: 'r' },
     { sel: '#theme-toggle', n: 5, side: 'b' },
   ]);
-  if (lang !== 'fr') await shot(page, '72-persoenlich' + sfx, {});
+  if (lang === 'de' || lang === 'en') await shot(page, '72-persoenlich' + sfx, {});
   await unmark(page);
   await mark(page, [
     { sel: '[data-help-tab="prefs"]', n: 1, side: 'tr' },

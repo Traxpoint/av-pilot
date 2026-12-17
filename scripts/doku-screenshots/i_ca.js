@@ -2,13 +2,13 @@
 // eingebaute Hilfe. Braucht eine Demo-Installation (Passwort wie seed.js, Demo „Leitstelle“ für
 // die Geräteauswahl). Legt beim ersten Aufruf eine CA an (Passphrase siehe unten) und stellt
 // zwei Beispielzertifikate aus; weitere Aufrufe (andere Sprache) nutzen dieselbe CA.
-// Aufruf: node i_ca.js de|en|fr
+// Aufruf: node i_ca.js de|en|fr|it|pl|es|cs|da|sv|fi
 //   de/en → docs/bilder/49-ca-anlegen(-en).png, 50-ca-status(-en).png, 51-ca-ausstellen(-en).png
 //   alle  → static/help/<lang>/ca-create.png, ca-status.png, ca-issue.png (1200 px nach optimize.py)
 const path = require('path');
 const { launch, mark, unmark, shot, BASE } = require('./lib');
 const lang = process.argv[2] || 'de';
-const loc = { de: 'de-DE', en: 'en-US', fr: 'fr-FR' }[lang];
+const loc = require('./lib').LOCALES[lang];
 const sfx = lang === 'de' ? '' : `-${lang}`;
 const HELP = path.resolve(__dirname, '../../static/help', lang) + '/';
 const PASS = 'Demo-CA-Passphrase-2026';
@@ -40,7 +40,7 @@ const PASS = 'Demo-CA-Passphrase-2026';
     { sel: '#ca-app-new', n: 5, side: 'l' },
     { sel: '#btn-ca-create', n: 6, side: 'r' },
   ]);
-  if (lang !== 'fr') await shot(page, '49-ca-anlegen' + sfx, { el: '#modal-keys .modal' });
+  if (lang === 'de' || lang === 'en') await shot(page, '49-ca-anlegen' + sfx, { el: '#modal-keys .modal' });
   await helpShot('ca-create', '#modal-keys .modal');
   await unmark(page);
   await page.click('#btn-ca-create'); await page.waitForSelector('#ca-status .ca-card'); await page.waitForTimeout(500);
@@ -56,7 +56,7 @@ const PASS = 'Demo-CA-Passphrase-2026';
     { sel: '#ca-status .btn-row', n: 2, side: 'r' },
     { sel: '#ca-status .ca-howto', n: 3, side: 'tl' },
   ]);
-  if (lang !== 'fr') await shot(page, '50-ca-status' + sfx, { el: '#modal-keys .modal' });
+  if (lang === 'de' || lang === 'en') await shot(page, '50-ca-status' + sfx, { el: '#modal-keys .modal' });
   await helpShot('ca-status', '#modal-keys .modal');
   await unmark(page);
   // Bild 3: Zertifikat ausstellen + Liste
@@ -74,7 +74,7 @@ const PASS = 'Demo-CA-Passphrase-2026';
     { sel: '#btn-ca-issue', n: 5, side: 'r' },
     { sel: '#ca-list .ca-row', n: 6, side: 'tl' },
   ]);
-  if (lang !== 'fr') await shot(page, '51-ca-ausstellen' + sfx, { el: '#modal-keys .modal' });
+  if (lang === 'de' || lang === 'en') await shot(page, '51-ca-ausstellen' + sfx, { el: '#modal-keys .modal' });
   await helpShot('ca-issue', '#modal-keys .modal');
   await unmark(page);
   await browser.close();

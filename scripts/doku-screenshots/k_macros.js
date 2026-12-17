@@ -1,13 +1,13 @@
 // Makro-/Skript-Bibliothek in Multi-Exec (v1.56): Bilder für Anleitung 25 und die eingebaute Hilfe.
 // Braucht eine laufende Demo-Installation (Passwort wie seed.js, sonst env PASS). Legt bei Bedarf drei
 // SSH-Verbindungen (Gruppe „Leitstelle“) und Beispiel-Makros in der jeweiligen Sprache an.
-// Aufruf: node k_macros.js de|en|fr
+// Aufruf: node k_macros.js de|en|fr|it|pl|es|cs|da|sv|fi
 //   de/en → docs/bilder/60-makro-bibliothek(-en).png, 61-makro-bearbeiten(-en).png, 62-makro-export(-en).png
 //   alle  → static/help/<lang>/mx-lib.png, mx-edit.png, mx-export.png (1200 px nach optimize.py)
 const path = require('path');
 const { launch, mark, unmark, shot, BASE } = require('./lib');
 const lang = process.argv[2] || 'de';
-const loc = { de: 'de-DE', en: 'en-US', fr: 'fr-FR' }[lang];
+const loc = require('./lib').LOCALES[lang];
 const sfx = lang === 'de' ? '' : `-${lang}`;
 const HELP = path.resolve(__dirname, '../../static/help', lang) + '/';
 const PASS = process.env.PASS || 'AvPilot-Demo-2026';
@@ -15,7 +15,7 @@ const L = {
   de: { site: 'Leitstelle', reboot: 'Neustart', stream: 'Stream umschalten', fw: 'Firmware-Stand', logs: 'Logs sichern', rd: 'Gerät neu starten', ld: 'Log-Dateien packen und auflisten', lbl: 'Stream-Adresse' },
   en: { site: 'Control room', reboot: 'Reboot', stream: 'Switch stream', fw: 'Firmware version', logs: 'Back up logs', rd: 'Restart the device', ld: 'Pack and list log files', lbl: 'Stream address' },
   fr: { site: 'Salle de contrôle', reboot: 'Redémarrage', stream: 'Changer de flux', fw: 'Version du firmware', logs: 'Sauvegarder les journaux', rd: "Redémarrer l'appareil", ld: 'Compresser et lister les journaux', lbl: 'Adresse du flux' },
-}[lang];
+}[lang] || require('./bildtexte').bt(lang, 'macros');
 (async () => {
   const r = await (await fetch(BASE + 'api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'admin', password: PASS }) })).json();
   const H = { 'content-type': 'application/json', authorization: 'Bearer ' + r.token };
@@ -61,7 +61,7 @@ const L = {
     { sel: '#mx-vars', n: 7, side: 'r' },
     { sel: '#btn-multi-run', n: 8, side: 'r' },
   ]);
-  if (lang !== 'fr') await shot(page, '60-makro-bibliothek' + sfx, { el: '#modal-multiexec .modal' });
+  if (lang === 'de' || lang === 'en') await shot(page, '60-makro-bibliothek' + sfx, { el: '#modal-multiexec .modal' });
   await helpShot('mx-lib', '#modal-multiexec .modal');
   await unmark(page);
   // Bild 2: Skript bearbeiten
@@ -77,7 +77,7 @@ const L = {
     { sel: '#macro-vars', n: 4, side: 'l' },
     { sel: '#modal-macro .mx-share', n: 5, side: 'l' },
   ]);
-  if (lang !== 'fr') await shot(page, '61-makro-bearbeiten' + sfx, { el: '#modal-macro .modal' });
+  if (lang === 'de' || lang === 'en') await shot(page, '61-makro-bearbeiten' + sfx, { el: '#modal-macro .modal' });
   await helpShot('mx-edit', '#modal-macro .modal');
   await unmark(page);
   await page.click('#modal-macro [data-close]');
@@ -90,7 +90,7 @@ const L = {
     { sel: '#mx-lib .mx-lib-head button:nth-of-type(3)', n: 2, side: 'b' },
     { sel: '#mx-lib .mx-lib-head button:nth-of-type(4)', n: 3, side: 'tr' },
   ]);
-  if (lang !== 'fr') await shot(page, '62-makro-export' + sfx, { el: '#modal-multiexec .modal' });
+  if (lang === 'de' || lang === 'en') await shot(page, '62-makro-export' + sfx, { el: '#modal-multiexec .modal' });
   await helpShot('mx-export', '#modal-multiexec .modal');
   await browser.close();
 })();

@@ -1,6 +1,6 @@
 // Schaubilder für die Anleitung „AV Pilot unter Linux installieren“
 // (static/help/<sprache>/inst-*.png: Dateiwahl, Linux-Pakete, Docker). Keine laufende App nötig: Bilder aus HTML.
-// Aufruf: node n_install.js de|en|fr   danach: python3 optimize.py static/help/<sprache> 1200
+// Aufruf: node n_install.js de|en|fr|it|pl|es|cs|da|sv|fi   danach: python3 optimize.py static/help/<sprache> 1200
 const path = require('path');
 const { launch, mark, unmark } = require('./lib');
 const lang = process.argv[2] || 'de';
@@ -96,7 +96,7 @@ const T = {
       ['Menu → AV Pilot  ·  ./install-desktop.sh (tar.gz)', 'entrée dans KDE, GNOME, XFCE : ouvre l’interface'],
     ],
   },
-}[lang];
+}[lang] || require('./bildtexte').bt(lang, 'n_install', V);
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const CSS = `

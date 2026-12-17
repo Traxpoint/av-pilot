@@ -6,14 +6,14 @@
 // mit PV-E400_Datasheet.pdf, PV-E400_User_Manual.pdf (einige MB), PV-E400_Quick_Install.pdf,
 // release-notes.html. Lädt das Demo-Szenario „Leitstelle“ und hinterlegt Dokumente für den
 // Encoder „Polaris Vision PV-E400 IPMX“ (falls noch keine da sind).
-// Aufruf: node k_manuals.js de|en|fr
+// Aufruf: node k_manuals.js de|en|fr|it|pl|es|cs|da|sv|fi
 //   de/en → docs/bilder/65-handbuecher(-en).png, 66-handbuch-hinzufuegen(-en).png, 67-sicherung-handbuecher(-en).png
 //   alle  → static/help/<lang>/manuals.png, manuals-add.png, manuals-backup.png (1200 px nach optimize.py)
 const fs = require('fs');
 const path = require('path');
 const { launch, mark, unmark, shot, BASE } = require('./lib');
 const lang = process.argv[2] || 'de';
-const loc = { de: 'de-DE', en: 'en-US', fr: 'fr-FR' }[lang];
+const loc = require('./lib').LOCALES[lang];
 const sfx = lang === 'de' ? '' : `-${lang}`;
 const HELP = path.resolve(__dirname, '../../static/help', lang) + '/';
 const DOCS = process.env.DOCS || 'http://192.0.2.2:8099/';
@@ -83,13 +83,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     { sel: '.man-row-downloading .man-st, .man-row-queued .man-st', n: 4, side: 'l' },
     { sel: '.man-find', n: 5, side: 'tl' },
   ]);
-  if (lang !== 'fr') await shot(page, '65-handbuecher' + sfx);
+  if (lang === 'de' || lang === 'en') await shot(page, '65-handbuecher' + sfx);
   await unmark(page);
   await helpShot('manuals', '#dev-detail');
   // Bild 2: Dokument hinzufügen + Download-Einstellungen
   await page.evaluate(() => { document.querySelectorAll('.man-add, .man-set').forEach((d) => { d.open = true; }); document.querySelector('.man-add').scrollIntoView({ block: 'start' }); });
   await page.fill('#man-url', DOCS.replace(/\/$/, '') + '/PV-E400_API_Guide.pdf');
-  await page.fill('#man-title', lang === 'de' ? 'API-Beschreibung' : lang === 'fr' ? 'Description de l’API' : 'API guide');
+  await page.fill('#man-title', lang === 'de' ? 'API-Beschreibung' : lang === 'fr' ? 'Description de l’API' : lang === 'en' ? 'API guide' : require('./bildtexte').bt(lang, 'misc').man_title);
   await page.selectOption('#man-kind', 'api');
   await page.waitForTimeout(300);
   await mark(page, [
@@ -99,7 +99,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     { sel: '.man-add-acts .file-pick', n: 4, side: 'b' },
     { sel: '#man-rate', n: 5, side: 'tl' },
   ]);
-  if (lang !== 'fr') await shot(page, '66-handbuch-hinzufuegen' + sfx);
+  if (lang === 'de' || lang === 'en') await shot(page, '66-handbuch-hinzufuegen' + sfx);
   await unmark(page);
   await helpShot('manuals-add', '.man-pane');
   // Bild 3: Komplett-Sicherung fragt nach den Handbüchern
@@ -112,7 +112,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await page.check('#bk-man-no'); await page.waitForTimeout(200);
   await page.evaluate(() => document.querySelector('#bk-man').scrollIntoView({ block: 'center' }));
   await mark(page, [{ sel: '#bk-man', n: 1, side: 'tl' }, { sel: '#btn-bk-create', n: 2, side: 'l' }]);
-  if (lang !== 'fr') await shot(page, '67-sicherung-handbuecher' + sfx);
+  if (lang === 'de' || lang === 'en') await shot(page, '67-sicherung-handbuecher' + sfx);
   await unmark(page);
   await helpShot('manuals-backup', '#bk-section .bk-form');
   await setRate(256);

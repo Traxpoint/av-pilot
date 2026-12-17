@@ -4,12 +4,12 @@
 //   DATA_DIR=/tmp/nodeA WEB_LISTEN_ADDRS=10.0.0.1 SNMP_TRAP_LISTEN_ADDR=10.0.0.1 PEER_URL=https://10.0.0.2:8080 \
 //     PEER_KEY=$K HEARTBEAT_URL=http://10.0.0.1:9999/ping HEARTBEAT_INTERVAL=30 NO_PROXY='*' target/release/av-pilot &
 //   (Knoten B entsprechend mit 10.0.0.2 / PEER_URL=https://10.0.0.1:8080; Heartbeat-Ziel: python3 -m http.server 9999)
-// Aufruf: BASE=https://10.0.0.1:8080/ node g_env.js de|en|fr   (Passwort wie a_login.js: DEMO_PW)
+// Aufruf: BASE=https://10.0.0.1:8080/ node g_env.js de|en|fr|it|pl|es|cs|da|sv|fi   (Passwort wie a_login.js: DEMO_PW)
 const path = require('path');
 const { chromium } = require('playwright');
 const { mark, unmark } = require('./lib');
 const lang = process.argv[2] || 'de';
-const locale = { de: 'de-DE', en: 'en-US', fr: 'fr-FR' }[lang];
+const locale = require('./lib').LOCALES[lang];
 const OUT = path.resolve(__dirname, '../../static/help', lang) + '/';
 const BASE = process.env.BASE || 'https://10.0.0.1:8080/';
 const PW = process.env.DEMO_PW || 'AvPilot-Demo-2026';

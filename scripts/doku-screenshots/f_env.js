@@ -1,7 +1,7 @@
 // Schaubilder für die Anleitungen zu Umgebungsvariablen (static/help/<sprache>/env-*.png, peer-*.png …).
 // Keine laufende App nötig: Die Bilder werden aus HTML erzeugt (Variablen-Karten mit Beispielwerten,
 // Ablauf- und Prinzipskizzen). Sie zeigen bewusst NICHT die Oberfläche des Align Controllers.
-// Aufruf: node f_env.js de|en|fr   danach: python3 optimize.py static/help/<sprache> 1200
+// Aufruf: node f_env.js de|en|fr|it|pl|es|cs|da|sv|fi   danach: python3 optimize.py static/help/<sprache> 1200
 const path = require('path');
 const { launch, mark, unmark } = require('./lib');
 const lang = process.argv[2] || 'de';
@@ -78,7 +78,7 @@ const T = {
     ret: 'Conservation et limites de taille', retr: [['LOG_RETENTION_DAYS · LOG_MAX_MB · LOG_LEVEL', '30 · 1024 · info', 'journal de l’app (valeurs initiales)'], ['MONITORING_RAW_DAYS · _RETENTION_DAYS · _MAX_MB', '7 · 365 · 5120', 'base de supervision'], ['TRAP_ · ALERT_ · AUDIT_RETENTION_DAYS', '90 · 365 · 90', 'jours, 0 = ne jamais supprimer']],
     misc: 'SIEM et divers', miscr: [['SIEM_MODE', 'syslog_udp', 'syslog_udp · syslog_tcp · webhook · off'], ['SIEM_TARGET', '192.168.10.50:514', 'hôte:port ou URL du webhook'], ['AVPILOT_TOKEN', '', 'seulement au tout premier démarrage'], ['DATA_DIR · RUST_LOG', '/data · info', 'ne pas modifier']],
   },
-}[lang];
+}[lang] || require('./bildtexte').bt(lang, 'f_env');
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const CSS = `
@@ -112,7 +112,7 @@ code,.mono{font-family:ui-monospace,"Cascadia Mono",Consolas,monospace;font-size
 `;
 
 function card(title, rows, opts = {}) {
-  const tr = rows.map(([n, v, d], i) => `<tr id="r${i + 1}"><td class="mono nm">${esc(n)}</td><td class="mono ${v ? 'val' : 'empty'}">${v ? esc(v) : '(leer)'.replace('leer', lang === 'de' ? 'leer' : lang === 'fr' ? 'vide' : 'empty')}</td><td class="nt">${esc(d)}</td></tr>`).join('');
+  const tr = rows.map(([n, v, d], i) => `<tr id="r${i + 1}"><td class="mono nm">${esc(n)}</td><td class="mono ${v ? 'val' : 'empty'}">${v ? esc(v) : '(leer)'.replace('leer', lang === 'de' ? 'leer' : lang === 'fr' ? 'vide' : lang === 'en' ? 'empty' : require('./bildtexte').bt(lang, 'misc').empty)}</td><td class="nt">${esc(d)}</td></tr>`).join('');
   return `<div class="card" id="cap"${opts.w ? ` style="width:${opts.w}px"` : ''}><h2>${esc(title)}</h2><div class="sub">${esc(T.example)}</div>
   <table><tr><th>${esc(T.name)}</th><th>${esc(T.value)}</th><th>${esc(T.note)}</th></tr>${tr}</table></div>`;
 }

@@ -6,6 +6,13 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.66.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.66.0) – 2026-12-17
+
+Seven more interface languages / Sieben weitere Oberflächensprachen
+
+- **Neue Sprachen:** Italienisch, Polnisch, Spanisch, Tschechisch, Dänisch, Schwedisch, Finnisch – alle Oberflächentexte inkl. Tooltips und die komplette F1-Hilfe mit Bildern in der jeweiligen Sprache; Erkennung über die Browser-Sprache, Rückfall Englisch; Datum/Uhrzeit im Format der Sprache.
+- **New languages:** Italian, Polish, Spanish, Czech, Danish, Swedish, Finnish – all interface texts incl. tooltips and the complete F1 help with pictures in each language; detected from the browser language, English fallback; date/time in the language's format.
+
 ## [1.65.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.65.1) – 2026-12-17
 
 LAN names and VLAN IDs on the status display / LAN-Namen und VLAN-IDs in der Statusanzeige

@@ -53,7 +53,7 @@ Alle Funktionen von AV Pilot im Detail. Schritt-für-Schritt-Anleitungen stehen 
 - **Handbücher & Datenblätter** (Reiter am Gerät): Dokumente je Hersteller/Modell per Adresse (Download im Hintergrund, eine Datei zur Zeit, bandbreitenbegrenzt, Speichergrenzen) oder Upload, Links auf Support-Seiten; die App sucht nicht selbst im Internet ([Anleitung 23](../anleitungen/24-handbuecher.md)).
 
 ## Oberfläche
-- Sprachen **Deutsch, Englisch, Französisch** (automatisch nach Browser-Sprache).
+- Sprachen **Deutsch, Englisch, Französisch, Italienisch, Polnisch, Spanisch, Tschechisch, Dänisch, Schwedisch, Finnisch** (automatisch nach Browser-Sprache; auch die F1-Hilfe mit ihren Bildern).
 - **Hell/Dunkel** nach Systemeinstellung oder manuell; Sprache und Farbschema pro Benutzer am Konto (Hilfe → Persönlich); einheitliche [Lucide](https://lucide.dev)-Icons.
 - Seitenleiste in der Breite verstellbar, ausblendbar, links oder rechts andockbar.
 - Vollständig per **Tastatur** bedienbar; eingebaute Anleitung per **F1**.

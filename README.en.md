@@ -57,7 +57,7 @@ Docker container (image in the GitHub Container Registry, prepared for the **NET
 | **Certificates** | own certificate authority (X.509) for the web interface and for devices, no more browser warnings |
 | **Demo scenarios** | ready-made sample installations (control room, TV station, conference, arena …) with simulated devices, history and alerts for demos and training |
 | **Settings** | admin menu with every app parameter, including all environment variables: source (default/environment/admin menu), validation, restart with one click; network access changes must be confirmed after the restart, otherwise the old values come back |
-| **Interface** | German, English, French; light/dark, both fixable per user ([guide 30](docs/en/guides/30-personal-settings.md)); fully keyboard operable; multi-LAN for the controller's several network interfaces, Wi-Fi included |
+| **Interface** | German, English, French, Italian, Polish, Spanish, Czech, Danish, Swedish, Finnish; light/dark, both fixable per user ([guide 30](docs/en/guides/30-personal-settings.md)); fully keyboard operable; multi-LAN for the controller's several network interfaces, Wi-Fi included |
 
 Users without admin rights see devices, state, history and traps read-only; see
 [roles at a glance](docs/en/README.md#roles-at-a-glance). All features in detail:
@@ -213,7 +213,7 @@ The data format in `/data` is unchanged, AV Pilot reads it directly.
 
 Each guide shows the workflow with screenshots of the running app; numbered red markers show where to
 click or what to enter. The same illustrated guides are built into the app: press **F1** and open the
-**Guides** tab (English, German or French, following the browser language).
+**Guides** tab (in the interface language, following the browser language).
 
 | | Guide | Covers |
 |---|---|---|

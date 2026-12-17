@@ -1,0 +1,2802 @@
+{
+ "cs": {
+  "f_env": {
+   "example": "Proměnné prostředí · příklady hodnot",
+   "name": "Název",
+   "value": "Hodnota",
+   "note": "Význam",
+   "schema": "Schéma – popisky na Align Controlleru se mohou podle firmwaru lišit.",
+   "w1": "Align Controller",
+   "w1s": "přihlásit se",
+   "w2": "Správa aplikací",
+   "w2s": "otevřít",
+   "w3": "AV Pilot",
+   "w3s": "instalovat nebo upravit",
+   "w3f": "Proměnné prostředí",
+   "w4": "Uložit",
+   "w4s": "a restartovat aplikaci",
+   "w4n": "data v /data zůstanou",
+   "fmt": "Jak zapisovat hodnoty",
+   "f": [
+    [
+     "PEER_URL",
+     "",
+     "název přesně takto, velkými písmeny"
+    ],
+    [
+     "TFTP_SERVER",
+     "on",
+     "zap/vyp: on nebo off"
+    ],
+    [
+     "HEARTBEAT_INTERVAL",
+     "60",
+     "číslo bez jednotky (zde sekundy)"
+    ],
+    [
+     "WEB_ALLOW",
+     "192.168.1.0/24,10.0.0.5",
+     "seznam: oddělený čárkami, bez mezer"
+    ],
+    [
+     "PEER_URL",
+     "https://10.0.0.2:8080",
+     "adresa s https:// a portem"
+    ],
+    [
+     "HEARTBEAT_URL",
+     "",
+     "prázdné = výchozí nebo vyp; bez uvozovek"
+    ]
+   ],
+   "nodeA": "Align Controller A",
+   "nodeB": "Align Controller B",
+   "node": "AV Pilot · uzel",
+   "own": "vlastní databáze",
+   "devs": "AV zařízení",
+   "poll": "oba dotazují všechna zařízení",
+   "link": "Heartbeat + synchronizace každých 30 s",
+   "linkp": "HTTPS · TCP 8080",
+   "key": "stejný PEER_KEY na obou (≥ 32 znaků)",
+   "ntp": "NTP zap: hodiny se liší ≤ 15 min",
+   "onA": "na uzlu A (10.0.0.1)",
+   "onB": "na uzlu B (10.0.0.2)",
+   "other": "= adresa druhého uzlu",
+   "same": "= stejné",
+   "mode": "= stejné na obou",
+   "st": [
+    [
+     "Uzel A",
+     "zadat proměnné, restartovat aplikaci",
+     "stávající instalace s vašimi zařízeními"
+    ],
+    [
+     "Uzel B",
+     "nainstalovat nově a prázdný, zadat proměnné",
+     "nekopírujte datový adresář uzlu A"
+    ],
+    [
+     "B převezme",
+     "zařízení, skupiny, prahové hodnoty, nastavení, přihlašovací údaje",
+     "zhruba do 30 s"
+    ],
+    [
+     "Na B",
+     "přihlásit se, změnit heslo, vytvořit uživatele",
+     "uživatelé, připojení a trezory se nesynchronizují"
+    ]
+   ],
+   "tr": [
+    [
+     "local",
+     "zařízení → jeden uzel",
+     "oznamuje tento uzel"
+    ],
+    [
+     "both",
+     "zařízení → oba uzly",
+     "oznamuje jen odpovědný uzel"
+    ],
+    [
+     "relay",
+     "zařízení → jeden uzel → partner",
+     "oznamuje jen odpovědný uzel"
+    ]
+   ],
+   "dev": "Zařízení",
+   "notif": "E-mail",
+   "hb": "Provoz 24/7",
+   "hbr": [
+    [
+     "HEARTBEAT_URL",
+     "https://hc-ping.com/<uuid>",
+     "adresa pro ping externí služby"
+    ],
+    [
+     "HEARTBEAT_INTERVAL",
+     "60",
+     "sekundy, 30–3600"
+    ],
+    [
+     "HEARTBEAT_MAIL_HOUR",
+     "6",
+     "denní stavový e-mail, hodina 0–23 UTC"
+    ],
+    [
+     "CLOCK_NTP_SERVER",
+     "pool.ntp.org",
+     "NTP server pro kontrolu hodin"
+    ]
+   ],
+   "net": "Přístup k webovému rozhraní",
+   "netr": [
+    [
+     "WEB_ALLOW",
+     "192.168.10.0/24,10.0.0.5",
+     "jen tyto sítě/adresy"
+    ],
+    [
+     "WEB_LISTEN_ADDRS",
+     "192.168.10.20",
+     "naslouchat jen na těchto IP"
+    ],
+    [
+     "TRUSTED_PROXIES",
+     "172.17.0.1",
+     "jen za reverzní proxy"
+    ]
+   ],
+   "tls": "HTTPS a certifikát",
+   "tlsr": [
+    [
+     "PORT",
+     "8080",
+     "port webového rozhraní"
+    ],
+    [
+     "TLS_MODE",
+     "https",
+     "https · both · off"
+    ],
+    [
+     "TLS_PORT",
+     "8443",
+     "port HTTPS při both"
+    ],
+    [
+     "HTTPS_REDIRECT",
+     "on",
+     "přesměrovat http:// na https://"
+    ],
+    [
+     "TLS_CERT / TLS_KEY",
+     "/data/tls/avpilot.crt · .key",
+     "vlastní certifikát (PEM)"
+    ]
+   ],
+   "fwd": "Přesměrování portů",
+   "fwdr": [
+    [
+     "FORWARD_PUBLIC",
+     "admin",
+     "admin · all · off"
+    ],
+    [
+     "FORWARD_ALLOW",
+     "192.168.10.0/24",
+     "povolené zdrojové adresy"
+    ]
+   ],
+   "srv": "Firmwarové servery",
+   "srvr": [
+    [
+     "TFTP_SERVER / TFTP_SERVER_PORT",
+     "on · 1069",
+     "mapování portů UDP 69 → 1069"
+    ],
+    [
+     "TFTP_ALLOW",
+     "192.168.20.0/24",
+     "kdo smí stahovat"
+    ],
+    [
+     "TFTP_LISTEN_ADDR / SFTP_LISTEN_ADDR",
+     "192.168.20.5",
+     "jen na těchto IP"
+    ],
+    [
+     "SFTP_SERVER / SFTP_SERVER_PORT",
+     "on · 2222",
+     "SFTP, jen pro čtení"
+    ],
+    [
+     "PUBLIC_HOSTS",
+     "192.168.20.5",
+     "zobrazeno v dialogu firmwaru"
+    ]
+   ],
+   "trap": "Přijímač SNMP trapů",
+   "trapr": [
+    [
+     "SNMP_TRAP",
+     "on",
+     "on · off"
+    ],
+    [
+     "SNMP_TRAP_PORT",
+     "1162",
+     "port UDP uvnitř kontejneru"
+    ],
+    [
+     "Mapování portů",
+     "UDP 162 → 1162",
+     "ve správě aplikací"
+    ],
+    [
+     "SNMP_TRAP_LISTEN_ADDR",
+     "192.168.20.5",
+     "jen na těchto IP"
+    ]
+   ],
+   "arch": "Archivní disk",
+   "archr": [
+    [
+     "Svazek /archive",
+     "USB disk / SSD",
+     "zapisovatelný pro UID/GID 10001"
+    ],
+    [
+     "LOG_ARCHIVE_DIRS",
+     "/archive,/archive2",
+     "volitelné cíle archivace"
+    ]
+   ],
+   "ret": "Uchovávání a limity velikosti",
+   "retr": [
+    [
+     "LOG_RETENTION_DAYS · LOG_MAX_MB · LOG_LEVEL",
+     "30 · 1024 · info",
+     "protokol aplikace (počáteční hodnoty)"
+    ],
+    [
+     "MONITORING_RAW_DAYS · _RETENTION_DAYS · _MAX_MB",
+     "7 · 365 · 5120",
+     "databáze monitoringu"
+    ],
+    [
+     "TRAP_ · ALERT_ · AUDIT_RETENTION_DAYS",
+     "90 · 365 · 90",
+     "dny, 0 = nikdy nemazat"
+    ]
+   ],
+   "misc": "SIEM a další nastavení",
+   "miscr": [
+    [
+     "SIEM_MODE",
+     "syslog_udp",
+     "syslog_udp · syslog_tcp · webhook · off"
+    ],
+    [
+     "SIEM_TARGET",
+     "192.168.10.50:514",
+     "host:port nebo URL webhooku"
+    ],
+    [
+     "AVPILOT_TOKEN",
+     "",
+     "jen při úplně prvním spuštění"
+    ],
+    [
+     "DATA_DIR · RUST_LOG",
+     "/data · info",
+     "neměnit"
+    ]
+   ]
+  },
+  "n_install": {
+   "choose": "Který soubor pro který systém?",
+   "chooseSub": "Soubory každého vydání na GitHubu · příklad verze {V}",
+   "os": "Systém",
+   "file": "Soubor",
+   "how": "Postup",
+   "rows": [
+    [
+     "Docker (také Windows, macOS)",
+     "ghcr.io/traxpoint/av-pilot:{V}",
+     "docker run … (offline: …-app.zip, docker load)"
+    ],
+    [
+     "NETGEAR Align Controller",
+     "–",
+     "jen přes NETGEAR Align AppHub"
+    ],
+    [
+     "Debian, Ubuntu",
+     "av-pilot_{V}-1_amd64.deb",
+     "sudo apt install ./…deb → služba běží"
+    ],
+    [
+     "Red Hat, Rocky, Alma, Fedora",
+     "av-pilot-{V}-1.x86_64.rpm",
+     "sudo dnf install ./…rpm → služba běží"
+    ],
+    [
+     "jiný Linux (x86_64)",
+     "av-pilot-{V}-linux-x86_64.tar.gz",
+     "rozbalit, ./av-pilot-starten.sh"
+    ]
+   ],
+   "docker": "Docker (obraz kontejneru)",
+   "dockerSub": "ghcr.io/traxpoint/av-pilot · linux/amd64 · podepsáno pomocí cosign",
+   "drows": [
+    [
+     "docker run -d --name av-pilot -p 8080:8080 -v avpilot-data:/data ghcr.io/traxpoint/av-pilot:{V}",
+     "spuštění (vyhledávání s multicastem: --network host)"
+    ],
+    [
+     "docker load -i av-pilot-{V}.app",
+     "bez přístupu k registru: načíst obraz ze ZIP"
+    ],
+    [
+     "cosign verify --key cosign.pub … ghcr.io/traxpoint/av-pilot@sha256:<digest>",
+     "ověřit podpis (digest z …-image.txt)"
+    ],
+    [
+     "BASE_PATH=/av-pilot  ·  GET /health",
+     "za reverzní proxy · kontrola dostupnosti bez přihlášení"
+    ],
+    [
+     "NETWORK_MODE=auto",
+     "bez hostitelské sítě: bez detekce multicastem, upozornění ve vyhledávání"
+    ]
+   ],
+   "linux": "Linuxové balíčky (.deb / .rpm)",
+   "linuxSub": "služba av-pilot (systemd) · spustí se ihned a při každém startu",
+   "cmd": "Příkaz",
+   "what": "Účinek",
+   "lrows": [
+    [
+     "sudo apt install ./av-pilot_{V}-1_amd64.deb",
+     "Debian/Ubuntu: instalace nebo aktualizace"
+    ],
+    [
+     "sudo dnf install ./av-pilot-{V}-1.x86_64.rpm",
+     "Red Hat/Rocky/Alma/Fedora: instalace nebo aktualizace"
+    ],
+    [
+     "systemctl status av-pilot",
+     "běží služba?"
+    ],
+    [
+     "sudo nano /etc/av-pilot/av-pilot.env",
+     "port, TLS … (pak systemctl restart av-pilot)"
+    ],
+    [
+     "/var/lib/av-pilot",
+     "data (zůstanou po odebrání balíčku)"
+    ],
+    [
+     "Menu → AV Pilot  ·  ./install-desktop.sh (tar.gz)",
+     "položka v KDE, GNOME, XFCE: otevře rozhraní"
+    ]
+   ]
+  },
+  "macros": {
+   "site": "Řídicí místnost",
+   "reboot": "Restart",
+   "stream": "Přepnout stream",
+   "fw": "Verze firmwaru",
+   "logs": "Zálohovat protokoly",
+   "rd": "Restartovat zařízení",
+   "ld": "Zabalit a vypsat soubory protokolů",
+   "lbl": "Adresa streamu"
+  },
+  "misc": {
+   "cstd_desc": "Řadič videostěny (proprietární protokol, TCP 7000)",
+   "bk_note": "před aktualizací na 1.54",
+   "man_title": "Průvodce API",
+   "empty": "prázdné"
+  },
+  "status": "Velín – levá stěna"
+ },
+ "da": {
+  "f_env": {
+   "example": "Miljøvariabler · eksempelværdier",
+   "name": "Navn",
+   "value": "Værdi",
+   "note": "Betydning",
+   "schema": "Diagram – betegnelserne på Align Controller kan variere afhængigt af firmwaren.",
+   "w1": "Align Controller",
+   "w1s": "log på",
+   "w2": "Appstyring",
+   "w2s": "åbn",
+   "w3": "AV Pilot",
+   "w3s": "installér eller redigér",
+   "w3f": "Miljøvariabler",
+   "w4": "Gem",
+   "w4s": "og genstart appen",
+   "w4n": "data i /data bevares",
+   "fmt": "Sådan skrives værdier",
+   "f": [
+    [
+     "PEER_URL",
+     "",
+     "navn præcis sådan, med store bogstaver"
+    ],
+    [
+     "TFTP_SERVER",
+     "on",
+     "on/off: on eller off"
+    ],
+    [
+     "HEARTBEAT_INTERVAL",
+     "60",
+     "tal uden enhed (her sekunder)"
+    ],
+    [
+     "WEB_ALLOW",
+     "192.168.1.0/24,10.0.0.5",
+     "liste: kommasepareret, uden mellemrum"
+    ],
+    [
+     "PEER_URL",
+     "https://10.0.0.2:8080",
+     "adresse med https:// og port"
+    ],
+    [
+     "HEARTBEAT_URL",
+     "",
+     "tom = standard eller fra; ingen anførselstegn"
+    ]
+   ],
+   "nodeA": "Align Controller A",
+   "nodeB": "Align Controller B",
+   "node": "AV Pilot · node",
+   "own": "egen database",
+   "devs": "AV-enheder",
+   "poll": "begge poller alle enheder",
+   "link": "Heartbeat + synkronisering hver 30. s",
+   "linkp": "HTTPS · TCP 8080",
+   "key": "samme PEER_KEY på begge (≥ 32 tegn)",
+   "ntp": "NTP til: ure ≤ 15 min fra hinanden",
+   "onA": "på node A (10.0.0.1)",
+   "onB": "på node B (10.0.0.2)",
+   "other": "= adressen på den anden node",
+   "same": "= identisk",
+   "mode": "= ens på begge",
+   "st": [
+    [
+     "Node A",
+     "angiv variabler, genstart appen",
+     "eksisterende installation med dine enheder"
+    ],
+    [
+     "Node B",
+     "installér ny og tom, angiv variabler",
+     "kopiér ikke datamappen fra A"
+    ],
+    [
+     "B overtager",
+     "enheder, grupper, tærskelværdier, indstillinger, legitimationsoplysninger",
+     "inden for ca. 30 s"
+    ],
+    [
+     "På B",
+     "log på, skift adgangskode, opret brugere",
+     "brugere, forbindelser og bokse synkroniseres ikke"
+    ]
+   ],
+   "tr": [
+    [
+     "local",
+     "enhed → én node",
+     "denne node giver besked"
+    ],
+    [
+     "both",
+     "enhed → begge noder",
+     "kun den ansvarlige node giver besked"
+    ],
+    [
+     "relay",
+     "enhed → én node → partner",
+     "kun den ansvarlige node giver besked"
+    ]
+   ],
+   "dev": "Enhed",
+   "notif": "Mail",
+   "hb": "Drift 24/7",
+   "hbr": [
+    [
+     "HEARTBEAT_URL",
+     "https://hc-ping.com/<uuid>",
+     "ping-adresse for den eksterne tjeneste"
+    ],
+    [
+     "HEARTBEAT_INTERVAL",
+     "60",
+     "sekunder, 30–3600"
+    ],
+    [
+     "HEARTBEAT_MAIL_HOUR",
+     "6",
+     "daglig statusmail, time 0–23 UTC"
+    ],
+    [
+     "CLOCK_NTP_SERVER",
+     "pool.ntp.org",
+     "NTP-server til urkontrollen"
+    ]
+   ],
+   "net": "Adgang til webgrænsefladen",
+   "netr": [
+    [
+     "WEB_ALLOW",
+     "192.168.10.0/24,10.0.0.5",
+     "kun disse netværk/adresser"
+    ],
+    [
+     "WEB_LISTEN_ADDRS",
+     "192.168.10.20",
+     "lyt kun på disse IP'er"
+    ],
+    [
+     "TRUSTED_PROXIES",
+     "172.17.0.1",
+     "kun bag en reverse proxy"
+    ]
+   ],
+   "tls": "HTTPS og certifikat",
+   "tlsr": [
+    [
+     "PORT",
+     "8080",
+     "webgrænsefladens port"
+    ],
+    [
+     "TLS_MODE",
+     "https",
+     "https · both · off"
+    ],
+    [
+     "TLS_PORT",
+     "8443",
+     "HTTPS-port ved both"
+    ],
+    [
+     "HTTPS_REDIRECT",
+     "on",
+     "omdiriger http:// til https://"
+    ],
+    [
+     "TLS_CERT / TLS_KEY",
+     "/data/tls/avpilot.crt · .key",
+     "eget certifikat (PEM)"
+    ]
+   ],
+   "fwd": "Portvideresendelse",
+   "fwdr": [
+    [
+     "FORWARD_PUBLIC",
+     "admin",
+     "admin · all · off"
+    ],
+    [
+     "FORWARD_ALLOW",
+     "192.168.10.0/24",
+     "tilladte kildeadresser"
+    ]
+   ],
+   "srv": "Firmwareservere",
+   "srvr": [
+    [
+     "TFTP_SERVER / TFTP_SERVER_PORT",
+     "on · 1069",
+     "porttilknytning UDP 69 → 1069"
+    ],
+    [
+     "TFTP_ALLOW",
+     "192.168.20.0/24",
+     "hvem må downloade"
+    ],
+    [
+     "TFTP_LISTEN_ADDR / SFTP_LISTEN_ADDR",
+     "192.168.20.5",
+     "kun på disse IP'er"
+    ],
+    [
+     "SFTP_SERVER / SFTP_SERVER_PORT",
+     "on · 2222",
+     "SFTP, skrivebeskyttet"
+    ],
+    [
+     "PUBLIC_HOSTS",
+     "192.168.20.5",
+     "vises i firmwaredialogen"
+    ]
+   ],
+   "trap": "SNMP-trapmodtager",
+   "trapr": [
+    [
+     "SNMP_TRAP",
+     "on",
+     "on · off"
+    ],
+    [
+     "SNMP_TRAP_PORT",
+     "1162",
+     "UDP-port i containeren"
+    ],
+    [
+     "Porttilknytning",
+     "UDP 162 → 1162",
+     "i appstyringen"
+    ],
+    [
+     "SNMP_TRAP_LISTEN_ADDR",
+     "192.168.20.5",
+     "kun på disse IP'er"
+    ]
+   ],
+   "arch": "Arkivdrev",
+   "archr": [
+    [
+     "Diskenhed /archive",
+     "USB-drev / SSD",
+     "skrivbar for UID/GID 10001"
+    ],
+    [
+     "LOG_ARCHIVE_DIRS",
+     "/archive,/archive2",
+     "valgbare arkivdestinationer"
+    ]
+   ],
+   "ret": "Opbevaring og størrelsesgrænser",
+   "retr": [
+    [
+     "LOG_RETENTION_DAYS · LOG_MAX_MB · LOG_LEVEL",
+     "30 · 1024 · info",
+     "applog (startværdier)"
+    ],
+    [
+     "MONITORING_RAW_DAYS · _RETENTION_DAYS · _MAX_MB",
+     "7 · 365 · 5120",
+     "overvågningsdatabase"
+    ],
+    [
+     "TRAP_ · ALERT_ · AUDIT_RETENTION_DAYS",
+     "90 · 365 · 90",
+     "dage, 0 = slet aldrig"
+    ]
+   ],
+   "misc": "SIEM og andre indstillinger",
+   "miscr": [
+    [
+     "SIEM_MODE",
+     "syslog_udp",
+     "syslog_udp · syslog_tcp · webhook · off"
+    ],
+    [
+     "SIEM_TARGET",
+     "192.168.10.50:514",
+     "host:port eller webhook-URL"
+    ],
+    [
+     "AVPILOT_TOKEN",
+     "",
+     "kun ved allerførste start"
+    ],
+    [
+     "DATA_DIR · RUST_LOG",
+     "/data · info",
+     "må ikke ændres"
+    ]
+   ]
+  },
+  "n_install": {
+   "choose": "Hvilken fil til hvilket system?",
+   "chooseSub": "Filer i hver udgivelse på GitHub · eksempelversion {V}",
+   "os": "System",
+   "file": "Fil",
+   "how": "Sådan",
+   "rows": [
+    [
+     "Docker (også Windows, macOS)",
+     "ghcr.io/traxpoint/av-pilot:{V}",
+     "docker run … (offline: …-app.zip, docker load)"
+    ],
+    [
+     "NETGEAR Align Controller",
+     "–",
+     "kun via NETGEAR Align AppHub"
+    ],
+    [
+     "Debian, Ubuntu",
+     "av-pilot_{V}-1_amd64.deb",
+     "sudo apt install ./…deb → tjenesten kører"
+    ],
+    [
+     "Red Hat, Rocky, Alma, Fedora",
+     "av-pilot-{V}-1.x86_64.rpm",
+     "sudo dnf install ./…rpm → tjenesten kører"
+    ],
+    [
+     "anden Linux (x86_64)",
+     "av-pilot-{V}-linux-x86_64.tar.gz",
+     "udpak, ./av-pilot-starten.sh"
+    ]
+   ],
+   "docker": "Docker (containerimage)",
+   "dockerSub": "ghcr.io/traxpoint/av-pilot · linux/amd64 · signeret med cosign",
+   "drows": [
+    [
+     "docker run -d --name av-pilot -p 8080:8080 -v avpilot-data:/data ghcr.io/traxpoint/av-pilot:{V}",
+     "start (opdagelse med multicast: --network host)"
+    ],
+    [
+     "docker load -i av-pilot-{V}.app",
+     "uden adgang til registry: indlæs imaget fra ZIP-filen"
+    ],
+    [
+     "cosign verify --key cosign.pub … ghcr.io/traxpoint/av-pilot@sha256:<digest>",
+     "verificér signaturen (digest fra …-image.txt)"
+    ],
+    [
+     "BASE_PATH=/av-pilot  ·  GET /health",
+     "bag en reverse proxy · livstjek uden logon"
+    ],
+    [
+     "NETWORK_MODE=auto",
+     "uden værtsnetværk: ingen multicast-registrering, bemærkning i opdagelse"
+    ]
+   ],
+   "linux": "Linux-pakker (.deb / .rpm)",
+   "linuxSub": "tjeneste av-pilot (systemd) · starter med det samme og ved hver opstart",
+   "cmd": "Kommando",
+   "what": "Virkning",
+   "lrows": [
+    [
+     "sudo apt install ./av-pilot_{V}-1_amd64.deb",
+     "Debian/Ubuntu: installér eller opdatér"
+    ],
+    [
+     "sudo dnf install ./av-pilot-{V}-1.x86_64.rpm",
+     "Red Hat/Rocky/Alma/Fedora: installér eller opdatér"
+    ],
+    [
+     "systemctl status av-pilot",
+     "kører tjenesten?"
+    ],
+    [
+     "sudo nano /etc/av-pilot/av-pilot.env",
+     "port, TLS … (derefter systemctl restart av-pilot)"
+    ],
+    [
+     "/var/lib/av-pilot",
+     "data (bevares, når pakken fjernes)"
+    ],
+    [
+     "Menu → AV Pilot  ·  ./install-desktop.sh (tar.gz)",
+     "post i KDE, GNOME, XFCE: åbner grænsefladen"
+    ]
+   ]
+  },
+  "macros": {
+   "site": "Kontrolrum",
+   "reboot": "Genstart",
+   "stream": "Skift stream",
+   "fw": "Firmwareversion",
+   "logs": "Sikkerhedskopiér logge",
+   "rd": "Genstart enheden",
+   "ld": "Pak og vis logfiler",
+   "lbl": "Streamadresse"
+  },
+  "misc": {
+   "cstd_desc": "Videovægscontroller (proprietær protokol, TCP 7000)",
+   "bk_note": "før opdatering til 1.54",
+   "man_title": "API-vejledning",
+   "empty": "tom"
+  },
+  "status": "Kontrolrum væg venstre"
+ },
+ "es": {
+  "f_env": {
+   "example": "Variables de entorno · valores de ejemplo",
+   "name": "Nombre",
+   "value": "Valor",
+   "note": "Significado",
+   "schema": "Esquema: las etiquetas del Align Controller pueden variar según su firmware.",
+   "w1": "Align Controller",
+   "w1s": "iniciar sesión",
+   "w2": "Administración de aplicaciones",
+   "w2s": "abrir",
+   "w3": "AV Pilot",
+   "w3s": "instalar o editar",
+   "w3f": "Variables de entorno",
+   "w4": "Guardar",
+   "w4s": "y reiniciar la aplicación",
+   "w4n": "los datos de /data se conservan",
+   "fmt": "Cómo escribir los valores",
+   "f": [
+    [
+     "PEER_URL",
+     "",
+     "nombre exactamente así, en mayúsculas"
+    ],
+    [
+     "TFTP_SERVER",
+     "on",
+     "on/off: on u off"
+    ],
+    [
+     "HEARTBEAT_INTERVAL",
+     "60",
+     "número sin unidad (aquí segundos)"
+    ],
+    [
+     "WEB_ALLOW",
+     "192.168.1.0/24,10.0.0.5",
+     "lista: separada por comas, sin espacios"
+    ],
+    [
+     "PEER_URL",
+     "https://10.0.0.2:8080",
+     "dirección con https:// y puerto"
+    ],
+    [
+     "HEARTBEAT_URL",
+     "",
+     "vacío = predeterminado u off; sin comillas"
+    ]
+   ],
+   "nodeA": "Align Controller A",
+   "nodeB": "Align Controller B",
+   "node": "AV Pilot · nodo",
+   "own": "base de datos propia",
+   "devs": "Dispositivos AV",
+   "poll": "ambos sondean todos los dispositivos",
+   "link": "Latido + sincronización cada 30 s",
+   "linkp": "HTTPS · TCP 8080",
+   "key": "misma PEER_KEY en ambos (≥ 32 caracteres)",
+   "ntp": "NTP activo: relojes con ≤ 15 min de diferencia",
+   "onA": "en el nodo A (10.0.0.1)",
+   "onB": "en el nodo B (10.0.0.2)",
+   "other": "= dirección del otro nodo",
+   "same": "= idéntico",
+   "mode": "= igual en ambos",
+   "st": [
+    [
+     "Nodo A",
+     "introducir variables, reiniciar la aplicación",
+     "instalación existente con tus dispositivos"
+    ],
+    [
+     "Nodo B",
+     "instalar de nuevo y vacío, introducir variables",
+     "no copiar el directorio de datos de A"
+    ],
+    [
+     "B adopta",
+     "dispositivos, grupos, umbrales, configuración, credenciales",
+     "en unos 30 s"
+    ],
+    [
+     "En B",
+     "iniciar sesión, cambiar contraseña, crear usuarios",
+     "usuarios, conexiones y almacenes no se sincronizan"
+    ]
+   ],
+   "tr": [
+    [
+     "local",
+     "dispositivo → un nodo",
+     "este nodo notifica"
+    ],
+    [
+     "both",
+     "dispositivo → ambos nodos",
+     "solo notifica el nodo responsable"
+    ],
+    [
+     "relay",
+     "dispositivo → un nodo → asociado",
+     "solo notifica el nodo responsable"
+    ]
+   ],
+   "dev": "Dispositivo",
+   "notif": "Correo",
+   "hb": "Funcionamiento 24/7",
+   "hbr": [
+    [
+     "HEARTBEAT_URL",
+     "https://hc-ping.com/<uuid>",
+     "dirección de ping del servicio externo"
+    ],
+    [
+     "HEARTBEAT_INTERVAL",
+     "60",
+     "segundos, 30–3600"
+    ],
+    [
+     "HEARTBEAT_MAIL_HOUR",
+     "6",
+     "correo de estado diario, hora 0–23 UTC"
+    ],
+    [
+     "CLOCK_NTP_SERVER",
+     "pool.ntp.org",
+     "servidor NTP para comprobar el reloj"
+    ]
+   ],
+   "net": "Acceso a la interfaz web",
+   "netr": [
+    [
+     "WEB_ALLOW",
+     "192.168.10.0/24,10.0.0.5",
+     "solo estas redes/direcciones"
+    ],
+    [
+     "WEB_LISTEN_ADDRS",
+     "192.168.10.20",
+     "escuchar solo en estas IP"
+    ],
+    [
+     "TRUSTED_PROXIES",
+     "172.17.0.1",
+     "solo detrás de un proxy inverso"
+    ]
+   ],
+   "tls": "HTTPS y certificado",
+   "tlsr": [
+    [
+     "PORT",
+     "8080",
+     "puerto de la interfaz web"
+    ],
+    [
+     "TLS_MODE",
+     "https",
+     "https · both · off"
+    ],
+    [
+     "TLS_PORT",
+     "8443",
+     "puerto HTTPS con both"
+    ],
+    [
+     "HTTPS_REDIRECT",
+     "on",
+     "redirigir http:// a https://"
+    ],
+    [
+     "TLS_CERT / TLS_KEY",
+     "/data/tls/avpilot.crt · .key",
+     "certificado propio (PEM)"
+    ]
+   ],
+   "fwd": "Reenvío de puertos",
+   "fwdr": [
+    [
+     "FORWARD_PUBLIC",
+     "admin",
+     "admin · all · off"
+    ],
+    [
+     "FORWARD_ALLOW",
+     "192.168.10.0/24",
+     "direcciones de origen permitidas"
+    ]
+   ],
+   "srv": "Servidores de firmware",
+   "srvr": [
+    [
+     "TFTP_SERVER / TFTP_SERVER_PORT",
+     "on · 1069",
+     "asignación de puertos UDP 69 → 1069"
+    ],
+    [
+     "TFTP_ALLOW",
+     "192.168.20.0/24",
+     "quién puede descargar"
+    ],
+    [
+     "TFTP_LISTEN_ADDR / SFTP_LISTEN_ADDR",
+     "192.168.20.5",
+     "solo en estas IP"
+    ],
+    [
+     "SFTP_SERVER / SFTP_SERVER_PORT",
+     "on · 2222",
+     "SFTP, solo lectura"
+    ],
+    [
+     "PUBLIC_HOSTS",
+     "192.168.20.5",
+     "se muestra en el cuadro de diálogo de firmware"
+    ]
+   ],
+   "trap": "Receptor de traps SNMP",
+   "trapr": [
+    [
+     "SNMP_TRAP",
+     "on",
+     "on · off"
+    ],
+    [
+     "SNMP_TRAP_PORT",
+     "1162",
+     "puerto UDP dentro del contenedor"
+    ],
+    [
+     "Asignación de puertos",
+     "UDP 162 → 1162",
+     "en la administración de aplicaciones"
+    ],
+    [
+     "SNMP_TRAP_LISTEN_ADDR",
+     "192.168.20.5",
+     "solo en estas IP"
+    ]
+   ],
+   "arch": "Unidad de archivo",
+   "archr": [
+    [
+     "Volumen /archive",
+     "Unidad USB / SSD",
+     "con escritura para UID/GID 10001"
+    ],
+    [
+     "LOG_ARCHIVE_DIRS",
+     "/archive,/archive2",
+     "destinos de archivo seleccionables"
+    ]
+   ],
+   "ret": "Retención y límites de tamaño",
+   "retr": [
+    [
+     "LOG_RETENTION_DAYS · LOG_MAX_MB · LOG_LEVEL",
+     "30 · 1024 · info",
+     "registro de la aplicación (valores iniciales)"
+    ],
+    [
+     "MONITORING_RAW_DAYS · _RETENTION_DAYS · _MAX_MB",
+     "7 · 365 · 5120",
+     "base de datos de supervisión"
+    ],
+    [
+     "TRAP_ · ALERT_ · AUDIT_RETENTION_DAYS",
+     "90 · 365 · 90",
+     "días, 0 = no eliminar nunca"
+    ]
+   ],
+   "misc": "SIEM y otros parámetros",
+   "miscr": [
+    [
+     "SIEM_MODE",
+     "syslog_udp",
+     "syslog_udp · syslog_tcp · webhook · off"
+    ],
+    [
+     "SIEM_TARGET",
+     "192.168.10.50:514",
+     "host:puerto o URL de webhook"
+    ],
+    [
+     "AVPILOT_TOKEN",
+     "",
+     "solo en el primer inicio"
+    ],
+    [
+     "DATA_DIR · RUST_LOG",
+     "/data · info",
+     "no cambiar"
+    ]
+   ]
+  },
+  "n_install": {
+   "choose": "¿Qué archivo para qué sistema?",
+   "chooseSub": "Recursos de cada versión en GitHub · versión de ejemplo {V}",
+   "os": "Sistema",
+   "file": "Archivo",
+   "how": "Cómo",
+   "rows": [
+    [
+     "Docker (también Windows, macOS)",
+     "ghcr.io/traxpoint/av-pilot:{V}",
+     "docker run … (sin conexión: …-app.zip, docker load)"
+    ],
+    [
+     "NETGEAR Align Controller",
+     "–",
+     "solo a través de NETGEAR Align AppHub"
+    ],
+    [
+     "Debian, Ubuntu",
+     "av-pilot_{V}-1_amd64.deb",
+     "sudo apt install ./…deb → el servicio se ejecuta"
+    ],
+    [
+     "Red Hat, Rocky, Alma, Fedora",
+     "av-pilot-{V}-1.x86_64.rpm",
+     "sudo dnf install ./…rpm → el servicio se ejecuta"
+    ],
+    [
+     "otro Linux (x86_64)",
+     "av-pilot-{V}-linux-x86_64.tar.gz",
+     "extraer, ./av-pilot-starten.sh"
+    ]
+   ],
+   "docker": "Docker (imagen de contenedor)",
+   "dockerSub": "ghcr.io/traxpoint/av-pilot · linux/amd64 · firmado con cosign",
+   "drows": [
+    [
+     "docker run -d --name av-pilot -p 8080:8080 -v avpilot-data:/data ghcr.io/traxpoint/av-pilot:{V}",
+     "iniciar (detección con multidifusión: --network host)"
+    ],
+    [
+     "docker load -i av-pilot-{V}.app",
+     "sin acceso al registro: cargar la imagen desde el ZIP"
+    ],
+    [
+     "cosign verify --key cosign.pub … ghcr.io/traxpoint/av-pilot@sha256:<digest>",
+     "verificar la firma (digest de …-image.txt)"
+    ],
+    [
+     "BASE_PATH=/av-pilot  ·  GET /health",
+     "detrás de un proxy inverso · comprobación de actividad sin inicio de sesión"
+    ],
+    [
+     "NETWORK_MODE=auto",
+     "sin red de host: sin detección multidifusión, aviso en la detección"
+    ]
+   ],
+   "linux": "Paquetes Linux (.deb / .rpm)",
+   "linuxSub": "servicio av-pilot (systemd) · se inicia de inmediato y en cada arranque",
+   "cmd": "Comando",
+   "what": "Efecto",
+   "lrows": [
+    [
+     "sudo apt install ./av-pilot_{V}-1_amd64.deb",
+     "Debian/Ubuntu: instalar o actualizar"
+    ],
+    [
+     "sudo dnf install ./av-pilot-{V}-1.x86_64.rpm",
+     "Red Hat/Rocky/Alma/Fedora: instalar o actualizar"
+    ],
+    [
+     "systemctl status av-pilot",
+     "¿se está ejecutando el servicio?"
+    ],
+    [
+     "sudo nano /etc/av-pilot/av-pilot.env",
+     "puerto, TLS… (luego systemctl restart av-pilot)"
+    ],
+    [
+     "/var/lib/av-pilot",
+     "datos (se conservan al quitar el paquete)"
+    ],
+    [
+     "Menú → AV Pilot  ·  ./install-desktop.sh (tar.gz)",
+     "entrada en KDE, GNOME, XFCE: abre la interfaz"
+    ]
+   ]
+  },
+  "macros": {
+   "site": "Sala de control",
+   "reboot": "Reiniciar",
+   "stream": "Cambiar stream",
+   "fw": "Versión de firmware",
+   "logs": "Guardar registros",
+   "rd": "Reiniciar el dispositivo",
+   "ld": "Empaquetar y listar archivos de registro",
+   "lbl": "Dirección del stream"
+  },
+  "misc": {
+   "cstd_desc": "Controlador de videowall (protocolo propietario, TCP 7000)",
+   "bk_note": "antes de actualizar a 1.54",
+   "man_title": "Guía de la API",
+   "empty": "vacío"
+  },
+  "status": "Sala de control pared izquierda"
+ },
+ "fi": {
+  "f_env": {
+   "example": "Ympäristömuuttujat · esimerkkiarvot",
+   "name": "Nimi",
+   "value": "Arvo",
+   "note": "Merkitys",
+   "schema": "Kaavio – Align Controllerin nimikkeet voivat vaihdella laiteohjelmiston mukaan.",
+   "w1": "Align Controller",
+   "w1s": "kirjaudu sisään",
+   "w2": "Sovellusten hallinta",
+   "w2s": "avaa",
+   "w3": "AV Pilot",
+   "w3s": "asenna tai muokkaa",
+   "w3f": "Ympäristömuuttujat",
+   "w4": "Tallenna",
+   "w4s": "ja käynnistä sovellus uudelleen",
+   "w4n": "/data-hakemiston tiedot säilyvät",
+   "fmt": "Arvojen kirjoittaminen",
+   "f": [
+    [
+     "PEER_URL",
+     "",
+     "nimi tarkalleen näin, isoilla kirjaimilla"
+    ],
+    [
+     "TFTP_SERVER",
+     "on",
+     "on/off: päällä tai pois"
+    ],
+    [
+     "HEARTBEAT_INTERVAL",
+     "60",
+     "luku ilman yksikköä (tässä sekunteja)"
+    ],
+    [
+     "WEB_ALLOW",
+     "192.168.1.0/24,10.0.0.5",
+     "luettelo: pilkuin erotettu, ei välilyöntejä"
+    ],
+    [
+     "PEER_URL",
+     "https://10.0.0.2:8080",
+     "osoite, jossa https:// ja portti"
+    ],
+    [
+     "HEARTBEAT_URL",
+     "",
+     "tyhjä = oletus tai pois; ei lainausmerkkejä"
+    ]
+   ],
+   "nodeA": "Align Controller A",
+   "nodeB": "Align Controller B",
+   "node": "AV Pilot · solmu",
+   "own": "oma tietokanta",
+   "devs": "AV-laitteet",
+   "poll": "molemmat kyselevät kaikkia laitteita",
+   "link": "Heartbeat + synkronointi 30 s välein",
+   "linkp": "HTTPS · TCP 8080",
+   "key": "sama PEER_KEY molemmissa (≥ 32 merkkiä)",
+   "ntp": "NTP päällä: kellot ≤ 15 min erossa",
+   "onA": "solmussa A (10.0.0.1)",
+   "onB": "solmussa B (10.0.0.2)",
+   "other": "= toisen solmun osoite",
+   "same": "= identtinen",
+   "mode": "= sama molemmissa",
+   "st": [
+    [
+     "Solmu A",
+     "syötä muuttujat, käynnistä sovellus uudelleen",
+     "olemassa oleva asennus laitteineen"
+    ],
+    [
+     "Solmu B",
+     "asenna uusi ja tyhjä, syötä muuttujat",
+     "älä kopioi A:n datahakemistoa"
+    ],
+    [
+     "B ottaa haltuun",
+     "laitteet, ryhmät, kynnysarvot, asetukset, tunnistetiedot",
+     "noin 30 s:n kuluessa"
+    ],
+    [
+     "B:ssä",
+     "kirjaudu, vaihda salasana, luo käyttäjät",
+     "käyttäjiä, yhteyksiä ja holveja ei synkronoida"
+    ]
+   ],
+   "tr": [
+    [
+     "local",
+     "laite → yksi solmu",
+     "tämä solmu ilmoittaa"
+    ],
+    [
+     "both",
+     "laite → molemmat solmut",
+     "vain vastuussa oleva solmu ilmoittaa"
+    ],
+    [
+     "relay",
+     "laite → yksi solmu → kumppani",
+     "vain vastuussa oleva solmu ilmoittaa"
+    ]
+   ],
+   "dev": "Laite",
+   "notif": "Posti",
+   "hb": "Jatkuva käyttö 24/7",
+   "hbr": [
+    [
+     "HEARTBEAT_URL",
+     "https://hc-ping.com/<uuid>",
+     "ulkoisen palvelun ping-osoite"
+    ],
+    [
+     "HEARTBEAT_INTERVAL",
+     "60",
+     "sekunteja, 30–3600"
+    ],
+    [
+     "HEARTBEAT_MAIL_HOUR",
+     "6",
+     "päivittäinen tilaviesti, tunti 0–23 UTC"
+    ],
+    [
+     "CLOCK_NTP_SERVER",
+     "pool.ntp.org",
+     "NTP-palvelin kellon tarkistukseen"
+    ]
+   ],
+   "net": "Pääsy verkkokäyttöliittymään",
+   "netr": [
+    [
+     "WEB_ALLOW",
+     "192.168.10.0/24,10.0.0.5",
+     "vain nämä verkot/osoitteet"
+    ],
+    [
+     "WEB_LISTEN_ADDRS",
+     "192.168.10.20",
+     "kuuntele vain näissä IP-osoitteissa"
+    ],
+    [
+     "TRUSTED_PROXIES",
+     "172.17.0.1",
+     "vain käänteisen välityspalvelimen takana"
+    ]
+   ],
+   "tls": "HTTPS ja varmenne",
+   "tlsr": [
+    [
+     "PORT",
+     "8080",
+     "verkkokäyttöliittymän portti"
+    ],
+    [
+     "TLS_MODE",
+     "https",
+     "https · both · off"
+    ],
+    [
+     "TLS_PORT",
+     "8443",
+     "HTTPS-portti, kun both"
+    ],
+    [
+     "HTTPS_REDIRECT",
+     "on",
+     "ohjaa http:// osoitteeseen https://"
+    ],
+    [
+     "TLS_CERT / TLS_KEY",
+     "/data/tls/avpilot.crt · .key",
+     "oma varmenne (PEM)"
+    ]
+   ],
+   "fwd": "Porttiohjaus",
+   "fwdr": [
+    [
+     "FORWARD_PUBLIC",
+     "admin",
+     "admin · all · off"
+    ],
+    [
+     "FORWARD_ALLOW",
+     "192.168.10.0/24",
+     "sallitut lähdeosoitteet"
+    ]
+   ],
+   "srv": "Laiteohjelmistopalvelimet",
+   "srvr": [
+    [
+     "TFTP_SERVER / TFTP_SERVER_PORT",
+     "on · 1069",
+     "porttimääritys UDP 69 → 1069"
+    ],
+    [
+     "TFTP_ALLOW",
+     "192.168.20.0/24",
+     "kuka saa ladata"
+    ],
+    [
+     "TFTP_LISTEN_ADDR / SFTP_LISTEN_ADDR",
+     "192.168.20.5",
+     "vain näissä IP-osoitteissa"
+    ],
+    [
+     "SFTP_SERVER / SFTP_SERVER_PORT",
+     "on · 2222",
+     "SFTP, vain luku"
+    ],
+    [
+     "PUBLIC_HOSTS",
+     "192.168.20.5",
+     "näytetään laiteohjelmistoikkunassa"
+    ]
+   ],
+   "trap": "SNMP-trappien vastaanotin",
+   "trapr": [
+    [
+     "SNMP_TRAP",
+     "on",
+     "on · off"
+    ],
+    [
+     "SNMP_TRAP_PORT",
+     "1162",
+     "UDP-portti kontin sisällä"
+    ],
+    [
+     "Porttimääritys",
+     "UDP 162 → 1162",
+     "sovellusten hallinnassa"
+    ],
+    [
+     "SNMP_TRAP_LISTEN_ADDR",
+     "192.168.20.5",
+     "vain näissä IP-osoitteissa"
+    ]
+   ],
+   "arch": "Arkistoasema",
+   "archr": [
+    [
+     "Taltio /archive",
+     "USB-asema / SSD",
+     "kirjoitettava UID/GID 10001:lle"
+    ],
+    [
+     "LOG_ARCHIVE_DIRS",
+     "/archive,/archive2",
+     "valittavat arkistokohteet"
+    ]
+   ],
+   "ret": "Säilytys ja kokorajat",
+   "retr": [
+    [
+     "LOG_RETENTION_DAYS · LOG_MAX_MB · LOG_LEVEL",
+     "30 · 1024 · info",
+     "sovellusloki (alkuarvot)"
+    ],
+    [
+     "MONITORING_RAW_DAYS · _RETENTION_DAYS · _MAX_MB",
+     "7 · 365 · 5120",
+     "valvontatietokanta"
+    ],
+    [
+     "TRAP_ · ALERT_ · AUDIT_RETENTION_DAYS",
+     "90 · 365 · 90",
+     "päiviä, 0 = ei poisteta koskaan"
+    ]
+   ],
+   "misc": "SIEM ja muut asetukset",
+   "miscr": [
+    [
+     "SIEM_MODE",
+     "syslog_udp",
+     "syslog_udp · syslog_tcp · webhook · off"
+    ],
+    [
+     "SIEM_TARGET",
+     "192.168.10.50:514",
+     "host:port tai webhook-URL"
+    ],
+    [
+     "AVPILOT_TOKEN",
+     "",
+     "vain aivan ensimmäisellä käynnistyskerralla"
+    ],
+    [
+     "DATA_DIR · RUST_LOG",
+     "/data · info",
+     "älä muuta"
+    ]
+   ]
+  },
+  "n_install": {
+   "choose": "Mikä tiedosto mihinkin järjestelmään?",
+   "chooseSub": "Jokaisen julkaisun tiedostot GitHubissa · esimerkkiversio {V}",
+   "os": "Järjestelmä",
+   "file": "Tiedosto",
+   "how": "Miten",
+   "rows": [
+    [
+     "Docker (myös Windows, macOS)",
+     "ghcr.io/traxpoint/av-pilot:{V}",
+     "docker run … (offline: …-app.zip, docker load)"
+    ],
+    [
+     "NETGEAR Align Controller",
+     "–",
+     "vain NETGEAR Align AppHubin kautta"
+    ],
+    [
+     "Debian, Ubuntu",
+     "av-pilot_{V}-1_amd64.deb",
+     "sudo apt install ./…deb → palvelu käynnissä"
+    ],
+    [
+     "Red Hat, Rocky, Alma, Fedora",
+     "av-pilot-{V}-1.x86_64.rpm",
+     "sudo dnf install ./…rpm → palvelu käynnissä"
+    ],
+    [
+     "muu Linux (x86_64)",
+     "av-pilot-{V}-linux-x86_64.tar.gz",
+     "pura, ./av-pilot-starten.sh"
+    ]
+   ],
+   "docker": "Docker (konttikuva)",
+   "dockerSub": "ghcr.io/traxpoint/av-pilot · linux/amd64 · allekirjoitettu cosignilla",
+   "drows": [
+    [
+     "docker run -d --name av-pilot -p 8080:8080 -v avpilot-data:/data ghcr.io/traxpoint/av-pilot:{V}",
+     "käynnistys (etsintä multicastilla: --network host)"
+    ],
+    [
+     "docker load -i av-pilot-{V}.app",
+     "ilman rekisteriyhteyttä: lataa kuva ZIP-tiedostosta"
+    ],
+    [
+     "cosign verify --key cosign.pub … ghcr.io/traxpoint/av-pilot@sha256:<digest>",
+     "tarkista allekirjoitus (tiiviste tiedostosta …-image.txt)"
+    ],
+    [
+     "BASE_PATH=/av-pilot  ·  GET /health",
+     "käänteisen välityspalvelimen takana · elossaolotarkistus ilman kirjautumista"
+    ],
+    [
+     "NETWORK_MODE=auto",
+     "ilman isäntäverkkoa: ei multicast-tunnistusta, vihje etsinnässä"
+    ]
+   ],
+   "linux": "Linux-paketit (.deb / .rpm)",
+   "linuxSub": "palvelu av-pilot (systemd) · käynnistyy heti ja jokaisella käynnistyskerralla",
+   "cmd": "Komento",
+   "what": "Vaikutus",
+   "lrows": [
+    [
+     "sudo apt install ./av-pilot_{V}-1_amd64.deb",
+     "Debian/Ubuntu: asenna tai päivitä"
+    ],
+    [
+     "sudo dnf install ./av-pilot-{V}-1.x86_64.rpm",
+     "Red Hat/Rocky/Alma/Fedora: asenna tai päivitä"
+    ],
+    [
+     "systemctl status av-pilot",
+     "onko palvelu käynnissä?"
+    ],
+    [
+     "sudo nano /etc/av-pilot/av-pilot.env",
+     "portti, TLS … (sitten systemctl restart av-pilot)"
+    ],
+    [
+     "/var/lib/av-pilot",
+     "tiedot (säilyvät, kun paketti poistetaan)"
+    ],
+    [
+     "Valikko → AV Pilot  ·  ./install-desktop.sh (tar.gz)",
+     "merkintä KDE:ssä, GNOMEssa, XFCE:ssä: avaa käyttöliittymän"
+    ]
+   ]
+  },
+  "macros": {
+   "site": "Valvomo",
+   "reboot": "Uudelleenkäynnistys",
+   "stream": "Vaihda stream",
+   "fw": "Laiteohjelmistoversio",
+   "logs": "Varmuuskopioi lokit",
+   "rd": "Käynnistä laite uudelleen",
+   "ld": "Pakkaa ja listaa lokitiedostot",
+   "lbl": "Streamin osoite"
+  },
+  "misc": {
+   "cstd_desc": "Videoseinäohjain (oma protokolla, TCP 7000)",
+   "bk_note": "ennen päivitystä versioon 1.54",
+   "man_title": "API-opas",
+   "empty": "tyhjä"
+  },
+  "status": "Valvomo vasen seinä"
+ },
+ "it": {
+  "f_env": {
+   "example": "Variabili d'ambiente · valori di esempio",
+   "name": "Nome",
+   "value": "Valore",
+   "note": "Significato",
+   "schema": "Schema – le etichette sull'Align Controller possono variare a seconda del firmware.",
+   "w1": "Align Controller",
+   "w1s": "accedi",
+   "w2": "Gestione delle app",
+   "w2s": "apri",
+   "w3": "AV Pilot",
+   "w3s": "installa o modifica",
+   "w3f": "Variabili d'ambiente",
+   "w4": "Salva",
+   "w4s": "e riavvia l'app",
+   "w4n": "i dati in /data vengono conservati",
+   "fmt": "Come scrivere i valori",
+   "f": [
+    [
+     "PEER_URL",
+     "",
+     "nome esattamente così, in maiuscolo"
+    ],
+    [
+     "TFTP_SERVER",
+     "on",
+     "on/off: on oppure off"
+    ],
+    [
+     "HEARTBEAT_INTERVAL",
+     "60",
+     "numero senza unità (qui secondi)"
+    ],
+    [
+     "WEB_ALLOW",
+     "192.168.1.0/24,10.0.0.5",
+     "elenco: separato da virgole, senza spazi"
+    ],
+    [
+     "PEER_URL",
+     "https://10.0.0.2:8080",
+     "indirizzo con https:// e porta"
+    ],
+    [
+     "HEARTBEAT_URL",
+     "",
+     "vuoto = predefinito o disattivato; senza virgolette"
+    ]
+   ],
+   "nodeA": "Align Controller A",
+   "nodeB": "Align Controller B",
+   "node": "AV Pilot · nodo",
+   "own": "database proprio",
+   "devs": "Dispositivi AV",
+   "poll": "entrambi interrogano tutti i dispositivi",
+   "link": "Heartbeat + sync ogni 30 s",
+   "linkp": "HTTPS · TCP 8080",
+   "key": "stessa PEER_KEY su entrambi (≥ 32 caratteri)",
+   "ntp": "NTP attivo: orologi con scarto ≤ 15 min",
+   "onA": "sul nodo A (10.0.0.1)",
+   "onB": "sul nodo B (10.0.0.2)",
+   "other": "= indirizzo dell'altro nodo",
+   "same": "= identico",
+   "mode": "= uguale su entrambi",
+   "st": [
+    [
+     "Nodo A",
+     "inserisci le variabili, riavvia l'app",
+     "installazione esistente con i tuoi dispositivi"
+    ],
+    [
+     "Nodo B",
+     "installa nuovo e vuoto, inserisci le variabili",
+     "non copiare la directory dati di A"
+    ],
+    [
+     "B acquisisce",
+     "dispositivi, gruppi, soglie, impostazioni, credenziali",
+     "entro circa 30 s"
+    ],
+    [
+     "Su B",
+     "accedi, cambia password, crea utenti",
+     "utenti, connessioni, casseforti non vengono sincronizzati"
+    ]
+   ],
+   "tr": [
+    [
+     "local",
+     "dispositivo → un nodo",
+     "questo nodo invia notifiche"
+    ],
+    [
+     "both",
+     "dispositivo → entrambi i nodi",
+     "solo il nodo responsabile invia notifiche"
+    ],
+    [
+     "relay",
+     "dispositivo → un nodo → partner",
+     "solo il nodo responsabile invia notifiche"
+    ]
+   ],
+   "dev": "Dispositivo",
+   "notif": "E-mail",
+   "hb": "Funzionamento 24/7",
+   "hbr": [
+    [
+     "HEARTBEAT_URL",
+     "https://hc-ping.com/<uuid>",
+     "indirizzo ping del servizio esterno"
+    ],
+    [
+     "HEARTBEAT_INTERVAL",
+     "60",
+     "secondi, 30–3600"
+    ],
+    [
+     "HEARTBEAT_MAIL_HOUR",
+     "6",
+     "e-mail di stato giornaliera, ora 0–23 UTC"
+    ],
+    [
+     "CLOCK_NTP_SERVER",
+     "pool.ntp.org",
+     "server NTP per la verifica dell'orologio"
+    ]
+   ],
+   "net": "Accesso all'interfaccia web",
+   "netr": [
+    [
+     "WEB_ALLOW",
+     "192.168.10.0/24,10.0.0.5",
+     "solo queste reti/indirizzi"
+    ],
+    [
+     "WEB_LISTEN_ADDRS",
+     "192.168.10.20",
+     "in ascolto solo su questi IP"
+    ],
+    [
+     "TRUSTED_PROXIES",
+     "172.17.0.1",
+     "solo dietro un reverse proxy"
+    ]
+   ],
+   "tls": "HTTPS e certificato",
+   "tlsr": [
+    [
+     "PORT",
+     "8080",
+     "porta dell'interfaccia web"
+    ],
+    [
+     "TLS_MODE",
+     "https",
+     "https · both · off"
+    ],
+    [
+     "TLS_PORT",
+     "8443",
+     "porta HTTPS con both"
+    ],
+    [
+     "HTTPS_REDIRECT",
+     "on",
+     "reindirizza http:// a https://"
+    ],
+    [
+     "TLS_CERT / TLS_KEY",
+     "/data/tls/avpilot.crt · .key",
+     "certificato proprio (PEM)"
+    ]
+   ],
+   "fwd": "Inoltro delle porte",
+   "fwdr": [
+    [
+     "FORWARD_PUBLIC",
+     "admin",
+     "admin · all · off"
+    ],
+    [
+     "FORWARD_ALLOW",
+     "192.168.10.0/24",
+     "indirizzi di origine consentiti"
+    ]
+   ],
+   "srv": "Server firmware",
+   "srvr": [
+    [
+     "TFTP_SERVER / TFTP_SERVER_PORT",
+     "on · 1069",
+     "mappatura porta UDP 69 → 1069"
+    ],
+    [
+     "TFTP_ALLOW",
+     "192.168.20.0/24",
+     "chi può scaricare"
+    ],
+    [
+     "TFTP_LISTEN_ADDR / SFTP_LISTEN_ADDR",
+     "192.168.20.5",
+     "solo su questi IP"
+    ],
+    [
+     "SFTP_SERVER / SFTP_SERVER_PORT",
+     "on · 2222",
+     "SFTP, sola lettura"
+    ],
+    [
+     "PUBLIC_HOSTS",
+     "192.168.20.5",
+     "mostrato nella finestra firmware"
+    ]
+   ],
+   "trap": "Ricevitore trap SNMP",
+   "trapr": [
+    [
+     "SNMP_TRAP",
+     "on",
+     "on · off"
+    ],
+    [
+     "SNMP_TRAP_PORT",
+     "1162",
+     "porta UDP nel container"
+    ],
+    [
+     "Mappatura porte",
+     "UDP 162 → 1162",
+     "nella gestione delle app"
+    ],
+    [
+     "SNMP_TRAP_LISTEN_ADDR",
+     "192.168.20.5",
+     "solo su questi IP"
+    ]
+   ],
+   "arch": "Unità di archivio",
+   "archr": [
+    [
+     "Volume /archive",
+     "unità USB / SSD",
+     "scrivibile per UID/GID 10001"
+    ],
+    [
+     "LOG_ARCHIVE_DIRS",
+     "/archive,/archive2",
+     "destinazioni di archivio selezionabili"
+    ]
+   ],
+   "ret": "Conservazione e limiti di dimensione",
+   "retr": [
+    [
+     "LOG_RETENTION_DAYS · LOG_MAX_MB · LOG_LEVEL",
+     "30 · 1024 · info",
+     "log dell'app (valori iniziali)"
+    ],
+    [
+     "MONITORING_RAW_DAYS · _RETENTION_DAYS · _MAX_MB",
+     "7 · 365 · 5120",
+     "database di monitoraggio"
+    ],
+    [
+     "TRAP_ · ALERT_ · AUDIT_RETENTION_DAYS",
+     "90 · 365 · 90",
+     "giorni, 0 = non eliminare mai"
+    ]
+   ],
+   "misc": "SIEM e altre impostazioni",
+   "miscr": [
+    [
+     "SIEM_MODE",
+     "syslog_udp",
+     "syslog_udp · syslog_tcp · webhook · off"
+    ],
+    [
+     "SIEM_TARGET",
+     "192.168.10.50:514",
+     "host:porta o URL webhook"
+    ],
+    [
+     "AVPILOT_TOKEN",
+     "",
+     "solo al primissimo avvio"
+    ],
+    [
+     "DATA_DIR · RUST_LOG",
+     "/data · info",
+     "non modificare"
+    ]
+   ]
+  },
+  "n_install": {
+   "choose": "Quale file per quale sistema?",
+   "chooseSub": "Asset di ogni release su GitHub · versione di esempio {V}",
+   "os": "Sistema",
+   "file": "File",
+   "how": "Come",
+   "rows": [
+    [
+     "Docker (anche Windows, macOS)",
+     "ghcr.io/traxpoint/av-pilot:{V}",
+     "docker run … (offline: …-app.zip, docker load)"
+    ],
+    [
+     "NETGEAR Align Controller",
+     "–",
+     "solo tramite NETGEAR Align AppHub"
+    ],
+    [
+     "Debian, Ubuntu",
+     "av-pilot_{V}-1_amd64.deb",
+     "sudo apt install ./…deb → il servizio è attivo"
+    ],
+    [
+     "Red Hat, Rocky, Alma, Fedora",
+     "av-pilot-{V}-1.x86_64.rpm",
+     "sudo dnf install ./…rpm → il servizio è attivo"
+    ],
+    [
+     "altri Linux (x86_64)",
+     "av-pilot-{V}-linux-x86_64.tar.gz",
+     "estrai, ./av-pilot-starten.sh"
+    ]
+   ],
+   "docker": "Docker (immagine container)",
+   "dockerSub": "ghcr.io/traxpoint/av-pilot · linux/amd64 · firmato con cosign",
+   "drows": [
+    [
+     "docker run -d --name av-pilot -p 8080:8080 -v avpilot-data:/data ghcr.io/traxpoint/av-pilot:{V}",
+     "avvio (rilevamento con multicast: --network host)"
+    ],
+    [
+     "docker load -i av-pilot-{V}.app",
+     "senza accesso al registry: carica l'immagine dallo ZIP"
+    ],
+    [
+     "cosign verify --key cosign.pub … ghcr.io/traxpoint/av-pilot@sha256:<digest>",
+     "verifica la firma (digest da …-image.txt)"
+    ],
+    [
+     "BASE_PATH=/av-pilot  ·  GET /health",
+     "dietro un reverse proxy · controllo di attività senza accesso"
+    ],
+    [
+     "NETWORK_MODE=auto",
+     "senza rete host: nessun rilevamento multicast, avviso nel rilevamento"
+    ]
+   ],
+   "linux": "Pacchetti Linux (.deb / .rpm)",
+   "linuxSub": "servizio av-pilot (systemd) · si avvia subito e a ogni boot",
+   "cmd": "Comando",
+   "what": "Effetto",
+   "lrows": [
+    [
+     "sudo apt install ./av-pilot_{V}-1_amd64.deb",
+     "Debian/Ubuntu: installa o aggiorna"
+    ],
+    [
+     "sudo dnf install ./av-pilot-{V}-1.x86_64.rpm",
+     "Red Hat/Rocky/Alma/Fedora: installa o aggiorna"
+    ],
+    [
+     "systemctl status av-pilot",
+     "il servizio è in esecuzione?"
+    ],
+    [
+     "sudo nano /etc/av-pilot/av-pilot.env",
+     "porta, TLS … (poi systemctl restart av-pilot)"
+    ],
+    [
+     "/var/lib/av-pilot",
+     "dati (conservati alla rimozione del pacchetto)"
+    ],
+    [
+     "Menu → AV Pilot  ·  ./install-desktop.sh (tar.gz)",
+     "voce in KDE, GNOME, XFCE: apre l'interfaccia"
+    ]
+   ]
+  },
+  "macros": {
+   "site": "Sala di controllo",
+   "reboot": "Riavvio",
+   "stream": "Cambia stream",
+   "fw": "Versione firmware",
+   "logs": "Backup dei log",
+   "rd": "Riavvia il dispositivo",
+   "ld": "Comprimi ed elenca i file di log",
+   "lbl": "Indirizzo stream"
+  },
+  "misc": {
+   "cstd_desc": "Controller videowall (protocollo proprietario, TCP 7000)",
+   "bk_note": "prima dell'aggiornamento a 1.54",
+   "man_title": "Guida API",
+   "empty": "vuoto"
+  },
+  "status": "Sala controllo parete sinistra"
+ },
+ "pl": {
+  "f_env": {
+   "example": "Zmienne środowiskowe · przykładowe wartości",
+   "name": "Nazwa",
+   "value": "Wartość",
+   "note": "Znaczenie",
+   "schema": "Schemat – etykiety na kontrolerze Align mogą się różnić w zależności od firmware.",
+   "w1": "Kontroler Align",
+   "w1s": "zaloguj się",
+   "w2": "Zarządzanie aplikacjami",
+   "w2s": "otwórz",
+   "w3": "AV Pilot",
+   "w3s": "zainstaluj lub edytuj",
+   "w3f": "Zmienne środowiskowe",
+   "w4": "Zapisz",
+   "w4s": "i uruchom aplikację ponownie",
+   "w4n": "dane w /data są zachowywane",
+   "fmt": "Jak zapisywać wartości",
+   "f": [
+    [
+     "PEER_URL",
+     "",
+     "nazwa dokładnie tak, wielkimi literami"
+    ],
+    [
+     "TFTP_SERVER",
+     "on",
+     "wł./wył.: on lub off"
+    ],
+    [
+     "HEARTBEAT_INTERVAL",
+     "60",
+     "liczba bez jednostki (tu sekundy)"
+    ],
+    [
+     "WEB_ALLOW",
+     "192.168.1.0/24,10.0.0.5",
+     "lista: rozdzielona przecinkami, bez spacji"
+    ],
+    [
+     "PEER_URL",
+     "https://10.0.0.2:8080",
+     "adres z https:// i portem"
+    ],
+    [
+     "HEARTBEAT_URL",
+     "",
+     "puste = domyślnie lub wył.; bez cudzysłowu"
+    ]
+   ],
+   "nodeA": "Kontroler Align A",
+   "nodeB": "Kontroler Align B",
+   "node": "AV Pilot · węzeł",
+   "own": "własna baza danych",
+   "devs": "Urządzenia AV",
+   "poll": "oba odpytują wszystkie urządzenia",
+   "link": "Puls + synchronizacja co 30 s",
+   "linkp": "HTTPS · TCP 8080",
+   "key": "ten sam PEER_KEY na obu (≥ 32 znaki)",
+   "ntp": "NTP wł.: różnica zegarów ≤ 15 min",
+   "onA": "na węźle A (10.0.0.1)",
+   "onB": "na węźle B (10.0.0.2)",
+   "other": "= adres drugiego węzła",
+   "same": "= identyczny",
+   "mode": "= taki sam na obu",
+   "st": [
+    [
+     "Węzeł A",
+     "wprowadź zmienne, uruchom aplikację ponownie",
+     "istniejąca instalacja z Twoimi urządzeniami"
+    ],
+    [
+     "Węzeł B",
+     "zainstaluj nowy i pusty, wprowadź zmienne",
+     "nie kopiuj katalogu danych węzła A"
+    ],
+    [
+     "B przejmuje",
+     "urządzenia, grupy, progi, ustawienia, poświadczenia",
+     "w ciągu ok. 30 s"
+    ],
+    [
+     "Na B",
+     "zaloguj się, zmień hasło, utwórz użytkowników",
+     "użytkownicy, połączenia, sejfy nie są synchronizowane"
+    ]
+   ],
+   "tr": [
+    [
+     "local",
+     "urządzenie → jeden węzeł",
+     "powiadamia ten węzeł"
+    ],
+    [
+     "both",
+     "urządzenie → oba węzły",
+     "powiadamia tylko węzeł odpowiedzialny"
+    ],
+    [
+     "relay",
+     "urządzenie → jeden węzeł → partner",
+     "powiadamia tylko węzeł odpowiedzialny"
+    ]
+   ],
+   "dev": "Urządzenie",
+   "notif": "Poczta",
+   "hb": "Praca 24/7",
+   "hbr": [
+    [
+     "HEARTBEAT_URL",
+     "https://hc-ping.com/<uuid>",
+     "adres ping usługi zewnętrznej"
+    ],
+    [
+     "HEARTBEAT_INTERVAL",
+     "60",
+     "sekundy, 30–3600"
+    ],
+    [
+     "HEARTBEAT_MAIL_HOUR",
+     "6",
+     "codzienna wiadomość o stanie, godzina 0–23 UTC"
+    ],
+    [
+     "CLOCK_NTP_SERVER",
+     "pool.ntp.org",
+     "serwer NTP do sprawdzania zegara"
+    ]
+   ],
+   "net": "Dostęp do interfejsu internetowego",
+   "netr": [
+    [
+     "WEB_ALLOW",
+     "192.168.10.0/24,10.0.0.5",
+     "tylko te sieci/adresy"
+    ],
+    [
+     "WEB_LISTEN_ADDRS",
+     "192.168.10.20",
+     "nasłuchuj tylko na tych adresach IP"
+    ],
+    [
+     "TRUSTED_PROXIES",
+     "172.17.0.1",
+     "tylko za zwrotnym serwerem proxy"
+    ]
+   ],
+   "tls": "HTTPS i certyfikat",
+   "tlsr": [
+    [
+     "PORT",
+     "8080",
+     "port interfejsu internetowego"
+    ],
+    [
+     "TLS_MODE",
+     "https",
+     "https · both · off"
+    ],
+    [
+     "TLS_PORT",
+     "8443",
+     "port HTTPS przy both"
+    ],
+    [
+     "HTTPS_REDIRECT",
+     "on",
+     "przekieruj http:// na https://"
+    ],
+    [
+     "TLS_CERT / TLS_KEY",
+     "/data/tls/avpilot.crt · .key",
+     "własny certyfikat (PEM)"
+    ]
+   ],
+   "fwd": "Przekierowanie portów",
+   "fwdr": [
+    [
+     "FORWARD_PUBLIC",
+     "admin",
+     "admin · all · off"
+    ],
+    [
+     "FORWARD_ALLOW",
+     "192.168.10.0/24",
+     "dozwolone adresy źródłowe"
+    ]
+   ],
+   "srv": "Serwery firmware",
+   "srvr": [
+    [
+     "TFTP_SERVER / TFTP_SERVER_PORT",
+     "on · 1069",
+     "mapowanie portów UDP 69 → 1069"
+    ],
+    [
+     "TFTP_ALLOW",
+     "192.168.20.0/24",
+     "kto może pobierać"
+    ],
+    [
+     "TFTP_LISTEN_ADDR / SFTP_LISTEN_ADDR",
+     "192.168.20.5",
+     "tylko na tych adresach IP"
+    ],
+    [
+     "SFTP_SERVER / SFTP_SERVER_PORT",
+     "on · 2222",
+     "SFTP, tylko do odczytu"
+    ],
+    [
+     "PUBLIC_HOSTS",
+     "192.168.20.5",
+     "wyświetlane w oknie dialogowym firmware"
+    ]
+   ],
+   "trap": "Odbiornik pułapek SNMP",
+   "trapr": [
+    [
+     "SNMP_TRAP",
+     "on",
+     "on · off"
+    ],
+    [
+     "SNMP_TRAP_PORT",
+     "1162",
+     "port UDP wewnątrz kontenera"
+    ],
+    [
+     "Mapowanie portów",
+     "UDP 162 → 1162",
+     "w zarządzaniu aplikacjami"
+    ],
+    [
+     "SNMP_TRAP_LISTEN_ADDR",
+     "192.168.20.5",
+     "tylko na tych adresach IP"
+    ]
+   ],
+   "arch": "Dysk archiwum",
+   "archr": [
+    [
+     "Wolumin /archive",
+     "dysk USB / SSD",
+     "zapisywalny dla UID/GID 10001"
+    ],
+    [
+     "LOG_ARCHIVE_DIRS",
+     "/archive,/archive2",
+     "wybieralne cele archiwum"
+    ]
+   ],
+   "ret": "Przechowywanie i limity rozmiaru",
+   "retr": [
+    [
+     "LOG_RETENTION_DAYS · LOG_MAX_MB · LOG_LEVEL",
+     "30 · 1024 · info",
+     "dziennik aplikacji (wartości początkowe)"
+    ],
+    [
+     "MONITORING_RAW_DAYS · _RETENTION_DAYS · _MAX_MB",
+     "7 · 365 · 5120",
+     "baza danych monitorowania"
+    ],
+    [
+     "TRAP_ · ALERT_ · AUDIT_RETENTION_DAYS",
+     "90 · 365 · 90",
+     "dni, 0 = nigdy nie usuwaj"
+    ]
+   ],
+   "misc": "SIEM i inne ustawienia",
+   "miscr": [
+    [
+     "SIEM_MODE",
+     "syslog_udp",
+     "syslog_udp · syslog_tcp · webhook · off"
+    ],
+    [
+     "SIEM_TARGET",
+     "192.168.10.50:514",
+     "host:port lub URL webhooka"
+    ],
+    [
+     "AVPILOT_TOKEN",
+     "",
+     "tylko przy pierwszym uruchomieniu"
+    ],
+    [
+     "DATA_DIR · RUST_LOG",
+     "/data · info",
+     "nie zmieniaj"
+    ]
+   ]
+  },
+  "n_install": {
+   "choose": "Który plik dla jakiego systemu?",
+   "chooseSub": "Zasoby każdego wydania w serwisie GitHub · przykładowa wersja {V}",
+   "os": "System",
+   "file": "Plik",
+   "how": "Sposób",
+   "rows": [
+    [
+     "Docker (także Windows, macOS)",
+     "ghcr.io/traxpoint/av-pilot:{V}",
+     "docker run … (offline: …-app.zip, docker load)"
+    ],
+    [
+     "NETGEAR Align Controller",
+     "–",
+     "tylko przez NETGEAR Align AppHub"
+    ],
+    [
+     "Debian, Ubuntu",
+     "av-pilot_{V}-1_amd64.deb",
+     "sudo apt install ./…deb → usługa działa"
+    ],
+    [
+     "Red Hat, Rocky, Alma, Fedora",
+     "av-pilot-{V}-1.x86_64.rpm",
+     "sudo dnf install ./…rpm → usługa działa"
+    ],
+    [
+     "inny Linux (x86_64)",
+     "av-pilot-{V}-linux-x86_64.tar.gz",
+     "rozpakuj, ./av-pilot-starten.sh"
+    ]
+   ],
+   "docker": "Docker (obraz kontenera)",
+   "dockerSub": "ghcr.io/traxpoint/av-pilot · linux/amd64 · podpisany za pomocą cosign",
+   "drows": [
+    [
+     "docker run -d --name av-pilot -p 8080:8080 -v avpilot-data:/data ghcr.io/traxpoint/av-pilot:{V}",
+     "uruchomienie (wykrywanie multicast: --network host)"
+    ],
+    [
+     "docker load -i av-pilot-{V}.app",
+     "bez dostępu do rejestru: załaduj obraz z pliku ZIP"
+    ],
+    [
+     "cosign verify --key cosign.pub … ghcr.io/traxpoint/av-pilot@sha256:<digest>",
+     "sprawdź podpis (skrót z …-image.txt)"
+    ],
+    [
+     "BASE_PATH=/av-pilot  ·  GET /health",
+     "za zwrotnym serwerem proxy · sprawdzenie żywotności bez logowania"
+    ],
+    [
+     "NETWORK_MODE=auto",
+     "bez sieci hosta: brak wykrywania multicast, wskazówka w wykrywaniu"
+    ]
+   ],
+   "linux": "Pakiety Linux (.deb / .rpm)",
+   "linuxSub": "usługa av-pilot (systemd) · uruchamia się od razu i przy każdym rozruchu",
+   "cmd": "Polecenie",
+   "what": "Działanie",
+   "lrows": [
+    [
+     "sudo apt install ./av-pilot_{V}-1_amd64.deb",
+     "Debian/Ubuntu: instalacja lub aktualizacja"
+    ],
+    [
+     "sudo dnf install ./av-pilot-{V}-1.x86_64.rpm",
+     "Red Hat/Rocky/Alma/Fedora: instalacja lub aktualizacja"
+    ],
+    [
+     "systemctl status av-pilot",
+     "czy usługa działa?"
+    ],
+    [
+     "sudo nano /etc/av-pilot/av-pilot.env",
+     "port, TLS … (potem systemctl restart av-pilot)"
+    ],
+    [
+     "/var/lib/av-pilot",
+     "dane (zachowywane po usunięciu pakietu)"
+    ],
+    [
+     "Menu → AV Pilot  ·  ./install-desktop.sh (tar.gz)",
+     "wpis w KDE, GNOME, XFCE: otwiera interfejs"
+    ]
+   ]
+  },
+  "macros": {
+   "site": "Sterownia",
+   "reboot": "Restart",
+   "stream": "Przełącz strumień",
+   "fw": "Wersja firmware",
+   "logs": "Zachowaj dzienniki",
+   "rd": "Uruchom urządzenie ponownie",
+   "ld": "Spakuj i wyświetl pliki dziennika",
+   "lbl": "Adres strumienia"
+  },
+  "misc": {
+   "cstd_desc": "Kontroler ściany wideo (protokół zastrzeżony, TCP 7000)",
+   "bk_note": "przed aktualizacją do 1.54",
+   "man_title": "Przewodnik po API",
+   "empty": "puste"
+  },
+  "status": "Sterownia – ściana lewa"
+ },
+ "sv": {
+  "f_env": {
+   "example": "Miljövariabler · exempelvärden",
+   "name": "Namn",
+   "value": "Värde",
+   "note": "Betydelse",
+   "schema": "Diagram – etiketterna på Align Controller kan variera beroende på dess firmware.",
+   "w1": "Align Controller",
+   "w1s": "logga in",
+   "w2": "Apphantering",
+   "w2s": "öppna",
+   "w3": "AV Pilot",
+   "w3s": "installera eller redigera",
+   "w3f": "Miljövariabler",
+   "w4": "Spara",
+   "w4s": "och starta om appen",
+   "w4n": "data i /data behålls",
+   "fmt": "Så skrivs värden",
+   "f": [
+    [
+     "PEER_URL",
+     "",
+     "namnet exakt så här, versaler"
+    ],
+    [
+     "TFTP_SERVER",
+     "on",
+     "on/off: på eller av"
+    ],
+    [
+     "HEARTBEAT_INTERVAL",
+     "60",
+     "tal utan enhet (här sekunder)"
+    ],
+    [
+     "WEB_ALLOW",
+     "192.168.1.0/24,10.0.0.5",
+     "lista: kommaseparerad, utan mellanslag"
+    ],
+    [
+     "PEER_URL",
+     "https://10.0.0.2:8080",
+     "adress med https:// och port"
+    ],
+    [
+     "HEARTBEAT_URL",
+     "",
+     "tomt = standard eller av; inga citattecken"
+    ]
+   ],
+   "nodeA": "Align Controller A",
+   "nodeB": "Align Controller B",
+   "node": "AV Pilot · nod",
+   "own": "egen databas",
+   "devs": "AV-enheter",
+   "poll": "båda avsöker alla enheter",
+   "link": "Heartbeat + synk var 30:e s",
+   "linkp": "HTTPS · TCP 8080",
+   "key": "samma PEER_KEY på båda (≥ 32 tecken)",
+   "ntp": "NTP på: klockor ≤ 15 min isär",
+   "onA": "på nod A (10.0.0.1)",
+   "onB": "på nod B (10.0.0.2)",
+   "other": "= adressen till den andra noden",
+   "same": "= identisk",
+   "mode": "= samma på båda",
+   "st": [
+    [
+     "Nod A",
+     "ange variabler, starta om appen",
+     "befintlig installation med dina enheter"
+    ],
+    [
+     "Nod B",
+     "installera ny och tom, ange variabler",
+     "kopiera inte datakatalogen från A"
+    ],
+    [
+     "B tar över",
+     "enheter, grupper, tröskelvärden, inställningar, inloggningsuppgifter",
+     "inom cirka 30 s"
+    ],
+    [
+     "På B",
+     "logga in, byt lösenord, skapa användare",
+     "användare, anslutningar, valv synkas inte"
+    ]
+   ],
+   "tr": [
+    [
+     "local",
+     "enhet → en nod",
+     "denna nod aviserar"
+    ],
+    [
+     "both",
+     "enhet → båda noderna",
+     "endast den ansvariga noden aviserar"
+    ],
+    [
+     "relay",
+     "enhet → en nod → partner",
+     "endast den ansvariga noden aviserar"
+    ]
+   ],
+   "dev": "Enhet",
+   "notif": "E-post",
+   "hb": "Drift dygnet runt",
+   "hbr": [
+    [
+     "HEARTBEAT_URL",
+     "https://hc-ping.com/<uuid>",
+     "ping-adress för den externa tjänsten"
+    ],
+    [
+     "HEARTBEAT_INTERVAL",
+     "60",
+     "sekunder, 30–3600"
+    ],
+    [
+     "HEARTBEAT_MAIL_HOUR",
+     "6",
+     "dagligt statusmeddelande, timme 0–23 UTC"
+    ],
+    [
+     "CLOCK_NTP_SERVER",
+     "pool.ntp.org",
+     "NTP-server för klockkontrollen"
+    ]
+   ],
+   "net": "Åtkomst till webbgränssnittet",
+   "netr": [
+    [
+     "WEB_ALLOW",
+     "192.168.10.0/24,10.0.0.5",
+     "endast dessa nätverk/adresser"
+    ],
+    [
+     "WEB_LISTEN_ADDRS",
+     "192.168.10.20",
+     "lyssna endast på dessa IP-adresser"
+    ],
+    [
+     "TRUSTED_PROXIES",
+     "172.17.0.1",
+     "endast bakom en omvänd proxy"
+    ]
+   ],
+   "tls": "HTTPS och certifikat",
+   "tlsr": [
+    [
+     "PORT",
+     "8080",
+     "webbgränssnittets port"
+    ],
+    [
+     "TLS_MODE",
+     "https",
+     "https · both · off"
+    ],
+    [
+     "TLS_PORT",
+     "8443",
+     "HTTPS-port vid both"
+    ],
+    [
+     "HTTPS_REDIRECT",
+     "on",
+     "omdirigera http:// till https://"
+    ],
+    [
+     "TLS_CERT / TLS_KEY",
+     "/data/tls/avpilot.crt · .key",
+     "eget certifikat (PEM)"
+    ]
+   ],
+   "fwd": "Portvidarebefordran",
+   "fwdr": [
+    [
+     "FORWARD_PUBLIC",
+     "admin",
+     "admin · all · off"
+    ],
+    [
+     "FORWARD_ALLOW",
+     "192.168.10.0/24",
+     "tillåtna källadresser"
+    ]
+   ],
+   "srv": "Firmwareservrar",
+   "srvr": [
+    [
+     "TFTP_SERVER / TFTP_SERVER_PORT",
+     "on · 1069",
+     "portmappning UDP 69 → 1069"
+    ],
+    [
+     "TFTP_ALLOW",
+     "192.168.20.0/24",
+     "vem som får ladda ned"
+    ],
+    [
+     "TFTP_LISTEN_ADDR / SFTP_LISTEN_ADDR",
+     "192.168.20.5",
+     "endast på dessa IP-adresser"
+    ],
+    [
+     "SFTP_SERVER / SFTP_SERVER_PORT",
+     "on · 2222",
+     "SFTP, skrivskyddad"
+    ],
+    [
+     "PUBLIC_HOSTS",
+     "192.168.20.5",
+     "visas i firmwaredialogen"
+    ]
+   ],
+   "trap": "SNMP-trapmottagare",
+   "trapr": [
+    [
+     "SNMP_TRAP",
+     "on",
+     "on · off"
+    ],
+    [
+     "SNMP_TRAP_PORT",
+     "1162",
+     "UDP-port i containern"
+    ],
+    [
+     "Portmappning",
+     "UDP 162 → 1162",
+     "i apphanteringen"
+    ],
+    [
+     "SNMP_TRAP_LISTEN_ADDR",
+     "192.168.20.5",
+     "endast på dessa IP-adresser"
+    ]
+   ],
+   "arch": "Arkivenhet",
+   "archr": [
+    [
+     "Volym /archive",
+     "USB-enhet / SSD",
+     "skrivbar för UID/GID 10001"
+    ],
+    [
+     "LOG_ARCHIVE_DIRS",
+     "/archive,/archive2",
+     "valbara arkivmål"
+    ]
+   ],
+   "ret": "Lagringstid och storleksgränser",
+   "retr": [
+    [
+     "LOG_RETENTION_DAYS · LOG_MAX_MB · LOG_LEVEL",
+     "30 · 1024 · info",
+     "applogg (startvärden)"
+    ],
+    [
+     "MONITORING_RAW_DAYS · _RETENTION_DAYS · _MAX_MB",
+     "7 · 365 · 5120",
+     "övervakningsdatabas"
+    ],
+    [
+     "TRAP_ · ALERT_ · AUDIT_RETENTION_DAYS",
+     "90 · 365 · 90",
+     "dagar, 0 = ta aldrig bort"
+    ]
+   ],
+   "misc": "SIEM och övriga inställningar",
+   "miscr": [
+    [
+     "SIEM_MODE",
+     "syslog_udp",
+     "syslog_udp · syslog_tcp · webhook · off"
+    ],
+    [
+     "SIEM_TARGET",
+     "192.168.10.50:514",
+     "host:port eller webhook-URL"
+    ],
+    [
+     "AVPILOT_TOKEN",
+     "",
+     "endast vid allra första start"
+    ],
+    [
+     "DATA_DIR · RUST_LOG",
+     "/data · info",
+     "ändra inte"
+    ]
+   ]
+  },
+  "n_install": {
+   "choose": "Vilken fil för vilket system?",
+   "chooseSub": "Tillgångar i varje release på GitHub · exempelversion {V}",
+   "os": "System",
+   "file": "Fil",
+   "how": "Så här",
+   "rows": [
+    [
+     "Docker (även Windows, macOS)",
+     "ghcr.io/traxpoint/av-pilot:{V}",
+     "docker run … (offline: …-app.zip, docker load)"
+    ],
+    [
+     "NETGEAR Align Controller",
+     "–",
+     "endast via NETGEAR Align AppHub"
+    ],
+    [
+     "Debian, Ubuntu",
+     "av-pilot_{V}-1_amd64.deb",
+     "sudo apt install ./…deb → tjänsten körs"
+    ],
+    [
+     "Red Hat, Rocky, Alma, Fedora",
+     "av-pilot-{V}-1.x86_64.rpm",
+     "sudo dnf install ./…rpm → tjänsten körs"
+    ],
+    [
+     "annan Linux (x86_64)",
+     "av-pilot-{V}-linux-x86_64.tar.gz",
+     "packa upp, ./av-pilot-starten.sh"
+    ]
+   ],
+   "docker": "Docker (containeravbildning)",
+   "dockerSub": "ghcr.io/traxpoint/av-pilot · linux/amd64 · signerad med cosign",
+   "drows": [
+    [
+     "docker run -d --name av-pilot -p 8080:8080 -v avpilot-data:/data ghcr.io/traxpoint/av-pilot:{V}",
+     "start (identifiering med multicast: --network host)"
+    ],
+    [
+     "docker load -i av-pilot-{V}.app",
+     "utan registeråtkomst: läs in avbildningen från ZIP-filen"
+    ],
+    [
+     "cosign verify --key cosign.pub … ghcr.io/traxpoint/av-pilot@sha256:<digest>",
+     "verifiera signaturen (digest från …-image.txt)"
+    ],
+    [
+     "BASE_PATH=/av-pilot  ·  GET /health",
+     "bakom en omvänd proxy · livskontroll utan inloggning"
+    ],
+    [
+     "NETWORK_MODE=auto",
+     "utan värdnätverk: ingen multicast-identifiering, tips i identifieringen"
+    ]
+   ],
+   "linux": "Linux-paket (.deb / .rpm)",
+   "linuxSub": "tjänsten av-pilot (systemd) · startar direkt och vid varje uppstart",
+   "cmd": "Kommando",
+   "what": "Effekt",
+   "lrows": [
+    [
+     "sudo apt install ./av-pilot_{V}-1_amd64.deb",
+     "Debian/Ubuntu: installera eller uppdatera"
+    ],
+    [
+     "sudo dnf install ./av-pilot-{V}-1.x86_64.rpm",
+     "Red Hat/Rocky/Alma/Fedora: installera eller uppdatera"
+    ],
+    [
+     "systemctl status av-pilot",
+     "körs tjänsten?"
+    ],
+    [
+     "sudo nano /etc/av-pilot/av-pilot.env",
+     "port, TLS … (sedan systemctl restart av-pilot)"
+    ],
+    [
+     "/var/lib/av-pilot",
+     "data (behålls när paketet tas bort)"
+    ],
+    [
+     "Meny → AV Pilot  ·  ./install-desktop.sh (tar.gz)",
+     "post i KDE, GNOME, XFCE: öppnar gränssnittet"
+    ]
+   ]
+  },
+  "macros": {
+   "site": "Kontrollrum",
+   "reboot": "Omstart",
+   "stream": "Byt ström",
+   "fw": "Firmwareversion",
+   "logs": "Säkerhetskopiera loggar",
+   "rd": "Starta om enheten",
+   "ld": "Packa och lista loggfiler",
+   "lbl": "Strömadress"
+  },
+  "misc": {
+   "cstd_desc": "Videoväggsstyrenhet (proprietärt protokoll, TCP 7000)",
+   "bk_note": "före uppdatering till 1.54",
+   "man_title": "API-guide",
+   "empty": "tom"
+  },
+  "status": "Kontrollrum vägg vänster"
+ }
+}

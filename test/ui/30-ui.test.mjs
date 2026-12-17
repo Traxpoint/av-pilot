@@ -78,7 +78,9 @@ describe("Weboberfläche im Browser", opt, () => {
     await page.context().close();
   });
 
-  for (const [locale, title] of [["de-DE", "Anmelden"], ["en-US", "Sign in"], ["fr-FR", "Connexion"]]) {
+  for (const [locale, title] of [["de-DE", "Anmelden"], ["en-US", "Sign in"], ["fr-FR", "Connexion"],
+    ["it-IT", "Accedi"], ["pl-PL", "Logowanie"], ["es-ES", "Iniciar sesión"], ["cs-CZ", "Přihlásit se"],
+    ["da-DK", "Log på"], ["sv-SE", "Logga in"], ["fi-FI", "Kirjaudu sisään"], ["ja-JP", "Sign in"]]) {
     test(`UI-03 Sprache nach Browser-Einstellung: ${locale} → „${title}“`, async () => {
       const page = await newPage(locale);
       await page.goto(app.base + "/");

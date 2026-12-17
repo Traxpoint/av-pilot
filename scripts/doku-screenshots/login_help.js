@@ -1,12 +1,12 @@
 // Anmeldung + erzwungener Passwortwechsel für die Hilfe (frische Installation nötig).
-// Aufruf: BASE=http://localhost:8081/ node login_help.js de|en|fr
+// Aufruf: BASE=http://localhost:8081/ node login_help.js de|en|fr|it|pl|es|cs|da|sv|fi
 const path = require('path');
 const { launch, mark, unmark } = require('./lib');
 const lang = process.argv[2] || 'de';
 const OUT = path.resolve(__dirname, '../../static/help', lang) + '/';
 const BASE = process.env.BASE || 'http://localhost:8080/';
 (async () => {
-  const { browser, page } = await launch({ locale: { de: 'de-DE', en: 'en-US', fr: 'fr-FR' }[lang] });
+  const { browser, page } = await launch({ locale: require('./lib').LOCALES[lang] });
   const cut = async (name, sel) => { await page.waitForTimeout(400); const b = await (await page.$(sel)).boundingBox(); await page.screenshot({ path: OUT + name + '.png', clip: { x: b.x - 60, y: b.y - 20, width: b.width + 120, height: b.height + 40 } }); console.log(lang, name); };
   await page.goto(BASE); await page.waitForSelector('#modal-login:not(.hidden)');
   await page.fill('#login-username', 'admin'); await page.fill('#login-password', 'password');
