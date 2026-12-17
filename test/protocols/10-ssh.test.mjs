@@ -318,7 +318,9 @@ describe("SSH gegen OpenSSH-Container", opt, () => {
     const st = await admin.post(`/api/connections/${c.id}/forwards/${fid}/start`, {});
     assert.equal(st.status, 200, st.text);
     // Vom SSH-Server aus den Remote-Port abrufen: sechs Abrufe auf einmal
-    const cmd = `for i in 1 2 3 4 5 6; do curl -s -m 10 http://127.0.0.1:${rport}/ & done; wait`;
+    // (python3 statt curl: im Testziel-Image ist kein curl installiert)
+    const get = `python3 -c "import urllib.request as u; print(u.urlopen('http://127.0.0.1:${rport}/', timeout=10).read().decode())"`;
+    const cmd = `for i in 1 2 3 4 5 6; do ${get} & done; wait`;
     const out = await waitFor(async () => {
       const r = await admin.post("/api/multiexec", { connection_ids: [sshId], commands: [cmd] });
       const n = (r.json.results[0].output.match(new RegExp(T.web.marker, "g")) || []).length;
