@@ -22,6 +22,29 @@
     { "name": "Steuerung Ballsaal", "group": "ve", "protocol": "telnet", "host": "10.208.20.11", "port": 23, "username": "" },
     { "name": "Core-Switch Seeblick", "group": "ve", "protocol": "ssh", "host": "10.208.0.2", "username": "admin" }
   ],
+  "networks": [
+    {"iface": "eth0", "name": "Hotel-Netz", "vlans": [1], "groups": ["Netz"]},
+    {"iface": "eth1", "name": "Audio Dante", "vlans": [10], "groups": ["Audio"]},
+    {"iface": "eth2", "name": "Mediensteuerung", "vlans": [20], "groups": ["Steuerung"]},
+    {"iface": "eth3", "name": "Video SVSI", "vlans": [21, 22], "groups": ["Video"]},
+    {"iface": "eth4", "name": "Digital Signage", "vlans": [30], "groups": ["Digital Signage"]},
+    {"iface": "wlan0", "name": "Tagungs-WLAN", "vlans": [31], "groups": ["Tagungsräume"]}
+  ],
+  "display": {"name": "Demo Hotel · Rezeption", "ifaces": []},
+  "ack_group": "Demo Hotel · Haustechnik",
+  "macros": [
+    {"folder": "Netz", "name": "Switch: Version und Laufzeit", "kind": "macro", "description": "Firmware-Stand, Seriennummer und Laufzeit des Switches anzeigen", "commands": ["show version", "show hardware"]},
+    {"folder": "Netz", "name": "Switch: IGMP-Snooping prüfen", "kind": "macro", "description": "Querier und Multicast-Gruppen im VLAN prüfen (vor Störungen bei Videoströmen)", "commands": ["show igmpsnooping {VLAN}", "show igmpsnooping querier vlan {VLAN}", "show mac-address-table multicast"], "variables": [{"name": "VLAN", "default": "20", "label": "VLAN-ID"}]},
+    {"folder": "Audio", "name": "Q-SYS: Core-Status (QRC)", "kind": "macro", "description": "Status des Q-SYS Core über das QRC-Protokoll abfragen (Telnet-Verbindung Port 1702)", "commands": ["{\"jsonrpc\":\"2.0\",\"method\":\"StatusGet\",\"params\":0,\"id\":1}"]},
+    {"folder": "Video", "name": "SVSI: Decoder umschalten", "kind": "macro", "description": "Decoder auf einen Encoder-Stream schalten (AMX SVSI, Port 50002)", "commands": ["set:{STREAM}", "getStatus"], "variables": [{"name": "STREAM", "default": "1", "label": "Stream-Nummer"}]}
+  ],
+  "firmware": [
+    {"type": "AMX SVSI Decoder 4K", "version": "2.0.4", "file": "svsi-dec-2.0.4.bin", "current": true, "method": "http", "transfer": "http", "installs": [{"devices": "dec", "ago": 11, "failed": [2]}]},
+    {"type": "AMX NetLinx Controller", "version": "1.6.179", "file": "netlinx-1.6.179.kit", "current": true, "method": "ssh", "transfer": "sftp", "installs": [{"devices": "ctrl", "ago": 30}]}
+  ],
+  "manuals": [
+    {"vendor": "Aurion Displays", "model": "Signage Player S2", "title": "Signage Player S2 Datenblatt", "kind": "datasheet", "lines": ["4K-Ausgabe, HTML5-Player", "Zeitpläne über den Signage-Server", "PoE+ oder 12 V"]}
+  ],
   "devices": [
     {
       "key": "core", "name": "Core-Switch Seeblick", "host": "10.208.0.2", "group": "Netz",

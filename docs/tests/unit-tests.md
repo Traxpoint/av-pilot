@@ -7,7 +7,7 @@ Die Unit-Tests stehen direkt im Quelltext (`#[cfg(test)] mod tests` am Ende jede
 Sie laufen ohne Netz und ohne externe Dienste mit `cargo test --locked` (Stufe `unit`).
 Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Test im jeweiligen Modul.
 
-**Anzahl:** 259 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
+**Anzahl:** 263 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
 
 | Modul | Bereich | Tests |
 |---|---|---|
@@ -23,7 +23,7 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`ca`](#ca) |  | 4 |
 | [`crypto_tests`](#cryptotests) | TLS-Krypto-Provider (main.rs) | 1 |
 | [`customstd`](#customstd) | Eigene AV-Standards: Prüfung, Grenzen, Merkmalsabgleich | 6 |
-| [`demo`](#demo) |  | 5 |
+| [`demo`](#demo) |  | 8 |
 | [`devapi`](#devapi) |  | 5 |
 | [`devices`](#devices) | Geräte-Inventar, Eingaben, Rechte für Betrachter, Trap-Verarbeitung | 11 |
 | [`discovery`](#discovery) | Discovery: Ziel-Parser, Grenzen, Schnittstellenprüfung | 6 |
@@ -48,7 +48,7 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`siem`](#siem) | SIEM-Export (Syslog/Webhook) | 2 |
 | [`snmp`](#snmp) | SNMP-Client v1/v2c/v3: BER, USM, RFC-3414-Testvektoren, Traps | 13 |
 | [`startgate`](#startgate) |  | 2 |
-| [`statusboard`](#statusboard) |  | 6 |
+| [`statusboard`](#statusboard) |  | 7 |
 | [`sync`](#sync) | Sperren ohne Vergiftung (lk/rd/wr) | 1 |
 | [`tftp`](#tftp) | TFTP-Server: Anfragen, Pfade, Sitzungsgrenzen | 5 |
 | [`trapmail`](#trapmail) | Trap-Mails: Filter, Drosselung | 5 |
@@ -251,6 +251,9 @@ Datei: [`src/demo.rs`](../../src/demo.rs) –
 | `all_scenarios_parse_and_are_consistent` | Alle Demo-Szenarien lassen sich lesen: eindeutige Hosts und IDs, bekannte AV-Standards, Verbindungsgruppen vorhanden, gültige eigene Standards |
 | `events_follow_schedule` | Geplante Demo-Störungen beginnen und enden zur eingestellten Ortszeit; dauerhafte Störungen sind immer aktiv |
 | `load_patterns_stay_in_range` | Tagesverläufe der Demo-Szenarien bleiben zwischen 0 und 1 (Büro werktags lebhaft, sonntags ruhig) |
+| `macros_firmware_and_manuals_are_valid` | Demo-Makros, -Firmware (gültige Namen, Prüfsumme, Typ+Version eindeutig), Installationsaufträge (erledigt/fehlgeschlagen/geplant mit Protokoll) und Handbücher sind gültig |
+| `mini_pdf_is_wellformed` | Erzeugte Demo-Handbücher sind gültige PDF (xref, maskierte Klammern, Umlaute als WinAnsi) und werden als PDF erkannt |
+| `networks_assign_every_device` | Jedes Demo-Gerät liegt in einem Netz des Szenarios (LAN-Name, gültige VLAN-IDs), jedes Netz hat Geräte, Anzeige-Link und Quittier-Gruppe passen |
 | `placeholders_and_hosts` | Platzhalter {n}/{nn} und fortlaufende IP-Adressen mehrfacher Demo-Geräte |
 | `simulation_is_deterministic_and_plausible` | Simulation der Demo-Geräte ist wiederholbar und liefert plausible Werte; echte Geräte werden nie simuliert |
 
@@ -556,6 +559,7 @@ Datei: [`src/statusboard.rs`](../../src/statusboard.rs) –
 | Test | Geprüftes Verhalten |
 |---|---|
 | `demo_interfaces_are_simulated` | Statusanzeige: von Demo-Geräten genannte Schnittstellen erscheinen als simulierte Kacheln mit aktivem Link |
+| `demo_labels_never_replace_own_ones` | Statusanzeige: LAN-Namen aus Demo-Szenarien ersetzen nie eigene Einträge, das erste Szenario behält eine Schnittstelle, nur Demo-Einträge tragen eine Markierung |
 | `display_key_hash_and_allow_list` | Anzeige-Links: Schlüssel 64 Hex-Zeichen, nur Hash gespeichert, Adressliste (CIDR) geprüft und angewendet, Link-Zustand aus operstate/carrier |
 | `iface_resolution_fixed_then_subnet` | Statusanzeige: Schnittstelle eines Geräts – fest eingestellt vor passendem lokalen Subnetz, Hostnamen ohne Zuordnung |
 | `lan_names_and_vlans` | VLAN-Eingabe (Liste, Bereiche, 1–4094, Höchstzahl), Auswertung von /proc/net/vlan/config (Eltern- und VLAN-Schnittstelle), Übersicht nimmt LAN-Name und VLANs des Admins vor den erkannten |

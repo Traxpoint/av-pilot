@@ -68,10 +68,49 @@ itself is tied to a manufacturer (NETGEAR switches, Q-SYS, Crestron, AMX, Matrox
 devices have fictitious manufacturers. The scenarios use the networks 10.201.0.0/16 to 10.209.0.0/16.
 No logos are used. Device names inside the scenarios are German.
 
+## What a scenario also creates
+
+So that a demo also shows the newer features, each scenario additionally creates on loading:
+
+![Result after loading](../../bilder/77-demo-ergebnis-en.png)
+
+1. **Result** – after loading, the list above the scenarios shows what was created.
+2. **Display link** – a link for the [status display](31-status-display.md) (named "Demo …"). The key
+   appears **only here, once**; take it with **Copy** and open it on the wall screen. Later you can renew
+   or revoke it under *Status display*.
+
+- **LAN names and VLAN IDs** for the interfaces (`eth0` … `eth5`, for the church, hotel and campus also
+  `wlan0` for a Wi-Fi network). Every demo device sits in one of these networks; the status display shows
+  the names instead of `eth0`. In the *LAN names and VLANs* table these entries carry the **Demo** tag. A
+  scenario never replaces your own entries; with several scenarios loaded, the one loaded first keeps an
+  interface. Change a demo entry and it becomes your own and stays when the scenario is removed.
+- **User group with the right "May acknowledge alerts"** (e.g. *Demo Leitstelle · Schichtführung*) –
+  add users and they can acknowledge on the status display and in the alert list.
+- **Macros and scripts** in Multi-Exec in the scenario's folder, shared with everyone, some with
+  variables (e.g. VLAN ID) and as a Bash script.
+- **Firmware repository** with two or three versions (demo files, no real firmware), one of them
+  recommended, plus an **installation log**: completed and failed installations of the last weeks with
+  the full log and planned installations in the coming days. A new installation on a demo device is
+  simulated too – the device is never contacted.
+- **Manuals/datasheets** as small PDFs in the *Manuals* tab of the matching devices.
+
+| Scenario | Networks on the interfaces | Display link |
+|---|---|---|
+| Control room / dispatch centre | `eth0` Netz & Zeit (VLAN 10, 99) · `eth1` Videowand IPMX (VLAN 20) · `eth2` Arbeitsplätze IPMX (VLAN 21) · `eth3` Lagekameras NDI (VLAN 22) · `eth4` Audio Dante (VLAN 30, 31) · `eth5` Steuerung & Server (VLAN 40, 50) | Demo Leitstelle · Videowand |
+| TV broadcaster | `eth0` Media-Netz Rot (ST 2110) (VLAN 100, 101) · `eth1` Studio 1 (VLAN 110) · `eth2` Regie & Multiviewer (VLAN 120) · `eth3` Ton & Intercom (AES67) (VLAN 130) · `eth4` Playout & Verteilung (VLAN 140) · `eth5` Steuerung & Newsroom (VLAN 150, 200) | Demo Sender · Sendeabwicklung |
+| Conference centre | `eth0` Netz-Management (VLAN 1) · `eth1` Audio Dante (VLAN 10, 11) · `eth2` Video & Kameras (VLAN 20, 21) · `eth3` Raumsteuerung (VLAN 30) · `eth4` Präsentation (VLAN 31, 32) · `eth5` Server (VLAN 40) | Demo Konferenz · Empfang |
+| Event arena | `eth0` Show-Netz Core (VLAN 1, 99) · `eth1` Licht (sACN/Art-Net) (VLAN 10, 11) · `eth2` Audio Dante (VLAN 20, 21) · `eth3` Video SDVoE (VLAN 30) · `eth4` Kameras NDI (VLAN 31) · `eth5` Hausbeschallung (VLAN 25) | Demo Arena · Produktionsbüro |
+| University campus | `eth0` Campus-Backbone (VLAN 1) · `eth1` Audimax Dante (VLAN 10) · `eth2` Hörsaal-Steuerung (VLAN 20) · `eth3` Kameras & Aufzeichnung (VLAN 22, 23) · `eth4` Server & Signage (VLAN 40, 41) · `wlan0` Campus-WLAN Präsentation (VLAN 21) | Demo Campus · Medienzentrum |
+| Museum / exhibition | `eth0` Haus-Netz (VLAN 1) · `eth1` Show-Steuerung (VLAN 10) · `eth2` Medienstationen (VLAN 20) · `eth3` Projektion & Kino (VLAN 21, 30) · `eth4` Licht sACN (VLAN 22) · `eth5` Audio Dante (VLAN 23) | Demo Museum · Aufsicht |
+| House of worship | `eth0` Gemeinde-Netz (VLAN 1) · `eth1` Ton Dante (VLAN 10) · `eth2` Livestream (VLAN 20) · `eth3` Projektion (VLAN 30) · `eth4` Licht sACN (VLAN 40) · `wlan0` Gemeinde-WLAN (VLAN 50) | Demo St. Lukas · Sakristei |
+| Hotel & convention centre | `eth0` Hotel-Netz (VLAN 1) · `eth1` Audio Dante (VLAN 10) · `eth2` Mediensteuerung (VLAN 20) · `eth3` Video SVSI (VLAN 21, 22) · `eth4` Digital Signage (VLAN 30) · `wlan0` Tagungs-WLAN (VLAN 31) | Demo Hotel · Rezeption |
+| Cruise ship | `eth0` Entertainment-Core (VLAN 1, 99) · `eth1` Theater Licht (VLAN 10) · `eth2` Theater Ton (VLAN 11) · `eth3` Atrium SDVoE (VLAN 12) · `eth4` Bordfernsehen (VLAN 30) · `eth5` Lounges & Konferenz (VLAN 20, 40) | Demo MS Nordlicht · Brücke |
+
 ## Good to know
 
 - **Remove** deletes everything the scenario created: devices, history, metrics, alerts, traps,
-  connections, connection groups, custom standards and the group polling interval. Your own devices and
+  connections, connection groups, custom standards, the group polling interval, LAN names, display
+  link, user group, macros, firmware files, installation jobs and manuals. Your own devices and
   settings are untouched.
 - **Reload** replaces the scenario's data; your changes to demo devices are lost.
 - Demo devices are synchronised to an active-active partner like normal devices and simulated on both

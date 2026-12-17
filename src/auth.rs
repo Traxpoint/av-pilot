@@ -1651,6 +1651,33 @@ impl Auth {
         Ok(group)
     }
 
+    /// Demo-Szenarien: Gruppe mit fester ID anlegen (vorhanden = unverändert lassen).
+    pub fn demo_group(&self, id: &str, name: &str) -> Result<(), &'static str> {
+        let name = name.trim();
+        {
+            let mut file = self.file.wr();
+            if file.groups.iter().any(|g| g.id == id) {
+                return Ok(());
+            }
+            if name.is_empty()
+                || file
+                    .groups
+                    .iter()
+                    .any(|g| g.name.eq_ignore_ascii_case(name))
+            {
+                return Err("group_name_taken");
+            }
+            file.groups.push(UserGroup {
+                id: id.to_string(),
+                name: name.to_string(),
+                admin: false,
+                ack_alerts: true,
+            });
+        }
+        self.persist();
+        Ok(())
+    }
+
     pub fn update_group(
         &self,
         id: &str,

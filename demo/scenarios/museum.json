@@ -29,6 +29,29 @@
       "mdns_services": ["_exhibit._tcp"], "keywords": ["medienstation"]
     }
   ],
+  "networks": [
+    {"iface": "eth0", "name": "Haus-Netz", "vlans": [1], "groups": ["Netz"]},
+    {"iface": "eth1", "name": "Show-Steuerung", "vlans": [10], "groups": ["Steuerung", "Server"]},
+    {"iface": "eth2", "name": "Medienstationen", "vlans": [20], "groups": ["Ausstellung/Medienstationen"]},
+    {"iface": "eth3", "name": "Projektion & Kino", "vlans": [21, 30], "groups": ["Ausstellung/Projektion", "Kinosaal"]},
+    {"iface": "eth4", "name": "Licht sACN", "vlans": [22], "groups": ["Ausstellung/Licht"]},
+    {"iface": "eth5", "name": "Audio Dante", "vlans": [23], "groups": ["Ausstellung/Audio"]}
+  ],
+  "display": {"name": "Demo Museum · Aufsicht", "ifaces": ["eth2", "eth3"]},
+  "ack_group": "Demo Museum · Aufsicht",
+  "macros": [
+    {"folder": "Diagnose", "name": "Erreichbarkeit Medienstationen", "kind": "script", "description": "Pingt alle Geräte im Bereich 10.206.20.{VON}–{BIS} und listet die nicht erreichbaren (auf einem Linux-Rechner im AV-Netz ausführen)", "commands": ["#!/bin/bash", "# Demo-Skript – Adressen sind erfunden", "for i in $(seq {VON} {BIS}); do", "  ip=\"10.206.20.$i\"", "  ping -c1 -W1 \"$ip\" >/dev/null || echo \"nicht erreichbar: $ip\"", "done"], "variables": [{"name": "VON", "default": "11", "label": "erste Adresse"}, {"name": "BIS", "default": "30", "label": "letzte Adresse"}]},
+    {"folder": "Ausstellung", "name": "Medienstation neu starten", "kind": "macro", "description": "Kiosk-Anwendung einer Medienstation neu starten (fiktive CLI)", "commands": ["kiosk restart", "kiosk status"]},
+    {"folder": "Ausstellung", "name": "Ausstellung abends ausschalten", "kind": "macro", "description": "Show-Steuerung: Szene „Nacht“ aufrufen", "commands": ["scene recall Nacht", "scene status"]}
+  ],
+  "firmware": [
+    {"type": "Exhibit Kiosk 22", "version": "10.4", "file": "kiosk22-10.4.img", "current": true, "method": "ssh", "transfer": "sftp", "installs": [{"devices": "st", "ago": 4, "failed": [9]}]},
+    {"type": "Exhibit Kiosk 22", "version": "10.2", "file": "kiosk22-10.2.img", "method": "ssh", "transfer": "sftp", "installs": [{"devices": "st", "ago": 60}]}
+  ],
+  "manuals": [
+    {"vendor": "Exhibit Systems", "model": "Kiosk 22\"", "title": "Kiosk 22 Wartungsanleitung", "kind": "manual", "lines": ["Touchscreen reinigen: nur feuchtes Mikrofasertuch", "Kiosk-Modus beenden: 5 Finger 3 s halten, PIN", "Lüftergitter monatlich prüfen"]},
+    {"vendor": "Meridian Control", "model": "ShowServer", "title": "ShowServer Szenenliste", "kind": "other", "lines": ["Szene Tag: alle Stationen, Licht 100 %", "Szene Nacht: Stationen aus, Notlicht", "Szene Event: Kinosaal + Foyer"]}
+  ],
   "devices": [
     {
       "key": "sw", "count": 3, "name": "Switch Ausstellung {n}", "host": "10.206.0.2", "group": "Netz",

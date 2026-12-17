@@ -753,6 +753,39 @@ impl Manuals {
         Ok(c.last_insert_rowid())
     }
 
+    /// Demo-Szenarien: Dokument aus Bytes ablegen (PDF).
+    pub fn demo_add(&self, n: NewDoc, content: &[u8], filename: &str) -> anyhow::Result<i64> {
+        use sha2::Digest;
+        let sha: String = sha2::Sha256::digest(content)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        let (ext, mime) = classify(content, "", filename).map_err(|e| anyhow::anyhow!(e))?;
+        let tmp = self.dir.join(format!("demo-{}.tmp", &sha[..16]));
+        fs::write(&tmp, content)?;
+        let r = self.add_file(n, &tmp, content.len() as u64, &sha, &ext, &mime, filename);
+        if r.is_err() {
+            let _ = fs::remove_file(&tmp);
+        }
+        r
+    }
+
+    /// Alle Einträge löschen, die `who` hinzugefügt hat (Demo-Szenarien).
+    pub fn delete_added_by(&self, who: &str) -> usize {
+        let ids: Vec<i64> = {
+            let c = self.conn.lk();
+            let Ok(mut st) = c.prepare("SELECT id FROM docs WHERE added_by = ?1") else {
+                return 0;
+            };
+            st.query_map([who], |r| r.get(0))
+                .map(|it| it.filter_map(Result::ok).collect())
+                .unwrap_or_default()
+        };
+        ids.iter()
+            .filter(|id| matches!(self.delete(**id), Ok(Some(_))))
+            .count()
+    }
+
     /// Temporäre Datei in die inhaltsadressierte Ablage verschieben.
     fn store_file(&self, tmp: &Path, sha: &str, ext: &str) -> anyhow::Result<String> {
         let rel = Self::rel_name(sha, ext);

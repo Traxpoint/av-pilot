@@ -22,6 +22,26 @@
     { "name": "Switch Empore", "group": "tech", "protocol": "ssh", "host": "10.207.0.2", "username": "admin" },
     { "name": "Präsentations-PC", "group": "tech", "protocol": "vnc", "host": "10.207.30.20", "username": "" }
   ],
+  "networks": [
+    {"iface": "eth0", "name": "Gemeinde-Netz", "vlans": [1], "groups": ["Netz"]},
+    {"iface": "eth1", "name": "Ton Dante", "vlans": [10], "groups": ["Audio"]},
+    {"iface": "eth2", "name": "Livestream", "vlans": [20], "groups": ["Livestream"]},
+    {"iface": "eth3", "name": "Projektion", "vlans": [30], "groups": ["Projektion"]},
+    {"iface": "eth4", "name": "Licht sACN", "vlans": [40], "groups": ["Licht"]},
+    {"iface": "wlan0", "name": "Gemeinde-WLAN", "vlans": [50], "groups": ["Gemeindesaal"]}
+  ],
+  "display": {"name": "Demo St. Lukas · Sakristei", "ifaces": []},
+  "ack_group": "Demo St. Lukas · Technikteam",
+  "macros": [
+    {"folder": "Diagnose", "name": "Erreichbarkeit Livestream-Kameras", "kind": "script", "description": "Pingt alle Geräte im Bereich 10.207.20.{VON}–{BIS} und listet die nicht erreichbaren (auf einem Linux-Rechner im AV-Netz ausführen)", "commands": ["#!/bin/bash", "# Demo-Skript – Adressen sind erfunden", "for i in $(seq {VON} {BIS}); do", "  ip=\"10.207.20.$i\"", "  ping -c1 -W1 \"$ip\" >/dev/null || echo \"nicht erreichbar: $ip\"", "done"], "variables": [{"name": "VON", "default": "11", "label": "erste Adresse"}, {"name": "BIS", "default": "30", "label": "letzte Adresse"}]},
+    {"folder": "Livestream", "name": "Stream starten", "kind": "macro", "description": "Streaming-Encoder auf Sendung schalten (fiktive CLI)", "commands": ["stream profile {PROFIL}", "stream start", "stream status"], "variables": [{"name": "PROFIL", "default": "Gottesdienst 1080p", "label": "Profil"}]}
+  ],
+  "firmware": [
+    {"type": "Kestrel Stream Box HD", "version": "2.9.1", "file": "streambox-2.9.1.pkg", "current": true, "method": "http", "transfer": "http", "installs": [{"devices": "enc", "ago": 8}]}
+  ],
+  "manuals": [
+    {"vendor": "Kestrel Broadcast", "model": "Stream Box HD", "title": "Stream Box HD Kurzanleitung", "kind": "quickstart", "lines": ["SRT, RTMP und HLS", "Profile im Web unter Streaming → Profile", "Bitrate für 1080p: 6 Mbit/s"]}
+  ],
   "devices": [
     {
       "key": "sw", "count": 2, "name": "Switch {n}", "host": "10.207.0.2", "group": "Netz",

@@ -6,6 +6,19 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.68.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.68.0) – 2026-12-17
+
+Demo scenarios for the current version / Demo-Szenarien für die aktuelle Version
+
+- **Demo-Szenarien füllen die neueren Funktionen:** Jedes der 9 Szenarien legt jetzt auch LAN-Namen mit VLAN-IDs für die 6 Schnittstellen an (`eth0` … `eth5`, bei Kirche, Hotel und Campus `wlan0` für ein WLAN; jedes Demo-Gerät liegt in einem Netz), einen Anzeige-Link für die Statusanzeige (Schlüssel einmalig nach dem Laden), eine Benutzergruppe mit „Darf Alarme quittieren“, freigegebene Makros/Skripte für Multi-Exec, Firmware-Dateien (Demo, keine echte Firmware) mit erledigten, fehlgeschlagenen und geplanten Installationen im Installationsprotokoll sowie PDF-Handbücher an den Geräten.
+- Nach dem Laden zeigt die Demo-Übersicht, was angelegt wurde, samt Anzeige-Link zum Kopieren. Demo-LAN-Namen tragen in *Statusanzeige → LAN-Namen und VLANs* das Kennzeichen „Demo“; eigene Einträge ersetzt ein Szenario nie. „Entfernen“ räumt alles wieder ab.
+- Installationen an Demo-Geräten werden simuliert (das Gerät wird nie angesprochen).
+- Anleitung 19 (de/en) und F1-Hilfe in allen 11 Sprachen ergänzt, Tests API-DEMO-01..03, Unit-Tests `networks_assign_every_device`, `macros_firmware_and_manuals_are_valid`, `mini_pdf_is_wellformed`, `demo_labels_never_replace_own_ones`.
+- **Demo scenarios fill the newer features:** each of the 9 scenarios now also creates LAN names with VLAN IDs for the 6 interfaces (`eth0` … `eth5`, for the church, hotel and campus `wlan0` for Wi-Fi; every demo device sits in one network), a status display link (key shown once after loading), a user group with "May acknowledge alerts", shared macros/scripts for Multi-Exec, firmware files (demo, no real firmware) with completed, failed and planned installations in the installation log, and PDF manuals on the devices.
+- After loading, the demo overview lists what was created, including the display link to copy. Demo LAN names carry the "Demo" tag under *Status display → LAN names and VLANs*; a scenario never replaces your own entries. "Remove" cleans everything up again.
+- Installations on demo devices are simulated (the device is never contacted).
+- Guide 19 (de/en) and F1 help in all 11 languages updated, tests API-DEMO-01..03, unit tests as above.
+
 ## [1.67.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.67.0) – 2026-12-17
 
 Dutch interface language / Niederländisch als Oberflächensprache

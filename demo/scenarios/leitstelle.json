@@ -27,6 +27,32 @@
     { "name": "Videowandprozessor", "group": "av", "protocol": "vnc", "host": "10.201.20.5", "port": 5900, "username": "" },
     { "name": "Raumsteuerung Lagezentrum", "group": "av", "protocol": "ssh", "host": "10.201.50.10", "username": "admin" }
   ],
+  "networks": [
+    {"iface": "eth0", "name": "Netz & Zeit", "vlans": [10, 99], "groups": ["Netz"]},
+    {"iface": "eth1", "name": "Videowand IPMX", "vlans": [20], "groups": ["Videowand"]},
+    {"iface": "eth2", "name": "Arbeitsplätze IPMX", "vlans": [21], "groups": ["Arbeitsplätze"]},
+    {"iface": "eth3", "name": "Lagekameras NDI", "vlans": [22], "groups": ["Kameras"]},
+    {"iface": "eth4", "name": "Audio Dante", "vlans": [30, 31], "groups": ["Audio"]},
+    {"iface": "eth5", "name": "Steuerung & Server", "vlans": [40, 50], "groups": ["Steuerung", "Server"]}
+  ],
+  "display": {"name": "Demo Leitstelle · Videowand", "ifaces": ["eth1", "eth2", "eth3"]},
+  "ack_group": "Demo Leitstelle · Schichtführung",
+  "macros": [
+    {"folder": "Netz", "name": "Switch: Version und Laufzeit", "kind": "macro", "description": "Firmware-Stand, Seriennummer und Laufzeit des Switches anzeigen", "commands": ["show version", "show hardware"]},
+    {"folder": "Netz", "name": "Switch: IGMP-Snooping prüfen", "kind": "macro", "description": "Querier und Multicast-Gruppen im VLAN prüfen (vor Störungen bei Videoströmen)", "commands": ["show igmpsnooping {VLAN}", "show igmpsnooping querier vlan {VLAN}", "show mac-address-table multicast"], "variables": [{"name": "VLAN", "default": "20", "label": "VLAN-ID"}]},
+    {"folder": "Diagnose", "name": "Erreichbarkeit Videowand-Decoder", "kind": "script", "description": "Pingt alle Geräte im Bereich 10.201.20.{VON}–{BIS} und listet die nicht erreichbaren (auf einem Linux-Rechner im AV-Netz ausführen)", "commands": ["#!/bin/bash", "# Demo-Skript – Adressen sind erfunden", "for i in $(seq {VON} {BIS}); do", "  ip=\"10.201.20.$i\"", "  ping -c1 -W1 \"$ip\" >/dev/null || echo \"nicht erreichbar: $ip\"", "done"], "variables": [{"name": "VON", "default": "11", "label": "erste Adresse"}, {"name": "BIS", "default": "30", "label": "letzte Adresse"}]},
+    {"folder": "Videowand", "name": "Decoder: Stream neu verbinden", "kind": "macro", "description": "Decoder auf einen anderen Encoder schalten (IPMX, herstellerspezifische CLI des fiktiven Herstellers)", "commands": ["stream stop", "stream source set {QUELLE}", "stream start", "stream status"], "variables": [{"name": "QUELLE", "default": "Encoder Arbeitsplatz 1", "label": "Quelle"}]}
+  ],
+  "firmware": [
+    {"type": "Polaris PV-D400 IPMX", "version": "4.2.1", "file": "pv-d400-4.2.1.bin", "notes": "Behebt Bildaussetzer bei PTP-Wechsel", "current": true, "method": "ssh", "transfer": "tftp", "installs": [{"devices": "dec", "ago": 9.4, "failed": [7]}, {"devices": "dec", "in": 26, "only": [7]}]},
+    {"type": "Polaris PV-D400 IPMX", "version": "4.1.0", "file": "pv-d400-4.1.0.bin", "notes": "Vorversion (Rückfall)", "method": "ssh", "transfer": "tftp", "installs": [{"devices": "dec", "ago": 38}]},
+    {"type": "Polaris PV-E400 IPMX", "version": "4.2.1", "file": "pv-e400-4.2.1.bin", "current": true, "method": "ssh", "transfer": "sftp", "installs": [{"devices": "enc", "ago": 9.3}]}
+  ],
+  "manuals": [
+    {"vendor": "Polaris Vision", "model": "PV-D400 IPMX", "title": "PV-D400 Kurzanleitung", "kind": "quickstart", "lines": ["Anschlüsse: 2x 10G SFP+, HDMI 2.0 Ausgang, RS-232", "Standard-Adresse: DHCP, Fallback 169.254.x.x", "Werkseinstellungen: Reset-Taste 10 s halten", "Stromaufnahme: 18 W (PoE++ möglich)"]},
+    {"vendor": "Polaris Vision", "model": "PV-E400 IPMX", "title": "PV-E400 Datenblatt", "kind": "datasheet", "lines": ["Eingänge: HDMI 2.0, DisplayPort 1.4", "Ausgang: IPMX / SMPTE ST 2110 über 10G", "Latenz: < 1 Frame", "Betriebstemperatur: 0–40 °C"]},
+    {"vendor": "Chronex", "model": "TimeCore 2", "title": "TimeCore 2 Installationshandbuch", "kind": "install", "lines": ["GNSS-Antenne mit freier Sicht montieren", "PTP-Profil: SMPTE ST 2059-2, Domain 127", "Holdover: 24 h unter 1 µs"]}
+  ],
   "devices": [
     {
       "key": "core-a", "interface": "eth0", "name": "Core-Switch A", "host": "10.201.0.2", "group": "Netz/Core",

@@ -27,6 +27,30 @@
     { "name": "Playout-Server B", "group": "regie", "protocol": "rdp", "host": "10.202.40.12", "username": "playout", "domain": "ELBWELLE" },
     { "name": "Multiviewer Regie 1", "group": "regie", "protocol": "vnc", "host": "10.202.30.10", "username": "" }
   ],
+  "networks": [
+    {"iface": "eth0", "name": "Media-Netz Rot (ST 2110)", "vlans": [100, 101], "groups": ["Media-Netz"]},
+    {"iface": "eth1", "name": "Studio 1", "vlans": [110], "groups": ["Studio 1"]},
+    {"iface": "eth2", "name": "Regie & Multiviewer", "vlans": [120], "groups": ["Regie"]},
+    {"iface": "eth3", "name": "Ton & Intercom (AES67)", "vlans": [130], "groups": ["Regie/Ton", "Regie/Intercom"]},
+    {"iface": "eth4", "name": "Playout & Verteilung", "vlans": [140], "groups": ["Playout"]},
+    {"iface": "eth5", "name": "Steuerung & Newsroom", "vlans": [150, 200], "groups": ["Regie/Steuerung", "Newsroom"]}
+  ],
+  "display": {"name": "Demo Sender · Sendeabwicklung", "ifaces": ["eth0", "eth1", "eth4"]},
+  "ack_group": "Demo Sender · Sendeleitung",
+  "macros": [
+    {"folder": "Netz", "name": "Switch: Version und Laufzeit", "kind": "macro", "description": "Firmware-Stand, Seriennummer und Laufzeit des Switches anzeigen", "commands": ["show version", "show hardware"]},
+    {"folder": "Netz", "name": "Switch: IGMP-Snooping prüfen", "kind": "macro", "description": "Querier und Multicast-Gruppen im VLAN prüfen (vor Störungen bei Videoströmen)", "commands": ["show igmpsnooping {VLAN}", "show igmpsnooping querier vlan {VLAN}", "show mac-address-table multicast"], "variables": [{"name": "VLAN", "default": "20", "label": "VLAN-ID"}]},
+    {"folder": "Media-Netz", "name": "PTP: Grandmaster prüfen", "kind": "macro", "description": "PTP-Status am Leaf-Switch (Boundary Clock) anzeigen", "commands": ["show ptp clock", "show ptp port"]},
+    {"folder": "Diagnose", "name": "Erreichbarkeit Studio 1", "kind": "script", "description": "Pingt alle Geräte im Bereich 10.202.10.{VON}–{BIS} und listet die nicht erreichbaren (auf einem Linux-Rechner im AV-Netz ausführen)", "commands": ["#!/bin/bash", "# Demo-Skript – Adressen sind erfunden", "for i in $(seq {VON} {BIS}); do", "  ip=\"10.202.10.$i\"", "  ping -c1 -W1 \"$ip\" >/dev/null || echo \"nicht erreichbar: $ip\"", "done"], "variables": [{"name": "VON", "default": "11", "label": "erste Adresse"}, {"name": "BIS", "default": "30", "label": "letzte Adresse"}]}
+  ],
+  "firmware": [
+    {"type": "Kestrel SC-4K IP", "version": "7.3.0", "file": "sc4k-ip-7.3.0.pkg", "notes": "ST 2110-40 Ancillary-Daten", "current": true, "method": "http", "transfer": "http", "installs": [{"devices": "cam", "ago": 5.2, "failed": [3]}]},
+    {"type": "Kestrel GW-12G 2110", "version": "3.8.2", "file": "gw12g-3.8.2.pkg", "current": true, "method": "http", "transfer": "http", "installs": [{"devices": "gw", "ago": 12}, {"devices": "gw", "in": 30, "only": [2]}]}
+  ],
+  "manuals": [
+    {"vendor": "Kestrel Broadcast", "model": "GW-12G 2110", "title": "GW-12G Bedienungsanleitung", "kind": "manual", "lines": ["4x 12G-SDI ein/aus, 2x 25G (Rot/Blau, ST 2022-7)", "NMOS IS-04/IS-05 ab Firmware 3.5", "Web-Oberfläche: https://<Adresse>/"]},
+    {"vendor": "Chronex", "model": "TimeCore 8 (ST 2059-2)", "title": "TimeCore 8 Datenblatt", "kind": "datasheet", "lines": ["8 PTP-Ports, Grandmaster/Boundary", "Redundante Netzteile", "Profile: ST 2059-2, AES67, IEEE 1588 Default"]}
+  ],
   "devices": [
     {
       "key": "spine", "count": 2, "name": "Spine {n}", "host": "10.202.0.1", "group": "Media-Netz/Spine",

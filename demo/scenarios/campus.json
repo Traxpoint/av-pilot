@@ -30,6 +30,30 @@
       "tcp_ports": [8090], "keywords": ["signage"]
     }
   ],
+  "networks": [
+    {"iface": "eth0", "name": "Campus-Backbone", "vlans": [1], "groups": ["Netz"]},
+    {"iface": "eth1", "name": "Audimax Dante", "vlans": [10], "groups": ["Audimax"]},
+    {"iface": "eth2", "name": "Hörsaal-Steuerung", "vlans": [20], "keys": ["ctrl"]},
+    {"iface": "eth3", "name": "Kameras & Aufzeichnung", "vlans": [22, 23], "keys": ["cam"], "groups": ["Aufzeichnung"]},
+    {"iface": "eth4", "name": "Server & Signage", "vlans": [40, 41], "groups": ["Server", "Digital Signage"]},
+    {"iface": "wlan0", "name": "Campus-WLAN Präsentation", "vlans": [21], "keys": ["air"]}
+  ],
+  "display": {"name": "Demo Campus · Medienzentrum", "ifaces": []},
+  "ack_group": "Demo Campus · Medienzentrum",
+  "macros": [
+    {"folder": "Netz", "name": "Switch: Version und Laufzeit", "kind": "macro", "description": "Firmware-Stand, Seriennummer und Laufzeit des Switches anzeigen", "commands": ["show version", "show hardware"]},
+    {"folder": "Netz", "name": "Switch: IGMP-Snooping prüfen", "kind": "macro", "description": "Querier und Multicast-Gruppen im VLAN prüfen (vor Störungen bei Videoströmen)", "commands": ["show igmpsnooping {VLAN}", "show igmpsnooping querier vlan {VLAN}", "show mac-address-table multicast"], "variables": [{"name": "VLAN", "default": "20", "label": "VLAN-ID"}]},
+    {"folder": "Audio", "name": "Q-SYS: Core-Status (QRC)", "kind": "macro", "description": "Status des Q-SYS Core über das QRC-Protokoll abfragen (Telnet-Verbindung Port 1702)", "commands": ["{\"jsonrpc\":\"2.0\",\"method\":\"StatusGet\",\"params\":0,\"id\":1}"]},
+    {"folder": "Diagnose", "name": "Erreichbarkeit Hörsaal-Steuerungen", "kind": "script", "description": "Pingt alle Geräte im Bereich 10.205.20.{VON}–{BIS} und listet die nicht erreichbaren (auf einem Linux-Rechner im AV-Netz ausführen)", "commands": ["#!/bin/bash", "# Demo-Skript – Adressen sind erfunden", "for i in $(seq {VON} {BIS}); do", "  ip=\"10.205.20.$i\"", "  ping -c1 -W1 \"$ip\" >/dev/null || echo \"nicht erreichbar: $ip\"", "done"], "variables": [{"name": "VON", "default": "11", "label": "erste Adresse"}, {"name": "BIS", "default": "30", "label": "letzte Adresse"}]}
+  ],
+  "firmware": [
+    {"type": "Matrox Recorder Encoder", "version": "4.2.1", "file": "matrox-rec-4.2.1.img", "current": true, "method": "http", "transfer": "http", "installs": [{"devices": "rec", "ago": 6}]},
+    {"type": "Presento Share One", "version": "3.1.7", "file": "shareone-3.1.7.upd", "current": true, "method": "http", "transfer": "http", "installs": [{"devices": "air", "ago": 2.2, "failed": [4, 8]}, {"devices": "air", "in": 40, "only": [4, 8]}]}
+  ],
+  "manuals": [
+    {"vendor": "Presento", "model": "Share One", "title": "Share One Kurzanleitung", "kind": "quickstart", "lines": ["Gast-WLAN oder Kabel: Bildschirm über AirPlay/Miracast teilen", "PIN steht auf dem Raumdisplay", "Admin-Oberfläche Port 443"]},
+    {"vendor": "Aurion", "model": "PTZ-HD NDI", "title": "PTZ-HD NDI Bedienungsanleitung", "kind": "manual", "lines": ["NDI|HX3 und RTSP", "Presets über VISCA-over-IP (Port 52381)", "PoE+ (IEEE 802.3at)"]}
+  ],
   "devices": [
     {
       "key": "bb", "name": "Backbone-Switch Campus", "host": "10.205.0.2", "group": "Netz",

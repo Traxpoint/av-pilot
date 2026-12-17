@@ -437,6 +437,23 @@ fn scheduler_tick(state: &Arc<AppState>) {
     }
 }
 
+/// Demo-Szenarien: Vorlagen und Aufträge (IDs mit Präfix `prefix`) ersetzen.
+pub fn demo_replace(prefix: &str, templates: Vec<Template>, jobs: Vec<Job>) -> usize {
+    let Ok(i) = inner() else { return 0 };
+    let mut d = i.data.lk();
+    d.templates.retain(|t| !t.id.starts_with(prefix));
+    d.jobs.retain(|j| !j.id.starts_with(prefix));
+    let n = jobs.len();
+    for t in templates {
+        if d.templates.len() < MAX_TEMPLATES {
+            d.templates.push(t);
+        }
+    }
+    d.jobs.extend(jobs);
+    save(i, &d);
+    n
+}
+
 /// Protokollzeile an einen Auftrag anhängen (mit Speichern).
 fn job_log(id: &str, lvl: &str, msg: impl Into<String>) {
     let Ok(i) = inner() else { return };
@@ -728,6 +745,25 @@ async fn execute(state: &Arc<AppState>, job: &Job) -> Result<(), String> {
         .find(|f| f.id == job.firmware_id)
         .cloned()
         .ok_or("Firmware nicht mehr in der Ablage")?;
+    // Demo-Geräte (demo.rs) werden nie angesprochen: Ablauf simulieren
+    if crate::demo::is_demo(&dev.id) {
+        let (lines, result) = crate::demo::install_steps(job, &dev, &fw, true);
+        for (lvl, msg) in lines {
+            tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+            job_log(&id, lvl, msg);
+        }
+        let sim = crate::demo::install_fields(job, &dev, &fw, true);
+        job_update(&id, |j| {
+            j.server_iface = sim.server_iface;
+            j.server_kind = sim.server_kind;
+            j.server_addr = sim.server_addr;
+            j.url = sim.url;
+            j.exit_code = sim.exit_code;
+            j.http_status = sim.http_status;
+            j.downloads = sim.downloads;
+        });
+        return result;
+    }
     if fw.sha256 != job.fw_sha256 {
         job_log(
             &id,
@@ -1362,7 +1398,7 @@ pub async fn api_plan(
     Ok(Json(json!({"jobs": created})))
 }
 
-fn fmt_time(t: i64) -> String {
+pub(crate) fn fmt_time(t: i64) -> String {
     time::OffsetDateTime::from_unix_timestamp(t)
         .ok()
         .and_then(|t| {
