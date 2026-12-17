@@ -2798,5 +2798,405 @@
    "empty": "tom"
   },
   "status": "Kontrollrum vägg vänster"
+ },
+ "nl": {
+  "f_env": {
+   "example": "Omgevingsvariabelen · voorbeeldwaarden",
+   "name": "Naam",
+   "value": "Waarde",
+   "note": "Betekenis",
+   "schema": "Diagram – de labels op de Align Controller kunnen per firmwareversie verschillen.",
+   "w1": "Align Controller",
+   "w1s": "aanmelden",
+   "w2": "App-beheer",
+   "w2s": "openen",
+   "w3": "AV Pilot",
+   "w3s": "installeren of bewerken",
+   "w3f": "Omgevingsvariabelen",
+   "w4": "Opslaan",
+   "w4s": "en de app opnieuw starten",
+   "w4n": "gegevens in /data blijven behouden",
+   "fmt": "Waarden noteren",
+   "f": [
+    [
+     "PEER_URL",
+     "",
+     "naam precies zo, in hoofdletters"
+    ],
+    [
+     "TFTP_SERVER",
+     "on",
+     "on/off: aan of uit"
+    ],
+    [
+     "HEARTBEAT_INTERVAL",
+     "60",
+     "getal zonder eenheid (hier seconden)"
+    ],
+    [
+     "WEB_ALLOW",
+     "192.168.1.0/24,10.0.0.5",
+     "lijst: kommagescheiden, zonder spaties"
+    ],
+    [
+     "PEER_URL",
+     "https://10.0.0.2:8080",
+     "adres met https:// en poort"
+    ],
+    [
+     "HEARTBEAT_URL",
+     "",
+     "leeg = standaard of uit; geen aanhalingstekens"
+    ]
+   ],
+   "nodeA": "Align Controller A",
+   "nodeB": "Align Controller B",
+   "node": "AV Pilot · knooppunt",
+   "own": "eigen database",
+   "devs": "AV-apparaten",
+   "poll": "beide vragen alle apparaten op",
+   "link": "Heartbeat + synchronisatie elke 30 s",
+   "linkp": "HTTPS · TCP 8080",
+   "key": "dezelfde PEER_KEY op beide (≥ 32 tekens)",
+   "ntp": "NTP aan: klokken ≤ 15 min verschil",
+   "onA": "op knooppunt A (10.0.0.1)",
+   "onB": "op knooppunt B (10.0.0.2)",
+   "other": "= adres van het andere knooppunt",
+   "same": "= identiek",
+   "mode": "= op beide hetzelfde",
+   "st": [
+    [
+     "Knooppunt A",
+     "variabelen invoeren, app opnieuw starten",
+     "bestaande installatie met je apparaten"
+    ],
+    [
+     "Knooppunt B",
+     "nieuw en leeg installeren, variabelen invoeren",
+     "gegevensmap van A niet kopiëren"
+    ],
+    [
+     "B neemt over",
+     "apparaten, groepen, drempelwaarden, instellingen, aanmeldgegevens",
+     "binnen ongeveer 30 s"
+    ],
+    [
+     "Op B",
+     "aanmelden, wachtwoord wijzigen, gebruikers maken",
+     "gebruikers, verbindingen en kluizen worden niet gesynchroniseerd"
+    ]
+   ],
+   "tr": [
+    [
+     "local",
+     "apparaat → één knooppunt",
+     "dit knooppunt meldt"
+    ],
+    [
+     "both",
+     "apparaat → beide knooppunten",
+     "alleen het verantwoordelijke knooppunt meldt"
+    ],
+    [
+     "relay",
+     "apparaat → één knooppunt → partner",
+     "alleen het verantwoordelijke knooppunt meldt"
+    ]
+   ],
+   "dev": "Apparaat",
+   "notif": "E-mail",
+   "hb": "24/7-bedrijf",
+   "hbr": [
+    [
+     "HEARTBEAT_URL",
+     "https://hc-ping.com/<uuid>",
+     "pingadres van de externe service"
+    ],
+    [
+     "HEARTBEAT_INTERVAL",
+     "60",
+     "seconden, 30–3600"
+    ],
+    [
+     "HEARTBEAT_MAIL_HOUR",
+     "6",
+     "dagelijkse statusmail, uur 0–23 UTC"
+    ],
+    [
+     "CLOCK_NTP_SERVER",
+     "pool.ntp.org",
+     "NTP-server voor de klokcontrole"
+    ]
+   ],
+   "net": "Toegang tot de webinterface",
+   "netr": [
+    [
+     "WEB_ALLOW",
+     "192.168.10.0/24,10.0.0.5",
+     "alleen deze netwerken/adressen"
+    ],
+    [
+     "WEB_LISTEN_ADDRS",
+     "192.168.10.20",
+     "alleen op deze IP's luisteren"
+    ],
+    [
+     "TRUSTED_PROXIES",
+     "172.17.0.1",
+     "alleen achter een reverse proxy"
+    ]
+   ],
+   "tls": "HTTPS en certificaat",
+   "tlsr": [
+    [
+     "PORT",
+     "8080",
+     "poort van de webinterface"
+    ],
+    [
+     "TLS_MODE",
+     "https",
+     "https · both · off"
+    ],
+    [
+     "TLS_PORT",
+     "8443",
+     "HTTPS-poort bij both"
+    ],
+    [
+     "HTTPS_REDIRECT",
+     "on",
+     "http:// omleiden naar https://"
+    ],
+    [
+     "TLS_CERT / TLS_KEY",
+     "/data/tls/avpilot.crt · .key",
+     "eigen certificaat (PEM)"
+    ]
+   ],
+   "fwd": "Poortdoorsturing",
+   "fwdr": [
+    [
+     "FORWARD_PUBLIC",
+     "admin",
+     "admin · all · off"
+    ],
+    [
+     "FORWARD_ALLOW",
+     "192.168.10.0/24",
+     "toegestane bronadressen"
+    ]
+   ],
+   "srv": "Firmwareservers",
+   "srvr": [
+    [
+     "TFTP_SERVER / TFTP_SERVER_PORT",
+     "on · 1069",
+     "poorttoewijzing UDP 69 → 1069"
+    ],
+    [
+     "TFTP_ALLOW",
+     "192.168.20.0/24",
+     "wie mag downloaden"
+    ],
+    [
+     "TFTP_LISTEN_ADDR / SFTP_LISTEN_ADDR",
+     "192.168.20.5",
+     "alleen op deze IP's"
+    ],
+    [
+     "SFTP_SERVER / SFTP_SERVER_PORT",
+     "on · 2222",
+     "SFTP, alleen-lezen"
+    ],
+    [
+     "PUBLIC_HOSTS",
+     "192.168.20.5",
+     "weergegeven in het firmwaredialoogvenster"
+    ]
+   ],
+   "trap": "SNMP-trapontvanger",
+   "trapr": [
+    [
+     "SNMP_TRAP",
+     "on",
+     "on · off"
+    ],
+    [
+     "SNMP_TRAP_PORT",
+     "1162",
+     "UDP-poort binnen de container"
+    ],
+    [
+     "Poorttoewijzing",
+     "UDP 162 → 1162",
+     "in het app-beheer"
+    ],
+    [
+     "SNMP_TRAP_LISTEN_ADDR",
+     "192.168.20.5",
+     "alleen op deze IP's"
+    ]
+   ],
+   "arch": "Archiefschijf",
+   "archr": [
+    [
+     "Volume /archive",
+     "USB-schijf / SSD",
+     "beschrijfbaar voor UID/GID 10001"
+    ],
+    [
+     "LOG_ARCHIVE_DIRS",
+     "/archive,/archive2",
+     "selecteerbare archiefdoelen"
+    ]
+   ],
+   "ret": "Bewaartermijn en groottelimieten",
+   "retr": [
+    [
+     "LOG_RETENTION_DAYS · LOG_MAX_MB · LOG_LEVEL",
+     "30 · 1024 · info",
+     "app-logboek (beginwaarden)"
+    ],
+    [
+     "MONITORING_RAW_DAYS · _RETENTION_DAYS · _MAX_MB",
+     "7 · 365 · 5120",
+     "bewakingsdatabase"
+    ],
+    [
+     "TRAP_ · ALERT_ · AUDIT_RETENTION_DAYS",
+     "90 · 365 · 90",
+     "dagen, 0 = nooit verwijderen"
+    ]
+   ],
+   "misc": "SIEM en overige instellingen",
+   "miscr": [
+    [
+     "SIEM_MODE",
+     "syslog_udp",
+     "syslog_udp · syslog_tcp · webhook · off"
+    ],
+    [
+     "SIEM_TARGET",
+     "192.168.10.50:514",
+     "host:poort of webhook-URL"
+    ],
+    [
+     "AVPILOT_TOKEN",
+     "",
+     "alleen bij de allereerste start"
+    ],
+    [
+     "DATA_DIR · RUST_LOG",
+     "/data · info",
+     "niet wijzigen"
+    ]
+   ]
+  },
+  "n_install": {
+   "choose": "Welk bestand voor welk systeem?",
+   "chooseSub": "Assets van elke release op GitHub · voorbeeldversie {V}",
+   "os": "Systeem",
+   "file": "Bestand",
+   "how": "Hoe",
+   "rows": [
+    [
+     "Docker (ook Windows, macOS)",
+     "ghcr.io/traxpoint/av-pilot:{V}",
+     "docker run … (offline: …-app.zip, docker load)"
+    ],
+    [
+     "NETGEAR Align Controller",
+     "–",
+     "alleen via de NETGEAR Align AppHub"
+    ],
+    [
+     "Debian, Ubuntu",
+     "av-pilot_{V}-1_amd64.deb",
+     "sudo apt install ./…deb → service draait"
+    ],
+    [
+     "Red Hat, Rocky, Alma, Fedora",
+     "av-pilot-{V}-1.x86_64.rpm",
+     "sudo dnf install ./…rpm → service draait"
+    ],
+    [
+     "overige Linux (x86_64)",
+     "av-pilot-{V}-linux-x86_64.tar.gz",
+     "uitpakken, ./av-pilot-starten.sh"
+    ]
+   ],
+   "docker": "Docker (containerinstallatiekopie)",
+   "dockerSub": "ghcr.io/traxpoint/av-pilot · linux/amd64 · ondertekend met cosign",
+   "drows": [
+    [
+     "docker run -d --name av-pilot -p 8080:8080 -v avpilot-data:/data ghcr.io/traxpoint/av-pilot:{V}",
+     "starten (detectie met multicast: --network host)"
+    ],
+    [
+     "docker load -i av-pilot-{V}.app",
+     "zonder registertoegang: de installatiekopie laden uit de ZIP"
+    ],
+    [
+     "cosign verify --key cosign.pub … ghcr.io/traxpoint/av-pilot@sha256:<digest>",
+     "de handtekening verifiëren (digest uit …-image.txt)"
+    ],
+    [
+     "BASE_PATH=/av-pilot  ·  GET /health",
+     "achter een reverse proxy · liveness-controle zonder aanmelden"
+    ],
+    [
+     "NETWORK_MODE=auto",
+     "zonder hostnetwerk: geen multicastdetectie, hint bij detectie"
+    ]
+   ],
+   "linux": "Linux-pakketten (.deb / .rpm)",
+   "linuxSub": "service av-pilot (systemd) · start direct en bij elke opstart",
+   "cmd": "Opdracht",
+   "what": "Effect",
+   "lrows": [
+    [
+     "sudo apt install ./av-pilot_{V}-1_amd64.deb",
+     "Debian/Ubuntu: installeren of bijwerken"
+    ],
+    [
+     "sudo dnf install ./av-pilot-{V}-1.x86_64.rpm",
+     "Red Hat/Rocky/Alma/Fedora: installeren of bijwerken"
+    ],
+    [
+     "systemctl status av-pilot",
+     "draait de service?"
+    ],
+    [
+     "sudo nano /etc/av-pilot/av-pilot.env",
+     "poort, TLS … (daarna systemctl restart av-pilot)"
+    ],
+    [
+     "/var/lib/av-pilot",
+     "gegevens (blijven behouden bij verwijderen van het pakket)"
+    ],
+    [
+     "Menu → AV Pilot  ·  ./install-desktop.sh (tar.gz)",
+     "item in KDE, GNOME, XFCE: opent de interface"
+    ]
+   ]
+  },
+  "macros": {
+   "site": "Controlekamer",
+   "reboot": "Opnieuw opstarten",
+   "stream": "Stream omschakelen",
+   "fw": "Firmwareversie",
+   "logs": "Back-up van logboeken maken",
+   "rd": "Het apparaat opnieuw starten",
+   "ld": "Logbestanden inpakken en weergeven",
+   "lbl": "Streamadres"
+  },
+  "misc": {
+   "cstd_desc": "Videowandcontroller (eigen protocol, TCP 7000)",
+   "bk_note": "vóór update naar 1.54",
+   "man_title": "API-handleiding",
+   "empty": "leeg"
+  },
+  "status": "Controlekamer wand links"
  }
 }

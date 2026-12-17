@@ -1,7 +1,7 @@
 // Schaubilder für die Anleitungen zu Umgebungsvariablen (static/help/<sprache>/env-*.png, peer-*.png …).
 // Keine laufende App nötig: Die Bilder werden aus HTML erzeugt (Variablen-Karten mit Beispielwerten,
 // Ablauf- und Prinzipskizzen). Sie zeigen bewusst NICHT die Oberfläche des Align Controllers.
-// Aufruf: node f_env.js de|en|fr|it|pl|es|cs|da|sv|fi   danach: python3 optimize.py static/help/<sprache> 1200
+// Aufruf: node f_env.js de|en|fr|it|pl|es|cs|da|sv|fi|nl   danach: python3 optimize.py static/help/<sprache> 1200
 const path = require('path');
 const { launch, mark, unmark } = require('./lib');
 const lang = process.argv[2] || 'de';

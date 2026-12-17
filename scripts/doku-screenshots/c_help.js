@@ -1,5 +1,5 @@
 // Bilder für die eingebaute Hilfe (static/help/<sprache>/): je Sprache, auf den Dialog zugeschnitten.
-// Aufruf: node c_help.js de|en|fr|it|pl|es|cs|da|sv|fi   (vorher seed.js; Demo-Passwort aus a_login.js)
+// Aufruf: node c_help.js de|en|fr|it|pl|es|cs|da|sv|fi|nl   (vorher seed.js; Demo-Passwort aus a_login.js)
 const path = require('path');
 const { launch, mark, unmark } = require('./lib');
 const lang = process.argv[2] || 'de';

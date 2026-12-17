@@ -1,6 +1,6 @@
 // Schaubilder für die Anleitung „AV Pilot unter Linux installieren“
 // (static/help/<sprache>/inst-*.png: Dateiwahl, Linux-Pakete, Docker). Keine laufende App nötig: Bilder aus HTML.
-// Aufruf: node n_install.js de|en|fr|it|pl|es|cs|da|sv|fi   danach: python3 optimize.py static/help/<sprache> 1200
+// Aufruf: node n_install.js de|en|fr|it|pl|es|cs|da|sv|fi|nl   danach: python3 optimize.py static/help/<sprache> 1200
 const path = require('path');
 const { launch, mark, unmark } = require('./lib');
 const lang = process.argv[2] || 'de';

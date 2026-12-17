@@ -6,6 +6,13 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.67.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.67.0) – 2026-12-17
+
+Dutch interface language / Niederländisch als Oberflächensprache
+
+- **Neue Sprache Niederländisch:** alle Oberflächentexte inkl. Tooltips und die komplette F1-Hilfe mit 83 Bildern auf Niederländisch; wählbar unter Hilfe → Persönlich oder automatisch über die Browser-Sprache (`nl-…`). Damit elf Oberflächensprachen.
+- **New language Dutch:** all interface texts incl. tooltips and the complete F1 help with 83 pictures in Dutch; selectable under Help → Personal or detected from the browser language (`nl-…`). Eleven interface languages in total.
+
 ## [1.66.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.66.0) – 2026-12-17
 
 Seven more interface languages / Sieben weitere Oberflächensprachen

@@ -1,7 +1,7 @@
 // Geräteansicht im Hauptfenster (v1.48): Bilder für Anleitung 20 und die eingebaute Hilfe.
 // Lädt das Demo-Szenario „Leitstelle“ mit 31 Tagen Verlauf (falls nicht geladen) und zeigt den
 // Videowandprozessor (Demo-Ausfälle alle drei Tage).
-// Aufruf: node h_devview.js de|en|fr|it|pl|es|cs|da|sv|fi
+// Aufruf: node h_devview.js de|en|fr|it|pl|es|cs|da|sv|fi|nl
 //   de/en → docs/bilder/47-geraeteansicht(-en).png, 48-geraeteansicht-auswertung(-en).png
 //   alle  → static/help/<lang>/devview.png, devview2.png (1200 px nach optimize.py)
 const path = require('path');

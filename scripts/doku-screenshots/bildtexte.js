@@ -1,4 +1,4 @@
-// Bildtexte (Schaubilder, Demo-Eingaben) für die Sprachen it/pl/es/cs/da/sv/fi; de/en/fr stehen in den Skripten.
+// Bildtexte (Schaubilder, Demo-Eingaben) für die Sprachen it/pl/es/cs/da/sv/fi/nl; de/en/fr stehen in den Skripten.
 // bt(lang, bereich, V) → Objekt oder undefined; {V} wird durch die Versionsnummer ersetzt.
 const DATA = require('./bildtexte.json');
 function bt(lang, part, V) {

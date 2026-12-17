@@ -3,7 +3,7 @@
 //   DATA_DIR=/tmp/avdata TLS_MODE=off PORT=8080 LOG_ARCHIVE_DIRS=/tmp/arch-usb TFTP_ALLOW=10.10.0.0/16
 // (zwei Werte aus der Umgebung). Das Skript speichert BACKUP_KEEP=5 und HEARTBEAT_INTERVAL=120 im Admin-Menü
 // (ohne Neustart → Hinweis „nach Neustart“).
-// Aufruf: node m_appcfg.js de|en|fr|it|pl|es|cs|da|sv|fi
+// Aufruf: node m_appcfg.js de|en|fr|it|pl|es|cs|da|sv|fi|nl
 //   de/en → docs/bilder/68-einstellungen(-en).png, 69-einstellungen-aendern, 70-einstellungen-bestaetigen, 71-einstellungen-weitere
 //   alle  → static/help/<lang>/acfg-params.png, acfg-edit.png, acfg-guard.png, acfg-more.png (1200 px nach optimize.py)
 const path = require('path');
