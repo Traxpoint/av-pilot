@@ -191,7 +191,7 @@ als Linux-Pakete (.deb/.rpm/tar.gz) – siehe „Linux-Pakete“ unten. Windows/
   `health.rs`: Selbstüberwachung (seit v1.38): `supervise(name, stale_after, make)` für Hintergrund-Tasks (Neustart nach
   Panic/Ende, `beat()`-Herzschlag), Panic-Hook → App-Log, `/healthz` (öffentlich, 503 bei fail; Details nur Loopback/Admin),
   `/api/health` (Admin), Selbst-Alarm-Mails, HEARTBEAT_URL/_INTERVAL/_MAIL_HOUR, Uhrprüfung (CLOCK_NTP_SERVER/SNTP,
-  Zeitsprünge → `maintenance_should_skip`), `shutdown()` bei SIGTERM (tini im Image). `sync.rs`: `lk()/rd()/wr()` statt
+  Zeitsprünge → `maintenance_should_skip`), `shutdown()` bei SIGTERM (App ist PID 1 im Image, kein tini). `sync.rs`: `lk()/rd()/wr()` statt
   `lock()/read()/write().unwrap()` – Sperren ohne Vergiftung, im neuen Code immer diese verwenden.
   `notify.rs` (seit v1.39): Warteschlange `outbox` in monitoring.db für Mail/Webhook/Syslog (notify::mail/event statt
   trapmail::send aus alerts/trapmail/health), Zusteller-Task mit Backoff 30 s…1 h bis retry_hours, GlobalSettings.notify,
@@ -360,7 +360,12 @@ als Linux-Pakete (.deb/.rpm/tar.gz) – siehe „Linux-Pakete“ unten. Windows/
 - Alternativ ohne Host-Pakete: Build im Container
   `docker run --rm -v $PWD:/app -w /app rust:1-bookworm bash -c "apt-get update && apt-get install -y pkg-config libssh2-1-dev libssl-dev && cargo check"`
 - Vor jedem Commit: `cargo fmt` und `cargo clippy --locked --all-targets -- -D warnings` (CI-Job „Format + Clippy“ prüft beides).
-- `docker build -t av-pilot .`
+- `docker build -t av-pilot .` – seit v1.69: statisches musl-Binary (`--target x86_64-unknown-linux-musl --features
+  vendored-openssl`, Allokator mimalloc nur bei musl) auf `gcr.io/distroless/static-debian12:nonroot` (amd64-Digest), USER 10001,
+  ENTRYPOINT direkt die App (kein tini, keine Shell, kein apt im Image → `docker exec … sh` geht nicht; Prüfungen von außen
+  per `docker cp`/`docker inspect`). Lokal: `apt install musl-tools`, `rustup target add x86_64-unknown-linux-musl`,
+  `CC_x86_64_unknown_linux_musl=musl-gcc cargo build --release --target x86_64-unknown-linux-musl --features vendored-openssl`.
+  Image immer linux/amd64 (Vorgabe Align).
 - `./build-app.sh` erzeugt `dist/av-pilot-<version>.app`.
 - Release: Version in Cargo.toml + app.json (version/image), Tag vX.Y.Z,
   GitHub-Release mit zweisprachigen Notes (en/de), `.app` als ZIP-Asset und

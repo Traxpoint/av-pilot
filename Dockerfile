@@ -1,14 +1,17 @@
 # ---------------------------------------------------------------------------
 # AV Pilot – Multi-Stage-Build für den NETGEAR Align Controller (x86_64)
 # ---------------------------------------------------------------------------
+# Das Image ist immer linux/amd64 (Vorgabe für Align-Apps): beide Stufen sind
+# auf linux/amd64 festgelegt, container.yml prüft die Architektur zusätzlich.
 
-# Stage 1: Rust-Build
+# Stage 1: Rust-Build – statisches Binary (musl), OpenSSL/libssh2/SQLite fest eingebaut
 # Basis-Images per Digest festgelegt (reproduzierbar, nicht still austauschbar);
 # Dependabot (docker) schlägt neue Digests als PR vor.
-FROM rust:1-bookworm@sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85 AS builder
+FROM --platform=linux/amd64 rust:1-bookworm@sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85 AS builder
 RUN apt-get update \
- && apt-get install -y --no-install-recommends pkg-config libssh2-1-dev libssl-dev \
- && rm -rf /var/lib/apt/lists/*
+ && apt-get install -y --no-install-recommends musl-tools \
+ && rm -rf /var/lib/apt/lists/* \
+ && rustup target add x86_64-unknown-linux-musl
 WORKDIR /app
 # Optional für reproduzierbare Builds: --build-arg SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
 ARG SOURCE_DATE_EPOCH
@@ -16,10 +19,18 @@ COPY Cargo.toml Cargo.lock build.rs ./
 COPY src ./src
 COPY static ./static
 COPY demo ./demo
-RUN cargo build --release --locked
+ENV CC_x86_64_unknown_linux_musl=musl-gcc
+RUN cargo build --release --locked --target x86_64-unknown-linux-musl --features vendored-openssl \
+ && cp target/x86_64-unknown-linux-musl/release/av-pilot /av-pilot \
+ # Datenverzeichnisse für den Laufzeit-Benutzer (UID/GID 10001 wie bisher,
+ # damit vorhandene /data-Volumes weiter passen)
+ && mkdir -p /rootfs/data /rootfs/archive \
+ && chown -R 10001:10001 /rootfs/data /rootfs/archive
 
-# Stage 2: Schlankes Laufzeit-Image
-FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
+# Stage 2: Laufzeit-Image ohne Betriebssystem-Werkzeuge (keine Shell, kein apt,
+# keine Bibliotheken): nur CA-Zertifikate, Zeitzonen, /etc/services und das Binary.
+# Digest = linux/amd64-Variante von distroless/static-debian12:nonroot.
+FROM --platform=linux/amd64 gcr.io/distroless/static-debian12:nonroot@sha256:52dcfbabb7457ea47c82f6e13af8c8a4a1d9f7b0145142b3ecab20f2b888411d
 # build-app.sh setzt die Version aus Cargo.toml (--build-arg VERSION=…)
 ARG VERSION=dev
 LABEL org.opencontainers.image.title="AV Pilot" \
@@ -27,17 +38,9 @@ LABEL org.opencontainers.image.title="AV Pilot" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.source="https://github.com/Traxpoint/av-pilot" \
       org.opencontainers.image.licenses="GPL-3.0-or-later"
-# apt-get upgrade: Sicherheits-Updates von Debian auch dann einspielen, wenn der
-# festgelegte Basis-Digest älter ist. Kein curl mehr im Image (zog Kerberos, OpenLDAP,
-# SASL, nghttp2 u. a. mit vielen CVEs nach) – den Healthcheck macht die App selbst.
-RUN apt-get update \
- && apt-get upgrade -y --no-install-recommends \
- && apt-get install -y --no-install-recommends libssh2-1 ca-certificates tini \
- && rm -rf /var/lib/apt/lists/* \
- && groupadd -r avpilot && useradd -r -g avpilot -u 10001 avpilot \
- && mkdir -p /data /archive && chown avpilot:avpilot /data /archive
+COPY --from=builder --chown=10001:10001 /rootfs/ /
+COPY --from=builder /av-pilot /app/av-pilot
 WORKDIR /app
-COPY --from=builder /app/target/release/av-pilot /app/av-pilot
 
 ENV PORT=8080 \
     DATA_DIR=/data \
@@ -47,7 +50,8 @@ ENV PORT=8080 \
 
 VOLUME ["/data"]
 EXPOSE 8080
-USER avpilot
+# Benutzer avpilot wie bisher (10001), nicht root
+USER 10001:10001
 
 # Healthcheck: `av-pilot healthcheck` fragt /health der eigenen Instanz ab und folgt
 # denselben Einstellungen wie der Server (Admin-Menü > Umgebung: TLS_MODE, PORT,
@@ -57,6 +61,7 @@ USER avpilot
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s \
   CMD ["/app/av-pilot", "healthcheck"]
 
-# tini als PID 1: reicht SIGTERM an die App weiter (geordnetes Beenden bei
-# docker stop/Update) und räumt Zombie-Prozesse ab
-ENTRYPOINT ["/usr/bin/tini", "--", "/app/av-pilot"]
+# Die App läuft direkt als PID 1: sie beendet sich bei SIGTERM/SIGINT geordnet
+# (health::shutdown) und startet keine Kindprozesse (Neustart nach einer
+# Wiederherstellung per exec, gleiche PID) – tini wird nicht mehr gebraucht.
+ENTRYPOINT ["/app/av-pilot"]

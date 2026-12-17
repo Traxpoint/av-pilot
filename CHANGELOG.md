@@ -6,6 +6,19 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.69.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.69.0) – 2026-12-17
+
+Minimal container image without operating system tools / Minimales Container-Image ohne Betriebssystem-Werkzeuge
+
+- **Neues Laufzeit-Image:** AV Pilot läuft im Container jetzt als statisch gebautes Programm auf `distroless/static-debian12` (linux/amd64). Im Image sind nur noch CA-Zertifikate, Zeitzonen-Daten und das Programm – keine Shell, kein apt/dpkg, keine Systembibliotheken (glibc, OpenSSL, zlib …). Damit entfallen praktisch alle bekannten CVEs der Debian-Pakete im Image.
+- OpenSSL, libssh2 und SQLite sind fest eingebaut (wie in den Linux-Paketen); als Speicher-Allokator dient mimalloc.
+- Benutzer im Container bleibt UID/GID 10001, vorhandene `/data`-Volumes laufen unverändert weiter. `tini` entfällt: die App ist selbst PID 1 und beendet sich bei `docker stop` geordnet.
+- Hinweis: `docker exec … sh` ist nicht mehr möglich. Dateien bei Bedarf mit `docker cp` holen.
+- **New runtime image:** AV Pilot now runs in the container as a statically built program on `distroless/static-debian12` (linux/amd64). The image only contains CA certificates, time zone data and the program – no shell, no apt/dpkg, no system libraries (glibc, OpenSSL, zlib …). This removes practically all known CVEs of the Debian packages from the image.
+- OpenSSL, libssh2 and SQLite are built in (as in the Linux packages); mimalloc is the memory allocator.
+- The container user stays UID/GID 10001, existing `/data` volumes keep working unchanged. `tini` is gone: the app itself is PID 1 and shuts down cleanly on `docker stop`.
+- Note: `docker exec … sh` is no longer possible. Use `docker cp` to fetch files if needed.
+
 ## [1.68.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.68.1) – 2026-12-17
 
 Leaner container image with fewer known vulnerabilities / Schlankeres Container-Image mit weniger bekannten Schwachstellen

@@ -1,6 +1,7 @@
 #!/bin/sh
 # E2E-Sicherheitstest (Mehrbenutzer-Isolation): Export, Archive, Schlüssel.
-# Läuft IM App-Container: docker exec sec-app sh /work/test/security_e2e.sh
+# Läuft in einem Container mit curl im selben Docker-Netz wie sec-app (B anpassen);
+# das App-Image hat seit v1.69.0 keine Shell mehr.
 set -e
 B=http://localhost:8080
 PASS=0; FAIL=0
