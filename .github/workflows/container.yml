@@ -105,6 +105,9 @@ jobs:
           [ "$code" = 200 ] || { echo "Weboberfläche antwortet nicht ($code)"; exit 1; }
           test "$(docker exec avp id -u)" != 0
           docker exec avp test -f /data/auth.json
+          # Healthcheck ohne curl: eingebauter Unterbefehl, curl nicht mehr im Image
+          docker exec avp /app/av-pilot healthcheck
+          if docker exec avp sh -c 'command -v curl'; then echo "curl ist noch im Image"; exit 1; fi
           docker rm -f avp
 
       - name: Log in to ghcr.io

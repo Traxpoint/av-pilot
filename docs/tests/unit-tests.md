@@ -7,7 +7,7 @@ Die Unit-Tests stehen direkt im Quelltext (`#[cfg(test)] mod tests` am Ende jede
 Sie laufen ohne Netz und ohne externe Dienste mit `cargo test --locked` (Stufe `unit`).
 Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Test im jeweiligen Modul.
 
-**Anzahl:** 263 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
+**Anzahl:** 264 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
 
 | Modul | Bereich | Tests |
 |---|---|---|
@@ -32,6 +32,7 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`fwjobs`](#fwjobs) |  | 5 |
 | [`fwsvc`](#fwsvc) |  | 7 |
 | [`health`](#health) | Selbstüberwachung: Prüfungen, Herzschlag, Uhr, Pausen-Erkennung | 7 |
+| [`healthcheck`](#healthcheck) | Docker-Healthcheck (Unterbefehl av-pilot healthcheck) | 1 |
 | [`hostkeys`](#hostkeys) | Host-Key-Speicher (TOFU) | 3 |
 | [`https_redirect`](#httpsredirect) | HTTP→HTTPS-Umleitung auf demselben Port | 3 |
 | [`inventory`](#inventory) | SQLite-Inventar: Migration, Diff-Speichern | 2 |
@@ -361,6 +362,14 @@ Datei: [`src/health.rs`](../../src/health.rs) – Selbstüberwachung: Prüfungen
 | `supervisor_does_not_restart_after_process_pause` | Kein Task-Neustart nach Pause des Hosts/VM |
 | `supervisor_restarts_after_panic` | Abgestürzter Hintergrund-Task wird neu gestartet |
 | `supervisor_restarts_stale_task` | Task ohne Herzschlag wird neu gestartet |
+
+## healthcheck
+
+Datei: [`src/healthcheck.rs`](../../src/healthcheck.rs) – Docker-Healthcheck (Unterbefehl av-pilot healthcheck)
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `url_follows_tls_mode_and_listen_addrs` | Docker-Healthcheck: HTTP bei TLS_MODE off/both, sonst HTTPS; Loopback bei 0.0.0.0/::, sonst erste Adresse aus WEB_LISTEN_ADDRS |
 
 ## hostkeys
 

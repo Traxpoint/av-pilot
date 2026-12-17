@@ -19,6 +19,7 @@ mod fsutil;
 mod fwjobs;
 mod fwsvc;
 mod health;
+mod healthcheck;
 mod hostkeys;
 mod https_redirect;
 mod inventory;
@@ -81,6 +82,10 @@ fn install_crypto_provider() {
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     install_crypto_provider();
+    // `av-pilot healthcheck`: Lebendprüfung für den Docker-HEALTHCHECK (ohne curl/Shell im Image)
+    if std::env::args().nth(1).as_deref() == Some("healthcheck") {
+        std::process::exit(healthcheck::run().await);
+    }
     // Windows-Neustart (backup::restart_now) startet einen neuen Prozess, bevor der
     // alte beendet ist: kurz warten, bis dieser Ports und Dateien freigegeben hat
     if std::env::var_os("AVPILOT_RESTARTED").is_some() {

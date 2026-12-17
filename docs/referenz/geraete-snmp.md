@@ -196,7 +196,7 @@ Controller abgestürzte Container nicht zuverlässig neu startet, überwacht sic
   Lebenszeichen, wird er protokolliert und neu gestartet. Sperren bleiben nach einem Panic nutzbar.
   Eine einzelne Geräteabfrage dauert höchstens 120 s. Scheitert das Binden des Trap-Ports, wird es
   alle 30 s erneut versucht.
-- **Health-Prüfung:** `GET /healthz` (ausführlich, 503 bei Störung; der Docker-HEALTHCHECK nutzt seit v1.61.0 die einfache Lebendprüfung `GET /health`) prüft Geräteabfrage,
+- **Health-Prüfung:** `GET /healthz` (ausführlich, 503 bei Störung; der Docker-HEALTHCHECK nutzt die einfache Lebendprüfung `GET /health`, seit v1.68.1 über `av-pilot healthcheck` statt curl) prüft Geräteabfrage,
   Trap-Empfänger, beide Datenbanken, Speicherplatz, Uhr, Neustarts von Tasks und Heartbeat. Admins
   sehen den Systemzustand oben in der Datenbank-Ansicht (`GET /api/health`).
 - **Selbst-Alarm:** Ist eine Prüfung länger als 60 s schlecht, geht eine Mail an die

@@ -27,8 +27,12 @@ LABEL org.opencontainers.image.title="AV Pilot" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.source="https://github.com/Traxpoint/av-pilot" \
       org.opencontainers.image.licenses="GPL-3.0-or-later"
+# apt-get upgrade: Sicherheits-Updates von Debian auch dann einspielen, wenn der
+# festgelegte Basis-Digest älter ist. Kein curl mehr im Image (zog Kerberos, OpenLDAP,
+# SASL, nghttp2 u. a. mit vielen CVEs nach) – den Healthcheck macht die App selbst.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends libssh2-1 ca-certificates curl tini \
+ && apt-get upgrade -y --no-install-recommends \
+ && apt-get install -y --no-install-recommends libssh2-1 ca-certificates tini \
  && rm -rf /var/lib/apt/lists/* \
  && groupadd -r avpilot && useradd -r -g avpilot -u 10001 avpilot \
  && mkdir -p /data /archive && chown avpilot:avpilot /data /archive
@@ -45,18 +49,13 @@ VOLUME ["/data"]
 EXPOSE 8080
 USER avpilot
 
-# Healthcheck folgt TLS_MODE (wie main.rs): off/both → HTTP auf PORT,
-# sonst (https, Standard) → HTTPS auf PORT; -k wegen selbstsigniertem Zertifikat.
-# Mit APP_ID ist der Standard TLS_MODE=off (siehe appcfg::platform_default).
-# /health = einfache Lebendprüfung; die ausführliche Prüfung (Geräteabfrage,
-# Trap-Empfänger, Datenbanken, Speicherplatz, Uhr) liefert /healthz.
+# Healthcheck: `av-pilot healthcheck` fragt /health der eigenen Instanz ab und folgt
+# denselben Einstellungen wie der Server (Admin-Menü > Umgebung: TLS_MODE, PORT,
+# WEB_LISTEN_ADDRS; mit APP_ID ist TLS_MODE=off Standard). off/both → HTTP, sonst
+# HTTPS (selbstsigniertes Zertifikat wird akzeptiert). /health = einfache
+# Lebendprüfung; die ausführliche Prüfung liefert /healthz.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s \
-  CMD if [ -n "${APP_ID:-}" ]; then def=off; else def=https; fi; \
-      case "$(echo "${TLS_MODE:-$def}" | tr 'A-Z' 'a-z')" in \
-        off|both) url="http://127.0.0.1:${PORT:-8080}/health" ;; \
-        *)        url="https://127.0.0.1:${PORT:-8080}/health" ;; \
-      esac; \
-      curl -fsSk -o /dev/null "$url" || exit 1
+  CMD ["/app/av-pilot", "healthcheck"]
 
 # tini als PID 1: reicht SIGTERM an die App weiter (geordnetes Beenden bei
 # docker stop/Update) und räumt Zombie-Prozesse ab

@@ -55,6 +55,7 @@ const MODULES = {
   discovery: "Discovery: Ziel-Parser, Grenzen, Schnittstellenprüfung",
   forward: "Port-Weiterleitungen: CIDR-Listen, Bind-Regeln, SOCKS5",
   health: "Selbstüberwachung: Prüfungen, Herzschlag, Uhr, Pausen-Erkennung",
+  healthcheck: "Docker-Healthcheck (Unterbefehl av-pilot healthcheck)",
   hostkeys: "Host-Key-Speicher (TOFU)",
   https_redirect: "HTTP→HTTPS-Umleitung auf demselben Port",
   inventory: "SQLite-Inventar: Migration, Diff-Speichern",
