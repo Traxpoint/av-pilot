@@ -159,7 +159,7 @@ fn save(i: &Inner, d: &FileData) -> Result<(), ApiError> {
 /// Neuer Schlüssel: 32 Byte Zufall als 64 Hex-Zeichen.
 fn new_key() -> String {
     let mut b = [0u8; 32];
-    ssh_key::rand_core::RngCore::fill_bytes(&mut ssh_key::rand_core::OsRng, &mut b);
+    crate::rng::OsRng.fill_bytes(&mut b);
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 

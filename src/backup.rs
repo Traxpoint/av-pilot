@@ -23,6 +23,7 @@ use std::io::{self, BufReader, BufWriter, Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
+use crate::rng::OsRng;
 use aes_gcm::aead::{Aead, KeyInit, Payload};
 use aes_gcm::Aes256Gcm;
 use axum::extract::{Path as AxPath, Query, State};
@@ -31,7 +32,6 @@ use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use ssh_key::rand_core::{OsRng, RngCore};
 
 use crate::api::ApiError;
 use crate::state::AppState;

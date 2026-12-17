@@ -7,7 +7,7 @@ Die Unit-Tests stehen direkt im Quelltext (`#[cfg(test)] mod tests` am Ende jede
 Sie laufen ohne Netz und ohne externe Dienste mit `cargo test --locked` (Stufe `unit`).
 Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Test im jeweiligen Modul.
 
-**Anzahl:** 264 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
+**Anzahl:** 265 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
 
 | Modul | Bereich | Tests |
 |---|---|---|
@@ -46,6 +46,7 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`oidc`](#oidc) | OpenID Connect: PKCE, Token-Prüfung | 1 |
 | [`peer`](#peer) | Active-Active: Signatur, Verschlüsselung, Zuständigkeit, Konfig-Abgleich | 7 |
 | [`platforms`](#platforms) | Hersteller-Plattformen: Crestron, AMX/SVSI, Lightware, Matrox | 6 |
+| [`rng`](#rng) | Systemzufall (getrandom) für Schlüssel, Salze, Nonces | 1 |
 | [`siem`](#siem) | SIEM-Export (Syslog/Webhook) | 2 |
 | [`snmp`](#snmp) | SNMP-Client v1/v2c/v3: BER, USM, RFC-3414-Testvektoren, Traps | 13 |
 | [`startgate`](#startgate) |  | 2 |
@@ -522,6 +523,14 @@ Datei: [`src/platforms.rs`](../../src/platforms.rs) – Hersteller-Plattformen: 
 | `roles_from_models` | Rolle (Encoder/Decoder/Steuerung …) aus dem Modellnamen |
 | `svsi_and_lw3_against_fake_devices` | SVSI- und LW3-Abfrage gegen simulierte Geräte |
 | `svsi_status` | SVSI-getStatus wird gelesen |
+
+## rng
+
+Datei: [`src/rng.rs`](../../src/rng.rs) – Systemzufall (getrandom) für Schlüssel, Salze, Nonces
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `fills_with_os_randomness` | Systemzufall: Puffer werden zufällig gefüllt, Ed25519-Schlüssel lassen sich mit der Systemquelle erzeugen |
 
 ## siem
 

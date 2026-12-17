@@ -704,8 +704,7 @@ static REQ_ID: AtomicU32 = AtomicU32::new(0);
 fn next_salt() -> u64 {
     if SALT.load(Ordering::Relaxed) == 0 {
         let mut b = [0u8; 8];
-        use ssh_key::rand_core::RngCore;
-        ssh_key::rand_core::OsRng.fill_bytes(&mut b);
+        crate::rng::OsRng.fill_bytes(&mut b);
         let _ = SALT.compare_exchange(
             0,
             u64::from_be_bytes(b) | 1,
@@ -719,8 +718,7 @@ fn next_salt() -> u64 {
 fn next_req_id() -> i32 {
     if REQ_ID.load(Ordering::Relaxed) == 0 {
         let mut b = [0u8; 4];
-        use ssh_key::rand_core::RngCore;
-        ssh_key::rand_core::OsRng.fill_bytes(&mut b);
+        crate::rng::OsRng.fill_bytes(&mut b);
         let _ = REQ_ID.compare_exchange(
             0,
             (u32::from_be_bytes(b) & 0x3FFF_FFFF) | 1,

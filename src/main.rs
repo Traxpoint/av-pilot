@@ -34,6 +34,7 @@ mod oidc;
 mod peer;
 mod platforms;
 mod rdp;
+mod rng;
 mod sftp_ops;
 mod sftp_server;
 mod siem;
@@ -79,6 +80,10 @@ static STATIC_DIR: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/static");
 /// bricht jeder TLS-Aufbau ab, der den Standard-Provider nutzt (u. a. RDP über
 /// ironrdp-tls): Seit dem SFTP-Server (russh) sind sowohl `aws-lc-rs` als auch
 /// `ring` einkompiliert, und rustls kann dann nicht selbst wählen.
+// rustls ≥ 0.23.48 markiert den ring-Provider als veraltet (keine Post-Quanten-Verfahren).
+// Bewusst weiter ring: aws-lc-rs bräuchte cmake/NASM im Build und lief mit IronRDP schon
+// einmal doppelt installiert (v1.27.6).
+#[allow(deprecated)]
 fn install_crypto_provider() {
     // Fehler heißt nur: ist bereits installiert.
     let _ = rustls::crypto::ring::default_provider().install_default();
@@ -1101,6 +1106,7 @@ fn serve_embedded(path: &str, base: &str) -> Response {
 #[cfg(test)]
 mod crypto_tests {
     #[test]
+    #[allow(deprecated)]
     fn default_provider_is_available_for_tls_clients() {
         super::install_crypto_provider();
         assert!(rustls::crypto::CryptoProvider::get_default().is_some());

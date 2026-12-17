@@ -221,6 +221,7 @@
   "platforms::tests::roles_from_models": "Rolle (Encoder/Decoder/Steuerung …) aus dem Modellnamen",
   "platforms::tests::svsi_and_lw3_against_fake_devices": "SVSI- und LW3-Abfrage gegen simulierte Geräte",
   "platforms::tests::svsi_status": "SVSI-getStatus wird gelesen",
+  "rng::tests::fills_with_os_randomness": "Systemzufall: Puffer werden zufällig gefüllt, Ed25519-Schlüssel lassen sich mit der Systemquelle erzeugen",
   "siem::tests::syslog_escapes_newlines": "SIEM-Syslog maskiert Zeilenumbrüche",
   "siem::tests::syslog_format": "SIEM-Syslog-Format (RFC 3164) mit Schweregrad",
   "snmp::tests::ber_int_roundtrip": "BER-Kodierung von Ganzzahlen",

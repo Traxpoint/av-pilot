@@ -144,6 +144,8 @@ async fn run_inner(
     let _ = stream.set_nodelay(true);
     let client_addr = stream.local_addr()?;
 
+    // enable_audio_playback ist ab ironrdp-connector 0.13 veraltet, muss im Literal aber stehen
+    #[allow(deprecated)]
     let config = Config {
         desktop_size: DesktopSize { width, height },
         monitor_layout: None,
@@ -155,6 +157,9 @@ async fn run_inner(
         relative_mouse_input: false,
         enable_tls: true,
         enable_credssp: true,
+        // ironrdp-connector 0.13: kein Ton (wie bisher), RDP-Version wie bisher (5+)
+        audio_playback_mode: Some(ironrdp_connector::AudioPlaybackMode::Disabled),
+        rdp_version: gcc::RdpVersion::V5_PLUS,
         enable_standard_rdp_security: false,
         credentials: Credentials::UsernamePassword {
             username: conn.username.clone(),

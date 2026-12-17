@@ -110,7 +110,7 @@ async fn jwks(auth: &Auth, state: &OidcState) -> Result<jsonwebtoken::jwk::JwkSe
 
 fn random_hex(n: usize) -> String {
     let mut bytes = vec![0u8; n];
-    ssh_key::rand_core::RngCore::fill_bytes(&mut ssh_key::rand_core::OsRng, &mut bytes);
+    crate::rng::OsRng.fill_bytes(&mut bytes);
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 

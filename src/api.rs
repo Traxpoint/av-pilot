@@ -1780,7 +1780,7 @@ pub async fn generate_key(
     let data_dir = state.data_dir.clone();
     let owner = session_user(&state, &headers);
     let rec = tokio::task::spawn_blocking(move || -> Result<KeyRecord> {
-        let mut rng = ssh_key::rand_core::OsRng;
+        let mut rng = crate::rng::crypto_rng();
         let algo = match kt.as_str() {
             "rsa" => ssh_key::Algorithm::Rsa {
                 hash: Some(ssh_key::HashAlg::Sha512),

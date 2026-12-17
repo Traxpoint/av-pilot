@@ -10,9 +10,9 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use crate::rng::OsRng;
 use aes_gcm::aead::{Aead, KeyInit, Payload};
 use aes_gcm::{Aes256Gcm, Nonce};
-use ssh_key::rand_core::{OsRng, RngCore};
 
 /// Zugangsdaten einer Verbindung im Klartext (nur im Speicher).
 #[derive(Debug, Clone, Default)]
