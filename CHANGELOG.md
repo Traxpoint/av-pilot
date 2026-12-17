@@ -6,6 +6,15 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.68.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.68.1) – 2026-12-17
+
+Leaner container image with fewer known vulnerabilities / Schlankeres Container-Image mit weniger bekannten Schwachstellen
+
+- **Container-Image ohne curl:** Der Docker-HEALTHCHECK läuft jetzt über den eingebauten Unterbefehl `av-pilot healthcheck`. Er folgt denselben Einstellungen wie der Server (Admin-Menü vor Umgebungsvariablen: `TLS_MODE`, `PORT`, `WEB_LISTEN_ADDRS`), prüft also auch nach einer Port-Änderung im Admin-Menü richtig. Mit curl fallen libcurl, Kerberos, OpenLDAP, SASL, nghttp2 und weitere Bibliotheken samt ihrer bekannten CVEs aus dem Image.
+- **Debian-Sicherheitsupdates beim Bauen:** Das Image spielt beim Bauen alle verfügbaren Debian-12-Updates ein (`apt-get upgrade`), auch wenn das festgelegte Basis-Image älter ist (u. a. glibc, util-linux, PAM, zlib, zstd, shadow).
+- **Container image without curl:** the Docker HEALTHCHECK now uses the built-in subcommand `av-pilot healthcheck`. It follows the same settings as the server (admin menu before environment variables: `TLS_MODE`, `PORT`, `WEB_LISTEN_ADDRS`), so it also checks correctly after a port change in the admin menu. Dropping curl removes libcurl, Kerberos, OpenLDAP, SASL, nghttp2 and other libraries with their known CVEs from the image.
+- **Debian security updates at build time:** the image installs all available Debian 12 updates while building (`apt-get upgrade`), even if the pinned base image is older (incl. glibc, util-linux, PAM, zlib, zstd, shadow).
+
 ## [1.68.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.68.0) – 2026-12-17
 
 Demo scenarios for the current version / Demo-Szenarien für die aktuelle Version

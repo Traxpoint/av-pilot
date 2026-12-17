@@ -371,7 +371,7 @@ als Linux-Pakete (.deb/.rpm/tar.gz) – siehe „Linux-Pakete“ unten. Windows/
   `X-Forwarded-Prefix`); `build_router` schneidet den Präfix vor dem Routing ab, HTML bekommt ihn in
   `<meta name="avp-base">`. Frontend: `static/base.js` (vor allen Skripten) patcht `fetch` und liefert `u(pfad)` –
   absolute App-Pfade außerhalb von `fetch`/`api()` (WebSocket-URLs, `a.href`, `window.open`) immer mit `u()` bzw. über
-  `wsAuthedUrl()` bilden. `APP_ID` gesetzt ⇒ Standard `TLS_MODE=off` (`appcfg::platform_default`); `/health` = Lebendprüfung;
+  `wsAuthedUrl()` bilden. `APP_ID` gesetzt ⇒ Standard `TLS_MODE=off` (`appcfg::platform_default`); `/health` = Lebendprüfung (Docker-HEALTHCHECK = Unterbefehl `av-pilot healthcheck`, `src/healthcheck.rs`, seit v1.68.1; kein curl im Image);
   Info-Datei `align-app.json` beim Start; `NETWORK_MODE` (auto/host/bridge) – im Bridge-Modus keine passiven
   Multicast-Proben, Hinweise in Discovery/Firmware. Hinweis „nur über den AppHub“: `packaging/align-notice.md`,
   `scripts/release-align-notice.sh`, Workflow `release-notice.yml` (Releases dürfen aus Claude-Sitzungen nicht per API

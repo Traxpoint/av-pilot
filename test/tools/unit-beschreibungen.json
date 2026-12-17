@@ -159,6 +159,7 @@
   "health::tests::supervisor_does_not_restart_after_process_pause": "Kein Task-Neustart nach Pause des Hosts/VM",
   "health::tests::supervisor_restarts_after_panic": "Abgestürzter Hintergrund-Task wird neu gestartet",
   "health::tests::supervisor_restarts_stale_task": "Task ohne Herzschlag wird neu gestartet",
+  "healthcheck::tests::url_follows_tls_mode_and_listen_addrs": "Docker-Healthcheck: HTTP bei TLS_MODE off/both, sonst HTTPS; Loopback bei 0.0.0.0/::, sonst erste Adresse aus WEB_LISTEN_ADDRS",
   "hostkeys::tests::fingerprint_format": "Fingerabdruck im SHA256-Format",
   "hostkeys::tests::rdp_tofu_learn_match_mismatch_forget": "RDP-Zertifikat: lernen, wiedererkennen, Abweichung melden, vergessen",
   "hostkeys::tests::ssh_forget_removes_only_matching_host": "Host-Key vergessen entfernt nur den passenden Host",
