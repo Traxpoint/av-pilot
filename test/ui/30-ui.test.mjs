@@ -647,7 +647,7 @@ describe("Weboberfläche im Browser", opt, () => {
     await page.click("#btn-appcfg");
     await page.waitForSelector("#modal-appcfg:not(.hidden) .acfg-row");
     // Alle Gruppen in der Navigation, PORT aus der Umgebung (Test-Harness), Netzwerkzugang gekennzeichnet
-    assert.equal(await page.locator("#acfg-nav .acfg-nav-item").count(), 11);
+    assert.equal(await page.locator("#acfg-nav .acfg-nav-item").count(), 12);
     assert.match(await page.textContent("#acfg-row-PORT .acfg-head"), /Umgebung.*Netzwerkzugang/);
     assert.equal(await page.inputValue("#acfg-row-PORT input"), String(app.port));
     // Suche
