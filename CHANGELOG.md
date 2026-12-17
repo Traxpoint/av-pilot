@@ -6,6 +6,15 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.70.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.70.0) – 2026-12-17
+
+Updated cryptography libraries / Aktualisierte Kryptografie-Bibliotheken
+
+- **Keine bekannten Schwachstellen mehr in den Rust-Abhängigkeiten:** ssh-key 0.7, russh 0.66 (SFTP-Server) und IronRDP (ironrdp-connector 0.13, ironrdp-session 0.14) mit der finalen rsa 0.10.0. Damit sind RUSTSEC-2023-0071 (rsa, „Marvin“), RUSTSEC-2026-0620 (curve25519-dalek) und RUSTSEC-2026-0387 (crypto-bigint) behoben; `cargo audit` läuft ohne Ausnahmen. Zurückgezogene Versionen (serde 1.0.229, sha2 0.11.2, pin-project-lite 0.2.18) ersetzt.
+- Verhalten unverändert (SSH-Schlüssel, SFTP-Server, RDP ohne Ton wie bisher).
+- **No known vulnerabilities left in the Rust dependencies:** ssh-key 0.7, russh 0.66 (SFTP server) and IronRDP (ironrdp-connector 0.13, ironrdp-session 0.14) with the final rsa 0.10.0. This fixes RUSTSEC-2023-0071 (rsa, "Marvin"), RUSTSEC-2026-0620 (curve25519-dalek) and RUSTSEC-2026-0387 (crypto-bigint); `cargo audit` runs without exceptions. Yanked versions (serde 1.0.229, sha2 0.11.2, pin-project-lite 0.2.18) replaced.
+- Behaviour unchanged (SSH keys, SFTP server, RDP without sound as before).
+
 ## [1.69.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.69.0) – 2026-12-17
 
 Minimal container image without operating system tools / Minimales Container-Image ohne Betriebssystem-Werkzeuge

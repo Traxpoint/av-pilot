@@ -1879,7 +1879,7 @@ pub fn pbkdf2_sha256(password: &[u8], salt: &[u8], iterations: u32) -> [u8; 32] 
 pub(crate) fn hash_password(pw: &str) -> String {
     // Salz aus kryptografischem Zufall (OsRng statt UUID)
     let mut salt = [0u8; 16];
-    ssh_key::rand_core::RngCore::fill_bytes(&mut ssh_key::rand_core::OsRng, &mut salt);
+    crate::rng::OsRng.fill_bytes(&mut salt);
     let hash = pbkdf2_sha256(pw.as_bytes(), &salt, PASSWORD_ITERATIONS);
     format!(
         "pbkdf2${PASSWORD_ITERATIONS}${}${}",

@@ -10,12 +10,12 @@ als Linux-Pakete (.deb/.rpm/tar.gz) – siehe „Linux-Pakete“ unten. Windows/
 (Entscheidung des Inhabers 2026-12-14: unsigniert, nicht auf echten Geräten getestet); dort Docker.
 
 ## Stack
-- Rust (Edition 2021): axum 0.8 (HTTP+WS), ssh2 0.9 (libssh2), ssh-key 0.6,
+- Rust (Edition 2021): axum 0.8 (HTTP+WS), ssh2 0.9 (libssh2), ssh-key 0.7 (Zufall über `crate::rng`: `OsRng.fill_bytes`, `crypto_rng()` – rand_core 0.10 hat kein OsRng mehr),
   IronRDP (ironrdp-connector/-session/-async/-tls/-input/-pdu/-graphics) für RDP,
   eigene RFB-Implementierung (VNC) mit des-Crate, jpeg-encoder, tokio, serde,
   hmac/sha1/sha2 (Login), include_dir (bettet `static/` zur Compile-Zeit ein),
-  russh =0.65.1 + russh-sftp 4.0 (SFTP-Server; exakt gepinnt: ab 0.65.2 verlangt
-  russh pkcs1 ^0.8, IronRDP/picky aber =0.8.0-rc.4), aes-gcm (Tresor), ldap3, axum-server 0.9 (Rustls).
+  russh 0.66 + russh-sftp 4.0 (SFTP-Server), IronRDP mit ironrdp-connector 0.13 (picky rc.31, rsa 0.10.0;
+  `.cargo/audit.toml` ohne Ausnahmen seit v1.70.0), rustls mit ring-Provider (`#[allow(deprecated)]`), aes-gcm (Tresor), ldap3, axum-server 0.9 (Rustls).
 - Frontend: Vanilla-JS in `static/` (i18n.js, app.js, desktop.js, style.css,
   index.html), xterm.js + qrcode-generator vendored in `static/vendor/` (MIT),
   Lucide-Icons (ISC) eingebettet in `static/icons.js` (icon()/iconEl()/inlineIcon(),

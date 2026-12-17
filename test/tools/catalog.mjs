@@ -67,6 +67,7 @@ const MODULES = {
   oidc: "OpenID Connect: PKCE, Token-Prüfung",
   peer: "Active-Active: Signatur, Verschlüsselung, Zuständigkeit, Konfig-Abgleich",
   platforms: "Hersteller-Plattformen: Crestron, AMX/SVSI, Lightware, Matrox",
+  rng: "Systemzufall (getrandom) für Schlüssel, Salze, Nonces",
   sftp_server: "SFTP-Server (Firmware)",
   sync: "Sperren ohne Vergiftung (lk/rd/wr)",
   siem: "SIEM-Export (Syslog/Webhook)",

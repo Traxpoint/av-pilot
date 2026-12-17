@@ -29,6 +29,7 @@ use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
+use crate::rng::OsRng;
 use aes_gcm::aead::{Aead, KeyInit, Payload};
 use aes_gcm::Aes256Gcm;
 use anyhow::{anyhow, bail, Context, Result};
@@ -44,7 +45,6 @@ use rcgen::{
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sha2::Digest;
-use ssh_key::rand_core::{OsRng, RngCore};
 use time::OffsetDateTime;
 
 use crate::api::ApiError;

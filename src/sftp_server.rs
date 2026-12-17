@@ -44,7 +44,7 @@ fn host_key(state: &AppState) -> Result<russh::keys::PrivateKey> {
         let text = std::fs::read_to_string(&path)?;
         return russh::keys::PrivateKey::from_openssh(&text).context("Host-Key lesen");
     }
-    let mut rng = ssh_key::rand_core::OsRng;
+    let mut rng = crate::rng::crypto_rng();
     let key = ssh_key::PrivateKey::random(&mut rng, ssh_key::Algorithm::Ed25519)?;
     let text = key.to_openssh(ssh_key::LineEnding::LF)?;
     crate::fsutil::atomic_write(&path, text.as_bytes())?;
