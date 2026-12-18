@@ -128,6 +128,7 @@ Die in der Oberfläche gespeicherten Werte (`logs/settings.json`) haben Vorrang.
 | `logs/` | App-Log: `app-JJJJ-MM-TT-NNN.jsonl` (ein Teil je 16 MB), `settings.json`, `events.json`; max. 30 Tage / 1 GB |
 | `tls/` | Selbstsigniertes Zertifikat |
 | `ca/` | Eigene Zertifizierungsstelle (Root-Schlüssel nur verschlüsselt, Zwischen-CA, Zertifikat der Weboberfläche) |
+| `sshca/` | SSH-Zertifizierungsstelle (`sshca.json`, Schlüssel `user_ca`/`host_ca`, 0600) |
 | `backups/` | Komplett-Sicherungen (`*.avpbak`): manuell (verschlüsselt), automatisch vor Updates/Wiederherstellungen (unverschlüsselt); `last-restore.json` |
 | `app-settings.json` | Im Admin-Menü **Einstellungen** gespeicherte Parameter (0600), ggf. ausstehende Bestätigung von Netzwerk-Änderungen |
 | `app-version.json` | Version, die die Daten zuletzt geschrieben hat (löst die automatische Sicherung beim Versionswechsel aus) |

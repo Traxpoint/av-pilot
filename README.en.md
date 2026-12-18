@@ -54,7 +54,7 @@ Docker container (image in the GitHub Container Registry, prepared for the **NET
 | **Manuals** | datasheets and manuals per manufacturer and model as a device tab, also available offline |
 | **Security** | mandatory login, user groups with admin flag, 2FA (TOTP), LDAP/Active Directory, single sign-on (OIDC), encrypted per-user vault, audit log with SIEM export, HTTPS, GDPR features |
 | **Backup & update** | encrypted full backup (download, USB/SSD, restore, move to new hardware); automatic backup before every update with waiting mode until it is done; export and archives of the connection data |
-| **Certificates** | own certificate authority (X.509) for the web interface and for devices, no more browser warnings |
+| **Certificates** | own certificate authority (X.509) for the web interface and for devices, no more browser warnings; **SSH CA** with short-lived SSH certificates per role and host certificates for devices with OpenSSH |
 | **Demo scenarios** | ready-made sample installations (control room, TV station, conference, arena …) with simulated devices, history and alerts for demos and training |
 | **Settings** | admin menu with every app parameter, including all environment variables: source (default/environment/admin menu), validation, restart with one click; network access changes must be confirmed after the restart, otherwise the old values come back |
 | **Interface** | German, English, French, Italian, Polish, Spanish, Czech, Danish, Swedish, Finnish, Dutch; light/dark, both fixable per user ([guide 30](docs/en/guides/30-personal-settings.md)); fully keyboard operable; multi-LAN for the controller's several network interfaces, Wi-Fi included |
@@ -245,6 +245,7 @@ click or what to enter. The same illustrated guides are built into the app: pres
 | 27 | [Settings in the admin menu](docs/en/guides/27-settings.md) | set every parameter and environment variable in the interface, restart, confirm network changes |
 | 28 | [Installation on Linux](docs/en/guides/28-install-linux.md) | without Docker: .deb/.rpm packages with systemd service, tar.gz, update |
 | 31 | [Status display](docs/en/guides/31-status-display.md) | devices and AV LAN per network interface with open alerts as an accessible full-screen page for wall and control-room screens; display link without sign-in, acknowledging with your own sign-in |
+| 32 | [SSH certificate authority](docs/en/guides/32-ssh-ca.md) | short-lived SSH certificates instead of passwords, roles per user group, set up devices (OpenSSH) automatically, host certificates instead of trust on first use |
 | 24 | [Manuals and datasheets](docs/en/guides/24-manuals.md) | datasheets/manuals per manufacturer and model, bandwidth-limited download, available offline |
 
 <table>

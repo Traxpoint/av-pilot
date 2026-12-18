@@ -261,6 +261,16 @@ Geräte Optionen aushandelt, und VNC-Server ohne Passwort in den Protokollversio
 | API-LIMIT-04 | Demo bei voller Grenze | Demo „Leitstelle“ laden, danach entfernen | Zusammenfassung `devices` 0, `devices_skipped` > 0, weiterhin 500 Geräte |
 | API-LIMIT-05 | Platz nach dem Löschen | ein Gerät löschen, zwei anlegen | erstes Anlegen 200, zweites 400; wieder 500 Geräte |
 
+### 1.20 SSH-Zertifizierungsstelle – [`20-sshca.test.mjs`](../../test/integration/20-sshca.test.mjs)
+
+| ID | Was wird geprüft | Ablauf | Erwartetes Ergebnis |
+|---|---|---|---|
+| API-SSHCA-01 | SSH-CA anlegen | ohne CA öffentliche Datei abrufen; Betrachter und Admin legen an, zweites Anlegen; öffentliche Dateien ohne Anmeldung, Pfad mit `..` | ohne CA 404; Betrachter abgewiesen, sieht keine Einstellungen/Liste; Admin ok, zweite CA 400, `user_ca`/`host_ca` mit Rechten 0600; `/ssh-ca/user_ca.pub` = API-Wert, `known_hosts` beginnt mit `@cert-authority * ssh-ed25519`, `..` 404; Benutzername als Principal |
+| API-SSHCA-02 | Rollen | Betrachter ändert; ungültiger Principal, unbekannte Gruppe, falsches Netz, Gültigkeit außerhalb der Grenzen; gültige Rolle mit doppelten/umrandeten Principals und zwei Adressen | Betrachter abgewiesen, ungültige Eingaben 400; Principals bereinigt (`admin`, `av-ops`), Adressen normalisiert, `me` zeigt Principals und `source_address` |
+| API-SSHCA-03 | Eigenes Zertifikat | privater Schlüssel, kaputter Schlüssel, dann öffentlicher Schlüssel mit 99 h Wunschdauer | 400 für private/kaputte Schlüssel; Zertifikat mit Principals der Rolle, auf 4 h gekappt; `ssh-keygen -L`: Benutzerzertifikat, Key-ID `avpilot:anna:user:<nr>`, `source-address`, von der Benutzer-CA signiert; steht in `mine` |
+| API-SSHCA-04 | Sperren | Betrachter und Admin sperren, doppelt sperren, Sperrliste abrufen, Audit lesen | Betrachter abgewiesen, Admin 200, doppelt 400; Schlüssel ohne Kommentar in `/ssh-ca/revoked_keys`; Audit `sshca.create/settings/user_cert/revoke` |
+| API-SSHCA-05 | Zweiter Faktor, Löschen | `require_mfa` an, Benutzer ohne TOTP holt Zertifikat; Betrachter und Admin löschen | 403 `mfa_required`, `me.mfa_ok` false; Löschen nur Admin, danach `exists: false`, Einstellung bleibt, Schlüsseldatei und `/ssh-ca/user_ca.pub` weg |
+
 ---
 
 ## 2. Protokolle (Stufe `proto`)
@@ -270,7 +280,7 @@ Ausführen: `test/run.sh proto` (startet die Container-Ziele selbst) · einzelne
 `docker compose -f test/targets/docker-compose.yml up -d --build` starten).
 
 Testziele (alle im Docker-Netz `172.31.250.0/24`, siehe [README](README.md#protokoll-ziele)):
-SSH `.10`, Telnet `.11`, VNC `.12`, RDP `.13`, Web `.14`, SNMP-Agenten `.20` (Dante-Stagebox),
+SSH `.10`, Telnet `.11`, VNC `.12`, RDP `.13`, Web `.14`, SSH mit sudo für die SSH-CA `.15`, SNMP-Agenten `.20` (Dante-Stagebox),
 `.21` (Q-SYS Core), `.22` (NETGEAR-Switch, v3), `.23` (Interop-Agent für die Rust-Tests).
 Dateien 13–15 brauchen keine Container. Laufen die Ziele nicht, werden die betroffenen Tests als
 übersprungen gemeldet; mit `test/run.sh all` bzw. `AVTEST_REQUIRE_TARGETS=1` gelten sie als Fehler.
@@ -372,6 +382,18 @@ JWKS und RS256-signierte ID-Tokens.
 | PROTO-OIDC-04 | Manipulierte ID-Tokens | falsche Signatur; falsche audience | jeweils kein Token |
 | PROTO-OIDC-05 | Keine Kontoübernahme | lokaler Benutzer `bob`, SSO-Login mit gleichem Namen | SSO-Sitzung ist nicht das lokale Konto `bob` |
 
+### 2.7 SSH-Zertifizierungsstelle – [`17-sshca.test.mjs`](../../test/protocols/17-sshca.test.mjs)
+
+Ziel `sshca` (`.15`): OpenSSH-Server, Benutzer `pilot` mit sudo ohne Passwort.
+
+| ID | Was wird geprüft | Ablauf | Erwartetes Ergebnis |
+|---|---|---|---|
+| PROTO-SSHCA-01 | Gerät einrichten | Passwort-Verbindung als `pilot`; Skript nur anzeigen; ausführen mit Benutzer-CA, Host-Zertifikat (Zusatzname), Sperrliste; zweiter Lauf | Skript mit `TrustedUserCAKeys`, ohne Ausführung keine Ausgabe; `AVPILOT_SETUP_OK`, Host-Zertifikat `ssh-ed25519-cert-v01`, Gerät in der Liste mit Adresse + Zusatzname und Installationszeit; zweiter Lauf ok |
+| PROTO-SSHCA-02 | Anmeldung mit Zertifikat | gelernten Host-Schlüssel vergessen, Verbindung mit Anmeldeart `sshca` testen | Test ok, kein neuer `known_hosts`-Eintrag (Host-Zertifikat statt TOFU); Verbindungszertifikat mit Principal `pilot` und höchstens 6 min Laufzeit im Protokoll; Audit `sshca.setup` |
+| PROTO-SSHCA-03 | Terminal und Principals | Web-Terminal mit Zertifikat, `whoami`; Verbindung als `root` (kein Principal) testen | Ausgabe `CERT-pilot`; `root` abgewiesen mit Hinweis „gilt nicht für das Gerätekonto „root““ |
+| PROTO-SSHCA-04 | Strenger Modus | `hosts_require_cert` an, Verbindung zum Ziel `ssh` (`.10`, ohne Host-Zertifikat), dann zum Ziel `sshca` | `.10` abgelehnt „ohne gültiges Host-Zertifikat“; `sshca` weiter ok |
+| PROTO-SSHCA-05 | OpenSSH-Client | eigenes Zertifikat, `ssh` mit `known_hosts` aus `/ssh-ca/known_hosts` und `StrictHostKeyChecking=yes`; sperren, Sperrliste per Einrichtung neu verteilen | Anmeldung klappt ohne Host-Key-Frage; nach Sperre und Neuverteilung abgewiesen |
+
 ---
 
 ## 3. Simulatoren (Stufe `sim`)
@@ -449,4 +471,5 @@ Datei: [`30-ui.test.mjs`](../../test/ui/30-ui.test.mjs)
 | UI-30 | Hilfe → Persönlich | Benutzer meldet sich mit deutschem Browser an, Hilfe → Reiter „Persönlich“ (rechts neben „Über“), Sprache „English“ wählen, Farbschema „Dunkel“; neuer Browser mit französischer Sprache meldet sich an; Kopfleiste auf „Hell“ | Seite lädt neu und öffnet den Reiter wieder, jetzt Englisch; dunkel aktiv und am Konto gespeichert; im neuen Browser Englisch und dunkel; Kopfleisten-Schalter ändert dieselbe Einstellung (Knopf im Reiter aktiv, Konto `light`) |
 | UI-31 | Statusanzeige | Admin legt in Geräte & Überwachung → Statusanzeige einen Anzeige-Link an und gibt der ersten Schnittstelle LAN-Name „UI-AV-Core“ und VLANs `10, 20-22`; zweiter Browser ohne Anmeldung öffnet ihn; Kachel „Ohne Schnittstelle“ per Tastatur filtern; Schrift größer, Farbschema bis „Hoher Kontrast“; Quittier-Anmeldung als Betrachter, dann mit Recht, abmelden; Link widerrufen, neu laden | Link `/status#key=…` (64 Hex), Schlüssel verschwindet aus der Adresszeile; Kachel zeigt „UI-AV-Core“ statt des Schnittstellennamens und „VLANs 10, 20–22“; Name und `lang="de"`; jeder Zustand mit Symbol und Text, jeder Knopf mit Namen; Filter `aria-pressed`, Ansage in der Live-Region; Schrift 20,25 px, `data-sb-theme="contrast"`; Betrachter abgewiesen („darf keine Alarme quittieren“), Quittierer angemeldet ohne gespeichertes Token; nach Widerruf „Kein Zugang … widerrufen“ |
 | UI-32 | SSO-Anmeldung im Browser | Eigene App-Instanz mit OIDC und Test-IdP; Anmeldefenster → „Single Sign-on“; IdP leitet zurück | Browser ist als `alice` angemeldet (Token im Browser-Speicher), Einmal-Code steht nicht mehr in der Adresszeile, keine Verstöße gegen die Content-Security-Policy |
+| UI-34 | SSH-CA im Browser | Admin öffnet Schlüsselverwaltung → SSH-CA, legt die CA an, fügt eine Rolle (Principals „admin, pilot“) hinzu und speichert, fügt einen öffentlichen Schlüssel ein und lädt das Zertifikat; neuer Verbindungsdialog → Anmeldeart „SSH-Zertifikat“ | CA-Karte mit Fingerabdruck der Benutzer-CA; Hinweis „Mein SSH-Zertifikat“ nennt admin, pilot; Download `*-cert.pub`; Hinweis zur Anmeldeart sichtbar, Passwort- und Schlüsselfeld ausgeblendet |
 | UI-13 | Fehlerfreiheit | Sammelprüfung über alle Browser-Tests | keine `pageerror`-Ereignisse |

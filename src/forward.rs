@@ -353,6 +353,7 @@ pub fn autostart_for_user(state: &Arc<AppState>, username: &str, token: &str) {
                 let (pw, kp) = crate::api::conn_secrets(state, Some(token), &c);
                 c.password = pw;
                 c.key_passphrase = kp;
+                crate::sshca::attach(state, Some(username), &mut c);
                 c
             })
             .collect()

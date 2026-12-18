@@ -97,6 +97,14 @@ pub fn open_session(conn: &Connection, data_dir: &Path) -> Result<Session> {
             )
             .context("Schlüssel-Authentifizierung fehlgeschlagen")?;
         }
+        AuthMethod::SshCa => {
+            let ctx = conn.ssh_ca.as_deref().ok_or_else(|| {
+                anyhow!("SSH-Zertifikat: kein angemeldeter Benutzer für diese Verbindung")
+            })?;
+            let (cert, key) = crate::sshca::ephemeral(data_dir, ctx, &conn.username, &conn.name)?;
+            sess.userauth_pubkey_memory(&conn.username, Some(&cert), &key, None)
+                .context("Anmeldung mit SSH-Zertifikat fehlgeschlagen (vertraut das Gerät der SSH-CA? TrustedUserCAKeys)")?;
+        }
     }
     if !sess.authenticated() {
         bail!("Authentifizierung fehlgeschlagen");
@@ -152,12 +160,22 @@ fn local_bridge(jsess: Session, mut dch: ssh2::Channel) -> Result<TcpStream> {
     Ok(TcpStream::connect(("127.0.0.1", port))?)
 }
 
-/// Host-Key-Verifizierung mit Trust-On-First-Use gegen data/known_hosts.
+/// Host-Key-Verifizierung: gültige Host-Zertifikate der eigenen SSH-CA werden ohne
+/// Rückfrage angenommen; sonst Trust-On-First-Use gegen data/known_hosts (bei Zertifikaten
+/// fremder CAs auf dem enthaltenen Schlüssel). Im strikten Modus der SSH-CA
+/// (`hosts_require_cert`) werden unbekannte Geräte ohne Zertifikat abgelehnt.
 fn check_host_key(sess: &Session, host: &str, port: u16, data_dir: &Path) -> Result<()> {
     let (key, kind) = sess
         .host_key()
         .ok_or_else(|| anyhow!("Server hat keinen Host-Key gesendet"))?;
-    let fmt: ssh2::KnownHostKeyFormat = kind.into();
+    let (blob, fmt, cert_note) = match crate::sshca::check_host_blob(data_dir, key, host) {
+        Some(crate::sshca::HostCheck::Trusted) => return Ok(()),
+        Some(crate::sshca::HostCheck::Plain(raw, alg, why)) => (raw, known_format(&alg), why),
+        None => {
+            let fmt: ssh2::KnownHostKeyFormat = kind.into();
+            (key.to_vec(), fmt, None)
+        }
+    };
     if matches!(fmt, ssh2::KnownHostKeyFormat::Unknown) {
         // Ohne ablegbaren Typ wäre jeder Schlüssel „passend“ (kein Schutz vor
         // Man-in-the-Middle) – solche Server lehnen wir ab (Audit N6).
@@ -168,15 +186,23 @@ fn check_host_key(sess: &Session, host: &str, port: u16, data_dir: &Path) -> Res
     if kh_path.exists() {
         let _ = kh.read_file(&kh_path, KnownHostFileKind::OpenSSH);
     }
-    match kh.check_port(host, port, key) {
+    match kh.check_port(host, port, &blob) {
         CheckResult::Match => Ok(()),
         CheckResult::NotFound => {
+            if crate::sshca::hosts_require_cert(data_dir) {
+                bail!(
+                    "Unbekannter Host-Key von {host}:{port} ohne gültiges Host-Zertifikat der SSH-CA{} – \
+                     abgelehnt (SSH-CA: nur Geräte mit Host-Zertifikat). Host-Schlüssel unter \
+                     Schlüsselverwaltung → SSH-CA signieren oder die Einstellung ausschalten.",
+                    cert_note.map(|n| format!(" ({n})")).unwrap_or_default()
+                );
+            }
             let display_host = if port == 22 {
                 host.to_string()
             } else {
                 format!("[{host}]:{port}")
             };
-            kh.add(&display_host, key, "av-pilot", fmt)?;
+            kh.add(&display_host, &blob, "av-pilot", fmt)?;
             kh.write_file(&kh_path, KnownHostFileKind::OpenSSH)?;
             Ok(())
         }
@@ -186,6 +212,35 @@ fn check_host_key(sess: &Session, host: &str, port: u16, data_dir: &Path) -> Res
         ),
         CheckResult::Failure => bail!("Known-Hosts-Prüfung fehlgeschlagen"),
     }
+}
+
+/// known_hosts-Typ zu einem Schlüsselalgorithmus (für Schlüssel aus Host-Zertifikaten).
+fn known_format(alg: &ssh_key::Algorithm) -> ssh2::KnownHostKeyFormat {
+    use ssh2::KnownHostKeyFormat as F;
+    use ssh_key::{Algorithm as A, EcdsaCurve as C};
+    match alg {
+        A::Ed25519 => F::Ed25519,
+        A::Rsa { .. } => F::SshRsa,
+        A::Ecdsa { curve: C::NistP256 } => F::Ecdsa256,
+        A::Ecdsa { curve: C::NistP384 } => F::Ecdsa384,
+        A::Ecdsa { curve: C::NistP521 } => F::Ecdsa521,
+        _ => F::Unknown,
+    }
+}
+
+/// Host-Schlüssel eines Geräts holen (nach der normalen Prüfung und Anmeldung). Sendet das
+/// Gerät schon ein Host-Zertifikat, wird der enthaltene Schlüssel geliefert.
+pub fn fetch_host_key(conn: &Connection, data_dir: &Path) -> Result<ssh_key::public::KeyData> {
+    let sess = open_session(conn, data_dir)?;
+    let (blob, _) = sess
+        .host_key()
+        .ok_or_else(|| anyhow!("Server hat keinen Host-Key gesendet"))?;
+    if let Ok(c) = ssh_key::Certificate::from_bytes(blob) {
+        return Ok(c.public_key().clone());
+    }
+    let k = ssh_key::PublicKey::from_bytes(blob)
+        .map_err(|e| anyhow!("Host-Schlüssel nicht lesbar: {e}"))?;
+    Ok(k.key_data().clone())
 }
 
 /// Entspricht ssh-copy-id: installiert einen öffentlichen Schlüssel auf dem Server.

@@ -7,7 +7,7 @@ ARG BASE_IMAGE=ubuntu:24.04
 FROM ${BASE_IMAGE}
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      openssh-server python3 snmpd snmp \
+      openssh-server sudo python3 snmpd snmp \
       tigervnc-standalone-server tigervnc-tools xterm x11-xserver-utils \
       xrdp xorgxrdp dbus-x11 ca-certificates \
  && rm -rf /var/lib/apt/lists/* \

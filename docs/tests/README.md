@@ -146,6 +146,7 @@ liegen im Docker-Netz `172.31.250.0/24`, die App läuft auf dem Host und erreich
 | `172.31.250.12` | VNC | TigerVNC, 1024×768 | Passwort `secret123` |
 | `172.31.250.13` | RDP | xrdp + Xorg | `pilot` / `secret123` |
 | `172.31.250.14` | Web | Nginx, Antwort enthält `AVTEST-WEB-OK` | – (Ziel für Weiterleitungen) |
+| `172.31.250.15` | SSH-CA | OpenSSH, `pilot` darf `sudo` ohne Passwort (Geräte-Einrichtung der SSH-CA) | `pilot` / `secret123` |
 | `172.31.250.20` | SNMP „Dante-Stagebox“ | net-snmp | v2c `public` |
 | `172.31.250.21` | SNMP „Q-SYS Core“ | net-snmp | v2c `public`, schickt Traps |
 | `172.31.250.22` | SNMP „NETGEAR-Switch“ | net-snmp, sysObjectID `.1.3.6.1.4.1.4526.100.11.1` | v3 `avtest`, SHA `avtest-auth-2026`, AES `avtest-priv-2026` |

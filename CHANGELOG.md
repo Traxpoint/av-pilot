@@ -6,6 +6,25 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.75.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.75.0) – 2026-12-18
+
+SSH certificate authority (CA stage 3) / SSH-Zertifizierungsstelle (CA-Stufe 3)
+
+- **SSH-CA in der Schlüsselverwaltung** (neuer Reiter „SSH-CA“): Benutzer-CA und Host-CA (Ed25519) in `data/sshca/`, anlegen oder vorhandene Schlüssel importieren; öffentliche Dateien unter `/ssh-ca/user_ca.pub`, `host_ca.pub`, `known_hosts`, `revoked_keys`.
+- **Kurzlebige Benutzerzertifikate:** neue Anmeldeart „SSH-Zertifikat“ an SSH-Verbindungen – AV Pilot erzeugt bei jedem Verbindungsaufbau (auch Jump-Host, SFTP, Tunnel, Multi-Exec) einen frischen Schlüssel und ein Zertifikat für den angemeldeten Benutzer (Standard 5 Minuten), nichts wird gespeichert. Eigene Zertifikate für den eigenen SSH-Client (Standard 8 h, höchstens 168 h).
+- **Rollen je Benutzergruppe:** Principals (Gerätekonten), optional Adressbeschränkung (`source-address`) und fester Befehl; optional nur für Konten mit TOTP oder OIDC; optional der AV-Pilot-Benutzername als Principal.
+- **Host-Zertifikate:** die CA signiert Host-Schlüssel der Geräte; AV Pilot erkennt signierte Geräte ohne Vertrauen beim ersten Kontakt, strenger Modus lehnt unbekannte Geräte ohne Zertifikat ab. Selbstüberwachung warnt 30 Tage vor Ablauf.
+- **Gerät einrichten:** Skript für OpenSSH-Server (root oder sudo ohne Passwort) setzt `TrustedUserCAKeys`, `HostCertificate`, `RevokedKeys`, sichert `sshd_config`, prüft mit `sshd -t` (sonst Rücksicherung) und lädt sshd neu – automatisch oder als Befehle zum Kopieren.
+- **Protokoll und Sperren:** alle Zertifikate mit Seriennummer/Key-ID im Reiter und im Audit-Log; eigene Zertifikate sperrbar (Sperrliste).
+- 11 Sprachen, F1-Anleitung „SSH-Zertifizierungsstelle“ mit Bildern, Anleitung 32; Tests API-SSHCA-01..05, PROTO-SSHCA-01..05 (echter OpenSSH-Server), UI-34, 6 Unit-Tests.
+- **SSH CA in key management** (new tab "SSH CA"): user CA and host CA (Ed25519) in `data/sshca/`, create or import existing keys; public files at `/ssh-ca/user_ca.pub`, `host_ca.pub`, `known_hosts`, `revoked_keys`.
+- **Short-lived user certificates:** new sign-in method "SSH certificate" for SSH connections – at every connection (also jump host, SFTP, tunnels, Multi-Exec) AV Pilot creates a fresh key and a certificate for the signed-in user (default 5 minutes); nothing is stored. Own certificates for your own SSH client (default 8 h, at most 168 h).
+- **Roles per user group:** principals (device accounts), optional address restriction (`source-address`) and fixed command; optionally only for accounts with TOTP or OIDC; optionally the AV Pilot user name as principal.
+- **Host certificates:** the CA signs device host keys; AV Pilot recognises signed devices without trust on first use, strict mode rejects unknown devices without a certificate. Self-monitoring warns 30 days before expiry.
+- **Set up a device:** script for OpenSSH servers (root or sudo without password) sets `TrustedUserCAKeys`, `HostCertificate`, `RevokedKeys`, backs up `sshd_config`, checks with `sshd -t` (restores otherwise) and reloads sshd – automatically or as commands to copy.
+- **Log and revocation:** all certificates with serial/key ID in the tab and in the audit log; own certificates can be revoked (revocation list).
+- 11 languages, F1 guide "SSH certificate authority" with pictures, guide 32; tests API-SSHCA-01..05, PROTO-SSHCA-01..05 (real OpenSSH server), UI-34, 6 unit tests.
+
 ## [1.73.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.73.0) – 2026-12-18
 
 Fixed limit of 500 devices / Feste Obergrenze von 500 Geräten
