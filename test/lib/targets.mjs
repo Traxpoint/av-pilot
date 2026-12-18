@@ -10,6 +10,7 @@ export const T = {
   telnet: { host: `${NET}.11`, port: 23, user: "pilot", pass: "secret123" },
   vnc: { host: `${NET}.12`, port: 5901, pass: "secret123" },
   rdp: { host: `${NET}.13`, port: 3389, user: "pilot", pass: "secret123" },
+  sshca: { host: `${NET}.15`, port: 22, user: "pilot", pass: "secret123", container: "targets-sshca-1" },
   web: { host: `${NET}.14`, port: 80, marker: "AVTEST-WEB-OK" },
   snmpDante: { host: `${NET}.20`, container: "targets-snmp-dante-1" },
   snmpQsys: { host: `${NET}.21`, container: "targets-snmp-qsys-1" },

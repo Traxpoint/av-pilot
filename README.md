@@ -55,7 +55,7 @@ Geschrieben in Rust, läuft komplett offline.
 | **Handbücher** | Datenblätter und Handbücher je Hersteller und Modell als Reiter am Gerät, auch offline verfügbar |
 | **Sicherheit** | Login-Pflicht, Benutzergruppen mit Admin-Recht, 2FA (TOTP), LDAP/Active Directory, Single Sign-On (OIDC), verschlüsselter Tresor pro Benutzer, Audit-Log mit SIEM-Export, HTTPS, DSGVO-Funktionen |
 | **Sicherung & Update** | verschlüsselte Komplett-Sicherung (Download, USB/SSD, Wiederherstellung, Umzug); automatische Sicherung vor jedem Update mit Wartebetrieb, bis sie fertig ist; Export und Archive der Verbindungsdaten |
-| **Zertifikate** | eigene Zertifizierungsstelle (X.509) für die Weboberfläche und für Geräte, keine Browserwarnungen mehr |
+| **Zertifikate** | eigene Zertifizierungsstelle (X.509) für die Weboberfläche und für Geräte, keine Browserwarnungen mehr; **SSH-CA** mit kurzlebigen SSH-Zertifikaten je Rolle und Host-Zertifikaten für Geräte mit OpenSSH |
 | **Demo-Szenarien** | fertige Beispiel-Installationen (Leitstelle, TV-Sender, Konferenz, Arena …) mit simulierten Geräten, Verlauf und Alarmen für Vorführungen und Schulungen |
 | **Einstellungen** | Admin-Menü mit allen Parametern der App, auch sämtlichen Umgebungsvariablen: Herkunft (Standard/Umgebung/Admin-Menü), Prüfung, Neustart per Klick; Änderungen am Netzwerkzugang müssen nach dem Neustart bestätigt werden, sonst kommen die alten Werte zurück |
 | **Oberfläche** | Deutsch, Englisch, Französisch, Italienisch, Polnisch, Spanisch, Tschechisch, Dänisch, Schwedisch, Finnisch, Niederländisch; hell/dunkel, beides pro Benutzer festlegbar ([Anleitung 30](docs/anleitungen/30-persoenliche-einstellungen.md)); komplett per Tastatur bedienbar; Multi-LAN für die mehreren Netzwerkschnittstellen des Controllers, auch WLAN |
@@ -245,6 +245,7 @@ Markierungen zeigen, wo Sie klicken oder etwas eintragen.
 | 27 | [Einstellungen im Admin-Menü](docs/anleitungen/27-einstellungen.md) | alle Parameter und Umgebungsvariablen in der Oberfläche setzen, Neustart, Netzwerk-Änderungen bestätigen |
 | 28 | [Installation unter Linux](docs/anleitungen/28-installation-linux.md) | ohne Docker: .deb/.rpm-Pakete mit systemd-Dienst, tar.gz, Update |
 | 31 | [Statusanzeige](docs/anleitungen/31-statusanzeige.md) | Geräte und AV-LAN je Netzwerkschnittstelle mit offenen Alarmen als barrierearme Vollbildseite für Wand- und Leitstellenbildschirme; Anzeige-Link ohne Anmeldung, Quittieren mit eigener Anmeldung |
+| 32 | [SSH-Zertifizierungsstelle](docs/anleitungen/32-ssh-zertifizierungsstelle.md) | kurzlebige SSH-Zertifikate statt Passwörtern, Rollen je Benutzergruppe, Geräte (OpenSSH) automatisch einrichten, Host-Zertifikate statt Vertrauen beim ersten Kontakt |
 | 24 | [Handbücher und Datenblätter](docs/anleitungen/24-handbuecher.md) | Datenblätter/Handbücher je Hersteller und Modell, Download bandbreitenbegrenzt, auch offline verfügbar |
 
 <table>

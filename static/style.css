@@ -1673,3 +1673,12 @@ textarea.mono, input.mono, .mono { font-family: ui-monospace, monospace; font-si
 .sbd-nets-table th { text-align: left; font-weight: 600; padding: 4px 6px; border-bottom: 1px solid var(--border); }
 .sbd-nets-table td { padding: 6px; vertical-align: top; border-bottom: 1px solid var(--border); }
 .sbd-nets-table input { width: 100%; min-width: 120px; }
+
+/* SSH-CA (seit v1.75) */
+.sshca-role { display: grid; grid-template-columns: 1.5fr 1.4fr 1fr 1fr auto; gap: 8px; align-items: end; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.sshca-role label { margin: 0; }
+.sshca-settings { margin-top: 12px; }
+.sshca-pre { max-height: 320px; overflow: auto; font-size: 11px; background: var(--bg2, rgba(127,127,127,.08)); padding: 8px; border-radius: var(--radius); white-space: pre-wrap; overflow-wrap: anywhere; }
+@container (max-width: 640px) { .sshca-role { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 760px) { .sshca-role { grid-template-columns: 1fr 1fr; } }
+#sshca-status .ca-howto-body ol { padding-left: 22px; margin: 4px 0; }

@@ -128,6 +128,7 @@ Values saved in the UI (`logs/settings.json`) take precedence. See [guide 10](gu
 | `logs/` | App log: `app-YYYY-MM-DD-NNN.jsonl` (one part per 16 MB), `settings.json`, `events.json`; max. 30 days / 1 GB |
 | `tls/` | Self-signed certificate |
 | `ca/` | Own certificate authority (root key only encrypted, intermediate CA, web interface certificate) |
+| `sshca/` | SSH certificate authority (`sshca.json`, keys `user_ca`/`host_ca`, 0600) |
 | `backups/` | Full backups (`*.avpbak`): manual (encrypted), automatic before updates/restores (unencrypted); `last-restore.json` |
 | `app-settings.json` | Parameters saved in the admin menu **Settings** (0600), plus a pending confirmation of network changes |
 | `app-version.json` | Version that last wrote the data (triggers the automatic backup on a version change) |

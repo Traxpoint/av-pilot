@@ -24,7 +24,7 @@ als Linux-Pakete (.deb/.rpm/tar.gz) – siehe „Linux-Pakete“ unten. Windows/
 - Persistenz: JSON in `$DATA_DIR` (Standard `./data`, im Container `/data`, .deb/.rpm: `/var/lib/av-pilot`):
   `store.json` (Verbindungen, Gruppen, Snippets) + `manuals.db` + `manuals/` (Handbücher) + `keys/` + `known_hosts` (TOFU)
   + `archives/` + `backups/` (Komplett-Sicherungen, backup.rs) + `app-version.json` + `app-settings.json` (Admin-Menü Einstellungen) + `auth.json` (Login/LDAP/OIDC, 0600) + `vaults/` (Tresore,
-  `_team.key`) + `firmware/` + `audit.jsonl` + `tls/` + `ca/` (eigene CA) + `ssh_host_ed25519`.
+  `_team.key`) + `firmware/` + `audit.jsonl` + `tls/` + `ca/` (eigene CA) + `sshca/` (SSH-CA) + `ssh_host_ed25519`.
   Periodisch erfasste Daten (Geräteabfragen, Traps) in SQLite `monitoring.db`
   (rusqlite „bundled“, WAL) – siehe `monitoring.rs`.
 
@@ -281,6 +281,19 @@ als Linux-Pakete (.deb/.rpm/tar.gz) – siehe „Linux-Pakete“ unten. Windows/
   Abgleich über Beat.ca_root/ca_rev → peer::ca_sync; Sperren fremder Zertifikate über /api/peer/ca/revoke). peer::client() prüft das
   Partner-TLS gegen die eigene Root (PEER_TLS_VERIFY auto|on|off, verify_root). Bilder: scripts/doku-screenshots/i_ca.js <lang> und
   i2_ca.js <lang> [local|partner].
+- `sshca.rs` (seit v1.75, CA-Stufe 3): SSH-CA (Schlüsselverwaltung → Reiter SSH-CA, `#keys-pane-sshca`, app.js SSHCA/loadSshCa).
+  data/sshca/: sshca.json (Meta: Settings, Rollen je Benutzergruppe, issued ≤ 2000, hosts), user_ca/host_ca (OpenSSH, 0600, unverschlüsselt).
+  Zertifikate per ssh-key 0.7 `certificate::Builder`; Key-ID `avpilot:<user>:<user|conn|host>:<serial>`. libssh2 (gebündelt 1.11) kann
+  `*-cert-v01@openssh.com` → KEIN russh nötig: AuthMethod::SshCa (`"sshca"`) → ssh_client open_session erzeugt per `sshca::ephemeral`
+  Ed25519-Schlüssel + Zertifikat (conn_minutes) und `userauth_pubkey_memory`. Kontext: `Connection.ssh_ca` (#[serde(skip)],
+  ConnCtx {user, grant, mfa_ok}) setzt `sshca::attach` in visible_conn_for_use und forward::autostart_for_user – Rechte nach dem
+  NUTZENDEN Benutzer. Host-Key-Prüfung: `sshca::check_host_blob` (Cert der eigenen Host-CA mit passendem Namen → Trusted, sonst TOFU
+  auf dem inneren Schlüssel; strenger Modus hosts_require_cert lehnt Unbekannte ab). Einrichtung: `setup_script` (POSIX-sh, root
+  oder `sudo -n`, Direktiven vor erstem Match, `sshd -T`-Werte, Sicherung .avpilot-bak, `sshd -t` + Rücksicherung, Reload) über
+  ssh_client (Heredoc `__AVPILOT_SETUP_END__`). Sperrliste = Klartext-Schlüsselliste (RevokedKeys). Health `certs` +
+  expiring_hosts (30 Tage). API /api/sshca* (GET alle, gefiltert; user-cert alle mit Rolle; Rest Admin), öffentlich /ssh-ca/{name}.
+  Kein Active-Active-Abgleich. Bilder: scripts/doku-screenshots/r_sshca.js <lang> (Testziel sshca 172.31.250.15). Tests:
+  sshca::tests, API-SSHCA-01..05, PROTO-SSHCA-01..05 (test/targets Rolle sshca, sudo), UI-34.
 - `backup.rs` (seit v1.53): Komplett-Sicherung von DATA_DIR in data/backups/*.avpbak (Kopf `AVPILOT-BACKUP 1` + JSON-Zeile
   + tar.gz; mit Passphrase STREAM-verschlüsselt: AES-256-GCM in 1-MiB-Blöcken, Nonce = 7 B Präfix + Zähler + Schluss-Flag,
   Kopf als AAD, PBKDF2 600k). SQLite (monitoring.db, devices/inventory.db) per `VACUUM INTO`; nie gesichert: backups/,

@@ -7838,8 +7838,10 @@ async function openConnModal(conn) {
   $("#f-port").value = conn ? conn.port : 22;
   $("#f-user").value = conn ? conn.username : "";
   const isKey = conn && conn.auth_method === "key";
-  $("#auth-pw").checked = !isKey;
+  const isCert = !!conn && conn.auth_method === "sshca";
+  $("#auth-pw").checked = !isKey && !isCert;
   $("#auth-key").checked = isKey;
+  $("#auth-sshca").checked = isCert;
   $("#f-password").value = conn && conn.password ? conn.password : "";
   $("#f-password").placeholder = t("conn.password.keep");
   // Passwort-Sichtbarkeit: immer ausgeblendet beim Öffnen
@@ -7912,11 +7914,13 @@ function updateAuthVisibility() {
   const proto = currentProtocol();
   const isSsh = proto === "ssh";
   const isKey = isSsh && $("#auth-key").checked;
+  const isCert = isSsh && $("#auth-sshca").checked;
   document.querySelectorAll(".only-ssh").forEach((n) => n.classList.toggle("hidden", !isSsh));
   document.querySelectorAll(".only-rdp").forEach((n) => n.classList.toggle("hidden", proto !== "rdp"));
   document.querySelectorAll(".only-shell").forEach((n) => n.classList.toggle("hidden", !(isSsh || proto === "telnet")));
   $("#wrap-user").classList.toggle("hidden", proto === "vnc");
-  $("#wrap-password").classList.toggle("hidden", isKey);
+  $("#wrap-password").classList.toggle("hidden", isKey || isCert);
+  $("#wrap-sshca").classList.toggle("hidden", !isCert);
   $("#wrap-key").classList.toggle("hidden", !isKey);
   $("#wrap-keypass").classList.toggle("hidden", !isKey);
   $("#label-password").textContent = proto === "vnc" ? t("conn.vnc_password") : t("conn.password");
@@ -8024,7 +8028,7 @@ function renderForwardsStatus() {
 
 async function saveConn() {
   const proto = currentProtocol();
-  const auth = proto === "ssh" && $("#auth-key").checked ? "key" : "password";
+  const auth = proto !== "ssh" ? "password" : $("#auth-key").checked ? "key" : $("#auth-sshca").checked ? "sshca" : "password";
   const body = {
     id: S.editingConn || "",
     name: $("#f-name").value.trim(),
@@ -8201,8 +8205,10 @@ function showKeysTab(tab) {
   });
   $("#keys-pane-keys").classList.toggle("hidden", tab !== "keys");
   $("#keys-pane-ca").classList.toggle("hidden", tab !== "ca");
+  $("#keys-pane-sshca").classList.toggle("hidden", tab !== "sshca");
   localStorage.setItem("avpilot_keys_tab", tab);
   if (tab === "ca") loadCa();
+  if (tab === "sshca") loadSshCa();
 }
 
 function openKeysModal(tab) {
@@ -8740,7 +8746,311 @@ async function caDelete() {
   } catch (err) { toast(err.message, "error"); }
 }
 
+// ---------------------------------------------------------------------------
+// SSH-Zertifizierungsstelle (CA-Stufe 3, seit v1.75)
+// ---------------------------------------------------------------------------
+const SSHCA = { st: null, groups: [], roles: [] };
+
+async function loadSshCa() {
+  try {
+    SSHCA.st = await api("/api/sshca");
+  } catch (err) { toast(err.message, "error"); return; }
+  if (SSHCA.st.admin) {
+    try { SSHCA.groups = await api("/api/user-groups"); } catch (_) { SSHCA.groups = []; }
+  }
+  renderSshCa();
+}
+
+function sshcaCopyBtn(text) {
+  const b = iconEl("button", "btn small", "copy");
+  b.title = t("sshca.copy");
+  b.onclick = async () => {
+    try { await navigator.clipboard.writeText(text); toast(t("sshca.copied")); }
+    catch (_) { prompt(t("sshca.copy"), text); }
+  };
+  return b;
+}
+
+function sshcaTime(ts) { return ts ? new Date(ts * 1000).toLocaleString(uiLocale()) : ""; }
+
+function renderSshCa() {
+  const c = SSHCA.st;
+  const admin = !!c.admin;
+  document.querySelectorAll("#keys-pane-sshca .sshca-only-new").forEach((n) => n.classList.toggle("hidden", c.exists || !admin));
+  document.querySelectorAll("#keys-pane-sshca .sshca-only-exists").forEach((n) => n.classList.toggle("hidden", !c.exists));
+  document.querySelectorAll("#keys-pane-sshca .admin-only.sshca-only-exists").forEach((n) => n.classList.toggle("hidden", !c.exists || !admin));
+  const box = $("#sshca-status");
+  box.innerHTML = "";
+  if (!c.exists) {
+    box.appendChild(el("div", "empty-hint", t(admin ? "sshca.none.admin" : "sshca.none")));
+    if (admin && c.settings) sshcaFillSettings(c.settings);
+    return;
+  }
+  const card = el("div", "ca-card");
+  const row = (label, value, cls) => {
+    const r = el("div", "ca-kv");
+    r.append(el("span", "ca-k", label), el("span", "ca-v" + (cls ? " " + cls : ""), value));
+    return r;
+  };
+  card.append(el("div", "ca-title", t("sshca.title")));
+  card.append(row(t("sshca.origin"), t("sshca.origin." + (c.origin || "own"))));
+  card.append(row(t("sshca.user_ca"), c.user_ca_fp, "mono"));
+  card.append(row(t("sshca.host_ca"), c.host_ca_fp, "mono"));
+  const btns = el("div", "btn-row");
+  for (const [f, key] of [["user_ca.pub", "sshca.dl.user"], ["host_ca.pub", "sshca.dl.host"], ["known_hosts", "sshca.dl.kh"], ["revoked_keys", "sshca.dl.rev"]]) {
+    const a = el("a", "btn small with-icon");
+    a.href = u("/ssh-ca/" + f); a.download = f; a.innerHTML = icon("download", 14) + " " + esc(t(key));
+    btns.append(a);
+  }
+  card.append(btns);
+  const how = el("details", "ca-howto");
+  how.append(el("summary", "", t("sshca.howto")));
+  const hb = el("div", "ca-howto-body");
+  hb.innerHTML = t("sshca.howto.html", { user: esc(location.origin + "/ssh-ca/user_ca.pub"), kh: esc(c.known_hosts) });
+  how.append(hb);
+  card.append(how);
+  box.append(card);
+  renderSshCaMine();
+  if (!admin) return;
+  sshcaFillSettings(c.settings);
+  renderSshCaHosts();
+  renderSshCaList();
+  sshcaFillConns();
+}
+
+function renderSshCaMine() {
+  const c = SSHCA.st;
+  const me = c.me;
+  const hint = $("#sshca-mine-hint");
+  if (!me) { hint.textContent = t("sshca.mine.nouser"); $("#btn-sshca-mine").disabled = true; return; }
+  const p = me.principals.length ? me.principals.join(", ") : t("sshca.mine.none");
+  let h = t("sshca.mine.hint", { principals: p, hours: c.max_hours });
+  if (me.source_address) h += " " + t("sshca.mine.src", { src: me.source_address });
+  if (me.force_command) h += " " + t("sshca.mine.force", { cmd: me.force_command });
+  if (c.require_mfa && !me.mfa_ok) h += " " + t("sshca.mine.mfa");
+  hint.textContent = h;
+  $("#btn-sshca-mine").disabled = !me.principals.length || (c.require_mfa && !me.mfa_ok);
+  const hrs = $("#sshca-hours");
+  hrs.max = c.max_hours;
+  if (!hrs.value || +hrs.value > c.max_hours) hrs.value = c.max_hours;
+  const sel = $("#sshca-key");
+  const cur = sel.value;
+  sel.innerHTML = "";
+  for (const k of S.keys || []) sel.appendChild(new Option(`${k.name} (${k.key_type})`, k.id));
+  sel.appendChild(new Option(t("sshca.mine.paste"), ""));
+  if (cur !== undefined && [...sel.options].some((o) => o.value === cur)) sel.value = cur;
+  $("#sshca-pub-wrap").classList.toggle("hidden", sel.value !== "");
+  const list = $("#sshca-mine-list");
+  list.innerHTML = "";
+  for (const i of c.mine || []) {
+    const r = el("div", "key-row ca-row" + (i.revoked_at ? " ca-revoked" : ""));
+    const m = el("div", "kmeta");
+    m.innerHTML = `<div class="kname">${esc(t("sshca.serial", { n: i.serial }))} <span class="kfp">${esc(i.principals.join(", "))}</span></div>`
+      + `<div class="kfp ${i.revoked_at ? "ca-expired" : ""}">${esc(i.revoked_at ? t("sshca.revoked.at", { date: sshcaTime(i.revoked_at) }) : t("sshca.valid.until", { date: sshcaTime(i.valid_before) }))}</div>`;
+    r.append(m);
+    list.append(r);
+  }
+}
+
+async function sshcaIssueMine() {
+  const keyId = $("#sshca-key").value;
+  const body = { hours: parseInt($("#sshca-hours").value) || 0 };
+  if (keyId) body.key_id = keyId; else body.public_key = $("#sshca-pub").value;
+  try {
+    const r = await api("/api/sshca/user-cert", { method: "POST", json: body });
+    mxSaveBlob(r.filename, r.certificate, "text/plain");
+    toast(t("sshca.mine.done", { file: r.filename, date: sshcaTime(r.valid_before) }));
+    await loadSshCa();
+  } catch (err) { toast(err.message, "error"); }
+}
+
+function sshcaFillSettings(s) {
+  if (!s) return;
+  $("#sshca-set-user-hours").value = s.user_hours;
+  $("#sshca-set-conn-min").value = s.conn_minutes;
+  $("#sshca-set-host-days").value = s.host_days;
+  $("#sshca-set-username").checked = !!s.include_username;
+  $("#sshca-set-mfa").checked = !!s.require_mfa;
+  $("#sshca-set-strict").checked = !!s.hosts_require_cert;
+  SSHCA.roles = (s.roles || []).map((r) => Object.assign({}, r));
+  renderSshCaRoles();
+}
+
+function renderSshCaRoles() {
+  const wrap = $("#sshca-roles");
+  wrap.innerHTML = "";
+  if (!SSHCA.roles.length) wrap.append(el("div", "empty-hint", t("sshca.roles.empty")));
+  SSHCA.roles.forEach((r, idx) => {
+    const row = el("div", "sshca-role");
+    const g = el("select", "");
+    for (const gr of SSHCA.groups) g.appendChild(new Option(gr.name + (gr.admin ? " (Admin)" : ""), gr.id));
+    g.value = r.group || (SSHCA.groups[0] && SSHCA.groups[0].id) || "";
+    r.group = g.value;
+    g.onchange = () => { r.group = g.value; };
+    const field = (key, ph, val, on) => {
+      const lab = el("label", "", "");
+      lab.append(el("span", "", t(key)));
+      const inp = el("input", "");
+      inp.type = "text"; inp.placeholder = ph; inp.value = val || "";
+      inp.oninput = () => on(inp.value);
+      lab.append(inp);
+      return lab;
+    };
+    const lg = el("label", "", "");
+    lg.append(el("span", "", t("sshca.role.group")), g);
+    const del = iconEl("button", "btn small danger", "trash-2");
+    del.title = t("sshca.role.del");
+    del.onclick = () => { SSHCA.roles.splice(idx, 1); renderSshCaRoles(); };
+    row.append(lg,
+      field("sshca.role.principals", "admin, av-ops", (r.principals || []).join(", "), (v) => { r.principals = v.split(/[,\s]+/).filter(Boolean); }),
+      field("sshca.role.src", "10.0.0.0/8", r.source_address, (v) => { r.source_address = v; }),
+      field("sshca.role.force", "", r.force_command, (v) => { r.force_command = v; }),
+      del);
+    wrap.append(row);
+  });
+}
+
+async function sshcaSaveSettings() {
+  const body = {
+    user_hours: parseInt($("#sshca-set-user-hours").value) || 0,
+    conn_minutes: parseInt($("#sshca-set-conn-min").value) || 0,
+    host_days: parseInt($("#sshca-set-host-days").value) || 0,
+    include_username: $("#sshca-set-username").checked,
+    require_mfa: $("#sshca-set-mfa").checked,
+    hosts_require_cert: $("#sshca-set-strict").checked,
+    roles: SSHCA.roles.map((r) => ({ group: r.group, principals: r.principals || [], source_address: r.source_address || "", force_command: r.force_command || "" })),
+  };
+  try {
+    SSHCA.st = await api("/api/sshca/settings", { method: "PUT", json: body });
+    renderSshCa();
+    toast(t("sshca.saved"));
+  } catch (err) { toast(err.message, "error"); }
+}
+
+function sshcaFillConns() {
+  const sel = $("#sshca-conn");
+  const cur = sel.value;
+  sel.innerHTML = "";
+  const conns = (S.connections || []).filter((c) => (c.protocol || "ssh") === "ssh").sort((a, b) => a.name.localeCompare(b.name));
+  for (const c of conns) sel.appendChild(new Option(`${c.name} (${c.username}@${c.host}:${c.port})`, c.id));
+  if (!conns.length) sel.appendChild(new Option(t("sshca.setup.noconn"), ""));
+  if (cur && conns.some((c) => c.id === cur)) sel.value = cur;
+}
+
+async function sshcaSetup(run) {
+  const conn_id = $("#sshca-conn").value;
+  if (!conn_id) { toast(t("sshca.setup.noconn"), "error"); return; }
+  const body = {
+    conn_id, run,
+    user_ca: $("#sshca-do-user").checked,
+    host_cert: $("#sshca-do-host").checked,
+    revoked: $("#sshca-do-rev").checked,
+    names: $("#sshca-names").value.split(",").map((s) => s.trim()).filter(Boolean),
+  };
+  if (run && !confirm(t("sshca.setup.confirm", { name: $("#sshca-conn").selectedOptions[0].textContent }))) return;
+  const out = $("#sshca-setup-out");
+  out.innerHTML = "";
+  out.append(el("div", "form-hint", t("sshca.setup.busy")));
+  try {
+    const r = await api("/api/sshca/setup", { method: "POST", json: body });
+    out.innerHTML = "";
+    const res = el("div", "ca-result");
+    if (run) {
+      res.append(el("div", "ca-title " + (r.ok ? "" : "ca-expired"), t(r.ok ? "sshca.setup.ok" : "sshca.setup.fail")));
+      const pre = el("pre", "sshca-pre", r.output || "");
+      res.append(pre);
+    } else {
+      const head = el("div", "btn-row");
+      head.append(el("div", "ca-title", t("sshca.setup.script.title")), sshcaCopyBtn(r.script));
+      res.append(head, el("pre", "sshca-pre", r.script));
+    }
+    if (r.host_certificate) {
+      const hc = el("div", "btn-row");
+      hc.append(el("span", "form-hint", t("sshca.setup.hostcert", { date: sshcaTime(r.valid_before) })), sshcaCopyBtn(r.host_certificate));
+      res.append(hc);
+    }
+    out.append(res);
+    await loadSshCa();
+  } catch (err) { out.innerHTML = ""; toast(err.message, "error"); }
+}
+
+function renderSshCaHosts() {
+  const wrap = $("#sshca-hosts");
+  wrap.innerHTML = "";
+  const list = SSHCA.st.hosts || [];
+  if (!list.length) { wrap.append(el("div", "empty-hint", t("sshca.hosts.empty"))); return; }
+  for (const h of list) {
+    const r = el("div", "key-row ca-row");
+    const m = el("div", "kmeta");
+    const left = Math.floor((h.valid_before * 1000 - Date.now()) / 86400000);
+    m.innerHTML = `<div class="kname">${esc(h.conn_name)} <span class="kfp">${esc(h.host)}:${h.port}</span></div>`
+      + `<div class="kfp">${esc(h.principals.join(", "))}</div>`
+      + `<div class="kfp ${left < 0 ? "ca-expired" : left < 30 ? "ca-soon" : ""}">${esc(t("sshca.valid.until", { date: sshcaTime(h.valid_before) }))} · ${esc(h.installed_at ? t("sshca.hosts.installed", { date: sshcaTime(h.installed_at) }) : t("sshca.hosts.notinstalled"))}</div>`;
+    m.title = h.fingerprint;
+    r.append(m);
+    wrap.append(r);
+  }
+}
+
+function renderSshCaList() {
+  const wrap = $("#sshca-list");
+  wrap.innerHTML = "";
+  const list = SSHCA.st.issued || [];
+  if (!list.length) { wrap.append(el("div", "empty-hint", t("sshca.list.empty"))); return; }
+  const now = Date.now() / 1000;
+  for (const i of list) {
+    const r = el("div", "key-row ca-row" + (i.revoked_at ? " ca-revoked" : ""));
+    const m = el("div", "kmeta");
+    const what = i.kind === "host" ? i.target : i.principals.join(", ") + (i.target ? " → " + i.target : "");
+    const state = i.revoked_at ? t("sshca.revoked.at", { date: sshcaTime(i.revoked_at) })
+      : i.valid_before < now ? t("sshca.expired") : t("sshca.valid.until", { date: sshcaTime(i.valid_before) });
+    m.innerHTML = `<div class="kname">${esc(t("sshca.kind." + i.kind))} · ${esc(i.user)} <span class="kfp">${esc(t("sshca.serial", { n: i.serial }))}</span></div>`
+      + `<div class="kfp">${esc(what)}</div><div class="kfp ${i.revoked_at || i.valid_before < now ? "ca-expired" : ""}">${esc(sshcaTime(i.valid_after))} – ${esc(state)}</div>`;
+    m.title = i.key_id + "\n" + i.fingerprint;
+    r.append(m);
+    if (i.kind === "user" && !i.revoked_at && i.valid_before > now) {
+      const b = el("button", "btn small danger", t("sshca.revoke"));
+      b.onclick = async () => {
+        if (!confirm(t("sshca.revoke.confirm", { n: i.serial, user: i.user }))) return;
+        try { SSHCA.st = await api(`/api/sshca/issued/${i.serial}/revoke`, { method: "POST", json: {} }); renderSshCa(); toast(t("sshca.revoked.toast")); }
+        catch (err) { toast(err.message, "error"); }
+      };
+      r.append(b);
+    }
+    wrap.append(r);
+  }
+}
+
+async function sshcaCreate(imp) {
+  const body = imp ? { import_user_key: $("#sshca-imp-user").value, import_host_key: $("#sshca-imp-host").value } : {};
+  try {
+    SSHCA.st = await api("/api/sshca", { method: "POST", json: body });
+    $("#sshca-imp-user").value = ""; $("#sshca-imp-host").value = "";
+    await loadSshCa();
+    toast(t("sshca.created"));
+  } catch (err) { toast(err.message, "error"); }
+}
+
+async function sshcaDelete() {
+  if (!confirm(t("sshca.delete.confirm"))) return;
+  try { SSHCA.st = await api("/api/sshca", { method: "DELETE" }); await loadSshCa(); }
+  catch (err) { toast(err.message, "error"); }
+}
+
+function setupSshCa() {
+  $("#btn-sshca-create").onclick = () => sshcaCreate(false);
+  $("#btn-sshca-import").onclick = () => sshcaCreate(true);
+  $("#btn-sshca-mine").onclick = sshcaIssueMine;
+  $("#sshca-key").onchange = () => $("#sshca-pub-wrap").classList.toggle("hidden", $("#sshca-key").value !== "");
+  $("#btn-sshca-role-add").onclick = () => { SSHCA.roles.push({ group: "", principals: [] }); renderSshCaRoles(); };
+  $("#btn-sshca-save").onclick = sshcaSaveSettings;
+  $("#btn-sshca-run").onclick = () => sshcaSetup(true);
+  $("#btn-sshca-script").onclick = () => sshcaSetup(false);
+  $("#btn-sshca-delete").onclick = sshcaDelete;
+}
+
 function setupCa() {
+  setupSshCa();
   document.querySelectorAll("#modal-keys [data-keys-tab]").forEach((b) => { b.onclick = () => showKeysTab(b.dataset.keysTab); });
   $("#btn-ca-create").onclick = caCreate;
   $("#btn-ca-issue").onclick = caIssue;
@@ -9177,6 +9487,7 @@ const HELP_GUIDES = [
   // Hilfe → Persönlich (Bilder: scripts/doku-screenshots/o_prefs.js)
   { id: "prefs", icon: "user", steps: ["prefs"] },
   { id: "ca", icon: "shield-check", admin: true, steps: ["ca-create", "ca-status", "ca-issue", "ca-revoke", "ca-backup", "ca-import", "ca-partner"] },
+  { id: "sshca", icon: "lock", admin: true, steps: ["sshca-mine", "sshca-roles", "sshca-setup", "sshca-conn"] },
   { id: "backup", icon: "database", admin: true, steps: ["backup-create", "backup-list", "backup-restart"] },
   { id: "macros", icon: "square-code", steps: ["mx-lib", "mx-edit", "mx-export"] },
   { id: "devapi", icon: "plug", steps: ["da-exec", "da-setup"] },
@@ -9766,6 +10077,7 @@ const ACFG_MORE = [
   { id: "stds", icon: "radar", go: async () => { await openDevicesModal("devices"); $("#btn-dev-stds").click(); } },
   { id: "firmware", icon: "hard-drive-download", go: () => openFirmwareModal() },
   { id: "ca", icon: "shield-check", go: () => openKeysModal("ca") },
+  { id: "sshca", icon: "lock", go: () => openKeysModal("sshca") },
   { id: "backup", icon: "archive", go: () => openArchiveModal() },
 ];
 
@@ -10445,6 +10757,7 @@ function init() {
   };
   $("#auth-pw").onchange = updateAuthVisibility;
   $("#auth-key").onchange = updateAuthVisibility;
+  $("#auth-sshca").onchange = updateAuthVisibility;
   document.querySelectorAll("[data-close]").forEach((b) => {
     b.onclick = () => b.closest(".modal-backdrop").classList.add("hidden");
   });

@@ -41,6 +41,7 @@ mod sftp_server;
 mod siem;
 mod snmp;
 mod ssh_client;
+mod sshca;
 mod startgate;
 mod state;
 mod statusboard;
@@ -666,6 +667,17 @@ fn app_routes(state: Arc<AppState>) -> Router {
             "/api/ca/issued/{serial}",
             get(ca::api_issued_download).delete(ca::api_issued_remove),
         )
+        .route(
+            "/api/sshca",
+            get(sshca::api_status)
+                .post(sshca::api_create)
+                .delete(sshca::api_delete),
+        )
+        .route("/api/sshca/settings", put(sshca::api_settings))
+        .route("/api/sshca/user-cert", post(sshca::api_user_cert))
+        .route("/api/sshca/setup", post(sshca::api_setup))
+        .route("/api/sshca/issued/{serial}/revoke", post(sshca::api_revoke))
+        .route("/ssh-ca/{name}", get(sshca::public_file))
         .route("/ca.crt", get(ca::public_root))
         .route("/ca.der", get(ca::public_root))
         .route("/ca.crl", get(ca::public_crl))

@@ -18,6 +18,9 @@ pub enum AuthMethod {
     #[default]
     Password,
     Key,
+    /// Kurzlebiges SSH-Benutzerzertifikat der eigenen SSH-CA (seit v1.75, sshca.rs)
+    #[serde(rename = "sshca")]
+    SshCa,
 }
 
 /// Verbindungsprotokoll: SSH (Terminal/SFTP), RDP oder VNC (Remote-Desktop), Telnet.
@@ -140,6 +143,10 @@ pub struct Connection {
     /// wird von visible_conn_for_use befüllt, niemals serialisiert).
     #[serde(skip)]
     pub jump: Option<Box<Connection>>,
+    /// Anmeldeart SSH-Zertifikat: Benutzer und Principals (nur zur Laufzeit,
+    /// von visible_conn_for_use/sshca::attach befüllt, niemals serialisiert).
+    #[serde(skip)]
+    pub ssh_ca: Option<std::sync::Arc<crate::sshca::ConnCtx>>,
 }
 
 fn is_false_bool(b: &bool) -> bool {

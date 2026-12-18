@@ -357,7 +357,22 @@ pub fn visible_conn_for_use(
         }
         conn.jump = Some(Box::new(jc));
     }
+    crate::sshca::attach(state, au.username.as_deref(), &mut conn);
     Ok(conn)
+}
+
+/// Öffentlicher Schlüssel eines Schlüssels aus der Schlüsselverwaltung, den der Benutzer
+/// nutzen darf (eigener/Legacy, Admin alle) – für eigene SSH-Zertifikate.
+pub fn usable_public_key(
+    state: &AppState,
+    au: &crate::auth::AuthUser,
+    id: &str,
+) -> Result<(String, String), ApiError> {
+    let store = state.store.rd();
+    match store.keys.iter().find(|k| k.id == id) {
+        Some(k) if key_usable(au, k) => Ok((k.public_key.clone(), k.name.clone())),
+        _ => Err(ApiError::not_found("Schlüssel nicht gefunden")),
+    }
 }
 
 /// Migration von Legacy-Verbindungen (ohne Besitzer, Zugangsdaten im Klartext
