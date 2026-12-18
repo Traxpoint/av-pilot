@@ -6,6 +6,23 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.77.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.77.0) – 2026-12-18
+
+Vendor APIs hardened / Hersteller-APIs sicherer
+
+- **Geräte-APIs über HTTPS – Zertifikat wird gemerkt:** Beim ersten Kontakt merkt sich AV Pilot das Zertifikat des Geräts (Fingerabdruck, wie beim SSH-Host-Schlüssel). Zeigt das Gerät später ein anderes, wird die Anfrage mit „Zertifikat geändert“ abgelehnt, statt Zugangsdaten an eine fremde Gegenstelle zu senden. Nach einem gewollten Zertifikatstausch: in den API-Einstellungen des Geräts „Gemerktes Zertifikat verwerfen“.
+- **Kein stiller Rückfall auf unverschlüsseltes HTTP:** Die automatische Einrichtung versucht zuerst HTTPS (443), dann 80 und 8080. Zugangsdaten über unverschlüsseltes HTTP sendet sie nur nach ausdrücklicher Bestätigung oder wenn Port und „ohne TLS“ von Hand gewählt sind.
+- **Antworten begrenzt:** Geräte-Antworten werden bis 64 KiB gelesen. Bei Crestron wird die Sitzung auch nach einem Abbruch abgemeldet. Kann die gewählte Netzwerkschnittstelle nicht benutzt werden, wird das gemeldet.
+- **Crestron-Einrichtung:** Der Zustand der Authentifizierung wird genauer erkannt und nach dem Einschalten nachgeprüft.
+- **Handbücher:** Adressen, die auf das eigene Gerät zeigen, werden auch dann abgelehnt, wenn sie sich erst über den Namen oder eine IPv6-Schreibweise dorthin auflösen.
+- **Tests:** API-DEVAPI-05 bis -07, 4 neue Unit-Tests.
+- **Device APIs over HTTPS – certificate is remembered:** on first contact AV Pilot remembers the device certificate (fingerprint, like an SSH host key). If the device later presents a different one, the request is refused with "certificate changed" instead of sending credentials to a foreign peer. After an intended certificate change: "Gemerktes Zertifikat verwerfen" (forget remembered certificate) in the device's API settings.
+- **No silent fallback to plain HTTP:** automatic setup tries HTTPS (443) first, then 80 and 8080. It sends credentials over plain HTTP only after explicit confirmation or when port and "without TLS" were chosen by hand.
+- **Bounded replies:** device replies are read up to 64 KiB. With Crestron the session is logged out even after an abort. If the chosen network interface cannot be used, this is reported.
+- **Crestron setup:** the authentication state is detected more precisely and re-checked after enabling.
+- **Manuals:** addresses pointing to the own device are also refused when they only resolve there by name or an IPv6 notation.
+- **Tests:** API-DEVAPI-05 to -07, 4 new unit tests.
+
 ## [1.76.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.76.0) – 2026-12-18
 
 LDAP and SSO login hardened / Anmeldung über LDAP und SSO sicherer

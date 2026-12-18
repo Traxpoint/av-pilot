@@ -18,6 +18,7 @@
 //! `DELETE`; ohne Methode = GET.
 
 use std::net::{IpAddr, SocketAddr};
+use std::sync::Arc;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -169,6 +170,7 @@ pub struct Exchange {
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct ApiFail {
     /// connect | auth_disabled | auth_failed | no_credentials | busy | protocol | bad_message
+    /// | cert_changed | insecure_http
     pub code: &'static str,
     pub message: String,
 }
@@ -181,6 +183,8 @@ fn fail(code: &'static str, message: impl Into<String>) -> ApiFail {
 }
 
 pub struct Target {
+    /// Datenverzeichnis (gemerkte Zertifikate der Geräte-APIs)
+    pub data_dir: std::path::PathBuf,
     pub ip: IpAddr,
     pub iface: Option<String>,
     pub profile: Profile,
@@ -195,7 +199,14 @@ async fn connect(t: &Target) -> Result<tokio::net::TcpStream, ApiFail> {
     }
     .map_err(|e| fail("connect", e.to_string()))?;
     if let Some(dev) = &t.iface {
-        let _ = crate::netif::bind_tcp(&sock, dev, t.ip.is_ipv6());
+        // Nicht stillschweigend über eine andere Schnittstelle senden: das Gerät im
+        // gewählten Netz wäre dann nicht erreichbar oder ein anderes würde antworten.
+        crate::netif::bind_tcp(&sock, dev, t.ip.is_ipv6()).map_err(|e| {
+            fail(
+                "connect",
+                format!("Schnittstelle {dev} lässt sich nicht verwenden: {e}"),
+            )
+        })?;
     }
     match tokio::time::timeout(
         CONNECT_TIMEOUT,
@@ -394,23 +405,137 @@ pub fn parse_http_message(m: &str) -> Result<(reqwest::Method, String, Option<St
     ))
 }
 
-fn http_client(iface: Option<&str>) -> Result<reqwest::Client, ApiFail> {
+/// Was die Zertifikatsprüfung der letzten HTTPS-Verbindung ergab.
+type PinState = Arc<std::sync::Mutex<Option<Result<crate::hostkeys::ApiCertCheck, String>>>>;
+
+/// Zertifikatsprüfung für Geräte-APIs: AV-Geräte haben fast immer selbstsignierte
+/// Zertifikate, eine Prüfung gegen Zertifizierungsstellen scheidet aus. Stattdessen
+/// wird das Zertifikat beim ersten Kontakt gemerkt (wie SSH-Host-Keys und RDP) und
+/// jede Änderung abgelehnt, BEVOR Benutzername und Passwort gesendet werden. Die
+/// Signatur des Handshakes wird geprüft: Die Gegenstelle muss den privaten Schlüssel
+/// zum gemerkten Zertifikat besitzen.
+#[derive(Debug)]
+struct PinVerifier {
+    data_dir: std::path::PathBuf,
+    host: String,
+    port: u16,
+    state: PinState,
+    algs: rustls::crypto::WebPkiSupportedAlgorithms,
+}
+
+impl rustls::client::danger::ServerCertVerifier for PinVerifier {
+    fn verify_server_cert(
+        &self,
+        end_entity: &rustls::pki_types::CertificateDer<'_>,
+        _intermediates: &[rustls::pki_types::CertificateDer<'_>],
+        _server_name: &rustls::pki_types::ServerName<'_>,
+        _ocsp: &[u8],
+        _now: rustls::pki_types::UnixTime,
+    ) -> Result<rustls::client::danger::ServerCertVerified, rustls::Error> {
+        let r = crate::hostkeys::check_api(&self.data_dir, &self.host, self.port, end_entity)
+            .map_err(|e| format!("{e:#}"));
+        let verdict = match &r {
+            Ok(crate::hostkeys::ApiCertCheck::Changed { .. }) => Err(rustls::Error::General(
+                "Zertifikat des Geräts hat sich geändert".into(),
+            )),
+            Ok(_) => Ok(rustls::client::danger::ServerCertVerified::assertion()),
+            Err(e) => Err(rustls::Error::General(e.clone())),
+        };
+        *self.state.lock().unwrap_or_else(|p| p.into_inner()) = Some(r);
+        verdict
+    }
+
+    fn verify_tls12_signature(
+        &self,
+        message: &[u8],
+        cert: &rustls::pki_types::CertificateDer<'_>,
+        dss: &rustls::DigitallySignedStruct,
+    ) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+        rustls::crypto::verify_tls12_signature(message, cert, dss, &self.algs)
+    }
+
+    fn verify_tls13_signature(
+        &self,
+        message: &[u8],
+        cert: &rustls::pki_types::CertificateDer<'_>,
+        dss: &rustls::DigitallySignedStruct,
+    ) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+        rustls::crypto::verify_tls13_signature(message, cert, dss, &self.algs)
+    }
+
+    fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
+        self.algs.supported_schemes()
+    }
+}
+
+fn http_client(t: &Target) -> Result<(reqwest::Client, PinState), ApiFail> {
+    let state: PinState = Arc::new(std::sync::Mutex::new(None));
     #[allow(unused_mut)]
     let mut b = reqwest::Client::builder()
         .timeout(Duration::from_secs(8))
         .connect_timeout(CONNECT_TIMEOUT)
         .redirect(reqwest::redirect::Policy::none())
-        // AV-Geräte haben fast immer selbstsignierte Zertifikate
-        .danger_accept_invalid_certs(true)
         .no_proxy()
         .user_agent(concat!("AV-Pilot/", env!("CARGO_PKG_VERSION")));
+    if t.profile.tls {
+        let provider = rustls::crypto::CryptoProvider::get_default()
+            .cloned()
+            .ok_or_else(|| fail("connect", "TLS-Bibliothek nicht bereit"))?;
+        let verifier = PinVerifier {
+            data_dir: t.data_dir.clone(),
+            host: t.ip.to_string(),
+            port: t.profile.port,
+            state: state.clone(),
+            algs: provider.signature_verification_algorithms,
+        };
+        let cfg = rustls::ClientConfig::builder_with_provider(provider)
+            .with_safe_default_protocol_versions()
+            .map_err(|e| fail("connect", e.to_string()))?
+            .dangerous()
+            .with_custom_certificate_verifier(Arc::new(verifier))
+            .with_no_client_auth();
+        b = b.use_preconfigured_tls(cfg);
+    }
     #[cfg(target_os = "linux")]
-    if let Some(i) = iface {
+    if let Some(i) = t.iface.as_deref() {
         b = b.interface(i);
     }
-    #[cfg(not(target_os = "linux"))]
-    let _ = iface;
-    b.build().map_err(|e| fail("connect", e.to_string()))
+    let c = b.build().map_err(|e| fail("connect", e.to_string()))?;
+    Ok((c, state))
+}
+
+/// Hat die Zertifikatsprüfung die Verbindung abgelehnt? Dann diese Ursache melden
+/// statt des allgemeinen Verbindungsfehlers.
+fn cert_failure(t: &Target, pin: &PinState) -> Option<ApiFail> {
+    match pin.lock().unwrap_or_else(|p| p.into_inner()).as_ref()? {
+        Ok(crate::hostkeys::ApiCertCheck::Changed { known, now }) => Some(fail(
+            "cert_changed",
+            format!(
+                "Das Zertifikat von {}:{} hat sich geändert – es wurden keine Zugangsdaten gesendet. \
+                 Gemerkt: {known}, jetzt: {now}. Wurde das Zertifikat am Gerät erneuert (z. B. nach \
+                 Firmware-Update oder Werksreset), das gemerkte Zertifikat in den API-Einstellungen \
+                 des Geräts verwerfen; sonst kann jemand im Netz die Verbindung umleiten.",
+                t.ip, t.profile.port
+            ),
+        )),
+        Err(e) => Some(fail("connect", e.clone())),
+        Ok(_) => None,
+    }
+}
+
+/// Antworttext lesen, höchstens `MAX_REPLY` Bytes (der Rest wird nicht mehr abgeholt).
+async fn read_limited(mut r: reqwest::Response) -> String {
+    let mut buf: Vec<u8> = Vec::new();
+    while buf.len() < MAX_REPLY {
+        match r.chunk().await {
+            Ok(Some(c)) => {
+                let room = MAX_REPLY - buf.len();
+                buf.extend_from_slice(&c[..c.len().min(room)]);
+            }
+            _ => break,
+        }
+    }
+    String::from_utf8_lossy(&buf).into_owned()
 }
 
 fn base_url(t: &Target) -> String {
@@ -546,24 +671,66 @@ async fn crestron_login(
 }
 
 async fn run_http(t: &Target, msgs: &[String]) -> Result<Vec<Exchange>, ApiFail> {
-    let c = http_client(t.iface.as_deref())?;
+    let (c, pin) = http_client(t)?;
     let base = base_url(t);
     let crestron = t.profile.kind == "crestron";
     let (mut jar, xsrf) = if crestron {
-        crestron_login(&c, t, &base).await?
+        match crestron_login(&c, t, &base).await {
+            Ok(x) => x,
+            Err(e) => return Err(cert_failure(t, &pin).unwrap_or(e)),
+        }
     } else {
         (Vec::new(), None)
     };
+    let r = http_exchanges(&c, t, &base, &mut jar, xsrf.as_deref(), msgs).await;
+    // Die Crestron-Sitzung immer beenden, auch wenn eine Nachricht ungültig war oder
+    // das Gerät abgelehnt hat: offene Sitzungen belegen am Gerät Plätze.
+    if crestron {
+        let _ = c
+            .get(format!("{base}/logout"))
+            .header(reqwest::header::COOKIE, cookie_header(&jar))
+            .send()
+            .await;
+    }
+    if let Some(f) = cert_failure(t, &pin) {
+        return Err(f);
+    }
+    if let Some(Ok(crate::hostkeys::ApiCertCheck::Learned(fp))) =
+        pin.lock().unwrap_or_else(|p| p.into_inner()).as_ref()
+    {
+        crate::applog::app(
+            crate::applog::Level::Info,
+            "devices",
+            "devapi.cert.learned",
+            &format!(
+                "Zertifikat der Geräte-API {}:{} gemerkt ({fp})",
+                t.ip, t.profile.port
+            ),
+            None,
+        );
+    }
+    r
+}
+
+async fn http_exchanges(
+    c: &reqwest::Client,
+    t: &Target,
+    base: &str,
+    jar: &mut Vec<(String, String)>,
+    xsrf: Option<&str>,
+    msgs: &[String],
+) -> Result<Vec<Exchange>, ApiFail> {
+    let crestron = t.profile.kind == "crestron";
     let mut out = Vec::new();
     for m in msgs {
         let (method, path, body) = parse_http_message(m).map_err(|e| fail("bad_message", e))?;
         let mut rq = c.request(method, format!("{base}{path}"));
         if crestron {
             rq = rq
-                .header(reqwest::header::COOKIE, cookie_header(&jar))
-                .header(reqwest::header::ORIGIN, &base)
+                .header(reqwest::header::COOKIE, cookie_header(jar))
+                .header(reqwest::header::ORIGIN, base)
                 .header(reqwest::header::REFERER, format!("{base}/"));
-            if let Some(x) = &xsrf {
+            if let Some(x) = xsrf {
                 rq = rq.header("CREST-XSRF-TOKEN", x);
             }
         } else if !t.username.is_empty() {
@@ -587,8 +754,8 @@ async fn run_http(t: &Target, msgs: &[String]) -> Result<Vec<Exchange>, ApiFail>
         match rq.send().await {
             Ok(r) => {
                 let st = r.status();
-                take_cookies(&mut jar, r.headers());
-                let text = r.text().await.unwrap_or_default();
+                take_cookies(jar, r.headers());
+                let text = read_limited(r).await;
                 if crestron && st == reqwest::StatusCode::FORBIDDEN && out.is_empty() {
                     return Err(fail("auth_failed", "Sitzung abgelehnt (403)"));
                 }
@@ -619,13 +786,6 @@ async fn run_http(t: &Target, msgs: &[String]) -> Result<Vec<Exchange>, ApiFail>
                 ok: false,
             }),
         }
-    }
-    if crestron {
-        let _ = c
-            .get(format!("{base}/logout"))
-            .header(reqwest::header::COOKIE, cookie_header(&jar))
-            .send()
-            .await;
     }
     Ok(out)
 }
@@ -662,7 +822,8 @@ pub fn setup_candidates(kind: &str) -> Vec<(u16, bool)> {
         "lw3" => vec![(crate::platforms::LW3_PORT, false)],
         "svsi" => vec![(crate::platforms::SVSI_PORT, false)],
         "crestron" => vec![(443, true), (80, false)],
-        "http" => vec![(80, false), (443, true), (8080, false)],
+        // verschlüsselt zuerst: unverschlüsselte Ports nur, wenn 443 geschlossen ist
+        "http" => vec![(443, true), (80, false), (8080, false)],
         _ => Vec::new(),
     }
 }
@@ -777,8 +938,6 @@ pub fn demo_reply(kind: &str, msg: &str, d: &Device) -> (String, bool) {
 // HTTP-Schnittstelle (nur Admins)
 // ---------------------------------------------------------------------------
 
-use std::sync::Arc;
-
 use axum::extract::{Path as AxPath, State};
 use axum::Json;
 use serde_json::json;
@@ -805,6 +964,7 @@ async fn resolve(host: &str) -> Result<IpAddr, ApiFail> {
 
 async fn target_for(state: &AppState, d: &Device, p: Profile) -> Result<Target, ApiFail> {
     Ok(Target {
+        data_dir: state.data_dir.clone(),
         ip: resolve(&d.host).await?,
         iface: d.interface.clone(),
         profile: p,
@@ -852,9 +1012,57 @@ fn target_json(state: &AppState, d: &Device) -> serde_json::Value {
         "api": d.api,
         "auto_kind": auto_kind(d),
         "profile": p,
+        // gemerktes TLS-Zertifikat der API (nur bei IP-Adresse als Host ohne Namensauflösung)
+        "cert_fingerprint": p_cert_fingerprint(state, d),
         "demo": crate::demo::is_demo(&d.id),
         "online": state.devices.status_online(&d.id),
     })
+}
+
+fn p_cert_fingerprint(state: &AppState, d: &Device) -> Option<String> {
+    let p = profile(d).filter(|p| p.tls)?;
+    let host = d.host.trim().trim_start_matches('[').trim_end_matches(']');
+    let ip: IpAddr = host.parse().ok()?;
+    crate::hostkeys::api_fingerprint(&state.data_dir, &ip.to_string(), p.port)
+}
+
+/// DELETE /api/devapi/{id}/cert – gemerktes TLS-Zertifikat der Geräte-API verwerfen
+/// (nach erneuertem Zertifikat am Gerät). Der nächste Kontakt merkt das neue.
+pub async fn forget_cert(
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+    AxPath(id): AxPath<String>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    crate::api::require_admin_pub(&state, &headers)?;
+    let d = state
+        .devices
+        .device(&id)
+        .ok_or_else(|| ApiError::not_found("Gerät nicht gefunden"))?;
+    let p = profile(&d).ok_or_else(|| ApiError::bad_request("Keine API eingerichtet"))?;
+    let ip = resolve(&d.host)
+        .await
+        .map_err(|e| ApiError::bad_request(e.message))?;
+    let removed = crate::hostkeys::forget_api(&state.data_dir, &ip.to_string(), p.port)
+        .map_err(ApiError::internal)?;
+    crate::api::audit_pub(
+        &state,
+        &headers,
+        "devapi.cert.forget",
+        &format!(
+            "{} ({}:{}): gemerktes Zertifikat {}",
+            d.name,
+            d.host,
+            p.port,
+            if removed {
+                "verworfen"
+            } else {
+                "war nicht vorhanden"
+            }
+        ),
+    );
+    Ok(Json(
+        json!({"ok": true, "removed": removed, "device": target_json(&state, &d)}),
+    ))
 }
 
 /// GET /api/devapi/targets – alle Geräte mit (möglicher) API.
@@ -1000,6 +1208,9 @@ pub struct SettingsBody {
     pub api: ApiSettings,
     pub username: Option<String>,
     pub password: Option<String>,
+    /// Automatische Einrichtung: unverschlüsseltes HTTP ausdrücklich zulassen, obwohl
+    /// dabei Zugangsdaten im Klartext über das Netz gehen
+    pub allow_http: bool,
 }
 
 fn check_creds(b: &SettingsBody) -> Result<(), ApiError> {
@@ -1118,6 +1329,29 @@ pub async fn setup(
             "error": fail("connect", "Kein API-Port des Geräts erreichbar"),
         })));
     };
+    // Kein stiller Rückfall auf unverschlüsseltes HTTP, wenn dabei Zugangsdaten
+    // gesendet würden: nur nach ausdrücklicher Bestätigung (oder wenn Port und
+    // „ohne TLS“ von Hand vorgegeben sind).
+    let chosen_by_hand = b.api.port == Some(port) && b.api.tls == Some(false);
+    let sends_creds = kind == "crestron"
+        || b.password.as_deref().is_some_and(|p| !p.is_empty())
+        || (b.password.is_none()
+            && crate::devices::login_password(&state.data_dir, &d.id).is_some());
+    if matches!(kind, "crestron" | "http")
+        && !tls
+        && sends_creds
+        && !b.allow_http
+        && !chosen_by_hand
+    {
+        steps.push("insecure".into());
+        return Ok(Json(json!({
+            "ok": false, "steps": steps, "port": port,
+            "error": fail(
+                "insecure_http",
+                format!("Am Gerät ist nur Port {port} ohne Verschlüsselung erreichbar. Benutzername und Passwort gingen im Klartext über das Netz."),
+            ),
+        })));
+    }
     // 2. speichern (Port nur, wenn er vom Standard abweicht)
     let api = ApiSettings {
         kind: if auto_kind(&d) == Some(kind) && d.api.kind.is_empty() {
@@ -1195,14 +1429,11 @@ pub fn crestron_enable_auth(
     let r = (|| -> anyhow::Result<&'static str> {
         c.expect(&[">"], Duration::from_secs(10))?;
         c.send("AUTH", false)?;
-        let st = c
-            .expect(&[">"], Duration::from_secs(8))?
-            .to_ascii_uppercase();
-        if !st.contains("OFF") {
-            if st.contains("ON") {
-                return Ok("already");
-            }
-            anyhow::bail!("Unerwartete Antwort auf AUTH: {}", st.trim());
+        let st = c.expect(&[">"], Duration::from_secs(8))?;
+        match crestron_auth_state(&st, "AUTH") {
+            Some(false) => {}
+            Some(true) => return Ok("already"),
+            None => anyhow::bail!("Unerwartete Antwort auf AUTH: {}", st.trim()),
         }
         c.send("AUTH ON", false)?;
         let r = c.expect(&["username:", "error", "invalid"], Duration::from_secs(10))?;
@@ -1221,9 +1452,17 @@ pub fn crestron_enable_auth(
         if ["error", "invalid", "fail", "must", "not match"]
             .iter()
             .any(|w| low.contains(w))
-            || !r.contains("ON")
         {
             anyhow::bail!("Gerät hat abgelehnt: {}", r.trim());
+        }
+        // Erfolg nicht aus dem Text raten: den Zustand noch einmal abfragen
+        c.send("AUTH", false)?;
+        let st = c.expect(&[">"], Duration::from_secs(8))?;
+        if crestron_auth_state(&st, "AUTH") != Some(true) {
+            anyhow::bail!(
+                "Authentifizierung ist nach der Einrichtung nicht eingeschaltet: {}",
+                st.trim()
+            );
         }
         if reboot {
             c.send("REBOOT", false)?;
@@ -1235,6 +1474,41 @@ pub fn crestron_enable_auth(
     c.close();
     r.map(|s| (s, transcript))
         .map_err(|e| anyhow::anyhow!("{e:#}"))
+}
+
+/// Zustand der Authentifizierung aus der Antwort auf `AUTH` lesen: Some(true) = an,
+/// Some(false) = aus, None = nicht erkennbar. Ausgewertet werden nur ganze Wörter
+/// (ON/OFF, ENABLED/DISABLED) in den Antwortzeilen; das Echo des Befehls und die
+/// Eingabeaufforderung zählen nicht, sonst verfälscht ein Gerätename wie „NVX-CONF“
+/// oder „OFFICE“ das Ergebnis.
+pub fn crestron_auth_state(output: &str, command: &str) -> Option<bool> {
+    let (mut on, mut off) = (false, false);
+    for line in output.lines() {
+        let line = line.trim();
+        // Eingabeaufforderung („NAME>“), auch mit angehängtem Befehlsecho
+        let line = match line.rfind('>') {
+            Some(p) => line[p + 1..].trim(),
+            None => line,
+        };
+        if line.is_empty() || line.eq_ignore_ascii_case(command) {
+            continue;
+        }
+        for word in line
+            .split(|c: char| !c.is_ascii_alphanumeric())
+            .filter(|w| !w.is_empty())
+        {
+            match word.to_ascii_uppercase().as_str() {
+                "ON" | "ENABLED" => on = true,
+                "OFF" | "DISABLED" => off = true,
+                _ => {}
+            }
+        }
+    }
+    match (on, off) {
+        (true, false) => Some(true),
+        (false, true) => Some(false),
+        _ => None,
+    }
 }
 
 #[derive(Deserialize)]
@@ -1439,6 +1713,44 @@ mod tests {
             lw3_unwrap("1A03", "{1A03\r\npr /x=1\r\n").is_none(),
             "noch nicht vollständig"
         );
+    }
+
+    #[test]
+    fn crestron_auth_state_ignores_prompt_and_echo() {
+        // Gerätename enthält „ON“ bzw. „OFF“: zählt nicht
+        assert_eq!(
+            crestron_auth_state("AUTH\r\nAuthentication is OFF\r\nNVX-CONF>", "AUTH"),
+            Some(false)
+        );
+        assert_eq!(
+            crestron_auth_state("OFFICE>AUTH\r\nAuthentication: ON\r\nOFFICE>", "AUTH"),
+            Some(true)
+        );
+        assert_eq!(
+            crestron_auth_state("Authentication is currently enabled.\nDM-NVX>", "AUTH"),
+            Some(true)
+        );
+        assert_eq!(
+            crestron_auth_state("authentication disabled\nX>", "AUTH"),
+            Some(false)
+        );
+        // nichts Erkennbares oder Widersprüchliches
+        assert_eq!(
+            crestron_auth_state("AUTH\r\nBad or Incomplete Command\r\nOFFICE>", "AUTH"),
+            None
+        );
+        assert_eq!(crestron_auth_state("ON or OFF\nX>", "AUTH"), None);
+        assert_eq!(
+            crestron_auth_state("CONFIRMATION pending\nX>", "AUTH"),
+            None
+        );
+        assert_eq!(crestron_auth_state("", "AUTH"), None);
+    }
+
+    #[test]
+    fn setup_prefers_encrypted_ports() {
+        assert_eq!(setup_candidates("crestron")[0], (443, true));
+        assert_eq!(setup_candidates("http")[0], (443, true));
     }
 
     #[test]

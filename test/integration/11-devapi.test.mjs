@@ -5,7 +5,12 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import net from "node:net";
 import http from "node:http";
-import { startApp, setupAdmin, createUser } from "../lib/harness.mjs";
+import https from "node:https";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { startApp, setupAdmin, createUser, hasCmd } from "../lib/harness.mjs";
 
 let app, admin, bob, lw3, svsi, cres, web, svsiBusy = false;
 const cresLog = [];
@@ -206,4 +211,154 @@ test("API-DEVAPI-04 Automatische Einrichtung (nur App-seitig) und HTTP mit Basic
   const audit = (await admin.get("/api/audit")).text;
   assert.match(audit, /devapi\.setup/);
   assert.match(audit, /devapi\.exec/);
+});
+
+/** Selbstsigniertes Zertifikat wie auf einem AV-Gerät (jedes Mal ein neues Schlüsselpaar). */
+function selfSigned(cn) {
+  const dir = mkdtempSync(join(tmpdir(), "avpilot-cert-"));
+  try {
+    execFileSync("openssl", ["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-keyout", join(dir, "k.pem"), "-out", join(dir, "c.pem"), "-days", "2", "-subj", `/CN=${cn}`], { stdio: "ignore" });
+    return { key: readFileSync(join(dir, "k.pem")), cert: readFileSync(join(dir, "c.pem")) };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+const basic = "Basic " + Buffer.from("nmos:pw").toString("base64");
+/** HTTPS-Gerät mit Basic-Auth; merkt sich, ob Zugangsdaten angekommen sind. */
+function tlsDevice(pair, seen, port = 0) {
+  const srv = https.createServer(pair, (req, res) => {
+    seen.push(req.headers.authorization || "(ohne)");
+    if (req.headers.authorization !== basic) return res.writeHead(401).end();
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ id: "node-tls", label: "TLS-Gerät" }));
+  });
+  return new Promise((r) => srv.listen(port, "127.0.0.1", () => r(srv)));
+}
+
+test("API-DEVAPI-05 HTTPS: Zertifikat wird beim ersten Kontakt gemerkt, ein anderes abgelehnt, bevor Zugangsdaten fließen", { skip: !hasCmd("openssl") && "openssl fehlt" }, async () => {
+  const seenA = [], seenB = [];
+  let srv = await tlsDevice(selfSigned("geraet-a"), seenA);
+  const port = srv.address().port;
+  try {
+    const d = await device("TLS-Gerät", { kind: "http", port, tls: true });
+    await admin.put(`/api/devapi/${d.id}`, { api: d.api, username: "nmos", password: "pw" });
+    // erster Kontakt: selbstsigniertes Zertifikat wird angenommen und gemerkt
+    let r = (await admin.post(`/api/devapi/${d.id}/test`)).json;
+    assert.ok(r.ok, JSON.stringify(r));
+    assert.deepEqual(seenA, [basic]);
+    let tgt = (await admin.get("/api/devapi/targets")).json.devices.find((x) => x.id === d.id);
+    assert.match(tgt.cert_fingerprint, /^SHA256:[A-Za-z0-9+/]{43}$/);
+    const first = tgt.cert_fingerprint;
+    // zweiter Kontakt mit demselben Zertifikat: ok
+    assert.ok((await admin.post(`/api/devapi/${d.id}/test`)).json.ok);
+    // jemand anderes antwortet auf derselben Adresse (anderes Zertifikat)
+    await new Promise((res) => srv.close(res));
+    srv.closeAllConnections?.();
+    srv = await tlsDevice(selfSigned("angreifer"), seenB, port);
+    r = (await admin.post(`/api/devapi/${d.id}/test`)).json;
+    assert.equal(r.ok, false);
+    assert.equal(r.error.code, "cert_changed", JSON.stringify(r));
+    assert.match(r.error.message, /keine Zugangsdaten gesendet/);
+    assert.deepEqual(seenB, [], "Zugangsdaten gingen an die Gegenstelle mit fremdem Zertifikat");
+    // auch über Multi-Exec
+    const mx = (await admin.post("/api/devapi/exec", { device_ids: [d.id], messages: ["GET /x"] })).json.results[0];
+    assert.equal(mx.error.code, "cert_changed");
+    assert.deepEqual(seenB, []);
+    // Verwerfen nur für Admins; danach wird das neue Zertifikat gemerkt
+    assert.ok([401, 403].includes((await bob.del(`/api/devapi/${d.id}/cert`)).status));
+    const del = await admin.del(`/api/devapi/${d.id}/cert`);
+    assert.equal(del.status, 200, del.text);
+    assert.equal(del.json.removed, true);
+    assert.equal(del.json.device.cert_fingerprint, null);
+    r = (await admin.post(`/api/devapi/${d.id}/test`)).json;
+    assert.ok(r.ok, JSON.stringify(r));
+    assert.deepEqual(seenB, [basic]);
+    tgt = (await admin.get("/api/devapi/targets")).json.devices.find((x) => x.id === d.id);
+    assert.notEqual(tgt.cert_fingerprint, first);
+    assert.match((await admin.get("/api/audit")).text, /devapi\.cert\.forget/);
+  } finally {
+    srv.close();
+    srv.closeAllConnections?.();
+  }
+});
+
+test("API-DEVAPI-06 Automatische Einrichtung: unverschlüsseltes HTTP mit Zugangsdaten nur nach Bestätigung", async (t) => {
+  // Kandidaten der Art „HTTP“: 443 (TLS), 80, 8080. Auf 127.0.0.2 lauscht nur 8080.
+  const open = (port) => new Promise((r) => {
+    const c = net.connect(port, "127.0.0.2");
+    c.on("connect", () => (c.destroy(), r(true)));
+    c.on("error", () => r(false));
+  });
+  if ((await open(443)) || (await open(80))) return t.skip("Port 80/443 auf 127.0.0.2 belegt");
+  const seen = [];
+  const srv = http.createServer((req, res) => {
+    seen.push(req.headers.authorization || "(ohne)");
+    if (req.headers.authorization !== basic) return res.writeHead(401).end();
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ label: "nur-http" }));
+  });
+  const bound = await new Promise((r) => srv.once("error", () => r(false)).listen(8080, "127.0.0.2", () => r(true)));
+  if (!bound) return t.skip("Port 8080 auf 127.0.0.2 nicht frei");
+  try {
+    const d = (await admin.post("/api/devices", { name: "Nur-HTTP", host: "127.0.0.2" })).json;
+    // mit Zugangsdaten: kein stiller Rückfall, nichts gespeichert, nichts gesendet
+    let r = (await admin.post(`/api/devapi/${d.id}/setup`, { api: { kind: "http" }, username: "nmos", password: "pw" })).json;
+    assert.equal(r.ok, false);
+    assert.equal(r.error.code, "insecure_http", JSON.stringify(r));
+    assert.equal(r.port, 8080);
+    assert.deepEqual(r.steps, ["port:443:closed", "port:80:closed", "port:8080:open", "insecure"]);
+    assert.deepEqual(seen, []);
+    const tgt = (await admin.get("/api/devapi/targets")).json.devices.find((x) => x.id === d.id);
+    assert.ok(!tgt || !tgt.has_password, "Zugangsdaten trotz Abbruch gespeichert");
+    // nach Bestätigung
+    r = (await admin.post(`/api/devapi/${d.id}/setup`, { api: { kind: "http" }, username: "nmos", password: "pw", allow_http: true })).json;
+    assert.ok(r.ok, JSON.stringify(r));
+    assert.equal(r.profile.port, 8080);
+    assert.equal(r.profile.tls, false);
+    assert.deepEqual(seen, [basic]);
+    // ohne Zugangsdaten ist keine Bestätigung nötig (es geht nichts Geheimes über das Netz)
+    const d2 = (await admin.post("/api/devices", { name: "Nur-HTTP-offen", host: "127.0.0.2" })).json;
+    r = (await admin.post(`/api/devapi/${d2.id}/setup`, { api: { kind: "http" } })).json;
+    assert.notEqual(r.error?.code, "insecure_http");
+    assert.ok(r.steps.includes("saved"));
+  } finally {
+    srv.close();
+  }
+});
+
+test("API-DEVAPI-07 Robustheit: Crestron-Abmeldung auch bei Abbruch, große Antworten begrenzt", async () => {
+  // Crestron: ungültige Nachricht bricht ab – die Sitzung am Gerät wird trotzdem beendet
+  const targets = (await admin.get("/api/devapi/targets")).json.devices;
+  const nvx = targets.find((x) => x.name === "NVX");
+  cresLog.length = 0;
+  const bad = (await admin.post("/api/devapi/exec", { device_ids: [nvx.id], messages: ["GET /Device/DeviceInfo", "GET http://fremd/"] })).json.results[0];
+  assert.equal(bad.ok, false);
+  assert.equal(bad.error.code, "bad_message");
+  assert.equal(cresLog.at(-1), "GET /logout", cresLog.join(", "));
+  // Antwort mit 8 MB: die App liest höchstens 64 KiB und bleibt schnell
+  let sent = 0;
+  const big = http.createServer((req, res) => {
+    res.writeHead(200, { "content-type": "text/plain" });
+    const chunk = "x".repeat(64 * 1024);
+    const pump = () => {
+      while (sent < 8 * 1024 * 1024) {
+        sent += chunk.length;
+        if (!res.write(chunk)) return res.once("drain", pump);
+      }
+      res.end();
+    };
+    res.on("close", () => (sent = Math.max(sent, 0)));
+    pump();
+  });
+  const bigPort = await listen(big);
+  try {
+    const d = await device("Geschwätzig", { kind: "http", port: bigPort, tls: false });
+    const r = (await admin.post("/api/devapi/exec", { device_ids: [d.id], messages: ["GET /viel"] })).json.results[0];
+    assert.ok(r.ok, JSON.stringify(r).slice(0, 300));
+    assert.ok(r.exchanges[0].received.length <= 64 * 1024 + 64, `Antwort nicht begrenzt: ${r.exchanges[0].received.length}`);
+    assert.ok(sent < 8 * 1024 * 1024, "die ganze Antwort wurde abgeholt");
+  } finally {
+    big.close();
+    big.closeAllConnections?.();
+  }
 });

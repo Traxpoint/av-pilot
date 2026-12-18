@@ -3330,8 +3330,28 @@ function daErrorBox(err, id) {
     b.type = "button";
     b.onclick = () => openDevApi(id);
     box.appendChild(b);
+  } else if (err.code === "cert_changed" && DA.cur) {
+    // im Einrichtungsdialog: gemerktes Zertifikat nach Rückfrage verwerfen
+    box.appendChild(devApiForgetCertButton());
   }
   return box;
+}
+
+function devApiForgetCertButton() {
+  const b = el("button", "btn tiny", t("devapi.cert.forget"));
+  b.type = "button";
+  b.id = "btn-devapi-cert-forget";
+  b.onclick = async () => {
+    const d = DA.cur;
+    if (!confirm(t("devapi.cert.confirm", { name: d.name, host: d.host }))) return;
+    try {
+      const r = await api(`/api/devapi/${encodeURIComponent(d.id)}/cert`, { method: "DELETE" });
+      toast(t("devapi.cert.forgotten"));
+      await devApiReloadCur(r.device);
+      openDevApi(d.id);
+    } catch (e) { toast(e.message, "error"); }
+  };
+  return b;
 }
 
 // --- Dialog „Geräte-API einrichten“ ----------------------------------------
@@ -3342,6 +3362,12 @@ function openDevApi(id) {
   $("#devapi-title").textContent = t("devapi.title") + ": " + d.name;
   $("#devapi-dev").innerHTML = `${inlineIcon("plug", 14)} ${esc(d.host)}${d.vendor ? " · " + esc(d.vendor) : ""}${d.model ? " · " + esc(d.model) : ""}` +
     (d.api.configured ? ` · <span class="muted">${esc(t("devapi.configured", { when: new Date(d.api.configured * 1000).toLocaleString() }))}</span>` : "");
+  if (d.cert_fingerprint) {
+    const c = el("div", "devapi-cert");
+    c.appendChild(el("span", "muted", t("devapi.cert", { fp: d.cert_fingerprint })));
+    c.appendChild(devApiForgetCertButton());
+    $("#devapi-dev").appendChild(c);
+  }
   const sel = $("#devapi-kind");
   sel.innerHTML = "";
   const autoLbl = d.auto_kind ? t("devapi.kind.auto", { kind: daKindName(d.auto_kind) }) : t("devapi.kind.auto.none");
@@ -3455,6 +3481,7 @@ function devApiShow(r) {
       let txt = s;
       if (a === "port") txt = t(c === "open" ? "devapi.step.port.open" : "devapi.step.port.closed", { port: b });
       else if (a === "saved") txt = t("devapi.step.saved");
+      else if (a === "insecure") txt = t("devapi.step.insecure");
       else if (a === "test") txt = t(b === "ok" ? "devapi.step.test.ok" : "devapi.step.test.fail");
       ul.appendChild(el("li", "", txt));
     }
@@ -3490,7 +3517,11 @@ async function devApiAuto() {
   const btn = $("#btn-devapi-auto");
   btn.disabled = true;
   try {
-    const r = await api(`/api/devapi/${encodeURIComponent(DA.cur.id)}/setup`, { method: "POST", json: devApiBody() });
+    let r = await api(`/api/devapi/${encodeURIComponent(DA.cur.id)}/setup`, { method: "POST", json: devApiBody() });
+    // nur ein unverschlüsselter Port: erst nach ausdrücklicher Bestätigung einrichten
+    if (r.error && r.error.code === "insecure_http" && confirm(t("devapi.http.confirm", { port: r.port }))) {
+      r = await api(`/api/devapi/${encodeURIComponent(DA.cur.id)}/setup`, { method: "POST", json: { ...devApiBody(), allow_http: true } });
+    }
     if (r.device) await devApiReloadCur(r.device);
     if (r.device) openDevApi(r.device.id);
     devApiShow(r);
