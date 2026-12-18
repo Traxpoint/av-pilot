@@ -7,7 +7,7 @@
 |---|---|
 | Sidebar panel | Show or hide the sidebar |
 | **+ Connection** | Create a new connection (Alt+N) |
-| Key | Generate, import and copy SSH keys to servers; certificate authority tab (admins) |
+| Key | Generate, import and copy SSH keys to servers; certificate authority tab (admins) and SSH CA tab (own certificate; management admins) |
 | Network tree | Devices & monitoring window: inventory, SNMP, traps (admins; others read-only) and discovery tab (admins) |
 | Lightning bolt | Macros, scripts & Multi-Exec: library on the left (folders, import/export, sharing), on the right run commands, macros and scripts on several devices |
 | Drive with arrow | Firmware repository, download addresses, TFTP/SFTP per interface; installation on devices and installation log (admins) |

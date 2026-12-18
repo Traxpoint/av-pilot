@@ -37,6 +37,7 @@ app: press **F1** and open the **Guides** tab.
 | 29 | [AV Pilot and the NETGEAR Align AppHub](guides/29-align-apphub.md) | admins |
 | 30 | [Set language and color scheme](guides/30-personal-settings.md) | all |
 | 31 | [Status display for wall and control-room screens](guides/31-status-display.md) | all (display links: admins) |
+| 32 | [SSH certificate authority: sign in with short-lived SSH certificates](guides/32-ssh-ca.md) | admins (own certificate: everyone with a role) |
 
 **Setup with environment variables** (since v1.59 easier in the admin menu **Settings**, guide 27; otherwise on the Align Controller in the app management):
 
@@ -83,6 +84,8 @@ A German version of the manual is in [docs](../README.md).
 | Upload firmware and install it on devices | yes | no |
 | Full backup, restore, demo scenarios | yes | no |
 | Manage the certificate authority | yes | no |
+| Manage the SSH CA, set up devices | yes | no |
+| Issue own SSH certificate | yes | yes (with a role) |
 | View manuals | yes | yes (maintained by admins) |
 | Macros and scripts, Multi-Exec | yes | yes (device APIs admins only) |
 | Own password and 2FA | yes | yes |

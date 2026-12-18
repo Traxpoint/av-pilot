@@ -40,6 +40,7 @@ eintragen; die Nummern entsprechen den Schritten im Text.
 | 29 | [AV Pilot und der NETGEAR Align AppHub](anleitungen/29-align-apphub.md) | Admins |
 | 30 | [Sprache und Farbschema festlegen](anleitungen/30-persoenliche-einstellungen.md) | alle |
 | 31 | [Statusanzeige für Wand- und Leitstellenbildschirme](anleitungen/31-statusanzeige.md) | alle (Anzeige-Links: Admins) |
+| 32 | [SSH-Zertifizierungsstelle: Anmeldung mit kurzlebigen SSH-Zertifikaten](anleitungen/32-ssh-zertifizierungsstelle.md) | Admins (eigenes Zertifikat: alle mit Rolle) |
 
 **Einrichtung per Umgebungsvariablen** (seit v1.59 einfacher im Admin-Menü **Einstellungen**, Anleitung 27; sonst am Align Controller in der App-Verwaltung):
 
@@ -86,6 +87,8 @@ In der App öffnet **F1** (oder das Fragezeichen in der Symbolleiste) die Hilfe 
 | Firmware hochladen und auf Geräten installieren | ja | nein |
 | Komplett-Sicherung, Wiederherstellung, Demo-Szenarien | ja | nein |
 | Zertifizierungsstelle verwalten | ja | nein |
+| SSH-CA verwalten, Geräte einrichten | ja | nein |
+| Eigenes SSH-Zertifikat ausstellen | ja | ja (mit Rolle) |
 | Handbücher ansehen | ja | ja (pflegen nur Admins) |
 | Makros und Skripte, Multi-Exec | ja | ja (Geräte-APIs nur Admins) |
 | Eigenes Passwort und 2FA | ja | ja |

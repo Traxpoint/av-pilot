@@ -682,7 +682,7 @@ describe("Weboberfläche im Browser", opt, () => {
     assert.ok(await page.isDisabled("#acfg-row-DATA_DIR input"));
     // Weitere Einstellungen: Karte öffnet Logging → Einstellungen
     await page.click('[data-acfg-tab="more"]');
-    assert.equal(await page.locator(".acfg-more-card").count(), 10);
+    assert.equal(await page.locator(".acfg-more-card").count(), 11);
     await page.locator(".acfg-more-card", { hasText: "Logging" }).click();
     await page.waitForSelector("#modal-logs:not(.hidden) #log-settings:not(.hidden)");
     assert.ok(await page.isHidden("#modal-appcfg"));
@@ -930,6 +930,39 @@ describe("Weboberfläche im Browser", opt, () => {
     await wall.waitForSelector("#sb-gate:not(.hidden)");
     assert.match(await wall.textContent("#sb-gate"), /widerrufen/);
     await ctx.close();
+  });
+
+  test("UI-34 SSH-CA: anlegen, Rolle speichern, eigenes Zertifikat herunterladen, Anmeldeart SSH-Zertifikat", async () => {
+    const admin = await setupAdminApi();
+    await admin.del("/api/sshca").catch(() => {});
+    const page = await newPage("de-DE");
+    await uiLogin(page);
+    await page.click("#btn-keys");
+    await page.click('[data-keys-tab="sshca"]');
+    await page.waitForSelector("#keys-pane-sshca:not(.hidden) #btn-sshca-create");
+    await page.click("#btn-sshca-create");
+    await page.waitForSelector("#sshca-status .ca-card");
+    assert.match(await page.textContent("#sshca-status"), /Benutzer-CA \(Fingerabdruck\)SHA256:/);
+    // Rolle: Admin-Gruppe → Principals admin, pilot
+    await page.click("#btn-sshca-role-add");
+    await page.fill("#sshca-roles .sshca-role input >> nth=0", "admin, pilot");
+    await page.click("#btn-sshca-save");
+    await page.waitForFunction(() => /pilot/.test(document.querySelector("#sshca-mine-hint").textContent));
+    assert.match(await page.textContent("#sshca-mine-hint"), /admin, pilot/);
+    // eigenes Zertifikat zu einem eingefügten öffentlichen Schlüssel
+    const kid = (await admin.post("/api/keys/generate", { name: "ui-sshca", key_type: "ed25519" })).json;
+    await page.selectOption("#sshca-key", "");
+    await page.fill("#sshca-pub", kid.public_key || (await admin.get("/api/state")).json.keys.find((k) => k.name === "ui-sshca").public_key);
+    const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#btn-sshca-mine")]);
+    assert.match(dl.suggestedFilename(), /-cert\.pub$/);
+    // Anmeldeart im Verbindungsdialog
+    await page.click("#modal-keys [data-close]");
+    await page.evaluate(() => openConnModal(null));
+    await page.check("#auth-sshca");
+    assert.equal(await page.isVisible("#wrap-sshca"), true);
+    assert.equal(await page.isVisible("#wrap-password"), false);
+    assert.equal(await page.isVisible("#wrap-key"), false);
+    await page.context().close();
   });
 
   test("UI-13 Keine JavaScript-Fehler über alle Browser-Tests", () => {

@@ -7,7 +7,7 @@
 |---|---|
 | Seitenleiste | Seitenleiste ein- oder ausblenden |
 | **+ Verbindung** | Neue Verbindung anlegen (Alt+N) |
-| Schlüssel | SSH-Schlüssel erzeugen, importieren, auf Server kopieren; Reiter Zertifizierungsstelle (Admins) |
+| Schlüssel | SSH-Schlüssel erzeugen, importieren, auf Server kopieren; Reiter Zertifizierungsstelle (Admins) und SSH-CA (eigenes Zertifikat; Verwaltung Admins) |
 | Netzwerkbaum | Fenster Geräte & Überwachung: Inventar, SNMP, Traps (Admins; andere nur lesen) und Reiter Discovery (Admins) |
 | Blitz | Makros, Skripte & Multi-Exec: links die Bibliothek (Ordner, Import/Export, Freigabe), rechts Befehle, Makros und Skripte auf mehreren Geräten ausführen |
 | Festplatte mit Pfeil | Firmware-Ablage, Download-Adressen, TFTP/SFTP je Schnittstelle; Installation auf Geräten und Installationsprotokoll (Admins) |

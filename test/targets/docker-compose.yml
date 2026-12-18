@@ -34,6 +34,11 @@ services:
     environment: { ROLE: rdp }
     depends_on: [ssh]
     networks: { avtest: { ipv4_address: 172.31.250.13 } }
+  sshca:
+    <<: *target
+    environment: { ROLE: sshca }
+    depends_on: [ssh]
+    networks: { avtest: { ipv4_address: 172.31.250.15 } }
   web:
     <<: *target
     environment: { ROLE: web }

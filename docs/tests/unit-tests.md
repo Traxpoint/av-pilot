@@ -7,7 +7,7 @@ Die Unit-Tests stehen direkt im Quelltext (`#[cfg(test)] mod tests` am Ende jede
 Sie laufen ohne Netz und ohne externe Dienste mit `cargo test --locked` (Stufe `unit`).
 Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Test im jeweiligen Modul.
 
-**Anzahl:** 301 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
+**Anzahl:** 307 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
 
 | Modul | Bereich | Tests |
 |---|---|---|
@@ -50,6 +50,7 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`siem`](#siem) | SIEM-Export (Syslog/Webhook) | 2 |
 | [`snmp`](#snmp) | SNMP-Client v1/v2c/v3: BER, USM, RFC-3414-Testvektoren, Traps | 13 |
 | [`ssh_client`](#sshclient) | SSH-Client: Verbindungsaufbau, Bastion | 2 |
+| [`sshca`](#sshca) |  | 6 |
 | [`startgate`](#startgate) |  | 2 |
 | [`statusboard`](#statusboard) |  | 7 |
 | [`sync`](#sync) | Sperren ohne Vergiftung (lk/rd/wr) | 1 |
@@ -589,6 +590,19 @@ Datei: [`src/ssh_client.rs`](../../src/ssh_client.rs) – SSH-Client: Verbindung
 |---|---|
 | `bridge_write_reports_real_errors` | Bastion-Brücke: echte Schreibfehler werden gemeldet |
 | `bridge_write_survives_would_block_and_partial_writes` | Bastion-Brücke: Teil-Schreibvorgänge und „nicht bereit“ führen nicht zu Datenverlust |
+
+## sshca
+
+Datei: [`src/sshca.rs`](../../src/sshca.rs) – 
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `grant_combines_roles` | SSH-CA-Rollen: Principals aller Gruppen werden vereinigt, Adressbeschränkung und fester Befehl nur, wenn alle Rollen sie haben, Benutzername optional als Principal |
+| `host_cert_is_trusted_only_for_own_ca_and_name` | Host-Zertifikat gilt nur, wenn es von der eigenen Host-CA stammt und den Gerätenamen enthält; sonst Vertrauen beim ersten Kontakt bzw. Ablehnung im strengen Modus |
+| `import_and_public_key_parsing` | SSH-CA-Import vorhandener Schlüssel; öffentliche Schlüssel: Zertifikate, private Schlüssel und RSA unter 2048 Bit abgelehnt |
+| `settings_validation` | SSH-CA-Einstellungen: Gültigkeiten in Grenzen, ungültige Principals/Adressen/unbekannte Gruppen abgelehnt |
+| `setup_script_contains_requested_parts` | Einrichtungsskript enthält nur die gewählten Teile (TrustedUserCAKeys, HostCertificate, RevokedKeys), Prüfung mit sshd -t und Rücksicherung |
+| `user_and_conn_certs_validate_against_ca` | SSH-Benutzer- und Verbindungszertifikate sind von der Benutzer-CA signiert, mit richtigen Principals, Laufzeit und Optionen |
 
 ## startgate
 

@@ -109,10 +109,12 @@
         <div class="auth-method only-ssh">
           <label class="radio"><input type="radio" name="auth" id="auth-pw" checked> <span data-i18n="conn.auth.password">Password</span></label>
           <label class="radio"><input type="radio" name="auth" id="auth-key"> <span data-i18n="conn.auth.key">Key</span></label>
+          <label class="radio" data-i18n-title="conn.auth.sshca.title" title="Short-lived certificate of the AV Pilot SSH CA for the signed-in user"><input type="radio" name="auth" id="auth-sshca"> <span data-i18n="conn.auth.sshca">SSH certificate</span></label>
         </div>
         <label id="wrap-password"><span id="label-password" data-i18n="conn.password">Password</span>
           <span class="pw-field"><input id="f-password" type="password" autocomplete="new-password"><button type="button" class="pw-eye" data-pw-eye="f-password" data-i18n-title="conn.password.show" title="Show password" data-icon="eye" data-icon-size="16"></button></span>
         </label>
+        <p id="wrap-sshca" class="form-hint hidden only-ssh" data-i18n="conn.auth.sshca.hint">AV Pilot creates a certificate valid for a few minutes for the signed-in user at every connection. The device must trust the SSH CA (Key management → SSH CA → Set up a device) and the user name must be one of your principals.</p>
         <label id="wrap-key" class="hidden only-ssh"><span data-i18n="conn.key">Key</span><select id="f-key"></select></label>
         <label id="wrap-keypass" class="hidden only-ssh"><span data-i18n="conn.keypass">Key passphrase</span>
           <span class="pw-field"><input id="f-keypass" type="password" autocomplete="new-password" data-i18n-ph="conn.optional" placeholder="(optional)"><button type="button" class="pw-eye" data-pw-eye="f-keypass" data-i18n-title="conn.password.show" title="Show password" data-icon="eye" data-icon-size="16"></button></span>
@@ -189,6 +191,7 @@
     <div class="help-tabs keys-tabs" role="tablist">
       <button class="help-tab with-icon active" role="tab" aria-selected="true" data-keys-tab="keys" data-icon="key-round" data-icon-size="15"><span data-i18n="keys.tab.keys">SSH keys</span></button>
       <button class="help-tab with-icon" role="tab" aria-selected="false" data-keys-tab="ca" data-icon="shield-check" data-icon-size="15" data-i18n-title="ca.tab.title" title="Own certificate authority for TLS certificates"><span data-i18n="ca.tab">Certificate authority</span></button>
+      <button class="help-tab with-icon" role="tab" aria-selected="false" data-keys-tab="sshca" data-icon="lock" data-icon-size="15" data-i18n-title="sshca.tab.title" title="SSH certificate authority: short-lived user certificates and host certificates"><span data-i18n="sshca.tab">SSH CA</span></button>
     </div>
     <div class="modal-body" id="keys-pane-keys" role="tabpanel">
       <div id="keys-list"></div>
@@ -206,6 +209,75 @@
         <label><span data-i18n="keys.gen.name">Name</span><input id="ki-name" type="text"></label>
         <label><span data-i18n="keys.import.content">Private key (OpenSSH format)</span><textarea id="ki-content" rows="6" spellcheck="false" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"></textarea></label>
         <button class="btn primary" id="btn-import-key" data-i18n="keys.import.btn">Import</button>
+      </details>
+    </div>
+    <div class="modal-body hidden" id="keys-pane-sshca" role="tabpanel">
+      <div id="sshca-status"></div>
+      <details class="key-details sshca-only-new admin-only" id="sshca-create-details" open>
+        <summary data-i18n="sshca.create">Create SSH CA</summary>
+        <p class="form-hint" data-i18n="sshca.create.hint">AV Pilot creates two Ed25519 keys: the user CA signs short-lived user certificates, the host CA signs the host keys of the devices. Devices then only trust the user CA instead of every single user key.</p>
+        <button class="btn primary" id="btn-sshca-create" data-i18n="sshca.create.btn">Create SSH CA</button>
+        <details class="ca-howto" id="sshca-import">
+          <summary data-i18n="sshca.imp">Use existing CA keys (company SSH CA)</summary>
+          <label><span data-i18n="sshca.imp.user">Private key of the user CA (OpenSSH, without passphrase)</span><textarea id="sshca-imp-user" rows="4" spellcheck="false" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"></textarea></label>
+          <label><span data-i18n="sshca.imp.host">Private key of the host CA (OpenSSH, without passphrase)</span><textarea id="sshca-imp-host" rows="4" spellcheck="false" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"></textarea></label>
+          <button class="btn" id="btn-sshca-import" data-i18n="sshca.imp.btn">Import keys</button>
+        </details>
+      </details>
+      <details class="key-details sshca-only-exists" id="sshca-mine-details" open>
+        <summary data-i18n="sshca.mine">My SSH certificate</summary>
+        <p class="form-hint" id="sshca-mine-hint"></p>
+        <div class="form-grid">
+          <label><span data-i18n="sshca.mine.key">Key</span><select id="sshca-key"></select></label>
+          <label><span data-i18n="sshca.mine.hours">Validity (hours)</span><input id="sshca-hours" type="number" min="1" max="168" value="8"></label>
+        </div>
+        <label id="sshca-pub-wrap" class="hidden"><span data-i18n="sshca.mine.pub">Public key (contents of id_ed25519.pub)</span><textarea id="sshca-pub" rows="3" spellcheck="false" placeholder="ssh-ed25519 AAAA… user@laptop"></textarea></label>
+        <button class="btn primary with-icon" id="btn-sshca-mine" data-icon="download"><span data-i18n="sshca.mine.btn">Issue and download certificate</span></button>
+        <div id="sshca-mine-list"></div>
+      </details>
+      <details class="key-details sshca-only-exists admin-only" id="sshca-roles-details" open>
+        <summary data-i18n="sshca.roles">Roles and settings</summary>
+        <p class="form-hint" data-i18n="sshca.roles.hint">Principals are the device accounts a user may log in as with a certificate (e.g. admin). They are assigned per user group; a user gets the principals of all their groups.</p>
+        <div id="sshca-roles"></div>
+        <button class="btn small with-icon" id="btn-sshca-role-add" data-icon="plus"><span data-i18n="sshca.role.add">Add role</span></button>
+        <div class="form-grid sshca-settings">
+          <label><span data-i18n="sshca.set.user_hours">Own certificates: max. hours</span><input id="sshca-set-user-hours" type="number" min="1" max="168"></label>
+          <label><span data-i18n="sshca.set.conn_minutes">Connections from AV Pilot: minutes</span><input id="sshca-set-conn-min" type="number" min="1" max="60"></label>
+          <label><span data-i18n="sshca.set.host_days">Host certificates: days</span><input id="sshca-set-host-days" type="number" min="1" max="3650"></label>
+        </div>
+        <label class="radio"><input type="checkbox" id="sshca-set-username"> <span data-i18n="sshca.set.username">The AV Pilot user name is also a principal</span></label>
+        <label class="radio"><input type="checkbox" id="sshca-set-mfa"> <span data-i18n="sshca.set.mfa">Certificates only for accounts with a second factor (TOTP) or OIDC login</span></label>
+        <label class="radio"><input type="checkbox" id="sshca-set-strict"> <span data-i18n="sshca.set.strict">Accept unknown devices only with a host certificate of this CA (no trust on first use)</span></label>
+        <button class="btn primary" id="btn-sshca-save" data-i18n="common.save">Save</button>
+      </details>
+      <details class="key-details sshca-only-exists admin-only" id="sshca-setup-details" open>
+        <summary data-i18n="sshca.setup">Set up a device</summary>
+        <p class="form-hint" data-i18n="sshca.setup.hint">For devices with an OpenSSH server (Linux). AV Pilot logs in with the chosen connection (root or sudo without password), checks the configuration with sshd -t and reloads sshd. Devices without OpenSSH (e.g. many AV devices) cannot use SSH certificates.</p>
+        <div class="form-grid">
+          <label><span data-i18n="sshca.setup.conn">SSH connection</span><select id="sshca-conn"></select></label>
+          <label><span data-i18n="sshca.setup.names">Further names in the host certificate (optional, comma-separated)</span><input id="sshca-names" type="text" placeholder="nvx-foh-1.local"></label>
+        </div>
+        <label class="radio"><input type="checkbox" id="sshca-do-user" checked> <span data-i18n="sshca.setup.user">Trust the user CA (TrustedUserCAKeys)</span></label>
+        <label class="radio"><input type="checkbox" id="sshca-do-host" checked> <span data-i18n="sshca.setup.host">Sign the host key and install it (HostCertificate)</span></label>
+        <label class="radio"><input type="checkbox" id="sshca-do-rev" checked> <span data-i18n="sshca.setup.rev">Install the revocation list (RevokedKeys)</span></label>
+        <div class="btn-row">
+          <button class="btn primary with-icon" id="btn-sshca-run" data-icon="play"><span data-i18n="sshca.setup.run">Set up automatically</span></button>
+          <button class="btn with-icon" id="btn-sshca-script" data-icon="file-code"><span data-i18n="sshca.setup.script">Show commands only</span></button>
+        </div>
+        <div id="sshca-setup-out"></div>
+      </details>
+      <details class="key-details sshca-only-exists admin-only" id="sshca-hosts-details">
+        <summary data-i18n="sshca.hosts">Signed devices</summary>
+        <div id="sshca-hosts"></div>
+      </details>
+      <details class="key-details sshca-only-exists admin-only" id="sshca-list-details">
+        <summary data-i18n="sshca.list">Issued certificates (log)</summary>
+        <div id="sshca-list"></div>
+      </details>
+      <details class="key-details sshca-only-exists admin-only" id="sshca-admin-details">
+        <summary data-i18n="sshca.manage">Manage SSH CA</summary>
+        <p class="form-hint" data-i18n="sshca.delete.hint">Deleting removes both CA keys. Devices that trust the user CA must be set up again with the new CA; issued certificates stay valid on those devices until they expire.</p>
+        <button class="btn danger" id="btn-sshca-delete" data-i18n="sshca.delete">Delete SSH CA</button>
       </details>
     </div>
     <div class="modal-body hidden" id="keys-pane-ca" role="tabpanel">

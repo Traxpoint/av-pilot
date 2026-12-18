@@ -788,6 +788,16 @@ impl Auth {
         Some(s.username.clone())
     }
 
+    /// Meldet sich der Benutzer über OIDC an (zweiter Faktor beim Identitätsanbieter)?
+    pub fn is_oidc_user(&self, username: &str) -> bool {
+        self.file
+            .rd()
+            .users
+            .iter()
+            .find(|u| u.username == username)
+            .is_some_and(|u| u.oidc_subject.is_some())
+    }
+
     pub fn totp_enabled_for(&self, username: &str) -> bool {
         self.file
             .read()

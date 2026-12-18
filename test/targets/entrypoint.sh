@@ -4,6 +4,11 @@ set -e
 case "$ROLE" in
   ssh)
     exec /usr/sbin/sshd -D -e ;;
+  sshca)
+    # SSH-CA-Tests (PROTO-SSHCA): pilot darf sudo ohne Passwort, damit AV Pilot
+    # TrustedUserCAKeys/HostCertificate einrichten kann; sshd mit PID-Datei für das Neuladen
+    echo 'pilot ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/pilot && chmod 440 /etc/sudoers.d/pilot
+    exec /usr/sbin/sshd -D -e ;;
   telnet)
     exec python3 /usr/local/bin/telnetd.py ;;
   web)

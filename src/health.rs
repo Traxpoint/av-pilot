@@ -565,8 +565,26 @@ pub fn evaluate(state: &AppState) -> Vec<Check> {
         ));
     }
     // Eigene Zertifizierungsstelle: Ablauf (seit v1.50.0)
-    if let Some((level, detail)) = crate::ca::health(&state.data_dir) {
-        out.push(check("certs", level, detail));
+    let ssh_exp = crate::sshca::expiring_hosts(&state.data_dir);
+    match crate::ca::health(&state.data_dir) {
+        Some((level, detail)) if ssh_exp.is_empty() => out.push(check("certs", level, detail)),
+        Some((_, detail)) => out.push(check(
+            "certs",
+            "warn",
+            format!(
+                "{detail}; SSH-Host-Zertifikate laufen bald ab: {}",
+                ssh_exp.join(", ")
+            ),
+        )),
+        None if !ssh_exp.is_empty() => out.push(check(
+            "certs",
+            "warn",
+            format!(
+                "SSH-Host-Zertifikate laufen bald ab: {}",
+                ssh_exp.join(", ")
+            ),
+        )),
+        None => {}
     }
     // Partner (Active-Active, seit v1.40.0)
     if let Some((level, detail)) = crate::peer::health_check() {
