@@ -1037,6 +1037,10 @@ svg.lucide-icon { display: block; flex-shrink: 0; }
 .dev-tree-tools { display: flex; gap: 6px; padding: 10px 10px 6px; }
 .dev-tree-tools input { flex: 1; min-width: 0; }
 .dev-tree-tools select { width: 120px; }
+.dev-limit { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; padding: 6px 10px; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--border); }
+.dev-limit .dev-count { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dev-limit.near .dev-count { color: var(--orange); font-weight: 600; }
+.dev-limit.full .dev-count, .dev-limit.full .dev-limit-msg { color: var(--red); font-weight: 600; }
 .dev-tree-actions { display: flex; gap: 6px; padding: 0 10px 8px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
 .dev-tree { flex: 1; overflow: auto; padding: 4px 0; }
 .dev-legend { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 10px; border-top: 1px solid var(--border); }

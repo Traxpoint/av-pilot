@@ -10,6 +10,13 @@ Es gibt zwei Wege, Geräte ins Inventar zu bringen:
 - **automatisch** über die Netzwerk-Discovery ([Anleitung 4](04-discovery-snmp.md)), empfohlen für viele Geräte,
 - **von Hand**, wie hier beschrieben.
 
+> **Höchstens 500 Geräte.** Das Inventar fasst fest höchstens 500 Geräte; die Grenze lässt sich nicht
+> ändern (seit v1.73.0). Der Zähler unter den Knöpfen zeigt **x / 500 Geräte** (orange ab 450, rot bei
+> 500). Ist die Grenze erreicht, ist **+ Gerät** gesperrt; Discovery, Import und Demo-Szenarien legen
+> keine neuen Geräte mehr an, aktualisieren bekannte aber weiter. Löschen Sie Geräte, die Sie nicht
+> mehr brauchen, um wieder Platz zu schaffen. Enthält ein Inventar schon mehr als 500 Geräte (z. B. aus
+> einer älteren Version oder Sicherung), wird nichts gelöscht – nur neue Geräte sind gesperrt.
+
 ## Gerät von Hand anlegen
 
 ![Neues Gerät anlegen](../bilder/06-geraet-anlegen.png)

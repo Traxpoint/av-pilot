@@ -89,7 +89,8 @@ async function api(path, opts = {}) {
   let data = null;
   const ct = res.headers.get("content-type") || "";
   if (ct.includes("application/json")) data = await res.json();
-  if (!res.ok) throw new Error((data && data.error) || `HTTP ${res.status}`);
+  // bekannte Fehlercodes (z. B. device_limit) in der Sprache des Benutzers anzeigen
+  if (!res.ok) throw new Error(authErrorText((data && data.error) || `HTTP ${res.status}`));
   return data;
 }
 
@@ -3905,8 +3906,10 @@ async function importDiscovered() {
   }
   try {
     const res = await api("/api/devices/import", { method: "POST", json: items });
-    $("#disc-import-status").textContent = t("disc.import.done", { c: res.created, u: res.updated });
-    toast(t("disc.import.done", { c: res.created, u: res.updated }));
+    let msg = t("disc.import.done", { c: res.created, u: res.updated });
+    if (res.skipped) msg += " · " + t("disc.import.skipped", { s: res.skipped, max: res.device_limit || 500 });
+    $("#disc-import-status").textContent = msg;
+    toast(msg, res.skipped ? "error" : "ok");
     loadDevices();
   } catch (e) {
     $("#disc-import-status").textContent = e.message;
@@ -4158,7 +4161,9 @@ async function devLiveRefresh() {
   try {
     const r = await api("/api/devices");
     DEV.list = r.devices || [];
+    if (r.device_limit) DEV.limit = r.device_limit;
     syncSideDevices(DEV.list);
+    renderDevLimit();
     renderDevTree();
     const d = DEV.view === "device" && DEV.list.find((x) => x.id === DEV.sel);
     const hs = $("#dev-head-status");
@@ -4209,9 +4214,11 @@ async function loadDevices(keepSel = true) {
     DEV.list = r.devices || [];
     DEV.settings = r.settings || {};
     DEV.info = r;
+    if (r.device_limit) DEV.limit = r.device_limit;
     applyCustomStds(r.custom_standards);
     syncSideDevices(DEV.list);
     renderLegend();
+    renderDevLimit();
     if (!keepSel || (DEV.sel && !DEV.list.some((d) => d.id === DEV.sel))) DEV.sel = null;
     renderDevTree();
     renderDevDetail();
@@ -4305,6 +4312,27 @@ function countDevices(node) {
   let n = node.devices.length;
   for (const c of node.children.values()) n += countDevices(c);
   return n;
+}
+
+// Feste Geräte-Obergrenze (Server: devices::MAX_DEVICES, nicht einstellbar): Zähler „x / 500“,
+// Hinweis bei erreichter/überschrittener Grenze, „Gerät“-Knopf dann gesperrt.
+function renderDevLimit() {
+  const box = $("#dev-limit");
+  if (!box) return;
+  const max = DEV.limit || 500;
+  const n = DEV.list.length;
+  const full = n >= max;
+  box.classList.remove("hidden");
+  box.classList.toggle("full", full);
+  box.classList.toggle("near", !full && n >= Math.floor(max * 0.9));
+  box.title = t("dev.count.title", { max });
+  $("#dev-count").textContent = t("dev.count", { n, max });
+  $("#dev-limit-msg").textContent = n > max ? t("dev.limit.over", { n, max }) : full ? t("dev.limit.full", { max }) : "";
+  const btn = $("#btn-dev-new");
+  if (btn) {
+    btn.disabled = full;
+    btn.title = full ? t("dev.limit.full", { max }) : t("dev.new.title");
+  }
 }
 
 function renderDevTree() {
@@ -5400,6 +5428,7 @@ async function renderDemoView(pane) {
     const ul = el("ul", "demo-result-list");
     const items = [
       t("demo.loaded.toast", { d: s.devices, c: s.connections, a: s.alerts, o: s.open_alerts }),
+      s.devices_skipped ? t("demo.skipped", { s: s.devices_skipped, max: DEV.limit || 500 }) : "",
       t("demo.result.nets", { n: s.networks || 0, where: t("dev.title") + " → " + t("sbd.btn") }),
       s.ack_group ? t("demo.result.group", { name: s.ack_group }) : "",
       t("demo.result.macros", { n: s.macros || 0 }),
@@ -5460,7 +5489,9 @@ async function demoAction(id, what, question, btn) {
       const r = await api(`/api/demo/${encodeURIComponent(id)}/load`, { method: "POST", json: { days: DEV.demoDays || 7 } });
       const s = r.summary || {};
       DEV.demoLast = { id, summary: s };
-      toast(t("demo.loaded.toast", { d: s.devices, c: s.connections, a: s.alerts, o: s.open_alerts }));
+      let msg = t("demo.loaded.toast", { d: s.devices, c: s.connections, a: s.alerts, o: s.open_alerts });
+      if (s.devices_skipped) msg += " · " + t("demo.skipped", { s: s.devices_skipped, max: DEV.limit || 500 });
+      toast(msg, s.devices_skipped ? "error" : "ok");
     } else {
       if (DEV.demoLast && (id === "all" || DEV.demoLast.id === id)) DEV.demoLast = null;
       const r = await api(`/api/demo/${encodeURIComponent(id)}/remove`, { method: "POST" });

@@ -180,6 +180,9 @@ describe("Weboberfläche im Browser", opt, () => {
     await page.click("#btn-devices");
     await page.waitForSelector("#win-devices:not(.hidden)");
     await page.waitForSelector('#dev-tree :text("UI-Stagebox")');
+    // feste Obergrenze: Zähler „x / 500 Geräte“, „+ Gerät“ bleibt frei
+    assert.match(await page.textContent("#dev-count"), /^\d+ \/ 500 Geräte$/);
+    assert.equal(await page.isDisabled("#btn-dev-new"), false);
     await page.context().close();
   });
 
