@@ -6,6 +6,28 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.74.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.74.0) – 2026-12-18
+
+SSH, tunnels, SFTP and Multi-Exec made more robust / SSH, Tunnel, SFTP und Multi-Exec robuster
+
+- **SSH-Aufbau mit Zeitlimit:** Eine Gegenstelle, die die Verbindung annimmt und dann schweigt, blockiert nicht mehr dauerhaft (15 Sekunden). Das gilt für Terminal, SFTP, Multi-Exec, Tunnel und Firmware-Installation.
+- **Bekannte Host-Schlüssel:** `known_hosts` wird unter einer gemeinsamen Sperre gelesen und atomar geschrieben. Bei gleichzeitigen Verbindungen gehen keine Einträge mehr verloren; ist die Datei nicht lesbar, wird die Verbindung abgelehnt, statt alle Schlüssel neu zu lernen.
+- **Verbindungen über einen Jump-Host** brechen bei großen Datenmengen nicht mehr ab.
+- **Multi-Exec:** Das Ergebnis zeigt jetzt Exit-Status und Fehlerausgabe; „OK“ gibt es nur bei Exit-Status 0. Die Ausgabe ist auf 1 MiB je Gerät begrenzt. Neue Einstellung **`MULTIEXEC_TIMEOUT`** (Standard 60 Sekunden, 5 bis 3600; Einstellungen → System): Läuft ein Befehl länger, wird er als Zeitüberschreitung gemeldet.
+- **Tunnel:** Stoppen und Abmelden beenden auch bestehende Verbindungen; ungenutzte Verbindungen enden nach 2 Stunden. Höchstens 64 gleichzeitige Verbindungen je Regel und 4 gleichzeitige SSH-Anmeldungen, damit ein Browser über SOCKS keine Anmeldesperre am Zielgerät auslöst. SOCKS5: nach 5 Fehlversuchen in 60 Sekunden werden weitere abgewiesen.
+- **SFTP:** Downloads werden gestreamt statt bis zu 512 MB im Arbeitsspeicher zu halten. Aufeinanderfolgende Aktionen nutzen dieselbe Anmeldung (45 Sekunden). Abgebrochene Uploads hinterlassen keine Teil-Datei.
+- **SFTP-Server (Firmware):** Dateien bis 512 MB wie in der Firmware-Ablage; größere werden mit einem Eintrag im Protokoll abgelehnt.
+- **Terminal:** Eine Größenänderung des Fensters geht nicht mehr verloren.
+- **Tests:** API-TERM-04, PROTO-SSH-08/09, PROTO-SFTP-02/03, PROTO-FWD-04 bis -06, PROTO-MULTI-03/04, 4 neue Unit-Tests.
+- **SSH handshake with a time limit:** a peer that accepts the connection and then stays silent no longer blocks forever (15 seconds). This applies to terminal, SFTP, Multi-Exec, tunnels and firmware installation.
+- **Known host keys:** `known_hosts` is read under a shared lock and written atomically. Parallel connections no longer lose entries; if the file cannot be read, the connection is refused instead of re-learning all keys.
+- **Connections through a jump host** no longer break under heavy data.
+- **Multi-Exec:** the result now shows exit status and error output; "OK" only for exit status 0. Output is limited to 1 MiB per device. New setting **`MULTIEXEC_TIMEOUT`** (default 60 seconds, 5 to 3600; Settings → System): a command running longer is reported as timed out.
+- **Tunnels:** stopping and signing out also end existing connections; idle connections end after 2 hours. At most 64 concurrent connections per rule and 4 concurrent SSH logins, so a browser using SOCKS does not trigger a login lock on the target. SOCKS5: after 5 failed attempts within 60 seconds further ones are refused.
+- **SFTP:** downloads are streamed instead of holding up to 512 MB in memory. Consecutive actions reuse the same login (45 seconds). Aborted uploads leave no partial file.
+- **SFTP server (firmware):** files up to 512 MB as in the firmware store; larger ones are refused with a log entry.
+- **Terminal:** a window resize is no longer lost.
+- **Tests:** API-TERM-04, PROTO-SSH-08/09, PROTO-SFTP-02/03, PROTO-FWD-04 to -06, PROTO-MULTI-03/04, 4 new unit tests.
 ## [1.73.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.73.0) – 2026-12-18
 
 Fixed limit of 500 devices / Feste Obergrenze von 500 Geräten

@@ -100,6 +100,7 @@ Values saved in the UI (`logs/settings.json`) take precedence. See [guide 10](gu
 | `AVPILOT_TOKEN` | *(empty)* | Only on the very first start: initial password for `admin`. Not an API token |
 | `RUST_LOG` | `info` | Level of the console output |
 | `HOSTNAME` | host name of the container | Name of this node in mails, webhooks and syslog messages |
+| `MULTIEXEC_TIMEOUT` | `60` | Multi-Exec: maximum run time of a command per connection in seconds (5–3600) |
 | `NETWORK_MODE` | `auto` | `auto` = detect whether the container sees the controller's network cards · `host` = full functionality · `bridge` = own container network: multicast detection skipped, hints in discovery and firmware ([guide 29](guides/29-align-apphub.md)) |
 | `SETTINGS_OVERRIDE` | `on` | `off` = ignore all values saved in the admin menu **Settings** (emergency brake if a value prevents access). Environment variable only |
 | `PEER_URL` | *(empty)* | Active-active: address of the second AV Pilot node, e.g. `https://10.0.0.2:8080` (empty = no redundancy) |

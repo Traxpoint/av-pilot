@@ -7,7 +7,7 @@ Die Unit-Tests stehen direkt im Quelltext (`#[cfg(test)] mod tests` am Ende jede
 Sie laufen ohne Netz und ohne externe Dienste mit `cargo test --locked` (Stufe `unit`).
 Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Test im jeweiligen Modul.
 
-**Anzahl:** 297 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
+**Anzahl:** 301 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
 
 | Modul | Bereich | Tests |
 |---|---|---|
@@ -27,7 +27,7 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`devapi`](#devapi) |  | 5 |
 | [`devices`](#devices) | Geräte-Inventar, Eingaben, Rechte für Betrachter, Trap-Verarbeitung | 14 |
 | [`discovery`](#discovery) | Discovery: Ziel-Parser, Grenzen, Schnittstellenprüfung | 6 |
-| [`forward`](#forward) | Port-Weiterleitungen: CIDR-Listen, Bind-Regeln, SOCKS5 | 6 |
+| [`forward`](#forward) | Port-Weiterleitungen: CIDR-Listen, Bind-Regeln, SOCKS5 | 8 |
 | [`fsutil`](#fsutil) |  | 3 |
 | [`fwjobs`](#fwjobs) |  | 5 |
 | [`fwsvc`](#fwsvc) |  | 7 |
@@ -49,6 +49,7 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`rng`](#rng) | Systemzufall (getrandom) für Schlüssel, Salze, Nonces | 1 |
 | [`siem`](#siem) | SIEM-Export (Syslog/Webhook) | 2 |
 | [`snmp`](#snmp) | SNMP-Client v1/v2c/v3: BER, USM, RFC-3414-Testvektoren, Traps | 13 |
+| [`ssh_client`](#sshclient) | SSH-Client: Verbindungsaufbau, Bastion | 2 |
 | [`startgate`](#startgate) |  | 2 |
 | [`statusboard`](#statusboard) |  | 7 |
 | [`sync`](#sync) | Sperren ohne Vergiftung (lk/rd/wr) | 1 |
@@ -324,9 +325,11 @@ Datei: [`src/forward.rs`](../../src/forward.rs) – Port-Weiterleitungen: CIDR-L
 |---|---|
 | `bind_addr_parsing` | Bind-Adressen von Weiterleitungen werden geprüft |
 | `cidr_allowlist` | CIDR-Freigabelisten (FORWARD_ALLOW/WEB_ALLOW) treffen richtig |
+| `gate_limits_parallel_logins_and_honours_stop` | Tunnel: höchstens so viele SSH-Anmeldungen gleichzeitig wie erlaubt; Wartende geben beim Stoppen auf |
 | `policy_parsing` | Freigabe-Richtlinie für Weiterleitungen wird gelesen |
 | `remote_target_loopback_admin_only` | Remote-Weiterleitung auf Loopback/localhost/0.0.0.0 nur für Admins |
 | `rule_checks` | Weiterleitungsregeln: offene SOCKS-Proxys ohne Anmeldung werden abgelehnt |
+| `socks_failures_block_source_ip_but_not_known_good_logins` | SOCKS5: nach 5 Fehlversuchen wird die Quell-IP 60 s abgewiesen; andere Adressen und bekannte Zugangsdaten bleiben unberührt |
 | `socks_handshake_auth` | SOCKS5-Handshake mit Benutzername/Passwort (RFC 1929) |
 
 ## fsutil
@@ -577,6 +580,15 @@ Datei: [`src/snmp.rs`](../../src/snmp.rs) – SNMP-Client v1/v2c/v3: BER, USM, R
 | `v2c_get_against_fake_agent` | SNMPv2c-GET gegen simulierten Agenten |
 | `v2c_trap_and_inform` | SNMPv2c-Trap und -Inform werden gelesen, Inform bestätigt |
 | `v3_message_auth_and_priv_roundtrip` | SNMPv3-Nachricht mit Authentifizierung und Verschlüsselung |
+
+## ssh_client
+
+Datei: [`src/ssh_client.rs`](../../src/ssh_client.rs) – SSH-Client: Verbindungsaufbau, Bastion
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `bridge_write_reports_real_errors` | Bastion-Brücke: echte Schreibfehler werden gemeldet |
+| `bridge_write_survives_would_block_and_partial_writes` | Bastion-Brücke: Teil-Schreibvorgänge und „nicht bereit“ führen nicht zu Datenverlust |
 
 ## startgate
 

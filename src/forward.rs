@@ -1,13 +1,13 @@
 #[allow(unused_imports)]
 use crate::sync::{LockExt, RwLockExt};
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::io::{Read, Write};
 use std::net::{IpAddr, TcpListener, TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::{bail, Context, Result};
 use serde::Serialize;
@@ -16,6 +16,113 @@ use ssh2::Channel;
 use crate::models::{Connection, ForwardRule, ForwardType};
 use crate::ssh_client::open_session;
 use crate::state::AppState;
+
+/// Höchstzahl gleichzeitiger Verbindungen je Weiterleitung (-L/-D). Jede
+/// Verbindung hält einen Thread und eine SSH-Anmeldung am Ziel.
+const MAX_TUNNEL_CONNS: usize = 64;
+/// So viele SSH-Anmeldungen einer Weiterleitung dürfen gleichzeitig im Aufbau
+/// sein. Ein Browser über SOCKS öffnet Dutzende Verbindungen auf einmal; ohne
+/// Bremse laufen die in die Grenzen des Zielgeräts (z. B. sshd MaxStartups).
+const MAX_PARALLEL_LOGINS: usize = 4;
+/// Eine Tunnel-Verbindung ohne Datenverkehr wird nach dieser Zeit beendet.
+const TUNNEL_IDLE: Duration = Duration::from_secs(2 * 3600);
+/// SOCKS5-Anmeldung: so viele Fehlversuche je Quell-IP …
+const SOCKS_MAX_FAILS: u32 = 5;
+/// … innerhalb dieses Fensters; danach wird die IP bis zum Ablauf abgewiesen.
+const SOCKS_FAIL_WINDOW: Duration = Duration::from_secs(60);
+
+/// Zählende Sperre (Semaphor) für gleichzeitige SSH-Anmeldungen.
+struct Gate {
+    free: Mutex<usize>,
+    cv: std::sync::Condvar,
+}
+
+struct GatePermit<'a>(&'a Gate);
+
+impl Gate {
+    fn new(n: usize) -> Self {
+        Gate {
+            free: Mutex::new(n),
+            cv: std::sync::Condvar::new(),
+        }
+    }
+    /// Wartet auf einen freien Platz; None, wenn vorher gestoppt wird.
+    fn acquire(&self, stop: &AtomicBool) -> Option<GatePermit<'_>> {
+        let mut free = self.free.lk();
+        loop {
+            if stop.load(Ordering::SeqCst) {
+                return None;
+            }
+            if *free > 0 {
+                *free -= 1;
+                return Some(GatePermit(self));
+            }
+            free = self
+                .cv
+                .wait_timeout(free, Duration::from_millis(200))
+                .map(|(g, _)| g)
+                .unwrap_or_else(|e| e.into_inner().0);
+        }
+    }
+}
+
+impl Drop for GatePermit<'_> {
+    fn drop(&mut self) {
+        *self.0.free.lk() += 1;
+        self.0.cv.notify_one();
+    }
+}
+
+/// Zählt eine aktive Tunnel-Verbindung, solange der Wert lebt.
+struct ActiveConn(Arc<AtomicUsize>);
+
+impl Drop for ActiveConn {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// Zustand der SOCKS5-Anmeldung einer Weiterleitung.
+#[derive(Default)]
+struct SocksAuth {
+    /// SHA-256 der zuletzt erfolgreichen Kombination (spart PBKDF2 je Verbindung).
+    cache: Mutex<Option<[u8; 32]>>,
+    /// Nur eine Passwortprüfung (PBKDF2, 600 000 Runden) gleichzeitig.
+    verify: Mutex<()>,
+    /// Fehlversuche je Quell-IP: (Anzahl, Beginn des Fensters).
+    fails: Mutex<HashMap<IpAddr, (u32, Instant)>>,
+}
+
+impl SocksAuth {
+    /// true = diese Quell-IP hat zu viele Fehlversuche und wird abgewiesen.
+    fn blocked(&self, peer: Option<IpAddr>) -> bool {
+        let Some(ip) = peer else { return false };
+        let mut f = self.fails.lk();
+        match f.get(&ip) {
+            Some((n, since)) if since.elapsed() < SOCKS_FAIL_WINDOW => *n >= SOCKS_MAX_FAILS,
+            Some(_) => {
+                f.remove(&ip);
+                false
+            }
+            None => false,
+        }
+    }
+    fn note_failure(&self, peer: Option<IpAddr>) {
+        let Some(ip) = peer else { return };
+        let mut f = self.fails.lk();
+        if f.len() >= 1024 {
+            f.retain(|_, (_, since)| since.elapsed() < SOCKS_FAIL_WINDOW);
+            if f.len() >= 1024 {
+                f.clear();
+            }
+        }
+        let e = f.entry(ip).or_insert((0, Instant::now()));
+        if e.1.elapsed() >= SOCKS_FAIL_WINDOW {
+            *e = (0, Instant::now());
+        }
+        e.0 += 1;
+    }
+}
 
 pub struct ForwardHandle {
     pub stop: Arc<AtomicBool>,
@@ -445,7 +552,10 @@ fn run_listener(
     } else {
         Some(forward_allowlist())
     };
-    let auth_cache: Arc<Mutex<Option<[u8; 32]>>> = Arc::new(Mutex::new(None));
+    let auth = Arc::new(SocksAuth::default());
+    let logins = Arc::new(Gate::new(MAX_PARALLEL_LOGINS));
+    let active = Arc::new(AtomicUsize::new(0));
+    let mut last_full_warn: Option<Instant> = None;
 
     while !handle.stop.load(Ordering::SeqCst) {
         match listener.accept() {
@@ -462,18 +572,39 @@ fn run_listener(
                         continue;
                     }
                 }
+                if active.load(Ordering::SeqCst) >= MAX_TUNNEL_CONNS {
+                    if last_full_warn.is_none_or(|t| t.elapsed() > Duration::from_secs(30)) {
+                        last_full_warn = Some(Instant::now());
+                        tracing::warn!(
+                            "Weiterleitung {}:{}: Obergrenze von {MAX_TUNNEL_CONNS} gleichzeitigen Verbindungen erreicht – weitere werden abgewiesen",
+                            rule.bind_addr,
+                            rule.bind_port
+                        );
+                    }
+                    drop(sock);
+                    continue;
+                }
+                active.fetch_add(1, Ordering::SeqCst);
+                let counted = ActiveConn(active.clone());
                 let dd = data_dir.to_path_buf();
                 let c = conn.clone();
                 let r = rule.clone();
-                let cache = auth_cache.clone();
+                let auth = auth.clone();
+                let logins = logins.clone();
+                let stop = handle.stop.clone();
                 thread::spawn(move || {
+                    let _counted = counted;
+                    let t = Tunnel {
+                        data_dir: &dd,
+                        conn: &c,
+                        logins: &logins,
+                        stop: &stop,
+                    };
                     if r.ftype == ForwardType::Dynamic {
-                        if let Err(e) = socks5_tunnel(&dd, &c, &r, &cache, sock) {
+                        if let Err(e) = socks5_tunnel(&t, &r, &auth, sock, Some(peer.ip())) {
                             tracing::debug!("SOCKS5-Tunnel beendet: {e:#}");
                         }
-                    } else if let Err(e) =
-                        direct_tunnel(&dd, &c, &r.target_host, r.target_port, sock)
-                    {
+                    } else if let Err(e) = direct_tunnel(&t, &r.target_host, r.target_port, sock) {
                         tracing::debug!("Tunnel beendet: {e:#}");
                     }
                 });
@@ -487,21 +618,35 @@ fn run_listener(
     Ok(())
 }
 
+/// Was jede Tunnel-Verbindung einer Weiterleitung braucht.
+struct Tunnel<'a> {
+    data_dir: &'a Path,
+    conn: &'a Connection,
+    logins: &'a Gate,
+    stop: &'a AtomicBool,
+}
+
+impl Tunnel<'_> {
+    /// SSH-Anmeldung und Kanal zum Ziel; höchstens `MAX_PARALLEL_LOGINS` zugleich.
+    fn open_channel(&self, host: &str, port: u16) -> Result<(ssh2::Session, Channel)> {
+        let _permit = self
+            .logins
+            .acquire(self.stop)
+            .ok_or_else(|| anyhow::anyhow!("Weiterleitung wurde gestoppt"))?;
+        let sess = open_session(self.conn, self.data_dir)?;
+        let chan = sess
+            .channel_direct_tcpip(host, port, None)
+            .with_context(|| format!("Kanal zu {host}:{port} fehlgeschlagen"))?;
+        sess.set_blocking(false);
+        Ok((sess, chan))
+    }
+}
+
 /// Öffnet eine neue SSH-Session und einen direct-tcpip-Kanal, dann Pump-Loop.
-fn direct_tunnel(
-    data_dir: &Path,
-    conn: &Connection,
-    target_host: &str,
-    target_port: u16,
-    sock: TcpStream,
-) -> Result<()> {
-    let sess = open_session(conn, data_dir)?;
-    let chan = sess
-        .channel_direct_tcpip(target_host, target_port, None)
-        .with_context(|| format!("Kanal zu {target_host}:{target_port} fehlgeschlagen"))?;
-    sess.set_blocking(false);
+fn direct_tunnel(t: &Tunnel, target_host: &str, target_port: u16, sock: TcpStream) -> Result<()> {
+    let (_sess, chan) = t.open_channel(target_host, target_port)?;
     sock.set_nonblocking(true)?;
-    pump(chan, sock);
+    pump(chan, sock, t.stop);
     Ok(())
 }
 
@@ -516,7 +661,8 @@ fn direct_tunnel(
 /// rechnen muss.
 fn socks_credentials_ok(
     rule: &ForwardRule,
-    cache: &Mutex<Option<[u8; 32]>>,
+    auth: &SocksAuth,
+    peer: Option<IpAddr>,
     user: &str,
     pass: &str,
 ) -> bool {
@@ -534,13 +680,26 @@ fn socks_credentials_ok(
     h.update([0u8]);
     h.update(pass.as_bytes());
     let digest: [u8; 32] = h.finalize().into();
-    if cache.lk().as_ref() == Some(&digest) {
+    if auth.cache.lk().as_ref() == Some(&digest) {
+        return true;
+    }
+    // Zu viele Fehlversuche von dieser Adresse: ohne Rechenarbeit abweisen.
+    // Wer die richtigen Zugangsdaten schon einmal benutzt hat, kommt über den
+    // Cache oben weiter hinein.
+    if auth.blocked(peer) {
+        return false;
+    }
+    // Eine Prüfung zur Zeit: PBKDF2 mit 600 000 Runden soll sich aus dem LAN
+    // nicht beliebig oft parallel anstoßen lassen.
+    let _one = auth.verify.lk();
+    if auth.cache.lk().as_ref() == Some(&digest) {
         return true;
     }
     if crate::auth::verify_password(pass, hash) {
-        *cache.lk() = Some(digest);
+        *auth.cache.lk() = Some(digest);
         true
     } else {
+        auth.note_failure(peer);
         false
     }
 }
@@ -549,7 +708,8 @@ fn socks_credentials_ok(
 fn socks5_handshake<S: Read + Write>(
     sock: &mut S,
     rule: &ForwardRule,
-    cache: &Mutex<Option<[u8; 32]>>,
+    auth: &SocksAuth,
+    peer: Option<IpAddr>,
 ) -> Result<()> {
     let mut hdr = [0u8; 2];
     sock.read_exact(&mut hdr)?;
@@ -593,7 +753,7 @@ fn socks5_handshake<S: Read + Write>(
     sock.read_exact(&mut passwd)?;
     let user = String::from_utf8_lossy(&uname);
     let pass = String::from_utf8_lossy(&passwd);
-    if socks_credentials_ok(rule, cache, &user, &pass) {
+    if socks_credentials_ok(rule, auth, peer, &user, &pass) {
         sock.write_all(&[0x01, 0x00])?;
         Ok(())
     } else {
@@ -604,17 +764,17 @@ fn socks5_handshake<S: Read + Write>(
 }
 
 fn socks5_tunnel(
-    data_dir: &Path,
-    conn: &Connection,
+    t: &Tunnel,
     rule: &ForwardRule,
-    cache: &Mutex<Option<[u8; 32]>>,
+    auth: &SocksAuth,
     mut sock: TcpStream,
+    peer: Option<IpAddr>,
 ) -> Result<()> {
     sock.set_read_timeout(Some(Duration::from_secs(15)))?;
     sock.set_write_timeout(Some(Duration::from_secs(15)))?;
 
     // Greeting (+ Anmeldung)
-    if let Err(e) = socks5_handshake(&mut sock, rule, cache) {
+    if let Err(e) = socks5_handshake(&mut sock, rule, auth, peer) {
         tracing::warn!("SOCKS5 {}:{}: {e:#}", rule.bind_addr, rule.bind_port);
         return Err(e);
     }
@@ -654,12 +814,7 @@ fn socks5_tunnel(
     let port = u16::from_be_bytes(pb);
 
     // SSH-Kanal zum Ziel öffnen
-    let ssh_result = open_session(conn, data_dir).and_then(|sess| {
-        let chan = sess.channel_direct_tcpip(&host, port, None)?;
-        sess.set_blocking(false);
-        Ok((sess, chan))
-    });
-    let (_sess, chan) = match ssh_result {
+    let (_sess, chan) = match t.open_channel(&host, port) {
         Ok(v) => {
             sock.write_all(&[0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0])?; // success
             v
@@ -673,7 +828,7 @@ fn socks5_tunnel(
     sock.set_read_timeout(None)?;
     sock.set_write_timeout(None)?;
     sock.set_nonblocking(true)?;
-    pump(chan, sock);
+    pump(chan, sock, t.stop);
     Ok(())
 }
 
@@ -717,6 +872,9 @@ fn run_remote(
     );
 
     let mut conns: Vec<RemoteConn> = Vec::new();
+    // Angenommene Kanäle, deren Zielverbindung noch aufgebaut wird
+    type Connecting = std::sync::mpsc::Receiver<Option<std::io::Result<TcpStream>>>;
+    let mut pending: Vec<(Channel, Connecting)> = Vec::new();
     let mut ticks: u32 = 0;
     let mut accept_errors: u32 = 0;
 
@@ -724,39 +882,34 @@ fn run_remote(
         // Neue eingehende Verbindungen annehmen
         loop {
             match listener.accept() {
-                Ok(chan) => match (rule.target_host.as_str(), rule.target_port)
-                    .to_socket_addrs()
-                    .ok()
-                    .and_then(|mut a| a.next())
-                    // Name, der auf Loopback auflöst (z. B. per DNS), wie ein
-                    // Loopback-Ziel behandeln: nur mit Admin-Rechten (N8)
-                    .filter(|addr| may_local || !target_is_local_ip(addr.ip()))
-                    .map(|addr| crate::ssh_client::tcp_connect(addr, conn.bind_device.as_deref()))
-                {
-                    Some(Ok(sock)) => {
-                        sock.set_nonblocking(true).ok();
-                        conns.push(RemoteConn {
-                            chan,
-                            sock,
-                            to_chan: VecDeque::new(),
-                            to_sock: VecDeque::new(),
-                            sock_eof: false,
-                        });
-                    }
-                    Some(Err(e)) => {
+                Ok(chan) => {
+                    if conns.len() + pending.len() >= MAX_TUNNEL_CONNS {
                         tracing::warn!(
-                            "Remote-Forward: Ziel {}:{} nicht erreichbar: {e}",
-                            rule.target_host,
-                            rule.target_port
+                            "Remote-Forward Port {bound_port}: Obergrenze von {MAX_TUNNEL_CONNS} gleichzeitigen Verbindungen erreicht"
                         );
+                        drop(chan);
+                        continue;
                     }
-                    None => {
-                        tracing::warn!(
-                            "Remote-Forward: Ziel {} kann nicht aufgelöst werden oder liegt auf diesem Gerät (nur Admins)",
-                            rule.target_host
-                        );
-                    }
-                },
+                    // Namensauflösung und TCP-Aufbau zum Ziel (bis 10 s) in
+                    // einem eigenen Thread, damit die übrigen Verbindungen
+                    // dieser Regel währenddessen weiterlaufen.
+                    let (tx, rx) = std::sync::mpsc::channel();
+                    let host = rule.target_host.clone();
+                    let port = rule.target_port;
+                    let dev = conn.bind_device.clone();
+                    thread::spawn(move || {
+                        let r = (host.as_str(), port)
+                            .to_socket_addrs()
+                            .ok()
+                            .and_then(|mut a| a.next())
+                            // Name, der auf Loopback auflöst (z. B. per DNS), wie ein
+                            // Loopback-Ziel behandeln: nur mit Admin-Rechten (N8)
+                            .filter(|addr| may_local || !target_is_local_ip(addr.ip()))
+                            .map(|addr| crate::ssh_client::tcp_connect(addr, dev.as_deref()));
+                        let _ = tx.send(r);
+                    });
+                    pending.push((chan, rx));
+                }
                 Err(e) => {
                     let kind = std::io::Error::from(e).kind();
                     if kind == std::io::ErrorKind::WouldBlock {
@@ -772,6 +925,43 @@ fn run_remote(
             }
         }
 
+        // Fertige Zielverbindungen übernehmen
+        let mut k = 0;
+        while k < pending.len() {
+            match pending[k].1.try_recv() {
+                Err(std::sync::mpsc::TryRecvError::Empty) => k += 1,
+                Ok(Some(Ok(sock))) => {
+                    let (chan, _) = pending.swap_remove(k);
+                    sock.set_nonblocking(true).ok();
+                    conns.push(RemoteConn {
+                        chan,
+                        sock,
+                        to_chan: VecDeque::new(),
+                        to_sock: VecDeque::new(),
+                        sock_eof: false,
+                    });
+                }
+                Ok(Some(Err(e))) => {
+                    pending.swap_remove(k);
+                    tracing::warn!(
+                        "Remote-Forward: Ziel {}:{} nicht erreichbar: {e}",
+                        rule.target_host,
+                        rule.target_port
+                    );
+                }
+                Ok(None) => {
+                    pending.swap_remove(k);
+                    tracing::warn!(
+                        "Remote-Forward: Ziel {} kann nicht aufgelöst werden oder liegt auf diesem Gerät (nur Admins)",
+                        rule.target_host
+                    );
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    pending.swap_remove(k);
+                }
+            }
+        }
+
         // Bestehende Verbindungen pumpen
         conns.retain_mut(|c| {
             pump_step(
@@ -781,6 +971,7 @@ fn run_remote(
                 &mut c.to_sock,
                 &mut c.sock_eof,
             )
+            .is_some()
         });
 
         // Keepalive ~ alle 15 s prüfen, ob die Session noch lebt
@@ -800,30 +991,45 @@ fn run_remote(
 // Bidirektionale Pump-Loops (nicht-blockierend)
 // ---------------------------------------------------------------------------
 
-fn pump(chan: Channel, mut sock: TcpStream) {
+/// Pumpt, bis eine Seite schließt, die Weiterleitung gestoppt wird (auch durch
+/// Abmelden des Benutzers) oder `TUNNEL_IDLE` lang nichts übertragen wurde.
+fn pump(chan: Channel, mut sock: TcpStream, stop: &AtomicBool) {
     let mut chan = chan;
     let mut to_chan: VecDeque<u8> = VecDeque::new();
     let mut to_sock: VecDeque<u8> = VecDeque::new();
     let mut sock_eof = false;
-    while pump_step(
-        &mut chan,
-        &mut sock,
-        &mut to_chan,
-        &mut to_sock,
-        &mut sock_eof,
-    ) {
-        thread::sleep(Duration::from_millis(5));
+    let mut last_data = Instant::now();
+    loop {
+        match pump_step(
+            &mut chan,
+            &mut sock,
+            &mut to_chan,
+            &mut to_sock,
+            &mut sock_eof,
+        ) {
+            None => break,
+            Some(true) => last_data = Instant::now(),
+            Some(false) => {
+                if stop.load(Ordering::SeqCst) || last_data.elapsed() > TUNNEL_IDLE {
+                    break;
+                }
+                thread::sleep(Duration::from_millis(5));
+            }
+        }
     }
+    let _ = chan.close();
+    let _ = sock.shutdown(std::net::Shutdown::Both);
 }
 
-/// Ein Pump-Schritt; Rückgabe false = Verbindung beenden.
+/// Ein Pump-Schritt; None = Verbindung beenden, Some(true) = es wurden Daten bewegt.
 fn pump_step(
     chan: &mut Channel,
     sock: &mut TcpStream,
     to_chan: &mut VecDeque<u8>,
     to_sock: &mut VecDeque<u8>,
     sock_eof: &mut bool,
-) -> bool {
+) -> Option<bool> {
+    let mut moved = false;
     // Socket -> SSH
     if !*sock_eof && to_chan.is_empty() {
         let mut buf = [0u8; 16384];
@@ -832,9 +1038,12 @@ fn pump_step(
                 *sock_eof = true;
                 let _ = chan.send_eof();
             }
-            Ok(n) => to_chan.extend(&buf[..n]),
+            Ok(n) => {
+                to_chan.extend(&buf[..n]);
+                moved = true;
+            }
             Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {}
-            Err(_) => return false,
+            Err(_) => return None,
         }
     }
     if !to_chan.is_empty() {
@@ -842,9 +1051,10 @@ fn pump_step(
             Ok(0) => {}
             Ok(n) => {
                 to_chan.drain(..n);
+                moved = true;
             }
             Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {}
-            Err(_) => return false,
+            Err(_) => return None,
         }
     }
     // SSH -> Socket
@@ -852,9 +1062,12 @@ fn pump_step(
         let mut buf = [0u8; 16384];
         match chan.read(&mut buf) {
             Ok(0) => {}
-            Ok(n) => to_sock.extend(&buf[..n]),
+            Ok(n) => {
+                to_sock.extend(&buf[..n]);
+                moved = true;
+            }
             Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {}
-            Err(_) => return false,
+            Err(_) => return None,
         }
     }
     if !to_sock.is_empty() {
@@ -862,12 +1075,17 @@ fn pump_step(
             Ok(0) => {}
             Ok(n) => {
                 to_sock.drain(..n);
+                moved = true;
             }
             Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {}
-            Err(_) => return false,
+            Err(_) => return None,
         }
     }
-    !(chan.eof() && to_sock.is_empty())
+    if chan.eof() && to_sock.is_empty() {
+        None
+    } else {
+        Some(moved)
+    }
 }
 
 #[cfg(test)]
@@ -1054,11 +1272,11 @@ mod tests {
 
     #[test]
     fn socks_handshake_auth() {
-        let cache = Mutex::new(None);
+        let auth = SocksAuth::default();
         // Loopback ohne Zugangsdaten: keine Anmeldung
         let r = rule(ForwardType::Dynamic, "127.0.0.1");
         let mut m = mock(&[0x05, 0x01, 0x00]);
-        assert!(socks5_handshake(&mut m, &r, &cache).is_ok());
+        assert!(socks5_handshake(&mut m, &r, &auth, None).is_ok());
         assert_eq!(m.output, vec![0x05, 0x00]);
 
         // LAN-Adresse: Client ohne Methode 0x02 wird abgewiesen
@@ -1066,27 +1284,104 @@ mod tests {
         r.socks_user = Some("proxy".into());
         r.socks_pass_hash = Some(crate::auth::hash_password("geheim"));
         let mut m = mock(&[0x05, 0x01, 0x00]);
-        assert!(socks5_handshake(&mut m, &r, &cache).is_err());
+        assert!(socks5_handshake(&mut m, &r, &auth, None).is_err());
         assert_eq!(m.output, vec![0x05, 0xFF]);
 
         // Falsches Passwort
         let mut m = mock(&auth_msg("proxy", "falsch"));
-        assert!(socks5_handshake(&mut m, &r, &cache).is_err());
+        assert!(socks5_handshake(&mut m, &r, &auth, None).is_err());
         assert_eq!(m.output, vec![0x05, 0x02, 0x01, 0x01]);
 
         // Richtiges Passwort (zweimal: zweiter Durchlauf aus dem Cache)
         for _ in 0..2 {
             let mut m = mock(&auth_msg("proxy", "geheim"));
-            assert!(socks5_handshake(&mut m, &r, &cache).is_ok());
+            assert!(socks5_handshake(&mut m, &r, &auth, None).is_ok());
             assert_eq!(m.output, vec![0x05, 0x02, 0x01, 0x00]);
         }
         // Cache gilt nicht für andere Zugangsdaten
         let mut m = mock(&auth_msg("other", "geheim"));
-        assert!(socks5_handshake(&mut m, &r, &cache).is_err());
+        assert!(socks5_handshake(&mut m, &r, &auth, None).is_err());
 
         // LAN-Adresse ohne hinterlegte Zugangsdaten: niemand kommt rein
         let r = rule(ForwardType::Dynamic, "0.0.0.0");
         let mut m = mock(&auth_msg("", ""));
-        assert!(socks5_handshake(&mut m, &r, &Mutex::new(None)).is_err());
+        assert!(socks5_handshake(&mut m, &r, &SocksAuth::default(), None).is_err());
+    }
+
+    #[test]
+    fn socks_failures_block_source_ip_but_not_known_good_logins() {
+        let auth = SocksAuth::default();
+        let mut r = rule(ForwardType::Dynamic, "0.0.0.0");
+        r.socks_user = Some("proxy".into());
+        r.socks_pass_hash = Some(crate::auth::hash_password("geheim"));
+        let angreifer: IpAddr = "192.0.2.66".parse().unwrap();
+        let nutzer: IpAddr = "192.0.2.10".parse().unwrap();
+        // Der berechtigte Benutzer hat sich schon einmal angemeldet (Cache)
+        assert!(socks_credentials_ok(
+            &r,
+            &auth,
+            Some(nutzer),
+            "proxy",
+            "geheim"
+        ));
+        for _ in 0..SOCKS_MAX_FAILS {
+            assert!(!auth.blocked(Some(angreifer)));
+            assert!(!socks_credentials_ok(
+                &r,
+                &auth,
+                Some(angreifer),
+                "proxy",
+                "falsch"
+            ));
+        }
+        // Jetzt gesperrt: weitere Versuche werden ohne Passwortprüfung abgewiesen
+        assert!(auth.blocked(Some(angreifer)));
+        assert!(!socks_credentials_ok(
+            &r,
+            &auth,
+            Some(angreifer),
+            "proxy",
+            "auch-falsch"
+        ));
+        // Andere Adressen sind nicht betroffen, bekannte Zugangsdaten gehen weiter
+        assert!(!auth.blocked(Some(nutzer)));
+        assert!(socks_credentials_ok(
+            &r,
+            &auth,
+            Some(nutzer),
+            "proxy",
+            "geheim"
+        ));
+        // Nach Ablauf des Fensters ist die Adresse wieder frei
+        auth.fails.lk().insert(
+            angreifer,
+            (
+                SOCKS_MAX_FAILS,
+                Instant::now() - SOCKS_FAIL_WINDOW - Duration::from_secs(1),
+            ),
+        );
+        assert!(!auth.blocked(Some(angreifer)));
+    }
+
+    #[test]
+    fn gate_limits_parallel_logins_and_honours_stop() {
+        let gate = Gate::new(2);
+        let stop = AtomicBool::new(false);
+        let a = gate.acquire(&stop).expect("erster Platz");
+        let _b = gate.acquire(&stop).expect("zweiter Platz");
+        assert_eq!(*gate.free.lk(), 0);
+        // Voll: ein dritter wartet, bis ein Platz frei wird
+        thread::scope(|s| {
+            let h = s.spawn(|| gate.acquire(&stop).is_some());
+            thread::sleep(Duration::from_millis(100));
+            assert!(!h.is_finished());
+            drop(a);
+            assert!(h.join().unwrap());
+        });
+        assert_eq!(*gate.free.lk(), 1);
+        // Gestoppt: Wartende geben auf
+        let _c = gate.acquire(&stop).expect("frei gewordener Platz");
+        stop.store(true, Ordering::SeqCst);
+        assert!(gate.acquire(&stop).is_none());
     }
 }

@@ -173,3 +173,17 @@ for (const [id, version, label] of [["API-TERM-02", 8, "RFB 3.8"], ["API-TERM-03
     }
   });
 }
+
+test("API-TERM-04 SSH: Gegenstelle nimmt an und schweigt – Verbindungstest endet mit Fehler statt zu hängen", async () => {
+  const srv = net.createServer(() => {}); // nimmt an, sendet nie ein SSH-Banner
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+  servers.push(srv);
+  const c = await admin.post("/api/connections", { id: "", name: "Stumm", protocol: "ssh", host: "127.0.0.1", port: srv.address().port, username: "x", auth_method: "password", password: "x", notes: "", post_login: [], forwards: [], allowed_groups: [] });
+  assert.equal(c.status, 200, c.text);
+  const t0 = Date.now();
+  const r = await admin.post(`/api/connections/${c.json.id}/test`, {});
+  const ms = Date.now() - t0;
+  assert.equal(r.json.ok, false);
+  assert.match(r.json.message, /Handshake/);
+  assert.ok(ms < 25000, `Verbindungstest brauchte ${ms} ms`);
+});

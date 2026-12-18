@@ -16,6 +16,122 @@ use crate::state::AppState;
 
 const MAX_TRANSFER: u64 = 512 * 1024 * 1024; // 512 MB
 
+// ---------------------------------------------------------------------------
+// Kurzlebiger Vorrat an SFTP-Sitzungen: Liste, Umbenennen, Löschen und Ordner
+// anlegen folgen im Dateibrowser dicht aufeinander. Ohne Vorrat wäre jede
+// Aktion eine eigene SSH-Anmeldung am Gerät.
+// ---------------------------------------------------------------------------
+
+/// So lange bleibt eine unbenutzte Sitzung für die nächste Aktion offen.
+const POOL_IDLE: std::time::Duration = std::time::Duration::from_secs(45);
+/// Höchstzahl vorgehaltener Sitzungen (über alle Verbindungen).
+const POOL_MAX: usize = 16;
+
+struct Pooled {
+    key: [u8; 32],
+    // Reihenfolge: erst der SFTP-Kanal, dann die Sitzung schließen
+    sftp: ssh2::Sftp,
+    _sess: ssh2::Session,
+    idle_since: std::time::Instant,
+}
+
+static POOL: std::sync::Mutex<Vec<Pooled>> = std::sync::Mutex::new(Vec::new());
+
+fn pool_lock() -> std::sync::MutexGuard<'static, Vec<Pooled>> {
+    POOL.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Schlüssel über alle Verbindungsdaten: geänderte Zugangsdaten, anderer
+/// Benutzer oder andere Bastion ergeben eine andere Sitzung.
+fn pool_key(conn: &Connection) -> [u8; 32] {
+    use sha2::Digest;
+    let mut h = sha2::Sha256::new();
+    h.update(serde_json::to_vec(conn).unwrap_or_default());
+    h.update(conn.password.as_deref().unwrap_or("").as_bytes());
+    h.update([0u8]);
+    h.update(conn.key_passphrase.as_deref().unwrap_or("").as_bytes());
+    h.finalize().into()
+}
+
+fn pool_take(key: &[u8; 32]) -> Option<Pooled> {
+    let mut pool = pool_lock();
+    pool.retain(|p| p.idle_since.elapsed() < POOL_IDLE);
+    let i = pool.iter().position(|p| &p.key == key)?;
+    Some(pool.swap_remove(i))
+}
+
+fn pool_put(mut p: Pooled) {
+    static REAPER: std::sync::Once = std::sync::Once::new();
+    REAPER.call_once(|| {
+        // Räumt abgelaufene Sitzungen auch dann ab, wenn niemand mehr SFTP nutzt
+        std::thread::spawn(|| loop {
+            std::thread::sleep(std::time::Duration::from_secs(10));
+            let expired: Vec<Pooled> = {
+                let mut pool = pool_lock();
+                let (keep, old) = std::mem::take(&mut *pool)
+                    .into_iter()
+                    .partition(|p| p.idle_since.elapsed() < POOL_IDLE);
+                *pool = keep;
+                old
+            };
+            drop(expired); // Abmelden außerhalb der Sperre
+        });
+    });
+    p.idle_since = std::time::Instant::now();
+    let dropped = {
+        let mut pool = pool_lock();
+        let oldest = if pool.len() >= POOL_MAX {
+            Some(pool.remove(0))
+        } else {
+            None
+        };
+        pool.push(p);
+        oldest
+    };
+    drop(dropped);
+}
+
+/// true = der Server hat die Aktion abgelehnt (z. B. keine Rechte, Datei fehlt);
+/// die Sitzung selbst ist in Ordnung. false = Transportfehler.
+fn is_sftp_status(e: &ssh2::Error) -> bool {
+    matches!(e.code(), ssh2::ErrorCode::SFTP(_))
+}
+
+/// Führt `f` auf einer SFTP-Sitzung aus: bevorzugt auf einer vorgehaltenen;
+/// ist die inzwischen tot, einmal mit frischer Anmeldung.
+fn with_sftp<T>(
+    conn: &Connection,
+    data_dir: &std::path::Path,
+    f: impl Fn(&ssh2::Sftp) -> Result<T, ssh2::Error>,
+) -> anyhow::Result<T> {
+    let key = pool_key(conn);
+    if let Some(p) = pool_take(&key) {
+        match f(&p.sftp) {
+            Ok(v) => {
+                pool_put(p);
+                return Ok(v);
+            }
+            Err(e) if is_sftp_status(&e) => {
+                pool_put(p);
+                return Err(e.into());
+            }
+            Err(_) => {} // Sitzung tot: verwerfen, neu anmelden
+        }
+    }
+    let sess = open_session(conn, data_dir)?;
+    let sftp = sess.sftp()?;
+    let r = f(&sftp);
+    if r.as_ref().map_or_else(is_sftp_status, |_| true) {
+        pool_put(Pooled {
+            key,
+            sftp,
+            _sess: sess,
+            idle_since: std::time::Instant::now(),
+        });
+    }
+    Ok(r?)
+}
+
 #[derive(Deserialize)]
 pub struct PathQuery {
     pub path: Option<String>,
@@ -66,18 +182,19 @@ pub async fn sftp_list(
     let data_dir = state.data_dir.clone();
     let path = q.path.unwrap_or_else(|| "/".to_string());
     let (entries, resolved) = tokio::task::spawn_blocking(move || {
-        let sess = open_session(&conn, &data_dir)?;
-        let sftp = sess.sftp()?;
         // Home-Verzeichnis auflösen, wenn kein Pfad angegeben
         let path = if path.is_empty() {
             "/".to_string()
         } else {
             path
         };
-        let real = sftp
-            .realpath(PathBuf::from(&path).as_path())
-            .unwrap_or(PathBuf::from(&path));
-        let list = sftp.readdir(&real)?;
+        let (real, list) = with_sftp(&conn, &data_dir, |sftp| {
+            let real = sftp
+                .realpath(PathBuf::from(&path).as_path())
+                .unwrap_or(PathBuf::from(&path));
+            let list = sftp.readdir(&real)?;
+            Ok((real, list))
+        })?;
         let mut entries: Vec<FileEntry> = list
             .into_iter()
             .filter_map(|(p, stat)| {
@@ -120,32 +237,77 @@ pub async fn sftp_download(
     let conn = get_conn(&state, &headers, &id)?;
     let data_dir = state.data_dir.clone();
     let path = q.path.ok_or_else(|| ApiError::bad_request("path fehlt"))?;
-    let (data, fname) = tokio::task::spawn_blocking(move || {
-        let sess = open_session(&conn, &data_dir)?;
-        let sftp = sess.sftp()?;
-        let p = PathBuf::from(&path);
-        let stat = sftp.stat(&p)?;
-        if stat.is_dir() {
-            anyhow::bail!("Verzeichnisse können nicht heruntergeladen werden");
+    // Datei stückweise vom Gerät zum Browser durchreichen (nicht bis 512 MB im
+    // Arbeitsspeicher sammeln). Ein Thread liest per SFTP und füllt einen
+    // kleinen Kanal; ist der Browser langsam, wartet das Lesen.
+    type Opened = anyhow::Result<(String, Option<u64>)>;
+    let (meta_tx, meta_rx) = tokio::sync::oneshot::channel::<Opened>();
+    let (tx, rx) = tokio::sync::mpsc::channel::<std::io::Result<Bytes>>(8);
+    tokio::task::spawn_blocking(move || {
+        let opened = (|| {
+            let sess = open_session(&conn, &data_dir)?;
+            let sftp = sess.sftp()?;
+            let p = PathBuf::from(&path);
+            let stat = sftp.stat(&p)?;
+            if stat.is_dir() {
+                anyhow::bail!("Verzeichnisse können nicht heruntergeladen werden");
+            }
+            if stat.size.unwrap_or(0) > MAX_TRANSFER {
+                anyhow::bail!("Datei zu groß (max. 512 MB)");
+            }
+            let f = sftp.open(&p)?;
+            let fname = p
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_else(|| "download".to_string());
+            Ok::<_, anyhow::Error>((sess, sftp, f, fname, stat.size))
+        })();
+        let (_sess, _sftp, mut f, size) = match opened {
+            Ok((sess, sftp, f, fname, size)) => {
+                if meta_tx.send(Ok((fname, size))).is_err() {
+                    return;
+                }
+                (sess, sftp, f, size)
+            }
+            Err(e) => {
+                let _ = meta_tx.send(Err(e));
+                return;
+            }
+        };
+        // Der Server kann bei der Größe lügen: nie mehr als angekündigt und
+        // nie mehr als MAX_TRANSFER senden (N9)
+        let mut left = size.unwrap_or(MAX_TRANSFER).min(MAX_TRANSFER);
+        let mut buf = vec![0u8; 64 * 1024];
+        while left > 0 {
+            let want = buf.len().min(left as usize);
+            match f.read(&mut buf[..want]) {
+                Ok(0) => break,
+                Ok(n) => {
+                    left -= n as u64;
+                    if tx
+                        .blocking_send(Ok(Bytes::copy_from_slice(&buf[..n])))
+                        .is_err()
+                    {
+                        return; // Browser hat abgebrochen
+                    }
+                }
+                Err(e) => {
+                    let _ = tx.blocking_send(Err(e));
+                    return;
+                }
+            }
         }
-        if stat.size.unwrap_or(0) > MAX_TRANSFER {
-            anyhow::bail!("Datei zu groß (max. 512 MB)");
+        if size.is_none() && left == 0 {
+            let _ = tx.blocking_send(Err(std::io::Error::other("Datei zu groß (max. 512 MB)")));
         }
-        let f = sftp.open(&p)?;
-        // Der Server kann bei der Größe lügen: höchstens MAX_TRANSFER lesen (N9)
-        let mut buf = Vec::new();
-        f.take(MAX_TRANSFER + 1).read_to_end(&mut buf)?;
-        if buf.len() as u64 > MAX_TRANSFER {
-            anyhow::bail!("Datei zu groß (max. 512 MB)");
-        }
-        let fname = p
-            .file_name()
-            .map(|n| n.to_string_lossy().to_string())
-            .unwrap_or_else(|| "download".to_string());
-        Ok::<_, anyhow::Error>((buf, fname))
-    })
-    .await
-    .map_err(|e| ApiError::internal(anyhow::anyhow!(e)))??;
+    });
+    let (fname, size) = meta_rx
+        .await
+        .map_err(|e| ApiError::internal(anyhow::anyhow!(e)))??;
+    let stream = futures_util::stream::unfold(rx, |mut rx| async move {
+        rx.recv().await.map(|item| (item, rx))
+    });
+    let data = axum::body::Body::from_stream(stream);
 
     let ascii_fallback: String = fname
         .chars()
@@ -168,7 +330,7 @@ pub async fn sftp_download(
         })
         .collect();
     let cd = format!("attachment; filename=\"{ascii_fallback}\"; filename*=UTF-8''{encoded}");
-    Ok((
+    let mut resp = (
         StatusCode::OK,
         [
             (
@@ -182,7 +344,12 @@ pub async fn sftp_download(
         ],
         data,
     )
-        .into_response())
+        .into_response();
+    if let Some(n) = size {
+        resp.headers_mut()
+            .insert(header::CONTENT_LENGTH, HeaderValue::from(n));
+    }
+    Ok(resp)
 }
 
 pub async fn sftp_upload(
@@ -207,14 +374,27 @@ pub async fn sftp_upload(
     }
     // Inhalt stückweise an den SFTP-Thread weiterreichen (nicht bis 512 MB im Speicher puffern)
     let (tx, mut rx) = tokio::sync::mpsc::channel::<Bytes>(8);
+    let aborted = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let aborted_w = aborted.clone();
     let writer = tokio::task::spawn_blocking(move || -> anyhow::Result<()> {
         let sess = open_session(&conn, &data_dir)?;
         let sftp = sess.sftp()?;
-        let mut f = sftp.create(PathBuf::from(&path).as_path())?;
+        let target = PathBuf::from(&path);
+        let mut f = sftp.create(target.as_path())?;
+        let mut result = Ok(());
         while let Some(chunk) = rx.blocking_recv() {
-            f.write_all(&chunk)?;
+            if let Err(e) = f.write_all(&chunk) {
+                result = Err(e.into());
+                break;
+            }
         }
-        Ok(())
+        // Abgebrochen (Browser weg, zu groß) oder Schreibfehler: die halbe
+        // Datei am Ziel wieder entfernen, statt sie liegen zu lassen.
+        if result.is_err() || aborted_w.load(std::sync::atomic::Ordering::SeqCst) {
+            drop(f);
+            let _ = sftp.unlink(target.as_path());
+        }
+        result
     });
     let mut size: u64 = 0;
     let mut stream = body.into_data_stream();
@@ -235,6 +415,9 @@ pub async fn sftp_upload(
         if tx.send(chunk).await.is_err() {
             break; // SFTP-Seite beendet (Fehler kommt unten)
         }
+    }
+    if fail.is_some() {
+        aborted.store(true, std::sync::atomic::Ordering::SeqCst);
     }
     drop(tx);
     let res = writer
@@ -261,10 +444,9 @@ pub async fn sftp_mkdir(
     let conn = get_conn(&state, &headers, &id)?;
     let data_dir = state.data_dir.clone();
     tokio::task::spawn_blocking(move || -> anyhow::Result<()> {
-        let sess = open_session(&conn, &data_dir)?;
-        let sftp = sess.sftp()?;
-        sftp.mkdir(PathBuf::from(&body.path).as_path(), 0o755)?;
-        Ok(())
+        with_sftp(&conn, &data_dir, |sftp| {
+            sftp.mkdir(PathBuf::from(&body.path).as_path(), 0o755)
+        })
     })
     .await
     .map_err(|e| ApiError::internal(anyhow::anyhow!(e)))??;
@@ -286,14 +468,13 @@ pub async fn sftp_rename(
     let conn = get_conn(&state, &headers, &id)?;
     let data_dir = state.data_dir.clone();
     tokio::task::spawn_blocking(move || -> anyhow::Result<()> {
-        let sess = open_session(&conn, &data_dir)?;
-        let sftp = sess.sftp()?;
-        sftp.rename(
-            PathBuf::from(&body.from).as_path(),
-            PathBuf::from(&body.to).as_path(),
-            None,
-        )?;
-        Ok(())
+        with_sftp(&conn, &data_dir, |sftp| {
+            sftp.rename(
+                PathBuf::from(&body.from).as_path(),
+                PathBuf::from(&body.to).as_path(),
+                None,
+            )
+        })
     })
     .await
     .map_err(|e| ApiError::internal(anyhow::anyhow!(e)))??;
@@ -315,15 +496,14 @@ pub async fn sftp_delete(
         .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
         .unwrap_or(false);
     tokio::task::spawn_blocking(move || -> anyhow::Result<()> {
-        let sess = open_session(&conn, &data_dir)?;
-        let sftp = sess.sftp()?;
         let p = PathBuf::from(&path);
-        if is_dir {
-            sftp.rmdir(p.as_path())?;
-        } else {
-            sftp.unlink(p.as_path())?;
-        }
-        Ok(())
+        with_sftp(&conn, &data_dir, |sftp| {
+            if is_dir {
+                sftp.rmdir(p.as_path())
+            } else {
+                sftp.unlink(p.as_path())
+            }
+        })
     })
     .await
     .map_err(|e| ApiError::internal(anyhow::anyhow!(e)))??;
