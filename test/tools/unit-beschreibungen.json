@@ -263,6 +263,11 @@
   "statusboard::tests::overview_aggregates_per_interface": "Statusanzeige: Geräte und Alarme je Schnittstelle gezählt, Stufe (Störung bei Ausfall oder fehlendem Link), Gerät ohne passende Schnittstelle bzw. mit nicht vorhandener, Sortierung Störungen zuerst",
   "statusboard::tests::overview_filter_limits_interfaces_devices_and_alerts": "Statusanzeige: Schnittstellen-Filter des Anzeige-Links beschränkt Kacheln, Geräte und Alarme",
   "sync::tests::poisoned_lock_stays_usable": "Gesperrte (vergiftete) Locks bleiben nutzbar",
+  "telnet::tests::literal_ff_and_nul": "Telnet: doppeltes IAC ergibt ein Datenbyte 0xFF",
+  "telnet::tests::negotiation_is_answered_and_removed_from_output": "Telnet: Options-Aushandlung wird beantwortet und aus der Terminal-Ausgabe entfernt",
+  "telnet::tests::sequences_split_across_reads": "Telnet: über mehrere Pakete geteilte Steuerfolgen werden richtig erkannt",
+  "telnet::tests::subnegotiation_ends_only_at_iac_se": "Telnet: Unterverhandlung endet erst bei IAC SE",
+  "telnet::tests::tail_keeps_the_end": "Telnet: Prompt-Erkennung behält die letzten 64 Zeichen",
   "tftp::tests::cidr_matching": "TFTP-Freigabeliste (TFTP_ALLOW)",
   "tftp::tests::packet_encoding": "TFTP-Pakete (DATA/ACK/ERROR/OACK)",
   "tftp::tests::part_validation": "TFTP-Pfadteile werden geprüft (kein ../)",
@@ -283,5 +288,12 @@
   "vault::tests::team_key_is_created_once_under_contention": "Team-Schlüssel entsteht bei gleichzeitigen Aufrufen genau einmal",
   "vault::tests::vault_names_unique_and_team_vault_separate": "Tresor-Dateinamen eindeutig („a b“ ≠ „a_b“); Benutzer „_team“ berührt den Team-Tresor nicht",
   "vnc::bounds_tests::rejects_huge_or_empty_framebuffer": "VNC: zu große oder leere Bildschirme werden abgelehnt",
-  "vnc::bounds_tests::rejects_rect_outside_framebuffer": "VNC: Rechtecke außerhalb des Bildschirms werden abgelehnt"
+  "vnc::bounds_tests::rejects_rect_outside_framebuffer": "VNC: Rechtecke außerhalb des Bildschirms werden abgelehnt",
+  "vnc::handshake_tests::unsupported_type_and_no_vnc": "VNC: nicht unterstützter Sicherheitstyp und Nicht-VNC-Gegenstelle werden abgelehnt",
+  "vnc::handshake_tests::v33_server_decides_type": "VNC 3.3: Server gibt den Sicherheitstyp vor",
+  "vnc::handshake_tests::v37_none_has_no_security_result": "VNC 3.7 ohne Passwort: kein SecurityResult erwartet",
+  "vnc::handshake_tests::v38_none_reads_security_result": "VNC 3.8 ohne Passwort: SecurityResult wird gelesen",
+  "vnc::handshake_tests::v38_none_rejected_shows_reason": "VNC 3.8 ohne Passwort: Ablehnung zeigt den Grund des Servers",
+  "vnc::handshake_tests::v38_vnc_auth_and_wrong_password": "VNC 3.8 mit Passwort: Anmeldung und Meldung bei falschem Passwort",
+  "vnc::handshake_tests::version_mapping": "VNC: Protokollversionen 3.3/3.7/3.8 (und Varianten) werden richtig zugeordnet"
 }

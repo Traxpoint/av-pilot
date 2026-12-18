@@ -6,7 +6,7 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
-## [1.73.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.73.0) – 2026-12-17
+## [1.73.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.73.0) – 2026-12-18
 
 Fixed limit of 500 devices / Feste Obergrenze von 500 Geräten
 
@@ -16,6 +16,19 @@ Fixed limit of 500 devices / Feste Obergrenze von 500 Geräten
 - **At most 500 devices in the inventory** – fixed limit, not configurable (no environment variable, no setting). Applies to "+ Device", discovery adoption, import and demo scenarios. At the limit "+ Device" is locked; discovery/import still update known devices and report how many new ones were skipped; demo scenarios only load as many devices as fit.
 - **Counter "x / 500 devices"** below the buttons in Devices & monitoring, orange from 450, red with a note at 500. Messages in all 11 languages, F1 help updated.
 - **Existing installations with more than 500 devices** (legacy, restore, peer sync): nothing is deleted; only new devices are blocked until the count is below 500. A warning is logged at start.
+
+## [1.72.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.72.1) – 2026-12-17
+
+Fixes for SSO sign-in, Telnet and VNC / Korrekturen für SSO-Anmeldung, Telnet und VNC
+
+- **Single Sign-on (OIDC):** Die Rückkehr vom Anmeldedienst funktioniert jetzt im Browser. Bisher blockierte die eigene Content-Security-Policy das Skript der Rückkehrseite, die Anmeldung blieb hängen. Die App leitet nun mit einem Einmal-Code (60 Sekunden, einmal gültig) zur Startseite weiter und tauscht ihn dort gegen die Sitzung.
+- **Telnet:** Die Options-Aushandlung (IAC) wird vollständig verarbeitet und dem Gerät beantwortet, auch wenn sie über mehrere Pakete verteilt ankommt. Im Terminal erscheinen keine Steuerzeichen mehr. Die automatische Anmeldung erkennt `login:`/`Password:` auch nach langen Begrüßungstexten und greift nur am Anfang der Sitzung (60 Sekunden).
+- **VNC:** Server ohne Passwort (RFB 3.8) sowie ältere Server mit RFB 3.3 und 3.7 lassen sich verbinden. Lehnt der Server ab, zeigt die App dessen Begründung.
+- **Tests:** neue Tests API-TERM-01 bis -03 (Telnet-Gerät mit Aushandlung, VNC 3.8/3.3 ohne Passwort) und UI-32 (SSO im echten Browser), 12 neue Unit-Tests.
+- **Single sign-on (OIDC):** returning from the identity provider now works in the browser. The app's own Content Security Policy used to block the script of the return page, so the sign-in got stuck. The app now redirects to the start page with a one-time code (60 seconds, valid once) and exchanges it for the session there.
+- **Telnet:** option negotiation (IAC) is processed completely and answered to the device, even when split across packets. No control characters show up in the terminal any more. Auto-login recognises `login:`/`Password:` after long banners too and only acts at the start of the session (60 seconds).
+- **VNC:** servers without a password (RFB 3.8) and older servers using RFB 3.3 and 3.7 can be connected. If the server refuses, the app shows its reason.
+- **Tests:** new tests API-TERM-01 to -03 (Telnet device with negotiation, VNC 3.8/3.3 without password) and UI-32 (SSO in a real browser), 12 new unit tests.
 
 ## [1.72.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.72.0) – 2026-12-17
 

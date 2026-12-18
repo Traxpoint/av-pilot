@@ -42,46 +42,9 @@ fn run_inner(
     let _ = sock.set_nodelay(true);
     sock.set_read_timeout(Some(Duration::from_secs(15)))?;
 
-    // --- RFB-Handshake -----------------------------------------------------
-    let mut ver = [0u8; 12];
-    sock.read_exact(&mut ver)?;
-    if !ver.starts_with(b"RFB ") {
-        bail!(
-            "Kein VNC-Server (Antwort: {:?})",
-            String::from_utf8_lossy(&ver)
-        );
-    }
-    sock.write_all(b"RFB 003.008\n")?;
-
-    // Security-Typen
-    let n = read_u8(&mut sock)?;
-    if n == 0 {
-        // Fehlermeldung des Servers
-        let len = read_u32_be(&mut sock)? as usize;
-        let mut msg = vec![0u8; len.min(4096)];
-        sock.read_exact(&mut msg)?;
-        bail!("VNC-Server: {}", String::from_utf8_lossy(&msg));
-    }
-    let mut types = vec![0u8; n as usize];
-    sock.read_exact(&mut types)?;
-
-    if types.contains(&2) {
-        // VNC-Authentifizierung (DES)
-        sock.write_all(&[2])?;
-        let mut challenge = [0u8; 16];
-        sock.read_exact(&mut challenge)?;
-        let password = conn.password.clone().unwrap_or_default();
-        let response = vnc_des_response(&password, &challenge);
-        sock.write_all(&response)?;
-        let result = read_u32_be(&mut sock)?;
-        if result != 0 {
-            bail!("VNC-Authentifizierung fehlgeschlagen (falsches Passwort?)");
-        }
-    } else if types.contains(&1) {
-        sock.write_all(&[1])?; // None
-    } else {
-        bail!("Kein unterstützter VNC-Sicherheitstyp (Server bietet: {types:?})");
-    }
+    // --- RFB-Handshake (Version + Sicherheit) -------------------------------
+    let password = conn.password.clone().unwrap_or_default();
+    rfb_handshake(&mut sock, &password)?;
 
     // ClientInit (shared = 1)
     sock.write_all(&[1])?;
@@ -247,6 +210,118 @@ fn run_inner(
     }
 }
 
+/// Vom Server gemeldete RFB-Version auf die drei veröffentlichten Stände abbilden:
+/// 3 = RFB 3.3 (auch 3.5), 7 = RFB 3.7, 8 = RFB 3.8 und alles Neuere (z. B. 003.889
+/// von macOS, 004.xxx). `None`, wenn die Zeile kein „RFB xxx.yyy\n“ ist.
+fn rfb_version(line: &[u8; 12]) -> Option<u8> {
+    if &line[..4] != b"RFB " || line[7] != b'.' {
+        return None;
+    }
+    let num = |b: &[u8]| std::str::from_utf8(b).ok()?.parse::<u32>().ok();
+    let (major, minor) = (num(&line[4..7])?, num(&line[8..11])?);
+    Some(match (major, minor) {
+        (0..=2, _) => return None,
+        (3, 0..=6) => 3,
+        (3, 7) => 7,
+        _ => 8,
+    })
+}
+
+/// Begründung des Servers lesen (u32 Länge + Text), höchstens 4 KiB.
+fn read_reason<S: Read>(sock: &mut S) -> String {
+    let mut l = [0u8; 4];
+    if sock.read_exact(&mut l).is_err() {
+        return String::new();
+    }
+    let len = (u32::from_be_bytes(l) as usize).min(4096);
+    let mut msg = vec![0u8; len];
+    if sock.read_exact(&mut msg).is_err() {
+        return String::new();
+    }
+    String::from_utf8_lossy(&msg)
+        .chars()
+        .filter(|c| !c.is_control())
+        .collect()
+}
+
+/// RFB-Handshake bis einschließlich Sicherheitsergebnis (RFC 6143, Abschnitt 7.1).
+///
+/// - RFB 3.3: der Server bestimmt den Sicherheitstyp (u32); bei „None“ folgt kein Ergebnis.
+/// - RFB 3.7: Typenliste, der Client wählt; bei „None“ folgt kein Ergebnis.
+/// - RFB 3.8: wie 3.7, das Ergebnis (SecurityResult) folgt immer, bei Fehler mit Begründung.
+fn rfb_handshake<S: Read + Write>(sock: &mut S, password: &str) -> Result<()> {
+    let mut ver = [0u8; 12];
+    sock.read_exact(&mut ver)?;
+    let Some(version) = rfb_version(&ver) else {
+        bail!(
+            "Kein VNC-Server (Antwort: {:?})",
+            String::from_utf8_lossy(&ver)
+        );
+    };
+    sock.write_all(match version {
+        3 => b"RFB 003.003\n",
+        7 => b"RFB 003.007\n",
+        _ => b"RFB 003.008\n",
+    })?;
+
+    let sec_type: u8 = if version == 3 {
+        let mut t = [0u8; 4];
+        sock.read_exact(&mut t)?;
+        match u32::from_be_bytes(t) {
+            0 => bail!("VNC-Server lehnt ab: {}", read_reason(sock)),
+            1 => 1,
+            2 => 2,
+            other => bail!("Kein unterstützter VNC-Sicherheitstyp (Server verlangt: {other})"),
+        }
+    } else {
+        let mut n = [0u8; 1];
+        sock.read_exact(&mut n)?;
+        if n[0] == 0 {
+            bail!("VNC-Server lehnt ab: {}", read_reason(sock));
+        }
+        let mut types = vec![0u8; n[0] as usize];
+        sock.read_exact(&mut types)?;
+        // ohne hinterlegtes Passwort „None“ bevorzugen, sonst VNC-Authentifizierung
+        let choice = if types.contains(&1) && (password.is_empty() || !types.contains(&2)) {
+            1
+        } else if types.contains(&2) {
+            2
+        } else {
+            bail!("Kein unterstützter VNC-Sicherheitstyp (Server bietet: {types:?})");
+        };
+        sock.write_all(&[choice])?;
+        choice
+    };
+
+    if sec_type == 2 {
+        // VNC-Authentifizierung (DES)
+        let mut challenge = [0u8; 16];
+        sock.read_exact(&mut challenge)?;
+        sock.write_all(&vnc_des_response(password, &challenge))?;
+    }
+    // Ergebnis: nach VNC-Authentifizierung immer, bei „None“ erst ab RFB 3.8
+    if sec_type == 2 || version == 8 {
+        let mut r = [0u8; 4];
+        sock.read_exact(&mut r)?;
+        if u32::from_be_bytes(r) != 0 {
+            let reason = if version == 8 {
+                read_reason(sock)
+            } else {
+                String::new()
+            };
+            if sec_type == 2 {
+                bail!(
+                    "VNC-Authentifizierung fehlgeschlagen (falsches Passwort?){}{}",
+                    if reason.is_empty() { "" } else { ": " },
+                    reason
+                );
+            }
+            bail!("VNC-Server lehnt die Verbindung ab: {reason}");
+        }
+    }
+    Ok(())
+}
+
 /// Verarbeitet eine komplette Server-Nachricht (Nachrichtentyp-Byte bereits gelesen).
 /// Rückgabe: Ok(true) = FramebufferUpdate abgeschlossen (neues Update anfordern).
 fn handle_server_message(
@@ -368,18 +443,6 @@ fn send_key(sock: &mut TcpStream, down: bool, keysym: u32) -> Result<()> {
     m.extend_from_slice(&keysym.to_be_bytes());
     sock.write_all(&m)?;
     Ok(())
-}
-
-fn read_u8(sock: &mut TcpStream) -> Result<u8> {
-    let mut b = [0u8; 1];
-    sock.read_exact(&mut b)?;
-    Ok(b[0])
-}
-
-fn read_u32_be(sock: &mut TcpStream) -> Result<u32> {
-    let mut b = [0u8; 4];
-    sock.read_exact(&mut b)?;
-    Ok(u32::from_be_bytes(b))
 }
 
 /// Höchste akzeptierte Framebuffer-Größe. Ein böswilliger oder defekter
@@ -553,6 +616,148 @@ fn keysym_for_code(code: &str) -> Option<u32> {
         c if c.starts_with("Numpad") && c.len() == 7 => 0xFFB0 + (c.as_bytes()[6] - b'0') as u32,
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod handshake_tests {
+    use super::*;
+    use std::io::Cursor;
+
+    /// Gegenstelle für Tests: liest vorbereitete Server-Bytes, sammelt die Client-Bytes.
+    struct Peer {
+        rx: Cursor<Vec<u8>>,
+        tx: Vec<u8>,
+    }
+    impl Peer {
+        fn new(server: &[&[u8]]) -> Self {
+            Self {
+                rx: Cursor::new(server.concat()),
+                tx: Vec::new(),
+            }
+        }
+        fn rest(&self) -> usize {
+            self.rx.get_ref().len() - self.rx.position() as usize
+        }
+    }
+    impl Read for Peer {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            self.rx.read(buf)
+        }
+    }
+    impl Write for Peer {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.tx.extend_from_slice(buf);
+            Ok(buf.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn version_mapping() {
+        assert_eq!(rfb_version(b"RFB 003.003\n"), Some(3));
+        assert_eq!(rfb_version(b"RFB 003.005\n"), Some(3));
+        assert_eq!(rfb_version(b"RFB 003.007\n"), Some(7));
+        assert_eq!(rfb_version(b"RFB 003.008\n"), Some(8));
+        assert_eq!(rfb_version(b"RFB 003.889\n"), Some(8));
+        assert_eq!(rfb_version(b"RFB 004.001\n"), Some(8));
+        assert_eq!(rfb_version(b"SSH-2.0-Open"), None);
+    }
+
+    #[test]
+    fn v38_none_reads_security_result() {
+        // danach folgt ServerInit: es darf kein Byte davon verbraucht sein
+        let mut p = Peer::new(&[b"RFB 003.008\n", &[1, 1], &[0, 0, 0, 0], b"INIT"]);
+        rfb_handshake(&mut p, "").unwrap();
+        assert_eq!(p.tx, b"RFB 003.008\n\x01");
+        assert_eq!(p.rest(), 4);
+    }
+
+    #[test]
+    fn v38_none_rejected_shows_reason() {
+        let mut p = Peer::new(&[
+            b"RFB 003.008\n",
+            &[1, 1],
+            &[0, 0, 0, 1],
+            &[0, 0, 0, 4],
+            b"voll",
+        ]);
+        let e = rfb_handshake(&mut p, "").unwrap_err().to_string();
+        assert!(e.contains("voll"), "{e}");
+    }
+
+    #[test]
+    fn v37_none_has_no_security_result() {
+        let mut p = Peer::new(&[b"RFB 003.007\n", &[1, 1], b"INIT"]);
+        rfb_handshake(&mut p, "").unwrap();
+        assert_eq!(p.tx, b"RFB 003.007\n\x01");
+        assert_eq!(p.rest(), 4);
+    }
+
+    #[test]
+    fn v33_server_decides_type() {
+        // None
+        let mut p = Peer::new(&[b"RFB 003.003\n", &[0, 0, 0, 1], b"INIT"]);
+        rfb_handshake(&mut p, "geheim").unwrap();
+        assert_eq!(p.tx, b"RFB 003.003\n");
+        assert_eq!(p.rest(), 4);
+        // VNC-Authentifizierung: Challenge, Antwort (16 Byte), Ergebnis
+        let mut p = Peer::new(&[
+            b"RFB 003.003\n",
+            &[0, 0, 0, 2],
+            &[7u8; 16],
+            &[0, 0, 0, 0],
+            b"INIT",
+        ]);
+        rfb_handshake(&mut p, "geheim").unwrap();
+        assert_eq!(p.tx.len(), 12 + 16);
+        assert_eq!(&p.tx[12..], &vnc_des_response("geheim", &[7u8; 16]));
+        assert_eq!(p.rest(), 4);
+        // Ablehnung mit Begründung
+        let mut p = Peer::new(&[b"RFB 003.003\n", &[0, 0, 0, 0], &[0, 0, 0, 3], b"nein"]);
+        let e = rfb_handshake(&mut p, "").unwrap_err().to_string();
+        assert!(e.contains("nei"), "{e}");
+    }
+
+    #[test]
+    fn v38_vnc_auth_and_wrong_password() {
+        let mut p = Peer::new(&[b"RFB 003.008\n", &[2, 1, 2], &[9u8; 16], &[0, 0, 0, 0]]);
+        rfb_handshake(&mut p, "geheim").unwrap();
+        assert_eq!(
+            p.tx[12], 2,
+            "mit Passwort wird VNC-Authentifizierung gewählt"
+        );
+        let mut p = Peer::new(&[b"RFB 003.008\n", &[2, 1, 2]]);
+        let mut q = Peer::new(&[b"RFB 003.008\n", &[2, 1, 2], &[0, 0, 0, 0]]);
+        assert!(rfb_handshake(&mut p, "").is_err(), "Ergebnis fehlt");
+        rfb_handshake(&mut q, "").unwrap();
+        assert_eq!(q.tx[12], 1, "ohne Passwort wird None gewählt");
+        let mut p = Peer::new(&[
+            b"RFB 003.008\n",
+            &[1, 2],
+            &[9u8; 16],
+            &[0, 0, 0, 1],
+            &[0, 0, 0, 6],
+            b"falsch",
+        ]);
+        let e = rfb_handshake(&mut p, "x").unwrap_err().to_string();
+        assert!(e.contains("fehlgeschlagen") && e.contains("falsch"), "{e}");
+    }
+
+    #[test]
+    fn unsupported_type_and_no_vnc() {
+        let mut p = Peer::new(&[b"RFB 003.008\n", &[1, 19]]);
+        assert!(rfb_handshake(&mut p, "")
+            .unwrap_err()
+            .to_string()
+            .contains("19"));
+        let mut p = Peer::new(&[b"SSH-2.0-OpenSSH"]);
+        assert!(rfb_handshake(&mut p, "")
+            .unwrap_err()
+            .to_string()
+            .contains("Kein VNC-Server"));
+    }
 }
 
 #[cfg(test)]

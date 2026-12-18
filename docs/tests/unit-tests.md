@@ -7,7 +7,7 @@ Die Unit-Tests stehen direkt im Quelltext (`#[cfg(test)] mod tests` am Ende jede
 Sie laufen ohne Netz und ohne externe Dienste mit `cargo test --locked` (Stufe `unit`).
 Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Test im jeweiligen Modul.
 
-**Anzahl:** 285 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
+**Anzahl:** 297 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
 
 | Modul | Bereich | Tests |
 |---|---|---|
@@ -52,10 +52,11 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`startgate`](#startgate) |  | 2 |
 | [`statusboard`](#statusboard) |  | 7 |
 | [`sync`](#sync) | Sperren ohne Vergiftung (lk/rd/wr) | 1 |
+| [`telnet`](#telnet) | Telnet: IAC-Filter, Login-Erkennung | 5 |
 | [`tftp`](#tftp) | TFTP-Server: Anfragen, Pfade, Sitzungsgrenzen | 5 |
 | [`trapmail`](#trapmail) | Trap-Mails: Filter, Drosselung | 5 |
 | [`vault`](#vault) | Tresor: AES-GCM, Schlüsselableitung, Team-Schlüssel | 9 |
-| [`vnc`](#vnc) | VNC/RFB: Größenprüfungen, Kodierungen | 2 |
+| [`vnc`](#vnc) | VNC/RFB: Größenprüfungen, Kodierungen | 9 |
 
 ## alerts
 
@@ -608,6 +609,18 @@ Datei: [`src/sync.rs`](../../src/sync.rs) – Sperren ohne Vergiftung (lk/rd/wr)
 |---|---|
 | `poisoned_lock_stays_usable` | Gesperrte (vergiftete) Locks bleiben nutzbar |
 
+## telnet
+
+Datei: [`src/telnet.rs`](../../src/telnet.rs) – Telnet: IAC-Filter, Login-Erkennung
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `literal_ff_and_nul` | Telnet: doppeltes IAC ergibt ein Datenbyte 0xFF |
+| `negotiation_is_answered_and_removed_from_output` | Telnet: Options-Aushandlung wird beantwortet und aus der Terminal-Ausgabe entfernt |
+| `sequences_split_across_reads` | Telnet: über mehrere Pakete geteilte Steuerfolgen werden richtig erkannt |
+| `subnegotiation_ends_only_at_iac_se` | Telnet: Unterverhandlung endet erst bei IAC SE |
+| `tail_keeps_the_end` | Telnet: Prompt-Erkennung behält die letzten 64 Zeichen |
+
 ## tftp
 
 Datei: [`src/tftp.rs`](../../src/tftp.rs) – TFTP-Server: Anfragen, Pfade, Sitzungsgrenzen
@@ -656,3 +669,10 @@ Datei: [`src/vnc.rs`](../../src/vnc.rs) – VNC/RFB: Größenprüfungen, Kodieru
 |---|---|
 | `vnc::bounds_tests::rejects_huge_or_empty_framebuffer` | VNC: zu große oder leere Bildschirme werden abgelehnt |
 | `vnc::bounds_tests::rejects_rect_outside_framebuffer` | VNC: Rechtecke außerhalb des Bildschirms werden abgelehnt |
+| `vnc::handshake_tests::unsupported_type_and_no_vnc` | VNC: nicht unterstützter Sicherheitstyp und Nicht-VNC-Gegenstelle werden abgelehnt |
+| `vnc::handshake_tests::v33_server_decides_type` | VNC 3.3: Server gibt den Sicherheitstyp vor |
+| `vnc::handshake_tests::v37_none_has_no_security_result` | VNC 3.7 ohne Passwort: kein SecurityResult erwartet |
+| `vnc::handshake_tests::v38_none_reads_security_result` | VNC 3.8 ohne Passwort: SecurityResult wird gelesen |
+| `vnc::handshake_tests::v38_none_rejected_shows_reason` | VNC 3.8 ohne Passwort: Ablehnung zeigt den Grund des Servers |
+| `vnc::handshake_tests::v38_vnc_auth_and_wrong_password` | VNC 3.8 mit Passwort: Anmeldung und Meldung bei falschem Passwort |
+| `vnc::handshake_tests::version_mapping` | VNC: Protokollversionen 3.3/3.7/3.8 (und Varianten) werden richtig zugeordnet |

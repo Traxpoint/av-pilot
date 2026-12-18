@@ -127,7 +127,29 @@ async function wsAuthedUrl(path) {
 // ---------------------------------------------------------------------------
 // Login & Sicherheit
 // ---------------------------------------------------------------------------
+/** SSO-Rückkehr: Einmal-Code aus dem URL-Fragment (#oidc=…) gegen die Sitzung tauschen.
+ *  Kein Inline-Skript nötig (CSP script-src 'self'); der Code ist 60 s gültig und einmalig. */
+async function oidcExchange() {
+  const m = /^#oidc=([0-9a-f]{16,128})$/.exec(location.hash || "");
+  if (!m) return;
+  history.replaceState(null, "", location.pathname + location.search);
+  try {
+    const r = await fetch("/api/auth/oidc/exchange", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ticket: m[1] }),
+    });
+    if (!r.ok) return;
+    const j = await r.json();
+    if (j.token) {
+      S.token = j.token;
+      localStorage.setItem("avpilot_token", S.token);
+    }
+  } catch (_) { /* Anmeldeseite bleibt stehen */ }
+}
+
 async function refreshAuthStatus() {
+  await oidcExchange();
   try {
     const st = await fetch("/api/auth/status", {
       headers: S.token ? { Authorization: "Bearer " + S.token } : {},
