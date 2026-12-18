@@ -34,7 +34,8 @@ pub async fn ws_telnet(
 ) -> Result<Response, ApiError> {
     let conn = crate::api::visible_conn_for_use(&state, &headers, &q.connection_id)?;
     let user = crate::api::audit_session(&state, &headers, "session.telnet", &conn);
-    Ok(ws.on_upgrade(move |socket| telnet_session(socket, state, conn, user)))
+    let token = crate::api::bearer_token(&headers);
+    Ok(ws.on_upgrade(move |socket| telnet_session(socket, state, conn, user, token)))
 }
 
 enum In {
@@ -44,7 +45,13 @@ enum In {
     Close,
 }
 
-async fn telnet_session(socket: WebSocket, state: Arc<AppState>, conn: Connection, user: String) {
+async fn telnet_session(
+    socket: WebSocket,
+    state: Arc<AppState>,
+    conn: Connection,
+    user: String,
+    token: Option<String>,
+) {
     let started = std::time::Instant::now();
     let label = format!(
         "{} ({}@{}:{})",
@@ -52,12 +59,15 @@ async fn telnet_session(socket: WebSocket, state: Arc<AppState>, conn: Connectio
     );
     let (mut ws_tx, mut ws_rx) = socket.split();
     let (in_tx, in_rx) = stdmpsc::channel::<In>();
-    let (out_tx, mut out_rx) = tokmpsc::unbounded_channel::<Vec<u8>>();
+    // Begrenzt: ist der Browser langsam, wartet der Lese-Thread (siehe pace.rs)
+    let (out_tx, mut out_rx) = tokmpsc::channel::<Vec<u8>>(crate::pace::TERM_QUEUE);
+    let notice_tx = out_tx.clone();
+    let watch_state = state.clone();
 
     std::thread::spawn(move || run_telnet(state, conn, in_rx, out_tx));
 
     let in_tx2 = in_tx.clone();
-    let recv_task = tokio::spawn(async move {
+    let mut recv_task = tokio::spawn(async move {
         while let Some(msg) = ws_rx.next().await {
             match msg {
                 Ok(Message::Binary(b)) => {
@@ -79,7 +89,7 @@ async fn telnet_session(socket: WebSocket, state: Arc<AppState>, conn: Connectio
         let _ = in_tx2.send(In::Close);
     });
 
-    let send_task = tokio::spawn(async move {
+    let mut send_task = tokio::spawn(async move {
         while let Some(data) = out_rx.recv().await {
             if ws_tx.send(Message::Binary(data.into())).await.is_err() {
                 break;
@@ -88,9 +98,18 @@ async fn telnet_session(socket: WebSocket, state: Arc<AppState>, conn: Connectio
     });
 
     tokio::select! {
-        _ = recv_task => {},
-        _ = send_task => {},
+        _ = &mut recv_task => {},
+        _ = &mut send_task => {},
+        _ = crate::pace::session_ended(watch_state, token) => {
+            let _ = notice_tx.try_send(
+                b"\r\n\x1b[1;33m[Sitzung beendet: Anmeldung ist nicht mehr g\xc3\xbcltig]\x1b[0m\r\n".to_vec(),
+            );
+            tokio::time::sleep(Duration::from_millis(300)).await;
+        },
     }
+    // Beide Hälften des WebSockets freigeben, damit die Verbindung wirklich schließt
+    recv_task.abort();
+    send_task.abort();
     let _ = in_tx.send(In::Close);
     crate::applog::session_end("Telnet", &user, &label, started);
 }
@@ -99,10 +118,10 @@ fn run_telnet(
     state: Arc<AppState>,
     conn: Connection,
     in_rx: stdmpsc::Receiver<In>,
-    out: tokmpsc::UnboundedSender<Vec<u8>>,
+    out: tokmpsc::Sender<Vec<u8>>,
 ) {
     if let Err(e) = run_telnet_inner(state, conn, in_rx, &out) {
-        let _ = out.send(
+        let _ = out.blocking_send(
             format!("\r\n\x1b[1;31mVerbindung fehlgeschlagen: {e:#}\x1b[0m\r\n").into_bytes(),
         );
     }
@@ -112,7 +131,7 @@ fn run_telnet_inner(
     state: Arc<AppState>,
     conn: Connection,
     in_rx: stdmpsc::Receiver<In>,
-    out: &tokmpsc::UnboundedSender<Vec<u8>>,
+    out: &tokmpsc::Sender<Vec<u8>>,
 ) -> Result<()> {
     let addr_str = format!("{}:{}", conn.host, conn.port);
     let mut addrs = addr_str
@@ -124,13 +143,16 @@ fn run_telnet_inner(
     let _ = sock.set_nodelay(true);
 
     // Warnbanner VOR Inhalt
-    let _ = out.send(
+    let _ = out.blocking_send(
         "\x1b[1;31m⚠ UNVERSCHLÜSSELTE VERBINDUNG (Telnet) – auch das Passwort wird im Klartext übertragen!\x1b[0m\r\n\r\n"
             .as_bytes()
             .to_vec(),
     );
 
-    sock.set_read_timeout(Some(Duration::from_millis(5)))?;
+    let mut last_activity = std::time::Instant::now();
+    let mut read_timeout = crate::pace::idle_wait(last_activity);
+    sock.set_read_timeout(Some(read_timeout))?;
+    sock.set_write_timeout(Some(Duration::from_secs(15)))?;
 
     let mut auth_sent_user = conn.username.is_empty();
     let mut auth_sent_pass = conn.password.is_none();
@@ -142,11 +164,18 @@ fn run_telnet_inner(
     let mut seen_bytes: usize = 0;
 
     loop {
+        // Im Leerlauf seltener nachsehen (siehe pace::idle_wait)
+        let want = crate::pace::idle_wait(last_activity);
+        if want != read_timeout {
+            read_timeout = want;
+            sock.set_read_timeout(Some(read_timeout))?;
+        }
         // Eingaben vom Browser
         loop {
             match in_rx.try_recv() {
                 Ok(In::Data(d)) => {
                     sock.write_all(&d)?;
+                    last_activity = std::time::Instant::now();
                 }
                 Ok(In::Resize(_, _)) => {}
                 Ok(In::Close) | Err(stdmpsc::TryRecvError::Disconnected) => {
@@ -159,17 +188,18 @@ fn run_telnet_inner(
 
         match sock.read(&mut buf) {
             Ok(0) => {
-                let _ = out.send(b"\r\n[Verbindung beendet]\r\n".to_vec());
+                let _ = out.blocking_send(b"\r\n[Verbindung beendet]\r\n".to_vec());
                 return Ok(());
             }
             Ok(n) => {
+                last_activity = std::time::Instant::now();
                 let (chunk, reply) = filter.feed(&buf[..n]);
                 // Antworten auf die Optionsaushandlung gehen an das Gerät
                 if !reply.is_empty() {
                     sock.write_all(&reply)?;
                 }
                 if !chunk.is_empty() {
-                    let _ = out.send(chunk.clone());
+                    let _ = out.blocking_send(chunk.clone());
                     push_tail(&mut tail, &String::from_utf8_lossy(&chunk));
                     seen_bytes = seen_bytes.saturating_add(chunk.len());
                 }
@@ -204,7 +234,7 @@ fn run_telnet_inner(
                     if is_prompt && !conn.post_login.is_empty() {
                         postlogin_sent = true;
                         let n = conn.post_login.len();
-                        let _ = out.send(
+                        let _ = out.blocking_send(
                             format!("\r\n\x1b[2m[Post-Login: {n} Befehl(e)]\x1b[0m\r\n")
                                 .into_bytes(),
                         );
@@ -227,7 +257,7 @@ fn run_telnet_inner(
                 if e.kind() == std::io::ErrorKind::WouldBlock
                     || e.kind() == std::io::ErrorKind::TimedOut => {}
             Err(e) => {
-                let _ = out.send(format!("\r\n[Verbindungsfehler: {e}]\r\n").into_bytes());
+                let _ = out.blocking_send(format!("\r\n[Verbindungsfehler: {e}]\r\n").into_bytes());
                 return Ok(());
             }
         }

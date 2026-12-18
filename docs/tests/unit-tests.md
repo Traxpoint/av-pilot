@@ -7,7 +7,7 @@ Die Unit-Tests stehen direkt im Quelltext (`#[cfg(test)] mod tests` am Ende jede
 Sie laufen ohne Netz und ohne externe Dienste mit `cargo test --locked` (Stufe `unit`).
 Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Test im jeweiligen Modul.
 
-**Anzahl:** 307 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
+**Anzahl:** 313 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
 
 | Modul | Bereich | Tests |
 |---|---|---|
@@ -24,6 +24,7 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`crypto_tests`](#cryptotests) | TLS-Krypto-Provider (main.rs) | 1 |
 | [`customstd`](#customstd) | Eigene AV-Standards: Prüfung, Grenzen, Merkmalsabgleich | 6 |
 | [`demo`](#demo) |  | 8 |
+| [`desktop`](#desktop) | Remote-Desktop-Kachelprotokoll, Eingaben, Dirty-Regionen | 4 |
 | [`devapi`](#devapi) |  | 5 |
 | [`devices`](#devices) | Geräte-Inventar, Eingaben, Rechte für Betrachter, Trap-Verarbeitung | 14 |
 | [`discovery`](#discovery) | Discovery: Ziel-Parser, Grenzen, Schnittstellenprüfung | 6 |
@@ -44,6 +45,7 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`netif`](#netif) | Netzwerkschnittstellen: Art (LAN/WLAN/virtuell), Subnetz-Zuordnung | 3 |
 | [`notify`](#notify) | Benachrichtigungs-Warteschlange (Mail/Webhook/Syslog), Backoff | 2 |
 | [`oidc`](#oidc) | OpenID Connect: PKCE, Token-Prüfung | 1 |
+| [`pace`](#pace) |  | 1 |
 | [`peer`](#peer) | Active-Active: Signatur, Verschlüsselung, Zuständigkeit, Konfig-Abgleich | 8 |
 | [`platforms`](#platforms) | Hersteller-Plattformen: Crestron, AMX/SVSI, Lightware, Matrox | 6 |
 | [`rng`](#rng) | Systemzufall (getrandom) für Schlüssel, Salze, Nonces | 1 |
@@ -58,7 +60,7 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`tftp`](#tftp) | TFTP-Server: Anfragen, Pfade, Sitzungsgrenzen | 5 |
 | [`trapmail`](#trapmail) | Trap-Mails: Filter, Drosselung | 5 |
 | [`vault`](#vault) | Tresor: AES-GCM, Schlüsselableitung, Team-Schlüssel | 9 |
-| [`vnc`](#vnc) | VNC/RFB: Größenprüfungen, Kodierungen | 9 |
+| [`vnc`](#vnc) | VNC/RFB: Größenprüfungen, Kodierungen | 10 |
 
 ## alerts
 
@@ -271,6 +273,17 @@ Datei: [`src/demo.rs`](../../src/demo.rs) –
 | `networks_assign_every_device` | Jedes Demo-Gerät liegt in einem Netz des Szenarios (LAN-Name, gültige VLAN-IDs), jedes Netz hat Geräte, Anzeige-Link und Quittier-Gruppe passen |
 | `placeholders_and_hosts` | Platzhalter {n}/{nn} und fortlaufende IP-Adressen mehrfacher Demo-Geräte |
 | `simulation_is_deterministic_and_plausible` | Simulation der Demo-Geräte ist wiederholbar und liefert plausible Werte; echte Geräte werden nie simuliert |
+
+## desktop
+
+Datei: [`src/desktop.rs`](../../src/desktop.rs) – Remote-Desktop-Kachelprotokoll, Eingaben, Dirty-Regionen
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `desktop::queue_tests::framebuffer_size_limits` | Remote-Desktop: Bildschirmgrößen über 8192 Pixel oder 0 werden abgelehnt (RDP und VNC) |
+| `desktop::queue_tests::keyboard_layout_follows_language` | RDP: Tastaturlayout folgt der Sprache des Browsers, unbekannt = Deutsch |
+| `desktop::queue_tests::pack_rect_respects_stride` | Remote-Desktop: Bildausschnitt wird zeilenweise richtig herauskopiert |
+| `desktop::queue_tests::tiles_pause_when_browser_is_slow` | Remote-Desktop: liest der Browser nicht, entstehen keine weiteren Kacheln; die Warteschlange bleibt begrenzt |
 
 ## devapi
 
@@ -517,6 +530,14 @@ Datei: [`src/oidc.rs`](../../src/oidc.rs) – OpenID Connect: PKCE, Token-Prüfu
 |---|---|
 | `username_ignores_unverified_email_and_name` | Benutzername nicht aus unbestätigter E-Mail oder Anzeigenamen |
 
+## pace
+
+Datei: [`src/pace.rs`](../../src/pace.rs) – 
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `idle_wait_grows_after_inactivity` | Sitzungen: Wartezeit im Leerlauf steigt nach 2 s ohne Aktivität von 5 auf 25 ms |
+
 ## peer
 
 Datei: [`src/peer.rs`](../../src/peer.rs) – Active-Active: Signatur, Verschlüsselung, Zuständigkeit, Konfig-Abgleich
@@ -695,6 +716,7 @@ Datei: [`src/vnc.rs`](../../src/vnc.rs) – VNC/RFB: Größenprüfungen, Kodieru
 |---|---|
 | `vnc::bounds_tests::rejects_huge_or_empty_framebuffer` | VNC: zu große oder leere Bildschirme werden abgelehnt |
 | `vnc::bounds_tests::rejects_rect_outside_framebuffer` | VNC: Rechtecke außerhalb des Bildschirms werden abgelehnt |
+| `vnc::bounds_tests::skip_bytes_consumes_exactly` | VNC: Überlesen großer Nachrichten verbraucht genau die angegebene Länge |
 | `vnc::handshake_tests::unsupported_type_and_no_vnc` | VNC: nicht unterstützter Sicherheitstyp und Nicht-VNC-Gegenstelle werden abgelehnt |
 | `vnc::handshake_tests::v33_server_decides_type` | VNC 3.3: Server gibt den Sicherheitstyp vor |
 | `vnc::handshake_tests::v37_none_has_no_security_result` | VNC 3.7 ohne Passwort: kein SecurityResult erwartet |

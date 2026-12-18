@@ -240,10 +240,11 @@ Simulierte Geräte auf `127.0.0.1` (Node-Server im Test): Lightware LW3, SVSI, C
 | API-DEMO-02 | Demo entfernen | Szenario entfernen | Anzeige-Link, Demo-LAN-Namen, Gruppe, Makros, Firmware (samt Ordner), Aufträge, Vorlagen und Handbücher weg; eigener LAN-Name bleibt |
 | API-DEMO-03 | Alle Szenarien zusammen | Alle 9 Szenarien laden, Übersicht, Gruppen, „Alle entfernen“ | Jedes Laden 200 mit Anzeige-Link, Gruppe, Firmware und Installationen; kein Demo-Gerät ohne Netz; `wlan0` mit LAN-Namen; 9 Demo-Gruppen; danach keine Demo-Gruppen, -Firmware, -Anzeige-Links |
 
-### 1.18 Telnet- und VNC-Handshake – [`18-terminal-protocols.test.mjs`](../../test/integration/18-terminal-protocols.test.mjs)
+### 1.18 Terminal und Remote-Desktop gegen Simulatoren – [`18-terminal-protocols.test.mjs`](../../test/integration/18-terminal-protocols.test.mjs)
 
 Gegenstellen sind kleine Simulatoren im Test selbst (kein Docker nötig): ein Telnet-Gerät, das wie echte
-Geräte Optionen aushandelt, und VNC-Server ohne Passwort in den Protokollversionen 3.8 und 3.3.
+Geräte Optionen aushandelt, und VNC-Server ohne Passwort in den Protokollversionen 3.8 und 3.3. Dazu Gegenstellen,
+die schweigen (SSH, RDP), und ein Browser, der nicht liest.
 
 | ID | Was wird geprüft | Ablauf | Erwartetes Ergebnis |
 |---|---|---|---|
@@ -251,6 +252,10 @@ Geräte Optionen aushandelt, und VNC-Server ohne Passwort in den Protokollversio
 | API-TERM-02 | VNC ohne Passwort, RFB 3.8 | Simulator bietet nur „None“ an und sendet danach das SecurityResult | Verbindung steht, Bildschirmgröße und erstes Bild kommen an |
 | API-TERM-03 | VNC ohne Passwort, RFB 3.3 | Simulator meldet `RFB 003.003` und gibt den Sicherheitstyp selbst vor | Verbindung steht, Bildschirmgröße kommt an |
 | API-TERM-04 | SSH-Gegenstelle schweigt | Simulator nimmt die TCP-Verbindung an und sendet nichts; Verbindungstest | Fehler „SSH-Handshake fehlgeschlagen“ nach etwa 15 s statt eines hängenden Aufrufs |
+| API-TERM-05 | VNC: Auflösungswechsel, langer Name, große Zwischenablage | Simulator mit 5000 Byte langem Namen verkleinert das Bild von 320×200 auf 160×100 im selben Update wie eine Änderung im alten Bild; zweiter Simulator sendet 70 MB Zwischenablage und danach ein Update | zwei `resize` (320×200, 160×100), Kachel im neuen Bild, keine Fehlermeldung, Sitzung bleibt offen; nach der Zwischenablage kommt das Update an, nichts davon geht an den Browser |
+| API-TERM-06 | Sitzungen enden mit der Anmeldung | Zweite Anmeldung öffnet eine Telnet- und eine VNC-Sitzung, 6 s warten, abmelden; Telnet-Sitzung einer anderen Anmeldung zum Vergleich | beide Sitzungen bleiben bis zum Abmelden offen und schließen danach innerhalb von 15 s mit dem Hinweis „Anmeldung ist nicht mehr gültig“; die andere Sitzung bleibt offen |
+| API-TERM-07 | Langsamer Browser bremst das Gerät | Telnet-Simulator liefert bis zu 300 MB; WebSocket wird geöffnet und nicht gelesen | Datenstrom vom Gerät kommt zum Stillstand, die App hat weniger als 64 MB abgenommen und bleibt bedienbar |
+| API-TERM-08 | RDP-Gegenstelle schweigt | Simulator nimmt die TCP-Verbindung an und antwortet nie; RDP-Sitzung öffnen | Fehlermeldung mit „Zeitlimit“ in unter 30 s |
 
 ### 1.19 Feste Geräte-Obergrenze – [`19-device-limit.test.mjs`](../../test/integration/19-device-limit.test.mjs)
 

@@ -6,7 +6,8 @@ Alle Funktionen von AV Pilot im Detail. Schritt-für-Schritt-Anleitungen stehen 
 ## Verbindungen und Protokolle
 - **SSH-Terminal** im Browser (xterm.js) mit Passwort- oder Schlüssel-Login (Ed25519/RSA). Kompatibel mit OpenSSH und Dropbear (Embedded-Linux, AV-Geräte).
 - **Telnet** mit automatischem Login (`login:`/`password:`). Vor dem Verbinden warnt die App, und der Tab zeigt ein rotes Banner, denn Telnet überträgt alles im Klartext.
-- **RDP** (IronRDP, NLA/CredSSP + TLS) und **VNC** (eigene RFB-3.8-Implementierung) als Remote-Desktop im Browser-Tab, mit Maus, Tastatur, Zwischenablage, Strg+Alt+Entf und Vollbild.
+- **RDP** (IronRDP, NLA/CredSSP + TLS, IPv4 und IPv6) und **VNC** (eigene RFB-Implementierung für 3.3, 3.7 und 3.8, mit und ohne Passwort) als Remote-Desktop im Browser-Tab, mit Maus, Tastatur, Strg+Alt+Entf und Vollbild. Zwischenablage nur bei VNC. Das RDP-Tastaturlayout folgt der Sprache des Browsers (unbekannt: Deutsch).
+- **Laufende Sitzungen** (Terminal, Telnet, RDP, VNC) enden, wenn die Anmeldung endet: beim Abmelden, nach Ablauf oder wenn ein Passwortwechsel die Sitzung beendet. Kommt der Browser bei viel Ausgabe nicht nach, wird das Gerät gebremst, statt dass der Speicher wächst.
 - **Bastion / ProxyJump:** SSH über einen Jump-Host (eine Ebene). Funktioniert für Terminal, SFTP, Weiterleitungen und Tests.
 - **Gruppen, Farben, Notizen** und Filter in der Seitenleiste; **Verbindung testen** vor dem Speichern.
 - **Host-Key-Prüfung** nach Trust-On-First-Use (`data/known_hosts`) mit Warnung bei Abweichung.

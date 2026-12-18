@@ -27,16 +27,19 @@ use crate::models::Connection;
 use crate::state::AppState;
 
 const JPEG_QUALITY: u8 = 80;
+/// Zeitlimits für den Aufbau: Namensauflösung/TCP, Aushandlung/TLS, Anmeldung.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(15);
+const LOGIN_TIMEOUT: Duration = Duration::from_secs(30);
 
 pub async fn run(
     state: Arc<AppState>,
     conn: Connection,
-    width: u16,
-    height: u16,
+    (width, height, keyboard_layout): (u16, u16, u32),
     in_rx: DesktopInRx,
     out: DesktopOut,
 ) {
-    if let Err(e) = run_inner(state, conn, width, height, in_rx, &out).await {
+    if let Err(e) = run_inner(state, conn, (width, height, keyboard_layout), in_rx, &out).await {
         send_status(&out, "error", format!("RDP getrennt: {e:#}"));
     }
 }
@@ -118,8 +121,7 @@ type RdpFramed = ironrdp_async::Framed<TokioStream<ironrdp_tls::TlsStream<tokio:
 async fn run_inner(
     state: Arc<AppState>,
     conn: Connection,
-    req_width: u16,
-    req_height: u16,
+    (req_width, req_height, keyboard_layout): (u16, u16, u32),
     mut in_rx: DesktopInRx,
     out: &DesktopOut,
 ) -> Result<()> {
@@ -127,20 +129,37 @@ async fn run_inner(
     let height = conn.desktop_height.unwrap_or(req_height).max(200);
 
     // Multi-LAN: optional an eine Schnittstelle binden (SO_BINDTODEVICE)
-    let socket = tokio::net::TcpSocket::new_v4()?;
+    let addr = tokio::time::timeout(
+        CONNECT_TIMEOUT,
+        tokio::net::lookup_host((conn.host.as_str(), conn.port)),
+    )
+    .await
+    .context("Zeitlimit bei der Namensauflösung")??
+    .next()
+    .context("Hostname kann nicht aufgelöst werden")?;
+    // IPv4 oder IPv6, je nach aufgelöster Adresse
+    let socket = if addr.is_ipv6() {
+        tokio::net::TcpSocket::new_v6()?
+    } else {
+        tokio::net::TcpSocket::new_v4()?
+    };
     if let Some(dev) = &conn.bind_device {
-        crate::netif::bind_tcp(&socket, dev, false)?;
+        crate::netif::bind_tcp(&socket, dev, addr.is_ipv6())?;
     }
-    let addr = tokio::net::lookup_host((conn.host.as_str(), conn.port))
-        .await?
-        .next()
-        .context("Hostname kann nicht aufgelöst werden")?;
-    let stream = socket.connect(addr).await.with_context(|| {
-        format!(
-            "TCP-Verbindung zu {}:{} fehlgeschlagen",
-            conn.host, conn.port
-        )
-    })?;
+    let stream = tokio::time::timeout(CONNECT_TIMEOUT, socket.connect(addr))
+        .await
+        .with_context(|| {
+            format!(
+                "Zeitlimit beim Verbindungsaufbau zu {}:{}",
+                conn.host, conn.port
+            )
+        })?
+        .with_context(|| {
+            format!(
+                "TCP-Verbindung zu {}:{} fehlgeschlagen",
+                conn.host, conn.port
+            )
+        })?;
     let _ = stream.set_nodelay(true);
     let client_addr = stream.local_addr()?;
 
@@ -171,7 +190,7 @@ async fn run_inner(
         keyboard_type: gcc::KeyboardType::IBM_ENHANCED,
         keyboard_subtype: 0,
         keyboard_functional_keys_count: 12,
-        keyboard_layout: 0x0000_0407, // Deutsch
+        keyboard_layout, // nach Sprache der Oberfläche (desktop::keyboard_layout)
         connection_type: gcc::ConnectionType::Lan,
         ime_file_name: String::new(),
         bitmap: None,
@@ -202,18 +221,26 @@ async fn run_inner(
     let mut connector = ClientConnector::new(config, client_addr);
 
     // 1) Verbindungsaufbau bis zur Sicherheits-Aushandlung
-    let should_upgrade = ironrdp_async::connect_begin(&mut framed, &mut connector)
-        .await
-        .map_err(|e| anyhow!("RDP-Verbindungsaufbau: {e}"))?;
+    let should_upgrade = tokio::time::timeout(
+        HANDSHAKE_TIMEOUT,
+        ironrdp_async::connect_begin(&mut framed, &mut connector),
+    )
+    .await
+    .context("Zeitlimit beim RDP-Verbindungsaufbau – der Server antwortet nicht")?
+    .map_err(|e| anyhow!("RDP-Verbindungsaufbau: {e}"))?;
 
     // 2) TLS-Upgrade. RDP-Server nutzen fast immer selbstsignierte Zertifikate,
     //    eine CA-Prüfung scheitert daher praktisch immer. Stattdessen
     //    Trust-On-First-Use wie bei SSH: Schlüssel beim ersten Kontakt merken,
     //    danach muss er übereinstimmen – geprüft VOR CredSSP, damit ein
     //    Man-in-the-Middle das Passwort nie zu sehen bekommt.
-    let (tls_stream, cert) = ironrdp_tls::upgrade(framed.into_inner_no_leftover(), &conn.host)
-        .await
-        .context("RDP-TLS-Handshake fehlgeschlagen")?;
+    let (tls_stream, cert) = tokio::time::timeout(
+        HANDSHAKE_TIMEOUT,
+        ironrdp_tls::upgrade(framed.into_inner_no_leftover(), &conn.host),
+    )
+    .await
+    .context("Zeitlimit beim RDP-TLS-Handshake")?
+    .context("RDP-TLS-Handshake fehlgeschlagen")?;
     let server_public_key = ironrdp_tls::extract_tls_server_public_key(&cert)
         .ok_or_else(|| anyhow!("Server-Zertifikat ohne Public Key"))?
         .to_vec();
@@ -236,16 +263,20 @@ async fn run_inner(
     let upgraded = ironrdp_async::mark_as_upgraded(should_upgrade, &mut connector);
 
     // 3) NLA/CredSSP + Rest der Sequenz
-    let outcome = ironrdp_async::connect_finalize(
-        upgraded,
-        connector,
-        &mut framed,
-        &mut NoopNetworkClient,
-        ServerName::new(conn.host.clone()),
-        server_public_key,
-        None,
+    let outcome = tokio::time::timeout(
+        LOGIN_TIMEOUT,
+        ironrdp_async::connect_finalize(
+            upgraded,
+            connector,
+            &mut framed,
+            &mut NoopNetworkClient,
+            ServerName::new(conn.host.clone()),
+            server_public_key,
+            None,
+        ),
     )
     .await
+    .context("Zeitlimit bei der RDP-Anmeldung")?
     .map_err(|e| anyhow!("RDP-Anmeldung fehlgeschlagen: {e}"))?;
 
     let result = match outcome {
@@ -266,6 +297,8 @@ async fn run_inner(
     .build();
 
     let (w, h) = (result.desktop_size.width, result.desktop_size.height);
+    // Vor dem Anlegen des Bildpuffers prüfen: 65535 × 65535 wären rund 17 GB
+    crate::desktop::check_fb_size("RDP", w, h)?;
     let mut image = DecodedImage::new(PixelFormat::RgbA32, w, h);
     send_status(
         out,
@@ -310,6 +343,11 @@ async fn run_inner(
                 }
             }
             _ = ticker.tick() => {
+                // Nur wenn der Browser mitkommt; sonst sammeln sich die
+                // Änderungen und gehen später als eine Kachel hinaus.
+                if !out.tile_room() {
+                    continue;
+                }
                 if let Some((x, y, tw, th)) = dirty.take() {
                     let rect = InclusiveRectangle {
                         left: x,
@@ -318,14 +356,18 @@ async fn run_inner(
                         bottom: y.saturating_add(th - 1),
                     };
                     let data = image.data_for_rect(&rect);
-                    if let Ok(jpeg) = crate::desktop::encode_jpeg_strided(
-                        data,
-                        image.stride(),
-                        tw,
-                        th,
-                        JPEG_QUALITY,
-                    ) {
-                        send_tile(out, x, y, tw, th, &jpeg);
+                    // Bereich kopieren (schnell) und die JPEG-Kodierung
+                    // (langsam bei großen Flächen) in einen Blocking-Thread
+                    // geben: der Tokio-Worker bleibt für Überwachung und
+                    // Web-API frei.
+                    if let Ok(packed) = crate::desktop::pack_rect(data, image.stride(), tw, th) {
+                        let jpeg = tokio::task::spawn_blocking(move || {
+                            crate::desktop::encode_jpeg_packed(&packed, tw, th, JPEG_QUALITY)
+                        })
+                        .await;
+                        if let Ok(Ok(jpeg)) = jpeg {
+                            send_tile(out, x, y, tw, th, &jpeg);
+                        }
                     }
                 }
             }

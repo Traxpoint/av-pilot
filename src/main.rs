@@ -31,6 +31,7 @@ mod monitoring;
 mod netif;
 mod notify;
 mod oidc;
+mod pace;
 mod peer;
 mod platforms;
 mod rdp;
