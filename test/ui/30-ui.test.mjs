@@ -682,7 +682,7 @@ describe("Weboberfläche im Browser", opt, () => {
     assert.ok(await page.isDisabled("#acfg-row-DATA_DIR input"));
     // Weitere Einstellungen: Karte öffnet Logging → Einstellungen
     await page.click('[data-acfg-tab="more"]');
-    assert.equal(await page.locator(".acfg-more-card").count(), 10);
+    assert.equal(await page.locator(".acfg-more-card").count(), 11);
     await page.locator(".acfg-more-card", { hasText: "Logging" }).click();
     await page.waitForSelector("#modal-logs:not(.hidden) #log-settings:not(.hidden)");
     assert.ok(await page.isHidden("#modal-appcfg"));
