@@ -32,7 +32,9 @@ fn handle_key(h: &SftpHandle) -> String {
     String::from_utf8_lossy(h.as_bytes()).into_owned()
 }
 
-const MAX_FILE_BYTES: usize = 256 * 1024 * 1024;
+/// Größte auslieferbare Datei: dieselbe Grenze wie beim Hochladen in die
+/// Firmware-Ablage (gelesen wird blockweise, nicht am Stück).
+const MAX_FILE_BYTES: u64 = crate::FIRMWARE_MAX_BYTES;
 /// Höchstens so viele offene Handles pro SFTP-Sitzung (Audit N9).
 const MAX_HANDLES: usize = 32;
 /// Größter Block pro READ-Anfrage (Clients fragen üblich 32–256 KiB an).
@@ -402,7 +404,11 @@ impl Vfs {
         }
         let file = std::fs::File::open(&fs_path).map_err(|_| StatusCode::Failure)?;
         let size = file.metadata().map_err(|_| StatusCode::Failure)?.len();
-        if size > MAX_FILE_BYTES as u64 {
+        if size > MAX_FILE_BYTES {
+            tracing::warn!(
+                "SFTP-Server: {} ist mit {size} Bytes größer als die Grenze von {MAX_FILE_BYTES} Bytes – wird nicht ausgeliefert",
+                rec.filename
+            );
             return Err(StatusCode::Failure);
         }
         Ok((

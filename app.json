@@ -218,6 +218,11 @@
       "description": "Schnittstellen, an die normale Benutzer Verbindungen binden dürfen, Komma-Liste (leer = alle)"
     },
     {
+      "name": "MULTIEXEC_TIMEOUT",
+      "default": "60",
+      "description": "Multi-Exec: maximale Laufzeit eines Befehls je Verbindung in Sekunden (5-3600)"
+    },
+    {
       "name": "BASE_PATH",
       "default": "",
       "description": "Pfad, unter dem ein Reverse-Proxy die Oberfläche ausliefert, z. B. /av-pilot (leer = /). Anfragen mit und ohne Präfix werden angenommen"

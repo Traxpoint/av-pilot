@@ -214,8 +214,13 @@ fn run_ssh_terminal(
             }
         }
 
-        if let Some((c, r)) = pending_resize.take() {
-            let _ = chan.request_pty_size(c as u32, r as u32, None, None);
+        // Größenänderung: kann libssh2 gerade nicht senden (EAGAIN), bleibt sie
+        // vorgemerkt und wird im nächsten Durchlauf wiederholt.
+        if let Some((c, r)) = pending_resize {
+            match chan.request_pty_size(c as u32, r as u32, None, None) {
+                Err(e) if e.code() == ssh2::ErrorCode::Session(-37) => {}
+                _ => pending_resize = None,
+            }
         }
 
         if !pending_in.is_empty() {

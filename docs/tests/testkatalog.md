@@ -250,6 +250,7 @@ Geräte Optionen aushandelt, und VNC-Server ohne Passwort in den Protokollversio
 | API-TERM-01 | Telnet mit Options-Aushandlung | Simulator sendet `IAC DO/WILL …` (über zwei Pakete geteilt), ein Banner mit mehr als 64 Zeichen, dann `login:`/`Password:`; danach ein Befehl nach der Anmeldung | Antworten auf die Aushandlung kommen beim Gerät an (nicht im Browser), keine Steuerbytes im Terminal; automatische Anmeldung trotz langem Banner; Befehl nach der Anmeldung wird gesendet |
 | API-TERM-02 | VNC ohne Passwort, RFB 3.8 | Simulator bietet nur „None“ an und sendet danach das SecurityResult | Verbindung steht, Bildschirmgröße und erstes Bild kommen an |
 | API-TERM-03 | VNC ohne Passwort, RFB 3.3 | Simulator meldet `RFB 003.003` und gibt den Sicherheitstyp selbst vor | Verbindung steht, Bildschirmgröße kommt an |
+| API-TERM-04 | SSH-Gegenstelle schweigt | Simulator nimmt die TCP-Verbindung an und sendet nichts; Verbindungstest | Fehler „SSH-Handshake fehlgeschlagen“ nach etwa 15 s statt eines hängenden Aufrufs |
 
 ### 1.19 Feste Geräte-Obergrenze – [`19-device-limit.test.mjs`](../../test/integration/19-device-limit.test.mjs)
 
@@ -300,12 +301,21 @@ Zusätzlich laufen in dieser Stufe die beiden Rust-Interop-Tests
 | PROTO-SSH-05 | Terminalgröße | Resize auf 132×40, `stty size` | Ausgabe `40 132` |
 | PROTO-SSH-06 | Post-Login-Befehle | Verbindung mit Post-Login `echo POSTLOGIN-OK` öffnen | Ausgabe `POSTLOGIN-OK` ohne Eingabe |
 | PROTO-SSH-07 | Schlüssel-Login | ed25519 erzeugen, „Auf Server kopieren“, Verbindung mit Schlüssel testen | `ok: true` |
+| PROTO-SSH-08 | Beschädigte `known_hosts` | Datei durch eine unlesbare Zeile ersetzen, Verbindungstest; Datei zurücksetzen, erneut testen | Verbindung abgelehnt mit Hinweis auf `known_hosts`, Datei unverändert (keine Host-Keys neu gelernt); danach wieder `ok: true` |
+| PROTO-SSH-09 | Bastion unter Last | Verbindung über Jump-Host; 12 MB per SFTP hoch- und wieder herunterladen | Prüfsumme am Ziel und nach dem Download gleich, kein Abbruch |
 | PROTO-SFTP-01 | SFTP-Dateiverwaltung | Ordner anlegen, 100-KB-Datei mit Umlauten hochladen, auflisten, herunterladen, umbenennen, löschen | Download byte-gleich; alle Schritte 200 |
+| PROTO-SFTP-02 | SFTP-Download als Datenstrom | 20-MB-Datei am Ziel erzeugen, herunterladen; fehlende Datei abrufen | `Content-Length` 20971520, SHA-256 stimmt; fehlende Datei liefert Fehlerstatus |
+| PROTO-SFTP-03 | SFTP-Sitzung wird wiederverwendet | Ordner anlegen, 6× auflisten, Unterordner anlegen und umbenennen; nicht leeren Ordner löschen, fehlenden Ordner auflisten | höchstens eine zusätzliche SSH-Sitzung am Server für 8 Aktionen; Ablehnungen des Servers als Fehler, danach normale Weiterarbeit |
 | PROTO-FWD-01 | Lokale Weiterleitung (-L) | 127.0.0.1:freier Port → Web-Ziel :80, starten, abrufen, stoppen | Antwort `AVTEST-WEB-OK`; nach Stopp Port geschlossen |
 | PROTO-FWD-02 | Dynamische Weiterleitung (-D) | SOCKS5 auf 127.0.0.1, HTTP-Abruf über eigenen SOCKS5-Client | Antwort `AVTEST-WEB-OK` |
 | PROTO-FWD-03 | Offener SOCKS-Proxy | dynamische Weiterleitung auf 0.0.0.0 ohne Anmeldung | abgelehnt |
+| PROTO-FWD-04 | Stoppen beendet Tunnel-Verbindungen | -L starten, offene TCP-Verbindung durch den Tunnel halten, Weiterleitung stoppen | Verbindung bleibt bis zum Stoppen offen und endet danach innerhalb von 5 s |
+| PROTO-FWD-05 | Viele Verbindungen gleichzeitig | SOCKS5 starten, 24 Abrufe auf einmal | alle 24 Antworten kommen an (Anmeldungen am Ziel gestaffelt) |
+| PROTO-FWD-06 | Remote-Weiterleitung (-R) | Remote-Port am SSH-Server → Web-Ziel; vom Server sechs Abrufe gleichzeitig | sechs Antworten mit Marker |
 | PROTO-MULTI-01 | Mehrfachausführung | Befehl auf zwei Verbindungen gleichzeitig | zwei Ergebnisse mit `MULTI-` |
 | PROTO-MULTI-02 | Skript und Platzhalter | Skript mit `#!/bin/sh`, Schleife, Leerzeile, Here-Document und `{username}`/`{port}`; Makro mit `{port}` | Skript läuft als Ganzes über `/bin/sh`, Platzhalter je Verbindung ersetzt |
+| PROTO-MULTI-03 | Exit-Status und Fehlerausgabe | `echo AUSGABE; echo FEHLERTEXT >&2; exit 3`, danach `true` | `ok: false`, `exit_status: 3`, Ausgabe und Fehlerausgabe getrennt; `true` ergibt `ok: true`, Status 0 |
+| PROTO-MULTI-04 | Zeitlimit | `sleep 17; echo FERTIG` mit Standardlimit; eigene Instanz mit `MULTIEXEC_TIMEOUT=5` und `sleep 60` | 17 s ohne Ausgabe laufen durch; mit Limit 5 s kommt das Ergebnis in unter 20 s als `timed_out` mit der bisherigen Ausgabe |
 
 ### 2.2 Telnet und Remote-Desktop – [`11-telnet-desktop.test.mjs`](../../test/protocols/11-telnet-desktop.test.mjs)
 

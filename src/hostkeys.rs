@@ -22,6 +22,12 @@ const RDP_FILE: &str = "rdp_known_hosts.json";
 /// Serialisiert Lesen/Schreiben der Datei (mehrere RDP-Sitzungen parallel).
 static LOCK: Mutex<()> = Mutex::new(());
 
+/// Sperre für data/known_hosts und data/rdp_known_hosts.json, auch für
+/// ssh_client::check_host_key (Lesen–Prüfen–Schreiben als ein Schritt).
+pub fn lock() -> std::sync::MutexGuard<'static, ()> {
+    LOCK.lk()
+}
+
 /// Fingerprint im OpenSSH-Stil: "SHA256:<base64 ohne Padding>".
 pub fn fingerprint(public_key: &[u8]) -> String {
     let digest = Sha256::digest(public_key);

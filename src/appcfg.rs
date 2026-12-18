@@ -270,6 +270,7 @@ pub const CATALOG: &[Def] = &[
     d("BACKUP_KEEP", "backup", int(1, 20), "3"),
     // System
     d("HOSTNAME", "system", Kind::Text, ""),
+    d("MULTIEXEC_TIMEOUT", "system", int(5, 3600), "60"),
     d(
         "NETWORK_MODE",
         "system",

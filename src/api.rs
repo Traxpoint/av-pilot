@@ -2868,6 +2868,16 @@ pub struct MultiExecBody {
     pub kind: Option<String>,
 }
 
+/// Laufzeitgrenze je Verbindung in Multi-Exec (Einstellung MULTIEXEC_TIMEOUT, Sekunden).
+fn multiexec_timeout() -> std::time::Duration {
+    let secs = crate::appcfg::var("MULTIEXEC_TIMEOUT")
+        .ok()
+        .and_then(|v| v.trim().parse::<u64>().ok())
+        .unwrap_or(60)
+        .clamp(5, 3600);
+    std::time::Duration::from_secs(secs)
+}
+
 /// Führt Befehle parallel auf mehreren SSH-Verbindungen aus (sichtbare
 /// Verbindungen; Team-Credentials werden genutzt, niemals ausgegeben).
 pub async fn multiexec(
@@ -2905,6 +2915,7 @@ pub async fn multiexec(
     if cmd.trim().is_empty() {
         return Err(ApiError::bad_request("1–50 Befehle erforderlich"));
     }
+    let max_runtime = multiexec_timeout();
     let mut tasks = Vec::new();
     for cid in body.connection_ids.clone() {
         let state = state.clone();
@@ -2919,11 +2930,20 @@ pub async fn multiexec(
                     // {host}, {username}, {port} je Verbindung ersetzen (wie im Terminal)
                     let cmd = substitute_placeholders(&cmd, &conn);
                     let result = tokio::task::spawn_blocking(move || {
-                        ssh_client::run_command(&conn, &data_dir, &cmd)
+                        ssh_client::run_command_full(&conn, &data_dir, &cmd, max_runtime)
                     })
                     .await;
                     match result {
-                        Ok(Ok((out, _))) => json!({"id": cid, "name": name, "ok": true, "output": out}),
+                        // Erfolg nur bei Exit-Status 0 (bei mehreren Zeilen: der letzten)
+                        Ok(Ok(r)) => json!({
+                            "id": cid, "name": name,
+                            "ok": r.status == 0 && !r.timed_out,
+                            "output": r.stdout, "stderr": r.stderr,
+                            "exit_status": r.status,
+                            "truncated": r.truncated,
+                            "timed_out": r.timed_out,
+                            "timeout_secs": max_runtime.as_secs(),
+                        }),
                         Ok(Err(e)) => json!({"id": cid, "name": name, "ok": false, "error": format!("{e:#}")}),
                         Err(e) => json!({"id": cid, "name": name, "ok": false, "error": format!("{e}")}),
                     }

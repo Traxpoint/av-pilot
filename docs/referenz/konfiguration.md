@@ -101,6 +101,7 @@ Die in der Oberfläche gespeicherten Werte (`logs/settings.json`) haben Vorrang.
 | `AVPILOT_TOKEN` | *(leer)* | Nur beim allerersten Start: Startpasswort für `admin`. Kein API-Token |
 | `RUST_LOG` | `info` | Level der Konsolenausgabe |
 | `HOSTNAME` | Hostname des Containers | Name dieses Knotens in Mails, Webhooks und Syslog-Meldungen |
+| `MULTIEXEC_TIMEOUT` | `60` | Multi-Exec: maximale Laufzeit eines Befehls je Verbindung in Sekunden (5–3600) |
 | `NETWORK_MODE` | `auto` | `auto` = erkennen, ob der Container die Netzwerkkarten des Controllers sieht · `host` = volle Funktion · `bridge` = eigenes Container-Netz: Multicast-Erkennung entfällt, Hinweise in Discovery und Firmware ([Anleitung 29](../anleitungen/29-align-apphub.md)) |
 | `SETTINGS_OVERRIDE` | `on` | `off` = alle im Admin-Menü **Einstellungen** gespeicherten Werte ignorieren (Notbremse, falls ein Wert den Zugang verhindert). Nur als Umgebungsvariable |
 | `PEER_URL` | *(leer)* | Active-Active: Adresse des zweiten AV-Pilot-Knotens, z. B. `https://10.0.0.2:8080` (leer = keine Redundanz) |
