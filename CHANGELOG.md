@@ -6,6 +6,23 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.76.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.76.0) – 2026-12-18
+
+LDAP and SSO login hardened / Anmeldung über LDAP und SSO sicherer
+
+- **Gruppenzuordnung genau statt Teilstring (LDAP und SSO):** Neue Zuordnungen vergleichen den ganzen Gruppennamen (LDAP: vollständiger DN oder Gruppenname, SSO: ganzer Wert). Eine Gruppe „keine-av-admins“ passt damit nicht mehr auf die Regel „av-admins“. **Bestehende Zuordnungen bleiben unverändert wirksam** und sind unter Sicherheit gelb als „Teilstring (alt)“ markiert; mit „Genau vergleichen“ (LDAP) bzw. Entfernen des `~` (SSO) stellt man sie um.
+- **SSO (OIDC):** Der eingestellte Gruppen-Claim wird jetzt verwendet (auch verschachtelt, z. B. `realm_access.roles`). Tauscht der Anbieter seine Schlüssel, klappt die Anmeldung sofort wieder. Ein geänderter Aussteller wirkt ohne Neustart; Aussteller mit und ohne „/“ am Ende werden akzeptiert. Die Anmeldung ist an den Browser gebunden, der sie begonnen hat.
+- **LDAP mit StartTLS und eigener Zertifizierungsstelle:** Neue Felder „StartTLS“ und „Zertifizierungsstelle (PEM)“ unter Sicherheit → LDAP. Zeitlimit 15 Sekunden.
+- **LDAP-Fehler unterscheidbar:** „Server nicht erreichbar“ und „Konfiguration fehlerhaft“ werden getrennt von falschen Zugangsdaten gemeldet und protokolliert.
+- **LDAP-Test:** Das gespeicherte Dienstpasswort wird nur noch an den gespeicherten Server und das gespeicherte Dienstkonto gesendet; für andere Angaben muss es neu eingegeben werden.
+- **Tests:** API-LDAP-01 bis -06 (neuer LDAP-Simulator), PROTO-OIDC-06 bis -09, UI-33, 7 neue Unit-Tests.
+- **Group mapping exact instead of substring (LDAP and SSO):** new mappings compare the whole group name (LDAP: full DN or group name, SSO: whole value). A group "keine-av-admins" no longer matches the rule "av-admins". **Existing mappings keep working unchanged** and are marked yellow as "Teilstring (alt)" under Security; switch them with "Genau vergleichen" (LDAP) or by removing the `~` (SSO).
+- **SSO (OIDC):** the configured group claim is now used (also nested, e.g. `realm_access.roles`). When the provider rotates its keys, login works again at once. A changed issuer applies without restart; issuers with and without a trailing "/" are accepted. The login is bound to the browser that started it.
+- **LDAP with StartTLS and own certificate authority:** new fields "StartTLS" and "Certificate authority (PEM)" under Security → LDAP. Time limit 15 seconds.
+- **LDAP errors distinguishable:** "server unreachable" and "configuration faulty" are reported and logged separately from wrong credentials.
+- **LDAP test:** the stored service password is only sent to the stored server and stored service account; for other values it has to be entered again.
+- **Tests:** API-LDAP-01 to -06 (new LDAP simulator), PROTO-OIDC-06 to -09, UI-33, 7 new unit tests.
+
 ## [1.75.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.75.1) – 2026-12-18
 
 Terminal and remote desktop made more robust / Terminal und Remote-Desktop robuster

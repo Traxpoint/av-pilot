@@ -7,7 +7,7 @@ Die Unit-Tests stehen direkt im Quelltext (`#[cfg(test)] mod tests` am Ende jede
 Sie laufen ohne Netz und ohne externe Dienste mit `cargo test --locked` (Stufe `unit`).
 Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Test im jeweiligen Modul.
 
-**Anzahl:** 313 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
+**Anzahl:** 320 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
 
 | Modul | Bereich | Tests |
 |---|---|---|
@@ -17,7 +17,7 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`apphub`](#apphub) |  | 7 |
 | [`applog`](#applog) | App-Log: Rotation, Filter, Grenzen, Archiv, Pseudonymisierung | 5 |
 | [`audit`](#audit) | Audit-Log: Rotation, Aufbewahrung, Pseudonymisierung | 5 |
-| [`auth`](#auth) | Anmeldung, Passwort-Hashing, TOTP, Sitzungen, Login-Bremse, Gruppenrechte | 29 |
+| [`auth`](#auth) | Anmeldung, Passwort-Hashing, TOTP, Sitzungen, Login-Bremse, Gruppenrechte | 33 |
 | [`av`](#av) | AV-/Licht-Erkennung aus mDNS, SAP/SDP, QDP, Ports, OUI, sysDescr, sACN/Art-Net | 13 |
 | [`backup`](#backup) |  | 12 |
 | [`ca`](#ca) |  | 8 |
@@ -44,7 +44,7 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`monitoring`](#monitoring) | Monitoring-Datenbank: Verdichtung, Aufbewahrung, Größengrenze | 10 |
 | [`netif`](#netif) | Netzwerkschnittstellen: Art (LAN/WLAN/virtuell), Subnetz-Zuordnung | 3 |
 | [`notify`](#notify) | Benachrichtigungs-Warteschlange (Mail/Webhook/Syslog), Backoff | 2 |
-| [`oidc`](#oidc) | OpenID Connect: PKCE, Token-Prüfung | 1 |
+| [`oidc`](#oidc) | OpenID Connect: PKCE, Token-Prüfung | 4 |
 | [`pace`](#pace) |  | 1 |
 | [`peer`](#peer) | Active-Active: Signatur, Verschlüsselung, Zuständigkeit, Konfig-Abgleich | 8 |
 | [`platforms`](#platforms) | Hersteller-Plattformen: Crestron, AMX/SVSI, Lightware, Matrox | 6 |
@@ -160,10 +160,13 @@ Datei: [`src/auth.rs`](../../src/auth.rs) – Anmeldung, Passwort-Hashing, TOTP,
 | `corrupt_auth_json_never_creates_default_admin` | Beschädigte auth.json: Start ohne Sicherung verweigert (kein neues admin/password), mit Sicherung wird die letzte gute Fassung geladen |
 | `default_admin_must_change_password` | Standard-Admin muss das Passwort beim ersten Login ändern |
 | `existing_default_passwords_are_flagged` | Bestehende Konten mit Standardpasswort werden zum Wechsel gezwungen |
+| `external_groups_exact_and_old_substring_rules` | Lokale Gruppen externer Benutzer: genaue Regeln, alte Teilstring-Regeln wirken weiter, leerer Suchtext trifft nichts |
 | `ip_rate_limit_locks_after_max_fails` | IP-Login-Bremse sperrt nach der Höchstzahl an Fehlversuchen |
+| `ldap_group_match_is_exact` | Gruppenzuordnung vergleicht genau: voller DN oder Gruppenname (LDAP), ganzer Gruppenwert (OIDC), keine Teiltreffer |
 | `ldap_provision_never_takes_over_or_reenables` | LDAP-Anmeldung übernimmt keine lokalen Konten und reaktiviert keine gesperrten |
 | `ldap_rejects_empty_password_before_bind` | LDAP mit leerem Passwort wird vor dem Bind abgelehnt (kein anonymer Bind) |
 | `legacy_vault_rekeyed_to_new_rounds_on_login` | Tresor mit 100 000 PBKDF2-Runden wird beim Login auf 600 000 umgeschlüsselt, Einträge bleiben lesbar |
+| `mapping_lists_are_cleaned_and_new_substring_rules_refused` | Gruppenzuordnung: leere und doppelte Einträge entfallen; neue Teilstring-Regeln werden als genauer Vergleich gespeichert, vorhandene bleiben |
 | `migration_empty_keeps_open` | Migration ohne alte Daten |
 | `migration_old_format` | Altes auth.json-Format wird übernommen |
 | `must_change_password_serde` | Kennzeichen „Passwort ändern“ wird gespeichert und geladen |
@@ -173,6 +176,7 @@ Datei: [`src/auth.rs`](../../src/auth.rs) – Anmeldung, Passwort-Hashing, TOTP,
 | `oidc_never_takes_over_local_accounts` | OIDC übernimmt nie lokale Konten mit gleichem Namen |
 | `password_change_can_end_other_sessions` | Nach dem Passwortwechsel enden die anderen Sitzungen des Benutzers, die aktuelle bleibt |
 | `password_roundtrip` | Passwort-Hash (PBKDF2, 600 000 Runden) prüft richtiges und falsches Passwort; alte Hashes mit 100 000 Runden gelten weiter und werden als erneuerungsbedürftig erkannt |
+| `pem_text_is_split_into_certificates` | LDAP: Zertifizierungsstellen werden aus PEM-Text gelesen, Unvollständiges ignoriert |
 | `session_ends_after_idle_time_and_max_age` | Sitzung endet nach 8 h ohne Nutzung bzw. nach der Höchstdauer; Nutzung wird vermerkt |
 | `session_restricted_until_password_changed` | Sitzung bleibt bis zum Passwortwechsel eingeschränkt |
 | `sessions_stored_hashed_and_legacy_tokens_migrated` | auth.json enthält nur SHA-256 der Sitzungs-Tokens; Sitzungen im Altformat werden beim Laden umgestellt und gelten weiter |
@@ -528,6 +532,9 @@ Datei: [`src/oidc.rs`](../../src/oidc.rs) – OpenID Connect: PKCE, Token-Prüfu
 
 | Test | Geprüftes Verhalten |
 |---|---|
+| `cache_reset_and_cookie_name` | OIDC: Zwischenspeicher wird geleert; Aussteller-Adresse und Cookie-Name werden bereinigt |
+| `groups_come_from_configured_claim` | OIDC: Gruppen kommen aus dem eingestellten Claim (wörtlich oder als Pfad, Liste oder Text) |
+| `pending_list_is_capped_and_drops_oldest` | OIDC: Liste begonnener Anmeldungen ist begrenzt, abgelaufene und älteste Einträge entfallen |
 | `username_ignores_unverified_email_and_name` | Benutzername nicht aus unbestätigter E-Mail oder Anzeigenamen |
 
 ## pace

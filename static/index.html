@@ -593,8 +593,9 @@
         </div>
         <label class="radio"><input type="checkbox" id="oidc-auto-provision"> <span data-i18n="sec.oidc.autoprovision">Auto-provision users with default groups + group mapping</span></label>
         <label><span data-i18n="sec.oidc.mapping">Group mapping (one per line: claim substring = local group name)</span>
-          <textarea id="oidc-group-mapping" rows="3" placeholder="admins=Administratoren"></textarea>
+          <textarea id="oidc-group-mapping" rows="3" placeholder="av-admins=Administratoren"></textarea>
         </label>
+        <p class="hint map-legacy-warn" id="oidc-map-legacy" hidden><span data-i18n="sec.map.legacywarn"></span> <span data-i18n="sec.oidc.maplegacy"></span></p>
         <div class="archive-actions">
           <button class="btn primary" id="btn-oidc-save" data-i18n="sec.oidc.save">Save OIDC configuration</button>
         </div>
@@ -615,6 +616,7 @@
           <label><span data-i18n="sec.ldap.server">Server</span><input id="ldap-server" type="text" placeholder="ad.firma.de"></label>
           <label><span data-i18n="sec.ldap.port">Port</span><input id="ldap-port" type="number" value="389" min="1" max="65535"></label>
           <label class="radio"><input type="checkbox" id="ldap-ldaps"> <span data-i18n="sec.ldap.ldaps">LDAPS (TLS)</span></label>
+          <label class="radio"><input type="checkbox" id="ldap-starttls"> <span data-i18n="sec.ldap.starttls">StartTLS (encryption on port 389)</span></label>
           <label class="radio"><input type="checkbox" id="ldap-autoprov"> <span data-i18n="sec.ldap.autoprov">Auto-provision unknown LDAP users</span></label>
         </div>
         <label><span data-i18n="sec.ldap.bindtpl">Bind-DN template</span><input id="ldap-bindtpl" type="text" placeholder="DOMAIN\{username}"></label>
@@ -624,6 +626,9 @@
           <label><span data-i18n="sec.ldap.svdn">Service account DN (optional)</span><input id="ldap-svdn" type="text"></label>
           <label><span data-i18n="sec.ldap.svpw">Service password</span><input id="ldap-svpw" type="password" data-i18n-ph="sec.ldap.svpw.ph" placeholder="(unchanged)"></label>
         </div>
+        <label><span data-i18n="sec.ldap.ca">Certificate authority of the LDAP server (PEM, optional)</span>
+          <textarea id="ldap-ca" rows="3" spellcheck="false" placeholder="-----BEGIN CERTIFICATE-----"></textarea>
+        </label>
         <span class="vis-label" data-i18n="sec.ldap.defgroups">Default groups for LDAP users</span>
         <div class="group-picker" id="ldap-defgroups"></div>
         <div class="forwards-head">
@@ -631,6 +636,7 @@
           <button class="btn small" id="btn-ldap-map-add" data-i18n="sec.ldap.mapadd">+ Mapping</button>
         </div>
         <div id="ldap-mapping-list"></div>
+        <p class="hint map-legacy-warn" id="ldap-map-legacy" hidden data-i18n="sec.map.legacywarn"></p>
         <div class="archive-actions">
           <button class="btn primary" id="btn-ldap-save" data-i18n="common.save">Save</button>
           <input id="ldap-test-user" type="text" data-i18n-ph="sec.ldap.testuser" placeholder="Test username" style="max-width:150px">

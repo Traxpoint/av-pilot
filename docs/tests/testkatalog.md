@@ -277,6 +277,21 @@ die schweigen (SSH, RDP), und ein Browser, der nicht liest.
 | API-SSHCA-04 | Sperren | Betrachter und Admin sperren, doppelt sperren, Sperrliste abrufen, Audit lesen | Betrachter abgewiesen, Admin 200, doppelt 400; Schlüssel ohne Kommentar in `/ssh-ca/revoked_keys`; Audit `sshca.create/settings/user_cert/revoke` |
 | API-SSHCA-05 | Zweiter Faktor, Löschen | `require_mfa` an, Benutzer ohne TOTP holt Zertifikat; Betrachter und Admin löschen | 403 `mfa_required`, `me.mfa_ok` false; Löschen nur Admin, danach `exists: false`, Einstellung bleibt, Schlüsseldatei und `/ssh-ca/user_ca.pub` weg |
 
+### 1.21 Anmeldung über LDAP – [`21-ldap.test.mjs`](../../test/integration/21-ldap.test.mjs)
+
+Gegenstelle ist ein kleiner LDAP-Server im Test ([`test/lib/ldap-sim.mjs`](../../test/lib/ldap-sim.mjs), kein Docker
+nötig): Simple Bind, Suche nach `memberOf`, Unbind. Er merkt sich jede Anfrage, damit die Tests prüfen können, was
+die App an welchen Server sendet. TLS kann er nicht; StartTLS lehnt er ab.
+
+| ID | Was wird geprüft | Ablauf | Erwartetes Ergebnis |
+|---|---|---|---|
+| API-LDAP-01 | Gruppenzuordnung genau | Regeln `av-admins` (Gruppenname) und `CN=Licht,OU=Gruppen,DC=test` (DN, andere Schreibweise), dazu eine leere; `anna` (Mitglied beider Gruppen) und `bert` (Gruppe `keine-av-admins`) melden sich an | leere Regel wird nicht gespeichert; `anna` ist Admin und in beiden Gruppen; `bert` ist kein Admin |
+| API-LDAP-02 | Keine neuen Teilstring-Regeln | Regel `admins` in der alten Teilstring-Liste speichern | Regel steht in der Liste mit genauem Vergleich; `bert` ist kein Admin |
+| API-LDAP-03 | Unterscheidbare Fehler | falsches Passwort; leeres Passwort; Dienstkonto mit falschem Passwort; Server auf geschlossenem Port | `invalid_credentials`; leeres Passwort erreicht den Server nicht; `ldap_config`; `ldap_unavailable`; lokale Admin-Sitzung bleibt gültig |
+| API-LDAP-04 | StartTLS vor dem Passwort | StartTLS einschalten (der Simulator lehnt es ab), anmelden; Testfunktion mit ungültiger Zertifizierungsstelle | Anmeldung scheitert, erste Anfrage ist StartTLS, kein Bind (kein Passwort im Klartext); Testfunktion meldet `ldap_config` |
+| API-LDAP-05 | Testfunktion gibt das Dienstpasswort nicht heraus | Dienstkonto speichern; Test mit leerem Passwortfeld gegen denselben Server, gegen einen fremden Server, mit anderem Dienstkonto; fremder Server mit eingegebenem Passwort | gleicher Server ok; fremder Server und anderes Konto `ldap_password_required`, der fremde Server erhält keine Anfrage; mit eingegebenem Passwort ok; die Konfiguration liefert das Passwort nie aus |
+| API-LDAP-06 | Alte Regeln nach dem Update | `auth.json` wie vor dem Update (Teilstring-Regel `av-admins`), App neu starten, `bert` anmelden; unverändert speichern; auf genauen Vergleich umstellen | Regel steht weiter in der alten Liste und wirkt wie bisher (`bert` ist Admin); bleibt beim Speichern erhalten; nach dem Umstellen ist `bert` kein Admin, `anna` schon |
+
 ---
 
 ## 2. Protokolle (Stufe `proto`)
@@ -396,6 +411,10 @@ JWKS und RS256-signierte ID-Tokens.
 | PROTO-OIDC-03 | Gefälschter state | Callback mit unbekanntem `state` | 401, kein Einmal-Code |
 | PROTO-OIDC-04 | Manipulierte ID-Tokens | falsche Signatur; falsche audience | jeweils kein Token |
 | PROTO-OIDC-05 | Keine Kontoübernahme | lokaler Benutzer `bob`, SSO-Login mit gleichem Namen | SSO-Sitzung ist nicht das lokale Konto `bob` |
+| PROTO-OIDC-06 | Bindung an den Browser | Anmeldung beginnen, Rückkehr ohne das Bindungs-Cookie aufrufen; danach derselbe Ablauf mit Cookie | Login-Redirect setzt ein Cookie (`HttpOnly`, `SameSite=Lax`); ohne Cookie 401 und kein Einmal-Code; mit Cookie Anmeldung |
+| PROTO-OIDC-07 | Gruppenzuordnung genau | Benutzer in Gruppe `keine-av-admins` bei Regel `av-admins`; neue Regel in der alten Teilstring-Liste und eine leere Regel speichern | kein Admin; die neue Regel landet in der Liste mit genauem Vergleich, die leere entfällt |
+| PROTO-OIDC-08 | Eingestellter Gruppen-Claim | Gruppen-Claim `realm_access.roles`; Admin-Gruppe erst nur in `groups`, dann in `realm_access.roles` | erst kein Admin, dann Admin |
+| PROTO-OIDC-09 | Schlüsseltausch und Ausstellerwechsel | Test-IdP tauscht sein Schlüsselpaar; danach anderer IdP eintragen, der sich im Token mit `/` am Ende nennt | Anmeldung klappt sofort (Schlüssel einmal neu geladen); Anmeldung am neuen Aussteller ohne Wartezeit |
 
 ### 2.7 SSH-Zertifizierungsstelle – [`17-sshca.test.mjs`](../../test/protocols/17-sshca.test.mjs)
 
@@ -486,5 +505,6 @@ Datei: [`30-ui.test.mjs`](../../test/ui/30-ui.test.mjs)
 | UI-30 | Hilfe → Persönlich | Benutzer meldet sich mit deutschem Browser an, Hilfe → Reiter „Persönlich“ (rechts neben „Über“), Sprache „English“ wählen, Farbschema „Dunkel“; neuer Browser mit französischer Sprache meldet sich an; Kopfleiste auf „Hell“ | Seite lädt neu und öffnet den Reiter wieder, jetzt Englisch; dunkel aktiv und am Konto gespeichert; im neuen Browser Englisch und dunkel; Kopfleisten-Schalter ändert dieselbe Einstellung (Knopf im Reiter aktiv, Konto `light`) |
 | UI-31 | Statusanzeige | Admin legt in Geräte & Überwachung → Statusanzeige einen Anzeige-Link an und gibt der ersten Schnittstelle LAN-Name „UI-AV-Core“ und VLANs `10, 20-22`; zweiter Browser ohne Anmeldung öffnet ihn; Kachel „Ohne Schnittstelle“ per Tastatur filtern; Schrift größer, Farbschema bis „Hoher Kontrast“; Quittier-Anmeldung als Betrachter, dann mit Recht, abmelden; Link widerrufen, neu laden | Link `/status#key=…` (64 Hex), Schlüssel verschwindet aus der Adresszeile; Kachel zeigt „UI-AV-Core“ statt des Schnittstellennamens und „VLANs 10, 20–22“; Name und `lang="de"`; jeder Zustand mit Symbol und Text, jeder Knopf mit Namen; Filter `aria-pressed`, Ansage in der Live-Region; Schrift 20,25 px, `data-sb-theme="contrast"`; Betrachter abgewiesen („darf keine Alarme quittieren“), Quittierer angemeldet ohne gespeichertes Token; nach Widerruf „Kein Zugang … widerrufen“ |
 | UI-32 | SSO-Anmeldung im Browser | Eigene App-Instanz mit OIDC und Test-IdP; Anmeldefenster → „Single Sign-on“; IdP leitet zurück | Browser ist als `alice` angemeldet (Token im Browser-Speicher), Einmal-Code steht nicht mehr in der Adresszeile, keine Verstöße gegen die Content-Security-Policy |
+| UI-33 | Alte Gruppenzuordnungen sichtbar | Eigene App-Instanz mit je einer Teilstring-Regel aus einer älteren Version (LDAP und OIDC) und je einer genauen Regel; Sicherheit → LDAP: „Genau vergleichen“, speichern; OIDC: `~` entfernen und eine neue `~`-Zeile eintragen, speichern | LDAP: alte Regel gelb als „Teilstring (alt)“ mit Hinweistext, neue ohne; nach dem Umstellen keine Markierung, beide Regeln in der genauen Liste. OIDC: alte Regel mit `~` und Hinweis; nach dem Speichern keine `~`-Zeile mehr, beide Regeln genau |
 | UI-34 | SSH-CA im Browser | Admin öffnet Schlüsselverwaltung → SSH-CA, legt die CA an, fügt eine Rolle (Principals „admin, pilot“) hinzu und speichert, fügt einen öffentlichen Schlüssel ein und lädt das Zertifikat; neuer Verbindungsdialog → Anmeldeart „SSH-Zertifikat“ | CA-Karte mit Fingerabdruck der Benutzer-CA; Hinweis „Mein SSH-Zertifikat“ nennt admin, pilot; Download `*-cert.pub`; Hinweis zur Anmeldeart sichtbar, Passwort- und Schlüsselfeld ausgeblendet |
 | UI-13 | Fehlerfreiheit | Sammelprüfung über alle Browser-Tests | keine `pageerror`-Ereignisse |

@@ -5,9 +5,15 @@ import { generateKeyPairSync, createSign } from "node:crypto";
 
 const b64u = (b) => Buffer.from(b).toString("base64url");
 
-export async function oidcIdp({ clientId = "avpilot" } = {}) {
-  const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
-  const jwk = { ...publicKey.export({ format: "jwk" }), use: "sig", kid: "test-key-1", alg: "RS256" };
+export async function oidcIdp({ clientId = "avpilot", issuerSlash = false } = {}) {
+  let privateKey, jwk, keyNo = 0, jwksHits = 0;
+  // Neues Schlüsselpaar mit neuer Schlüssel-ID (wie ein IdP, der seine Schlüssel tauscht)
+  const rotateKey = () => {
+    const pair = generateKeyPairSync("rsa", { modulusLength: 2048 });
+    privateKey = pair.privateKey;
+    jwk = { ...pair.publicKey.export({ format: "jwk" }), use: "sig", kid: `test-key-${++keyNo}`, alg: "RS256" };
+  };
+  rotateKey();
   const nonces = new Map();
   let user = { sub: "alice", preferred_username: "alice", email: "alice@example.com", groups: ["av-admins"] };
   let tamper = null; // z. B. "aud" oder "sig" für Negativtests
@@ -24,7 +30,7 @@ export async function oidcIdp({ clientId = "avpilot" } = {}) {
     const u = new URL(req.url, issuer);
     if (req.method === "GET" && u.pathname === "/.well-known/openid-configuration")
       return json({ issuer, authorization_endpoint: issuer + "/authorize", token_endpoint: issuer + "/token", jwks_uri: issuer + "/jwks" });
-    if (req.method === "GET" && u.pathname === "/jwks") return json({ keys: [jwk] });
+    if (req.method === "GET" && u.pathname === "/jwks") return jwksHits++, json({ keys: [jwk] });
     if (req.method === "GET" && u.pathname === "/authorize") {
       // „Benutzer meldet sich am IdP an“: Code = state, Nonce an den Code binden
       nonces.set(u.searchParams.get("state"), u.searchParams.get("nonce"));
@@ -44,7 +50,8 @@ export async function oidcIdp({ clientId = "avpilot" } = {}) {
       req.on("end", () => {
         const code = new URLSearchParams(b).get("code");
         const now = Math.floor(Date.now() / 1000);
-        const claims = { iss: issuer, aud: tamper === "aud" ? "fremder-client" : clientId, nonce: nonces.get(code) || "", iat: now, exp: now + 600, ...user };
+        // issuerSlash: IdP nennt sich im Token mit abschließendem Schrägstrich
+        const claims = { iss: issuer + (issuerSlash ? "/" : ""), aud: tamper === "aud" ? "fremder-client" : clientId, nonce: nonces.get(code) || "", iat: now, exp: now + 600, ...user };
         json({ id_token: sign(claims), access_token: "test-access", token_type: "Bearer" });
       });
       return;
@@ -58,6 +65,8 @@ export async function oidcIdp({ clientId = "avpilot" } = {}) {
     clientId,
     setUser: (u) => (user = u),
     setTamper: (t) => (tamper = t),
+    rotateKey,
+    jwksHits: () => jwksHits,
     close: () => new Promise((r) => srv.close(r)),
   };
 }
