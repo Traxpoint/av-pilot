@@ -6,6 +6,25 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.74.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.74.1) – 2026-12-18
+
+Terminal and remote desktop made more robust / Terminal und Remote-Desktop robuster
+
+- **Terminal, Telnet, RDP, VNC – begrenzte Ausgabe:** Ein langsamer Browser lässt den Arbeitsspeicher nicht mehr anwachsen. Im Terminal wird das Gerät gebremst, beim Remote-Desktop werden Bildänderungen zusammengefasst.
+- **RDP:** Bildschirmgröße wird geprüft (höchstens 8192 Pixel je Seite), Zeitlimits für Verbindungsaufbau (10 s), Aushandlung (15 s) und Anmeldung (30 s), Ziele mit IPv6-Adresse. Die Bildkodierung blockiert andere Sitzungen nicht mehr.
+- **RDP-Tastatur:** Das Tastaturlayout richtet sich nach der Sprache des Browsers statt fest Deutsch. Eine Zwischenablage für RDP gibt es weiterhin nicht; die Dokumentation ist berichtigt.
+- **VNC:** Nach einer Größenänderung des entfernten Bildschirms stimmt das Bild wieder; lange Servernamen und sehr große Zwischenablage-Inhalte bringen die Verbindung nicht mehr aus dem Tritt; Schreib-Zeitlimit.
+- **Sitzungen enden mit der Anmeldung:** Abmelden, Ablauf der Sitzung und Passwortwechsel schließen offene Terminal-, Telnet- und Desktop-Fenster innerhalb von etwa 5 Sekunden.
+- **Weniger Grundlast:** Offene, unbenutzte Sitzungen fragen seltener ab (25 ms statt 5 bis 8 ms).
+- **Tests:** API-TERM-05 bis -08, 6 neue Unit-Tests.
+- **Terminal, Telnet, RDP, VNC – bounded output:** a slow browser no longer makes memory grow. In the terminal the device is slowed down, in remote desktop picture changes are merged.
+- **RDP:** screen size is checked (at most 8192 pixels per side), time limits for connect (10 s), negotiation (15 s) and login (30 s), targets with IPv6 addresses. Picture encoding no longer blocks other sessions.
+- **RDP keyboard:** the keyboard layout follows the browser language instead of always German. There is still no clipboard for RDP; the documentation is corrected.
+- **VNC:** after the remote screen is resized the picture is correct again; long server names and very large clipboard contents no longer desynchronise the connection; write time limit.
+- **Sessions end with the login:** signing out, session expiry and a password change close open terminal, Telnet and desktop windows within about 5 seconds.
+- **Less idle load:** open, unused sessions poll less often (25 ms instead of 5 to 8 ms).
+- **Tests:** API-TERM-05 to -08, 6 new unit tests.
+
 ## [1.74.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.74.0) – 2026-12-18
 
 SSH, tunnels, SFTP and Multi-Exec made more robust / SSH, Tunnel, SFTP und Multi-Exec robuster
