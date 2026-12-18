@@ -6,6 +6,15 @@ inventory** for monitoring. Admins add, change and delete devices; all other sig
 the tree, status, history and traps **read-only** – without the SNMP tab, credentials, SNMPv3 users,
 settings and database maintenance (enforced on the server).
 
+**Fixed limit: 500 devices** (since v1.73.0, `devices::MAX_DEVICES`, deliberately not configurable).
+Reason: load test 2026-12 – from about 1000–2000 SNMP devices the controller and the UI run short
+(`GET /api/devices` > 30 s at 2000). Enforced on the server for `POST /api/devices` (400
+`{"error":"device_limit"}`), `POST /api/devices/import` (new devices above the limit are skipped; reply
+`created`, `updated`, `skipped`, `device_count`, `device_limit`) and demo scenarios (summary
+`devices_skipped`). `GET /api/devices` returns `device_limit`. Inventories above the limit (legacy,
+restored backup, active-active sync with an older partner) are never cut down; only new devices are
+blocked and a warning is logged at start.
+
 - **Extended discovery:** besides the TCP scan, optional **SNMP v1/v2c/v3** (sysDescr,
   sysObjectID, sysName; v1/v2c with up to 5 communities, v3 with auth MD5/SHA-1/SHA-224/256/384/512
   and privacy DES/AES-128) plus **AV probes**: mDNS/DNS-SD query, listening for SAP/SDP

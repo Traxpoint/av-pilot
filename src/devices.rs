@@ -33,7 +33,15 @@ use crate::av::{AvStandard, Evidence};
 use crate::snmp::{self, AuthProto, Credentials, PrivProto, V3Creds};
 use crate::state::AppState;
 
-const MAX_DEVICES: usize = 4096;
+/// Feste Obergrenze für das Geräte-Inventar (Entscheidung des Inhabers 2026-12-17, nach der
+/// Lastmessung: ab ~1000–2000 SNMP-Geräten werden Align/Oberfläche knapp). Absichtlich NICHT
+/// konfigurierbar (keine Umgebungsvariable, keine Admin-Einstellung). Gilt für jedes neue Gerät
+/// (manuell, Discovery-Übernahme/Import, Demo-Szenarien). Bestehende Inventare über der Grenze
+/// (Altbestand, Wiederherstellung, Partner-Abgleich) werden nie gekürzt: dann sind nur neue
+/// Geräte gesperrt, bis die Anzahl wieder unter der Grenze liegt.
+pub const MAX_DEVICES: usize = 500;
+/// Fehlercode, wenn die Obergrenze erreicht ist (Frontend: err.device_limit)
+pub const ERR_DEVICE_LIMIT: &str = "device_limit";
 const MAX_TRAPS: usize = 1000; // max. Einträge pro API-Abfrage
 const TRAP_RATE_PER_SRC: u32 = 20; // pro Sekunde
 const TRAP_RATE_GLOBAL: u32 = 500;
@@ -42,6 +50,11 @@ const POLL_CONCURRENCY: usize = 16;
 /// Höchstdauer einer einzelnen Geräteabfrage (alle SNMP-Walks zusammen)
 const POLL_MAX: Duration = Duration::from_secs(120);
 pub const GLOBAL_TRAP_SECRET_ID: &str = "_trap";
+
+/// Freie Plätze bis zur festen Obergrenze (0, wenn sie erreicht oder überschritten ist)
+pub fn room_left(count: usize) -> usize {
+    MAX_DEVICES.saturating_sub(count)
+}
 
 fn now() -> i64 {
     std::time::SystemTime::now()
@@ -506,6 +519,13 @@ impl Devices {
         let dir = data_dir.join("devices");
         let inv = crate::inventory::InventoryDb::open(&dir);
         let mut store = load_inventory(&dir, &inv);
+        if store.devices.len() > MAX_DEVICES {
+            tracing::warn!(
+                "Inventar enthält {} Geräte, mehr als die feste Obergrenze {MAX_DEVICES}: \
+                 nichts wird gelöscht, aber neue Geräte sind gesperrt",
+                store.devices.len()
+            );
+        }
         // Alarm-Vorlagen beim ersten Start anlegen
         let seeded = crate::alerts::ensure_defaults(&mut store.settings.alerts)
             | crate::alerts::add_new_templates(&mut store.settings.alerts);
@@ -642,8 +662,14 @@ impl Devices {
     }
 
     /// Demo-Szenarien (demo.rs): alle Geräte mit diesem ID-Präfix durch `new` ersetzen.
-    /// Liefert die IDs entfernter Geräte (Status/Messwerte/Alarmzustände sind dann vergessen).
-    pub fn demo_replace(&self, prefix: &str, new: Vec<Device>) -> std::io::Result<Vec<String>> {
+    /// `new` wird auf den freien Platz bis zur Obergrenze gekürzt (der Aufrufer sieht danach,
+    /// welche Geräte wirklich geladen wurden). Liefert die IDs entfernter Geräte
+    /// (Status/Messwerte/Alarmzustände sind dann vergessen).
+    pub fn demo_replace(
+        &self,
+        prefix: &str,
+        new: &mut Vec<Device>,
+    ) -> std::io::Result<Vec<String>> {
         let removed: Vec<String> = {
             let mut st = self.store.wr();
             let removed = st
@@ -653,8 +679,8 @@ impl Devices {
                 .map(|d| d.id.clone())
                 .collect();
             st.devices.retain(|d| !d.id.starts_with(prefix));
-            let room = MAX_DEVICES.saturating_sub(st.devices.len());
-            st.devices.extend(new.into_iter().take(room));
+            new.truncate(room_left(st.devices.len()));
+            st.devices.extend(new.iter().cloned());
             removed
         };
         for id in &removed {
@@ -665,6 +691,11 @@ impl Devices {
         }
         self.save()?;
         Ok(removed)
+    }
+
+    /// Anzahl Geräte im Inventar
+    pub fn count(&self) -> usize {
+        self.store.rd().devices.len()
     }
 
     /// IDs aller Geräte mit diesem Präfix
@@ -1772,7 +1803,7 @@ pub async fn list_devices(
     let custom = custom_json(&state, admin)["standards"].take();
     if !admin {
         return Ok(Json(
-            json!({ "devices": devices, "read_only": true, "mail_recipients": mail_recipients(&state), "intervals": intervals, "custom_standards": custom }),
+            json!({ "devices": devices, "device_limit": MAX_DEVICES, "read_only": true, "mail_recipients": mail_recipients(&state), "intervals": intervals, "custom_standards": custom }),
         ));
     }
     let has_trap_community = DeviceSecrets::load(&state.data_dir, GLOBAL_TRAP_SECRET_ID)
@@ -1783,6 +1814,7 @@ pub async fn list_devices(
     let mail_status = state.devices.mail.lk().status();
     Ok(Json(json!({
         "read_only": false,
+        "device_limit": MAX_DEVICES,
         "intervals": intervals,
         "custom_standards": custom,
         "has_smtp_password": has_smtp_password,
@@ -2090,8 +2122,8 @@ pub async fn create_device(
     }
     {
         let mut store = state.devices.store.wr();
-        if store.devices.len() >= MAX_DEVICES {
-            return Err(ApiError::bad_request("Zu viele Geräte"));
+        if room_left(store.devices.len()) == 0 {
+            return Err(ApiError::bad_request(ERR_DEVICE_LIMIT));
         }
         store.devices.push(d.clone());
     }
@@ -2386,7 +2418,7 @@ pub async fn import_devices(
     if items.len() > 1024 {
         return Err(ApiError::bad_request("Zu viele Einträge"));
     }
-    let (mut created, mut updated) = (0, 0);
+    let (mut created, mut updated, mut skipped) = (0, 0, 0);
     for inp in items {
         let host = inp.host.clone().map(|h| clip(&h, 253)).unwrap_or_default();
         if !valid_host(&host) {
@@ -2427,8 +2459,10 @@ pub async fn import_devices(
         {
             let mut store = state.devices.store.wr();
             if is_new {
-                if store.devices.len() >= MAX_DEVICES {
-                    break;
+                if room_left(store.devices.len()) == 0 {
+                    // Obergrenze: neue Geräte überspringen, bekannte weiter aktualisieren
+                    skipped += 1;
+                    continue;
                 }
                 store.devices.push(d.clone());
                 created += 1;
@@ -2449,9 +2483,15 @@ pub async fn import_devices(
         &state,
         &headers,
         "device.import",
-        &format!("{created} neu, {updated} aktualisiert"),
+        &format!("{created} neu, {updated} aktualisiert, {skipped} über der Obergrenze"),
     );
-    Ok(Json(json!({"created": created, "updated": updated})))
+    Ok(Json(json!({
+        "created": created,
+        "updated": updated,
+        "skipped": skipped,
+        "device_count": state.devices.count(),
+        "device_limit": MAX_DEVICES,
+    })))
 }
 
 pub async fn poll_device_now(
@@ -3111,6 +3151,59 @@ mod tests {
             handle_trap(&state, &v2c_trap("geheim"), src);
         }
         assert!(state.devices.traps.lk().dropped_rate > 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn device_limit_is_fixed_at_500() {
+        assert_eq!(MAX_DEVICES, 500);
+        assert_eq!(room_left(0), 500);
+        assert_eq!(room_left(499), 1);
+        assert_eq!(room_left(500), 0);
+        assert_eq!(room_left(650), 0);
+    }
+
+    fn dev(id: String, n: usize) -> Device {
+        Device {
+            id,
+            name: format!("G{n}"),
+            host: format!("10.1.{}.{}", n / 250, n % 250 + 1),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn demo_replace_stops_at_device_limit() {
+        let (state, dir) = test_state();
+        {
+            let mut st = state.devices.store.wr();
+            st.devices = (0..490).map(|i| dev(format!("real-{i}"), i)).collect();
+        }
+        let mut demo: Vec<Device> = (0..30).map(|i| dev(format!("demo-x-{i}"), i)).collect();
+        state.devices.demo_replace("demo-x-", &mut demo).unwrap();
+        assert_eq!(demo.len(), 10, "nur der freie Platz wird belegt");
+        assert_eq!(state.devices.count(), 500);
+        // erneutes Laden desselben Szenarios ersetzt nur die eigenen Geräte
+        let mut again: Vec<Device> = (0..30).map(|i| dev(format!("demo-x-{i}"), i)).collect();
+        state.devices.demo_replace("demo-x-", &mut again).unwrap();
+        assert_eq!(again.len(), 10);
+        assert_eq!(state.devices.count(), 500);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn inventory_over_limit_is_kept_on_restart() {
+        // Altbestand über der Grenze (z. B. aus einer Sicherung): nichts wird gelöscht
+        let (state, dir) = test_state();
+        {
+            let mut st = state.devices.store.wr();
+            st.devices = (0..620).map(|i| dev(format!("alt-{i}"), i)).collect();
+        }
+        state.devices.save().unwrap();
+        drop(state);
+        let state = AppState::load(dir.clone()).unwrap();
+        assert_eq!(state.devices.count(), 620);
+        assert_eq!(room_left(state.devices.count()), 0);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -8,6 +8,15 @@ für die Überwachung. Admins legen Geräte an, ändern und löschen sie; alle a
 Benutzer sehen Baum, Status, Verlauf und Traps **nur lesend** – ohne SNMP-Tab, Zugangsdaten,
 SNMPv3-Benutzer, Einstellungen und Datenbank-Wartung (serverseitig durchgesetzt).
 
+**Feste Obergrenze: 500 Geräte** (seit v1.73.0, `devices::MAX_DEVICES`, absichtlich nicht
+konfigurierbar). Grund: Lastmessung 2026-12 – ab etwa 1000–2000 SNMP-Geräten werden Controller und
+Oberfläche knapp (`GET /api/devices` > 30 s bei 2000). Durchgesetzt im Server für `POST /api/devices`
+(400 `{"error":"device_limit"}`), `POST /api/devices/import` (neue Geräte über der Grenze werden
+übersprungen, Antwort `created`, `updated`, `skipped`, `device_count`, `device_limit`) und Demo-Szenarien
+(Zusammenfassung `devices_skipped`). `GET /api/devices` liefert `device_limit`. Inventare über der
+Grenze (Altbestand, Wiederherstellung einer Sicherung, Active-Active-Abgleich mit einem älteren Partner)
+werden nie gekürzt; dann sind nur neue Geräte gesperrt, beim Start steht eine Warnung im Log.
+
 - **Discovery erweitert:** Neben dem TCP-Scan optional **SNMP v1/v2c/v3** (sysDescr, sysObjectID,
   sysName; v1/v2c mit bis zu 5 Communities, v3 mit Auth MD5/SHA-1/SHA-224/256/384/512 und
   Privacy DES/AES-128) sowie **AV-Proben**: mDNS/DNS-SD-Abfrage, Mithören von SAP/SDP-Ankündigungen

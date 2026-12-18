@@ -6,7 +6,7 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
-## [1.74.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.74.0) – 2026-12-17
+## [1.74.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.74.0) – 2026-12-18
 
 SSH, tunnels, SFTP and Multi-Exec made more robust / SSH, Tunnel, SFTP und Multi-Exec robuster
 
@@ -28,6 +28,16 @@ SSH, tunnels, SFTP and Multi-Exec made more robust / SSH, Tunnel, SFTP und Multi
 - **SFTP server (firmware):** files up to 512 MB as in the firmware store; larger ones are refused with a log entry.
 - **Terminal:** a window resize is no longer lost.
 - **Tests:** API-TERM-04, PROTO-SSH-08/09, PROTO-SFTP-02/03, PROTO-FWD-04 to -06, PROTO-MULTI-03/04, 4 new unit tests.
+## [1.73.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.73.0) – 2026-12-18
+
+Fixed limit of 500 devices / Feste Obergrenze von 500 Geräten
+
+- **Höchstens 500 Geräte im Inventar** – feste Grenze, nicht einstellbar (keine Umgebungsvariable, keine Einstellung). Gilt für „+ Gerät“, Discovery-Übernahme, Import und Demo-Szenarien. Ist die Grenze erreicht, wird „+ Gerät“ gesperrt; Discovery/Import aktualisieren bekannte Geräte weiter und melden, wie viele neue übersprungen wurden; Demo-Szenarien laden nur so viele Geräte, wie Platz ist.
+- **Zähler „x / 500 Geräte“** unter den Knöpfen im Fenster Geräte & Überwachung, orange ab 450, rot mit Hinweis bei 500. Meldungen in allen 11 Sprachen, F1-Hilfe ergänzt.
+- **Bestehende Installationen mit mehr als 500 Geräten** (Altbestand, Wiederherstellung, Partner-Abgleich): es wird nichts gelöscht; nur neue Geräte sind gesperrt, bis die Anzahl unter 500 liegt. Beim Start steht eine Warnung im Log.
+- **At most 500 devices in the inventory** – fixed limit, not configurable (no environment variable, no setting). Applies to "+ Device", discovery adoption, import and demo scenarios. At the limit "+ Device" is locked; discovery/import still update known devices and report how many new ones were skipped; demo scenarios only load as many devices as fit.
+- **Counter "x / 500 devices"** below the buttons in Devices & monitoring, orange from 450, red with a note at 500. Messages in all 11 languages, F1 help updated.
+- **Existing installations with more than 500 devices** (legacy, restore, peer sync): nothing is deleted; only new devices are blocked until the count is below 500. A warning is logged at start.
 
 ## [1.72.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.72.1) – 2026-12-17
 

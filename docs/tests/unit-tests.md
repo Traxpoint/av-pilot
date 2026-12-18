@@ -7,7 +7,7 @@ Die Unit-Tests stehen direkt im Quelltext (`#[cfg(test)] mod tests` am Ende jede
 Sie laufen ohne Netz und ohne externe Dienste mit `cargo test --locked` (Stufe `unit`).
 Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Test im jeweiligen Modul.
 
-**Anzahl:** 298 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
+**Anzahl:** 301 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
 
 | Modul | Bereich | Tests |
 |---|---|---|
@@ -25,7 +25,7 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`customstd`](#customstd) | Eigene AV-Standards: Prüfung, Grenzen, Merkmalsabgleich | 6 |
 | [`demo`](#demo) |  | 8 |
 | [`devapi`](#devapi) |  | 5 |
-| [`devices`](#devices) | Geräte-Inventar, Eingaben, Rechte für Betrachter, Trap-Verarbeitung | 11 |
+| [`devices`](#devices) | Geräte-Inventar, Eingaben, Rechte für Betrachter, Trap-Verarbeitung | 14 |
 | [`discovery`](#discovery) | Discovery: Ziel-Parser, Grenzen, Schnittstellenprüfung | 6 |
 | [`forward`](#forward) | Port-Weiterleitungen: CIDR-Listen, Bind-Regeln, SOCKS5 | 8 |
 | [`fsutil`](#fsutil) |  | 3 |
@@ -290,7 +290,10 @@ Datei: [`src/devices.rs`](../../src/devices.rs) – Geräte-Inventar, Eingaben, 
 | Test | Geprüftes Verhalten |
 |---|---|
 | `corrupt_devices_json_is_never_overwritten` | Unlesbare devices.json wird nie überschrieben |
+| `demo_replace_stops_at_device_limit` | Demo-Szenario belegt nur den freien Platz bis 500 Geräte |
+| `device_limit_is_fixed_at_500` | Feste Geräte-Obergrenze 500, freie Plätze nie negativ |
 | `input_validation` | Geräte-Eingaben werden geprüft und gekürzt |
+| `inventory_over_limit_is_kept_on_restart` | Inventar über 500 Geräten bleibt beim Neustart vollständig |
 | `migrates_devices_json_once` | devices.json wird einmalig nach inventory.db migriert |
 | `monitored_vs_reach_only` | Gerät ohne SNMP/TCP-Port gilt als nicht überwacht (nur Erreichbarkeit), mit SNMP oder TCP-Port als überwacht |
 | `poll_claim_is_exclusive_until_dropped` | Ein Gerät wird erst wieder abgefragt, wenn seine vorige Abfrage beendet ist |
