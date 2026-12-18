@@ -7,7 +7,7 @@ Die Unit-Tests stehen direkt im Quelltext (`#[cfg(test)] mod tests` am Ende jede
 Sie laufen ohne Netz und ohne externe Dienste mit `cargo test --locked` (Stufe `unit`).
 Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Test im jeweiligen Modul.
 
-**Anzahl:** 320 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
+**Anzahl:** 324 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
 
 | Modul | Bereich | Tests |
 |---|---|---|
@@ -25,7 +25,7 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`customstd`](#customstd) | Eigene AV-Standards: Prüfung, Grenzen, Merkmalsabgleich | 6 |
 | [`demo`](#demo) |  | 8 |
 | [`desktop`](#desktop) | Remote-Desktop-Kachelprotokoll, Eingaben, Dirty-Regionen | 4 |
-| [`devapi`](#devapi) |  | 5 |
+| [`devapi`](#devapi) |  | 7 |
 | [`devices`](#devices) | Geräte-Inventar, Eingaben, Rechte für Betrachter, Trap-Verarbeitung | 14 |
 | [`discovery`](#discovery) | Discovery: Ziel-Parser, Grenzen, Schnittstellenprüfung | 6 |
 | [`forward`](#forward) | Port-Weiterleitungen: CIDR-Listen, Bind-Regeln, SOCKS5 | 8 |
@@ -34,11 +34,11 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`fwsvc`](#fwsvc) |  | 7 |
 | [`health`](#health) | Selbstüberwachung: Prüfungen, Herzschlag, Uhr, Pausen-Erkennung | 7 |
 | [`healthcheck`](#healthcheck) | Docker-Healthcheck (Unterbefehl av-pilot healthcheck) | 1 |
-| [`hostkeys`](#hostkeys) | Host-Key-Speicher (TOFU) | 3 |
+| [`hostkeys`](#hostkeys) | Host-Key-Speicher (TOFU) | 4 |
 | [`https_redirect`](#httpsredirect) | HTTP→HTTPS-Umleitung auf demselben Port | 4 |
 | [`inventory`](#inventory) | SQLite-Inventar: Migration, Diff-Speichern | 2 |
 | [`macros`](#macros) |  | 7 |
-| [`manuals`](#manuals) |  | 11 |
+| [`manuals`](#manuals) |  | 12 |
 | [`metrics`](#metrics) | SNMP-Messwerte: Katalog, Raten, MIB-Gruppen | 4 |
 | [`models`](#models) | Datenmodell: sichere IDs | 2 |
 | [`monitoring`](#monitoring) | Monitoring-Datenbank: Verdichtung, Aufbewahrung, Größengrenze | 10 |
@@ -297,8 +297,10 @@ Datei: [`src/devapi.rs`](../../src/devapi.rs) –
 |---|---|
 | `auto_profiles` | Geräte-API: Art aus der Plattform (Lightware → LW3, Crestron außer Steuerprozessor → REST, SVSI-Encoder → SVSI, NMOS → HTTP, Projektor mit AMX-Beacon → keine); eigene Einstellung und „aus“ gehen vor, Standard-Ports |
 | `cookies_and_encoding` | Crestron-Anmeldung: Set-Cookie-Werte übernehmen/ersetzen, Anmeldedaten URL-kodiert |
+| `crestron_auth_state_ignores_prompt_and_echo` | Crestron: Zustand der Authentifizierung wird aus ganzen Wörtern der Antwort gelesen; Gerätename in der Eingabeaufforderung und Befehlsecho zählen nicht |
 | `http_messages` | HTTP-Nachrichten `METHODE /pfad [Inhalt]` zerlegen, ohne Methode = GET; absolute URLs und Text ohne / abgelehnt |
 | `lw3_reply_parsing` | LW3-Antwort zwischen den Signatur-Klammern auslesen; pE/nE-Zeilen gelten als Fehler, unvollständige Antwort wird erkannt |
+| `setup_prefers_encrypted_ports` | Geräte-API: automatische Einrichtung probiert verschlüsselte Ports zuerst |
 | `validate_settings` | Geräte-API-Einstellungen: Art normalisiert, unbekannte Art und TCP ohne Port abgelehnt |
 
 ## devices
@@ -414,6 +416,7 @@ Datei: [`src/hostkeys.rs`](../../src/hostkeys.rs) – Host-Key-Speicher (TOFU)
 
 | Test | Geprüftes Verhalten |
 |---|---|
+| `api_cert_tofu_learn_match_changed_forget` | Geräte-API: Zertifikat wird beim ersten Kontakt gemerkt, Änderung gemeldet, Verwerfen möglich; beschädigte Datei führt zu Fehler statt Neulernen |
 | `fingerprint_format` | Fingerabdruck im SHA256-Format |
 | `rdp_tofu_learn_match_mismatch_forget` | RDP-Zertifikat: lernen, wiedererkennen, Abweichung melden, vergessen |
 | `ssh_forget_removes_only_matching_host` | Host-Key vergessen entfernt nur den passenden Host |
@@ -465,6 +468,7 @@ Datei: [`src/manuals.rs`](../../src/manuals.rs) –
 | `filename_from_headers_and_url` | Dateiname aus Content-Disposition (ohne Pfad) oder der Adresse (dekodiert) |
 | `match_vendor_and_model` | Zuordnung nach Hersteller/Modell unabhängig von Groß-/Kleinschreibung und Leerzeichen; Modell-Einträge vor Herstellereinträgen |
 | `orphans_and_tmp_removed_on_load` | Verwaiste Dateien und abgebrochene Downloads werden beim Start entfernt |
+| `resolver_drops_names_pointing_to_this_host` | Handbuch-Download: Namen, die auf den Controller selbst zeigen, werden nicht aufgelöst |
 | `settings_clamped_and_persisted` | Download-Einstellungen werden begrenzt und gespeichert; Speichergrenze greift |
 | `throttle_math` | Bandbreitenbegrenzung: Wartezeit aus übertragenen Bytes und Rate |
 | `url_rules` | Handbuch-Adressen: nur http/https, keine Zugangsdaten, kein Loopback/Link-Local/Multicast/localhost |
