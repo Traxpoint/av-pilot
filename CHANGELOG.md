@@ -23,6 +23,17 @@ are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 - **AMX SVSI:** discovery packets (UDP 50019) are captured, the XML reply of the windowing processor (N3510) is parsed, the model is derived from the serial number (N2412A instead of "N-Series (TXGEN2)"), and monitoring asks a second time after a short pause when port 50002 is busy.
 - **Tests:** SIM-MORE-01 to -08 with the new simulator `more_sim.py`, 13 new unit tests. Tested with simulators only so far, not with real hardware.
 
+## [1.77.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.77.1) – 2026-12-19
+
+Built-in OpenSSL updated to 4.0.4 / Eingebautes OpenSSL auf 4.0.4 aktualisiert
+
+- **OpenSSL 4.0.4 statt 3.6.3:** Container-Image und Linux-Pakete bringen OpenSSL fest eingebaut mit (für SSH-Verbindungen zu Geräten über libssh2 und für LDAPS/StartTLS). Die bisherige Version 3.6.3 hat seit dem 1.11.2026 keinen Support mehr; seit 3.6.3 wurden dort 24 Sicherheitslücken behoben. Keine davon war in AV Pilot erreichbar (sie betreffen DTLS, QUIC, CMS und CMP), Sicherheits-Scanner melden die alte Version aber. OpenSSL 4.0 wird bis Mai 2027 gepflegt; 4.1.0 wurde bewusst nicht gewählt, weil es von den Meldungen vom 1.12.2026 betroffen ist.
+- **Abhängigkeiten aktualisiert:** 59 Rust-Bibliotheken auf ihre neuesten kompatiblen Versionen (u. a. tokio 1.54.2, hyper 1.13.1, aws-lc-rs 1.20, tar 0.4.47). `cargo audit`: keine Schwachstellen.
+- **Tests:** neuer Test API-LDAP-07 (LDAPS mit eigener Zertifizierungsstelle; fremde CA wird vor dem Passwort abgelehnt).
+- **OpenSSL 4.0.4 instead of 3.6.3:** the container image and Linux packages ship OpenSSL built in (for SSH connections to devices via libssh2 and for LDAPS/StartTLS). The previous 3.6.3 has been out of support since 2026-11-01; 24 vulnerabilities were fixed there after 3.6.3. None was reachable in AV Pilot (they concern DTLS, QUIC, CMS and CMP), but security scanners flag the old version. OpenSSL 4.0 is maintained until May 2027; 4.1.0 was deliberately not chosen because it is affected by the advisory of 2026-12-01.
+- **Dependencies updated:** 59 Rust libraries to their latest compatible versions (including tokio 1.54.2, hyper 1.13.1, aws-lc-rs 1.20, tar 0.4.47). `cargo audit`: no vulnerabilities.
+- **Tests:** new test API-LDAP-07 (LDAPS with an own certificate authority; a foreign CA is refused before the password is sent).
+
 ## [1.77.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.77.0) – 2026-12-18
 
 Vendor APIs hardened / Hersteller-APIs sicherer

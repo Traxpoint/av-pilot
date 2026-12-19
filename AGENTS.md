@@ -361,7 +361,7 @@ als Linux-Pakete (.deb/.rpm/tar.gz) – siehe „Linux-Pakete“ unten. Windows/
 ## Linux-Pakete (seit v1.60)
 - Workflow `.github/workflows/packages.yml` (Release published, PRs mit Paket-/Abhängigkeitsänderungen,
   manuell mit Tag): Build im Container almalinux:8 (glibc 2.28) mit Feature `vendored-openssl`
-  (OpenSSL statisch für libssh2/ldap3), Probestart `packaging/smoke-test.sh`, nfpm (`packaging/linux/nfpm.yaml`,
+  (OpenSSL 4.0.4 statisch für libssh2/ldap3, openssl-src fest auf =400.0.3 in Cargo.toml; 3.6 ohne Support seit 2026-11, 4.1.0 bis 4.1.1 von CVEs betroffen), Probestart `packaging/smoke-test.sh`, nfpm (`packaging/linux/nfpm.yaml`,
   Binärdatei vorher nach target/package/av-pilot) → .deb/.rpm + tar.gz; Installationstest auf Debian 12,
   Ubuntu 22.04, Rocky 9, Alma 8, Fedora. Job publish lädt hoch und ruft `scripts/release-checksums.sh --update <tag>`
   (SHA256SUMS über alle Pakete, bestehende Summen bleiben, Notes-Abschnitt ersetzt).
