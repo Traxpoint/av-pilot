@@ -3688,7 +3688,26 @@ const AV_STANDARDS = [
   { key: "amx", icon: "av-amx", label: "AMX SVSI" },
   { key: "matrox", icon: "av-matrox", label: "Matrox" },
   { key: "lightware", icon: "av-lightware", label: "Lightware" },
+  // weitere Standards (v1.78): Steuerung, Kameras, Takt, Streaming, Gebäude, Netz
+  { key: "aes70", icon: "av-aes70", label: "AES70/OCA" },
+  { key: "ptp", icon: "av-ptp", label: "PTP" },
+  { key: "st2022", icon: "av-st2022", label: "ST 2022" },
+  { key: "jpegxs", icon: "av-jpegxs", label: "JPEG XS" },
+  { key: "srt", icon: "av-srt", label: "SRT" },
+  { key: "onvif", icon: "av-onvif", label: "ONVIF" },
+  { key: "pjlink", icon: "av-pjlink", label: "PJLink" },
+  { key: "visca", icon: "av-visca", label: "VISCA" },
+  { key: "googlecast", icon: "av-googlecast", label: "Google Cast" },
+  { key: "ssdp", icon: "av-ssdp", label: "UPnP/SSDP" },
+  { key: "lldp", icon: "av-lldp", label: "LLDP" },
+  { key: "psn", icon: "av-psn", label: "PSN" },
+  { key: "rtpmidi", icon: "av-rtpmidi", label: "RTP-MIDI" },
+  { key: "emberplus", icon: "av-emberplus", label: "Ember+" },
+  { key: "mvr", icon: "av-mvr", label: "MVR-xchange" },
+  { key: "knx", icon: "av-knx", label: "KNX" },
 ];
+// Allgemeine Netz-Standards: melden auch PCs/Router, wählen Discovery-Treffer nicht von selbst aus
+const GENERIC_KEYS = ["ssdp", "lldp"];
 const PLATFORM_KEYS = ["crestron", "amx", "matrox", "lightware"];
 const AV_BY_KEY = Object.fromEntries(AV_STANDARDS.map((s) => [s.key, s]));
 // Eigene Standards (vom Admin angelegt, Schlüssel „c_<id>“): werden an AV_STANDARDS angehängt
@@ -3725,7 +3744,7 @@ function avDesc(key) {
   return s.custom ? s.desc || t("cstd.nodesc") : t(`av.${key}.desc`);
 }
 // Haupt-Icon eines Geräts: der spezifischste Standard zuerst (IPMX vor ST 2110/NMOS)
-const AV_PRIORITY = ["ipmx", "sdvoe", "crestron", "amx", "lightware", "matrox", "ndi", "dante", "qsys", "manet", "kinet", "artnet", "sacn", "ravenna", "aes67", "st2110", "nmos", "rdm", "osc", "avb", "airplay"];
+const AV_PRIORITY = ["ipmx", "sdvoe", "crestron", "amx", "lightware", "matrox", "ndi", "dante", "qsys", "pjlink", "visca", "onvif", "knx", "emberplus", "manet", "kinet", "artnet", "sacn", "psn", "mvr", "ravenna", "aes70", "aes67", "jpegxs", "st2022", "st2110", "nmos", "rdm", "osc", "rtpmidi", "avb", "srt", "airplay", "googlecast", "ptp", "ssdp", "lldp"];
 function primaryStd(list) {
   const l = (list || []).filter((k) => AV_BY_KEY[k]);
   // eigene Standards sind am spezifischsten (vom Admin gezielt angelegt)
@@ -3840,7 +3859,7 @@ async function runDiscoveryScan() {
   try {
     const r = await api("/api/discovery/scan", {
       method: "POST",
-      json: { target, ports, interface: iface, snmp, av: $("#disc-av").checked, light: $("#disc-light").checked, platforms: $("#disc-platforms").checked, custom: $("#disc-custom").checked },
+      json: { target, ports, interface: iface, snmp, av: $("#disc-av").checked, light: $("#disc-light").checked, platforms: $("#disc-platforms").checked, more: $("#disc-more").checked, custom: $("#disc-custom").checked },
     });
     discLast = { r, snmp };
     const hosts = r.hosts || [];
@@ -3860,7 +3879,7 @@ async function runDiscoveryScan() {
       cb.type = "checkbox";
       cb.className = "disc-sel";
       cb.dataset.idx = idx;
-      cb.checked = !h.device_id && ((h.standards || []).length > 0 || !!h.snmp);
+      cb.checked = !h.device_id && ((h.standards || []).some((k) => !GENERIC_KEYS.includes(k)) || !!h.snmp);
       tdSel.appendChild(cb);
       const tdHost = el("td");
       tdHost.innerHTML = `<b>${esc(h.host)}</b>` + (h.mac ? `<div class="muted small">${esc(h.mac)}${h.vendor ? " · " + esc(h.vendor) : ""}</div>` : "");
@@ -3897,7 +3916,10 @@ async function runDiscoveryScan() {
       if ((h.sap_sessions || []).length) lines.push(`<span class="tag">SAP</span> ${esc(h.sap_sessions.slice(0, 3).join(", "))}`);
       if (h.qdp && Object.keys(h.qdp).length) lines.push(`<span class="tag">QDP</span> ${esc(Object.values(h.qdp).join(" · "))}`);
       for (const l of lightLines(h.light)) lines.push(`<span class="tag">${esc(l.tag)}</span> ${esc(l.text)}`);
-      if (h.platform) lines.push(`<span class="tag">${esc(h.platform.make || "API")}</span> ${esc(platformText(h.platform))}`);
+      // Gerätedaten ohne Plattform und ohne Hersteller (KNX, PSN …) stehen schon in den Infozeilen darunter
+      const plainMore = h.platform && !h.platform.platform && !h.platform.make && (h.more || []).length;
+      if (h.platform && !plainMore) lines.push(`<span class="tag">${esc(h.platform.make || "API")}</span> ${esc(platformText(h.platform))}`);
+      for (const m of h.more || []) lines.push(`<span class="tag">${esc(m.tag)}</span> ${esc(m.text)}`);
       tdInfo.innerHTML = lines.join("<br>") || "–";
       [tdSel, tdHost, tdStd, tdSvc, tdInfo].forEach((td) => tr.appendChild(td));
       tb.appendChild(tr);
@@ -3931,7 +3953,7 @@ async function importDiscovered() {
       services: h.services,
       mdns_names: h.mdns ? h.mdns.instances : [],
       sap_sessions: h.sap_sessions || [],
-      lighting: lightLines(h.light).map((l) => `${l.tag}: ${l.text}`),
+      lighting: lightLines(h.light).map((l) => `${l.tag}: ${l.text}`).concat((h.more || []).map((m) => `${m.tag}: ${m.text}`)),
       platform: h.platform || undefined,
     };
     const pl = h.platform;
@@ -3946,6 +3968,9 @@ async function importDiscovered() {
     else if (!h.snmp && h.light && h.light.sacn_source) it.name = h.light.sacn_source;
     if (an && an.long_name) it.model = an.long_name;
     if (h.mdns && h.mdns.txt && h.mdns.txt.model) it.model = h.mdns.txt.model;
+    // Google Cast: TXT md = Modell, fn = Name
+    if (h.mdns && h.mdns.txt && h.mdns.txt.md && !it.model) it.model = h.mdns.txt.md;
+    if (h.mdns && h.mdns.txt && h.mdns.txt.fn && !h.snmp && !it.name) it.name = h.mdns.txt.fn;
     if (h.snmp && h.snmp.sys) {
       const sy = h.snmp.sys;
       it.sys_descr = sy.descr || undefined;

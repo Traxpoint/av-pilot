@@ -52,8 +52,9 @@ Danach erscheinen die Reiter **SNMP**, **Zugang**, **Überwachung** und **Traps*
 Über der Liste filtern Sie nach Name oder Adresse und wählen die Sortierung: nach **Gruppe**,
 **AV-Standard**, **Status** oder **Hersteller**. Die Legende unten links erklärt die Farben der
 Standards (NDI, Dante, AES67, RAVENNA, ST 2110, NMOS, IPMX, SDVoE, AVB/Milan, Q-SYS, AirPlay, sACN,
-Art-Net, RDM/RDMnet, OSC, KiNET, MA-Net) und der Hersteller-Plattformen (Crestron, AMX SVSI, Matrox,
-Lightware).
+Art-Net, RDM/RDMnet, OSC, KiNET, MA-Net), der Hersteller-Plattformen (Crestron, AMX SVSI, Matrox,
+Lightware) und der weiteren Standards seit v1.78 (AES70, PTP, ST 2022, JPEG XS, SRT, ONVIF, PJLink,
+VISCA, Google Cast, UPnP/SSDP, LLDP, PSN, RTP-MIDI, Ember+, MVR-xchange, KNX).
 
 ![Gerätebaum nach AV-Standard gruppiert](../bilder/13-baum-nach-standard.png)
 

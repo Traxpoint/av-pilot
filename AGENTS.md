@@ -164,7 +164,7 @@ als Linux-Pakete (.deb/.rpm/tar.gz) – siehe „Linux-Pakete“ unten. Windows/
   RFC-3414-Testvektoren) + Trap-/Inform-Parser; Debug-Ausgaben verbergen Geheimnisse.
   Interop-Test gegen net-snmp: `SNMP_IT_ADDR=127.0.0.1:16161 cargo test interop -- --ignored`.
   `av.rs`: AV-Klassifizierung (AvStandard: NDI, Dante, AES67, RAVENNA, ST 2110, NMOS, IPMX, SDVoE, AVB,
-  Q-SYS, AirPlay; Licht: sACN, Art-Net, RDM/RDMnet, OSC, KiNET, MA-Net – is_lighting() → Gerätetyp
+  Q-SYS, AirPlay; Licht: sACN, Art-Net, RDM/RDMnet, OSC, KiNET, MA-Net, PSN, MVR-xchange – is_lighting() → Gerätetyp
   „lighting“) aus mDNS/DNS-SD, SAP/SDP, QDP, Ports, MAC-OUI, sysDescr; passive_probe(iface, dur, av, light)
   läuft parallel zum TCP-Scan; Licht: sACN-Mithören (UDP 5568, Universen 1–16 + Discovery 64214, max. 20
   Gruppen/Socket) und ArtPoll (UDP 6454, Ziele aus artpoll_targets(): Broadcast der gescannten lokalen
@@ -175,7 +175,14 @@ als Linux-Pakete (.deb/.rpm/tar.gz) – siehe „Linux-Pakete“ unten. Windows/
   (TCP 6107), SVSI getStatus (TCP 50002) und prüft 41794/41796/1319 (≤256 Ziele alle, sonst nur gemeldete Hosts); Überwachung
   platforms::poll() bei MonitorSettings.vendor_api (None = an) → DeviceStatus.api_ok, Metrik api_down, LW3-Temperatur;
   Rolle control → Gerätetyp „control“. Neue Alarm-Vorlagen ergänzt alerts::add_new_templates() einmalig (known_templates).
-  Test ohne Hardware: scripts/doku-screenshots/platform_sim.py (README dort). IPMX: probe_nmos_ipmx() fragt die IS-04-Node-API v1.3
+  Test ohne Hardware: scripts/doku-screenshots/platform_sim.py (README dort). Weitere Standards (`avmore.rs`, seit v1.78): AvStandard
+  aes70/ptp/st2022/jpegxs/srt/onvif/pjlink/visca/googlecast/ssdp/lldp/psn/rtpmidi/emberplus/mvr/knx; Discovery-Option `more`: multicast_probe()
+  (PTP 319/320 + PSN mithören, WS-Discovery/SSDP/KNX/PJLink-%2SRCH senden, UPnP-Beschreibung nur vom antwortenden Host), active_probe()
+  (PJLink TCP 4352, VISCA UDP 52381, Ember+ S101 TCP 9000; ≤256 Ziele alle, sonst gemeldete Hosts), lldp_neighbors() (LLDP-MIB per SNMP);
+  Ergebnis MoreFinding (evidence, lines → Host-JSON `more`, info → in `platform` gemischt, PlatformInfo ohne Plattform). AES70/Google Cast/
+  RTP-MIDI/MVR über MDNS_SERVICES, ST 2022/JPEG XS über sdp_hints/nmos_ipmx_hints. Frontend GENERIC_KEYS (ssdp, lldp) haken nicht automatisch an.
+  SVSI: svsi_model_from_serial, parse_svsi_xml (N3510), parse_svsi_discovery (UDP 50019, in passive_probe bei plat), query_svsi_retry in poll().
+  Test ohne Hardware: scripts/doku-screenshots/more_sim.py (Netz 10.81.0.0/24 an xh0, sim-net.sh), SIM-MORE-01..08. IPMX: probe_nmos_ipmx() fragt die IS-04-Node-API v1.3
   (Port aus mDNS-SRV _nmos-node._tcp) nach senders/receivers/self ab. Eigene AV-Standards (`customstd.rs`, seit v1.42): AvStandard::Custom(CustomId)
   (Copy, max. 20 Zeichen, API-Schlüssel „c_<id>“, eigene Serialize/Deserialize in av.rs), Liste in GlobalSettings.custom_standards,
   Registry per customstd::install() (Devices::load, set_custom_standards, apply_remote). Merkmale werden zentral eingespeist:

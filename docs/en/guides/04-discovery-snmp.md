@@ -116,6 +116,26 @@ answering, the alert **Manufacturer API** fires – critical for control systems
 > Matrox devices enable a **TCP check** (e.g. port 443) or SNMP in the Monitoring tab. UDP replies and
 > beacons only reach the container with `--network host`.
 
+## More standards (PTP, ONVIF, PJLink, VISCA, KNX, UPnP, LLDP, PSN, Ember+)
+
+1. **Detect more standards** (on by default): during the scan AV Pilot listens for **PTP**
+   (UDP 319/320) and **PosiStageNet** (UDP 56565), sends one search each for **ONVIF** cameras
+   (WS-Discovery), **UPnP/SSDP**, **KNXnet/IP** and **PJLink** (only into the scanned networks) and asks
+   every host for **PJLink** (TCP 4352), **VISCA over IP** (UDP 52381) and **Ember+** (TCP 9000).
+   All of these are read-only queries.
+2. If **Query SNMP** is on, AV Pilot also reads the **LLDP** neighbours from the switches: devices in the
+   scanned network then appear with name, description and switch port.
+3. The **Info** column shows the details, e.g. "PTP · Grandmaster · Domain 0 · Clock Class 6",
+   "PJLink · EPSON EB-L1500U · Klasse 2" or "KNX · Individualadresse 1.1.5". Manufacturer, model and
+   name are taken over when adding the device.
+
+AES70, Google Cast, RTP-MIDI and MVR-xchange are found by the "AV protocols" option via DNS-SD, ST 2022
+and JPEG XS via SDP and NMOS. SRT has no fixed port and is only detected by the text "SRT". Hits that
+only show **UPnP/SSDP** or **LLDP** (often PCs, routers, printers) are not ticked automatically.
+
+> **Note:** PTP uses the privileged ports 319/320. If the service lacks the rights, listening silently
+> stays off; the other probes still run.
+
 Which features lead to which standard is listed in [devices, SNMP and AV standards](../devices-snmp.md).
 
 ---

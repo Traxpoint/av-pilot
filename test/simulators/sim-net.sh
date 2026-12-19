@@ -9,6 +9,8 @@
 # Netz 10.80.0.0/24 (veth lansim0, LAN):  Encoder .2, Decoder .3 (wlan_sim.py: SSH-Banner, NDI, mDNS)
 # Netz 10.79.0.0/24 (veth wlan9, WLAN):    Kamera .2, Tablet .3, Decoder .4 (wlan_sim.py)
 #                                         – „wlan9“ gilt per Name als WLAN, lansim0 per NETIF_KINDS als LAN
+# Netz 10.81.0.0/24 (veth xh0):          weitere Standards (more_sim.py): PJLink/UPnP-Projektor .2,
+#                                         VISCA/ONVIF-Kamera .3, Ember+/PTP .4, KNX .5, PSN .6, SVSI-Discovery .7
 # 127.0.0.10 (Loopback, ohne Namespace):  Gerät mit eigenem Protokoll (custom_sim.py)
 set -eu
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
@@ -65,6 +67,15 @@ up() {
   echo $! >"$RUN/wlan.pid"
   # Funk-Latenz nachbilden, wo das Kernelmodul sch_netem vorhanden ist (sonst ohne)
   tc qdisc add dev wlan9 root netem delay 150ms 2>/dev/null || echo "Hinweis: netem fehlt, WLAN ohne künstliche Latenz"
+  # Weitere Standards (PJLink, UPnP, VISCA, ONVIF, Ember+, PTP, KNX, PSN, SVSI-Discovery)
+  ip netns add xnode
+  ip link add xh0 type veth peer name xn0
+  ip link set xn0 netns xnode
+  ip addr add 10.81.0.1/24 dev xh0
+  ip link set xh0 up
+  ip netns exec xnode sh -c 'ip link set lo up; for i in 2 3 4 5 6 7; do ip addr add 10.81.0.$i/24 brd 10.81.0.255 dev xn0; done; ip link set xn0 up; ip route add 224.0.0.0/4 dev xn0'
+  ip netns exec xnode python3 "$SIM/more_sim.py" >"$RUN/more.log" 2>&1 &
+  echo $! >"$RUN/more.pid"
   # Eigenes Protokoll (Loopback)
   python3 "$SIM/custom_sim.py" >"$RUN/custom.log" 2>&1 &
   echo $! >"$RUN/custom.pid"
@@ -82,6 +93,8 @@ down() {
   ip netns del mnode 2>/dev/null || true
   ip netns del simlan 2>/dev/null || true
   ip netns del simwlan 2>/dev/null || true
+  ip netns del xnode 2>/dev/null || true
+  ip link del xh0 2>/dev/null || true
   ip link del lansim0 2>/dev/null || true
   ip link del wlan9 2>/dev/null || true
   ip link del vh0 2>/dev/null || true

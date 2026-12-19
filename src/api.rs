@@ -3727,6 +3727,8 @@ pub struct DiscoveryScanBody {
     pub platforms: Option<bool>,
     /// eigene AV-Standards (zusätzliche Ports, mDNS-Typen, HTTP-Abfragen), Standard: an
     pub custom: Option<bool>,
+    /// weitere Standards (PTP, ONVIF, PJLink, VISCA, UPnP/SSDP, LLDP, KNX, PSN, Ember+), Standard: an
+    pub more: Option<bool>,
 }
 
 /// SNMP-Zugangsdaten nur für diesen Scan (werden weder gespeichert noch geloggt).
@@ -3902,6 +3904,15 @@ pub async fn discovery_scan(
     // Hersteller-APIs (LW3, SVSI, CIP, ICSP): bei kleinen Scans gleich alle Ziele parallel,
     // bei großen nur die Hosts, die sich im Scan gemeldet haben (siehe unten)
     let plat_all = plat_on && targets.len() <= 256;
+    // weitere Standards: Suchanfragen in die gescannten Netze, Abfragen je Host wie oben
+    let more_on = body.more.unwrap_or(true);
+    let more_bcast = if more_on {
+        crate::av::artpoll_targets(iface.as_deref(), &targets)
+    } else {
+        Vec::new()
+    };
+    let more_all = more_on && targets.len() <= 256;
+    let lldp_creds = if more_on { snmp_creds.clone() } else { None };
 
     // WLAN beteiligt? Dann länger lauschen (Multicast über Funk kommt oft
     // verzögert: DTIM-Intervall, Energiesparmodus der Clients)
@@ -3944,8 +3955,33 @@ pub async fn discovery_scan(
             Default::default()
         }
     };
-    let (hits, snmp_res, passive, mut plat_res) =
-        tokio::join!(tcp, snmp_fut, passive_fut, plat_fut);
+    let more_mc_fut = async {
+        if more_on && !bridge {
+            crate::avmore::multicast_probe(
+                iface.clone(),
+                std::time::Duration::from_millis(passive_ms),
+                more_bcast.clone(),
+            )
+            .await
+        } else {
+            Default::default()
+        }
+    };
+    let more_act_fut = async {
+        if more_all {
+            crate::avmore::active_probe(targets.clone(), iface.clone()).await
+        } else {
+            Default::default()
+        }
+    };
+    let (hits, snmp_res, passive, mut plat_res, more_mc, mut more_act) = tokio::join!(
+        tcp,
+        snmp_fut,
+        passive_fut,
+        plat_fut,
+        more_mc_fut,
+        more_act_fut
+    );
     let arp = crate::av::arp_table();
     let target_set: std::collections::HashSet<std::net::IpAddr> = targets.iter().copied().collect();
     if plat_on && !plat_all {
@@ -3955,6 +3991,35 @@ pub async fn discovery_scan(
         alive.extend(passive.keys().copied().filter(|ip| target_set.contains(ip)));
         alive.extend(arp.keys().copied().filter(|ip| target_set.contains(ip)));
         plat_res = crate::platforms::active_probe(alive.into_iter().collect(), iface.clone()).await;
+    }
+    if more_on && !more_all {
+        let mut alive: std::collections::BTreeSet<std::net::IpAddr> =
+            hits.iter().filter_map(|h| h.host.parse().ok()).collect();
+        alive.extend(snmp_res.keys().copied());
+        alive.extend(passive.keys().copied().filter(|ip| target_set.contains(ip)));
+        alive.extend(arp.keys().copied().filter(|ip| target_set.contains(ip)));
+        more_act = crate::avmore::active_probe(alive.into_iter().collect(), iface.clone()).await;
+    }
+    // LLDP-Nachbarn aus der LLDP-MIB der per SNMP erreichten Switches
+    let more_lldp = match &lldp_creds {
+        Some(creds) if !snmp_res.is_empty() => {
+            let hosts = snmp_res
+                .iter()
+                .filter_map(|(ip, (i, si))| {
+                    Some((
+                        *ip,
+                        creds.get(*i)?.clone(),
+                        si.name.clone().unwrap_or_default(),
+                    ))
+                })
+                .collect();
+            crate::avmore::lldp_neighbors(hosts, snmp_port, iface.clone()).await
+        }
+        _ => Default::default(),
+    };
+    let mut more: std::collections::HashMap<std::net::IpAddr, crate::avmore::MoreFinding> = more_mc;
+    for (ip, f) in more_act.into_iter().chain(more_lldp) {
+        more.entry(ip).or_default().merge(f);
     }
 
     // NMOS-Nodes (aus mDNS) per IS-04 auf IPMX-Merkmale prüfen (parallel, max. 64)
@@ -3996,6 +4061,7 @@ pub async fn discovery_scan(
     ips.extend(snmp_res.keys().copied());
     ips.extend(passive.keys().copied().filter(|ip| target_set.contains(ip)));
     ips.extend(plat_res.keys().copied());
+    ips.extend(more.keys().copied().filter(|ip| target_set.contains(ip)));
     // HTTP-Abfragen eigener Standards an alle gefundenen Hosts (+ ARP-Nachbarn im Ziel)
     let custom_http = if custom_on {
         let mut h = ips.clone();
@@ -4041,8 +4107,19 @@ pub async fn discovery_scan(
                     None => p = Some(x),
                 }
             }
+            // weitere Standards (PJLink, ONVIF, KNX, UPnP …): nur leere Felder ergänzen
+            if let Some(x) = more.get(ip).and_then(|m| m.info()) {
+                match &mut p {
+                    Some(p) => p.merge(x),
+                    None => p = Some(x),
+                }
+            }
             p
         };
+        let mf = more.get(ip);
+        if let Some(m) = mf {
+            evidence.extend(m.evidence.iter().cloned());
+        }
         if let Some(h) = hp {
             evidence.extend(h.evidence.iter().cloned());
         }
@@ -4105,6 +4182,7 @@ pub async fn discovery_scan(
             "qdp": pf.and_then(|p| p.qdp.clone()),
             "light": pf.and_then(|p| p.light.clone()),
             "platform": platform,
+            "more": mf.map(|m| m.lines.clone()).unwrap_or_default(),
             "standards": crate::av::standards_of(&evidence),
             "evidence": evidence,
             "device_id": known.get(&ip_s),

@@ -48,6 +48,7 @@ const MODULES = {
   audit: "Audit-Log: Rotation, Aufbewahrung, Pseudonymisierung",
   auth: "Anmeldung, Passwort-Hashing, TOTP, Sitzungen, Login-Bremse, Gruppenrechte",
   av: "AV-/Licht-Erkennung aus mDNS, SAP/SDP, QDP, Ports, OUI, sysDescr, sACN/Art-Net",
+  avmore: "Weitere Standards: PTP, PSN, ONVIF, SSDP/UPnP, KNX, PJLink, VISCA, Ember+, LLDP",
   crypto_tests: "TLS-Krypto-Provider (main.rs)",
   customstd: "Eigene AV-Standards: Prüfung, Grenzen, Merkmalsabgleich",
   desktop: "Remote-Desktop-Kachelprotokoll, Eingaben, Dirty-Regionen",
