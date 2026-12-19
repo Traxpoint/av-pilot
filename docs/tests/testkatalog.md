@@ -440,7 +440,7 @@ Ausführen: `sudo test/run.sh sim` · manuell: `sudo test/simulators/sim-net.sh 
 `node --test test/simulators/20-simulators.test.mjs`, danach `sudo test/simulators/sim-net.sh down`.
 
 Simulierte Netze (angelegt von [`sim-net.sh`](../../test/simulators/sim-net.sh)): Licht `10.77.0.0/24` an `vh0`,
-Codecs/Steuerungen `10.78.0.0/24` an der Bridge `br-sim`, LAN `10.80.0.0/24` an `lansim0`, WLAN
+Codecs/Steuerungen `10.78.0.0/24` an der Bridge `br-sim`, weitere Standards `10.81.0.0/24` an `xh0`, LAN `10.80.0.0/24` an `lansim0`, WLAN
 `10.79.0.0/24` an `wlan9` (mit 150 ms künstlicher Latenz, wo `sch_netem` vorhanden ist), eigenes Protokoll auf
 `127.0.0.10`. Die Simulatoren stammen aus [`scripts/doku-screenshots`](../../scripts/doku-screenshots) und folgen den
 Hersteller-Dokumentationen. Echte Geräte können abweichen; siehe [README](README.md#was-nicht-automatisiert-ist).
@@ -455,13 +455,21 @@ Datei: [`20-simulators.test.mjs`](../../test/simulators/20-simulators.test.mjs)
 | SIM-LIGHT-04 | Gerätetyp Licht | Art-Net-Node als Gerät übernehmen | Typ `lighting` |
 | SIM-PLAT-01 | Crestron NVX | Scan `10.78.0.0/28` an `br-sim`, Plattformen an | `10.78.0.2`: `crestron`, Modell DM-NVX-E30, Rolle Encoder |
 | SIM-PLAT-02 | Crestron CP4 | wie 01 | `10.78.0.3`: Rolle Steuerung (`control`) |
-| SIM-PLAT-03 | SVSI-Encoder | wie 01 | `10.78.0.4`: `amx`, N-Series (TXGEN2), Encoder |
-| SIM-PLAT-04 | SVSI-Decoder | wie 01 | `10.78.0.5`: `amx`, N-Series (RXGEN2), Decoder |
+| SIM-PLAT-03 | SVSI-Encoder | wie 01 | `10.78.0.4`: `amx`, Modell N2312 (aus der Seriennummer), Encoder |
+| SIM-PLAT-04 | SVSI-Decoder | wie 01 | `10.78.0.5`: `amx`, Modell N2322, Decoder |
 | SIM-PLAT-05 | Lightware | wie 01 | `10.78.0.6`: `lightware`, UBEX-PRO20-HDMI-F110, Codec |
 | SIM-PLAT-06 | AMX NX | wie 01 | `10.78.0.7`: `amx`, NX-2200, Steuerung |
 | SIM-PLAT-07 | Matrox per MAC | wie 01 (Ports 22, 80) | `10.78.0.8`: `matrox`, MAC 00:20:fc:12:34:56 |
 | SIM-PLAT-08 | Hersteller-API-Überwachung | Lightware und SVSI als Gerät übernehmen, abfragen | `api_ok: true`, Status `up` |
 | SIM-PLAT-09 | Gerätetyp Steuerung | CP4 übernehmen | Typ `control` |
+| SIM-MORE-01 | PJLink + UPnP | Scan `10.81.0.0/28` an `xh0`, weitere Standards an | `10.81.0.2`: `pjlink` + `ssdp`, EPSON EB-L1500U „Beamer Saal“, Klasse 2 |
+| SIM-MORE-02 | VISCA + ONVIF | wie 01 | `10.81.0.3`: `visca` + `onvif`, Sony SRG-X400 „Kamera Buehne“ |
+| SIM-MORE-03 | Ember+ + PTP | wie 01 | `10.81.0.4`: `emberplus` + `ptp`, Zeile „Grandmaster …“ |
+| SIM-MORE-04 | KNXnet/IP | wie 01 | `10.81.0.5`: nur `knx`, Name „KNX IP Router Saal“, MAC aus der Antwort, Individualadresse 1.1.5 |
+| SIM-MORE-05 | PosiStageNet | wie 01 | `10.81.0.6`: nur `psn`, Name „Stage Tracker“ |
+| SIM-MORE-06 | SVSI-Discovery | wie 01 (Plattformen an) | `10.81.0.7`: `amx`, Modell N2312, Decoder |
+| SIM-MORE-07 | Abschaltbar | Scan mit `more: false` | keiner der neuen Standards |
+| SIM-MORE-08 | Gerätetypen | Kamera und KNX übernehmen | `video` bzw. `control` |
 | SIM-CUSTOM-01 | Eigener Standard testen | „VideoWall X“ (Port 7000, Stichwort, HTTP-Kennung, alle Merkmalsarten) gegen 127.0.0.10 | `match: true` mit mindestens 3 Belegen |
 | SIM-CUSTOM-02 | Alle Merkmalsarten nötig | wie 01 mit falscher HTTP-Kennung | `match: false` |
 | SIM-CUSTOM-03 | Erkennung in der Discovery | Standard speichern, Scan 127.0.0.10 | Standard `c_<id>` erkannt |

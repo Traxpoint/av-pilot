@@ -949,6 +949,22 @@ svg.lucide-icon { display: block; flex-shrink: 0; }
 .av-amx { --av: #dc2626; }
 .av-matrox { --av: #0d9488; }
 .av-lightware { --av: #ea580c; }
+.av-aes70 { --av: #0e7490; }
+.av-ptp { --av: #475569; }
+.av-st2022 { --av: #1d4ed8; }
+.av-jpegxs { --av: #4338ca; }
+.av-srt { --av: #b91c1c; }
+.av-onvif { --av: #0369a1; }
+.av-pjlink { --av: #a16207; }
+.av-visca { --av: #15803d; }
+.av-googlecast { --av: #2563eb; }
+.av-ssdp { --av: #64748b; }
+.av-lldp { --av: #57534e; }
+.av-psn { --av: #c026d3; }
+.av-rtpmidi { --av: #9333ea; }
+.av-emberplus { --av: #be123c; }
+.av-mvr { --av: #a21caf; }
+.av-knx { --av: #4d7c0f; }
 /* eigene AV-Standards: wählbare Farben */
 .av-col-blue { --av: #2563eb; }
 .av-col-teal { --av: #0f766e; }

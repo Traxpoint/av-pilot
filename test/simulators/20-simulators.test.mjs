@@ -10,6 +10,7 @@ import { tcpOpen } from "../lib/sinks.mjs";
 const ifs = networkInterfaces();
 const haveNs = !!ifs.vh0 && !!ifs["br-sim"];
 const haveWlan = !!ifs.wlan9 && !!ifs.lansim0;
+const haveMore = !!ifs.xh0;
 const haveCustom = await tcpOpen("127.0.0.10", 7000);
 function skipUnless(cond, what) {
   if (cond) return {};
@@ -73,8 +74,8 @@ describe("Codecs und Steuerungen (platform_sim.py, Netz 10.78.0.0/24 an br-sim)"
   const expect = [
     ["10.78.0.2", "crestron", "DM-NVX-E30", "encoder", "SIM-PLAT-01 Crestron DM-NVX (Autodiscovery UDP 41794) als Encoder"],
     ["10.78.0.3", "crestron", "CP4 Cntrl Eng", "control", "SIM-PLAT-02 Crestron CP4 als Steuerung"],
-    ["10.78.0.4", "amx", "N-Series (TXGEN2)", "encoder", "SIM-PLAT-03 AMX SVSI-Encoder (getStatus TCP 50002)"],
-    ["10.78.0.5", "amx", "N-Series (RXGEN2)", "decoder", "SIM-PLAT-04 AMX SVSI-Decoder"],
+    ["10.78.0.4", "amx", "N2312", "encoder", "SIM-PLAT-03 AMX SVSI-Encoder (getStatus TCP 50002, Modell aus der Seriennummer)"],
+    ["10.78.0.5", "amx", "N2322", "decoder", "SIM-PLAT-04 AMX SVSI-Decoder"],
     ["10.78.0.6", "lightware", "UBEX-PRO20-HDMI-F110", "codec", "SIM-PLAT-05 Lightware UBEX (LW3 TCP 6107)"],
     ["10.78.0.7", "amx", "NX-2200", "control", "SIM-PLAT-06 AMX NX-2200 (Beacon UDP 9131)"],
   ];
@@ -110,6 +111,77 @@ describe("Codecs und Steuerungen (platform_sim.py, Netz 10.78.0.0/24 an br-sim)"
     const h = byHost(scan)["10.78.0.3"];
     const d = await admin.post("/api/devices", { name: "CP4", host: h.host, evidence: h.evidence, platform: h.platform });
     assert.equal(d.json.kind_effective, "control");
+  });
+});
+
+describe("Weitere Standards (more_sim.py, Netz 10.81.0.0/24 an xh0)", skipUnless(haveMore, "Simulator-Netz xh0"), () => {
+  let scan;
+  before(async () => {
+    scan = await admin.post("/api/discovery/scan", { target: "10.81.0.0/28", interface: "xh0", ports: [22, 80], av: false, light: false, platforms: true, more: true });
+    assert.equal(scan.status, 200, scan.text);
+  });
+  const host = (ip) => {
+    const h = byHost(scan)[ip];
+    assert.ok(h, `${ip} nicht gefunden`);
+    return h;
+  };
+
+  test("SIM-MORE-01 PJLink-Projektor: Name, Hersteller, Modell (TCP 4352) und UPnP-Beschreibung", () => {
+    const h = host("10.81.0.2");
+    assert.ok(h.standards.includes("pjlink") && h.standards.includes("ssdp"), `${h.standards}`);
+    assert.equal(h.platform.make, "EPSON");
+    assert.equal(h.platform.model, "EB-L1500U");
+    assert.equal(h.platform.name, "Beamer Saal");
+    assert.ok(h.more.some((m) => m.tag === "PJLink" && /Klasse 2/.test(m.text)), JSON.stringify(h.more));
+  });
+
+  test("SIM-MORE-02 PTZ-Kamera: VISCA (UDP 52381) und ONVIF (WS-Discovery) mit Modell aus den Scopes", () => {
+    const h = host("10.81.0.3");
+    assert.ok(h.standards.includes("visca") && h.standards.includes("onvif"), `${h.standards}`);
+    assert.equal(h.platform.make, "Sony");
+    assert.equal(h.platform.name, "Kamera Buehne");
+    assert.equal(h.platform.model, "SRG-X400");
+  });
+
+  test("SIM-MORE-03 Audio-Pult: Ember+ (TCP 9000) und PTP-Grandmaster (Announce)", () => {
+    const h = host("10.81.0.4");
+    assert.ok(h.standards.includes("emberplus") && h.standards.includes("ptp"), `${h.standards}`);
+    assert.ok(h.more.some((m) => m.tag === "PTP" && m.text.startsWith("Grandmaster")), JSON.stringify(h.more));
+  });
+
+  test("SIM-MORE-04 KNX-Router (Search UDP 3671): Name, MAC, Individualadresse", () => {
+    const h = host("10.81.0.5");
+    assert.deepEqual(h.standards, ["knx"]);
+    assert.equal(h.platform.name, "KNX IP Router Saal");
+    assert.equal(h.platform.mac, "00:24:6d:01:02:03");
+    assert.ok(h.more.some((m) => /1\.1\.5/.test(m.text)), JSON.stringify(h.more));
+  });
+
+  test("SIM-MORE-05 PosiStageNet-Server (UDP 56565) mit Systemname", () => {
+    const h = host("10.81.0.6");
+    assert.deepEqual(h.standards, ["psn"]);
+    assert.equal(h.platform.name, "Stage Tracker");
+  });
+
+  test("SIM-MORE-06 SVSI-Discovery-Paket (UDP 50019): Decoder mit Modell aus der Seriennummer", () => {
+    const h = host("10.81.0.7");
+    assert.ok(h.standards.includes("amx"), JSON.stringify(h));
+    assert.equal(h.platform.model, "N2312");
+    assert.equal(h.platform.role, "decoder");
+  });
+
+  test("SIM-MORE-07 Mit more=false bleiben die weiteren Standards unerkannt", async () => {
+    const r = await admin.post("/api/discovery/scan", { target: "10.81.0.0/28", interface: "xh0", ports: [22], av: false, light: false, platforms: false, more: false });
+    for (const h of r.json.hosts) assert.ok(!h.standards.some((s) => ["pjlink", "visca", "onvif", "knx", "psn", "ptp", "emberplus"].includes(s)), `${h.host}: ${h.standards}`);
+  });
+
+  test("SIM-MORE-08 Übernommene Kamera bekommt den Gerätetyp video, KNX den Typ control", async () => {
+    for (const [ip, kind] of [["10.81.0.3", "video"], ["10.81.0.5", "control"]]) {
+      const h = host(ip);
+      const d = await admin.post("/api/devices", { name: "More " + ip, host: ip, evidence: h.evidence, platform: h.platform });
+      assert.equal(d.status, 200, d.text);
+      assert.equal(d.json.kind_effective, kind);
+    }
   });
 });
 

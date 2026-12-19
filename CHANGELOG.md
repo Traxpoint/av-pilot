@@ -6,6 +6,23 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.78.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.78.0) – 2026-12-19
+
+16 more AV standards in discovery / 16 weitere AV-Standards in der Erkennung
+
+- **16 neue Standards** aus der Übersicht „AV-Gerätekennungen“, jeweils mit Symbol, Farbe und Erklärung in allen elf Sprachen: AES70/OCA, PTP (IEEE 1588/ST 2059), SMPTE ST 2022, JPEG XS, SRT, ONVIF/RTSP, PJLink, VISCA over IP, Google Cast, UPnP/SSDP/DLNA, LLDP, PosiStageNet, RTP-MIDI, Ember+, MVR-xchange und KNXnet/IP.
+- **Neue Discovery-Option „Weitere Standards erkennen“** (standardmäßig an, nur lesend): Mithören von PTP (UDP 319/320, Grandmaster/Leader/Follower mit Domain und Clock Class) und PosiStageNet (UDP 56565); Suchen per WS-Discovery (ONVIF-Kameras mit Name/Modell/Hersteller), SSDP mit UPnP-Gerätebeschreibung, KNXnet/IP-Search und PJLink-Suche; je Host PJLink (TCP 4352: Name, Hersteller, Modell, Klasse), VISCA (UDP 52381) und Ember+ (TCP 9000). Mit SNMP liest die Discovery die LLDP-Nachbarn der Switches.
+- **Über vorhandene Wege:** AES70, Google Cast (TXT md/fn als Modell/Name), RTP-MIDI und MVR-xchange per DNS-SD; ST 2022 (SMPTE2022-6, a=group:DUP) und JPEG XS (jxsv) über SDP und NMOS; PTP auch aus a=ts-refclk:ptp; SRT über das Stichwort.
+- **Gerätetypen:** Kameras, Projektoren, ST 2022/JPEG XS/SRT → Video, AES70 → Audio, KNX und Ember+ → Mediensteuerung, PSN und MVR-xchange → Licht. Treffer nur mit UPnP/LLDP werden nicht automatisch angehakt.
+- **AMX SVSI:** Discovery-Pakete (UDP 50019) werden mitgehört, die XML-Antwort des Windowing Processors (N3510) ausgewertet, das Modell aus der Seriennummer abgeleitet (N2412A statt „N-Series (TXGEN2)“), und die Überwachung fragt bei belegtem Port 50002 nach kurzer Pause ein zweites Mal.
+- **Tests:** SIM-MORE-01 bis -08 mit neuem Simulator `more_sim.py`, 13 neue Unit-Tests. Bisher nur mit Simulatoren getestet, nicht mit echter Hardware.
+- **16 new standards** from the "AV device identifiers" overview, each with icon, colour and description in all eleven languages: AES70/OCA, PTP (IEEE 1588/ST 2059), SMPTE ST 2022, JPEG XS, SRT, ONVIF/RTSP, PJLink, VISCA over IP, Google Cast, UPnP/SSDP/DLNA, LLDP, PosiStageNet, RTP-MIDI, Ember+, MVR-xchange and KNXnet/IP.
+- **New discovery option "Detect more standards"** (on by default, read-only): listens for PTP (UDP 319/320, grandmaster/leader/follower with domain and clock class) and PosiStageNet (UDP 56565); searches via WS-Discovery (ONVIF cameras with name/model/manufacturer), SSDP with UPnP device description, KNXnet/IP search and PJLink search; per host PJLink (TCP 4352: name, manufacturer, model, class), VISCA (UDP 52381) and Ember+ (TCP 9000). With SNMP the discovery reads the LLDP neighbours of the switches.
+- **Via existing paths:** AES70, Google Cast (TXT md/fn as model/name), RTP-MIDI and MVR-xchange via DNS-SD; ST 2022 (SMPTE2022-6, a=group:DUP) and JPEG XS (jxsv) via SDP and NMOS; PTP also from a=ts-refclk:ptp; SRT by keyword.
+- **Device types:** cameras, projectors, ST 2022/JPEG XS/SRT → video, AES70 → audio, KNX and Ember+ → control, PSN and MVR-xchange → lighting. Hits with only UPnP/LLDP are not ticked automatically.
+- **AMX SVSI:** discovery packets (UDP 50019) are captured, the XML reply of the windowing processor (N3510) is parsed, the model is derived from the serial number (N2412A instead of "N-Series (TXGEN2)"), and monitoring asks a second time after a short pause when port 50002 is busy.
+- **Tests:** SIM-MORE-01 to -08 with the new simulator `more_sim.py`, 13 new unit tests. Tested with simulators only so far, not with real hardware.
+
 ## [1.77.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.77.1) – 2026-12-19
 
 Built-in OpenSSL updated to 4.0.4 / Eingebautes OpenSSL auf 4.0.4 aktualisiert

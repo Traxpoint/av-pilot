@@ -357,6 +357,29 @@ pub fn auto_kind(d: &Device) -> &'static str {
     if st.iter().any(|s| s.is_lighting()) {
         return "lighting";
     }
+    // weitere Standards (v1.78): Kameras/Projektoren/Streaming → „video“, Steuerung → „control“
+    if st.iter().any(|s| {
+        matches!(
+            s,
+            AvStandard::St2022
+                | AvStandard::JpegXs
+                | AvStandard::Srt
+                | AvStandard::Onvif
+                | AvStandard::Visca
+                | AvStandard::Pjlink
+        )
+    }) {
+        return "video";
+    }
+    if st.contains(&AvStandard::Aes70) {
+        return "audio";
+    }
+    if st
+        .iter()
+        .any(|s| matches!(s, AvStandard::Knx | AvStandard::EmberPlus))
+    {
+        return "control";
+    }
     if ["linux", "windows", "freebsd", "darwin"]
         .iter()
         .any(|k| descr.contains(k))

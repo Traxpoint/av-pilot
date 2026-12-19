@@ -7,7 +7,7 @@ Die Unit-Tests stehen direkt im Quelltext (`#[cfg(test)] mod tests` am Ende jede
 Sie laufen ohne Netz und ohne externe Dienste mit `cargo test --locked` (Stufe `unit`).
 Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Test im jeweiligen Modul.
 
-**Anzahl:** 324 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
+**Anzahl:** 337 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
 
 | Modul | Bereich | Tests |
 |---|---|---|
@@ -18,7 +18,8 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`applog`](#applog) | App-Log: Rotation, Filter, Grenzen, Archiv, Pseudonymisierung | 5 |
 | [`audit`](#audit) | Audit-Log: Rotation, Aufbewahrung, Pseudonymisierung | 5 |
 | [`auth`](#auth) | Anmeldung, Passwort-Hashing, TOTP, Sitzungen, Login-Bremse, Gruppenrechte | 33 |
-| [`av`](#av) | AV-/Licht-Erkennung aus mDNS, SAP/SDP, QDP, Ports, OUI, sysDescr, sACN/Art-Net | 13 |
+| [`av`](#av) | AV-/Licht-Erkennung aus mDNS, SAP/SDP, QDP, Ports, OUI, sysDescr, sACN/Art-Net | 14 |
+| [`avmore`](#avmore) | Weitere Standards: PTP, PSN, ONVIF, SSDP/UPnP, KNX, PJLink, VISCA, Ember+, LLDP | 11 |
 | [`backup`](#backup) |  | 12 |
 | [`ca`](#ca) |  | 8 |
 | [`crypto_tests`](#cryptotests) | TLS-Krypto-Provider (main.rs) | 1 |
@@ -47,7 +48,7 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`oidc`](#oidc) | OpenID Connect: PKCE, Token-Prüfung | 4 |
 | [`pace`](#pace) |  | 1 |
 | [`peer`](#peer) | Active-Active: Signatur, Verschlüsselung, Zuständigkeit, Konfig-Abgleich | 8 |
-| [`platforms`](#platforms) | Hersteller-Plattformen: Crestron, AMX/SVSI, Lightware, Matrox | 6 |
+| [`platforms`](#platforms) | Hersteller-Plattformen: Crestron, AMX/SVSI, Lightware, Matrox | 7 |
 | [`rng`](#rng) | Systemzufall (getrandom) für Schlüssel, Salze, Nonces | 1 |
 | [`siem`](#siem) | SIEM-Export (Syslog/Webhook) | 2 |
 | [`snmp`](#snmp) | SNMP-Client v1/v2c/v3: BER, USM, RFC-3414-Testvektoren, Traps | 13 |
@@ -201,12 +202,31 @@ Datei: [`src/av.rs`](../../src/av.rs) – AV-/Licht-Erkennung aus mDNS, SAP/SDP,
 | `mdns_compression_loop_rejected` | mDNS-Antworten mit Kompressionsschleife werden verworfen |
 | `mdns_custom_service_type` | mDNS-Diensttypen eigener Standards werden abgefragt und erkannt |
 | `mdns_query_and_response_roundtrip` | mDNS-Anfrage und -Antwort werden richtig kodiert/dekodiert |
+| `new_standards_sdp_mdns_text` | Weitere Standards: SDP (JPEG XS, PTP, ST 2022), mDNS (AES70, Google Cast, RTP-MIDI, MVR), Stichwörter, NMOS-Medientypen |
 | `nmos_probe_against_fake_node` | NMOS-IS-04-Abfrage gegen einen simulierten Node |
 | `qdp_fields` | Q-SYS-QDP-Ankündigungen werden ausgewertet |
 | `sacn_data_and_discovery` | sACN-Datenpakete und Universe Discovery werden ausgewertet |
 | `sap_and_sdp_classification` | SAP/SDP: ST 2110, AES67, Dante werden unterschieden |
 | `sdvoe_detection` | SDVoE wird erkannt |
 | `text_and_oui_hints` | AV-Standards aus Texten (sysDescr) und MAC-Herstellerkennung |
+
+## avmore
+
+Datei: [`src/avmore.rs`](../../src/avmore.rs) – Weitere Standards: PTP, PSN, ONVIF, SSDP/UPnP, KNX, PJLink, VISCA, Ember+, LLDP
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `ember_s101_keepalive` | Ember+: S101-Rahmen, CRC-CCITT, Maskierung, Keep-Alive |
+| `knx_search_and_response` | KNXnet/IP: SEARCH_REQUEST und SEARCH_RESPONSE (Name, MAC, Seriennr., Individualadresse) |
+| `lldp_index` | LLDP-MIB: Index der Management-Adresse |
+| `pjlink_probe_against_fake_projector` | PJLink: Begrüßung und Abfrage gegen einen simulierten Projektor |
+| `pjlink_values` | PJLink: Antwortwerte, ERR-Antworten, Suche %2ACKN |
+| `psn_info_packet_name` | PosiStageNet: Info-Paket mit Systemname, Datenpaket |
+| `ptp_announce_and_grandmaster` | PTP: Announce/Delay_Req, Grandmaster/Follower, Clock-ID-Hersteller |
+| `ssdp_and_upnp_description` | SSDP-Antwort, UPnP-Gerätebeschreibung, LOCATION nur zum antwortenden Host |
+| `visca_version_reply` | VISCA over IP: CAM_VersionInq und Antwort (Hersteller, Modell, ROM) |
+| `wsd_probe_match` | ONVIF WS-Discovery: Probe und ProbeMatch (Name, Modell, Hersteller), Windows-WSD ignoriert |
+| `xml_first_ignores_prefix_and_case` | XML-Hilfe: erstes Element ohne Namensraum-Präfix, Entitäten |
 
 ## backup
 
@@ -575,6 +595,7 @@ Datei: [`src/platforms.rs`](../../src/platforms.rs) – Hersteller-Plattformen: 
 | `lw3_parsing` | Lightware-LW3-Antworten werden gelesen |
 | `roles_from_models` | Rolle (Encoder/Decoder/Steuerung …) aus dem Modellnamen |
 | `svsi_and_lw3_against_fake_devices` | SVSI- und LW3-Abfrage gegen simulierte Geräte |
+| `svsi_model_serial_xml_discovery` | SVSI: Modell aus Seriennummer, XML-Antwort (N3510), Discovery-Paket |
 | `svsi_status` | SVSI-getStatus wird gelesen |
 
 ## rng

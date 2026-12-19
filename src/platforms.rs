@@ -34,6 +34,9 @@ pub const AMX_ICSP_PORT: u16 = 1319;
 pub const AMX_BEACON_PORT: u16 = 9131;
 pub const AMX_BEACON_GROUP: Ipv4Addr = Ipv4Addr::new(239, 255, 250, 250);
 pub const LW3_PORT: u16 = 6107;
+/// SVSI-Discovery-Pakete (N-Series, alle 10 s; Inhalt nicht öffentlich dokumentiert)
+pub const SVSI_DISCOVERY_PORT: u16 = 50019;
+pub const SVSI_DISCOVERY_GROUP: Ipv4Addr = Ipv4Addr::new(239, 254, 12, 16);
 
 const CONNECT_TIMEOUT: Duration = Duration::from_millis(500);
 const READ_TIMEOUT: Duration = Duration::from_millis(900);
@@ -425,10 +428,12 @@ pub fn parse_svsi_status(text: &str) -> Option<PlatformInfo> {
         make: "AMX SVSI".into(),
         model: {
             let m = get("MODEL");
-            if m.is_empty() {
-                format!("N-Series ({t})")
-            } else {
+            if !m.is_empty() {
                 m
+            } else if let Some(m) = svsi_model_from_serial(&kval) {
+                m
+            } else {
+                format!("N-Series ({t})")
             }
         },
         name: get("NAME"),
@@ -458,6 +463,111 @@ pub fn parse_svsi_status(text: &str) -> Option<PlatformInfo> {
         }
     }
     Some(p.clipped())
+}
+
+/// Die SVSI-Seriennummer beginnt mit der Modellnummer: „N2412A-1492000011“ → „N2412A“.
+/// Ohne Bindestrich nur bei eindeutigem Muster N + 3–4 Ziffern + Buchstaben (z. B. „N2412AX…“
+/// bleibt offen, weil nicht klar ist, wo die Nummer beginnt).
+pub fn svsi_model_from_serial(serial: &str) -> Option<String> {
+    let s = serial.trim();
+    let head = match s.split_once('-') {
+        Some((h, _)) => h,
+        None => {
+            // N + Ziffern + Buchstaben, danach nur noch Ziffern (laufende Nummer)
+            let b = s.as_bytes();
+            let digits = b.iter().skip(1).take_while(|c| c.is_ascii_digit()).count();
+            let letters = b
+                .iter()
+                .skip(1 + digits)
+                .take_while(|c| c.is_ascii_uppercase())
+                .count();
+            let rest = &b[1 + digits + letters..];
+            if letters == 0 || rest.len() < 6 || !rest.iter().all(|c| c.is_ascii_digit()) {
+                return None;
+            }
+            &s[..1 + digits + letters]
+        }
+    };
+    let b = head.as_bytes();
+    let digits = b.iter().skip(1).take_while(|c| c.is_ascii_digit()).count();
+    let ok = b.first() == Some(&b'N')
+        && (3..=4).contains(&digits)
+        && head.len() <= 12
+        && b.iter().all(|c| c.is_ascii_alphanumeric());
+    ok.then(|| head.to_string())
+}
+
+/// Windowing Processor (NMX-WP-N3510): `getStatus` antwortet mit XML statt SVSI_-Zeilen.
+/// Die Feldnamen sind nicht öffentlich dokumentiert; ausgewertet werden gängige Elemente
+/// (name, model, mac, swver/version/firmware, serial).
+pub fn parse_svsi_xml(text: &str) -> Option<PlatformInfo> {
+    let t = text.trim_start();
+    if !t.starts_with('<') {
+        return None;
+    }
+    let first = |names: &[&str]| {
+        names
+            .iter()
+            .find_map(|n| crate::avmore::xml_first(t, n).filter(|v| !v.is_empty()))
+            .unwrap_or_default()
+    };
+    let mut p = PlatformInfo {
+        platform: Some(AvStandard::Amx),
+        make: "AMX SVSI".into(),
+        model: first(&["model", "modelname", "product", "productname"]),
+        name: first(&["name", "hostname", "devicename"]),
+        firmware: first(&["swver", "firmware", "fwver", "version", "rel"]),
+        serial: first(&["serial", "serialnumber", "serialno"]),
+        mac: first(&["mac", "macaddress", "macaddr"]).to_ascii_lowercase(),
+        role: "switcher".into(),
+        source: "SVSI-API getStatus (TCP 50002, XML)".into(),
+        ..Default::default()
+    };
+    if p.model.is_empty() && p.name.is_empty() && p.mac.is_empty() && p.serial.is_empty() {
+        return None;
+    }
+    if p.model.is_empty() {
+        p.model = svsi_model_from_serial(&p.serial)
+            .unwrap_or_else(|| "N-Series Windowing Processor".into());
+    }
+    Some(p.clipped())
+}
+
+/// SVSI-Discovery-Paket (UDP 50019): Inhalt undokumentiert – Statuszeilen oder XML werden
+/// ausgewertet, sonst gilt der Absender nur als SVSI-Gerät.
+pub fn parse_svsi_discovery(buf: &[u8]) -> PlatformInfo {
+    let text = String::from_utf8_lossy(&buf[..buf.len().min(4096)]);
+    let mut p = parse_svsi_status(&text)
+        .or_else(|| parse_svsi_xml(&text))
+        .unwrap_or_else(|| PlatformInfo {
+            platform: Some(AvStandard::Amx),
+            make: "AMX SVSI".into(),
+            ..Default::default()
+        });
+    p.source = "SVSI-Discovery (UDP 50019)".into();
+    p
+}
+
+/// Ende einer getStatus-Antwort: SVSI-Zeilen oder abgeschlossenes XML-Wurzelelement.
+fn svsi_done(t: &str) -> bool {
+    if t.contains("SVSI_") && t.matches('\r').count() > 6 {
+        return true;
+    }
+    let s = t.trim_start();
+    if !s.starts_with('<') {
+        return false;
+    }
+    let body = if s.starts_with("<?") {
+        s.find("?>").map(|i| s[i + 2..].trim_start()).unwrap_or("")
+    } else {
+        s
+    };
+    let root: String = body
+        .trim_start_matches('<')
+        .chars()
+        .take_while(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == ':' || *c == '-')
+        .collect();
+    !root.is_empty() && body.contains(&format!("</{root}>"))
 }
 
 // ---------------------------------------------------------------------------
@@ -579,11 +689,19 @@ async fn tcp_query(
 }
 
 pub async fn query_svsi(ip: IpAddr, iface: Option<&str>) -> Option<PlatformInfo> {
-    let txt = tcp_query(ip, SVSI_PORT, iface, b"getStatus\r", |t| {
-        t.contains("SVSI_") && t.matches('\r').count() > 6
-    })
-    .await?;
-    parse_svsi_status(&txt)
+    let txt = tcp_query(ip, SVSI_PORT, iface, b"getStatus\r", svsi_done).await?;
+    parse_svsi_status(&txt).or_else(|| parse_svsi_xml(&txt))
+}
+
+/// Port 50002 nimmt nur eine Verbindung gleichzeitig an (z. B. NetLinx/N-Command sind gerade
+/// verbunden): in der Überwachung einmal kurz warten und erneut fragen, bevor die API als
+/// „nicht erreichbar“ gilt.
+pub async fn query_svsi_retry(ip: IpAddr, iface: Option<&str>) -> Option<PlatformInfo> {
+    if let Some(p) = query_svsi(ip, iface).await {
+        return Some(p);
+    }
+    tokio::time::sleep(Duration::from_millis(700)).await;
+    query_svsi(ip, iface).await
 }
 
 pub async fn query_lw3(ip: IpAddr, iface: Option<&str>) -> Option<(PlatformInfo, Option<f64>)> {
@@ -791,7 +909,7 @@ pub async fn poll(
             r.ok = tcp_open(ip, AMX_ICSP_PORT, iface).await;
         }
         AvStandard::Amx => {
-            r.info = query_svsi(ip, iface).await;
+            r.info = query_svsi_retry(ip, iface).await;
             r.ok = r.info.is_some();
         }
         _ => return None,
@@ -807,6 +925,46 @@ pub fn platform_of(stds: &[AvStandard]) -> Option<AvStandard> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn svsi_model_serial_xml_discovery() {
+        assert_eq!(
+            svsi_model_from_serial("N2412A-1492000011").as_deref(),
+            Some("N2412A")
+        );
+        assert_eq!(
+            svsi_model_from_serial("N3132-150100023").as_deref(),
+            Some("N3132")
+        );
+        assert_eq!(
+            svsi_model_from_serial("N2412A1492000011").as_deref(),
+            Some("N2412A")
+        );
+        assert_eq!(svsi_model_from_serial("12345678"), None);
+        assert_eq!(svsi_model_from_serial("N21221492000011"), None);
+        // Modell aus der Seriennummer statt „N-Series (TXGEN2)“
+        let p = parse_svsi_status(
+            "SVSI_TXGEN2:N2412A-1492000011\rNAME:Enc 1\rMAC:00:19:0B:80:01:02\rSWVER:1.2\r",
+        )
+        .unwrap();
+        assert_eq!(p.model, "N2412A");
+        assert_eq!(p.role, "encoder");
+        // Windowing Processor (XML)
+        let x = "<?xml version=\"1.0\"?><status><name>WP Saal</name><mac>00:19:0B:00:AA:BB</mac><swver>2.1.3</swver><serial>N3510-1600000001</serial></status>";
+        assert!(svsi_done(x));
+        assert!(!svsi_done("<?xml version=\"1.0\"?><status><name>WP"));
+        let w = parse_svsi_xml(x).unwrap();
+        assert_eq!(
+            (w.name.as_str(), w.model.as_str(), w.firmware.as_str()),
+            ("WP Saal", "N3510", "2.1.3")
+        );
+        assert_eq!(w.role, "switcher");
+        assert!(parse_svsi_xml("SVSI_TXGEN2:x").is_none());
+        // Discovery-Paket: unbekannter Inhalt → nur AMX-Hinweis
+        let d = parse_svsi_discovery(&[1, 2, 3, 4]);
+        assert_eq!(d.platform, Some(AvStandard::Amx));
+        assert_eq!(d.source, "SVSI-Discovery (UDP 50019)");
+    }
 
     fn crestron_reply(host: &str, data: &str) -> Vec<u8> {
         let mut b = vec![0x15, 0, 0, 0, 0, 0, 0, 0, 0, 0];

@@ -131,6 +131,27 @@ Codecs als Warnung.
 > Port 443) oder SNMP einschalten. UDP-Antworten und Beacons erreichen den Container nur mit
 > `--network host`.
 
+## Weitere Standards (PTP, ONVIF, PJLink, VISCA, KNX, UPnP, LLDP, PSN, Ember+)
+
+1. **Weitere Standards erkennen** (standardmäßig an): AV Pilot hört während des Scans **PTP**
+   (UDP 319/320) und **PosiStageNet** (UDP 56565) mit, schickt je eine Suche für **ONVIF**-Kameras
+   (WS-Discovery), **UPnP/SSDP**, **KNXnet/IP** und **PJLink** (nur in die gescannten Netze) und fragt
+   jeden Host nach **PJLink** (TCP 4352), **VISCA over IP** (UDP 52381) und **Ember+** (TCP 9000).
+   Alles sind reine Lese-Abfragen.
+2. Ist **SNMP abfragen** eingeschaltet, liest AV Pilot außerdem die **LLDP**-Nachbarn aus den
+   Switches: Geräte im gescannten Netz erscheinen dann mit Name, Beschreibung und Switch-Port.
+3. In der Spalte **Infos** stehen die Details, z. B. „PTP · Grandmaster · Domain 0 · Clock Class 6“,
+   „PJLink · EPSON EB-L1500U · Klasse 2“ oder „KNX · Individualadresse 1.1.5“. Hersteller, Modell und
+   Name übernimmt AV Pilot beim Hinzufügen.
+
+AES70, Google Cast, RTP-MIDI und MVR-xchange findet die Option „AV-Protokolle“ per DNS-SD, ST 2022 und
+JPEG XS über SDP und NMOS. SRT hat keinen festen Port und wird nur über den Text „SRT“ erkannt.
+Treffer, die nur **UPnP/SSDP** oder **LLDP** zeigen (oft PCs, Router, Drucker), sind nicht automatisch
+angehakt.
+
+> **Hinweis:** PTP nutzt die privilegierten Ports 319/320. Fehlen dem Dienst die Rechte, bleibt
+> das Mithören still aus; die anderen Proben laufen trotzdem.
+
 Welche Merkmale zu welchem Standard führen, steht in der Tabelle unter
 [Geräte, SNMP und AV-Standards](../referenz/geraete-snmp.md).
 

@@ -48,6 +48,22 @@ werden nie gekürzt; dann sind nur neue Geräte gesperrt, beim Start steht eine 
   | AMX SVSI / NetLinx | **aktiv**: `getStatus` an TCP 50002 (N-Series-API, Antwort `SVSI_TXGEN2:…`/`SVSI_RXGEN2:…`), TCP 1319 (ICSP); **passiv**: AMX-Beacons UDP 9131 (239.255.250.250); MAC-OUIs 00:19:0B (SVSI) und 00:60:9F (AMX), Text „SVSI“/„NetLinx“/„AMX“ |
   | Matrox (ConvertIP, Maevex, Monarch) | MAC-OUI 00:20:FC, mDNS-Hostname `mtxcip-…`, Text „Matrox“/„Maevex“/„ConvertIP“; ConvertIP zusätzlich über NMOS/IPMX |
   | Lightware (UBEX, VINX, TPN/TPX, Taurus/MMX) | **aktiv**: LW3 auf TCP 6107 (`GET /.ProductName`, `/.FirmwareVersion`, `/.SerialNumber`, `/MANAGEMENT/STATUS.CpuTemperature`); Text „Lightware“/„UBEX“/„VINX“ |
+  | AES70/OCA | mDNS `_oca._tcp`, `_oca._udp`, `_ocaws._tcp`; Text „AES70“/„OCP.1“ |
+  | PTP (IEEE 1588, SMPTE ST 2059) | **passiv**: Mithören von UDP 319/320 (224.0.1.129) – Announce/Sync = Grandmaster bzw. Leader, Delay_Req = Follower, mit Domain, Clock Class, Priorität und Hersteller aus der Clock-ID; SDP `a=ts-refclk:ptp`; Text „PTP“/„IEEE 1588“/„ST 2059“ |
+  | SMPTE ST 2022-6/-7 | SDP `SMPTE2022-6/27000000`, `a=group:DUP`; NMOS-Medientyp `video/SMPTE2022-6`; Text „ST 2022“/„2022-6“/„2022-7“ |
+  | JPEG XS | SDP `jxsv/90000`; NMOS-Medientyp `video/jxsv`; Text „JPEG XS“ |
+  | SRT | kein fester Port, nur Text „SRT“/„Secure Reliable Transport“ in SNMP/Namen (oder eigener Standard mit Port) |
+  | ONVIF/RTSP | **aktiv**: WS-Discovery-Probe (UDP 3702, 239.255.255.250) – Name, Modell, Hersteller und Typen aus den Scopes; TCP 554 (RTSP) in der Portliste; Text „ONVIF“ |
+  | PJLink | **aktiv**: TCP 4352 – Begrüßung `PJLINK 0/1`; ohne Passwortschutz `%1NAME`, `%1INF1` (Hersteller), `%1INF2` (Modell), `%1CLSS`; Class-2-Suche `%2SRCH` (UDP 4352, nur in die gescannten Netze); Text „PJLink“ |
+  | VISCA over IP | **aktiv**: `CAM_VersionInq` an UDP 52381 – Hersteller-, Modell- und ROM-Kennung; Text „VISCA“ |
+  | Google Cast | mDNS `_googlecast._tcp` (TXT `md` = Modell, `fn` = Name); TCP 8009 in der Portliste; Text „Chromecast“/„Google Cast“ |
+  | UPnP/SSDP/DLNA | **aktiv**: M-SEARCH (UDP 1900, 239.255.255.250) und die Gerätebeschreibung unter LOCATION (nur am antwortenden Gerät selbst: Hersteller, Modell, Name, Seriennummer); Text „UPnP“/„DLNA“. Allgemeiner Standard: meldet auch PCs und Router, solche Treffer werden in der Discovery nicht automatisch angehakt |
+  | LLDP | nur mit **SNMP** im Scan: LLDP-MIB (1.0.8802.1.1.2) der per SNMP erreichten Switches – Nachbarn mit Management-Adresse, Systemname, -beschreibung und Switch-Port; der Switch selbst bekommt LLDP. Rohe LLDP-Rahmen (EtherType 0x88CC) werden nicht mitgelesen |
+  | PosiStageNet (PSN) | **passiv**: Mithören von UDP 56565 (236.10.10.10) – Systemname aus dem Info-Paket; Text „PosiStageNet“ |
+  | RTP-MIDI/AppleMIDI | mDNS `_apple-midi._udp`; Text „RTP-MIDI“/„AppleMIDI“ |
+  | Ember+ | **aktiv**: S101-Keep-Alive an TCP 9000 (üblicher Port, z. B. DHD; Antwort mit S101-Rahmen); Text „Ember+“ |
+  | MVR-xchange | mDNS `_mvrxchange._tcp`; TCP 42424 (grandMA3) in der Portliste; Text „MVR-xchange“ |
+  | KNXnet/IP | **aktiv**: SEARCH_REQUEST an UDP 3671 (224.0.23.12) – Gerätename, Seriennummer, MAC, Individualadresse; Text „KNX“ |
 
   **Lichtsteuerung:** die Option **Lichtsteuerung erkennen** (standardmäßig an) schaltet sACN-Mithören
   und ArtPoll ein. Port 6454 wird dafür kurz gebunden; ist er belegt, fragt AV Pilot von einem freien
@@ -70,6 +86,23 @@ werden nie gekürzt; dann sind nur neue Geräte gesperrt, beim Start steht eine 
   und Lightware per LW3 ab; Messgröße `api_down`, bei Lightware zusätzlich `temp` („CPU (LW3)“).
   Firmware-Wechsel schreibt AV Pilot ins App-Log (`device.firmware`). Getestet ist das bisher nur mit
   simulierten Geräten nach den Hersteller-Dokumentationen.
+
+  **Weitere Standards** (seit v1.78): die Option **Weitere Standards erkennen** (standardmäßig an)
+  hört PTP und PosiStageNet mit, schickt je einmal (bei kurzer Scandauer zweimal) eine WS-Discovery-,
+  SSDP-, KNX- und PJLink-Suche und fragt je Host PJLink (TCP 4352), VISCA (UDP 52381) und Ember+
+  (TCP 9000) ab – wie bei den Codecs bei bis zu 256 Zielen alle, sonst nur die Hosts, die sich gemeldet
+  haben. Mit SNMP liest sie zusätzlich die LLDP-Nachbarn der Switches. Alles ist nur lesend. Gefundene
+  Daten (Hersteller, Modell, Name, Firmware, MAC) übernimmt AV Pilot beim Hinzufügen als Herstellerdaten,
+  die Infozeilen (PTP-Rolle, UPnP-Typ, LLDP-Port …) landen in den Stammdaten. Gerätetypen: Kameras,
+  Projektoren, ST 2022/JPEG XS/SRT → **Video**, AES70 → **Audio**, KNX und Ember+ → **Mediensteuerung**,
+  PSN und MVR-xchange → **Licht**. PTP-Ports 319/320 sind privilegiert: ohne Root bzw.
+  `CAP_NET_BIND_SERVICE` (im .deb/.rpm-Dienst gesetzt) bleibt das PTP-Mithören still aus.
+
+  **AMX SVSI** (seit v1.78): AV Pilot hört zusätzlich die SVSI-Discovery-Pakete (UDP 50019,
+  239.254.12.16) mit, wertet die XML-Antwort des Windowing Processors (N3510) aus, leitet das Modell
+  aus dem Anfang der Seriennummer ab (z. B. `N2412A-1492000011` → N2412A) und fragt in der Überwachung
+  nach kurzer Pause ein zweites Mal, wenn Port 50002 gerade von einer Mediensteuerung belegt ist (der
+  Port nimmt nur eine Verbindung an).
 
   **Eigene AV-Standards** (seit v1.42, Stern-Symbol über dem Baum, nur Admins): Name, Beschreibung,
   Icon/Farbe, optional Gerätetyp und Erkennungsmerkmale – TCP-Ports, mDNS-Diensttypen, MAC-Präfixe,

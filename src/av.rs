@@ -84,12 +84,29 @@ pub enum AvStandard {
     Amx,
     Matrox,
     Lightware,
+    // weitere Standards (v1.78): Steuerung, Kameras, Takt, Streaming, Gebäude, Netz
+    Aes70,
+    Ptp,
+    St2022,
+    JpegXs,
+    Srt,
+    Onvif,
+    Pjlink,
+    Visca,
+    GoogleCast,
+    Ssdp,
+    Lldp,
+    Psn,
+    RtpMidi,
+    EmberPlus,
+    Mvr,
+    Knx,
     /// vom Admin angelegter Standard (siehe customstd.rs)
     Custom(CustomId),
 }
 
 impl AvStandard {
-    pub const ALL: [AvStandard; 21] = [
+    pub const ALL: [AvStandard; 37] = [
         AvStandard::Ndi,
         AvStandard::Dante,
         AvStandard::Aes67,
@@ -111,6 +128,22 @@ impl AvStandard {
         AvStandard::Amx,
         AvStandard::Matrox,
         AvStandard::Lightware,
+        AvStandard::Aes70,
+        AvStandard::Ptp,
+        AvStandard::St2022,
+        AvStandard::JpegXs,
+        AvStandard::Srt,
+        AvStandard::Onvif,
+        AvStandard::Pjlink,
+        AvStandard::Visca,
+        AvStandard::GoogleCast,
+        AvStandard::Ssdp,
+        AvStandard::Lldp,
+        AvStandard::Psn,
+        AvStandard::RtpMidi,
+        AvStandard::EmberPlus,
+        AvStandard::Mvr,
+        AvStandard::Knx,
     ];
 
     /// Schlüssel in der API/JSON (snake_case bzw. „c_<id>“ für eigene Standards).
@@ -138,6 +171,22 @@ impl AvStandard {
             AvStandard::Amx => Borrowed("amx"),
             AvStandard::Matrox => Borrowed("matrox"),
             AvStandard::Lightware => Borrowed("lightware"),
+            AvStandard::Aes70 => Borrowed("aes70"),
+            AvStandard::Ptp => Borrowed("ptp"),
+            AvStandard::St2022 => Borrowed("st2022"),
+            AvStandard::JpegXs => Borrowed("jpegxs"),
+            AvStandard::Srt => Borrowed("srt"),
+            AvStandard::Onvif => Borrowed("onvif"),
+            AvStandard::Pjlink => Borrowed("pjlink"),
+            AvStandard::Visca => Borrowed("visca"),
+            AvStandard::GoogleCast => Borrowed("googlecast"),
+            AvStandard::Ssdp => Borrowed("ssdp"),
+            AvStandard::Lldp => Borrowed("lldp"),
+            AvStandard::Psn => Borrowed("psn"),
+            AvStandard::RtpMidi => Borrowed("rtpmidi"),
+            AvStandard::EmberPlus => Borrowed("emberplus"),
+            AvStandard::Mvr => Borrowed("mvr"),
+            AvStandard::Knx => Borrowed("knx"),
             AvStandard::Custom(id) => {
                 std::borrow::Cow::Owned(format!("{CUSTOM_PREFIX}{}", id.as_str()))
             }
@@ -168,6 +217,8 @@ impl AvStandard {
                 | AvStandard::Rdm
                 | AvStandard::Kinet
                 | AvStandard::Manet
+                | AvStandard::Psn
+                | AvStandard::Mvr
         )
     }
 
@@ -230,6 +281,16 @@ pub const MDNS_SERVICES: &[(&str, AvStandard)] = &[
     ("_osc._udp.local", AvStandard::Osc),
     ("_osc._tcp.local", AvStandard::Osc),
     ("_qlab._tcp.local", AvStandard::Osc),
+    // AES70/OCA (Gerätesteuerung Audio), auch per WebSocket
+    ("_oca._tcp.local", AvStandard::Aes70),
+    ("_oca._udp.local", AvStandard::Aes70),
+    ("_ocaws._tcp.local", AvStandard::Aes70),
+    // Google Cast (TXT md = Modell, fn = Name)
+    ("_googlecast._tcp.local", AvStandard::GoogleCast),
+    // RTP-MIDI / AppleMIDI (RFC 6295)
+    ("_apple-midi._udp.local", AvStandard::RtpMidi),
+    // MVR-xchange (GDTF/MVR, DIN SPEC 15801), TCP-Modus
+    ("_mvrxchange._tcp.local", AvStandard::Mvr),
 ];
 
 /// TCP-Ports, die einen Standard nahelegen (schwacher Hinweis).
@@ -251,6 +312,10 @@ pub const PORT_HINTS: &[(u16, AvStandard, &str)] = &[
     (1319, AvStandard::Amx, "TCP 1319 (AMX ICSP/NetLinx)"),
     (50002, AvStandard::Amx, "TCP 50002 (SVSI N-Series API)"),
     (6107, AvStandard::Lightware, "TCP 6107 (Lightware LW3)"),
+    (4352, AvStandard::Pjlink, "TCP 4352 (PJLink)"),
+    (8009, AvStandard::GoogleCast, "TCP 8009 (Google Cast)"),
+    (554, AvStandard::Onvif, "TCP 554 (RTSP)"),
+    (42424, AvStandard::Mvr, "TCP 42424 (MVR-xchange, grandMA3)"),
 ];
 
 /// MAC-Präfixe (OUI) bekannter AV-Hersteller: (Präfix, Hersteller, Standard-Hinweis).
@@ -338,6 +403,41 @@ const TEXT_HINTS: &[(&str, AvStandard)] = &[
     ("ubex", AvStandard::Lightware),
     ("vinx", AvStandard::Lightware),
     ("lw3", AvStandard::Lightware),
+    ("aes70", AvStandard::Aes70),
+    ("ocp.1", AvStandard::Aes70),
+    ("ptp", AvStandard::Ptp),
+    ("ptpv2", AvStandard::Ptp),
+    ("ieee 1588", AvStandard::Ptp),
+    ("st 2059", AvStandard::Ptp),
+    ("st2059", AvStandard::Ptp),
+    ("st2022", AvStandard::St2022),
+    ("st 2022", AvStandard::St2022),
+    ("2022-6", AvStandard::St2022),
+    ("2022-7", AvStandard::St2022),
+    ("jpeg xs", AvStandard::JpegXs),
+    ("jpeg-xs", AvStandard::JpegXs),
+    ("jpegxs", AvStandard::JpegXs),
+    ("srt", AvStandard::Srt),
+    ("secure reliable transport", AvStandard::Srt),
+    ("onvif", AvStandard::Onvif),
+    ("pjlink", AvStandard::Pjlink),
+    ("visca", AvStandard::Visca),
+    ("chromecast", AvStandard::GoogleCast),
+    ("google cast", AvStandard::GoogleCast),
+    ("googlecast", AvStandard::GoogleCast),
+    ("upnp", AvStandard::Ssdp),
+    ("dlna", AvStandard::Ssdp),
+    ("lldp", AvStandard::Lldp),
+    ("posistagenet", AvStandard::Psn),
+    ("rtp-midi", AvStandard::RtpMidi),
+    ("rtpmidi", AvStandard::RtpMidi),
+    ("applemidi", AvStandard::RtpMidi),
+    ("ember+", AvStandard::EmberPlus),
+    ("emberplus", AvStandard::EmberPlus),
+    ("mvr-xchange", AvStandard::Mvr),
+    ("mvrxchange", AvStandard::Mvr),
+    ("knx", AvStandard::Knx),
+    ("knxnet", AvStandard::Knx),
 ];
 
 /// Erkennt Standards in einem Freitext (ganze Wörter bzw. Wortbestandteile mit Grenzen).
@@ -419,6 +519,33 @@ pub fn sdp_hints(sdp: &str) -> Vec<Evidence> {
         out.push(Evidence {
             standard: AvStandard::Ravenna,
             source: "SDP (a=clock-domain)".into(),
+        });
+    }
+    // Sender mit PTP-Referenztakt (RFC 7273) nimmt an PTP teil
+    if ptp {
+        out.push(Evidence {
+            standard: AvStandard::Ptp,
+            source: "SDP a=ts-refclk:ptp".into(),
+        });
+    }
+    // SMPTE ST 2022-6 (SDI über IP) und ST 2022-7 (Duplikat-Pfade, RFC 7104)
+    if low.contains("smpte2022-6/") {
+        out.push(Evidence {
+            standard: AvStandard::St2022,
+            source: "SDP SMPTE2022-6/27000000".into(),
+        });
+    }
+    if low.contains("a=group:dup") {
+        out.push(Evidence {
+            standard: AvStandard::St2022,
+            source: "SDP a=group:DUP (ST 2022-7)".into(),
+        });
+    }
+    // JPEG XS über RTP (RFC 9134)
+    if low.contains("jxsv/") {
+        out.push(Evidence {
+            standard: AvStandard::JpegXs,
+            source: "SDP jxsv/90000 (JPEG XS)".into(),
         });
     }
     out
@@ -681,7 +808,7 @@ pub struct PassiveFinding {
 }
 
 /// IPv4-Adresse einer Schnittstelle (für IP_MULTICAST_IF / Gruppenbeitritt).
-fn iface_v4(iface: Option<&str>) -> Option<Ipv4Addr> {
+pub(crate) fn iface_v4(iface: Option<&str>) -> Option<Ipv4Addr> {
     let name = iface?;
     crate::netif::list().into_iter().find_map(|n| {
         if n.name == name {
@@ -695,7 +822,7 @@ fn iface_v4(iface: Option<&str>) -> Option<Ipv4Addr> {
 /// Eigene IPv4-Adressen für Multicast ohne gewählte Schnittstelle: alle LAN-
 /// und WLAN-Schnittstellen (ohne Loopback und virtuelle Brücken), damit Geräte
 /// in beiden Netzen gefunden werden – nicht nur an der Default-Route.
-fn mcast_locals(iface: Option<&str>) -> Vec<Ipv4Addr> {
+pub(crate) fn mcast_locals(iface: Option<&str>) -> Vec<Ipv4Addr> {
     if let Some(a) = iface_v4(iface) {
         return vec![a];
     }
@@ -739,7 +866,12 @@ fn join_group(s: &socket2::Socket, group: &Ipv4Addr, iface: Option<&str>) -> std
 
 /// mDNS-Query senden – ohne gewählte Schnittstelle einmal je LAN/WLAN-Netz
 /// (IP_MULTICAST_IF umschalten), sonst ginge sie nur über die Default-Route.
-async fn send_mdns(s: &tokio::net::UdpSocket, query: &[u8], dst: SocketAddr, iface: Option<&str>) {
+pub(crate) async fn send_mdns(
+    s: &tokio::net::UdpSocket,
+    query: &[u8],
+    dst: SocketAddr,
+    iface: Option<&str>,
+) {
     if iface.is_some() {
         let _ = s.send_to(query, dst).await;
         return;
@@ -756,7 +888,7 @@ async fn send_mdns(s: &tokio::net::UdpSocket, query: &[u8], dst: SocketAddr, ifa
     }
 }
 
-fn mcast_listener(
+pub(crate) fn mcast_listener(
     port: u16,
     group: Ipv4Addr,
     iface: Option<&str>,
@@ -881,6 +1013,14 @@ pub async fn passive_probe(
         )
         .ok()
     });
+    let svsi_disc = plat.as_ref().and_then(|_| {
+        mcast_listener(
+            crate::platforms::SVSI_DISCOVERY_PORT,
+            crate::platforms::SVSI_DISCOVERY_GROUP,
+            iface_ref,
+        )
+        .ok()
+    });
     let crestron_to = plat.map(|p| p.crestron_to).unwrap_or_default();
     let own = local_v4_addrs();
     let mut found: HashMap<IpAddr, PassiveFinding> = HashMap::new();
@@ -899,7 +1039,7 @@ pub async fn passive_probe(
     let mut resent = false;
     let (mut b1, mut b2, mut b3) = (vec![0u8; 9000], vec![0u8; 9000], vec![0u8; 9000]);
     let (mut b4, mut b5) = (vec![0u8; 2048], vec![0u8; 2048]);
-    let (mut b6, mut b7) = (vec![0u8; 4096], vec![0u8; 2048]);
+    let (mut b6, mut b7, mut b8) = (vec![0u8; 4096], vec![0u8; 2048], vec![0u8; 4096]);
     loop {
         let left = deadline.saturating_duration_since(tokio::time::Instant::now());
         if left.is_zero() || found.len() > 2048 {
@@ -989,6 +1129,14 @@ pub async fn passive_probe(
             r = async { match &amx { Some(s) => s.recv_from(&mut b7).await, None => std::future::pending().await } } => {
                 if let Ok((n, from)) = r {
                     if let Some(p) = crate::platforms::parse_amx_beacon(&b7[..n]) {
+                        record_platform(found.entry(from.ip()).or_default(), p);
+                    }
+                }
+            }
+            r = async { match &svsi_disc { Some(s) => s.recv_from(&mut b8).await, None => std::future::pending().await } } => {
+                if let Ok((n, from)) = r {
+                    if !own.contains(&from.ip()) {
+                        let p = crate::platforms::parse_svsi_discovery(&b8[..n]);
                         record_platform(found.entry(from.ip()).or_default(), p);
                     }
                 }
@@ -1281,7 +1429,7 @@ fn artnet_socket(iface: Option<&str>) -> Result<tokio::net::UdpSocket> {
     Ok(tokio::net::UdpSocket::from_std(s.into())?)
 }
 
-fn local_v4_addrs() -> BTreeSet<IpAddr> {
+pub(crate) fn local_v4_addrs() -> BTreeSet<IpAddr> {
     crate::netif::list()
         .into_iter()
         .filter_map(|n| n.addr.parse::<IpAddr>().ok())
@@ -1448,12 +1596,37 @@ pub fn nmos_ipmx_hints(body: &str) -> Vec<Evidence> {
             source: "IS-04: „IPMX“".into(),
         });
     }
+    // Medienformate der Flows/Sender: JPEG XS und ST 2022-6
+    for (needle, std, label) in [
+        (
+            "video/jxsv",
+            AvStandard::JpegXs,
+            "IS-04 media_type video/jxsv",
+        ),
+        (
+            "video/smpte2022-6",
+            AvStandard::St2022,
+            "IS-04 media_type video/SMPTE2022-6",
+        ),
+    ] {
+        if low.contains(needle) {
+            out.push(Evidence {
+                standard: std,
+                source: label.into(),
+            });
+        }
+    }
     out
 }
 
 /// Minimaler HTTP/1.0-GET (nur lesend, max. 512 KiB, kurze Timeouts), optional an
 /// eine Schnittstelle gebunden. Liefert den Body bei Status 200.
-async fn http_get(ip: IpAddr, port: u16, path: &str, iface: Option<&str>) -> Option<String> {
+pub(crate) async fn http_get(
+    ip: IpAddr,
+    port: u16,
+    path: &str,
+    iface: Option<&str>,
+) -> Option<String> {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let sock = match ip {
         IpAddr::V4(_) => tokio::net::TcpSocket::new_v4().ok()?,
@@ -1513,6 +1686,7 @@ pub async fn probe_nmos_ipmx(ip: IpAddr, port: u16, iface: Option<String>) -> Ve
         "/x-nmos/node/v1.3/senders/",
         "/x-nmos/node/v1.3/receivers/",
         "/x-nmos/node/v1.3/self/",
+        "/x-nmos/node/v1.3/flows/",
     ] {
         if let Some(body) = http_get(ip, port, path, iface.as_deref()).await {
             for e in nmos_ipmx_hints(&body) {
@@ -1656,7 +1830,10 @@ mod tests {
         let (origin, body) = parse_sap(&pkt).unwrap();
         assert_eq!(origin.to_string(), "10.0.0.20");
         assert_eq!(sdp_session_name(&body).as_deref(), Some("Stage Left"));
-        assert_eq!(standards_of(&sdp_hints(&body)), vec![AvStandard::Aes67]);
+        assert_eq!(
+            standards_of(&sdp_hints(&body)),
+            vec![AvStandard::Aes67, AvStandard::Ptp]
+        );
         let video = "v=0\r\nm=video 5000 RTP/AVP 96\r\na=rtpmap:96 raw/90000\r\na=fmtp:96 sampling=YCbCr-4:2:2; TP=2110TPN\r\n";
         assert_eq!(standards_of(&sdp_hints(video)), vec![AvStandard::St2110]);
         // verschlüsselte SAP-Pakete werden ignoriert
@@ -1884,6 +2061,47 @@ mod tests {
             Some(("MA Lighting", Some(AvStandard::Manet)))
         );
         assert!(AvStandard::Sacn.is_lighting() && !AvStandard::Osc.is_lighting());
+    }
+
+    #[test]
+    fn new_standards_sdp_mdns_text() {
+        let sdp = "v=0\r\ns=Cam 1\r\nm=video 5000 RTP/AVP 98\r\na=rtpmap:98 jxsv/90000\r\na=ts-refclk:ptp=IEEE1588-2008:00-1D-C1-FF-FE-00-00-01:0\r\na=group:DUP primary secondary\r\nm=video 5002 RTP/AVP 99\r\na=rtpmap:99 SMPTE2022-6/27000000\r\n";
+        let st = standards_of(&sdp_hints(sdp));
+        for s in [AvStandard::JpegXs, AvStandard::Ptp, AvStandard::St2022] {
+            assert!(st.contains(&s), "{s:?} fehlt");
+        }
+        for (svc, s) in [
+            ("_oca._tcp.local", AvStandard::Aes70),
+            ("_googlecast._tcp.local", AvStandard::GoogleCast),
+            ("_apple-midi._udp.local", AvStandard::RtpMidi),
+            ("_mvrxchange._tcp.local", AvStandard::Mvr),
+        ] {
+            assert_eq!(mdns_standards(svc), vec![s]);
+        }
+        let t = standards_of(&text_hints(
+            "Sony SRG-X400 VISCA over IP, ONVIF Profile S, SRT",
+            "x",
+        ));
+        assert_eq!(
+            t,
+            vec![AvStandard::Srt, AvStandard::Onvif, AvStandard::Visca]
+        );
+        assert!(
+            standards_of(&text_hints("Lawo Ember+ provider", "x")).contains(&AvStandard::EmberPlus)
+        );
+        assert!(standards_of(&text_hints("released 2022-06", "x")).is_empty());
+        assert!(AvStandard::Psn.is_lighting() && AvStandard::Mvr.is_lighting());
+        assert_eq!(
+            AvStandard::from_key("googlecast"),
+            Some(AvStandard::GoogleCast)
+        );
+        assert_eq!(AvStandard::ALL.len(), 37);
+        let ev =
+            nmos_ipmx_hints(r#"[{"media_type":"video/jxsv"},{"media_type":"video/SMPTE2022-6"}]"#);
+        assert_eq!(
+            standards_of(&ev),
+            vec![AvStandard::St2022, AvStandard::JpegXs]
+        );
     }
 
     #[test]

@@ -6,6 +6,7 @@ mod applog;
 mod audit;
 mod auth;
 mod av;
+mod avmore;
 mod backup;
 mod ca;
 mod customstd;
