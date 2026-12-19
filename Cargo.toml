@@ -1,6 +1,6 @@
 [package]
 name = "av-pilot"
-version = "1.77.0"
+version = "1.77.1"
 edition = "2021"
 license = "GPL-3.0-or-later"
 description = "AV-Geräte Verbindungsmanager und Überwachung für den NETGEAR Align Controller"
@@ -64,12 +64,16 @@ flate2 = "1"
 # Komplett-Sicherung (tar.gz, ohne xattr)
 tar = { version = "0.4", default-features = false }
 rusqlite = { version = "0.43.0", features = ["bundled"] }
+# Eingebautes OpenSSL (nur mit Feature vendored-openssl): fest auf OpenSSL 4.0.4.
+# OpenSSL 3.6 hat seit 2026-11-01 keinen Support mehr; 4.1.0 (openssl-src 400.1.0)
+# ist von den Moderate-CVEs vom 2026-12-01 betroffen, die erst 4.1.1 behebt.
+openssl-src = { version = "=400.0.3", optional = true }
 lettre = { version = "0.11.25", default-features = false, features = ["builder", "smtp-transport", "tokio1", "tokio1-rustls", "rustls-platform-verifier", "ring", "hostname"] }
 
 [features]
 # OpenSSL statisch einbauen (libssh2/LDAP): für die Linux-Pakete (.deb/.rpm/.tar.gz),
 # damit kein bestimmtes System-OpenSSL nötig ist. Docker-Image: aus.
-vendored-openssl = ["ssh2/vendored-openssl"]
+vendored-openssl = ["ssh2/vendored-openssl", "dep:openssl-src"]
 
 # Statisches Binary für das Container-Image (musl): der Speicher-Allokator von musl
 # ist bei vielen Threads langsam, daher dort mimalloc

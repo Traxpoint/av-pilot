@@ -4,9 +4,12 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import net from "node:net";
-import { readFileSync, writeFileSync } from "node:fs";
+import tls from "node:tls";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { startApp, setupAdmin, login, client, ADMIN_PASSWORD } from "../lib/harness.mjs";
+import { startApp, setupAdmin, login, client, hasCmd, ADMIN_PASSWORD } from "../lib/harness.mjs";
 import { ldapSim } from "../lib/ldap-sim.mjs";
 
 const SERVICE_PW = "Dienst-Geheim-2026";
@@ -167,4 +170,47 @@ test("API-LDAP-06 Zuordnungen aus älteren Versionen wirken nach dem Update weit
   assert.equal((await client(app.base, bert2.json.token).get("/api/auth/status")).json.is_admin, false);
   const anna = await login(app.base, "anna", "Anna-Pw-1");
   assert.equal((await client(app.base, anna.json.token).get("/api/auth/status")).json.is_admin, true);
+});
+
+/** Eigene Zertifizierungsstelle + Serverzertifikat für 127.0.0.1 (openssl-CLI). */
+function caAndServer(cn) {
+  const dir = mkdtempSync(join(tmpdir(), "avtest-ldaps-"));
+  const f = (n) => join(dir, n);
+  const run = (...a) => execFileSync("openssl", a, { stdio: "ignore" });
+  run("req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-keyout", f("ca.key"), "-out", f("ca.pem"), "-days", "2", "-subj", `/CN=${cn}`);
+  run("req", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-keyout", f("srv.key"), "-out", f("srv.csr"), "-subj", "/CN=127.0.0.1");
+  writeFileSync(f("ext.cnf"), "subjectAltName=IP:127.0.0.1\nextendedKeyUsage=serverAuth\n");
+  run("x509", "-req", "-in", f("srv.csr"), "-CA", f("ca.pem"), "-CAkey", f("ca.key"), "-CAcreateserial", "-out", f("srv.pem"), "-days", "2", "-extfile", f("ext.cnf"));
+  return { ca: readFileSync(f("ca.pem"), "utf8"), cert: readFileSync(f("srv.pem"), "utf8"), key: readFileSync(f("srv.key"), "utf8") };
+}
+
+test("API-LDAP-07 LDAPS mit eigener Zertifizierungsstelle: Anmeldung klappt, fremde CA wird vor dem Passwort abgelehnt", { skip: !hasCmd("openssl") && "openssl fehlt" }, async () => {
+  const pki = caAndServer("AVTEST-LDAP-CA");
+  const other = caAndServer("AVTEST-FREMDE-CA");
+  // TLS-Endpunkt vor dem LDAP-Simulator (wie ein Verzeichnisdienst mit LDAPS auf 636)
+  const front = tls.createServer({ cert: pki.cert, key: pki.key }, (c) => {
+    const up = net.connect(sim.port, "127.0.0.1");
+    c.pipe(up).pipe(c);
+    c.on("error", () => up.destroy());
+    up.on("error", () => c.destroy());
+  });
+  front.on("tlsClientError", () => {});
+  await new Promise((r) => front.listen(0, "127.0.0.1", r));
+  try {
+    const ldaps = { ...base(), port: front.address().port, ldaps: true };
+    await admin.put("/api/ldap/config", { ...ldaps, ca_pem: pki.ca });
+    const ok = await login(app.base, "anna", "Anna-Pw-1");
+    assert.equal(ok.status, 200, ok.text);
+    const t = await admin.post("/api/ldap/test", { config: { ...ldaps, ca_pem: pki.ca } });
+    assert.equal(t.json.ok, true, t.text);
+    // Zertifikat einer anderen CA: kein Bind, also kein Passwort an den Server
+    await admin.put("/api/ldap/config", { ...ldaps, ca_pem: other.ca });
+    const n = sim.seen.length;
+    const bad = await login(app.base, "anna", "Anna-Pw-1");
+    assert.equal(bad.status, 401);
+    assert.notEqual(bad.json.error, "invalid_credentials");
+    assert.equal(sim.seen.length, n, "trotz fremder CA hat der Server Anfragen erhalten");
+  } finally {
+    front.close();
+  }
 });
