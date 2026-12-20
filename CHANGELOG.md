@@ -6,6 +6,13 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.79.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.79.1) – 2026-12-20
+
+Release notes keep the container image section / Release-Notes behalten den Abschnitt „Container-Image“
+
+- **Prüfsummen-Skript:** `scripts/release-checksums.sh --update` (Workflow der Linux-Pakete) ersetzt jetzt nur noch seinen eigenen Prüfsummen-Abschnitt. War der Container-Workflow vorher fertig, ging bisher der Abschnitt „Container-Image“ verloren (so bei v1.79.0, dort von Hand ergänzt). Eine schon angehängte `release-notes.txt` wird mit den neuen Prüfsummen erneuert.
+- **Checksum script:** `scripts/release-checksums.sh --update` (Linux package workflow) now replaces only its own checksum section. If the container workflow finished first, the "Container-Image" section used to be lost (as in v1.79.0, added by hand there). An already attached `release-notes.txt` is regenerated with the new checksums.
+
 ## [1.79.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.79.0) – 2026-12-20
 
 Status display with widgets / Statusanzeige mit Widgets

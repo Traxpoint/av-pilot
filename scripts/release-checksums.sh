@@ -12,7 +12,8 @@
 #     Abweichung; eine vorhandene Datei wird nie überschrieben).
 # --update (Workflow packages.yml): prüft die vorhandenen Einträge wie oben und
 # ersetzt SHA256SUMS dann durch eine Fassung über alle Pakete (bestehende Summen
-# ändern sich dabei nie), ebenso den Prüfsummen-Abschnitt der Notes.
+# ändern sich dabei nie), ebenso den Prüfsummen-Abschnitt der Notes – nur diesen: Abschnitte
+# dahinter (z. B. „Container-Image“) bleiben, eine angehängte release-notes.txt wird erneuert.
 # Danach wird der Prüfsummen-Abschnitt in den Release-Notes ergänzt, falls er
 # noch fehlt. Mit DRY_RUN=1 wird nichts veröffentlicht.
 # Benötigt: gh (angemeldet, Schreibrecht), sha256sum.
@@ -80,15 +81,14 @@ process() {
   fi
 
   body=$(gh release view "$tag" --json body --jq .body) || return 1
+  body=$(tr -d '\r' <<<"$body")
+  local after=""
   if [ "$UPDATE" = 1 ] && grep -qF "$MARKER" <<<"$body"; then
-    # alten Abschnitt (ab der Trennlinie vor der Marke) entfernen, unten neu anhängen
-    body=$(tr -d '\r' <<<"$body" | awk -v m="$MARKER" '
-      index($0, m) { exit }
-      { a[n++] = $0 }
-      END {
-        while (n > 0 && (a[n-1] ~ /^[[:space:]]*$/ || a[n-1] == "---")) n--
-        for (i = 0; i < n; i++) print a[i]
-      }')
+    # Nur den alten Prüfsummen-Abschnitt (Trennlinie davor, Marke bis Zeile „Verify / Prüfen“)
+    # entfernen. Was danach steht (z. B. „Container-Image“ aus container.yml, das je nach
+    # Reihenfolge der Workflows schon da ist), bleibt erhalten.
+    after=$(split_notes after "$body")
+    body=$(split_notes before "$body")
   fi
   if ! grep -qF "$MARKER" <<<"$body"; then
     {
@@ -96,11 +96,42 @@ process() {
       printf '### SHA-256 checksums / Prüfsummen\n\n%stext\n' "$FENCE"
       cat "$dir/SHA256SUMS"
       printf '%s\n\nVerify / Prüfen: `sha256sum -c SHA256SUMS`\n' "$FENCE"
+      [ -z "$after" ] || printf '\n%s\n' "$after"
     } > "$dir/notes.md" || return 1
     if [ "$DRY_RUN" != 1 ]; then
       gh release edit "$tag" --notes-file "$dir/notes.md" >/dev/null || return 1
+    else
+      cat "$dir/notes.md"
+    fi
+    # Klartext-Notes (container.yml) an den neuen Stand anpassen, falls schon angehängt
+    local txt
+    txt=$(grep -E '^av-pilot-.*-release-notes\.txt$' <<<"$assets" | head -n1 || true)
+    if [ -n "$txt" ]; then
+      "$(dirname "$0")/release-notes-txt.sh" "$dir/notes.md" > "$dir/$txt" || return 1
+      if [ "$DRY_RUN" != 1 ]; then
+        gh release upload "$tag" "$dir/$txt" --clobber || return 1
+      fi
     fi
   fi
+}
+
+# split_notes before|after <body>: Text vor bzw. nach dem Prüfsummen-Abschnitt.
+# „before“ ohne Leerzeilen und Trennlinie am Ende, „after“ ohne Leerzeilen am Anfang.
+split_notes() {
+  awk -v m="$MARKER" -v want="$1" '
+    state == 0 && index($0, m) { state = 1; next }
+    state == 1 { if ($0 ~ /^Verify \/ Prüfen:/) state = 2; next }
+    state == 0 { a[n++] = $0; next }
+    state == 2 { if (!started && $0 ~ /^[[:space:]]*$/) next; started = 1; b[k++] = $0 }
+    END {
+      if (want == "before") {
+        while (n > 0 && (a[n-1] ~ /^[[:space:]]*$/ || a[n-1] == "---")) n--
+        for (i = 0; i < n; i++) print a[i]
+      } else {
+        while (k > 0 && b[k-1] ~ /^[[:space:]]*$/) k--
+        for (i = 0; i < k; i++) print b[i]
+      }
+    }' <<<"$2"
 }
 
 failed=0
