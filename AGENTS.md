@@ -133,7 +133,8 @@ als Linux-Pakete (.deb/.rpm/tar.gz) – siehe „Linux-Pakete“ unten. Windows/
   Angemeldeten), rein im Frontend aus GET /api/devices: renderInventoryView/drawInventory (INV: group, depth full|top, q),
   invGroups() (Gruppenpfad bzw. oberste Ebene, „Ohne Gruppe“ zuletzt), Spalten INV_COLS (localStorage avpilot_inv_cols),
   CSV exportInventoryCsv (BOM, „;“, CRLF, invCsvField mit Formel-Schutz), Drucken printInventory → #inv-print +
-  body.printing-inv (@media print in style.css). Bilder: scripts/doku-screenshots/s_inventory.js <lang>. Test: UI-36.
+  body.printing-inv (@media print in style.css; PDF immer A4 hoch, Ränder links 2 cm/rechts 1,5 cm; Deckblatt, Übersicht + Verzeichnis A–Z
+  vorn, dann Gruppenabschnitte; Logo/Titel/Datum/Seitenzahl als @page-Randboxen im Stil #inv-print-page, :first = Deckblatt ohne). Bilder: scripts/doku-screenshots/s_inventory.js <lang>. Test: UI-36.
 - Status-Punkte (devDotCls/devStatusText): up grün, down rot, unknown grau, .stale = nur Ring (älter als
   3 × check_interval, min. 180 s). Backend: devices::is_monitored() (SNMP, TCP-Port, Hersteller-API);
   nicht überwachte Geräte prüft der Poller per reach_check() (TCP auf Zugangsport, services, 80/443/22/23;

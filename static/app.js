@@ -7009,7 +7009,7 @@ function renderInventoryView(pane) {
   pane.appendChild(head);
 
   // Bedienleiste: Gruppe, Gliederung, Suche, Spalten, Export, Drucken
-  const bar = el("div", "archive-actions inv-bar");
+  const bar = el("div", "archive-actions inv-tools");
   const selG = el("select");
   selG.id = "inv-group";
   selG.title = t("inv.group.title");
@@ -7076,28 +7076,64 @@ function renderInventoryView(pane) {
   drawInventory(body);
 }
 
-// Übersicht (Anzahl je Gruppe) + je Gruppe eine Tabelle; Zeilenklick öffnet das Gerät
+// Gruppenpfad als Brotkrumen: übergeordnete Ebenen gedämpft, letzte Ebene fett (schnelles Erfassen)
+function invCrumbHtml(g) {
+  if (!g.name) return `<b>${esc(g.label)}</b>`;
+  const parts = g.name.split("/");
+  const last = parts.pop();
+  return (parts.length ? `<span class="inv-crumb">${parts.map(esc).join(" / ")} / </span>` : "") + `<b>${esc(last)}</b>`;
+}
+
+// Gestapelter Balken erreichbar/nicht erreichbar/nicht geprüft (Breite = Anteil)
+function invBarHtml(g) {
+  const n = g.devices ? g.devices.length : g.n;
+  if (!n) return "";
+  const seg = (k, v) => (v ? `<span class="inv-bar-${k}" style="width:${((100 * v) / n).toFixed(2)}%"></span>` : "");
+  return `<span class="inv-bar" role="img" aria-label="${esc(`${t("dev.status.up")} ${g.up}, ${t("dev.status.down")} ${g.down}, ${t("dev.status.unknown")} ${g.unknown}`)}">${seg("up", g.up)}${seg("down", g.down)}${seg("unknown", g.unknown)}</span>`;
+}
+
+// Status als farbiges Etikett mit Symbol (nicht nur Farbe): ✓ erreichbar, ✕ nicht erreichbar, ? nicht geprüft
+// Logo für den Seitenkopf (CSS-Randbox braucht feste Pixelgröße; Kopie von static/icon.svg mit 30 × 30 px)
+const INV_PRINT_LOGO = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMCIgaGVpZ2h0PSIzMCIgdmlld0JveD0iMCAwIDUxMiA1MTIiPgogIDxkZWZzPgogICAgPGxpbmVhckdyYWRpZW50IGlkPSJiZyIgeDE9IjAiIHkxPSIwIiB4Mj0iMSIgeTI9IjEiPgogICAgICA8c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiMxYzcxZDgiLz4KICAgICAgPHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjMzU4NGU0Ii8+CiAgICA8L2xpbmVhckdyYWRpZW50PgogIDwvZGVmcz4KICA8cmVjdCB4PSI4IiB5PSI4IiB3aWR0aD0iNDk2IiBoZWlnaHQ9IjQ5NiIgcng9IjExMCIgZmlsbD0idXJsKCNiZykiLz4KICA8IS0tIFN0ZXVlcnJhZDogU3BlaWNoZW4gbWl0IEdyaWZmZW4gLS0+CiAgPGcgc3Ryb2tlPSIjZmZmZmZmIiBzdHJva2Utd2lkdGg9IjI0IiBzdHJva2UtbGluZWNhcD0icm91bmQiPgogICAgPGxpbmUgeDE9IjI1NiIgeTE9IjQ0IiB4Mj0iMjU2IiB5Mj0iMTEyIi8+CiAgICA8bGluZSB4MT0iNDA2IiB5MT0iMTA2IiB4Mj0iMzU4IiB5Mj0iMTU0Ii8+CiAgICA8bGluZSB4MT0iNDY4IiB5MT0iMjU2IiB4Mj0iNDAwIiB5Mj0iMjU2Ii8+CiAgICA8bGluZSB4MT0iNDA2IiB5MT0iNDA2IiB4Mj0iMzU4IiB5Mj0iMzU4Ii8+CiAgICA8bGluZSB4MT0iMjU2IiB5MT0iNDY4IiB4Mj0iMjU2IiB5Mj0iNDAwIi8+CiAgICA8bGluZSB4MT0iMTA2IiB5MT0iNDA2IiB4Mj0iMTU0IiB5Mj0iMzU4Ii8+CiAgICA8bGluZSB4MT0iNDQiIHkxPSIyNTYiIHgyPSIxMTIiIHkyPSIyNTYiLz4KICAgIDxsaW5lIHgxPSIxMDYiIHkxPSIxMDYiIHgyPSIxNTQiIHkyPSIxNTQiLz4KICA8L2c+CiAgPCEtLSBTdGV1ZXJyYWQ6IEtyYW56IC0tPgogIDxjaXJjbGUgY3g9IjI1NiIgY3k9IjI1NiIgcj0iMTUwIiBmaWxsPSJub25lIiBzdHJva2U9IiNmZmZmZmYiIHN0cm9rZS13aWR0aD0iMzIiLz4KICA8IS0tIFRlcm1pbmFsLUZlbnN0ZXIgaW4gZGVyIE5hYmUgLS0+CiAgPGNpcmNsZSBjeD0iMjU2IiBjeT0iMjU2IiByPSI5OCIgZmlsbD0iIzFiMWQyMyIvPgogIDxwYXRoIGQ9Ik0yMTIgMjIwIGw0MCAzNiAtNDAgMzYiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzMzZDE3YSIgc3Ryb2tlLXdpZHRoPSIyNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+CiAgPGxpbmUgeDE9IjI2OCIgeTE9IjI5NiIgeDI9IjMxMiIgeTI9IjI5NiIgc3Ryb2tlPSIjMzNkMTdhIiBzdHJva2Utd2lkdGg9IjI0IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz4KPC9zdmc+Cg==";
+const INV_ST_SYM = { up: "✓", down: "✕", unknown: "?" };
+function invStatusHtml(d) {
+  const st = devStatus(d);
+  return `<span class="inv-st inv-st-${st}"><span aria-hidden="true">${INV_ST_SYM[st] || "?"}</span> ${esc(t(`dev.status.${st}`))}</span>`;
+}
+
+// Kennzahlen oben: Geräte, erreichbar, nicht erreichbar, nicht geprüft, Gruppen
+function invKpiHtml(tot, ng) {
+  const k = (cls, v, lbl) => `<div class="inv-kpi ${cls}"><b>${v}</b><span>${esc(lbl)}</span></div>`;
+  return `<div class="inv-kpis">${k("", tot.n, t("inv.devices"))}${k("up", tot.up, t("dev.status.up"))}${k("down", tot.down, t("dev.status.down"))}${k("unknown", tot.unknown, t("dev.status.unknown"))}${k("", ng, t("inv.groups"))}</div>`;
+}
+
+// Übersicht (Nr., Anzahl und Zustand je Gruppe) + je Gruppe eine Tabelle; Zeilenklick öffnet das Gerät
 function drawInventory(body) {
   body.innerHTML = "";
   const groups = invGroups();
   if (!DEV.list.length) { body.appendChild(el("div", "muted dev-empty", t("dev.empty"))); return; }
   if (!groups.length) { body.appendChild(el("div", "muted dev-empty", t("dev.nomatch"))); return; }
   const tot = invTotals(groups);
-  body.appendChild(el("div", "dev-hist-title", t("inv.summary")));
+  const kp = el("div");
+  kp.innerHTML = invKpiHtml(tot, groups.length);
+  body.appendChild(kp.firstChild);
+  const st = el("div", "dev-hist-title", t("inv.summary"));
+  st.id = "inv-top";
+  body.appendChild(st);
   const sum = el("table", "sftp audit-table inv-sum");
   sum.id = "inv-sum";
-  sum.innerHTML = `<thead><tr><th>${esc(t("inv.col.group"))}</th><th class="num">${esc(t("inv.devices"))}</th><th class="num">${esc(t("dev.status.up"))}</th><th class="num">${esc(t("dev.status.down"))}</th><th class="num">${esc(t("dev.status.unknown"))}</th></tr></thead>`;
+  sum.innerHTML = `<thead><tr><th class="num">${esc(t("inv.nr"))}</th><th>${esc(t("inv.col.group"))}</th><th class="num">${esc(t("inv.devices"))}</th><th class="inv-bar-col">${esc(t("inv.state"))}</th><th class="num">${esc(t("dev.status.up"))}</th><th class="num">${esc(t("dev.status.down"))}</th><th class="num">${esc(t("dev.status.unknown"))}</th></tr></thead>`;
   const sb = el("tbody");
   groups.forEach((g, i) => {
     const tr = el("tr", "clickable");
-    tr.innerHTML = `<td>${inlineIcon("folder", 14)} ${esc(g.label)}</td><td class="num"><b>${g.devices.length}</b></td><td class="num">${g.up || ""}</td><td class="num${g.down ? " inv-down" : ""}">${g.down || ""}</td><td class="num">${g.unknown || ""}</td>`;
+    tr.innerHTML = `<td class="num"><span class="inv-no">${i + 1}</span></td><td>${invCrumbHtml(g)}</td><td class="num"><b>${g.devices.length}</b></td><td class="inv-bar-col">${invBarHtml(g)}</td><td class="num">${g.up || ""}</td><td class="num${g.down ? " inv-down" : ""}">${g.down || ""}</td><td class="num">${g.unknown || ""}</td>`;
     tr.title = t("inv.jump");
     tr.onclick = () => { const s = body.querySelector(`#inv-g-${i}`); if (s) s.scrollIntoView({ behavior: "smooth", block: "start" }); };
     sb.appendChild(tr);
   });
   sum.appendChild(sb);
   const tf = el("tfoot");
-  tf.innerHTML = `<tr><th>${esc(t("inv.total", { n: groups.length }))}</th><th class="num">${tot.n}</th><th class="num">${tot.up || ""}</th><th class="num">${tot.down || ""}</th><th class="num">${tot.unknown || ""}</th></tr>`;
+  tf.innerHTML = `<tr><th></th><th>${esc(t("inv.total", { n: groups.length }))}</th><th class="num">${tot.n}</th><th class="inv-bar-col">${invBarHtml(tot)}</th><th class="num">${tot.up || ""}</th><th class="num">${tot.down || ""}</th><th class="num">${tot.unknown || ""}</th></tr>`;
   sum.appendChild(tf);
   body.appendChild(sum);
 
@@ -7106,7 +7142,14 @@ function drawInventory(body) {
     const sec = el("section", "inv-group");
     sec.id = `inv-g-${i}`;
     const h = el("div", "inv-group-head");
-    h.innerHTML = `${inlineIcon("folder-open", 16)}<span class="inv-group-name">${esc(g.label)}</span><span class="dev-count">${g.devices.length}</span>`;
+    h.innerHTML = `<span class="inv-no">${i + 1}</span><span class="inv-group-name">${invCrumbHtml(g)}</span><span class="dev-count">${g.devices.length}</span>${invBarHtml(g)}`;
+    const up = el("button", "btn small icon inv-up");
+    up.type = "button";
+    up.title = t("inv.top");
+    up.setAttribute("aria-label", t("inv.top"));
+    up.innerHTML = icon("arrow-up", 14);
+    up.onclick = () => body.querySelector("#inv-top")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    h.appendChild(up);
     sec.appendChild(h);
     const wrap = el("div", "inv-table-wrap");
     const tb = el("table", "sftp audit-table inv-table");
@@ -7117,7 +7160,7 @@ function drawInventory(body) {
       tr.title = t("inv.open");
       for (const [k, , fn] of cols) {
         const td = el("td", "inv-c-" + k);
-        if (k === "status") td.innerHTML = `<span class="${devDotCls(d)}"></span> ${esc(fn(d))}`;
+        if (k === "status") td.innerHTML = invStatusHtml(d);
         else td.textContent = fn(d);
         tr.appendChild(td);
       }
@@ -7157,32 +7200,81 @@ function exportInventoryCsv() {
   mxSaveBlob(`av-pilot-${t("inv.file")}-${invFileStamp()}.csv`, "\ufeff" + lines.join("\r\n") + "\r\n", "text/csv;charset=utf-8");
 }
 
-// Drucken/PDF: eigene, schlichte Druckansicht; @media print blendet alles andere aus
+// Drucken/PDF (DIN A4 hoch, Projektvorgabe): 1. Deckblatt (Logo, Titel, Stand, Kennzahlen; ohne Kopf/Fuß),
+// 2. Verzeichnisse am Anfang: Gruppen-Übersicht (Nr., Anzahl, Zustand) und Geräteverzeichnis A–Z (Gruppen-Nr.),
+// 3. je Gruppe ein Abschnitt (Nr. + Pfad). Ab Seite 2 Logo + Titel oben, Seitenzahl unten (CSS-Randboxen).
+// @media print blendet alles andere aus.
 function printInventory() {
   const groups = invGroups();
   const cols = invCols();
   const tot = invTotals(groups);
   document.getElementById("inv-print")?.remove();
+  document.getElementById("inv-print-page")?.remove();
   const p = el("div");
   p.id = "inv-print";
+  p.lang = LANG; // Silbentrennung im Druck (hyphens: auto) in der Oberflächensprache
+  const logo = new URL(u("icon.svg"), location.href).href;
+  const when = new Date().toLocaleString(uiLocale());
   const filt = [];
   if (INV.group) filt.push(`${t("inv.col.group")}: ${INV.group === "\u0000" ? t("dev.nogroup") : INV.group}`);
   if (INV.q.trim()) filt.push(`${t("inv.filter")}: ${INV.q.trim()}`);
-  let h = `<h1>${esc(t("inv.title"))}</h1><p class="inv-p-meta">${esc(t("inv.print.meta", { t: new Date().toLocaleString(uiLocale()), n: tot.n, g: groups.length }))}${filt.length ? "<br>" + esc(filt.join(" · ")) : ""}</p>`;
-  h += `<table class="inv-p-sum"><thead><tr><th>${esc(t("inv.col.group"))}</th><th>${esc(t("inv.devices"))}</th><th>${esc(t("dev.status.up"))}</th><th>${esc(t("dev.status.down"))}</th><th>${esc(t("dev.status.unknown"))}</th></tr></thead><tbody>`;
-  for (const g of groups) h += `<tr><td>${esc(g.label)}</td><td>${g.devices.length}</td><td>${g.up}</td><td>${g.down}</td><td>${g.unknown}</td></tr>`;
-  h += `</tbody><tfoot><tr><th>${esc(t("inv.total", { n: groups.length }))}</th><th>${tot.n}</th><th>${tot.up}</th><th>${tot.down}</th><th>${tot.unknown}</th></tr></tfoot></table>`;
-  for (const g of groups) {
-    h += `<h2>${esc(g.label)} <span>(${g.devices.length})</span></h2><table><thead><tr>${cols.map((c) => `<th>${esc(t("inv.col." + c[0]))}</th>`).join("")}</tr></thead><tbody>`;
-    for (const d of g.devices) h += `<tr>${cols.map((c) => `<td>${esc(c[2](d))}</td>`).join("")}</tr>`;
-    h += "</tbody></table>";
+  if (INV.depth === "top") filt.push(t("inv.depth.top"));
+  // 1. Deckblatt
+  let h = `<section class="inv-p-cover"><img class="inv-p-logo" src="${esc(logo)}" alt=""><div class="inv-p-brand">AV Pilot</div>`;
+  h += `<h1>${esc(t("inv.title"))}</h1><p class="inv-p-sub">${esc(t("inv.subtitle.print"))}</p>`;
+  h += `<p class="inv-p-when">${esc(t("inv.print.meta", { t: when, n: tot.n, g: groups.length }))}</p>`;
+  if (filt.length) h += `<p class="inv-p-filter">${esc(filt.join(" · "))}</p>`;
+  h += invKpiHtml(tot, groups.length);
+  h += `<div class="inv-p-coverbar">${invBarHtml(tot)}</div>`;
+  h += `<ol class="inv-p-toc"><li>${esc(t("inv.summary"))}</li><li>${esc(t("inv.index"))}</li><li>${esc(t("inv.details"))}</li></ol></section>`;
+  // 2a. Gruppen-Übersicht
+  h += `<section class="inv-p-start"><h2 class="inv-p-sec"><span class="inv-p-secno">1</span>${esc(t("inv.summary"))}</h2><table class="inv-p-sum"><thead><tr><th>${esc(t("inv.nr"))}</th><th>${esc(t("inv.col.group"))}</th><th>${esc(t("inv.devices"))}</th><th>${esc(t("inv.state"))}</th><th>${esc(t("dev.status.down"))}</th></tr></thead><tbody>`;
+  groups.forEach((g, i) => { h += `<tr><td class="c"><span class="inv-no">${i + 1}</span></td><td>${invCrumbHtml(g)}</td><td class="c"><b>${g.devices.length}</b></td><td>${invBarHtml(g)}</td><td class="c${g.down ? " inv-down" : ""}">${g.down || "–"}</td></tr>`; });
+  h += `</tbody><tfoot><tr><th></th><th>${esc(t("inv.total", { n: groups.length }))}</th><th class="c">${tot.n}</th><th>${invBarHtml(tot)}</th><th class="c">${tot.down || "–"}</th></tr></tfoot></table></section>`;
+  // 2b. Geräteverzeichnis A–Z: Name → Adresse, Gruppen-Nr.
+  const idx = [];
+  groups.forEach((g, i) => g.devices.forEach((d) => idx.push([d.name || d.host || "", d.host || "", i + 1, devStatus(d)])));
+  idx.sort((a, b) => a[0].localeCompare(b[0], uiLocale(), { numeric: true, sensitivity: "base" }));
+  h += `<section class="inv-p-index"><h2 class="inv-p-sec"><span class="inv-p-secno">2</span>${esc(t("inv.index"))}</h2><p class="inv-p-meta">${esc(t("inv.index.hint"))}</p><div class="inv-p-idx">`;
+  let letter = null;
+  for (const [n, host, no, st] of idx) {
+    const L = (n.trim()[0] || "#").toLocaleUpperCase(uiLocale());
+    const key = /\p{L}/u.test(L) ? L : "#";
+    if (key !== letter) { letter = key; h += `<div class="inv-p-letter">${esc(key)}</div>`; }
+    h += `<div class="inv-p-entry"><span class="n">${st === "down" ? `<span class="inv-down" title="${esc(t("dev.status.down"))}">✕ </span>` : ""}${esc(n)}</span><span class="h">${esc(host)}</span><span class="inv-no">${no}</span></div>`;
   }
+  h += "</div></section>";
+  // 3. Geräte je Gruppe
+  h += `<section class="inv-p-details"><h2 class="inv-p-sec"><span class="inv-p-secno">3</span>${esc(t("inv.details"))}</h2>`;
+  groups.forEach((g, i) => {
+    h += `<section class="inv-p-group"><h2><span class="inv-no">${i + 1}</span><span class="inv-p-gname">${invCrumbHtml(g)}</span><span class="inv-p-gcount">${g.devices.length} ${esc(t("inv.devices"))}${g.down ? ` · <span class="inv-down">${g.down} ${esc(t("dev.status.down"))}</span>` : ""}</span></h2>`;
+    h += `<table><thead><tr>${cols.map((c) => `<th>${esc(t("inv.col." + c[0]))}</th>`).join("")}</tr></thead><tbody>`;
+    for (const d of g.devices) h += `<tr>${cols.map((c) => `<td class="inv-c-${c[0]}">${c[0] === "status" ? invStatusHtml(d) : esc(c[2](d))}</td>`).join("")}</tr>`;
+    h += "</tbody></table></section>";
+  });
+  h += "</section>";
   p.innerHTML = h;
+  // Kopf/Fuß ab Seite 2 (CSS-Randboxen; Texte lokalisiert, daher hier gesetzt); Deckblatt (:first) ohne
+  const ps = document.createElement("style");
+  ps.id = "inv-print-page";
+  const q = (x) => JSON.stringify(String(x));
+  const box = "font: 7.5pt system-ui, sans-serif; color: #555;";
+  ps.textContent = `@media print {
+@page { @top-left { content: url(${q(INV_PRINT_LOGO)}); vertical-align: middle; }
+  @top-center { content: ${q(`AV Pilot · ${t("inv.title")}`)}; ${box} text-align: left; }
+  @top-right { content: ${q(when)}; ${box} }
+  @bottom-right { content: ${q(t("inv.page"))} " " counter(page) " / " counter(pages); ${box} } }
+@page :first { @top-left { content: none; background: none; } @top-center { content: none; } @top-right { content: none; } @bottom-right { content: none; } } }`;
+  document.head.appendChild(ps);
   document.body.appendChild(p);
   document.body.classList.add("printing-inv");
-  const done = () => { document.body.classList.remove("printing-inv"); p.remove(); window.removeEventListener("afterprint", done); };
+  const done = () => { document.body.classList.remove("printing-inv"); p.remove(); ps.remove(); window.removeEventListener("afterprint", done); };
   window.addEventListener("afterprint", done);
-  window.print();
+  // Logo laden lassen, bevor der Druckdialog die Seite festhält
+  const img = p.querySelector(".inv-p-logo");
+  let printed = false;
+  const go = () => { if (printed) return; printed = true; window.print(); };
+  if (img && !img.complete) { img.onload = img.onerror = go; setTimeout(go, 1500); } else go();
 }
 
 function renderTrapView(pane) {

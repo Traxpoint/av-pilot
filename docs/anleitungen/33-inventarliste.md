@@ -35,9 +35,15 @@ Diese Anleitung steht auch in der App: **F1** → **Anleitungen** → *Inventarl
    Umlaute richtig zeigt. Erste Spalte ist die Gruppe; bei *Nur oberste Ebene* folgt der volle Gruppenpfad,
    damit sich in Excel weiter filtern lässt. Werte, die mit `=`, `+`, `-` oder `@` beginnen, bekommen ein
    führendes `'`, damit Excel sie nicht als Formel ausführt.
-3. **Drucken / PDF** – öffnet den Druckdialog des Browsers mit einer schlichten Druckansicht: Titel, Stand
-   (Datum, Anzahl Geräte und Gruppen), gewählte Gruppe/Filter, Übersicht je Gruppe und je Gruppe eine Tabelle,
-   im Querformat. Für ein PDF im Druckdialog **Als PDF speichern** wählen.
+3. **Drucken / PDF** – öffnet den Druckdialog des Browsers mit einer eigenen Druckansicht im DIN-A4-Hochformat
+   (Rand links 2 cm, rechts 1,5 cm, zum Abheften):
+   - **Deckblatt** mit Logo, Titel, Stand (Datum, Anzahl Geräte und Gruppen), gewählter Gruppe/Filter, Kennzahlen
+     (erreichbar, nicht erreichbar, nicht geprüft) und Zustandsbalken;
+   - **Verzeichnisse am Anfang**: 1. *Geräte je Gruppe* mit Gruppen-Nr., Anzahl und Zustandsbalken, 2. *Geräteverzeichnis
+     A–Z* – jedes Gerät mit Adresse und Gruppen-Nr. (nicht erreichbare mit ✕), so findet man ein Gerät über den Namen;
+   - 3. *Geräte je Gruppe im Einzelnen*: je Gruppe ein Abschnitt mit Nr. und Pfad, Zebrazeilen und farbigem Status
+     (✓/✕/? mit Text, auch schwarz-weiß lesbar);
+   - **Logo, Titel und Seitenzahl** („Seite x / y“) auf jeder Seite außer dem Deckblatt. Für ein PDF im Druckdialog **Als PDF speichern** wählen.
 
 Die Liste nutzt die Daten, die die App ohnehin hat (Geräte-Inventar und letzter Status); sie fragt keine
 Geräte ab. Den Gruppennamen eines Geräts legen Admins im Gerät unter **Gruppe** fest (Pfad mit `/`, siehe

@@ -1094,15 +1094,15 @@ describe("Weboberfläche im Browser", opt, () => {
     await page.waitForSelector("#inv-sum");
     // Gruppe „INV Halle“ (mit Untergruppen): je Untergruppe eine Zeile mit Anzahl, Summe 3
     await page.selectOption("#inv-group", "INV Halle");
-    const rows = () => page.$$eval("#inv-sum tbody tr", (l) => l.map((tr) => [tr.cells[0].textContent.trim(), tr.cells[1].textContent.trim()]));
-    assert.deepEqual(await rows(), [["INV Halle/Bühne", "2"], ["INV Halle/FOH", "1"]]);
+    const rows = () => page.$$eval("#inv-sum tbody tr", (l) => l.map((tr) => [tr.cells[0].textContent.trim(), tr.cells[1].textContent.trim(), tr.cells[2].textContent.trim()]));
+    assert.deepEqual(await rows(), [["1", "INV Halle / Bühne", "2"], ["2", "INV Halle / FOH", "1"]]);
     assert.match(await page.textContent("#inv-sum tfoot"), /Gesamt \(2 Gruppen\)\s*3/);
     assert.equal(await page.locator("#inv-body .inv-group").count(), 2);
     // Nur oberste Ebene: Untergruppen zusammengefasst
     await page.selectOption("#inv-depth", "top");
-    assert.deepEqual(await rows(), [["INV Halle", "3"]]);
+    assert.deepEqual(await rows(), [["1", "INV Halle", "3"]]);
     // Jedes Bedienelement hat einen Namen
-    const unnamed = await page.evaluate(() => [...document.querySelectorAll(".inv-bar select, .inv-bar input, .inv-bar button")].filter((e) => e.offsetParent && !(e.labels?.length || e.title || e.getAttribute("aria-label") || e.placeholder || e.textContent.trim())).map((e) => e.id));
+    const unnamed = await page.evaluate(() => [...document.querySelectorAll(".inv-tools select, .inv-tools input, .inv-tools button")].filter((e) => e.offsetParent && !(e.labels?.length || e.title || e.getAttribute("aria-label") || e.placeholder || e.textContent.trim())).map((e) => e.id));
     assert.deepEqual(unnamed, []);
     // Spalte „Seriennummer“ zuschalten (bleibt gespeichert), „Standort“ ab
     await page.click("#inv-cols summary");
@@ -1122,12 +1122,19 @@ describe("Weboberfläche im Browser", opt, () => {
     assert.equal(lines.length, 5, csv);
     assert.ok(lines.some((l) => l.startsWith('"INV Halle";"INV Halle/FOH";"INV Mischpult"')), csv);
     assert.ok(lines.some((l) => l.includes(`"'=INV Formel"`)), csv);
-    // Druckansicht: eigener Bereich mit allen Gruppen, danach wieder entfernt
-    await page.evaluate(() => { window.print = () => { window.__invPrint = document.querySelectorAll("#inv-print h2").length; }; });
+    // Druckansicht (PDF): Deckblatt, Übersicht, Verzeichnis A–Z, je Gruppe ein Abschnitt; danach wieder entfernt
+    await page.evaluate(() => { window.print = () => { const r = document.getElementById("inv-print"); window.__invPrint = { cover: r.querySelectorAll(".inv-p-cover").length, groups: r.querySelectorAll(".inv-p-group").length, idx: r.querySelector(".inv-p-index")?.textContent || "", page: document.getElementById("inv-print-page")?.textContent || "" }; }; });
     await page.click("#btn-inv-print");
-    assert.equal(await page.evaluate(() => window.__invPrint), 2);
+    await page.waitForFunction(() => window.__invPrint);
+    const pr = await page.evaluate(() => window.__invPrint);
+    assert.equal(pr.cover, 1);
+    assert.equal(pr.groups, 2);
+    assert.match(pr.idx, /INV Mischpult/);
+    assert.match(pr.page, /@page :first/);
+    assert.match(pr.page, /counter\(page\)/);
     await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
     assert.equal(await page.locator("#inv-print").count(), 0);
+    assert.equal(await page.locator("#inv-print-page").count(), 0);
     // Zeilenklick öffnet das Gerät
     await page.click('#inv-body .inv-table td:text-is("INV Mischpult")');
     await page.waitForSelector(".dev-head-name");
