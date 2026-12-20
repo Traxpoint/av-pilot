@@ -41,6 +41,7 @@ eintragen; die Nummern entsprechen den Schritten im Text.
 | 30 | [Sprache und Farbschema festlegen](anleitungen/30-persoenliche-einstellungen.md) | alle |
 | 31 | [Statusanzeige für Wand- und Leitstellenbildschirme](anleitungen/31-statusanzeige.md) | alle (Anzeige-Links: Admins) |
 | 32 | [SSH-Zertifizierungsstelle: Anmeldung mit kurzlebigen SSH-Zertifikaten](anleitungen/32-ssh-zertifizierungsstelle.md) | Admins (eigenes Zertifikat: alle mit Rolle) |
+| 33 | [Inventarliste nach Gruppen: Anzahl je Gruppe, CSV und PDF](anleitungen/33-inventarliste.md) | alle |
 
 **Einrichtung per Umgebungsvariablen** (seit v1.59 einfacher im Admin-Menü **Einstellungen**, Anleitung 27; sonst am Align Controller in der App-Verwaltung):
 

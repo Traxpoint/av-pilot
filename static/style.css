@@ -1707,3 +1707,46 @@ textarea.mono, input.mono, .mono { font-family: ui-monospace, monospace; font-si
 #sshca-status .ca-howto-body ol { padding-left: 22px; margin: 4px 0; }
 /* Geräte-API: gemerktes TLS-Zertifikat */
 .devapi-cert { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 4px; font-size: 12px; word-break: break-all; }
+/* Inventarliste nach Gruppen (v1.80) */
+.inv-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.inv-bar { margin-bottom: 10px; }
+.inv-bar select { width: auto; max-width: 240px; flex: 0 1 auto; }
+.inv-bar input[type="search"] { width: auto; min-width: 140px; flex: 1 1 140px; max-width: 240px; }
+.inv-cols { position: relative; }
+.inv-cols > summary { list-style: none; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.inv-cols > summary::-webkit-details-marker { display: none; }
+.inv-cols-box { position: absolute; z-index: 5; top: calc(100% + 4px); left: 0; min-width: 210px; white-space: nowrap; display: flex; flex-direction: column; gap: 4px;
+  padding: 10px 12px; background: var(--bg2); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.25); }
+.inv-body { overflow: auto; }
+.inv-sum { max-width: 640px; margin-bottom: 14px; }
+.inv-sum .num, .inv-sum th.num { text-align: right; width: 1%; white-space: nowrap; padding-left: 18px; }
+.inv-sum td.inv-down { color: var(--red); font-weight: 600; }
+.inv-sum tfoot th { border-top: 2px solid var(--border); color: inherit; }
+.inv-sum tr.clickable, .inv-table tr.clickable { cursor: pointer; }
+.inv-sum tr.clickable:hover, .inv-table tr.clickable:hover { background: var(--hover); }
+.inv-group { margin: 14px 0 6px; scroll-margin-top: 6px; }
+.inv-group-head { display: flex; align-items: center; gap: 8px; font-weight: 600; padding: 4px 2px 6px; border-bottom: 2px solid var(--border); }
+.inv-table-wrap { overflow-x: auto; }
+.inv-table { width: 100%; }
+.inv-table td { white-space: nowrap; }
+.inv-table td.inv-c-notes, .inv-table td.inv-c-standards { white-space: normal; min-width: 160px; }
+.inv-table td.inv-c-status .status-dot { display: inline-block; vertical-align: middle; margin-right: 4px; }
+#inv-print { display: none; }
+@media print {
+  @page { size: A4 landscape; margin: 12mm; }
+  body.printing-inv > *:not(#inv-print) { display: none !important; }
+  body.printing-inv { background: #fff !important; color: #000 !important; overflow: visible !important; height: auto !important; }
+  body.printing-inv #inv-print { display: block; font: 10pt/1.35 system-ui, sans-serif; color: #000; }
+  #inv-print h1 { font-size: 16pt; margin: 0 0 2pt; }
+  #inv-print h2 { font-size: 12pt; margin: 14pt 0 4pt; break-after: avoid; }
+  #inv-print h2 span { font-weight: 400; color: #444; }
+  #inv-print .inv-p-meta { color: #444; margin: 0 0 10pt; }
+  #inv-print table { width: 100%; border-collapse: collapse; margin-bottom: 6pt; }
+  #inv-print table.inv-p-sum { width: auto; min-width: 50%; }
+  #inv-print th, #inv-print td { border: 0.5pt solid #999; padding: 2pt 5pt; text-align: left; vertical-align: top; }
+  #inv-print td { font-weight: 400; }
+  #inv-print thead th { background: #eee; }
+  #inv-print thead { display: table-header-group; }
+  #inv-print tr { break-inside: avoid; }
+}
+.inv-cols-box.right { left: auto; right: 0; }

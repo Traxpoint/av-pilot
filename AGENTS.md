@@ -129,6 +129,11 @@ als Linux-Pakete (.deb/.rpm/tar.gz) – siehe „Linux-Pakete“ unten. Windows/
   compute_availability: Ausfälle aus Rohwerten minutengenau, aus Stundenwerten stundengenau/approx, Kennzahlen 1/7/30/90 Tage,
   MTTR/MTBF, max. 200 Ausfälle) und /history?hours=24|720; Messwerte über devMetricsBlock(d). Refresh 30 s nur bei sichtbarem Tab.
   Bilder: scripts/doku-screenshots/h_devview.js <lang> (Demo „Leitstelle“). Fenster Geräte & Überwachung bleibt unverändert.
+- Inventarliste nach Gruppen (seit v1.80): DEV.view „inventory“ im Fenster Geräte & Überwachung (#btn-dev-inventory, alle
+  Angemeldeten), rein im Frontend aus GET /api/devices: renderInventoryView/drawInventory (INV: group, depth full|top, q),
+  invGroups() (Gruppenpfad bzw. oberste Ebene, „Ohne Gruppe“ zuletzt), Spalten INV_COLS (localStorage avpilot_inv_cols),
+  CSV exportInventoryCsv (BOM, „;“, CRLF, invCsvField mit Formel-Schutz), Drucken printInventory → #inv-print +
+  body.printing-inv (@media print in style.css). Bilder: scripts/doku-screenshots/s_inventory.js <lang>. Test: UI-36.
 - Status-Punkte (devDotCls/devStatusText): up grün, down rot, unknown grau, .stale = nur Ring (älter als
   3 × check_interval, min. 180 s). Backend: devices::is_monitored() (SNMP, TCP-Port, Hersteller-API);
   nicht überwachte Geräte prüft der Poller per reach_check() (TCP auf Zugangsport, services, 80/443/22/23;

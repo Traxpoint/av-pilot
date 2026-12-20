@@ -6,6 +6,17 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.80.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.80.0) – 2026-12-20
+
+Inventory list by group / Inventarliste nach Gruppen
+
+- **Inventarliste nach Gruppen** im Fenster *Geräte & Überwachung* (Knopf **Inventar**, für alle Angemeldeten, Nicht-Admins nur lesend): alle Geräte aufgeschlüsselt nach Gruppennamen, oben die Anzahl je Gruppe mit erreichbar / nicht erreichbar / nicht geprüft und Summe, darunter je Gruppe eine Tabelle; Klick auf eine Zeile öffnet das Gerät. Gruppe (mit Untergruppen) und Filter wählbar, Aufschlüsselung je Gruppenpfad oder nur nach oberster Ebene.
+- **Spalten** zuschaltbar (Standard: Name, Adresse, Typ, Hersteller, Modell, Standort, MAC, Status; dazu AV-Standards, Firmware, Seriennummer, Schnittstelle, Zuletzt gesehen, Notizen), **CSV-Export** für Excel (Semikolon, UTF-8 mit BOM, Schutz vor Formeln) und **Drucken / PDF** über eine eigene Druckansicht (Querformat).
+- Hilfe (F1 → Anleitungen) in allen elf Sprachen, Anleitung 33, UI-Test UI-36.
+- **Inventory list by group** in the *Devices & monitoring* window (**Inventory** button, for everyone signed in, read-only for non-admins): all devices broken down by group name, at the top the count per group with reachable / unreachable / not checked and a total, below one table per group; clicking a row opens the device. Group (with subgroups) and filter selectable, breakdown per group path or by top level only.
+- Optional **columns** (default: name, address, type, vendor, model, location, MAC, status; plus AV standards, firmware, serial number, interface, last seen, notes), **CSV export** for Excel (semicolon, UTF-8 with BOM, formula protection) and **print / PDF** via a dedicated print view (landscape).
+- Help (F1 → Guides) in all eleven languages, guide 33, UI test UI-36.
+
 ## [1.79.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.79.1) – 2026-12-20
 
 Release notes keep the container image section / Release-Notes behalten den Abschnitt „Container-Image“
