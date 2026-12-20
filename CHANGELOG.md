@@ -8,10 +8,10 @@ are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
 ## [1.80.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.80.1) – 2026-12-20
 
-Print margins of the inventory list / Druckränder der Inventarliste
+Inventory list printed as A4 portrait / Inventarliste im DIN-A4-Hochformat
 
-- **Inventarliste drucken / PDF:** Seitenrand links 2 cm, rechts 1,5 cm (oben/unten 1,2 cm wie bisher), z. B. zum Abheften.
-- **Inventory list print / PDF:** page margin 2 cm left, 1.5 cm right (top/bottom 1.2 cm as before), e.g. for filing.
+- **Inventarliste drucken / PDF:** immer DIN A4 Hochformat (bisher Querformat), Seitenrand links 2 cm, rechts 1,5 cm (oben/unten 1,2 cm), z. B. zum Abheften; etwas kleinere Schrift, lange Werte brechen um.
+- **Inventory list print / PDF:** always A4 portrait (was landscape), page margin 2 cm left, 1.5 cm right (top/bottom 1.2 cm), e.g. for filing; slightly smaller font, long values wrap.
 
 ## [1.80.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.80.0) – 2026-12-20
 

@@ -7165,6 +7165,7 @@ function printInventory() {
   document.getElementById("inv-print")?.remove();
   const p = el("div");
   p.id = "inv-print";
+  p.lang = LANG; // Silbentrennung im Druck (hyphens: auto) in der Oberflächensprache
   const filt = [];
   if (INV.group) filt.push(`${t("inv.col.group")}: ${INV.group === "\u0000" ? t("dev.nogroup") : INV.group}`);
   if (INV.q.trim()) filt.push(`${t("inv.filter")}: ${INV.q.trim()}`);
@@ -7174,7 +7175,7 @@ function printInventory() {
   h += `</tbody><tfoot><tr><th>${esc(t("inv.total", { n: groups.length }))}</th><th>${tot.n}</th><th>${tot.up}</th><th>${tot.down}</th><th>${tot.unknown}</th></tr></tfoot></table>`;
   for (const g of groups) {
     h += `<h2>${esc(g.label)} <span>(${g.devices.length})</span></h2><table><thead><tr>${cols.map((c) => `<th>${esc(t("inv.col." + c[0]))}</th>`).join("")}</tr></thead><tbody>`;
-    for (const d of g.devices) h += `<tr>${cols.map((c) => `<td>${esc(c[2](d))}</td>`).join("")}</tr>`;
+    for (const d of g.devices) h += `<tr>${cols.map((c) => `<td class="inv-c-${c[0]}">${esc(c[2](d))}</td>`).join("")}</tr>`;
     h += "</tbody></table>";
   }
   p.innerHTML = h;

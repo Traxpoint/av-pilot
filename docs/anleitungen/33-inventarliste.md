@@ -37,7 +37,7 @@ Diese Anleitung steht auch in der App: **F1** → **Anleitungen** → *Inventarl
    führendes `'`, damit Excel sie nicht als Formel ausführt.
 3. **Drucken / PDF** – öffnet den Druckdialog des Browsers mit einer schlichten Druckansicht: Titel, Stand
    (Datum, Anzahl Geräte und Gruppen), gewählte Gruppe/Filter, Übersicht je Gruppe und je Gruppe eine Tabelle,
-   im Querformat mit 2 cm Rand links und 1,5 cm rechts (zum Abheften). Für ein PDF im Druckdialog **Als PDF speichern** wählen.
+   als DIN A4 Hochformat mit 2 cm Rand links und 1,5 cm rechts (zum Abheften). Für ein PDF im Druckdialog **Als PDF speichern** wählen.
 
 Die Liste nutzt die Daten, die die App ohnehin hat (Geräte-Inventar und letzter Status); sie fragt keine
 Geräte ab. Den Gruppennamen eines Geräts legen Admins im Gerät unter **Gruppe** fest (Pfad mit `/`, siehe

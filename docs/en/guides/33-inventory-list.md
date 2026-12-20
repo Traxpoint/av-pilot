@@ -35,7 +35,7 @@ The guide is also in the app: **F1** → **Guides** → *Inventory list by group
    can filter further in Excel. Values starting with `=`, `+`, `-` or `@` get a leading `'` so Excel does not
    run them as formulas.
 3. **Print / PDF** – opens the browser's print dialog with a plain print view: title, as-of line (date, number
-   of devices and groups), chosen group/filter, overview per group and one table per group, in landscape with a 2 cm margin on the left and 1.5 cm on the right (for filing). For a
+   of devices and groups), chosen group/filter, overview per group and one table per group, as A4 portrait with a 2 cm margin on the left and 1.5 cm on the right (for filing). For a
    PDF choose **Save as PDF** in the print dialog.
 
 The list uses the data the app already has (device inventory and last status); it does not poll devices. Admins
