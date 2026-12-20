@@ -32,6 +32,35 @@ contrast* (Windows).
 **Open the status display:** *Devices & monitoring* → **Status display** → **Open status display**. It opens in a new
 tab with your own sign-in – this works for all users.
 
+## Choosing widgets (since v1.79)
+
+![Status display with own widgets](../../bilder/86-widgets-en.png)
+
+The status display consists of **widgets**. The standard is the view described above (summary, network
+interfaces, open alerts, devices). Each user can put together their own selection; it is stored **with the user
+account** and applies in every browser.
+
+| Group | Widgets |
+|---|---|
+| Availability and alerts | Availability (1/7/30 days, downtime, MTTR, per LAN), outages in the last 24 h (timeline), alert history (24 h, critical/warning), recently resolved alerts, latest SNMP traps, top 5 problem devices (7 days) |
+| SNMP values | Temperatures, PoE budget, port utilisation, PTP clock (grandmaster, offset), multicast/IGMP (querier, groups), CPU/memory/storage |
+| Overview | Devices by AV standard, devices by room/group, new devices (7 days, also unknown trap senders), projectors and displays (PJLink: power, lamp hours, errors, input), maintenance windows |
+| Operations (admins only) | Firmware installations, system health of the app, active-active partner, notification queue, certificates (own CA) |
+
+Widgets without data say why (e.g. "No measurements – the devices do not provide these values via SNMP"). Only
+admins see the operations widgets; they never appear on display links.
+
+![Managing widgets](../../bilder/87-widgets-verwalten-en.png)
+
+1. **Widgets** in the toolbar at the top (only with your own sign-in) opens the selection. Tick = show the widget.
+2. **Width**: full width, wide (3/5), narrow (2/5), half or third.
+3. **Double height** for long lists (e.g. open alerts next to two other widgets).
+4. The arrows move a widget up or down. Everything works with the keyboard; changes are announced to screen readers.
+5. Admins: **Use for a display link** → choose a link → **Apply this layout** sets the selection for the wall
+   screen; **Standard for the link** resets it. The link list in *Devices & monitoring* stays unchanged.
+6. **Restore standard** and **Save** = the original view again.
+7. **Save** applies the selection to your own account.
+
 ## Naming LANs and VLANs (admins)
 
 ![LAN names and VLANs](../../bilder/76-lan-namen-en.png)

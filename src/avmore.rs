@@ -589,6 +589,84 @@ async fn tcp_connect(
         .ok()
 }
 
+/// Betriebszustand eines PJLink-Geräts (Widget „Projektoren“ der Statusanzeige).
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct PjStatus {
+    /// ok | auth (Passwortschutz) | offline | error
+    pub reach: &'static str,
+    /// 0 aus, 1 an, 2 kühlt ab, 3 wärmt auf
+    pub power: Option<u8>,
+    /// Lampenstunden (erste Lampe)
+    pub lamp_hours: Option<u32>,
+    /// ERST: Lüfter, Lampe, Temperatur, Abdeckung, Filter, Sonstiges (0 ok, 1 Warnung, 2 Fehler)
+    pub errors: Option<[u8; 6]>,
+    pub input: Option<String>,
+}
+
+/// „%1ERST=000100“ → [0,0,0,1,0,0]
+pub fn parse_pjlink_erst(v: &str) -> Option<[u8; 6]> {
+    let b = v.as_bytes();
+    if b.len() < 6 {
+        return None;
+    }
+    let mut out = [0u8; 6];
+    for (k, c) in b.iter().take(6).enumerate() {
+        out[k] = match c {
+            b'0' => 0,
+            b'1' => 1,
+            b'2' => 2,
+            _ => return None,
+        };
+    }
+    Some(out)
+}
+
+/// PJLink-Zustand abfragen: POWR, ERST, LAMP, INPT (nur ohne Passwortschutz).
+pub async fn pjlink_status(ip: IpAddr) -> PjStatus {
+    let mut st = PjStatus {
+        reach: "offline",
+        ..Default::default()
+    };
+    let wait = Duration::from_millis(1500);
+    let Some(mut s) = tcp_connect(ip, PJLINK_PORT, None, true).await else {
+        return st;
+    };
+    let Some(greet) = read_line(&mut s, wait).await else {
+        st.reach = "error";
+        return st;
+    };
+    let g = greet.trim();
+    if g.starts_with("PJLINK 1") {
+        st.reach = "auth";
+        let _ = s.shutdown().await;
+        return st;
+    }
+    if !g.starts_with("PJLINK 0") {
+        st.reach = "error";
+        return st;
+    }
+    st.reach = "ok";
+    for cmd in ["%1POWR", "%1ERST", "%1LAMP", "%1INPT"] {
+        if s.write_all(format!("{cmd} ?\r").as_bytes()).await.is_err() {
+            break;
+        }
+        let Some(resp) = read_line(&mut s, wait).await else {
+            break;
+        };
+        let Some(v) = resp.split('\r').find_map(|l| pjlink_value(l, cmd)) else {
+            continue;
+        };
+        match cmd {
+            "%1POWR" => st.power = v.trim().parse::<u8>().ok().filter(|p| *p <= 3),
+            "%1ERST" => st.errors = parse_pjlink_erst(v.trim()),
+            "%1LAMP" => st.lamp_hours = v.split_whitespace().next().and_then(|h| h.parse().ok()),
+            _ => st.input = Some(v),
+        }
+    }
+    let _ = s.shutdown().await;
+    st
+}
+
 /// PJLink: Begrüßung lesen; ohne Passwortschutz Name, Hersteller, Modell, Klasse abfragen.
 async fn probe_pjlink(ip: IpAddr, iface: Option<&str>, wlan: bool) -> Option<MoreFinding> {
     let mut s = tcp_connect(ip, PJLINK_PORT, iface, wlan).await?;

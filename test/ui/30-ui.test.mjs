@@ -1030,6 +1030,50 @@ describe("Weboberfläche im Browser", opt, () => {
     await page.context().close();
   });
 
+  test("UI-35 Statusanzeige: Widgets verwalten, Auswahl im Nutzerprofil, Standard wiederherstellen", async () => {
+    const admin = await setupAdminApi();
+    await admin.put("/api/auth/prefs", { status_widgets: [] });
+    const page = await newPage("de-DE");
+    await uiLogin(page);
+    await page.goto(app.base + "/status");
+    await page.waitForSelector('#sb-grid .sb-w[data-w="totals"]');
+    // Standard = bisherige Anzeige: Summen, Schnittstellen, Alarme, Geräte
+    assert.deepEqual(await page.$$eval("#sb-grid .sb-w", (l) => l.map((e) => e.dataset.w)), ["totals", "ifaces", "alerts", "devices"]);
+    await page.click("#sb-widgets");
+    await page.waitForSelector("#sb-wdlg[open] #sb-wr-avail");
+    // Jedes Bedienelement im Dialog hat einen Namen
+    const unnamed = await page.evaluate(() => [...document.querySelectorAll("#sb-wdlg input, #sb-wdlg select, #sb-wdlg button")].filter((e) => e.offsetParent && !(e.labels?.length || e.getAttribute("aria-label") || e.textContent.trim())).map((e) => e.id || e.dataset.fk));
+    assert.deepEqual(unnamed, []);
+    // Verfügbarkeit einschalten, Breite „halb“, zwei Stellen nach oben; Geräte ausschalten
+    await page.check("#sb-wr-avail");
+    await page.selectOption("#sb-wr-avail-size", "half");
+    await page.click('[data-fk="wm:up:avail"]');
+    await page.click('[data-fk="wm:up:avail"]');
+    await page.uncheck("#sb-wr-devices");
+    await page.click("#sb-wdlg-ok");
+    await page.waitForSelector("#sb-wdlg", { state: "hidden" });
+    await page.waitForSelector('.sb-w[data-w="avail"].sz-half #sb-w-avail table, .sb-w[data-w="avail"].sz-half #sb-w-avail .sb-kpis3');
+    assert.deepEqual(await page.$$eval("#sb-grid .sb-w", (l) => l.map((e) => e.dataset.w)), ["totals", "ifaces", "avail", "alerts"]);
+    // Im Profil gespeichert, gilt nach Neuladen und in jedem Browser
+    const prof = (await admin.get("/api/auth/status")).json.status_widgets;
+    assert.deepEqual(prof.map((w) => w.id), ["totals", "ifaces", "avail", "alerts"]);
+    assert.equal(prof[2].size, "half");
+    const p2 = await newPage("de-DE");
+    await uiLogin(p2);
+    await p2.goto(app.base + "/status");
+    await p2.waitForSelector('#sb-grid .sb-w[data-w="avail"]');
+    assert.equal(await p2.locator('#sb-grid .sb-w[data-w="devices"]').count(), 0);
+    await p2.context().close();
+    // Standard wiederherstellen
+    await page.click("#sb-widgets");
+    await page.click("#sb-wdlg-default");
+    await page.click("#sb-wdlg-ok");
+    await page.waitForSelector('#sb-grid .sb-w[data-w="devices"]');
+    assert.equal(await page.locator('#sb-grid .sb-w[data-w="avail"]').count(), 0);
+    assert.equal((await admin.get("/api/auth/status")).json.status_widgets ?? null, null);
+    await page.context().close();
+  });
+
   test("UI-13 Keine JavaScript-Fehler über alle Browser-Tests", () => {
     assert.deepEqual(errors, []);
   });

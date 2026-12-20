@@ -34,6 +34,37 @@ Neue kritische Alarme sagt ein Bildschirmleser automatisch an. Die Seite folgt d
 **Statusanzeige öffnen:** *Geräte & Überwachung* → **Statusanzeige** → **Statusanzeige öffnen**. Sie öffnet sich in
 einem neuen Tab mit Ihrer eigenen Anmeldung – das geht für alle Benutzer.
 
+## Widgets auswählen (seit v1.79)
+
+![Statusanzeige mit eigenen Widgets](../bilder/86-widgets.png)
+
+Die Statusanzeige besteht aus **Widgets**. Standard ist die oben beschriebene Ansicht (Übersicht,
+Netzwerkschnittstellen, offene Alarme, Geräte). Jeder Benutzer kann sich eine eigene Auswahl zusammenstellen; sie wird
+**am Benutzerkonto** gespeichert und gilt in jedem Browser.
+
+| Gruppe | Widgets |
+|---|---|
+| Verfügbarkeit und Alarme | Verfügbarkeit (1/7/30 Tage, Ausfallzeit, MTTR, je LAN), Ausfälle der letzten 24 h (Zeitleiste), Alarm-Verlauf (24 h, kritisch/Warnung), zuletzt behobene Alarme, neueste SNMP-Traps, Top 5 Problemgeräte (7 Tage) |
+| SNMP-Messwerte | Temperaturen, PoE-Budget, Port-Auslastung, PTP-Uhr (Grandmaster, Offset), Multicast/IGMP (Querier, Gruppen), CPU/Speicher/Datenträger |
+| Überblick | Geräte je AV-Standard, Geräte je Raum/Gruppe, neue Geräte (7 Tage, auch unbekannte Trap-Absender), Projektoren und Displays (PJLink: Leistung, Lampenstunden, Fehler, Eingang), Wartungsfenster |
+| Betrieb (nur Admins) | Firmware-Installationen, Systemzustand der App, Active-Active-Partner, Benachrichtigungs-Warteschlange, Zertifikate (eigene CA) |
+
+Widgets ohne Daten sagen, warum (z. B. „Keine Messwerte – die Geräte liefern diese Werte nicht per SNMP“). Die
+Betriebs-Widgets bekommen nur Admins zu sehen; an Anzeige-Links erscheinen sie nie.
+
+![Widgets verwalten](../bilder/87-widgets-verwalten.png)
+
+1. **Widgets** in der Werkzeugleiste oben (nur mit eigener Anmeldung) öffnet die Auswahl. Haken setzen = Widget zeigen.
+2. **Breite**: ganze Breite, breit (3/5), schmal (2/5), halb oder Drittel.
+3. **Doppelte Höhe** für lange Listen (z. B. offene Alarme neben zwei anderen Widgets).
+4. Die Pfeile schieben ein Widget nach oben oder unten. Alles ist per Tastatur bedienbar, Änderungen werden für
+   Bildschirmleser angesagt.
+5. Admins: **Für einen Anzeige-Link übernehmen** → Link wählen → **Dieses Layout übernehmen** legt die Auswahl für den
+   Wandbildschirm fest; **Standard für den Link** setzt ihn zurück. Die Linkliste in *Geräte & Überwachung* bleibt
+   unverändert.
+6. **Standard wiederherstellen** und **Speichern** = wieder die ursprüngliche Ansicht.
+7. **Speichern** übernimmt die Auswahl für das eigene Konto.
+
 ## LANs und VLANs benennen (Admins)
 
 ![LAN-Namen und VLANs](../bilder/76-lan-namen.png)

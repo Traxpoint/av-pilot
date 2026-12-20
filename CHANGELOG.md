@@ -6,6 +6,19 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.79.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.79.0) – 2026-12-20
+
+Status display with widgets / Statusanzeige mit Widgets
+
+- **22 neue Widgets für die Statusanzeige** neben Übersicht, Schnittstellen, Alarmen und Geräten: Verfügbarkeit (1/7/30 Tage, Ausfallzeit, MTTR, je LAN), Ausfälle der letzten 24 h als Zeitleiste, Alarm-Verlauf, zuletzt behobene Alarme, neueste Traps, Top 5 Problemgeräte, Temperaturen, PoE-Budget, Port-Auslastung, PTP-Uhr, Multicast/IGMP, CPU/Speicher/Datenträger, Geräte je AV-Standard und je Raum/Gruppe, neue Geräte, Projektoren und Displays per PJLink, Wartungsfenster; nur für Admins Firmware-Installationen, Systemzustand, Active-Active-Partner, Benachrichtigungs-Warteschlange und Zertifikate.
+- **Widgets verwalten:** Knopf „Widgets“ auf der Statusanzeige: ein-/ausschalten, Reihenfolge, Breite (ganz, breit, schmal, halb, Drittel) und doppelte Höhe; per Tastatur bedienbar, Änderungen werden angesagt. Die Auswahl wird am Benutzerkonto gespeichert; Standard ist die bisherige Anzeige.
+- **Anzeige-Links:** Admins legen aus demselben Dialog das Layout eines Wandbildschirms fest oder setzen es zurück. Betriebs-Widgets erscheinen an Anzeige-Links nie.
+- **Tests:** API-STAT-05/06, UI-35, 5 neue Unit-Tests; Anleitung 31 und F1-Hilfe in allen elf Sprachen ergänzt.
+- **22 new widgets for the status display** besides summary, interfaces, alerts and devices: availability (1/7/30 days, downtime, MTTR, per LAN), outages in the last 24 h as a timeline, alert history, recently resolved alerts, latest traps, top 5 problem devices, temperatures, PoE budget, port utilisation, PTP clock, multicast/IGMP, CPU/memory/storage, devices by AV standard and by room/group, new devices, projectors and displays via PJLink, maintenance windows; admins only: firmware installations, system health, active-active partner, notification queue and certificates.
+- **Manage widgets:** "Widgets" button on the status display: show/hide, order, width (full, wide, narrow, half, third) and double height; keyboard operable, changes are announced. The selection is stored with the user account; the standard is the previous display.
+- **Display links:** admins set or reset a wall screen's layout from the same dialog. Operations widgets never appear on display links.
+- **Tests:** API-STAT-05/06, UI-35, 5 new unit tests; guide 31 and F1 help extended in all eleven languages.
+
 ## [1.78.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.78.0) – 2026-12-19
 
 16 more AV standards in discovery / 16 weitere AV-Standards in der Erkennung

@@ -28,6 +28,7 @@
     <button class="sb-btn" id="sb-smaller" data-icon="a-arrow-down" data-icon-size="20" data-i18n-title="sb.smaller" title="Smaller text" aria-label="Smaller text"></button>
     <button class="sb-btn" id="sb-larger" data-icon="a-arrow-up" data-icon-size="20" data-i18n-title="sb.larger" title="Larger text" aria-label="Larger text"></button>
     <button class="sb-btn" id="sb-theme" data-icon="sun-moon" data-icon-size="20"><span id="sb-theme-label">Dark</span></button>
+    <button class="sb-btn hidden" id="sb-widgets" data-icon="layout-grid" data-icon-size="20"><span data-i18n="sb.wm.btn">Widgets</span></button>
     <button class="sb-btn" id="sb-full" data-icon="maximize" data-icon-size="20" data-i18n-title="sb.fullscreen" title="Full screen" aria-label="Full screen"></button>
     <button class="sb-btn hidden" id="sb-login-btn" data-icon="log-in" data-icon-size="20"><span data-i18n="sb.login">Sign in to acknowledge</span></button>
     <span class="sb-acker hidden" id="sb-acker"></span>
@@ -36,31 +37,32 @@
 <div class="sb-banner hidden" id="sb-banner" role="alert"></div>
 <main class="sb-main" id="sb-main">
   <div class="sb-gate hidden" id="sb-gate"></div>
-  <section class="sb-totals" id="sb-totals" aria-labelledby="sb-totals-h">
-    <h2 id="sb-totals-h" class="sb-vh" data-i18n="sb.totals">Summary</h2>
-    <div id="sb-totals-body" class="sb-totals-body"></div>
-  </section>
-  <div class="sb-cols">
-    <div class="sb-left">
-      <section aria-labelledby="sb-if-h">
-        <h2 id="sb-if-h" data-i18n="sb.ifaces">Network interfaces</h2>
-        <p class="sb-hint" data-i18n="sb.ifaces.hint">Select an interface to show only its devices.</p>
-        <ul class="sb-ifaces" id="sb-ifaces"></ul>
-      </section>
-      <section aria-labelledby="sb-dev-h">
-        <div class="sb-sec-head">
-          <h2 id="sb-dev-h"><span data-i18n="sb.devices">Devices</span> <span id="sb-dev-scope" class="sb-scope"></span></h2>
-          <button class="sb-btn small" id="sb-only-problems" aria-pressed="false" data-icon="list-filter" data-icon-size="18"><span data-i18n="sb.only_problems">Only problems</span></button>
-        </div>
-        <ul class="sb-devices" id="sb-devices"></ul>
-      </section>
-    </div>
-    <section class="sb-right" aria-labelledby="sb-alerts-h">
-      <h2 id="sb-alerts-h" tabindex="-1"><span data-i18n="sb.alerts">Open alerts</span> <span id="sb-alert-count" class="sb-scope"></span></h2>
-      <div id="sb-alerts"></div>
-    </section>
-  </div>
+  <div class="sb-grid" id="sb-grid"></div>
 </main>
+<dialog id="sb-wdlg" class="sb-wdlg" aria-labelledby="sb-wdlg-h">
+  <form id="sb-wdlg-form" method="dialog">
+    <h2 id="sb-wdlg-h" data-i18n="sb.wm.title">Manage widgets</h2>
+    <p class="sb-hint" id="sb-wdlg-hint" data-i18n="sb.wm.hint">Choose which widgets the status display shows, their order and their width.</p>
+    <ul class="sb-wlist" id="sb-wlist"></ul>
+    <div class="sb-wdisp hidden" id="sb-wdisp">
+      <h3 data-i18n="sb.wm.disp">Use for a display link</h3>
+      <p class="sb-hint" data-i18n="sb.wm.disp.hint">Wall screens with a display link show the widgets chosen here (admins only).</p>
+      <div class="sb-wdisp-row">
+        <label for="sb-wdisp-sel" class="sb-vh" data-i18n="sb.wm.disp.sel">Display link</label>
+        <select id="sb-wdisp-sel"></select>
+        <button type="button" class="sb-btn small" id="sb-wdisp-apply" data-i18n="sb.wm.disp.apply">Apply this layout</button>
+        <button type="button" class="sb-btn small" id="sb-wdisp-reset" data-i18n="sb.wm.disp.reset">Standard for the link</button>
+      </div>
+    </div>
+    <div class="sb-err" id="sb-wdlg-err" role="alert"></div>
+    <div class="sb-dlg-acts">
+      <button type="button" class="sb-btn" id="sb-wdlg-default" data-i18n="sb.wm.default">Restore standard</button>
+      <span class="sb-grow"></span>
+      <button type="button" class="sb-btn" id="sb-wdlg-cancel" data-i18n="common.cancel">Cancel</button>
+      <button type="submit" class="sb-btn primary" id="sb-wdlg-ok" data-i18n="common.save">Save</button>
+    </div>
+  </form>
+</dialog>
 <div class="sb-vh" id="sb-live" aria-live="assertive" aria-atomic="true"></div>
 
 <dialog id="sb-login" aria-labelledby="sb-login-h">

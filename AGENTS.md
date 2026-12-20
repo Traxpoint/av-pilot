@@ -271,6 +271,16 @@ als Linux-Pakete (.deb/.rpm/tar.gz) – siehe „Linux-Pakete“ unten. Windows/
   Firmware `demo-<sz>-fwNN` (Demo-Dateien unter firmware/) + Vorlagen/Aufträge `demo-<sz>-t…/j…` (fwjobs::demo_replace;
   fwjobs::execute simuliert Installationen an Demo-Geräten), Handbücher als `mini_pdf` (added_by `demo:<sz>`).
   Bilder: scripts/doku-screenshots/q_demo_extras.js <lang>. Tests: API-DEMO-01..03.
+- `statusboard.rs` + `statuswidgets.rs` (Widgets seit v1.79): Statusseite /status (static/status.html/.js/.css). GET
+  /api/status/overview liefert die Basisdaten (totals/ifaces/alerts/devices) und mit `?w=<ids>` die Daten weiterer Widgets
+  (statuswidgets::build, Cache je Widget + Filter, blockierende Teile in spawn_blocking; PJLink je Gerät 60 s, max. 64). CATALOG
+  (id, admin_only), SIZES full|wide|narrow|half|third (Raster 30 Spalten: 30/18/12/15/10), `tall` = 2 Zeilen. Layout: am Konto
+  `UiPrefs.status_widgets` (PUT /api/auth/prefs, [] = Standard), am Anzeige-Link `Display.widgets` (PUT /api/status/displays/{id},
+  Admin-Widgets werden beim Speichern entfernt), ohne Benutzer localStorage avpilot_sb_layout. `allowed` in der Antwort: Link =
+  nur sein Layout ohne Admin-Widgets, Sitzung = alle (Admin-Widgets nur für Admins). Standard-Layout = bisherige Ansicht
+  (default_layout() und DEFAULT_LAYOUT in status.js gleich halten). Neues Widget = CATALOG + Builder in statuswidgets.rs +
+  WIDGETS/WRENDER in status.js + sb.w.<id>/.d (alle elf Sprachen). Bilder: p_status.js, p_widgets.js <lang>. Tests: API-STAT-01..06,
+  UI-31, UI-35.
 - `https_redirect.rs`: HTTP→HTTPS auf demselben Port (siehe TLS).
 - `ca.rs` (seit v1.50): eigene X.509-CA (Schlüsselverwaltung → Reiter Zertifizierungsstelle, `#keys-pane-ca`, app.js CA/
   loadCa/renderCa). data/ca/: ca.json (Metadaten, Liste issued, Cache je data_dir), root.key.enc (AES-256-GCM, PBKDF2 600k aus

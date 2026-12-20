@@ -46,6 +46,7 @@ mod sshca;
 mod startgate;
 mod state;
 mod statusboard;
+mod statuswidgets;
 mod sync;
 mod telnet;
 mod terminal;
