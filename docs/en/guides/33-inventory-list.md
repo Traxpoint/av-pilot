@@ -34,8 +34,15 @@ The guide is also in the app: **F1** → **Guides** → *Inventory list by group
    umlauts correctly. The first column is the group; with *top level only* the full group path follows so you
    can filter further in Excel. Values starting with `=`, `+`, `-` or `@` get a leading `'` so Excel does not
    run them as formulas.
-3. **Print / PDF** – opens the browser's print dialog with a plain print view: title, as-of line (date, number
-   of devices and groups), chosen group/filter, overview per group and one table per group, as A4 portrait with a 2 cm margin on the left and 1.5 cm on the right (for filing). For a
+3. **Print / PDF** – opens the browser's print dialog with a dedicated A4 portrait print view (margin 2 cm left,
+   1.5 cm right, for filing):
+   - **cover page** with logo, title, as-of line (date, number of devices and groups), chosen group/filter, key figures
+     (reachable, unreachable, not checked) and a state bar;
+   - **indexes at the start**: 1. *Devices per group* with group number, count and state bar, 2. *Device index A–Z* –
+     every device with address and group number (unreachable ones marked ✕), to find a device by name;
+   - 3. *Devices per group in detail*: one section per group with number and path, zebra rows and coloured status
+     (✓/✕/? with text, also readable in black and white);
+   - **logo, title and page number** ("Page x / y") on every page except the cover. For a
    PDF choose **Save as PDF** in the print dialog.
 
 The list uses the data the app already has (device inventory and last status); it does not poll devices. Admins

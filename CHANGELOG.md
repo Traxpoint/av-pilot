@@ -8,9 +8,13 @@ are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
 ## [1.80.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.80.1) – 2026-12-20
 
-Inventory list printed as A4 portrait / Inventarliste im DIN-A4-Hochformat
+Clearer inventory list, PDF in A4 portrait with cover and indexes / Übersichtlichere Inventarliste, PDF in A4 hoch mit Deckblatt und Verzeichnissen
 
+- **Übersichtlichere Inventarliste:** Kennzahlen oben, Gruppen-Nr., Zustandsbalken je Gruppe, Gruppenpfad mit fetter letzter Ebene, farbige Status-Etiketten mit Symbol, Zebrazeilen, Sprung zurück zur Übersicht.
+- **PDF mit Deckblatt und Verzeichnissen:** Deckblatt (Logo, Stand, Kennzahlen), am Anfang Gruppen-Übersicht und Geräteverzeichnis A–Z (Name → Gruppen-Nr.), danach je Gruppe ein nummerierter Abschnitt; Logo, Titel und Seitenzahl auf jeder Seite außer dem Deckblatt.
 - **Inventarliste drucken / PDF:** immer DIN A4 Hochformat (bisher Querformat), Seitenrand links 2 cm, rechts 1,5 cm (oben/unten 1,2 cm), z. B. zum Abheften; etwas kleinere Schrift, lange Werte brechen um.
+- **Clearer inventory list:** key figures at the top, group numbers, state bar per group, group path with the last level in bold, coloured status labels with symbol, zebra rows, jump back to the overview.
+- **PDF with cover page and indexes:** cover page (logo, as-of date, key figures), group overview and device index A–Z (name → group number) at the start, then one numbered section per group; logo, title and page number on every page except the cover.
 - **Inventory list print / PDF:** always A4 portrait (was landscape), page margin 2 cm left, 1.5 cm right (top/bottom 1.2 cm), e.g. for filing; slightly smaller font, long values wrap.
 
 ## [1.80.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.80.0) – 2026-12-20
