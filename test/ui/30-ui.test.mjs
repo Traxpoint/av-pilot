@@ -1074,6 +1074,68 @@ describe("Weboberfläche im Browser", opt, () => {
     await page.context().close();
   });
 
+  test("UI-36 Inventarliste nach Gruppen: Summen je Gruppe, Gliederung, Spalten, CSV-Export, Druckansicht", async () => {
+    const admin = await setupAdminApi();
+    const mk = async (name, host, group) => {
+      const r = await admin.post("/api/devices", { name, host, group });
+      assert.equal(r.status, 200, JSON.stringify(r.json));
+      return r.json.id || (r.json.device && r.json.device.id);
+    };
+    const ids = [
+      await mk("INV Kamera 1", "192.0.2.201", "INV Halle/Bühne"),
+      await mk("INV Kamera 2", "192.0.2.202", "INV Halle/Bühne"),
+      await mk("INV Mischpult", "192.0.2.203", "INV Halle/FOH"),
+      await mk("=INV Formel", "192.0.2.204", "INV Foyer"),
+    ];
+    const page = await newPage("de-DE");
+    await uiLogin(page);
+    await page.evaluate(() => openDevicesModal("devices"));
+    await page.click("#btn-dev-inventory");
+    await page.waitForSelector("#inv-sum");
+    // Gruppe „INV Halle“ (mit Untergruppen): je Untergruppe eine Zeile mit Anzahl, Summe 3
+    await page.selectOption("#inv-group", "INV Halle");
+    const rows = () => page.$$eval("#inv-sum tbody tr", (l) => l.map((tr) => [tr.cells[0].textContent.trim(), tr.cells[1].textContent.trim()]));
+    assert.deepEqual(await rows(), [["INV Halle/Bühne", "2"], ["INV Halle/FOH", "1"]]);
+    assert.match(await page.textContent("#inv-sum tfoot"), /Gesamt \(2 Gruppen\)\s*3/);
+    assert.equal(await page.locator("#inv-body .inv-group").count(), 2);
+    // Nur oberste Ebene: Untergruppen zusammengefasst
+    await page.selectOption("#inv-depth", "top");
+    assert.deepEqual(await rows(), [["INV Halle", "3"]]);
+    // Jedes Bedienelement hat einen Namen
+    const unnamed = await page.evaluate(() => [...document.querySelectorAll(".inv-bar select, .inv-bar input, .inv-bar button")].filter((e) => e.offsetParent && !(e.labels?.length || e.title || e.getAttribute("aria-label") || e.placeholder || e.textContent.trim())).map((e) => e.id));
+    assert.deepEqual(unnamed, []);
+    // Spalte „Seriennummer“ zuschalten (bleibt gespeichert), „Standort“ ab
+    await page.click("#inv-cols summary");
+    await page.check('#inv-cols input[value="serial"]');
+    await page.uncheck('#inv-cols input[value="location"]');
+    const heads = await page.$$eval("#inv-body .inv-table thead th", (l) => l.map((e) => e.textContent));
+    assert.ok(heads.includes("Seriennummer") && !heads.includes("Standort"), heads.join("|"));
+    // CSV: BOM, Semikolon, Gruppe + Gruppenpfad, Formel-Anfang entschärft
+    await page.selectOption("#inv-group", "");
+    await page.fill("#inv-filter", "INV ");
+    const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#btn-inv-csv")]);
+    assert.match(dl.suggestedFilename(), /^av-pilot-inventar-\d{4}-\d{2}-\d{2}\.csv$/);
+    const csv = readFileSync(await dl.path(), "utf8");
+    assert.equal(csv.charCodeAt(0), 0xfeff);
+    const lines = csv.slice(1).trim().split("\r\n");
+    assert.match(lines[0], /^"Gruppe";"Gruppenpfad";"Name";/);
+    assert.equal(lines.length, 5, csv);
+    assert.ok(lines.some((l) => l.startsWith('"INV Halle";"INV Halle/FOH";"INV Mischpult"')), csv);
+    assert.ok(lines.some((l) => l.includes(`"'=INV Formel"`)), csv);
+    // Druckansicht: eigener Bereich mit allen Gruppen, danach wieder entfernt
+    await page.evaluate(() => { window.print = () => { window.__invPrint = document.querySelectorAll("#inv-print h2").length; }; });
+    await page.click("#btn-inv-print");
+    assert.equal(await page.evaluate(() => window.__invPrint), 2);
+    await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+    assert.equal(await page.locator("#inv-print").count(), 0);
+    // Zeilenklick öffnet das Gerät
+    await page.click('#inv-body .inv-table td:text-is("INV Mischpult")');
+    await page.waitForSelector(".dev-head-name");
+    assert.equal((await page.textContent(".dev-head-name")).trim(), "INV Mischpult");
+    await page.context().close();
+    for (const id of ids) await admin.del(`/api/devices/${id}`);
+  });
+
   test("UI-13 Keine JavaScript-Fehler über alle Browser-Tests", () => {
     assert.deepEqual(errors, []);
   });

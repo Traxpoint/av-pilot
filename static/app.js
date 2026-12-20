@@ -4533,6 +4533,7 @@ function renderDevDetail() {
   const pane = $("#dev-detail");
   pane.innerHTML = "";
   if (DEV.view === "traps") return renderTrapView(pane);
+  if (DEV.view === "inventory") return renderInventoryView(pane);
   if (DEV.view === "settings") return renderTrapSettings(pane);
   if (DEV.view === "db") return renderDbView(pane);
   if (DEV.view === "alerts") return renderAlertView(pane);
@@ -6908,6 +6909,280 @@ function openRuleEditor(body, idx) {
   box.appendChild(acts);
   host.appendChild(box);
   box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+// ---------------------------------------------------------------------------
+// Inventarliste nach Gruppen (seit v1.80): alle Geräte je Gruppe (voller Pfad oder nur oberste
+// Ebene) mit Summen je Gruppe, wählbaren Spalten, CSV-Export (Excel: Semikolon, UTF-8 mit BOM)
+// und Drucken/PDF über die Druckansicht #inv-print. Rein lesend, für alle Angemeldeten.
+// ---------------------------------------------------------------------------
+const INV_COLS_KEY = "avpilot_inv_cols";
+const INV = { group: "", depth: "full", q: "" };
+// [Schlüssel, Standard an, Wert je Gerät]
+const INV_COLS = [
+  ["name", true, (d) => d.name || ""],
+  ["host", true, (d) => d.host || ""],
+  ["kind", true, (d) => t("kind." + (d.kind_effective || d.kind_auto || "other"))],
+  ["vendor", true, (d) => d.vendor || (d.platform && d.platform.make) || ""],
+  ["model", true, (d) => d.model || (d.platform && d.platform.model) || ""],
+  ["location", true, (d) => d.location || ""],
+  ["mac", true, (d) => d.mac || (d.platform && d.platform.mac) || ""],
+  ["status", true, (d) => t(`dev.status.${devStatus(d)}`)],
+  ["standards", false, (d) => (d.standards || []).map((k) => (AV_BY_KEY[k] || {}).label || k).join(", ")],
+  ["firmware", false, (d) => (d.platform && d.platform.firmware) || ""],
+  ["serial", false, (d) => (d.platform && d.platform.serial) || ""],
+  ["iface", false, (d) => d.interface || ""],
+  ["seen", false, (d) => fmtTime(d.last_seen)],
+  ["notes", false, (d) => (d.notes || "").replace(/\s*\n\s*/g, " · ")],
+];
+
+function invCols() {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(INV_COLS_KEY) || "null"); } catch (_) { /* egal */ }
+  const on = Array.isArray(saved) ? new Set(saved) : new Set(INV_COLS.filter((c) => c[1]).map((c) => c[0]));
+  on.add("name");
+  return INV_COLS.filter((c) => on.has(c[0]));
+}
+
+function invSaveCols(keys) {
+  try { localStorage.setItem(INV_COLS_KEY, JSON.stringify(keys)); } catch (_) { /* egal */ }
+}
+
+// Gruppenname einer Zeile: voller Pfad oder nur die oberste Ebene; leer = „Ohne Gruppe“
+function invGroupOf(d, depth) {
+  const g = (d.group || "").split("/").map((x) => x.trim()).filter(Boolean);
+  if (!g.length) return "";
+  return depth === "top" ? g[0] : g.join("/");
+}
+
+// Gruppen mit Geräten (gefiltert), sortiert; „Ohne Gruppe“ zuletzt
+function invGroups() {
+  const q = INV.q.trim().toLowerCase();
+  const map = new Map();
+  for (const d of DEV.list) {
+    const g = invGroupOf(d, INV.depth);
+    if (INV.group) {
+      const full = invGroupOf(d, "full");
+      if (INV.group === "\u0000" ? full !== "" : full !== INV.group && !full.startsWith(INV.group + "/")) continue;
+    }
+    if (!devMatches(d, q)) continue;
+    if (!map.has(g)) map.set(g, []);
+    map.get(g).push(d);
+  }
+  const groups = [...map.entries()].map(([name, devices]) => {
+    devices.sort((a, b) => (a.name || "").localeCompare(b.name || "", undefined, { numeric: true }));
+    const c = { up: 0, down: 0, unknown: 0 };
+    for (const d of devices) c[devStatus(d)] = (c[devStatus(d)] || 0) + 1;
+    return { name, label: name || t("dev.nogroup"), devices, ...c };
+  });
+  groups.sort((a, b) => (a.name === "" ? 1 : 0) - (b.name === "" ? 1 : 0) || a.name.localeCompare(b.name, undefined, { numeric: true }));
+  return groups;
+}
+
+function invTotals(groups) {
+  const s = { n: 0, up: 0, down: 0, unknown: 0 };
+  for (const g of groups) { s.n += g.devices.length; s.up += g.up; s.down += g.down; s.unknown += g.unknown; }
+  return s;
+}
+
+// Alle vorhandenen Gruppenpfade inkl. Zwischenebenen (für die Auswahl „Gruppe“)
+function invAllGroupPaths() {
+  const set = new Set();
+  let none = false;
+  for (const d of DEV.list) {
+    const parts = invGroupOf(d, "full").split("/").filter(Boolean);
+    if (!parts.length) none = true;
+    for (let i = 1; i <= parts.length; i++) set.add(parts.slice(0, i).join("/"));
+  }
+  return { paths: [...set].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })), none };
+}
+
+function renderInventoryView(pane) {
+  const head = el("div", "dev-head");
+  const big = el("div", "dev-head-icon");
+  big.innerHTML = icon("clipboard-list", 28);
+  head.appendChild(big);
+  const ht = el("div", "dev-head-text");
+  ht.appendChild(el("div", "dev-head-name", t("inv.title")));
+  ht.appendChild(el("div", "muted", t("inv.subtitle")));
+  head.appendChild(ht);
+  pane.appendChild(head);
+
+  // Bedienleiste: Gruppe, Gliederung, Suche, Spalten, Export, Drucken
+  const bar = el("div", "archive-actions inv-bar");
+  const selG = el("select");
+  selG.id = "inv-group";
+  selG.title = t("inv.group.title");
+  const { paths, none } = invAllGroupPaths();
+  const addOpt = (v, txt) => { const o = el("option", "", txt); o.value = v; selG.appendChild(o); };
+  addOpt("", t("inv.group.all"));
+  for (const p of paths) addOpt(p, "\u00a0\u00a0".repeat(p.split("/").length - 1) + p.split("/").pop());
+  if (none) addOpt("\u0000", t("dev.nogroup"));
+  if (INV.group && !paths.includes(INV.group) && !(INV.group === "\u0000" && none)) INV.group = "";
+  selG.value = INV.group;
+  const selD = el("select");
+  selD.id = "inv-depth";
+  selD.title = t("inv.depth.title");
+  for (const [v, k] of [["full", "inv.depth.full"], ["top", "inv.depth.top"]]) { const o = el("option", "", t(k)); o.value = v; selD.appendChild(o); }
+  selD.value = INV.depth;
+  const q = el("input");
+  q.id = "inv-filter";
+  q.type = "search";
+  q.placeholder = t("dev.filter");
+  q.value = INV.q;
+  q.autocomplete = "off";
+  const cols = el("details", "inv-cols");
+  cols.id = "inv-cols";
+  cols.innerHTML = `<summary class="btn small with-icon">${icon("columns-2", 15)}<span>${esc(t("inv.cols"))}</span></summary>`;
+  const colBox = el("div", "inv-cols-box");
+  const active = new Set(invCols().map((c) => c[0]));
+  for (const [k] of INV_COLS) {
+    const l = el("label", "radio");
+    const c = el("input");
+    c.type = "checkbox";
+    c.value = k;
+    c.checked = active.has(k);
+    c.disabled = k === "name";
+    c.onchange = () => {
+      invSaveCols([...colBox.querySelectorAll("input:checked")].map((x) => x.value));
+      drawInventory(body);
+    };
+    l.appendChild(c);
+    l.appendChild(el("span", "", " " + t("inv.col." + k)));
+    colBox.appendChild(l);
+  }
+  cols.appendChild(colBox);
+  // Aufklappliste nicht über den rechten Rand des Fensters hinaus
+  cols.addEventListener("toggle", () => {
+    colBox.classList.remove("right");
+    if (!cols.open) return;
+    const lim = (pane.getBoundingClientRect().right || window.innerWidth) - 8;
+    if (colBox.getBoundingClientRect().right > lim) colBox.classList.add("right");
+  });
+  const bCsv = iconButton("btn small with-icon", "file-down", t("inv.csv.title"), t("inv.csv"));
+  bCsv.id = "btn-inv-csv";
+  bCsv.onclick = () => exportInventoryCsv();
+  const bPrint = iconButton("btn small with-icon", "printer", t("inv.print.title"), t("inv.print"));
+  bPrint.id = "btn-inv-print";
+  bPrint.onclick = () => printInventory();
+  for (const x of [selG, selD, q, cols, bCsv, bPrint]) bar.appendChild(x);
+  pane.appendChild(bar);
+  const body = el("div", "dev-tab-body inv-body");
+  body.id = "inv-body";
+  pane.appendChild(body);
+  selG.onchange = () => { INV.group = selG.value; drawInventory(body); };
+  selD.onchange = () => { INV.depth = selD.value; drawInventory(body); };
+  q.oninput = () => { INV.q = q.value; drawInventory(body); };
+  drawInventory(body);
+}
+
+// Übersicht (Anzahl je Gruppe) + je Gruppe eine Tabelle; Zeilenklick öffnet das Gerät
+function drawInventory(body) {
+  body.innerHTML = "";
+  const groups = invGroups();
+  if (!DEV.list.length) { body.appendChild(el("div", "muted dev-empty", t("dev.empty"))); return; }
+  if (!groups.length) { body.appendChild(el("div", "muted dev-empty", t("dev.nomatch"))); return; }
+  const tot = invTotals(groups);
+  body.appendChild(el("div", "dev-hist-title", t("inv.summary")));
+  const sum = el("table", "sftp audit-table inv-sum");
+  sum.id = "inv-sum";
+  sum.innerHTML = `<thead><tr><th>${esc(t("inv.col.group"))}</th><th class="num">${esc(t("inv.devices"))}</th><th class="num">${esc(t("dev.status.up"))}</th><th class="num">${esc(t("dev.status.down"))}</th><th class="num">${esc(t("dev.status.unknown"))}</th></tr></thead>`;
+  const sb = el("tbody");
+  groups.forEach((g, i) => {
+    const tr = el("tr", "clickable");
+    tr.innerHTML = `<td>${inlineIcon("folder", 14)} ${esc(g.label)}</td><td class="num"><b>${g.devices.length}</b></td><td class="num">${g.up || ""}</td><td class="num${g.down ? " inv-down" : ""}">${g.down || ""}</td><td class="num">${g.unknown || ""}</td>`;
+    tr.title = t("inv.jump");
+    tr.onclick = () => { const s = body.querySelector(`#inv-g-${i}`); if (s) s.scrollIntoView({ behavior: "smooth", block: "start" }); };
+    sb.appendChild(tr);
+  });
+  sum.appendChild(sb);
+  const tf = el("tfoot");
+  tf.innerHTML = `<tr><th>${esc(t("inv.total", { n: groups.length }))}</th><th class="num">${tot.n}</th><th class="num">${tot.up || ""}</th><th class="num">${tot.down || ""}</th><th class="num">${tot.unknown || ""}</th></tr>`;
+  sum.appendChild(tf);
+  body.appendChild(sum);
+
+  const cols = invCols();
+  groups.forEach((g, i) => {
+    const sec = el("section", "inv-group");
+    sec.id = `inv-g-${i}`;
+    const h = el("div", "inv-group-head");
+    h.innerHTML = `${inlineIcon("folder-open", 16)}<span class="inv-group-name">${esc(g.label)}</span><span class="dev-count">${g.devices.length}</span>`;
+    sec.appendChild(h);
+    const wrap = el("div", "inv-table-wrap");
+    const tb = el("table", "sftp audit-table inv-table");
+    tb.innerHTML = `<thead><tr>${cols.map((c) => `<th>${esc(t("inv.col." + c[0]))}</th>`).join("")}</tr></thead>`;
+    const tbody = el("tbody");
+    for (const d of g.devices) {
+      const tr = el("tr", "clickable");
+      tr.title = t("inv.open");
+      for (const [k, , fn] of cols) {
+        const td = el("td", "inv-c-" + k);
+        if (k === "status") td.innerHTML = `<span class="${devDotCls(d)}"></span> ${esc(fn(d))}`;
+        else td.textContent = fn(d);
+        tr.appendChild(td);
+      }
+      tr.onclick = () => { DEV.view = "device"; DEV.sel = d.id; DEV.tab = "general"; renderDevTree(); renderDevDetail(); };
+      tbody.appendChild(tr);
+    }
+    tb.appendChild(tbody);
+    wrap.appendChild(tb);
+    sec.appendChild(wrap);
+    body.appendChild(sec);
+  });
+}
+
+// CSV-Feld: Anführungszeichen verdoppeln, Formel-Anfänge entschärfen (CSV-Injection in Excel)
+function invCsvField(s) {
+  s = String(s ?? "");
+  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+  return `"${s.replace(/"/g, '""')}"`;
+}
+
+function invFileStamp() {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+function exportInventoryCsv() {
+  const groups = invGroups();
+  const cols = invCols();
+  // Nur oberste Ebene: zusätzlich der volle Gruppenpfad, damit in Excel weiter gefiltert werden kann
+  const top = INV.depth === "top";
+  const lines = [[t("inv.col.group"), ...(top ? [t("inv.col.path")] : []), ...cols.map((c) => t("inv.col." + c[0]))].map(invCsvField).join(";")];
+  for (const g of groups) {
+    for (const d of g.devices) lines.push([g.label, ...(top ? [invGroupOf(d, "full") || t("dev.nogroup")] : []), ...cols.map((c) => c[2](d))].map(invCsvField).join(";"));
+  }
+  // BOM, damit Excel UTF-8 (Umlaute) erkennt; CRLF wie von Excel erwartet
+  mxSaveBlob(`av-pilot-${t("inv.file")}-${invFileStamp()}.csv`, "\ufeff" + lines.join("\r\n") + "\r\n", "text/csv;charset=utf-8");
+}
+
+// Drucken/PDF: eigene, schlichte Druckansicht; @media print blendet alles andere aus
+function printInventory() {
+  const groups = invGroups();
+  const cols = invCols();
+  const tot = invTotals(groups);
+  document.getElementById("inv-print")?.remove();
+  const p = el("div");
+  p.id = "inv-print";
+  const filt = [];
+  if (INV.group) filt.push(`${t("inv.col.group")}: ${INV.group === "\u0000" ? t("dev.nogroup") : INV.group}`);
+  if (INV.q.trim()) filt.push(`${t("inv.filter")}: ${INV.q.trim()}`);
+  let h = `<h1>${esc(t("inv.title"))}</h1><p class="inv-p-meta">${esc(t("inv.print.meta", { t: new Date().toLocaleString(uiLocale()), n: tot.n, g: groups.length }))}${filt.length ? "<br>" + esc(filt.join(" · ")) : ""}</p>`;
+  h += `<table class="inv-p-sum"><thead><tr><th>${esc(t("inv.col.group"))}</th><th>${esc(t("inv.devices"))}</th><th>${esc(t("dev.status.up"))}</th><th>${esc(t("dev.status.down"))}</th><th>${esc(t("dev.status.unknown"))}</th></tr></thead><tbody>`;
+  for (const g of groups) h += `<tr><td>${esc(g.label)}</td><td>${g.devices.length}</td><td>${g.up}</td><td>${g.down}</td><td>${g.unknown}</td></tr>`;
+  h += `</tbody><tfoot><tr><th>${esc(t("inv.total", { n: groups.length }))}</th><th>${tot.n}</th><th>${tot.up}</th><th>${tot.down}</th><th>${tot.unknown}</th></tr></tfoot></table>`;
+  for (const g of groups) {
+    h += `<h2>${esc(g.label)} <span>(${g.devices.length})</span></h2><table><thead><tr>${cols.map((c) => `<th>${esc(t("inv.col." + c[0]))}</th>`).join("")}</tr></thead><tbody>`;
+    for (const d of g.devices) h += `<tr>${cols.map((c) => `<td>${esc(c[2](d))}</td>`).join("")}</tr>`;
+    h += "</tbody></table>";
+  }
+  p.innerHTML = h;
+  document.body.appendChild(p);
+  document.body.classList.add("printing-inv");
+  const done = () => { document.body.classList.remove("printing-inv"); p.remove(); window.removeEventListener("afterprint", done); };
+  window.addEventListener("afterprint", done);
+  window.print();
 }
 
 function renderTrapView(pane) {
@@ -9561,6 +9836,8 @@ const HELP_GUIDES = [
   { id: "start", icon: "log-in", steps: ["login", "pwchange", "main"] },
   { id: "conn", icon: "plus", steps: ["conn"] },
   { id: "devview", icon: "activity", steps: ["devview", "devview2"] },
+  // Inventarliste nach Gruppen (Bilder: scripts/doku-screenshots/s_inventory.js)
+  { id: "inventory", icon: "clipboard-list", steps: ["inventory", "inventory-export"] },
   { id: "status", icon: "monitor", steps: ["status", "status-links", "status-ack", "status-nets", "status-widgets2", "status-widgets"] },
   { id: "device", icon: "network-tree", admin: true, steps: ["dev-new", "tree", "access"] },
   { id: "disc", icon: "radar", admin: true, steps: ["disc", "disc2", "disc-light", "disc-plat"] },
@@ -10756,6 +11033,7 @@ function init() {
   $("#btn-dev-refresh").onclick = () => loadDevices();
   $("#btn-dev-new").onclick = () => { DEV.view = "new"; DEV.sel = null; DEV.tab = "general"; DEV.clear = new Set(); renderDevTree(); renderDevDetail(); };
   $("#btn-dev-traps").onclick = () => { DEV.view = "traps"; renderDevTree(); renderDevDetail(); };
+  $("#btn-dev-inventory").onclick = () => { DEV.view = "inventory"; renderDevTree(); renderDevDetail(); };
   $("#btn-dev-db").onclick = () => { DEV.view = "db"; renderDevTree(); renderDevDetail(); };
   $("#btn-dev-alerts").onclick = () => { DEV.view = "alerts"; renderDevTree(); renderDevDetail(); };
   $("#btn-dev-thresholds").onclick = () => { DEV.view = "thresholds"; renderDevTree(); renderDevDetail(); };
