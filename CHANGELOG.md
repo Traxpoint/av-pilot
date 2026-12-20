@@ -6,6 +6,13 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.80.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.80.1) – 2026-12-20
+
+Inventory print margins / Druckränder der Inventarliste
+
+- Druckansicht der Inventarliste: Seitenrand links 2 cm, rechts 1,5 cm (oben/unten unverändert 12 mm).
+- Inventory list print view: page margin 2 cm left, 1.5 cm right (top/bottom unchanged at 12 mm).
+
 ## [1.80.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.80.0) – 2026-12-20
 
 Inventory list by group / Inventarliste nach Gruppen

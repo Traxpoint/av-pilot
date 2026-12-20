@@ -1733,7 +1733,8 @@ textarea.mono, input.mono, .mono { font-family: ui-monospace, monospace; font-si
 .inv-table td.inv-c-status .status-dot { display: inline-block; vertical-align: middle; margin-right: 4px; }
 #inv-print { display: none; }
 @media print {
-  @page { size: A4 landscape; margin: 12mm; }
+  /* Rand: oben/unten 12 mm, rechts 15 mm, links 20 mm (Abheften) */
+  @page { size: A4 landscape; margin: 12mm 15mm 12mm 20mm; }
   body.printing-inv > *:not(#inv-print) { display: none !important; }
   body.printing-inv { background: #fff !important; color: #000 !important; overflow: visible !important; height: auto !important; }
   body.printing-inv #inv-print { display: block; font: 10pt/1.35 system-ui, sans-serif; color: #000; }
