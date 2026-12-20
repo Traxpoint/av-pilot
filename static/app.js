@@ -9561,7 +9561,7 @@ const HELP_GUIDES = [
   { id: "start", icon: "log-in", steps: ["login", "pwchange", "main"] },
   { id: "conn", icon: "plus", steps: ["conn"] },
   { id: "devview", icon: "activity", steps: ["devview", "devview2"] },
-  { id: "status", icon: "monitor", steps: ["status", "status-links", "status-ack", "status-nets"] },
+  { id: "status", icon: "monitor", steps: ["status", "status-links", "status-ack", "status-nets", "status-widgets2", "status-widgets"] },
   { id: "device", icon: "network-tree", admin: true, steps: ["dev-new", "tree", "access"] },
   { id: "disc", icon: "radar", admin: true, steps: ["disc", "disc2", "disc-light", "disc-plat"] },
   { id: "cstd", icon: "star", admin: true, steps: ["cstd", "cstd-test", "cstd-disc"] },

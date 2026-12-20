@@ -522,6 +522,7 @@ pub async fn auth_status(
         "oidc_enabled": state.auth.oidc_enabled(),
         "ui_lang": ui.lang,
         "ui_theme": ui.theme,
+        "status_widgets": ui.status_widgets,
     }))
 }
 
@@ -531,6 +532,9 @@ pub struct UiPrefsBody {
     pub lang: Option<String>,
     /// "auto" | "light" | "dark"; "" = keine Vorgabe; fehlt = unverändert
     pub theme: Option<String>,
+    /// Widgets der Statusanzeige; [] = Standard; fehlt = unverändert
+    #[serde(default)]
+    pub status_widgets: Option<Vec<crate::statuswidgets::WidgetPref>>,
 }
 
 /// Eigene Oberflächen-Einstellungen (Sprache, Farbschema) am Konto speichern.
@@ -542,13 +546,20 @@ pub async fn auth_set_prefs(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let user =
         session_user(&state, &headers).ok_or_else(|| ApiError::unauthorized("not_authorized"))?;
-    let prefs = state
+    let mut prefs = state
         .auth
         .set_ui_prefs(&user, body.lang.as_deref(), body.theme.as_deref())
         .map_err(ApiError::bad_request)?;
-    Ok(Json(
-        json!({"ok": true, "ui_lang": prefs.lang, "ui_theme": prefs.theme}),
-    ))
+    if let Some(list) = &body.status_widgets {
+        prefs = state
+            .auth
+            .set_status_widgets(&user, list)
+            .map_err(ApiError::bad_request)?;
+    }
+    Ok(Json(json!({
+        "ok": true, "ui_lang": prefs.lang, "ui_theme": prefs.theme,
+        "status_widgets": prefs.status_widgets,
+    })))
 }
 
 #[derive(Deserialize)]

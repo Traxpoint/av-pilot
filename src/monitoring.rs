@@ -23,6 +23,7 @@
 //! Alte Trap-Logs (`data/devices/traps.jsonl`) werden beim ersten Start einmalig
 //! übernommen und danach gelöscht.
 
+use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -885,6 +886,106 @@ impl MonitorDb {
                     acked_by: r.get(17)?,
                     acked_at: r.get(18)?,
                 })
+            })?;
+            rows.collect()
+        })
+        .unwrap_or_default()
+    }
+
+    /// Alarme, die seit `from` begonnen haben oder beendet wurden (Widgets der Statusanzeige).
+    pub fn alerts_since(&self, from: i64, limit: usize) -> Vec<crate::alerts::Alert> {
+        self.with(|c| {
+            let mut stmt = c.prepare(
+                "SELECT id, akey, device_id, device_name, rule_id, metric, instance, label, severity, peak, value, text, threshold, unit,
+                        started, updated, ended, acked_by, acked_at
+                 FROM alerts WHERE started >= ?1 OR ended >= ?1 OR ended IS NULL
+                 ORDER BY id DESC LIMIT ?2",
+            )?;
+            let rows = stmt.query_map(params![from, limit as i64], |r| {
+                Ok(crate::alerts::Alert {
+                    id: r.get(0)?,
+                    akey: r.get(1)?,
+                    device_id: r.get(2)?,
+                    device_name: r.get(3)?,
+                    rule_id: r.get(4)?,
+                    metric: r.get(5)?,
+                    instance: r.get(6)?,
+                    label: r.get(7)?,
+                    severity: r.get(8)?,
+                    peak: r.get(9)?,
+                    value: r.get(10)?,
+                    text: r.get(11)?,
+                    threshold: r.get(12)?,
+                    unit: r.get(13)?,
+                    started: r.get(14)?,
+                    updated: r.get(15)?,
+                    ended: r.get(16)?,
+                    acked_by: r.get(17)?,
+                    acked_at: r.get(18)?,
+                })
+            })?;
+            rows.collect()
+        })
+        .unwrap_or_default()
+    }
+
+    /// Erreichbarkeit je Gerät seit `from`: (Proben „up“, Proben „down“). Stundenwerte
+    /// bis zur Verdichtung, danach Rohwerte (wie `history`).
+    pub fn avail_counts(&self, from: i64) -> HashMap<String, (i64, i64)> {
+        self.with(|c| {
+            let agg_until = get_meta(c, "agg_until")?.unwrap_or(0);
+            let mut out: HashMap<String, (i64, i64)> = HashMap::new();
+            let mut stmt = c.prepare(
+                "SELECT device_id, SUM(n_up), SUM(n_down) FROM samples_hourly
+                 WHERE hour >= ?1 AND hour < ?2 GROUP BY device_id",
+            )?;
+            let rows = stmt.query_map(params![from - from.rem_euclid(HOUR), agg_until], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, Option<i64>>(1)?.unwrap_or(0),
+                    r.get::<_, Option<i64>>(2)?.unwrap_or(0),
+                ))
+            })?;
+            for row in rows {
+                let (d, u, n) = row?;
+                let e = out.entry(d).or_default();
+                e.0 += u;
+                e.1 += n;
+            }
+            let mut stmt = c.prepare(
+                "SELECT device_id, SUM(state = 1), SUM(state = 2) FROM samples
+                 WHERE ts >= MAX(?1, ?2) GROUP BY device_id",
+            )?;
+            let rows = stmt.query_map(params![from, agg_until], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, Option<i64>>(1)?.unwrap_or(0),
+                    r.get::<_, Option<i64>>(2)?.unwrap_or(0),
+                ))
+            })?;
+            for row in rows {
+                let (d, u, n) = row?;
+                let e = out.entry(d).or_default();
+                e.0 += u;
+                e.1 += n;
+            }
+            Ok(out)
+        })
+        .unwrap_or_default()
+    }
+
+    /// Zeitleiste der Erreichbarkeit seit `from` in Abschnitten zu `width` Sekunden, nur
+    /// für Geräte mit mindestens einer „down“-Probe: (Gerät, Abschnitt, up, down).
+    pub fn down_buckets(&self, from: i64, width: i64) -> Vec<(String, i64, i64, i64)> {
+        let width = width.max(60);
+        self.with(|c| {
+            let mut stmt = c.prepare(
+                "SELECT device_id, (ts - ?1) / ?2 AS b, SUM(state = 1), SUM(state = 2) FROM samples
+                 WHERE ts >= ?1 AND device_id IN (SELECT DISTINCT device_id FROM samples WHERE ts >= ?1 AND state = 2)
+                 GROUP BY device_id, b ORDER BY device_id, b",
+            )?;
+            let rows = stmt.query_map(params![from, width], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get::<_, Option<i64>>(2)?.unwrap_or(0), r.get::<_, Option<i64>>(3)?.unwrap_or(0)))
             })?;
             rows.collect()
         })

@@ -1150,6 +1150,37 @@ pub async fn api_overview(
     })))
 }
 
+/// Aufträge für das Widget der Statusanzeige: laufende, in `ahead` Sekunden geplante und
+/// in den letzten 24 h fehlgeschlagene/verpasste (ohne Protokoll und Download-Link).
+pub fn board_jobs(now: i64, ahead: i64) -> Vec<serde_json::Value> {
+    let Some(i) = INNER.get() else {
+        return Vec::new();
+    };
+    let d = i.data.lk();
+    let mut out: Vec<&Job> = d
+        .jobs
+        .iter()
+        .filter(|j| match j.status {
+            Status::Running => true,
+            Status::Scheduled => j.at <= now + ahead,
+            Status::Failed | Status::Missed => j.finished.unwrap_or(j.at) >= now - 86_400,
+            _ => false,
+        })
+        .collect();
+    out.sort_by_key(|j| (j.status != Status::Running, j.at));
+    out.iter()
+        .take(50)
+        .map(|j| {
+            json!({
+                "id": j.id, "device_id": j.device_id, "device_name": j.device_name,
+                "fw_type": j.fw_type, "fw_version": j.fw_version, "at": j.at,
+                "status": j.status.as_str(), "started": j.started, "finished": j.finished,
+                "downloads": j.downloads,
+            })
+        })
+        .collect()
+}
+
 #[derive(Deserialize)]
 pub struct TemplateBody {
     #[serde(flatten)]

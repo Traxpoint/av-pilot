@@ -36,7 +36,7 @@ const NAME = { de: 'Leitstelle Wand links', en: 'Control room wall left', fr: 'S
     { sel: '#sb-overall', n: 1, side: 'r' },
     { sel: '#sb-totals-body', n: 2, side: 'tl' },
     { sel: '#sb-ifaces', n: 3, side: 'tl' },
-    { sel: '.sb-right', n: 4, side: 'tl' },
+    { sel: '.sb-w[data-w="alerts"]', n: 4, side: 'tl' },
     { sel: '.sb-tools', n: 5, side: 'r' },
   ]);
   if (lang === 'de' || lang === 'en') await shot(page, '73-statusanzeige' + sfx);

@@ -19,7 +19,7 @@ use std::net::IpAddr;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
 
-use axum::extract::{ConnectInfo, Path as AxPath, State};
+use axum::extract::{ConnectInfo, Path as AxPath, Query, State};
 use axum::Json;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -59,6 +59,9 @@ pub struct Display {
     pub last_used: Option<i64>,
     #[serde(default)]
     pub last_ip: Option<String>,
+    /// Widgets dieser Anzeige (None = Standardanzeige), siehe statuswidgets
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub widgets: Option<Vec<crate::statuswidgets::WidgetPref>>,
 }
 
 impl Display {
@@ -72,6 +75,7 @@ impl Display {
             "ifaces": self.ifaces,
             "last_used": self.last_used,
             "last_ip": self.last_ip,
+            "widgets": self.widgets,
         })
     }
 }
@@ -364,6 +368,7 @@ pub fn demo_display(
         ifaces,
         last_used: None,
         last_ip: None,
+        widgets: None,
     });
     save(i, &d).ok()?;
     Some(key)
@@ -919,17 +924,25 @@ fn device_rows(state: &AppState) -> Vec<DevRow> {
 
 /// GET /api/status/overview – Anzeige-Link (Header X-Display-Key) oder Sitzung.
 /// Von auth_middleware ausgenommen; die Prüfung erfolgt hier.
+#[derive(Deserialize, Default)]
+#[serde(default)]
+pub struct OverviewQuery {
+    /// angefragte Widgets, Komma-getrennt
+    pub w: String,
+}
+
 pub async fn overview(
     State(state): State<Arc<AppState>>,
     ConnectInfo(peer): ConnectInfo<std::net::SocketAddr>,
     headers: axum::http::HeaderMap,
+    Query(q): Query<OverviewQuery>,
 ) -> Result<Json<Value>, ApiError> {
     let key = headers
         .get(KEY_HEADER)
         .and_then(|v| v.to_str().ok())
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty());
-    let (mode, title, filter, can_ack, user) = if let Some(key) = key {
+    let (mode, title, filter, can_ack, user, layout) = if let Some(key) = key {
         let ip_s = crate::api::client_ip(&headers, &peer);
         state
             .auth
@@ -937,7 +950,7 @@ pub async fn overview(
             .map_err(ApiError::unauthorized)?;
         let ip: IpAddr = ip_s.parse().unwrap_or(peer.ip());
         match display_for_key(&key, ip) {
-            Ok(d) => ("display", d.name, d.ifaces, false, None),
+            Ok(d) => ("display", d.name, d.ifaces, false, None, d.widgets),
             Err(code) => {
                 state.auth.ip_rate_note(&ip_s, false);
                 if code == "invalid_key" {
@@ -962,8 +975,44 @@ pub async fn overview(
             return Err(ApiError::forbidden("password_change_required"));
         }
         let ack = crate::alerts::can_ack(&state, &headers);
-        ("session", String::new(), Vec::new(), ack, au.username)
+        let layout = au
+            .username
+            .as_deref()
+            .and_then(|u| state.auth.ui_prefs(u).status_widgets);
+        (
+            "session",
+            String::new(),
+            Vec::new(),
+            ack,
+            au.username,
+            layout,
+        )
     };
+    let is_admin = mode == "session" && crate::api::require_admin_pub(&state, &headers).is_ok();
+    // Erlaubte Widgets: am Anzeige-Link nur die des Links, sonst alle (Betrieb nur Admins)
+    let allowed: Vec<&str> = if mode == "display" {
+        let l = layout
+            .clone()
+            .unwrap_or_else(crate::statuswidgets::default_layout);
+        crate::statuswidgets::CATALOG
+            .iter()
+            .map(|(k, _)| *k)
+            .filter(|k| l.iter().any(|w| w.id == *k) && !crate::statuswidgets::is_admin_widget(k))
+            .collect()
+    } else {
+        crate::statuswidgets::CATALOG
+            .iter()
+            .map(|(k, _)| *k)
+            .filter(|k| is_admin || !crate::statuswidgets::is_admin_widget(k))
+            .collect()
+    };
+    let wanted: Vec<String> =
+        q.w.split(',')
+            .map(str::trim)
+            .filter(|w| allowed.contains(w))
+            .take(crate::statuswidgets::CATALOG.len())
+            .map(str::to_string)
+            .collect();
     let st = state.clone();
     let (ifaces, devices, alerts, health) = tokio::task::spawn_blocking(move || {
         let alerts = st.devices.db.list_alerts(true, None, 2000);
@@ -978,6 +1027,15 @@ pub async fn overview(
     .await
     .map_err(|e| ApiError::internal(e.into()))?;
     let mut v = build_overview(&ifaces, &devices, &alerts, &filter, &net_labels());
+    if !wanted.is_empty() {
+        let vis = crate::statuswidgets::Visible::from_overview(&v, filter.is_empty());
+        let fk = format!("{mode}:{}", filter.join(","));
+        v["widgets"] =
+            crate::statuswidgets::build(state.clone(), wanted, vis, alerts.clone(), fk).await;
+    }
+    v["layout"] = json!(layout);
+    v["allowed"] = json!(allowed);
+    v["is_admin"] = json!(is_admin);
     v["generated"] = json!(now());
     v["version"] = json!(env!("CARGO_PKG_VERSION"));
     v["mode"] = json!(mode);
@@ -1027,6 +1085,23 @@ pub struct DisplayBody {
     pub name: Option<String>,
     pub allow: Option<String>,
     pub ifaces: Option<Vec<String>>,
+    /// Widgets ([] = Standardanzeige; fehlt = unverändert)
+    pub widgets: Option<Vec<crate::statuswidgets::WidgetPref>>,
+}
+
+fn norm_widgets(
+    w: Option<&[crate::statuswidgets::WidgetPref]>,
+) -> Result<Option<Option<Vec<crate::statuswidgets::WidgetPref>>>, ApiError> {
+    // Anzeige-Links sind ohne Anmeldung sichtbar: Betriebs-Widgets (nur Admins) fallen weg
+    w.map(|l| {
+        let l: Vec<_> = l
+            .iter()
+            .filter(|w| !crate::statuswidgets::is_admin_widget(&w.id))
+            .cloned()
+            .collect();
+        crate::statuswidgets::normalize(&l).map_err(|_| ApiError::bad_request("Unbekanntes Widget"))
+    })
+    .transpose()
 }
 
 /// POST /api/status/displays (Admin) – liefert den Schlüssel genau einmal.
@@ -1040,6 +1115,7 @@ pub async fn create_display(
     let name = normalize_name(body.name.as_deref().unwrap_or(""))?;
     let allow = normalize_allow(body.allow.as_deref().unwrap_or(""))?;
     let ifaces = normalize_ifaces(body.ifaces.as_deref().unwrap_or(&[]))?;
+    let widgets = norm_widgets(body.widgets.as_deref())?.flatten();
     let key = new_key();
     let d = Display {
         id: new_id(),
@@ -1051,6 +1127,7 @@ pub async fn create_display(
         ifaces,
         last_used: None,
         last_ip: None,
+        widgets,
     };
     {
         let mut data = i.data.lk();
@@ -1085,6 +1162,7 @@ pub async fn update_display(
     let name = body.name.as_deref().map(normalize_name).transpose()?;
     let allow = body.allow.as_deref().map(normalize_allow).transpose()?;
     let ifaces = body.ifaces.as_deref().map(normalize_ifaces).transpose()?;
+    let widgets = norm_widgets(body.widgets.as_deref())?;
     let out = {
         let mut data = i.data.lk();
         if let Some(n) = &name {
@@ -1109,6 +1187,9 @@ pub async fn update_display(
         }
         if let Some(f) = ifaces {
             d.ifaces = f;
+        }
+        if let Some(w) = widgets {
+            d.widgets = w;
         }
         let out = d.public();
         save(i, &data)?;

@@ -164,3 +164,68 @@ test("API-STAT-04 LAN-Namen und VLAN-IDs je Schnittstelle: nur Admins, geprüft,
   assert.equal(ov2.ifaces.find((i) => i.name === "eth1").label, "");
   assert.deepEqual(ov2.ifaces.find((i) => i.name === "eth1").vlans, []);
 });
+
+test("API-STAT-05 Widgets im Nutzerprofil: speichern, prüfen, zurücksetzen; Übersicht liefert nur angeforderte und erlaubte Widgets", async () => {
+  // Ohne eigene Auswahl: Standard (= bisherige Anzeige)
+  assert.equal((await viewer.get("/api/auth/status")).json.status_widgets ?? null, null);
+  const ov0 = (await viewer.get("/api/status/overview")).json;
+  assert.equal(ov0.layout ?? null, null, "ohne Auswahl kein eigenes Layout");
+  assert.ok(ov0.allowed.includes("avail") && ov0.allowed.includes("totals"));
+  // Ungültige Auswahl wird abgewiesen
+  assert.equal((await viewer.put("/api/auth/prefs", { status_widgets: [{ id: "gibtsnicht" }] })).status, 400);
+  assert.equal((await viewer.put("/api/auth/prefs", { status_widgets: [{ id: "avail", size: "riesig" }] })).status, 400);
+  // Eigene Auswahl speichern (doppelte Einträge fallen weg)
+  const mine = [
+    { id: "totals", size: "full" },
+    { id: "avail", size: "half" },
+    { id: "temp", size: "third", tall: true },
+    { id: "avail", size: "wide" },
+  ];
+  const s = await viewer.put("/api/auth/prefs", { status_widgets: mine });
+  assert.equal(s.status, 200, s.text);
+  const st = (await viewer.get("/api/auth/status")).json.status_widgets;
+  assert.deepEqual(st.map((w) => w.id), ["totals", "avail", "temp"]);
+  assert.equal(st[2].tall, true);
+  assert.equal(st[1].size, "half");
+  // Sprache/Farbschema bleiben unberührt, Admin-Profil ebenso
+  assert.equal((await admin.get("/api/auth/status")).json.status_widgets ?? null, null);
+  // Übersicht: Layout des Nutzers, Widget-Daten auf Anfrage
+  const ov = (await viewer.get("/api/status/overview?w=avail,temp,health,quatsch")).json;
+  assert.deepEqual(ov.layout.map((w) => w.id), ["totals", "avail", "temp"]);
+  assert.equal(ov.is_admin, false);
+  assert.ok(ov.widgets.avail, "avail fehlt");
+  assert.deepEqual(ov.widgets.avail.periods.map((p) => p.days), [1, 7, 30]);
+  assert.ok(ov.widgets.temp, "temp fehlt");
+  assert.ok(!ov.widgets.health, "Admin-Widget für Betrachter");
+  assert.ok(!ov.widgets.quatsch);
+  for (const k of ["health", "peer", "outbox", "certs", "firmware"]) assert.ok(!ov0.allowed.includes(k), `${k} erlaubt`);
+  // Admin bekommt Admin-Widgets
+  const oa = (await admin.get("/api/status/overview?w=health,outbox,firmware")).json;
+  assert.equal(oa.is_admin, true);
+  assert.ok(oa.widgets.health && oa.widgets.outbox && oa.widgets.firmware, Object.keys(oa.widgets).join(","));
+  // Leere Liste = zurück zum Standard
+  assert.equal((await viewer.put("/api/auth/prefs", { status_widgets: [] })).status, 200);
+  assert.equal((await viewer.get("/api/auth/status")).json.status_widgets ?? null, null);
+  assert.equal((await viewer.get("/api/status/overview")).json.layout ?? null, null);
+});
+
+test("API-STAT-06 Widgets je Anzeige-Link: Admin legt fest, Link liefert nur seine Widgets, nie Admin-Widgets ohne Auswahl", async () => {
+  const c = await admin.post("/api/status/displays", { name: "Technikraum", widgets: [{ id: "totals", size: "full" }, { id: "traps", size: "half" }, { id: "health", size: "half" }] });
+  assert.equal(c.status, 200, c.text);
+  // Betriebs-Widgets (nur Admins) fallen am Link weg: er ist ohne Anmeldung sichtbar
+  assert.deepEqual(c.json.display.widgets.map((w) => w.id), ["totals", "traps"]);
+  assert.equal((await admin.put(`/api/status/displays/${c.json.display.id}`, { widgets: [{ id: "x" }] })).status, 400);
+  const f = await (await fetch(app.base + "/api/status/overview?w=traps,health,avail", { headers: { "x-display-key": c.json.key } })).json();
+  assert.deepEqual(f.layout.map((w) => w.id), ["totals", "traps"]);
+  assert.ok(f.widgets.traps, "traps fehlt");
+  assert.ok(!f.widgets.avail, "Widget außerhalb des Link-Layouts geliefert");
+  assert.ok(!f.widgets.health, "Admin-Widget über Anzeige-Link");
+  // Zurücksetzen: Standard-Layout, keine Zusatz-Widgets
+  const r = await admin.put(`/api/status/displays/${c.json.display.id}`, { widgets: [] });
+  assert.equal(r.status, 200, r.text);
+  const f2 = await (await fetch(app.base + "/api/status/overview?w=traps", { headers: { "x-display-key": c.json.key } })).json();
+  assert.equal(f2.layout ?? null, null);
+  assert.ok(!f2.widgets?.traps, "Standard-Layout liefert traps");
+  // Betrachter darf Link-Widgets nicht ändern
+  assert.ok(DENIED.includes((await viewer.put(`/api/status/displays/${c.json.display.id}`, { widgets: [] })).status));
+});

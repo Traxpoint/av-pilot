@@ -82,11 +82,14 @@ pub struct UiPrefs {
     /// "light", "dark" oder "auto"
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub theme: Option<String>,
+    /// Widgets der Statusanzeige (Reihenfolge, Breite); None = Standardanzeige
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status_widgets: Option<Vec<crate::statuswidgets::WidgetPref>>,
 }
 
 impl UiPrefs {
     pub fn is_empty(&self) -> bool {
-        self.lang.is_none() && self.theme.is_none()
+        self.lang.is_none() && self.theme.is_none() && self.status_widgets.is_none()
     }
 }
 
@@ -1747,6 +1750,27 @@ impl Auth {
             if let Some(t) = theme {
                 user.ui.theme = t;
             }
+            user.ui.clone()
+        };
+        self.persist();
+        Ok(prefs)
+    }
+
+    /// Eigenes Widget-Layout der Statusanzeige setzen (leere Liste = Standard).
+    pub fn set_status_widgets(
+        &self,
+        username: &str,
+        list: &[crate::statuswidgets::WidgetPref],
+    ) -> Result<UiPrefs, &'static str> {
+        let norm = crate::statuswidgets::normalize(list)?;
+        let prefs = {
+            let mut file = self.file.wr();
+            let user = file
+                .users
+                .iter_mut()
+                .find(|u| u.username == username)
+                .ok_or("user_not_found")?;
+            user.ui.status_widgets = norm;
             user.ui.clone()
         };
         self.persist();

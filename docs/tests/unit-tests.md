@@ -7,7 +7,7 @@ Die Unit-Tests stehen direkt im Quelltext (`#[cfg(test)] mod tests` am Ende jede
 Sie laufen ohne Netz und ohne externe Dienste mit `cargo test --locked` (Stufe `unit`).
 Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Test im jeweiligen Modul.
 
-**Anzahl:** 337 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
+**Anzahl:** 342 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
 
 | Modul | Bereich | Tests |
 |---|---|---|
@@ -56,6 +56,7 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`sshca`](#sshca) |  | 6 |
 | [`startgate`](#startgate) |  | 2 |
 | [`statusboard`](#statusboard) |  | 7 |
+| [`statuswidgets`](#statuswidgets) |  | 5 |
 | [`sync`](#sync) | Sperren ohne Vergiftung (lk/rd/wr) | 1 |
 | [`telnet`](#telnet) | Telnet: IAC-Filter, Login-Erkennung | 5 |
 | [`tftp`](#tftp) | TFTP-Server: Anfragen, Pfade, Sitzungsgrenzen | 5 |
@@ -679,6 +680,18 @@ Datei: [`src/statusboard.rs`](../../src/statusboard.rs) –
 | `lan_names_and_vlans` | VLAN-Eingabe (Liste, Bereiche, 1–4094, Höchstzahl), Auswertung von /proc/net/vlan/config (Eltern- und VLAN-Schnittstelle), Übersicht nimmt LAN-Name und VLANs des Admins vor den erkannten |
 | `overview_aggregates_per_interface` | Statusanzeige: Geräte und Alarme je Schnittstelle gezählt, Stufe (Störung bei Ausfall oder fehlendem Link), Gerät ohne passende Schnittstelle bzw. mit nicht vorhandener, Sortierung Störungen zuerst |
 | `overview_filter_limits_interfaces_devices_and_alerts` | Statusanzeige: Schnittstellen-Filter des Anzeige-Links beschränkt Kacheln, Geräte und Alarme |
+
+## statuswidgets
+
+Datei: [`src/statuswidgets.rs`](../../src/statuswidgets.rs) – 
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `admin_widgets` | Betriebs-Widgets (Health, Cluster, Ausgang, Zertifikate, Firmware) sind nur für Admins |
+| `alert_hist_buckets` | Alarm-Verlauf: Alarme der letzten 24 h landen im richtigen Stunden-Balken nach Stufe, ältere zählen nicht, quittierte werden gezählt |
+| `default_layout_is_valid_and_known` | Standard-Widgets der Statusanzeige entsprechen der bisherigen Anzeige und sind alle im Katalog |
+| `normalize_rejects_unknown_and_dedups` | Widget-Auswahl: unbekannte Widgets/Größen abgewiesen, doppelte entfernt, leere Liste = Standard |
+| `pjlink_erst_parse` | PJLink-Fehlerstatus (ERST) des Projektor-Widgets wird richtig gelesen, ungültige Antworten verworfen |
 
 ## sync
 
