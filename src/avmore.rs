@@ -670,8 +670,8 @@ pub fn knx_variants(buf: &[u8]) -> Vec<(String, String)> {
             let Some(d) = buf.get(pos + 2..pos + len) else {
                 break;
             };
-            for pair in d.chunks_exact(2) {
-                let (fam, ver) = (pair[0], pair[1]);
+            let (pairs, _) = d.as_chunks::<2>();
+            for &[fam, ver] in pairs {
                 let label = match fam {
                     0x04 => format!("Tunneling (v{ver})"),
                     0x05 => format!("Routing (v{ver})"),
