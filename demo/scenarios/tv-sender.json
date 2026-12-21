@@ -74,13 +74,16 @@
       "key": "gm", "count": 2, "name": "PTP-Grandmaster {n}", "host": "10.202.0.5", "group": "Media-Netz/Zeit",
       "vendor": "Chronex", "model": "TimeCore 8 (ST 2059-2)", "location": "Zentraler Geräteraum", "kind": "other",
       "notes": "Grandmaster {n} (Priority1 = {n}0), GNSS + Rubidium-Holdover",
-      "tcp_port": 443, "sim": { "temp": 37, "ptp": 0.02, "rtt": 0.5, "flat": true }
+      "tcp_port": 443, "sim": { "temp": 37, "ptp": 0.02, "rtt": 0.5, "flat": true },
+      "evidence": [ ["ptp", "PTP Grandmaster (UDP 319/320)"] ],
+      "variants": [ ["ptp", "SMPTE ST 2059-2"], ["ptp", "PTPv2.1 (IEEE 1588-2019)"] ]
     },
     {
       "key": "nmos", "name": "NMOS-Registry", "host": "10.202.5.10", "group": "Regie/Steuerung",
       "vendor": "Generic", "model": "VM (IS-04/IS-05)", "location": "Rechenzentrum", "kind": "server",
       "sys_descr": "Linux nmos-reg 6.8.0 x86_64", "tcp_port": 8235,
       "evidence": [ ["nmos", "mDNS _nmos-register._tcp"] ], "mdns": [ "nmos-registry._nmos-register._tcp.local" ],
+      "variants": [ ["nmos", "IS-04 Registry"], ["nmos", "IS-04 v1.0–v1.3"] ],
       "sim": { "cpu": 12, "mem": 48, "disk": 33, "rtt": 0.9, "flat": true }
     },
     {
@@ -88,12 +91,14 @@
       "vendor": "Kestrel Broadcast", "model": "Orchestra BC", "location": "Rechenzentrum", "kind": "server",
       "sys_descr": "Linux kestrel-bc 6.8.0 x86_64", "tcp_port": 443,
       "evidence": [ ["nmos", "NMOS IS-05 Controller"] ],
+      "variants": [ ["nmos", "IS-05 v1.1"], ["nmos", "IS-07 v1.0"] ],
       "sim": { "cpu": 22, "mem": 57, "disk": 46, "rtt": 1.0 }
     },
     {
       "key": "cam", "count": 4, "name": "Studiokamera {n}", "host": "10.202.10.11", "group": "Studio 1/Kameras",
       "vendor": "Kestrel Broadcast", "model": "SC-4K IP", "location": "Studio 1, Position {n}",
       "evidence": [ ["st2110", "SAP/SDP raw/90000 (ST 2110-20)"], ["nmos", "mDNS _nmos-node._tcp"] ],
+      "variants": [ ["st2110", "ST 2110-20 (Video unkomprimiert)"], ["st2110", "ST 2110-30 (Audio PCM)"], ["st2110", "ST 2110-40 (Daten/ANC)"], ["nmos", "IS-04 v1.3"], ["nmos", "IS-05 v1.1"] ],
       "sap": [ "Studiokamera {n} Video 2110-20", "Studiokamera {n} Audio 2110-30" ],
       "sim": { "cpu": 30, "temp": 51, "if_util": 72, "ptp": 0.3, "rtt": 0.8, "ifs": [2, 0] },
       "events": [ { "n": 2, "m": "down", "every": 168, "at": 106.0, "dur": 14 } ]
@@ -102,6 +107,7 @@
       "key": "gw", "count": 4, "name": "SDI/IP-Gateway {n}", "host": "10.202.10.31", "group": "Studio 1/Gateways",
       "vendor": "Kestrel Broadcast", "model": "GW-12G 2110", "location": "Studio-Rack {n}",
       "evidence": [ ["st2110", "SAP/SDP raw/90000"], ["nmos", "mDNS _nmos-node._tcp"] ],
+      "variants": [ ["st2110", "ST 2110-20 (Video unkomprimiert)"], ["st2110", "ST 2110-30 (Audio PCM)"], ["st2110", "ST 2110-40 (Daten/ANC)"], ["nmos", "IS-04 v1.3"], ["nmos", "IS-05 v1.1"] ],
       "sim": { "cpu": 26, "temp": 55, "if_util": 66, "ptp": 0.35, "rtt": 0.8, "ifs": [4, 0] },
       "events": [ { "n": 3, "m": "temp", "v": 76.5, "every": 24, "at": 20.1, "dur": 25 } ]
     },
@@ -109,18 +115,21 @@
       "key": "mix", "name": "Bildmischer Studio 1", "host": "10.202.10.50", "group": "Studio 1",
       "vendor": "Kestrel Broadcast", "model": "VMX-4 2110", "location": "Regie 1",
       "evidence": [ ["st2110", "SAP/SDP raw/90000"], ["nmos", "mDNS _nmos-node._tcp"] ],
+      "variants": [ ["st2110", "ST 2110-20 (Video unkomprimiert)"], ["nmos", "IS-04 v1.3"], ["nmos", "IS-05 v1.1"], ["nmos", "IS-07 v1.0"] ],
       "sim": { "cpu": 41, "temp": 54, "if_util": 78, "ptp": 0.25, "rtt": 0.7 }
     },
     {
       "key": "mv", "count": 2, "name": "Multiviewer Regie {n}", "host": "10.202.30.10", "group": "Regie",
       "vendor": "Kestrel Broadcast", "model": "MV-32 IP", "location": "Regie {n}",
       "evidence": [ ["st2110", "SAP/SDP raw/90000"], ["nmos", "mDNS _nmos-node._tcp"] ],
+      "variants": [ ["st2110", "ST 2110-20 (Video unkomprimiert)"], ["nmos", "IS-04 v1.3"] ],
       "tcp_port": 5900, "sim": { "cpu": 36, "temp": 53, "if_util": 82, "ptp": 0.3, "rtt": 0.8 }
     },
     {
       "key": "audio", "name": "Tonmischpult Regie 1", "host": "10.202.20.10", "group": "Regie/Ton",
       "vendor": "Nordwind Audio", "model": "Broadcast Console 48", "location": "Tonregie 1",
       "evidence": [ ["ravenna", "mDNS _ravenna_session._sub._rtsp._tcp"], ["aes67", "SAP/SDP L24/48000"], ["st2110", "SAP/SDP ST 2110-30"] ],
+      "variants": [ ["st2110", "ST 2110-30 (Audio PCM)"], ["st2110", "ST 2110-31 (AES3-Audio)"] ],
       "sim": { "cpu": 27, "temp": 45, "ptp": 0.2, "rtt": 0.7 }
     },
     {
@@ -141,6 +150,7 @@
       "notes": "Server 1 = Hauptweg, Server 2 = Ersatzweg (Hot-Standby)",
       "sys_descr": "Windows Server 2022 Standard", "tcp_port": 3389,
       "evidence": [ ["st2110", "SAP/SDP raw/90000"], ["nmos", "mDNS _nmos-node._tcp"] ],
+      "variants": [ ["st2110", "ST 2110-20 (Video unkomprimiert)"], ["st2110", "ST 2110-30 (Audio PCM)"], ["nmos", "IS-04 v1.3"], ["nmos", "IS-05 v1.1"] ],
       "sim": { "cpu": 38, "mem": 64, "disk": 79, "temp": 49, "if_util": 40, "rtt": 0.8 },
       "events": [ { "n": 1, "m": "disk", "v": 88.4 } ]
     },
@@ -148,6 +158,7 @@
       "key": "dist", "count": 2, "name": "Verteil-Encoder {n} (SRT)", "host": "10.202.40.21", "group": "Playout",
       "vendor": "Kestrel Broadcast", "model": "ENC-HEVC 4", "location": "Sendeabwicklung",
       "evidence": [ ["st2110", "SAP/SDP raw/90000"] ],
+      "variants": [ ["st2110", "ST 2110-22 (Video komprimiert)"] ],
       "sim": { "cpu": 55, "temp": 57, "if_util": 31, "rtt": 1.0 }
     },
     {
@@ -155,6 +166,7 @@
       "vendor": "Generic", "model": "Workstation", "location": "Newsroom Platz {n}", "kind": "server",
       "sys_descr": "Windows 11 Pro", "tcp_port": 3389,
       "evidence": [ ["ndi", "mDNS _ndi._tcp"] ], "mdns": [ "NEWS-{n} (Schnitt)._ndi._tcp.local" ],
+      "variants": [ ["ndi", "NDI 6"] ],
       "sim": { "cpu": 31, "mem": 58, "disk": 61, "if_util": 12, "rtt": 1.6 }
     }
   ]

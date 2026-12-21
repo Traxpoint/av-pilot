@@ -78,6 +78,7 @@
       "key": "mic", "count": 6, "name": "Deckenmikrofon {n}", "host": "10.203.11.11", "group": "Audio/Mikrofone",
       "vendor": "Nordwind Audio", "model": "CM-8 Array Dante", "location": "Saal Feld {n}",
       "evidence": [ ["dante", "mDNS _netaudio-arc._udp"], ["aes67", "SAP/SDP AES67"] ],
+      "variants": [ ["dante", "Brooklyn II"] ],
       "sim": { "temp": 35, "ptp": 0.35, "rtt": 1.2 },
       "events": [ { "n": 3, "m": "ptp_offset", "v": 2.4, "every": 24, "at": 9.0, "dur": 25 } ]
     },
@@ -120,6 +121,7 @@
       "key": "cam", "count": 2, "name": "Konferenzkamera Saal {n}", "host": "10.203.21.11", "group": "Video",
       "vendor": "Aurion", "model": "PTZ-HD NDI", "location": "Saal, Rückwand {n}",
       "evidence": [ ["ndi", "mDNS _ndi._tcp"] ], "mdns": [ "SAAL-KAM-{n}._ndi._tcp.local" ],
+      "variants": [ ["ndi", "NDI|HX2"] ],
       "tcp_port": 80, "sim": { "cpu": 29, "temp": 43, "if_util": 9, "rtt": 2.0 }
     },
     {

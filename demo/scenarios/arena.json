@@ -75,6 +75,7 @@
       "key": "node", "count": 8, "name": "DMX-Node Truss {n}", "host": "10.204.10.21", "group": "Licht/Nodes",
       "vendor": "Lumenhaus", "model": "Node 8 RDM", "location": "Truss {n}",
       "evidence": [ ["artnet", "ArtPollReply"], ["sacn", "sACN-Empfänger"], ["rdm", "ArtPollReply Status1: RDM"] ],
+      "variants": [ ["artnet", "Art-Net 4"] ],
       "lighting": [ "Art-Net-Knoten „NODE-TRUSS-{n}“ · 8 Ports · RDM", "sACN · Universen {n}1–{n}8" ],
       "sim": { "temp": 41, "rtt": 1.5 },
       "events": [
@@ -92,6 +93,7 @@
       "key": "ms", "name": "Medienserver Licht", "host": "10.204.10.40", "group": "Licht",
       "vendor": "Lumenhaus", "model": "Media Engine 2", "location": "FOH", "kind": "lighting",
       "evidence": [ ["sacn", "sACN-Quelle (UDP 5568)"], ["artnet", "ArtPollReply"], ["ndi", "mDNS _ndi._tcp"] ],
+      "variants": [ ["ndi", "NDI 6"], ["artnet", "Art-Net 4"] ],
       "tcp_port": 5900, "sim": { "cpu": 46, "mem": 58, "temp": 49, "if_util": 28, "rtt": 1.2 }
     },
     {
@@ -104,6 +106,7 @@
       "key": "foh", "name": "FOH-Mischpult", "host": "10.204.20.10", "group": "Audio/Pulte",
       "vendor": "Nordwind Audio", "model": "Live 64", "location": "FOH",
       "evidence": [ ["dante", "mDNS _netaudio-arc._udp"], ["aes67", "SAP/SDP AES67"] ],
+      "variants": [ ["dante", "Brooklyn 3"] ],
       "sim": { "cpu": 29, "temp": 44, "ptp": 0.25, "rtt": 0.9 }
     },
     {
@@ -116,6 +119,7 @@
       "key": "sb", "count": 4, "name": "Stagebox {n}", "host": "10.204.20.21", "group": "Audio/Stageboxen",
       "vendor": "Nordwind Audio", "model": "SB-32 Dante", "location": "Bühne Position {n}",
       "evidence": [ ["dante", "mDNS _netaudio-arc._udp"], ["aes67", "SAP/SDP AES67"] ],
+      "variants": [ ["dante", "Brooklyn II"] ],
       "sim": { "temp": 43, "ptp": 0.35, "rtt": 1.1 },
       "events": [ { "n": 2, "m": "ptp_offset", "v": 4.5, "every": 168, "at": 117.5, "dur": 15 } ]
     },
@@ -155,6 +159,7 @@
       "key": "cam", "count": 4, "name": "NDI-Kamera {n}", "host": "10.204.31.11", "group": "Video/Kameras",
       "vendor": "Aurion", "model": "PTZ-4K NDI", "location": "Kameraposition {n}",
       "evidence": [ ["ndi", "mDNS _ndi._tcp"] ], "mdns": [ "ARENA-CAM-{n}._ndi._tcp.local" ],
+      "variants": [ ["ndi", "NDI|HX3"], ["ndi", "NDI 6"] ],
       "tcp_port": 80, "sim": { "cpu": 34, "temp": 46, "if_util": 25, "rtt": 2.1 }
     }
   ]

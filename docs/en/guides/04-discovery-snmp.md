@@ -53,6 +53,14 @@ For each host you see the detected **AV standards**, the open **services** (port
 recognised banner) and the **SNMP** answer (`sysName`, `sysDescr`). Devices already in the inventory
 are marked “in inventory” and not ticked.
 
+Where the device reveals it, the **version or variant** follows the name of a standard, e.g.
+"NDI · NDI|HX3", "Dante · AES67 mode active", "NMOS · IS-04 v1.3 · IS-05 v1.1", "ST 2110 · ST 2110-20
+(uncompressed video)", "PTP · SMPTE ST 2059-2" or "Art-Net · Art-Net 4". The tooltip names the source.
+After adding, the details are kept on the device (badges in the header and "Versions/variants" in the
+master data). Which variants are detected is listed in the [reference](../devices-snmp.md).
+
+![Discovery: versions and variants in the badges](../../bilder/90-discovery-varianten-en.png)
+
 6. Tick the hosts you want and click **Add selected to devices**.
 
 The devices then appear in the [device tree](03-add-device.md#read-the-device-tree), at first under

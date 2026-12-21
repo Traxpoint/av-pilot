@@ -69,6 +69,7 @@
       "key": "node", "count": 6, "name": "DMX-Node Theater {n}", "host": "10.209.10.21", "group": "Theater/Licht",
       "vendor": "Lumenhaus", "model": "Node 8 RDM", "location": "Theater Zug {n}",
       "evidence": [ ["artnet", "ArtPollReply"], ["sacn", "sACN-Empfänger"], ["rdm", "ArtPollReply Status1: RDM"] ],
+      "variants": [ ["artnet", "Art-Net 3/4"] ],
       "sim": { "temp": 40, "rtt": 1.4 },
       "events": [ { "n": 4, "m": "if_errors", "v": 6, "every": 48, "at": 21.5, "dur": 15 } ]
     },
@@ -97,13 +98,15 @@
     {
       "key": "cam", "count": 3, "name": "Bord-TV Kamera {n}", "host": "10.209.30.21", "group": "Bordfernsehen",
       "vendor": "Aurion", "model": "PTZ-HD NDI", "location": "{n} = Theater / Atrium / Pooldeck",
-      "evidence": [ ["ndi", "mDNS _ndi._tcp"] ], "tcp_port": 80, "sim": { "cpu": 27, "temp": 47, "if_util": 10, "rtt": 2.0 }
+      "evidence": [ ["ndi", "mDNS _ndi._tcp"] ], "tcp_port": 80, "sim": { "cpu": 27, "temp": 47, "if_util": 10, "rtt": 2.0 },
+      "variants": [ ["ndi", "NDI|HX2"] ]
     },
     {
       "key": "play", "name": "Bordfernsehen Playout", "host": "10.209.30.10", "group": "Bordfernsehen",
       "vendor": "Generic", "model": "Playout-Server", "location": "Technikraum Deck 2", "kind": "server",
       "sys_descr": "Windows Server 2022 Standard", "tcp_port": 3389,
-      "evidence": [ ["ndi", "mDNS _ndi._tcp"] ], "sim": { "cpu": 33, "mem": 58, "disk": 74, "temp": 47, "rtt": 0.9 }
+      "evidence": [ ["ndi", "mDNS _ndi._tcp"] ], "sim": { "cpu": 33, "mem": 58, "disk": 74, "temp": 47, "rtt": 0.9 },
+      "variants": [ ["ndi", "NDI 5.6"] ]
     },
     {
       "key": "qsys", "name": "Q-SYS Core Schiff", "host": "10.209.20.10", "group": "Lounges & Durchsagen",

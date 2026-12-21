@@ -263,6 +263,9 @@ pub const MDNS_SERVICES: &[(&str, AvStandard)] = &[
     ("_netaudio-cmc._udp.local", AvStandard::Dante),
     ("_netaudio-dbc._udp.local", AvStandard::Dante),
     ("_netaudio-chan._udp.local", AvStandard::Dante),
+    // Dante Domain Manager (Server für Controller bzw. Geräte)
+    ("_dante-ddm-c._tcp.local", AvStandard::Dante),
+    ("_dante-ddm-d._udp.local", AvStandard::Dante),
     ("_ravenna._sub._rtsp._tcp.local", AvStandard::Ravenna),
     ("_ravenna._sub._http._tcp.local", AvStandard::Ravenna),
     (
@@ -805,6 +808,8 @@ pub struct PassiveFinding {
     /// Crestron-Autodiscovery bzw. AMX-Beacon (siehe platforms.rs)
     pub platform: Option<crate::platforms::PlatformInfo>,
     pub evidence: Vec<Evidence>,
+    /// Versionen/Varianten (siehe avvar.rs)
+    pub variants: Vec<crate::avvar::Variant>,
 }
 
 /// IPv4-Adresse einer Schnittstelle (für IP_MULTICAST_IF / Gruppenbeitritt).
@@ -1089,6 +1094,7 @@ pub async fn passive_probe(
                             if f.sap_sessions.len() < 16 && !f.sap_sessions.contains(&name) { f.sap_sessions.push(name); }
                         }
                         f.evidence.extend(sdp_hints(&sdp));
+                        crate::avvar::extend(&mut f.variants, crate::avvar::from_sdp(&sdp));
                     }
                 }
             }
@@ -1253,6 +1259,9 @@ pub struct ArtNode {
     pub port_addresses: Vec<u16>,
     pub rdm: bool,
     pub mac: Option<String>,
+    /// Art-Net-Fassung aus Status2/Status3: 4 = Art-Net 4, 3 = Art-Net 3 oder 4
+    /// (15-Bit-Port-Adressen), 2 = Art-Net I/II (8-Bit), 0 = unbekannt
+    pub rev: u8,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1302,7 +1311,21 @@ pub fn parse_artnet(buf: &[u8]) -> Option<ArtPacket> {
                 }
             }
             let mac = &buf[201..207];
+            // Status2 (Byte 212): Bit 3 = 15-Bit-Port-Adresse (Art-Net 3/4), Bit 4 = Umschaltung
+            // Art-Net/sACN (Art-Net 4); Status3 (Byte 217) gibt es erst ab Art-Net 4.
+            let rev = match (buf.get(212), buf.get(217)) {
+                (Some(s2), s3) if s2 & 0x08 != 0 => {
+                    if s2 & 0x10 != 0 || s3.is_some_and(|x| *x != 0) {
+                        4
+                    } else {
+                        3
+                    }
+                }
+                (Some(_), _) => 2,
+                (None, _) => 0,
+            };
             ArtPacket::PollReply(ArtNode {
+                rev,
                 ip: if ip.is_unspecified() { None } else { Some(ip) },
                 short_name: cstr(&buf[26..44]),
                 long_name: cstr(&buf[44..108]),
@@ -1482,6 +1505,22 @@ fn record_artnet(f: &mut PassiveFinding, p: ArtPacket) {
             });
         }
         ArtPacket::PollReply(node) => {
+            let label = match node.rev {
+                4 => Some("Art-Net 4"),
+                3 => Some("Art-Net 3/4"),
+                2 => Some("Art-Net I/II (8-Bit-Port-Adressen)"),
+                _ => None,
+            };
+            if let Some(l) = label {
+                crate::avvar::push(
+                    &mut f.variants,
+                    crate::avvar::var(AvStandard::Artnet, l, "ArtPollReply Status2/Status3"),
+                );
+            }
+            crate::avvar::extend(
+                &mut f.variants,
+                crate::avvar::from_text(&node.long_name, "Art-Net-Name", false),
+            );
             if node.rdm {
                 f.evidence.push(Evidence {
                     standard: AvStandard::Rdm,
@@ -1596,8 +1635,23 @@ pub fn nmos_ipmx_hints(body: &str) -> Vec<Evidence> {
             source: "IS-04: „IPMX“".into(),
         });
     }
-    // Medienformate der Flows/Sender: JPEG XS und ST 2022-6
+    // Medienformate der Flows/Sender: ST 2110 (-20/-30/-40), JPEG XS und ST 2022-6
     for (needle, std, label) in [
+        (
+            "\"video/raw\"",
+            AvStandard::St2110,
+            "IS-04 media_type video/raw (ST 2110-20)",
+        ),
+        (
+            "\"audio/l24\"",
+            AvStandard::St2110,
+            "IS-04 media_type audio/L24 (ST 2110-30)",
+        ),
+        (
+            "\"video/smpte291\"",
+            AvStandard::St2110,
+            "IS-04 media_type video/smpte291 (ST 2110-40)",
+        ),
         (
             "video/jxsv",
             AvStandard::JpegXs,
@@ -1678,28 +1732,51 @@ pub(crate) async fn http_get(
     }
 }
 
-/// Fragt die IS-04-Node-API (v1.3, von IPMX vorausgesetzt) nach Senders/Receivers
-/// ab und sucht IPMX-Merkmale.
-pub async fn probe_nmos_ipmx(ip: IpAddr, port: u16, iface: Option<String>) -> Vec<Evidence> {
+/// Fragt die IS-04-Node-API nach Senders/Receivers/Devices/Flows ab und sucht IPMX-Merkmale;
+/// dazu Versionen/Spezifikationen (IS-04-Versionen, IS-05/-07/-08/-11/-12 aus den
+/// Device-Controls, ST 2110-Teile aus den Medienformaten). Höchste angebotene Version,
+/// sonst v1.3 (von IPMX vorausgesetzt).
+pub async fn probe_nmos_ipmx(
+    ip: IpAddr,
+    port: u16,
+    iface: Option<String>,
+) -> (Vec<Evidence>, Vec<crate::avvar::Variant>) {
     let mut out: Vec<Evidence> = Vec::new();
-    for path in [
-        "/x-nmos/node/v1.3/senders/",
-        "/x-nmos/node/v1.3/receivers/",
-        "/x-nmos/node/v1.3/self/",
-        "/x-nmos/node/v1.3/flows/",
-    ] {
-        if let Some(body) = http_get(ip, port, path, iface.as_deref()).await {
+    let mut vars = Vec::new();
+    let ifr = iface.as_deref();
+    let mut ver = "v1.3".to_string();
+    if let Some(body) = http_get(ip, port, "/x-nmos/node/", ifr).await {
+        let list = crate::avvar::nmos_versions(&body);
+        if let (Some(lo), Some(hi)) = (list.first(), list.last()) {
+            let label = if lo == hi {
+                format!("IS-04 {hi}")
+            } else {
+                format!("IS-04 {lo}–{hi}")
+            };
+            crate::avvar::push(
+                &mut vars,
+                crate::avvar::var(AvStandard::Nmos, label, "Node-API /x-nmos/node/"),
+            );
+            ver = hi.clone();
+        }
+    }
+    if let Some(body) = http_get(ip, port, "/x-nmos/", ifr).await {
+        crate::avvar::extend(&mut vars, crate::avvar::nmos_apis(&body));
+    }
+    for res in ["senders/", "receivers/", "self/", "flows/", "devices/"] {
+        let path = format!("/x-nmos/node/{ver}/{res}");
+        if let Some(body) = http_get(ip, port, &path, ifr).await {
             for e in nmos_ipmx_hints(&body) {
                 if !out.contains(&e) {
                     out.push(e);
                 }
             }
+            crate::avvar::extend(&mut vars, crate::avvar::nmos_controls(&body));
         }
     }
-    out
+    (out, vars)
 }
 
-/// ARP-Tabelle des Hosts (IP → MAC), nur Geräte im selben L2-Segment.
 pub fn arp_table() -> HashMap<IpAddr, String> {
     let mut out = HashMap::new();
     if let Ok(text) = std::fs::read_to_string("/proc/net/arp") {
@@ -1900,13 +1977,21 @@ mod tests {
         let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = l.local_addr().unwrap().port();
         tokio::spawn(async move {
-            for _ in 0..3 {
+            for _ in 0..7 {
                 let (mut s, _) = l.accept().await.unwrap();
                 let mut b = [0u8; 1024];
                 let n = s.read(&mut b).await.unwrap();
                 let req = String::from_utf8_lossy(&b[..n]).to_string();
                 let body = if req.starts_with("GET /x-nmos/node/v1.3/senders/") {
                     r#"[{"hkep":true}]"#
+                } else if req.starts_with("GET /x-nmos/node/ ") {
+                    r#"["v1.2/","v1.3/"]"#
+                } else if req.starts_with("GET /x-nmos/ ") {
+                    r#"["node/","connection/"]"#
+                } else if req.starts_with("GET /x-nmos/node/v1.3/devices/") {
+                    r#"[{"controls":[{"type":"urn:x-nmos:control:sr-ctrl/v1.1"}]}]"#
+                } else if req.starts_with("GET /x-nmos/node/v1.3/flows/") {
+                    r#"[{"media_type":"video/raw"}]"#
                 } else {
                     "[]"
                 };
@@ -1918,8 +2003,22 @@ mod tests {
                     .await;
             }
         });
-        let ev = probe_nmos_ipmx("127.0.0.1".parse().unwrap(), port, None).await;
-        assert_eq!(standards_of(&ev), vec![AvStandard::Ipmx]);
+        let (ev, vars) = probe_nmos_ipmx("127.0.0.1".parse().unwrap(), port, None).await;
+        // Flow video/raw zählt als ST 2110 (-20)
+        assert_eq!(
+            standards_of(&ev),
+            vec![AvStandard::St2110, AvStandard::Ipmx]
+        );
+        let labels: Vec<&str> = vars.iter().map(|v| v.label.as_str()).collect();
+        assert_eq!(
+            labels,
+            vec![
+                "IS-04 v1.2–v1.3",
+                "IS-05",
+                "ST 2110-20 (Video unkomprimiert)",
+                "IS-05 v1.1"
+            ]
+        );
     }
 
     fn sacn_packet(root: u32, framing: u32, name: &str, tail: &[u8]) -> Vec<u8> {
@@ -2001,10 +2100,35 @@ mod tests {
         assert_eq!(n.port_addresses, vec![0x10, 0x11]);
         assert_eq!(port_address_str(0x11), "0:1:1");
         assert_eq!(n.mac.as_deref(), Some("00:06:a6:01:02:03"));
+        // Status2 = 0: Art-Net I/II (8-Bit-Port-Adressen)
+        assert_eq!(n.rev, 2);
         let mut f = PassiveFinding::default();
         record_artnet(&mut f, ArtPacket::PollReply(n));
         let st = standards_of(&f.evidence);
         assert!(st.contains(&AvStandard::Artnet) && st.contains(&AvStandard::Rdm));
+        assert_eq!(f.variants[0].label, "Art-Net I/II (8-Bit-Port-Adressen)");
+        // Status2 Bit 3 (15-Bit) → Art-Net 3/4, dazu Bit 4 (sACN-Umschaltung) → Art-Net 4
+        r[212] = 0x08;
+        let Some(ArtPacket::PollReply(n)) = parse_artnet(&r) else {
+            panic!()
+        };
+        assert_eq!(n.rev, 3);
+        r[212] = 0x18;
+        let Some(ArtPacket::PollReply(n)) = parse_artnet(&r) else {
+            panic!()
+        };
+        assert_eq!(n.rev, 4);
+        r[212] = 0x08;
+        r[217] = 0x20; // Status3 (nur Art-Net 4)
+        let Some(ArtPacket::PollReply(n)) = parse_artnet(&r) else {
+            panic!()
+        };
+        assert_eq!(n.rev, 4);
+        // zu kurze (alte) Antwort ohne Status2
+        let Some(ArtPacket::PollReply(n)) = parse_artnet(&r[..207]) else {
+            panic!()
+        };
+        assert_eq!(n.rev, 0);
         // ArtDmx: SubUni 0x12, Net 0 → Port-Adresse 0:1:2
         let mut d = b"Art-Net\0\x00\x50\x00\x0e\x01\x00".to_vec();
         d.extend_from_slice(&[0x12, 0x00, 0x00, 0x02, 255, 0]);

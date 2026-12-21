@@ -188,7 +188,13 @@ als Linux-Pakete (.deb/.rpm/tar.gz) – siehe „Linux-Pakete“ unten. Windows/
   Ergebnis MoreFinding (evidence, lines → Host-JSON `more`, info → in `platform` gemischt, PlatformInfo ohne Plattform). AES70/Google Cast/
   RTP-MIDI/MVR über MDNS_SERVICES, ST 2022/JPEG XS über sdp_hints/nmos_ipmx_hints. Frontend GENERIC_KEYS (ssdp, lldp) haken nicht automatisch an.
   SVSI: svsi_model_from_serial, parse_svsi_xml (N3510), parse_svsi_discovery (UDP 50019, in passive_probe bei plat), query_svsi_retry in poll().
-  Test ohne Hardware: scripts/doku-screenshots/more_sim.py (Netz 10.81.0.0/24 an xh0, sim-net.sh), SIM-MORE-01..08. IPMX: probe_nmos_ipmx() fragt die IS-04-Node-API v1.3
+  Test ohne Hardware: scripts/doku-screenshots/more_sim.py (Netz 10.81.0.0/24 an xh0, sim-net.sh), SIM-MORE-01..08. Versionen/Varianten (`avvar.rs`, seit v1.81): Variant {standard,label,source} an Host-JSON `variants` und
+  Device.variants (DeviceInput.variants ersetzt je Standard); Quellen from_text (NDI|HX/5/6/Bridge, Milan, RDMnet, 2110-xx, Art-Net 4,
+  PJLink Class), from_sdp (2110-Teile), from_mdns (Dante-TXT, NMOS api_ver/Rolle, DDM), nmos_controls/nmos_apis/nmos_versions (IS-04-Node-API,
+  höchste Version statt fest v1.3), probe_ndi (TCP 5959/5990 nur bei NDI-Hosts), ArtNode.rev (Status2/3), avmore: ptp_profile (Domain/
+  Intervalle, „vermutet“), ONVIF-Profile aus Scopes, PJLink CLSS/%2SRCH, knx_variants (Dienstfamilien-DIB). finish() leitet ab (Dante+AES67,
+  AVB ohne Milan, RDM über Art-Net) und behält nur erkannte Standards. Frontend avBadges(keys, ev, compact, variants) → .av-var.
+  Demo: DeviceSpec.variants [[std,label]]. Test: variant_sim.py (10.82.0.0/24 an vh2), SIM-VAR-01..07. IPMX: probe_nmos_ipmx() fragt die IS-04-Node-API v1.3
   (Port aus mDNS-SRV _nmos-node._tcp) nach senders/receivers/self ab. Eigene AV-Standards (`customstd.rs`, seit v1.42): AvStandard::Custom(CustomId)
   (Copy, max. 20 Zeichen, API-Schlüssel „c_<id>“, eigene Serialize/Deserialize in av.rs), Liste in GlobalSettings.custom_standards,
   Registry per customstd::install() (Devices::load, set_custom_standards, apply_remote). Merkmale werden zentral eingespeist:

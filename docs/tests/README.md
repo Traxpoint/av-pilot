@@ -173,6 +173,7 @@ eigene Netze in Linux-Netz-Namespaces an, `down` räumt sie wieder ab:
 | `10.77.0.0/24` | `vh0` | Lichtpulte/-knoten: sACN, Art-Net mit RDM, OSC, KiNET, MA-Net (`light_sim.py`) |
 | `10.78.0.0/24` | Bridge `br-sim` | Codecs/Steuerungen: Crestron NVX, AMX SVSI, Matrox (mit NMOS-Node), Lightware (`platform_sim.py`) |
 | `10.81.0.0/24` | `xh0` | Weitere Standards: PJLink/UPnP-Projektor, VISCA/ONVIF-Kamera, Ember+/PTP-Pult, KNX-Router, PSN-Tracker, SVSI-Discovery (`more_sim.py`) |
+| `10.82.0.0/24` | `vh2` | Versionen/Varianten: NDI-Kamera (HX3, Discovery Server), NDI-Bridge, Dante mit AES67, NMOS-Node, Art-Net-4-Node, PTP nach ST 2059-2 (`variant_sim.py`) |
 | `10.80.0.0/24` | `lansim0` | kabelgebundenes LAN für den LAN+WLAN-Test |
 | `10.79.0.0/24` | `wlan9` | „WLAN“ mit 150 ms künstlicher Latenz (`wlan_sim.py`) |
 | `127.0.0.10` | Loopback | eigenes Protokoll für eigene AV-Standards (`custom_sim.py`) |

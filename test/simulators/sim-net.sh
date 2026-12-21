@@ -11,6 +11,8 @@
 #                                         – „wlan9“ gilt per Name als WLAN, lansim0 per NETIF_KINDS als LAN
 # Netz 10.81.0.0/24 (veth xh0):          weitere Standards (more_sim.py): PJLink/UPnP-Projektor .2,
 #                                         VISCA/ONVIF-Kamera .3, Ember+/PTP .4, KNX .5, PSN .6, SVSI-Discovery .7
+# Netz 10.82.0.0/24 (veth vh2):          Versionen/Varianten (variant_sim.py): NDI-Kamera HX3 .2, NDI-Bridge .3,
+#                                         Dante mit AES67 .4, NMOS-Node .5, Art-Net-4-Node .6, PTP ST 2059-2 .7
 # 127.0.0.10 (Loopback, ohne Namespace):  Gerät mit eigenem Protokoll (custom_sim.py)
 set -eu
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
@@ -76,6 +78,15 @@ up() {
   ip netns exec xnode sh -c 'ip link set lo up; for i in 2 3 4 5 6 7; do ip addr add 10.81.0.$i/24 brd 10.81.0.255 dev xn0; done; ip link set xn0 up; ip route add 224.0.0.0/4 dev xn0'
   ip netns exec xnode python3 "$SIM/more_sim.py" >"$RUN/more.log" 2>&1 &
   echo $! >"$RUN/more.pid"
+  # Versionen/Varianten (NDI, Dante/AES67, NMOS, Art-Net 4, PTP-Profil)
+  ip netns add vnode
+  ip link add vh2 type veth peer name vn2
+  ip link set vn2 netns vnode
+  ip addr add 10.82.0.1/24 dev vh2
+  ip link set vh2 up
+  ip netns exec vnode sh -c 'ip link set lo up; for i in 2 3 4 5 6 7; do ip addr add 10.82.0.$i/24 brd 10.82.0.255 dev vn2; done; ip link set vn2 up; ip route add 224.0.0.0/4 dev vn2'
+  ip netns exec vnode python3 "$SIM/variant_sim.py" >"$RUN/variant.log" 2>&1 &
+  echo $! >"$RUN/variant.pid"
   # Eigenes Protokoll (Loopback)
   python3 "$SIM/custom_sim.py" >"$RUN/custom.log" 2>&1 &
   echo $! >"$RUN/custom.pid"
@@ -94,6 +105,8 @@ down() {
   ip netns del simlan 2>/dev/null || true
   ip netns del simwlan 2>/dev/null || true
   ip netns del xnode 2>/dev/null || true
+  ip netns del vnode 2>/dev/null || true
+  ip link del vh2 2>/dev/null || true
   ip link del xh0 2>/dev/null || true
   ip link del lansim0 2>/dev/null || true
   ip link del wlan9 2>/dev/null || true

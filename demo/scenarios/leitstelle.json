@@ -89,6 +89,7 @@
       "vendor": "Polaris Vision", "model": "VW-Controller 16", "location": "Technikraum EG, Rack 2", "kind": "server",
       "sys_descr": "Linux vwc16 6.1.0 x86_64", "tcp_port": 5900,
       "evidence": [ ["nmos", "mDNS _nmos-node._tcp"], ["ipmx", "NMOS IS-04: transport hkep"] ],
+      "variants": [ ["nmos", "IS-04 v1.3"], ["nmos", "IS-05 v1.1"], ["nmos", "IS-08 v1.0"] ],
       "sim": { "cpu": 28, "mem": 52, "disk": 41, "temp": 47, "if_util": 35, "rtt": 1.4 },
       "events": [ { "m": "down", "every": 72, "at": 27.5, "dur": 18 } ]
     },
@@ -96,6 +97,7 @@
       "key": "dec", "interface": "eth1", "count": 12, "name": "Decoder Videowand {nn}", "host": "10.201.20.11", "group": "Videowand/Decoder",
       "vendor": "Polaris Vision", "model": "PV-D400 IPMX", "location": "Videowand, Feld {n}",
       "evidence": [ ["ipmx", "NMOS IS-04 v1.3: transport hkep, privacy"], ["nmos", "mDNS _nmos-node._tcp"] ],
+      "variants": [ ["nmos", "IS-04 v1.3"], ["nmos", "IS-05 v1.1"] ],
       "mdns": [ "pv-d400-wall{nn}._nmos-node._tcp.local" ],
       "sim": { "cpu": 21, "temp": 52, "if_util": 61, "mcast": 98000, "ptp": 0.35, "rtt": 1.2, "ifs": [2, 0] },
       "events": [
@@ -107,6 +109,7 @@
       "key": "enc", "interface": "eth2", "count": 8, "name": "Encoder Arbeitsplatz {n}", "host": "10.201.21.11", "group": "Arbeitsplätze",
       "vendor": "Polaris Vision", "model": "PV-E400 IPMX", "location": "Einsatzleittisch {n}",
       "evidence": [ ["ipmx", "NMOS IS-04 v1.3: transport hkep, usb"], ["nmos", "mDNS _nmos-node._tcp"] ],
+      "variants": [ ["nmos", "IS-04 v1.3"], ["nmos", "IS-05 v1.1"] ],
       "sim": { "cpu": 24, "temp": 49, "if_util": 58, "mcast": 0, "ptp": 0.4, "rtt": 1.2, "ifs": [2, 0] },
       "events": [ { "n": 4, "m": "ptp_offset", "v": 3.8, "every": 24, "at": 3.2, "dur": 25 } ]
     },
@@ -114,6 +117,7 @@
       "key": "cam", "interface": "eth3", "count": 4, "name": "Lagekamera {n}", "host": "10.201.22.11", "group": "Kameras",
       "vendor": "Aurion", "model": "PTZ-4K NDI", "location": "Außenbereich Mast {n}",
       "evidence": [ ["ndi", "mDNS _ndi._tcp"] ], "mdns": [ "LAGEKAMERA-{n} (PTZ)._ndi._tcp.local" ],
+      "variants": [ ["ndi", "NDI|HX3"] ],
       "tcp_port": 80, "access": { "username": "admin", "protocol": "https", "port": 443, "web_url": "https://10.201.22.11" },
       "sim": { "cpu": 35, "temp": 44, "if_util": 22, "rtt": 2.5 }
     },

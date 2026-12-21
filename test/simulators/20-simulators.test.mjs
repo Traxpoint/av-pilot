@@ -11,6 +11,7 @@ const ifs = networkInterfaces();
 const haveNs = !!ifs.vh0 && !!ifs["br-sim"];
 const haveWlan = !!ifs.wlan9 && !!ifs.lansim0;
 const haveMore = !!ifs.xh0;
+const haveVar = !!ifs.vh2;
 const haveCustom = await tcpOpen("127.0.0.10", 7000);
 function skipUnless(cond, what) {
   if (cond) return {};
@@ -133,6 +134,7 @@ describe("Weitere Standards (more_sim.py, Netz 10.81.0.0/24 an xh0)", skipUnless
     assert.equal(h.platform.model, "EB-L1500U");
     assert.equal(h.platform.name, "Beamer Saal");
     assert.ok(h.more.some((m) => m.tag === "PJLink" && /Klasse 2/.test(m.text)), JSON.stringify(h.more));
+    assert.ok(h.variants.some((v) => v.standard === "pjlink" && v.label === "Class 2"), JSON.stringify(h.variants));
   });
 
   test("SIM-MORE-02 PTZ-Kamera: VISCA (UDP 52381) und ONVIF (WS-Discovery) mit Modell aus den Scopes", () => {
@@ -141,6 +143,8 @@ describe("Weitere Standards (more_sim.py, Netz 10.81.0.0/24 an xh0)", skipUnless
     assert.equal(h.platform.make, "Sony");
     assert.equal(h.platform.name, "Kamera Buehne");
     assert.equal(h.platform.model, "SRG-X400");
+    const onvif = h.variants.filter((v) => v.standard === "onvif").map((v) => v.label);
+    assert.ok(onvif.some((l) => l.startsWith("Profil S")) && onvif.some((l) => l.startsWith("Profil T")), JSON.stringify(h.variants));
   });
 
   test("SIM-MORE-03 Audio-Pult: Ember+ (TCP 9000) und PTP-Grandmaster (Announce)", () => {
@@ -155,6 +159,7 @@ describe("Weitere Standards (more_sim.py, Netz 10.81.0.0/24 an xh0)", skipUnless
     assert.equal(h.platform.name, "KNX IP Router Saal");
     assert.equal(h.platform.mac, "00:24:6d:01:02:03");
     assert.ok(h.more.some((m) => /1\.1\.5/.test(m.text)), JSON.stringify(h.more));
+    assert.ok(h.variants.some((v) => v.standard === "knx" && v.label === "Tunneling (v1)"), JSON.stringify(h.variants));
   });
 
   test("SIM-MORE-05 PosiStageNet-Server (UDP 56565) mit Systemname", () => {
@@ -182,6 +187,71 @@ describe("Weitere Standards (more_sim.py, Netz 10.81.0.0/24 an xh0)", skipUnless
       assert.equal(d.status, 200, d.text);
       assert.equal(d.json.kind_effective, kind);
     }
+  });
+});
+
+describe("Versionen und Varianten (variant_sim.py, Netz 10.82.0.0/24 an vh2)", skipUnless(haveVar, "Simulator-Netz vh2"), () => {
+  let scan;
+  before(async () => {
+    scan = await admin.post("/api/discovery/scan", { target: "10.82.0.0/28", interface: "vh2", ports: [22, 5960], av: true, light: true, platforms: false, more: true });
+    assert.equal(scan.status, 200, scan.text);
+  });
+  const labels = (ip, std) => {
+    const h = byHost(scan)[ip];
+    assert.ok(h, `${ip} nicht gefunden`);
+    assert.ok(h.standards.includes(std), `${ip}: ${h.standards}`);
+    return (h.variants || []).filter((v) => v.standard === std).map((v) => v.label);
+  };
+  const has = (list, l) => assert.ok(list.includes(l), `${l} fehlt in ${JSON.stringify(list)}`);
+
+  test("SIM-VAR-01 NDI-Kamera: NDI|HX3 aus dem mDNS-Namen, Discovery Server an TCP 5959", () => {
+    const l = labels("10.82.0.2", "ndi");
+    has(l, "NDI|HX3");
+    has(l, "NDI Discovery Server");
+  });
+
+  test("SIM-VAR-02 NDI-Bridge-PC: NDI Bridge an TCP 5990", () => {
+    has(labels("10.82.0.3", "ndi"), "NDI Bridge");
+  });
+
+  test("SIM-VAR-03 Dante-Gerät: AES67-Modus (SAP), Plattform Brooklyn II und Firmware aus mDNS-TXT", () => {
+    const l = labels("10.82.0.4", "dante");
+    has(l, "AES67-Modus aktiv");
+    has(l, "Brooklyn II");
+    has(l, "Firmware 4.2.6.7");
+  });
+
+  test("SIM-VAR-04 NMOS-Node: IS-04-Versionen, IS-05/IS-07 aus den Controls, ST 2110-20/-30 aus den Flows", () => {
+    const l = labels("10.82.0.5", "nmos");
+    has(l, "IS-04 v1.2–v1.3");
+    assert.ok(!l.includes("IS-04 v1.0–v1.3"), "mDNS-Versionsliste neben der Node-API");
+    has(l, "IS-05 v1.1");
+    has(l, "IS-07 v1.0");
+    assert.ok(!l.includes("IS-05"), "doppelte IS-05-Angabe ohne Version");
+    const st = labels("10.82.0.5", "st2110");
+    has(st, "ST 2110-20 (Video unkomprimiert)");
+    has(st, "ST 2110-30 (Audio PCM)");
+  });
+
+  test("SIM-VAR-05 Art-Net-Node: Art-Net 4 aus Status2 der ArtPollReply", () => {
+    has(labels("10.82.0.6", "artnet"), "Art-Net 4");
+  });
+
+  test("SIM-VAR-06 PTP-Leader: Profil SMPTE ST 2059-2 (Domain 127) und PTPv2.1", () => {
+    const l = labels("10.82.0.7", "ptp");
+    has(l, "SMPTE ST 2059-2");
+    has(l, "PTPv2.1 (IEEE 1588-2019)");
+  });
+
+  test("SIM-VAR-07 Übernommenes Gerät behält die Varianten, neue Erkennung ersetzt sie je Standard", async () => {
+    const h = byHost(scan)["10.82.0.2"];
+    const d = await admin.post("/api/devices", { name: "NDI Cam", host: h.host, evidence: h.evidence, variants: h.variants });
+    assert.equal(d.status, 200, d.text);
+    assert.ok(d.json.variants.some((v) => v.label === "NDI|HX3"), JSON.stringify(d.json.variants));
+    const u = await admin.put(`/api/devices/${d.json.id}`, { variants: [{ standard: "ndi", label: "NDI 6", source: "Test" }] });
+    assert.equal(u.status, 200, u.text);
+    const labels2 = u.json.variants.map((v) => v.label);
+    assert.deepEqual(labels2, ["NDI 6"]);
   });
 });
 

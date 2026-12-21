@@ -464,14 +464,21 @@ Datei: [`20-simulators.test.mjs`](../../test/simulators/20-simulators.test.mjs)
 | SIM-PLAT-07 | Matrox per MAC | wie 01 (Ports 22, 80) | `10.78.0.8`: `matrox`, MAC 00:20:fc:12:34:56 |
 | SIM-PLAT-08 | Hersteller-API-Überwachung | Lightware und SVSI als Gerät übernehmen, abfragen | `api_ok: true`, Status `up` |
 | SIM-PLAT-09 | Gerätetyp Steuerung | CP4 übernehmen | Typ `control` |
-| SIM-MORE-01 | PJLink + UPnP | Scan `10.81.0.0/28` an `xh0`, weitere Standards an | `10.81.0.2`: `pjlink` + `ssdp`, EPSON EB-L1500U „Beamer Saal“, Klasse 2 |
-| SIM-MORE-02 | VISCA + ONVIF | wie 01 | `10.81.0.3`: `visca` + `onvif`, Sony SRG-X400 „Kamera Buehne“ |
+| SIM-MORE-01 | PJLink + UPnP | Scan `10.81.0.0/28` an `xh0`, weitere Standards an | `10.81.0.2`: `pjlink` + `ssdp`, EPSON EB-L1500U „Beamer Saal“, Klasse 2, Variante `Class 2` |
+| SIM-MORE-02 | VISCA + ONVIF | wie 01 | `10.81.0.3`: `visca` + `onvif`, Sony SRG-X400 „Kamera Buehne“, Varianten Profil S und T |
 | SIM-MORE-03 | Ember+ + PTP | wie 01 | `10.81.0.4`: `emberplus` + `ptp`, Zeile „Grandmaster …“ |
-| SIM-MORE-04 | KNXnet/IP | wie 01 | `10.81.0.5`: nur `knx`, Name „KNX IP Router Saal“, MAC aus der Antwort, Individualadresse 1.1.5 |
+| SIM-MORE-04 | KNXnet/IP | wie 01 | `10.81.0.5`: nur `knx`, Name „KNX IP Router Saal“, MAC aus der Antwort, Individualadresse 1.1.5, Variante `Tunneling (v1)` |
 | SIM-MORE-05 | PosiStageNet | wie 01 | `10.81.0.6`: nur `psn`, Name „Stage Tracker“ |
 | SIM-MORE-06 | SVSI-Discovery | wie 01 (Plattformen an) | `10.81.0.7`: `amx`, Modell N2312, Decoder |
 | SIM-MORE-07 | Abschaltbar | Scan mit `more: false` | keiner der neuen Standards |
 | SIM-MORE-08 | Gerätetypen | Kamera und KNX übernehmen | `video` bzw. `control` |
+| SIM-VAR-01 | NDI-Kamera | Scan `10.82.0.0/28` an `vh2` (variant_sim.py), alle Proben an | `10.82.0.2`: Varianten `NDI\|HX3` (mDNS-Name) und `NDI Discovery Server` (TCP 5959) |
+| SIM-VAR-02 | NDI Bridge | wie 01 | `10.82.0.3`: `NDI Bridge` (TCP 5990) |
+| SIM-VAR-03 | Dante mit AES67 | wie 01 | `10.82.0.4`: `AES67-Modus aktiv`, `Brooklyn II`, `Firmware 4.2.6.7` |
+| SIM-VAR-04 | NMOS-Node | wie 01 | `10.82.0.5`: `IS-04 v1.2–v1.3`, `IS-05 v1.1`, `IS-07 v1.0`, ST 2110-20/-30 |
+| SIM-VAR-05 | Art-Net 4 | wie 01 | `10.82.0.6`: `Art-Net 4` (Status2) |
+| SIM-VAR-06 | PTP-Profil | wie 01 | `10.82.0.7`: `SMPTE ST 2059-2`, `PTPv2.1 (IEEE 1588-2019)` |
+| SIM-VAR-07 | Übernahme ins Inventar | NDI-Kamera übernehmen, dann Varianten per PUT ersetzen | Gerät hat `NDI\|HX3`; neue NDI-Varianten ersetzen die alten |
 | SIM-CUSTOM-01 | Eigener Standard testen | „VideoWall X“ (Port 7000, Stichwort, HTTP-Kennung, alle Merkmalsarten) gegen 127.0.0.10 | `match: true` mit mindestens 3 Belegen |
 | SIM-CUSTOM-02 | Alle Merkmalsarten nötig | wie 01 mit falscher HTTP-Kennung | `match: false` |
 | SIM-CUSTOM-03 | Erkennung in der Discovery | Standard speichern, Scan 127.0.0.10 | Standard `c_<id>` erkannt |

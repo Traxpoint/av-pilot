@@ -7,6 +7,7 @@ mod audit;
 mod auth;
 mod av;
 mod avmore;
+mod avvar;
 mod backup;
 mod ca;
 mod customstd;
