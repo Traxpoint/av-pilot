@@ -7,6 +7,8 @@ async function api(tok, path, method = 'GET', body) {
 (async () => {
   const { token } = await api(null, '/api/auth/login', 'POST', { username: 'admin', password: 'AvPilot-Demo-2026' });
   const A = (p, m, b) => api(token, p, m, b);
+  // Einrichtungsassistent nicht über die übrigen Bilder legen (eigene Bilder: t_setup.js)
+  await A('/api/setup', 'PUT', { dismissed: true });
   // Benutzergruppen + Benutzer
   const ug = await A('/api/user-groups', 'POST', { name: 'Technik', admin: false });
   const ug2 = await A('/api/user-groups', 'POST', { name: 'Haustechnik-Admins', admin: true });

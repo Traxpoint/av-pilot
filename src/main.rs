@@ -38,6 +38,7 @@ mod peer;
 mod platforms;
 mod rdp;
 mod rng;
+mod setup;
 mod sftp_ops;
 mod sftp_server;
 mod siem;
@@ -713,6 +714,8 @@ fn app_routes(state: Arc<AppState>) -> Router {
         )
         .route("/api/backups/{name}/copy", post(backup::api_copy))
         .route("/api/backups/{name}/restore", post(backup::api_restore))
+        // Einrichtungsassistent für Admins (seit v1.82)
+        .route("/api/setup", get(setup::api_get).put(setup::api_put))
         // Admin-Menü „Einstellungen“ (seit v1.59)
         .route("/api/appconfig", get(appcfg::api_get).put(appcfg::api_put))
         .route("/api/appconfig/restart", post(appcfg::api_restart))

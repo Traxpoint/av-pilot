@@ -42,6 +42,7 @@ eintragen; die Nummern entsprechen den Schritten im Text.
 | 31 | [Statusanzeige für Wand- und Leitstellenbildschirme](anleitungen/31-statusanzeige.md) | alle (Anzeige-Links: Admins) |
 | 32 | [SSH-Zertifizierungsstelle: Anmeldung mit kurzlebigen SSH-Zertifikaten](anleitungen/32-ssh-zertifizierungsstelle.md) | Admins (eigenes Zertifikat: alle mit Rolle) |
 | 33 | [Inventarliste nach Gruppen: Anzahl je Gruppe, CSV und PDF](anleitungen/33-inventarliste.md) | alle |
+| 34 | [Einrichtungsassistent: die ersten Schritte als Admin](anleitungen/34-einrichtungsassistent.md) | Admins |
 
 **Einrichtung per Umgebungsvariablen** (seit v1.59 einfacher im Admin-Menü **Einstellungen**, Anleitung 27; sonst am Align Controller in der App-Verwaltung):
 

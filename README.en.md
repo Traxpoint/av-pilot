@@ -57,6 +57,7 @@ Docker container (image in the GitHub Container Registry, prepared for the **NET
 | **Certificates** | own certificate authority (X.509) for the web interface and for devices, no more browser warnings; **SSH CA** with short-lived SSH certificates per role and host certificates for devices with OpenSSH |
 | **Demo scenarios** | ready-made sample installations (control room, TV station, conference, arena …) with simulated devices, history and alerts for demos and training |
 | **Settings** | admin menu with every app parameter, including all environment variables: source (default/environment/admin menu), validation, restart with one click; network access changes must be confirmed after the restart, otherwise the old values come back |
+| **Setup wizard** | takes admins through the operating conditions and first settings after their first sign-in (second admin + 2FA, external backup, e-mail alerts, network, devices, monitoring, traps); checks for each step itself what is already done, can be reopened any time under Settings → More settings in the app |
 | **Interface** | German, English, French, Italian, Polish, Spanish, Czech, Danish, Swedish, Finnish, Dutch; light/dark, both fixable per user ([guide 30](docs/en/guides/30-personal-settings.md)); fully keyboard operable; multi-LAN for the controller's several network interfaces, Wi-Fi included |
 
 Users without admin rights see devices, state, history and traps read-only; see
@@ -247,6 +248,7 @@ click or what to enter. The same illustrated guides are built into the app: pres
 | 31 | [Status display](docs/en/guides/31-status-display.md) | devices and AV LAN per network interface with open alerts as an accessible full-screen page for wall and control-room screens; display link without sign-in, acknowledging with your own sign-in; widgets chosen per user |
 | 32 | [SSH certificate authority](docs/en/guides/32-ssh-ca.md) | short-lived SSH certificates instead of passwords, roles per user group, set up devices (OpenSSH) automatically, host certificates instead of trust on first use |
 | 33 | [Inventory list by group](docs/en/guides/33-inventory-list.md) | all devices broken down by group name with count and state per group; selectable columns, export as CSV (Excel) and print/PDF |
+| 34 | [Setup wizard](docs/en/guides/34-setup-wizard.md) | first steps as an admin: operating conditions, second admin, backup, e-mail, network, devices, monitoring, traps |
 | 24 | [Manuals and datasheets](docs/en/guides/24-manuals.md) | datasheets/manuals per manufacturer and model, bandwidth-limited download, available offline |
 
 <table>

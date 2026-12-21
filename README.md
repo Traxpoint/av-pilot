@@ -58,6 +58,7 @@ Geschrieben in Rust, läuft komplett offline.
 | **Zertifikate** | eigene Zertifizierungsstelle (X.509) für die Weboberfläche und für Geräte, keine Browserwarnungen mehr; **SSH-CA** mit kurzlebigen SSH-Zertifikaten je Rolle und Host-Zertifikaten für Geräte mit OpenSSH |
 | **Demo-Szenarien** | fertige Beispiel-Installationen (Leitstelle, TV-Sender, Konferenz, Arena …) mit simulierten Geräten, Verlauf und Alarmen für Vorführungen und Schulungen |
 | **Einstellungen** | Admin-Menü mit allen Parametern der App, auch sämtlichen Umgebungsvariablen: Herkunft (Standard/Umgebung/Admin-Menü), Prüfung, Neustart per Klick; Änderungen am Netzwerkzugang müssen nach dem Neustart bestätigt werden, sonst kommen die alten Werte zurück |
+| **Einrichtungsassistent** | Führt Admins nach der ersten Anmeldung durch Rahmenbedingungen und erste Einstellungen (zweiter Admin + 2FA, externe Sicherung, E-Mail-Alarme, Netzwerk, Geräte, Überwachung, Traps); prüft je Schritt selbst, was schon erledigt ist, jederzeit wieder unter Einstellungen → Weitere Einstellungen in der App |
 | **Oberfläche** | Deutsch, Englisch, Französisch, Italienisch, Polnisch, Spanisch, Tschechisch, Dänisch, Schwedisch, Finnisch, Niederländisch; hell/dunkel, beides pro Benutzer festlegbar ([Anleitung 30](docs/anleitungen/30-persoenliche-einstellungen.md)); komplett per Tastatur bedienbar; Multi-LAN für die mehreren Netzwerkschnittstellen des Controllers, auch WLAN |
 
 Benutzer ohne Admin-Recht sehen Geräte, Status, Verlauf und Traps nur lesend; alles Weitere
@@ -247,6 +248,7 @@ Markierungen zeigen, wo Sie klicken oder etwas eintragen.
 | 31 | [Statusanzeige](docs/anleitungen/31-statusanzeige.md) | Geräte und AV-LAN je Netzwerkschnittstelle mit offenen Alarmen als barrierearme Vollbildseite für Wand- und Leitstellenbildschirme; Anzeige-Link ohne Anmeldung, Quittieren mit eigener Anmeldung; Widgets je Benutzer wählen |
 | 32 | [SSH-Zertifizierungsstelle](docs/anleitungen/32-ssh-zertifizierungsstelle.md) | kurzlebige SSH-Zertifikate statt Passwörtern, Rollen je Benutzergruppe, Geräte (OpenSSH) automatisch einrichten, Host-Zertifikate statt Vertrauen beim ersten Kontakt |
 | 33 | [Inventarliste nach Gruppen](docs/anleitungen/33-inventarliste.md) | alle Geräte aufgeschlüsselt nach Gruppennamen mit Anzahl und Zustand je Gruppe; Spalten wählbar, Export als CSV (Excel) und Drucken/PDF |
+| 34 | [Einrichtungsassistent](docs/anleitungen/34-einrichtungsassistent.md) | erste Schritte als Admin: Rahmenbedingungen, zweiter Admin, Sicherung, E-Mail, Netzwerk, Geräte, Überwachung, Traps |
 | 24 | [Handbücher und Datenblätter](docs/anleitungen/24-handbuecher.md) | Datenblätter/Handbücher je Hersteller und Modell, Download bandbreitenbegrenzt, auch offline verfügbar |
 
 <table>

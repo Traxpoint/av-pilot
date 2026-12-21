@@ -1051,6 +1051,34 @@
   </div>
 </div>
 
+<!-- Modal: Einrichtungsassistent (Admins, seit v1.82) -->
+<div class="modal-backdrop hidden" id="modal-setup">
+  <div class="modal modal-setup" role="dialog" aria-modal="true" aria-labelledby="setup-title">
+    <div class="modal-title"><span id="setup-title" data-i18n="setup.title">Setup wizard</span> <span class="muted small" id="setup-progress"></span></div>
+    <div class="setup-wrap">
+      <nav class="setup-nav" id="setup-nav" aria-label="Steps"></nav>
+      <div class="setup-body" id="setup-body" tabindex="-1"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" id="btn-setup-later" data-i18n="setup.later">Later</button>
+      <label class="setup-auto"><input type="checkbox" id="setup-auto"> <span data-i18n="setup.noauto">Do not show automatically</span></label>
+      <span class="spacer"></span>
+      <button class="btn icon" id="btn-setup-refresh" data-icon="refresh-cw" data-icon-size="16" data-i18n-title="setup.refresh" title="Check again"></button>
+      <button class="btn" id="btn-setup-prev" data-i18n="setup.prev">Back</button>
+      <button class="btn primary" id="btn-setup-next" data-i18n="setup.next">Next</button>
+      <button class="btn primary hidden" id="btn-setup-finish" data-i18n="setup.finish">Finish setup</button>
+    </div>
+  </div>
+</div>
+
+<!-- Leiste: zurück zum Einrichtungsassistenten, während ein Dialog daraus offen ist -->
+<div id="setup-bar" class="setup-bar hidden" role="status">
+  <span class="setup-bar-icon" data-icon="list-checks" data-icon-size="18"></span>
+  <span id="setup-bar-text"></span>
+  <button class="btn small primary" id="btn-setup-back" data-i18n="setup.back">Back to the setup wizard</button>
+  <button class="btn small icon" id="btn-setup-bar-close" data-icon="x" data-icon-size="14" data-i18n-title="common.close" title="Close"></button>
+</div>
+
 <!-- Hinweis: geänderte Netzwerk-Einstellungen bestätigen -->
 <div id="acfg-guard" class="acfg-guard hidden" role="alert">
   <span class="acfg-guard-icon" data-icon="triangle-alert" data-icon-size="18"></span>

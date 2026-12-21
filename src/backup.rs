@@ -1499,6 +1499,7 @@ pub async fn api_download(
         .map_err(|_| ApiError::not_found("Sicherung nicht gefunden"))?;
     let len = file.metadata().await.map(|m| m.len()).unwrap_or(0);
     crate::api::audit_pub(&state, &headers, "backup.download", &name);
+    crate::setup::note_backup_exported(&state.data_dir);
     let stream = futures_util::stream::unfold(file, |mut f| async move {
         use tokio::io::AsyncReadExt;
         let mut buf = vec![0u8; 256 * 1024];
@@ -1660,6 +1661,7 @@ pub async fn api_copy(
     .await
     .map_err(|e| ApiError::internal(e.into()))?
     .map_err(bad)?;
+    crate::setup::note_backup_exported(&state.data_dir);
     crate::api::audit_pub(
         &state,
         &headers,
