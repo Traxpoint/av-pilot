@@ -4047,7 +4047,11 @@ pub async fn discovery_scan(
         })
         .take(64)
         .collect();
-    let nmos_res: std::collections::HashMap<std::net::IpAddr, Vec<crate::av::Evidence>> = {
+    #[allow(clippy::type_complexity)]
+    let nmos_res: std::collections::HashMap<
+        std::net::IpAddr,
+        (Vec<crate::av::Evidence>, Vec<crate::avvar::Variant>),
+    > = {
         let mut tasks = Vec::new();
         for (ip, port) in nmos_targets {
             let iface = iface.clone();
@@ -4058,8 +4062,43 @@ pub async fn discovery_scan(
         let mut m = std::collections::HashMap::new();
         for t in tasks {
             if let Ok((ip, ev)) = t.await {
-                if !ev.is_empty() {
+                if !ev.0.is_empty() || !ev.1.is_empty() {
                     m.insert(ip, ev);
+                }
+            }
+        }
+        m
+    };
+    // NDI-Hosts (mDNS _ndi._tcp oder TCP 5960): Discovery Server (5959) und Bridge (5990) prüfen
+    let ndi_res: std::collections::HashMap<std::net::IpAddr, Vec<crate::avvar::Variant>> = {
+        let mut cand: std::collections::BTreeSet<std::net::IpAddr> = passive
+            .iter()
+            .filter(|(ip, f)| {
+                target_set.contains(ip)
+                    && f.mdns
+                        .as_ref()
+                        .is_some_and(|m| m.services.contains("_ndi._tcp.local"))
+            })
+            .map(|(ip, _)| *ip)
+            .collect();
+        cand.extend(
+            hits.iter()
+                .filter(|h| h.port == 5960)
+                .filter_map(|h| h.host.parse::<std::net::IpAddr>().ok()),
+        );
+        let mut tasks = Vec::new();
+        for ip in cand.into_iter().take(64) {
+            let iface = iface.clone();
+            let wlan = crate::netif::via_wireless(ip, iface.as_deref(), &nets);
+            tasks.push(tokio::spawn(async move {
+                (ip, crate::avvar::probe_ndi(ip, iface, wlan).await)
+            }));
+        }
+        let mut m = std::collections::HashMap::new();
+        for t in tasks {
+            if let Ok((ip, v)) = t.await {
+                if !v.is_empty() {
+                    m.insert(ip, v);
                 }
             }
         }
@@ -4169,7 +4208,7 @@ pub async fn discovery_scan(
                 si.object_id.as_deref(),
             ));
         }
-        if let Some(ev) = nmos_res.get(ip) {
+        if let Some((ev, _)) = nmos_res.get(ip) {
             evidence.extend(ev.iter().cloned());
         }
         if let Some(pf) = pf {
@@ -4182,6 +4221,49 @@ pub async fn discovery_scan(
         }
         evidence.sort();
         evidence.dedup();
+        // Versionen/Varianten der erkannten Standards (NDI 5/HX, Milan, ST 2110-xx, IS-xx …)
+        let variants = {
+            use crate::avvar::{extend, from_mdns, from_text};
+            let ndi = evidence
+                .iter()
+                .any(|e| e.standard == crate::av::AvStandard::Ndi);
+            let mut v: Vec<crate::avvar::Variant> = Vec::new();
+            if let Some(pf) = pf {
+                extend(&mut v, pf.variants.iter().cloned());
+                if let Some(m) = &pf.mdns {
+                    extend(&mut v, from_mdns(m));
+                }
+            }
+            if let Some(m) = mf {
+                extend(&mut v, m.variants.iter().cloned());
+            }
+            if let Some((_, nv)) = nmos_res.get(ip) {
+                extend(&mut v, nv.iter().cloned());
+            }
+            if let Some(nv) = ndi_res.get(ip) {
+                extend(&mut v, nv.iter().cloned());
+            }
+            for h in &services {
+                if let Some(b) = &h.banner {
+                    extend(
+                        &mut v,
+                        from_text(b, &format!("Banner Port {}", h.port), ndi),
+                    );
+                }
+            }
+            if let Some((_, si)) = snmp_hit {
+                if let Some(d) = &si.descr {
+                    extend(&mut v, from_text(d, "sysDescr", ndi));
+                }
+            }
+            if let Some(p) = &platform {
+                extend(
+                    &mut v,
+                    from_text(&format!("{} {}", p.model, p.name), "Gerätename/Modell", ndi),
+                );
+            }
+            crate::avvar::finish(v, &evidence)
+        };
         hosts.push(json!({
             "host": ip_s,
             "mac": mac,
@@ -4196,6 +4278,7 @@ pub async fn discovery_scan(
             "more": mf.map(|m| m.lines.clone()).unwrap_or_default(),
             "standards": crate::av::standards_of(&evidence),
             "evidence": evidence,
+            "variants": variants,
             "device_id": known.get(&ip_s),
             // über welche Schnittstelle (LAN/WLAN) der Host erreichbar ist
             "via": match iface.as_deref() {

@@ -133,7 +133,8 @@ def wsd():
                 b"<d:Types>dn:NetworkVideoTransmitter tds:Device</d:Types>"
                 b"<d:Scopes>onvif://www.onvif.org/type/video_encoder onvif://www.onvif.org/type/ptz "
                 b"onvif://www.onvif.org/hardware/SRG-X400 onvif://www.onvif.org/name/Kamera%20Buehne "
-                b"onvif://www.onvif.org/mfr/Sony</d:Scopes>"
+                b"onvif://www.onvif.org/mfr/Sony onvif://www.onvif.org/Profile/Streaming "
+                b"onvif://www.onvif.org/Profile/T</d:Scopes>"
                 b"<d:XAddrs>http://10.81.0.3/onvif/device_service</d:XAddrs>"
                 b"</d:ProbeMatch></d:ProbeMatches></SOAP-ENV:Body></SOAP-ENV:Envelope>",
                 a,

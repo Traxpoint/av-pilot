@@ -97,6 +97,7 @@
       "key": "cam", "count": 8, "name": "Hörsaal {n} Kamera", "host": "10.205.22.11", "group": "Hörsäle/Hörsaal {n}",
       "vendor": "Aurion", "model": "PTZ-HD NDI", "location": "Hörsaal {n}, Rückwand",
       "evidence": [ ["ndi", "mDNS _ndi._tcp"] ], "tcp_port": 80,
+      "variants": [ ["ndi", "NDI|HX2"] ],
       "sim": { "cpu": 27, "temp": 42, "if_util": 8, "rtt": 2.0 },
       "events": [ { "n": 2, "m": "down", "every": 96, "at": 14.0, "dur": 20 } ]
     },

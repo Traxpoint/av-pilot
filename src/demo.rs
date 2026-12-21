@@ -210,6 +210,8 @@ pub struct DeviceSpec {
     pub sap: Vec<String>,
     pub lighting: Vec<String>,
     pub platform: Option<crate::platforms::PlatformInfo>,
+    /// [Standard, Anzeige] wie aus der Discovery (Versionen/Varianten, z. B. ["ndi", "NDI|HX3"])
+    pub variants: Vec<(String, String)>,
     pub sys_descr: Option<String>,
     pub sys_object_id: Option<String>,
     pub tcp_port: Option<u16>,
@@ -783,6 +785,12 @@ fn build_devices(sc: &Scenario, now: i64) -> Vec<Device> {
                 })
                 .collect();
             dev.evidence.sort();
+            // Versionen/Varianten: angegebene + abgeleitete (z. B. Dante + AES67 = AES67-Modus)
+            let given = d.variants.iter().filter_map(|(k, label)| {
+                AvStandard::from_key(&custom_key(sc, k))
+                    .map(|s| crate::avvar::var(s, label.clone(), "Demo-Szenario"))
+            });
+            dev.variants = crate::avvar::finish(given.collect(), &dev.evidence);
             dev.standards_manual = d
                 .manual
                 .iter()

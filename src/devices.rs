@@ -168,6 +168,8 @@ pub struct Device {
     pub lighting: Vec<String>,
     /// Hersteller-Daten (Crestron/AMX/Matrox/Lightware): Modell, Firmware, Rolle …
     pub platform: Option<crate::platforms::PlatformInfo>,
+    /// Versionen/Varianten der Standards aus der Discovery (NDI 5, Milan, IS-05 v1.1 …)
+    pub variants: Vec<crate::avvar::Variant>,
     pub sys_descr: Option<String>,
     pub sys_object_id: Option<String>,
     pub sys_name: Option<String>,
@@ -1857,6 +1859,7 @@ pub struct DeviceInput {
     pub sap_sessions: Option<Vec<String>>,
     pub lighting: Option<Vec<String>>,
     pub platform: Option<crate::platforms::PlatformInfo>,
+    pub variants: Option<Vec<crate::avvar::Variant>>,
     pub sys_descr: Option<String>,
     pub sys_object_id: Option<String>,
     pub sys_name: Option<String>,
@@ -2035,6 +2038,15 @@ fn apply_input(
             .filter(|n| !n.is_empty())
             .take(8)
             .collect();
+    }
+    // Varianten: je Standard ersetzt die neue Erkennung die alte, andere Standards bleiben
+    if let Some(list) = inp.variants {
+        let new = crate::avvar::clipped(list);
+        let stds: std::collections::BTreeSet<AvStandard> = new.iter().map(|v| v.standard).collect();
+        d.variants.retain(|v| !stds.contains(&v.standard));
+        crate::avvar::extend(&mut d.variants, new);
+        d.variants
+            .sort_by(|a, b| a.standard.cmp(&b.standard).then(a.label.cmp(&b.label)));
     }
     // Hersteller-Daten: neue Werte ergänzen/ersetzen die alten
     if let Some(p) = inp.platform {

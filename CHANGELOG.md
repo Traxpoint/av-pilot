@@ -6,6 +6,17 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.81.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.81.0) – 2026-12-21
+
+Versions and variants of AV standards in Discovery / Versionen und Varianten der AV-Standards in der Discovery
+
+- **Versionen und Varianten:** Discovery und Gerät zeigen neben dem Standard, soweit das Gerät es verrät, die Version bzw. Variante (Zusatz im Abzeichen, Tooltip mit Quelle, Stammdaten „Versionen/Varianten“): **NDI** 5/6 bzw. SDK-Version, NDI|HX/HX2/HX3, NDI Bridge (TCP 5990), NDI Discovery Server (TCP 5959); **Dante** AES67-Modus, Dante Domain Manager, Plattform (Brooklyn, Ultimo …) und Firmware aus mDNS-TXT; **AVB** Milan oder ohne Milan-Hinweis; **ST 2110**-20/-22/-30/-31/-40 aus SDP und IS-04-Flows; **NMOS** IS-04-Rolle und -Versionen, IS-05/-07/-08/-11/-12/-14 mit Version, HTTPS/IS-10; **ONVIF** Profil S/T/G/M/Q/C/A/D; **PJLink** Class 1/2; **PTP** Profil ST 2059-2 / AES67 / Default / 802.1AS (geschätzt) und PTPv2.1; **RDM** über Art-Net bzw. RDMnet; **Art-Net** 4, 3/4 oder I/II; **KNX** Tunneling, Routing, IP Secure.
+- Neu übernommene Angaben ersetzen je Standard die alten. Demo-Szenarien zeigen Beispiel-Varianten. Hilfe (F1) in allen elf Sprachen, Referenz und Anleitung 4 ergänzt.
+- **Tests:** neuer Simulator `variant_sim.py` (Netz 10.82.0.0/24), SIM-VAR-01 bis -07, SIM-MORE-01/-02/-04 erweitert, 9 neue Unit-Tests. Bisher nur mit Simulatoren getestet, nicht mit echter Hardware.
+- **Versions and variants:** Discovery and the device show the version or variant next to the standard where the device reveals it (addition in the badge, tooltip with source, master data "Versions/variants"): **NDI** 5/6 or SDK version, NDI|HX/HX2/HX3, NDI Bridge (TCP 5990), NDI Discovery Server (TCP 5959); **Dante** AES67 mode, Dante Domain Manager, platform (Brooklyn, Ultimo …) and firmware from mDNS TXT; **AVB** Milan or no Milan hint; **ST 2110**-20/-22/-30/-31/-40 from SDP and IS-04 flows; **NMOS** IS-04 role and versions, IS-05/-07/-08/-11/-12/-14 with version, HTTPS/IS-10; **ONVIF** profile S/T/G/M/Q/C/A/D; **PJLink** Class 1/2; **PTP** profile ST 2059-2 / AES67 / default / 802.1AS (estimated) and PTPv2.1; **RDM** over Art-Net or RDMnet; **Art-Net** 4, 3/4 or I/II; **KNX** tunnelling, routing, IP Secure.
+- Newly taken-over entries replace the old ones per standard. Demo scenarios show example variants. Help (F1) in all eleven languages, reference and guide 4 updated.
+- **Tests:** new simulator `variant_sim.py` (network 10.82.0.0/24), SIM-VAR-01 to -07, SIM-MORE-01/-02/-04 extended, 9 new unit tests. Tested with simulators only so far, not with real hardware.
+
 ## [1.80.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.80.1) – 2026-12-20
 
 Clearer inventory list, PDF in A4 portrait with cover and indexes / Übersichtlichere Inventarliste, PDF in A4 hoch mit Deckblatt und Verzeichnissen

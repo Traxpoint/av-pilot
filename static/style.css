@@ -1003,6 +1003,11 @@ svg.lucide-icon { display: block; flex-shrink: 0; }
   border: 1px solid color-mix(in srgb, var(--av) 45%, transparent);
 }
 .av-badge.compact { padding: 1px 3px; }
+.av-badge .av-var {
+  font-weight: 500; padding-left: 5px; margin-left: 1px;
+  border-left: 1px solid color-mix(in srgb, var(--av) 45%, transparent);
+  white-space: normal;
+}
 .av-dot {
   display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 6px;
   color: color-mix(in srgb, var(--av) 80%, var(--fg)); background: color-mix(in srgb, var(--av) 16%, transparent);

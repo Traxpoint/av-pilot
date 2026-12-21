@@ -1540,7 +1540,7 @@ function drawDevViewHead(root, d, loading, ro, entry) {
   if (d.demo) name.appendChild(el("span", "demo-badge", t("demo.badge")));
   txt.appendChild(name);
   txt.appendChild(el("div", "muted", [d.host, d.group, d.kind_effective ? t("kind." + d.kind_effective) : ""].filter(Boolean).join(" · ")));
-  if ((d.standards || []).length) txt.appendChild(avBadges(d.standards, d.evidence));
+  if ((d.standards || []).length) txt.appendChild(avBadges(d.standards, d.evidence, false, d.variants));
   head.appendChild(txt);
   if (!loading) {
     const acts = el("div", "devview-actions");
@@ -3761,11 +3761,22 @@ function avBadge(key, opts = {}) {
   return b;
 }
 
-function avBadges(keys, evidence, compact) {
+// Versionen/Varianten eines Standards (NDI 5, NDI|HX3, Milan, IS-05 v1.1 …) als Text
+function avVariants(key, variants) {
+  return (variants || []).filter((v) => v.standard === key);
+}
+
+function avBadges(keys, evidence, compact, variants) {
   const wrap = el("span", "av-badges");
   for (const k of keys || []) {
     const why = (evidence || []).filter((e) => e.standard === k).map((e) => e.source).join(", ");
-    wrap.appendChild(avBadge(k, { compact, why }));
+    const b = avBadge(k, { compact, why });
+    const vs = avVariants(k, variants);
+    if (vs.length) {
+      if (!compact) b.appendChild(el("span", "av-var", vs.map((v) => v.label).join(" · ")));
+      b.title += `\n${t("av.variant")}: ` + vs.map((v) => `${v.label} (${v.source})`).join(", ");
+    }
+    wrap.appendChild(b);
   }
   return wrap;
 }
@@ -3890,7 +3901,7 @@ async function runDiscoveryScan() {
       }
       if (h.device_id) tdHost.appendChild(el("div", "pill-known", t("disc.known")));
       const tdStd = el("td");
-      tdStd.appendChild(avBadges(h.standards, h.evidence));
+      tdStd.appendChild(avBadges(h.standards, h.evidence, false, h.variants));
       const tdSvc = el("td", "disc-svcs");
       for (const s of h.services || []) {
         const proto = PORT_PROTO[s.port];
@@ -3955,6 +3966,7 @@ async function importDiscovered() {
       sap_sessions: h.sap_sessions || [],
       lighting: lightLines(h.light).map((l) => `${l.tag}: ${l.text}`).concat((h.more || []).map((m) => `${m.tag}: ${m.text}`)),
       platform: h.platform || undefined,
+      variants: h.variants || [],
     };
     const pl = h.platform;
     if (pl) {
@@ -4507,7 +4519,7 @@ function devRowContent(row, d) {
   main.appendChild(el("span", "dev-row-name", d.name));
   main.appendChild(el("span", "dev-row-host muted", d.host));
   row.appendChild(main);
-  row.appendChild(avBadges((d.standards || []).filter((k) => k !== first), d.evidence, true));
+  row.appendChild(avBadges((d.standards || []).filter((k) => k !== first), d.evidence, true, d.variants));
 }
 
 function devRow(d, depth) {
@@ -4555,7 +4567,7 @@ function renderDevDetail() {
   const ht = el("div", "dev-head-text");
   ht.appendChild(el("div", "dev-head-name", d.name || t("dev.new.title")));
   if (d.host) ht.appendChild(el("div", "muted", [d.host, d.vendor, d.model].filter(Boolean).join(" · ")));
-  ht.appendChild(avBadges(d.standards, d.evidence));
+  ht.appendChild(avBadges(d.standards, d.evidence, false, d.variants));
   if (d.demo) {
     const db = el("span", "demo-badge", t("demo.badge"));
     db.title = t("demo.badge.title");
@@ -5073,7 +5085,7 @@ function devForm(d) {
     const nl = field(t("dev.f.notes"), notes);
     nl.classList.add("full");
     f.appendChild(nl);
-    if (d.sys_descr || (d.services || []).length || (d.mdns_names || []).length || (d.lighting || []).length || d.platform) {
+    if (d.sys_descr || (d.services || []).length || (d.mdns_names || []).length || (d.lighting || []).length || d.platform || (d.variants || []).length) {
       const dl = el("dl", "about-list dev-facts");
       const add = (k, v) => { if (v) { dl.appendChild(el("dt", "", k)); dl.appendChild(el("dd", "", v)); } };
       add("sysName", d.sys_name);
@@ -5084,6 +5096,7 @@ function devForm(d) {
       add("SAP", (d.sap_sessions || []).join(", "));
       add(t("dev.f.lighting"), (d.lighting || []).join(" | "));
       add(t("dev.f.platform"), platformText(d.platform));
+      add(t("dev.f.variants"), (d.variants || []).map((v) => `${(AV_BY_KEY[v.standard] || {}).label || v.standard}: ${v.label}`).join(" | "));
       add(t("dev.f.lastseen"), d.last_seen ? new Date(d.last_seen * 1000).toLocaleString() : "");
       f.appendChild(dl);
     }

@@ -60,6 +60,15 @@ Pro Host sehen Sie die erkannten **AV-Standards**, die offenen **Dienste** (Port
 ein erkanntes Banner) und die Antwort auf die **SNMP**-Abfrage (`sysName`, `sysDescr`). Geräte,
 die schon im Inventar sind, tragen den Hinweis „im Inventar“ und sind nicht angehakt.
 
+Hinter dem Namen eines Standards steht, soweit das Gerät es verrät, die **Version oder Variante**,
+z. B. „NDI · NDI|HX3“, „Dante · AES67-Modus aktiv“, „NMOS · IS-04 v1.3 · IS-05 v1.1“, „ST 2110 ·
+ST 2110-20 (Video unkomprimiert)“, „PTP · SMPTE ST 2059-2“ oder „Art-Net · Art-Net 4“. Der Tooltip
+nennt die Quelle. Nach dem Übernehmen stehen die Angaben am Gerät (Abzeichen im Kopf und Stammdaten
+„Versionen/Varianten“). Welche Varianten erkannt werden, steht in der
+[Referenz](../referenz/geraete-snmp.md).
+
+![Discovery: Versionen und Varianten in den Abzeichen](../bilder/90-discovery-varianten.png)
+
 6. Gewünschte Hosts anhaken und **Ausgewählte zu Geräten hinzufügen** klicken.
 
 Die Geräte stehen danach im [Gerätebaum](03-geraet-anlegen.md#gerätebaum-lesen), zunächst

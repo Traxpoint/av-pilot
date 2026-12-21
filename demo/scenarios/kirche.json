@@ -76,12 +76,14 @@
       "key": "cam", "count": 3, "name": "Kamera {n}", "host": "10.207.20.11", "group": "Livestream",
       "vendor": "Aurion", "model": "PTZ-HD NDI", "location": "{n} = Empore / Seitenschiff / Altar",
       "evidence": [ ["ndi", "mDNS _ndi._tcp"] ], "tcp_port": 80,
+      "variants": [ ["ndi", "NDI|HX3"] ],
       "sim": { "cpu": 26, "temp": 41, "if_util": 10, "rtt": 2.0 }
     },
     {
       "key": "enc", "name": "Streaming-Encoder", "host": "10.207.20.30", "group": "Livestream",
       "vendor": "Kestrel Broadcast", "model": "Stream Box HD", "location": "Empore", "kind": "video",
       "evidence": [ ["ndi", "mDNS _ndi._tcp"] ],
+      "variants": [ ["ndi", "NDI 5"] ],
       "sim": { "cpu": 52, "temp": 54, "if_util": 14, "rtt": 1.5 },
       "events": [ { "m": "cpu", "v": 91, "every": 168, "at": 154.0, "dur": 20 } ]
     },
@@ -90,6 +92,7 @@
       "vendor": "Generic", "model": "Workstation", "location": "Empore", "kind": "server",
       "sys_descr": "Windows 11 Pro", "tcp_port": 3389,
       "evidence": [ ["ndi", "mDNS _ndi._tcp"] ],
+      "variants": [ ["ndi", "NDI 6"], ["ndi", "NDI Bridge"] ],
       "sim": { "cpu": 30, "mem": 52, "disk": 58, "rtt": 1.4 }
     },
     {
@@ -111,7 +114,8 @@
     {
       "key": "ln", "count": 2, "name": "Licht-Node {n}", "host": "10.207.40.21", "group": "Licht",
       "vendor": "Lumenhaus", "model": "Node 4 sACN", "location": "{n} = Altarraum / Kirchenschiff",
-      "evidence": [ ["sacn", "sACN-Empfänger"], ["artnet", "ArtPollReply"] ], "sim": { "temp": 37, "rtt": 1.5 }
+      "evidence": [ ["sacn", "sACN-Empfänger"], ["artnet", "ArtPollReply"] ], "sim": { "temp": 37, "rtt": 1.5 },
+      "variants": [ ["artnet", "Art-Net 4"] ]
     },
     {
       "key": "air", "name": "AirPlay Gemeindesaal", "host": "10.207.50.10", "group": "Gemeindesaal",

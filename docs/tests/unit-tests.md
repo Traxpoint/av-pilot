@@ -7,7 +7,7 @@ Die Unit-Tests stehen direkt im Quelltext (`#[cfg(test)] mod tests` am Ende jede
 Sie laufen ohne Netz und ohne externe Dienste mit `cargo test --locked` (Stufe `unit`).
 Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Test im jeweiligen Modul.
 
-**Anzahl:** 342 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
+**Anzahl:** 351 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
 
 | Modul | Bereich | Tests |
 |---|---|---|
@@ -19,7 +19,8 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`audit`](#audit) | Audit-Log: Rotation, Aufbewahrung, Pseudonymisierung | 5 |
 | [`auth`](#auth) | Anmeldung, Passwort-Hashing, TOTP, Sitzungen, Login-Bremse, Gruppenrechte | 33 |
 | [`av`](#av) | AV-/Licht-Erkennung aus mDNS, SAP/SDP, QDP, Ports, OUI, sysDescr, sACN/Art-Net | 14 |
-| [`avmore`](#avmore) | Weitere Standards: PTP, PSN, ONVIF, SSDP/UPnP, KNX, PJLink, VISCA, Ember+, LLDP | 11 |
+| [`avmore`](#avmore) | Weitere Standards: PTP, PSN, ONVIF, SSDP/UPnP, KNX, PJLink, VISCA, Ember+, LLDP | 14 |
+| [`avvar`](#avvar) |  | 6 |
 | [`backup`](#backup) |  | 12 |
 | [`ca`](#ca) |  | 8 |
 | [`crypto_tests`](#cryptotests) | TLS-Krypto-Provider (main.rs) | 1 |
@@ -218,16 +219,32 @@ Datei: [`src/avmore.rs`](../../src/avmore.rs) – Weitere Standards: PTP, PSN, O
 | Test | Geprüftes Verhalten |
 |---|---|
 | `ember_s101_keepalive` | Ember+: S101-Rahmen, CRC-CCITT, Maskierung, Keep-Alive |
+| `knx_routing_and_secure_variants` | KNXnet/IP: Dienstfamilien der Suchantwort → Tunneling, Routing, KNX IP Secure mit Version |
 | `knx_search_and_response` | KNXnet/IP: SEARCH_REQUEST und SEARCH_RESPONSE (Name, MAC, Seriennr., Individualadresse) |
 | `lldp_index` | LLDP-MIB: Index der Management-Adresse |
+| `onvif_profiles_from_scopes` | ONVIF: Profile S/T/G/Q aus den WS-Discovery-Scopes |
 | `pjlink_probe_against_fake_projector` | PJLink: Begrüßung und Abfrage gegen einen simulierten Projektor |
 | `pjlink_values` | PJLink: Antwortwerte, ERR-Antworten, Suche %2ACKN |
 | `psn_info_packet_name` | PosiStageNet: Info-Paket mit Systemname, Datenpaket |
 | `ptp_announce_and_grandmaster` | PTP: Announce/Delay_Req, Grandmaster/Follower, Clock-ID-Hersteller |
+| `ptp_profile_guess` | PTP-Profil aus Domain und Intervallen (ST 2059-2, AES67, Default, 802.1AS) und PTPv2.1 aus dem Kopf |
 | `ssdp_and_upnp_description` | SSDP-Antwort, UPnP-Gerätebeschreibung, LOCATION nur zum antwortenden Host |
 | `visca_version_reply` | VISCA over IP: CAM_VersionInq und Antwort (Hersteller, Modell, ROM) |
 | `wsd_probe_match` | ONVIF WS-Discovery: Probe und ProbeMatch (Name, Modell, Hersteller), Windows-WSD ignoriert |
 | `xml_first_ignores_prefix_and_case` | XML-Hilfe: erstes Element ohne Namensraum-Präfix, Entitäten |
+
+## avvar
+
+Datei: [`src/avvar.rs`](../../src/avvar.rs) – 
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `finish_derives_and_filters` | Zusammenführen: Dante + AES67 = AES67-Modus, AVB ohne Milan, nur erkannte Standards, genauere NDI-Angabe gewinnt |
+| `mdns_variants` | Varianten aus mDNS: Dante-Firmware/Plattform (TXT), NMOS-Rolle/IS-04-Versionen/HTTPS, NDI|HX aus dem Namen |
+| `ndi_text_variants` | NDI-Varianten aus Namen/Texten: NDI|HX/HX2/HX3, NDI 5/5.6/6, Bridge, SDK-Version; „NDI 4K“ ist keine Version |
+| `nmos_bodies` | NMOS: IS-05/IS-07 mit Version aus Device-Controls, IS-04-Versionsliste, API-Liste, ST 2110 aus Flows |
+| `other_text_variants` | Varianten aus Texten: Milan, RDMnet, ST 2110-Teile, Art-Net 4, PJLink Class |
+| `sdp_parts` | ST 2110-20/-22/-30/-40 aus SDP-Medienzeilen; reines AES67 zählt nicht als ST 2110-30 |
 
 ## backup
 

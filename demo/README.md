@@ -54,6 +54,7 @@ Liste `FILES`). Ein neues Szenario = neue Datei + Eintrag in `FILES`; der Unit-T
       "kind": "",                                // leer = automatisch, sonst switch|audio|video|dsp|control|lighting|server|other
       "evidence": [ ["ipmx", "NMOS IS-04 …"] ],  // Standard + Quelle wie aus der Discovery; eigene Standards als "c_<id>"
       "mdns": [], "sap": [], "lighting": [], "services": [ [6970, "Banner"] ],
+      "variants": [ ["ipmx", "…"], ["nmos", "IS-05 v1.1"] ],  // Versionen/Varianten (Anzeige wie aus der Discovery)
       "platform": { "platform": "crestron", "make": "Crestron", "model": "…", "role": "control", "firmware": "…" },
       "sys_descr": "…", "sys_object_id": "1.3.6.1.4.1.4526.…",
       "tcp_port": 22,

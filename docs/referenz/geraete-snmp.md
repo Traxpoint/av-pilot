@@ -104,6 +104,27 @@ werden nie gekürzt; dann sind nur neue Geräte gesperrt, beim Start steht eine 
   nach kurzer Pause ein zweites Mal, wenn Port 50002 gerade von einer Mediensteuerung belegt ist (der
   Port nimmt nur eine Verbindung an).
 
+  **Versionen und Varianten** (seit v1.81): Zu vielen Standards zeigt AV Pilot zusätzlich die Version
+  bzw. Variante – in der Discovery und am Gerät als Zusatz im Standard-Abzeichen (Tooltip mit Quelle),
+  in den Stammdaten unter „Versionen/Varianten“. Ermittelt wird nur, was die Geräte ohnehin melden:
+
+  | Standard | Varianten | Quelle |
+  |---|---|---|
+  | NDI | NDI 5/6 (bzw. SDK-Version wie 5.6), NDI\|HX, HX2, HX3, NDI Bridge, NDI Discovery Server | mDNS-Name/TXT, Modell, sysDescr, Banner; TCP 5959 (Discovery Server) und 5990 (Bridge) werden bei NDI-Geräten kurz geprüft |
+  | Dante | AES67-Modus aktiv, Dante Domain Manager (Server), Plattform (Brooklyn II/3, Ultimo, Broadway …), Firmware | SAP/SDP zusammen mit Dante, mDNS `_dante-ddm-*`, TXT `router_info`/`router_vers` |
+  | AVB | Milan bzw. „AVB (ohne Milan-Hinweis)“ | Text „Milan“ in Name/Modell/sysDescr (AVDECC selbst ist Layer 2 und über IP nicht sichtbar) |
+  | SMPTE ST 2110 | -20 (Video), -22 (komprimiert), -30 (Audio), -31 (AES3), -40 (Daten/ANC) | SDP-Medienzeilen (SAP), IS-04-Flows (`media_type`), Text |
+  | NMOS | IS-04 Node/Registry/Query mit Versionen, IS-05/-07/-08/-11/-12/-14 mit Version, HTTPS, IS-10 | mDNS-Dienst + TXT `api_ver`/`api_proto`/`api_auth`, Node-API `/x-nmos/`, Device-Controls |
+  | ONVIF | Profil S, T, G, M, Q, C, A, D | WS-Discovery-Scopes `onvif://www.onvif.org/Profile/…` |
+  | PJLink | Class 1 / Class 2 | `%1CLSS ?`, Antwort auf die Class-2-Suche `%2SRCH` |
+  | PTP | SMPTE ST 2059-2, AES67-Medienprofil, IEEE 1588 Default, IEEE 802.1AS; PTPv2.1 | Domain und Nachrichtenintervalle (Schätzung, im Tooltip „vermutet“), `minorVersionPTP` |
+  | RDM | RDM über Art-Net, RDMnet (E1.33), RDM (E1.20) | ArtPollReply/ArtTodData, mDNS `_rdmnet._tcp`, Text |
+  | Art-Net | Art-Net 4, Art-Net 3/4, Art-Net I/II | Status2/Status3 der ArtPollReply |
+  | KNX | Tunneling, Routing, KNX IP Secure (je mit Version) | Dienstfamilien der KNXnet/IP-Suchantwort |
+
+  Beim Hinzufügen bzw. erneuten Übernehmen eines Geräts ersetzen neue Angaben eines Standards die alten,
+  andere Standards bleiben. Getestet mit simulierten Geräten (`variant_sim.py`), nicht mit echter Hardware.
+
   **Eigene AV-Standards** (seit v1.42, Stern-Symbol über dem Baum, nur Admins): Name, Beschreibung,
   Icon/Farbe, optional Gerätetyp und Erkennungsmerkmale – TCP-Ports, mDNS-Diensttypen, MAC-Präfixe,
   Stichwörter (Banner, sysDescr, mDNS-Name, Modell), sysObjectID-Präfixe und bis zu zwei HTTP(S)-Abfragen

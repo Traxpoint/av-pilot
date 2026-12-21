@@ -53,6 +53,21 @@ pub struct MoreFinding {
     pub lines: Vec<MoreLine>,
     /// Gerätedaten ohne Plattform (fließen beim Übernehmen in `Device.platform`)
     pub info: PlatformInfo,
+    /// Versionen/Varianten (PTP-Profil, ONVIF-Profile, PJLink-Klasse, KNX-Dienste)
+    pub variants: Vec<crate::avvar::Variant>,
+    /// zuletzt gesehene PTP-Werte (für die Profilschätzung)
+    #[serde(skip)]
+    ptp: PtpSeen,
+}
+
+/// PTP-Werte eines Hosts über mehrere Nachrichten.
+#[derive(Debug, Clone, Default)]
+struct PtpSeen {
+    domain: Option<u8>,
+    sync: Option<i8>,
+    announce: Option<i8>,
+    transport: u8,
+    minor: u8,
 }
 
 impl MoreFinding {
@@ -81,6 +96,13 @@ impl MoreFinding {
         self.info.merge(p);
     }
 
+    fn var(&mut self, standard: AvStandard, label: &str, source: String) {
+        crate::avvar::push(
+            &mut self.variants,
+            crate::avvar::var(standard, label, source),
+        );
+    }
+
     pub fn merge(&mut self, o: MoreFinding) {
         for e in o.evidence {
             if !self.evidence.contains(&e) {
@@ -93,6 +115,7 @@ impl MoreFinding {
             }
         }
         self.info.merge(o.info);
+        crate::avvar::extend(&mut self.variants, o.variants);
     }
 
     /// Gerätedaten, falls etwas bekannt ist.
@@ -176,6 +199,12 @@ pub struct PtpMsg {
     pub domain: u8,
     pub clock_id: [u8; 8],
     pub announce: Option<PtpAnnounce>,
+    /// transportSpecific (1 = IEEE 802.1AS/gPTP)
+    pub transport: u8,
+    /// minorVersionPTP (1 = IEEE 1588-2019)
+    pub minor: u8,
+    /// logMessageInterval (0x7F = nicht angegeben)
+    pub log_interval: i8,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -214,6 +243,9 @@ pub fn parse_ptp(buf: &[u8]) -> Option<PtpMsg> {
         domain: buf[4],
         clock_id,
         announce,
+        transport: buf[0] >> 4,
+        minor: buf[1] >> 4,
+        log_interval: buf[33] as i8,
     })
 }
 
@@ -222,7 +254,72 @@ pub fn clock_oui(id: &[u8; 8]) -> Option<String> {
     (id[3] == 0xff && id[4] == 0xfe).then(|| mac_str(&id[..3]))
 }
 
+/// PTP-Profil aus Domain und Intervallen schätzen (Standardwerte der Profile):
+/// SMPTE ST 2059-2: Domain 127, Announce 2^-2 s, Sync 2^-3 s; AES67-Medienprofil: Domain 0,
+/// Sync 2^-3 s, Announce 2 s; IEEE 1588 Default: Sync 1 s, Announce 2 s; 802.1AS: transportSpecific 1.
+pub fn ptp_profile(
+    domain: Option<u8>,
+    sync: Option<i8>,
+    announce: Option<i8>,
+    transport: u8,
+) -> Option<(&'static str, String)> {
+    if transport == 1 {
+        return Some(("IEEE 802.1AS (gPTP)", "transportSpecific 1".into()));
+    }
+    if domain == Some(127) {
+        return Some(("SMPTE ST 2059-2", "Domain 127 (Vorgabe ST 2059-2)".into()));
+    }
+    if let Some(a) = announce.filter(|a| *a <= -2) {
+        return Some((
+            "SMPTE ST 2059-2",
+            format!("Announce-Intervall 2^{a} s (Vorgabe ST 2059-2)"),
+        ));
+    }
+    if let Some(s) = sync.filter(|s| *s <= -1) {
+        return Some((
+            "AES67-Medienprofil",
+            format!("Sync-Intervall 2^{s} s (Vorgabe AES67)"),
+        ));
+    }
+    if sync == Some(0) && announce.is_none_or(|a| a >= 0) {
+        return Some((
+            "IEEE 1588 Default-Profil",
+            "Sync-Intervall 1 s (Vorgabe Default-Profil)".into(),
+        ));
+    }
+    None
+}
+
 fn record_ptp(f: &mut MoreFinding, m: &PtpMsg) {
+    // Profil-Schätzung: Intervalle nur aus Sync/Announce (0x7F = keine Angabe)
+    f.ptp.domain = Some(m.domain);
+    f.ptp.transport = f.ptp.transport.max(m.transport);
+    f.ptp.minor = f.ptp.minor.max(m.minor);
+    if m.log_interval != 0x7f {
+        match m.kind {
+            0x00 => f.ptp.sync = Some(m.log_interval),
+            0x0b => f.ptp.announce = Some(m.log_interval),
+            _ => {}
+        }
+    }
+    let p = f.ptp.clone();
+    if let Some((label, why)) = ptp_profile(p.domain, p.sync, p.announce, p.transport) {
+        // eine Profilangabe je Host: neuere Schätzung ersetzt die alte
+        f.variants
+            .retain(|v| !(v.standard == AvStandard::Ptp && v.source.starts_with("PTP-Profil")));
+        f.var(
+            AvStandard::Ptp,
+            label,
+            format!("PTP-Profil (vermutet): {why}"),
+        );
+    }
+    if p.minor >= 1 {
+        f.var(
+            AvStandard::Ptp,
+            "PTPv2.1 (IEEE 1588-2019)",
+            "PTP-Kopf minorVersionPTP 1".into(),
+        );
+    }
     let role = match (m.kind, &m.announce) {
         (0x0b, Some(a)) if a.gm_id == m.clock_id => "Grandmaster",
         (0x0b, _) | (0x00, _) | (0x08, _) | (0x09, _) => "Leader (Master)",
@@ -360,6 +457,28 @@ pub fn parse_wsd(text: &str) -> Option<MoreFinding> {
             "hardware" if info.model.is_empty() => info.model = v,
             "mfr" | "manufacturer" if info.make.is_empty() => info.make = v,
             "type" if !v.is_empty() && kinds.len() < 4 => kinds.push(v),
+            "profile" => {
+                // „Profile/Streaming“ = Profil S, sonst Buchstabe („Profile/T“, „Profile/Q/Operational“)
+                let raw = rest.split('/').nth(1).unwrap_or("").to_ascii_lowercase();
+                let label = match raw.as_str() {
+                    "streaming" | "s" => Some("Profil S (Video-Streaming)"),
+                    "t" => Some("Profil T (Video, H.265, Ereignisse)"),
+                    "g" => Some("Profil G (Aufzeichnung)"),
+                    "m" => Some("Profil M (Metadaten/Analyse)"),
+                    "q" => Some("Profil Q (Schnelleinrichtung)"),
+                    "c" => Some("Profil C (Zutrittskontrolle)"),
+                    "a" => Some("Profil A (Zutrittsrechte)"),
+                    "d" => Some("Profil D (Zutrittsperipherie)"),
+                    _ => None,
+                };
+                if let Some(l) = label {
+                    f.var(
+                        AvStandard::Onvif,
+                        l,
+                        format!("WS-Discovery-Scope {}", clean(sc, 80)),
+                    );
+                }
+            }
             _ => {}
         }
     }
@@ -533,6 +652,42 @@ pub fn parse_knx(buf: &[u8]) -> Option<(Option<Ipv4Addr>, PlatformInfo, String)>
     Some((ip, p, format!("Individualadresse {addr}")))
 }
 
+/// Unterstützte Dienstfamilien (DIB 0x02 nach dem Geräte-DIB) einer KNX-Suchantwort →
+/// Tunneling/Routing/Secure mit Version.
+pub fn knx_variants(buf: &[u8]) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    let Some(dev_len) = buf.get(14).map(|x| *x as usize) else {
+        return out;
+    };
+    let mut pos = 14 + dev_len;
+    // Antwort kann mehrere DIBs haben (erweiterte Suche): bis zum Familien-DIB laufen
+    while let (Some(len), Some(typ)) = (buf.get(pos), buf.get(pos + 1)) {
+        let len = *len as usize;
+        if len < 2 {
+            break;
+        }
+        if *typ == 0x02 {
+            let Some(d) = buf.get(pos + 2..pos + len) else {
+                break;
+            };
+            let (pairs, _) = d.as_chunks::<2>();
+            for &[fam, ver] in pairs {
+                let label = match fam {
+                    0x04 => format!("Tunneling (v{ver})"),
+                    0x05 => format!("Routing (v{ver})"),
+                    0x09 => format!("KNX IP Secure (v{ver})"),
+                    0x07 => format!("Fernkonfiguration (v{ver})"),
+                    _ => continue,
+                };
+                out.push((label, format!("KNX-Suchantwort Dienstfamilie 0x{fam:02X}")));
+            }
+            break;
+        }
+        pos += len;
+    }
+    out
+}
+
 // ---------------------------------------------------------------------------
 // PJLink (TCP/UDP 4352)
 // ---------------------------------------------------------------------------
@@ -698,7 +853,16 @@ async fn probe_pjlink(ip: IpAddr, iface: Option<&str>, wlan: bool) -> Option<Mor
                 "%1NAME" => info.name = v,
                 "%1INF1" => info.make = v,
                 "%1INF2" => info.model = v,
-                _ => parts.push(format!("Klasse {v}")),
+                _ => {
+                    if v == "1" || v == "2" {
+                        f.var(
+                            AvStandard::Pjlink,
+                            &format!("Class {v}"),
+                            "PJLink %1CLSS".into(),
+                        );
+                    }
+                    parts.push(format!("Klasse {v}"))
+                }
             }
         }
     } else if g.starts_with("PJLINK 1") {
@@ -1061,6 +1225,9 @@ pub async fn multicast_probe(
                     t.retain(|x| !x.is_empty());
                     f.line("KNX", t.join(" · "));
                     f.set_info(info);
+                    for (label, why) in knx_variants(&b6[..n]) {
+                        f.var(AvStandard::Knx, &label, why);
+                    }
                 }
             },
             r = recv!(pj, b7) => if let Ok((n, from)) = r {
@@ -1068,6 +1235,8 @@ pub async fn multicast_probe(
                     if let Some(mac) = parse_pjlink_ackn(&b7[..n]) {
                         let f = found.entry(from.ip()).or_default();
                         f.ev(AvStandard::Pjlink, "PJLink-Suche (UDP 4352)");
+                        // Suche %2SRCH gibt es erst ab Class 2
+                        f.var(AvStandard::Pjlink, "Class 2", "Antwort auf PJLink-Suche %2SRCH".into());
                         f.set_info(PlatformInfo { mac, ..Default::default() });
                     }
                 }
@@ -1462,6 +1631,76 @@ mod tests {
         assert_eq!(p.serial, "00C501020304");
         assert_eq!(extra, "Individualadresse 1.1.5");
         assert!(parse_knx(&r[..40]).is_none());
+        let v: Vec<String> = knx_variants(&r).into_iter().map(|x| x.0).collect();
+        assert_eq!(v, vec!["Tunneling (v1)"]);
+    }
+
+    #[test]
+    fn knx_routing_and_secure_variants() {
+        let mut r = vec![0u8; 14];
+        let mut dib = vec![0x36, 0x01];
+        dib.resize(0x36, 0);
+        r.extend_from_slice(&dib);
+        r.extend_from_slice(&[0x0a, 0x02, 0x02, 0x02, 0x04, 0x02, 0x05, 0x02, 0x09, 0x01]);
+        let v: Vec<String> = knx_variants(&r).into_iter().map(|x| x.0).collect();
+        assert_eq!(
+            v,
+            vec!["Tunneling (v2)", "Routing (v2)", "KNX IP Secure (v1)"]
+        );
+        assert!(knx_variants(&r[..20]).is_empty());
+    }
+
+    #[test]
+    fn ptp_profile_guess() {
+        assert_eq!(
+            ptp_profile(Some(127), Some(-3), Some(-2), 0).unwrap().0,
+            "SMPTE ST 2059-2"
+        );
+        assert_eq!(
+            ptp_profile(Some(0), Some(-3), Some(-2), 0).unwrap().0,
+            "SMPTE ST 2059-2"
+        );
+        assert_eq!(
+            ptp_profile(Some(0), Some(-3), Some(1), 0).unwrap().0,
+            "AES67-Medienprofil"
+        );
+        assert_eq!(
+            ptp_profile(Some(0), Some(0), Some(1), 0).unwrap().0,
+            "IEEE 1588 Default-Profil"
+        );
+        assert_eq!(
+            ptp_profile(Some(0), None, None, 1).unwrap().0,
+            "IEEE 802.1AS (gPTP)"
+        );
+        assert!(ptp_profile(Some(0), None, None, 0).is_none());
+        // aus Nachrichten: Announce Domain 127 → ST 2059-2, PTPv2.1
+        let mut b = ptp_announce(true);
+        b[1] = 0x12;
+        b[33] = (-2i8) as u8;
+        let m = parse_ptp(&b).unwrap();
+        assert_eq!((m.minor, m.log_interval), (1, -2));
+        let mut f = MoreFinding::default();
+        record_ptp(&mut f, &m);
+        let l: Vec<&str> = f.variants.iter().map(|v| v.label.as_str()).collect();
+        assert_eq!(l, vec!["SMPTE ST 2059-2", "PTPv2.1 (IEEE 1588-2019)"]);
+    }
+
+    #[test]
+    fn onvif_profiles_from_scopes() {
+        let resp = "<d:ProbeMatch><d:Types>dn:NetworkVideoTransmitter</d:Types>\
+<d:Scopes>onvif://www.onvif.org/Profile/Streaming onvif://www.onvif.org/Profile/T onvif://www.onvif.org/Profile/G onvif://www.onvif.org/Profile/Q/Operational</d:Scopes>\
+</d:ProbeMatch>";
+        let f = parse_wsd(resp).unwrap();
+        let l: Vec<&str> = f.variants.iter().map(|v| v.label.as_str()).collect();
+        assert_eq!(
+            l,
+            vec![
+                "Profil S (Video-Streaming)",
+                "Profil T (Video, H.265, Ereignisse)",
+                "Profil G (Aufzeichnung)",
+                "Profil Q (Schnelleinrichtung)"
+            ]
+        );
     }
 
     #[test]
