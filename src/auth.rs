@@ -1451,6 +1451,18 @@ impl Auth {
             .unwrap_or(false)
     }
 
+    /// Einrichtungsassistent: (aktive Admins, davon mit TOTP, aktive Benutzer gesamt).
+    pub fn admin_counts(&self) -> (usize, usize, usize) {
+        let file = self.file.rd();
+        let active: Vec<&User> = file.users.iter().filter(|u| u.enabled).collect();
+        let admins: Vec<&&User> = active
+            .iter()
+            .filter(|u| Self::user_is_admin(&file, &u.username))
+            .collect();
+        let totp = admins.iter().filter(|u| u.totp_secret.is_some()).count();
+        (admins.len(), totp, active.len())
+    }
+
     /// Erster aktivierter Admin (z. B. als Besitzer migrierter Altdaten).
     pub fn first_admin_username(&self) -> Option<String> {
         let file = self.file.rd();

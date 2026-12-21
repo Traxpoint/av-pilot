@@ -13,6 +13,8 @@ const { launch, mark, shot, BASE } = require('./lib');
   await shot(page, '02-erster-passwortwechsel');
   await page.evaluate(() => document.querySelectorAll('.doc-mark').forEach(e => e.remove()));
   await page.click('#btn-pwchange'); await page.waitForTimeout(1500);
+  // Seit v1.82 erscheint danach der Einrichtungsassistent (eigene Bilder: t_setup.js) – für die leere Startseite schließen
+  if (await page.$('#modal-setup:not(.hidden)')) { await page.click('#btn-setup-later'); await page.waitForTimeout(300); }
   await shot(page, '03-startseite-leer');
   await browser.close();
 })();

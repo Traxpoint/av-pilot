@@ -6,6 +6,17 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.82.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.82.0) – 2026-12-21
+
+Setup wizard for admins / Einrichtungsassistent für Admins
+
+- **Einrichtungsassistent:** öffnet sich für Admins nach der ersten Anmeldung (nach dem Passwortwechsel) und zeigt die Rahmenbedingungen (Version, Betrieb im Align AppHub, Netzwerkmodus, feste Obergrenze 500 Geräte, freier Speicher, Sitzungsdauer, Sicherung bei Updates) und neun Schritte: zweiter Admin + 2FA, externe Sicherung, E-Mail-Alarme, Netzwerk, Geräte, Überwachung, Traps, Extras. Den Stand je Schritt erkennt die App selbst (erledigt / teilweise / offen); Hinweis-Schritte lassen sich abhaken. Jede Aktion öffnet den passenden Dialog, eine Leiste führt zurück. „Nicht mehr automatisch anzeigen“, jederzeit wieder unter Einstellungen → Weitere Einstellungen in der App.
+- Das Herunterladen oder Kopieren einer Komplett-Sicherung wird als externe Sicherung vermerkt. Neue API `GET/PUT /api/setup` (nur Admins), Fortschritt in `setup-wizard.json`. Texte und Hilfe (F1) in allen elf Sprachen, neue Anleitung 34.
+- **Tests:** API-SETUP-01 bis -06, UI-37, UI-01 erweitert, 4 neue Unit-Tests.
+- **Setup wizard:** opens for admins after the first sign-in (after the password change) and shows the operating conditions (version, running in the Align AppHub, network mode, fixed cap of 500 devices, free space, session lifetime, backup on updates) and nine steps: second admin + 2FA, external backup, e-mail alerts, network, devices, monitoring, traps, extras. The app detects the state of each step itself (done / partly / open); hint steps can be ticked off. Each action opens the matching dialog, a bar leads back. "Do not show automatically", reopen any time under Settings → More settings in the app.
+- Downloading or copying a full backup is noted as an external backup. New API `GET/PUT /api/setup` (admins only), progress in `setup-wizard.json`. Texts and help (F1) in all eleven languages, new guide 34.
+- **Tests:** API-SETUP-01 to -06, UI-37, UI-01 extended, 4 new unit tests.
+
 ## [1.81.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.81.0) – 2026-12-21
 
 Versions and variants of AV standards in Discovery / Versionen und Varianten der AV-Standards in der Discovery

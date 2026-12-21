@@ -32,6 +32,9 @@ Nothing else can be used until you have set it.
 > **Tip:** create a second admin right away ([guide 8](08-users-and-roles.md)). A forgotten admin
 > password can only be reset by another admin.
 
+After that, admins see the **setup wizard** with the first steps for operation
+([guide 34](34-setup-wizard.md)).
+
 ## The main window
 
 ![Main window with toolbar and sidebar](../../../static/help/en/main.png)

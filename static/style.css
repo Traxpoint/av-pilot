@@ -1820,3 +1820,47 @@ textarea.mono, input.mono, .mono { font-family: ui-monospace, monospace; font-si
   #inv-print .inv-p-entry .h { color: #555; white-space: nowrap; }
 }
 .inv-cols-box.right { left: auto; right: 0; }
+
+/* ---------- Einrichtungsassistent (seit v1.82) ---------- */
+.modal-setup { width: min(1020px, 96vw); height: min(720px, 92vh); display: flex; flex-direction: column; }
+.modal-setup .modal-title .muted { font-weight: 400; margin-left: 8px; }
+.setup-wrap { flex: 1; min-height: 0; display: grid; grid-template-columns: 280px 1fr; border-top: 1px solid var(--border); }
+.setup-nav { display: flex; flex-direction: column; gap: 2px; padding: 10px 8px; border-right: 1px solid var(--border); overflow-y: auto; background: var(--bg); }
+.setup-nav-item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 10px; border: 0; border-radius: 6px; background: none; color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
+.setup-nav-item:hover { background: var(--hover); }
+.setup-nav-item.active { background: var(--active); font-weight: 600; box-shadow: inset 3px 0 0 var(--accent); }
+.setup-nav-ic { display: inline-flex; color: var(--muted); }
+.setup-nav-item.st-ok .setup-nav-ic { color: var(--green); }
+.setup-nav-t { flex: 1; min-width: 0; }
+.setup-pill { flex-shrink: 0; display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; white-space: nowrap; border: 1px solid var(--border); color: var(--muted); }
+.setup-pill.st-ok { color: var(--green); border-color: var(--green); }
+.setup-pill.st-partial { color: var(--orange); border-color: var(--orange); }
+.setup-pill.st-open { color: var(--red); border-color: var(--red); }
+.setup-body { padding: 18px 22px; overflow-y: auto; outline: none; }
+.setup-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.setup-head h3 { font-size: 18px; }
+.setup-intro { line-height: 1.5; margin-bottom: 14px; max-width: 72ch; }
+.setup-facts { display: grid; grid-template-columns: minmax(160px, max-content) 1fr; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; margin-bottom: 14px; }
+.setup-fact { display: contents; }
+.setup-fact > span { padding: 7px 12px; border-bottom: 1px solid var(--border); background: var(--bg2); line-height: 1.4; }
+.setup-fact:last-child > span { border-bottom: 0; }
+.setup-fact-k { color: var(--muted); }
+.setup-fact.warn .setup-fact-v { color: var(--orange); font-weight: 600; }
+.setup-tips { margin: 0 0 14px 20px; line-height: 1.5; max-width: 76ch; }
+.setup-tips li { margin-bottom: 4px; }
+.setup-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.setup-acts .btn.with-icon { display: inline-flex; align-items: center; gap: 6px; }
+.setup-manual { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1px dashed var(--border); border-radius: var(--radius); cursor: pointer; }
+.setup-summary { list-style: none; display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+.setup-summary li { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg2); cursor: pointer; }
+.setup-summary li .setup-pill { min-width: 90px; text-align: center; }
+.setup-auto { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); margin-left: 8px; }
+.setup-bar { position: fixed; bottom: 12px; left: 12px; z-index: 940; display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: var(--radius); border: 1px solid var(--accent); background: var(--bg2); box-shadow: 0 6px 24px rgba(0,0,0,.35); font-size: 13px; max-width: min(860px, 96vw); }
+.setup-bar-icon { color: var(--accent); display: inline-flex; }
+@media (max-width: 760px) {
+  .setup-wrap { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  .setup-nav { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--border); }
+  .setup-nav-item { width: auto; white-space: nowrap; }
+  .setup-nav-item .setup-pill, .setup-nav-t { display: none; }
+  .setup-nav-item.active .setup-nav-t { display: inline; }
+}

@@ -66,6 +66,15 @@ describe("Weboberfläche im Browser", opt, () => {
     await page.click("#btn-pwchange");
     await page.waitForSelector("#modal-pwchange", { state: "hidden" });
     await page.waitForSelector("#welcome");
+    // Danach öffnet sich für Admins der Einrichtungsassistent; „Nicht mehr automatisch zeigen“
+    // hält ihn für die folgenden Tests geschlossen (UI-37 prüft ihn ausführlich).
+    await page.waitForSelector("#modal-setup:not(.hidden)");
+    await Promise.all([
+      page.waitForResponse((r) => r.url().endsWith("/api/setup") && r.request().method() === "PUT"),
+      page.check("#setup-auto"),
+    ]);
+    await page.click("#btn-setup-later");
+    await page.waitForSelector("#modal-setup", { state: "hidden" });
     await page.context().close();
   });
 
@@ -684,7 +693,7 @@ describe("Weboberfläche im Browser", opt, () => {
     assert.ok(await page.isDisabled("#acfg-row-DATA_DIR input"));
     // Weitere Einstellungen: Karte öffnet Logging → Einstellungen
     await page.click('[data-acfg-tab="more"]');
-    assert.equal(await page.locator(".acfg-more-card").count(), 11);
+    assert.equal(await page.locator(".acfg-more-card").count(), 12);
     await page.locator(".acfg-more-card", { hasText: "Logging" }).click();
     await page.waitForSelector("#modal-logs:not(.hidden) #log-settings:not(.hidden)");
     assert.ok(await page.isHidden("#modal-appcfg"));
@@ -737,6 +746,7 @@ describe("Weboberfläche im Browser", opt, () => {
     const pbase = `http://127.0.0.1:${proxy.address().port}${PFX}`;
     try {
       const admin = await setupAdmin({ ...app2, base: pbase });
+      await admin.put("/api/setup", { dismissed: true }); // Einrichtungsassistent nicht automatisch (UI-37)
       const c = await admin.post("/api/connections", { id: "", name: "UI-Proxy-Telnet", protocol: "telnet", host: "127.0.0.1", port: dev.address().port, username: "", auth_method: "password", password: "", notes: "", post_login: [], forwards: [], allowed_groups: [] });
       assert.ok(c.status < 300, c.text);
       const page = await newPage();
@@ -840,6 +850,7 @@ describe("Weboberfläche im Browser", opt, () => {
     let app2 = await startApp();
     try {
       let admin = await setupAdmin(app2);
+      await admin.put("/api/setup", { dismissed: true }); // Einrichtungsassistent nicht automatisch (UI-37)
       const g = (await admin.post("/api/user-groups", { name: "UI-Verzeichnis-Admins", admin: true })).json;
       await admin.put("/api/ldap/config", { enabled: false, server: "ad.example.test", port: 389, group_mapping_exact: [["Technik", g.id]] });
       await admin.put("/api/oidc", { enabled: false, issuer: "", client_id: "", group_mapping_exact: [["technik", g.id]] });
@@ -1143,6 +1154,41 @@ describe("Weboberfläche im Browser", opt, () => {
     for (const id of ids) await admin.del(`/api/devices/${id}`);
   });
 
+  test("UI-37 Einrichtungsassistent: Status je Schritt, Hinweis abhaken, Sprung in Dialog und zurück, Abschließen", async () => {
+    const admin = await setupAdminApi();
+    await admin.put("/api/setup", { reset: true });
+    const page = await newPage("de-DE");
+    await uiLogin(page);
+    // Erscheint automatisch beim ersten offenen Schritt (nach dem Zurücksetzen: Willkommen)
+    await page.waitForSelector("#modal-setup:not(.hidden)");
+    assert.equal(await page.getAttribute("#setup-nav .active", "data-step"), "welcome");
+    assert.equal(await page.locator("#setup-nav [data-step]").count(), 10);
+    assert.ok(await page.locator('#setup-nav [data-step="mail"] .setup-pill.st-open').count(), "E-Mail nicht als offen markiert");
+    // Hinweis-Schritt „Netzwerk“ von Hand abhaken
+    await page.click('#setup-nav [data-step="network"]');
+    await Promise.all([
+      page.waitForResponse((r) => r.url().endsWith("/api/setup") && r.request().method() === "PUT"),
+      page.check("#setup-body .setup-manual input"),
+    ]);
+    await page.waitForSelector('#setup-nav [data-step="network"] .setup-pill.st-ok');
+    assert.ok((await admin.get("/api/setup")).json.progress.done.includes("network"));
+    // Aktion öffnet den passenden Dialog, die Leiste führt zurück
+    await page.click('#setup-nav [data-step="mail"]');
+    await page.click("#setup-body .setup-acts button");
+    await page.waitForSelector("#setup-bar:not(.hidden)");
+    assert.ok(await page.locator("#modal-setup.hidden").count());
+    await page.click("#btn-setup-back");
+    await page.waitForSelector("#modal-setup:not(.hidden)");
+    assert.equal(await page.getAttribute("#setup-nav .active", "data-step"), "mail");
+    // Bis zum Ende blättern und abschließen
+    await page.click('#setup-nav [data-step="done"]');
+    await page.click("#btn-setup-finish");
+    await page.waitForSelector("#modal-setup", { state: "hidden" });
+    const p = (await admin.get("/api/setup")).json.progress;
+    assert.ok(p.finished_at > 0 && p.dismissed, JSON.stringify(p));
+    await page.context().close();
+  });
+
   test("UI-13 Keine JavaScript-Fehler über alle Browser-Tests", () => {
     assert.deepEqual(errors, []);
   });
@@ -1154,6 +1200,7 @@ async function setupAdminApi() {
   const { login, client } = await import("../lib/harness.mjs");
   const r = await login(app.base, "admin", ADMIN_PASSWORD);
   apiAdmin = r.status === 200 ? client(app.base, r.json.token) : await setupAdmin(app);
+  if (r.status !== 200) await apiAdmin.put("/api/setup", { dismissed: true });
   return apiAdmin;
 }
 

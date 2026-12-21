@@ -986,6 +986,7 @@ async function loadState() {
   // Geräte-Reiter: Verbindungen haben sich evtl. geändert (Klick-Aktion je Gerät)
   if (SIDE.tab === "devs") loadSideDevices(!SIDE.loaded);
   renderForwardsStatus();
+  maybeAutoSetup();
 }
 
 function groupById(id) { return S.groups.find((g) => g.id === id); }
@@ -9939,6 +9940,8 @@ function buildHelp() {
 // die roten Nummern im Bild entsprechen den <ol class="hs">-Schritten in help.g.<id>.s<n>.
 const HELP_GUIDES = [
   { id: "start", icon: "log-in", steps: ["login", "pwchange", "main"] },
+  // Einrichtungsassistent für Admins (Bilder: scripts/doku-screenshots/t_setup.js)
+  { id: "setup", icon: "list-checks", admin: true, steps: ["setup-1", "setup-2", "setup-3"] },
   { id: "conn", icon: "plus", steps: ["conn"] },
   { id: "devview", icon: "activity", steps: ["devview", "devview2"] },
   // Inventarliste nach Gruppen (Bilder: scripts/doku-screenshots/s_inventory.js)
@@ -10536,8 +10539,263 @@ async function revertAppcfgGuard() {
   } catch (e) { toast(e.message, "error"); }
 }
 
+// ---------------------------------------------------------------------------
+// Einrichtungsassistent für Admins (seit v1.82): Rahmenbedingungen und erste
+// Einstellungen. Erscheint nach der Anmeldung, bis ein Admin ihn abschließt oder
+// „nicht mehr automatisch zeigen“ wählt; jederzeit über Einstellungen → Weitere
+// Einstellungen. Status je Schritt erkennt der Server (GET /api/setup).
+// ---------------------------------------------------------------------------
+const SETUP = { data: null, idx: 0, auto: false, checked: false };
+const SETUP_ICONS = {
+  welcome: "info", admins: "users", backup: "archive", mail: "mail", network: "network",
+  devices: "radar", monitoring: "activity", traps: "radio-tower", extras: "settings", done: "check",
+};
+
+function setupSteps() {
+  return [...((SETUP.data && SETUP.data.steps) || []), { id: "done", status: "info" }];
+}
+
+// Nach dem Laden der App: Admins sehen den Assistenten, solange er nicht erledigt ist
+async function maybeAutoSetup() {
+  if (SETUP.checked || !S.isAdmin || S.openAccess || S.mustChangePassword) return;
+  SETUP.checked = true;
+  try {
+    const d = await api("/api/setup");
+    if (d.progress && d.progress.dismissed) return;
+    SETUP.auto = true;
+    SETUP.data = d;
+    const first = d.steps.findIndex((s) => s.status === "open" || s.status === "partial");
+    SETUP.idx = first < 0 ? 0 : first;
+    showSetup();
+  } catch (_) { /* kein Admin oder Server älter: still */ }
+}
+
+async function openSetupWizard(step) {
+  SETUP.auto = false;
+  await loadSetup();
+  if (step) {
+    const i = setupSteps().findIndex((s) => s.id === step);
+    if (i >= 0) SETUP.idx = i;
+  }
+  showSetup();
+}
+
+async function loadSetup() {
+  try { SETUP.data = await api("/api/setup"); } catch (e) { toast(e.message, "error"); throw e; }
+}
+
+function showSetup() {
+  $("#setup-bar").classList.add("hidden");
+  $("#setup-auto").checked = !!(SETUP.data && SETUP.data.progress && SETUP.data.progress.dismissed);
+  renderSetup();
+  $("#modal-setup").classList.remove("hidden");
+  $("#setup-body").focus();
+}
+
+function setupStatusText(st) {
+  return t("setup.st." + st);
+}
+
+function setupFactRow(label, value, kind) {
+  const r = el("div", "setup-fact" + (kind ? " " + kind : ""));
+  r.appendChild(el("span", "setup-fact-k", label));
+  r.appendChild(el("span", "setup-fact-v", value));
+  return r;
+}
+
+function onOff(v) { return v ? t("setup.on") : t("setup.off"); }
+
+function renderSetup() {
+  const steps = setupSteps();
+  if (SETUP.idx >= steps.length) SETUP.idx = steps.length - 1;
+  const nav = $("#setup-nav");
+  nav.innerHTML = "";
+  nav.setAttribute("aria-label", t("setup.nav"));
+  steps.forEach((s, i) => {
+    const b = el("button", "setup-nav-item" + (i === SETUP.idx ? " active" : "") + " st-" + s.status);
+    b.type = "button";
+    b.dataset.step = s.id;
+    if (i === SETUP.idx) b.setAttribute("aria-current", "step");
+    b.innerHTML = `<span class="setup-nav-ic">${inlineIcon(s.status === "ok" ? "circle-check" : SETUP_ICONS[s.id] || "circle", 16)}</span>` +
+      `<span class="setup-nav-t">${esc(t("setup." + s.id + ".title"))}</span>` +
+      (s.id === "done" ? "" : `<span class="setup-pill st-${s.status}">${esc(setupStatusText(s.status))}</span>`);
+    b.onclick = () => { SETUP.idx = i; renderSetup(); };
+    nav.appendChild(b);
+  });
+  const s = steps[SETUP.idx];
+  const f = (SETUP.data && SETUP.data.facts) || {};
+  const body = $("#setup-body");
+  body.innerHTML = "";
+  const head = el("div", "setup-head");
+  head.appendChild(el("h3", "", t("setup." + s.id + ".title")));
+  if (s.id !== "done") head.appendChild(el("span", "setup-pill st-" + s.status, setupStatusText(s.status)));
+  body.appendChild(head);
+  body.appendChild(el("p", "setup-intro", t("setup." + s.id + ".intro", { limit: f.device_limit, port: f.trap_port })));
+  const facts = el("div", "setup-facts");
+  const acts = [];
+  const go = (label, iconName, fn) => acts.push({ label, iconName, fn });
+  switch (s.id) {
+    case "welcome":
+      facts.appendChild(setupFactRow(t("setup.f.access"), f.apphub ? t("setup.f.access.app", { p: (f.base_path || "") + "/" }) : t("setup.f.access.own", { m: f.tls_mode })));
+      facts.appendChild(setupFactRow(t("setup.f.net"), t("setup.f.net." + (f.network_mode === "bridge" ? "bridge" : "host")), f.network_mode === "bridge" ? "warn" : ""));
+      facts.appendChild(setupFactRow(t("setup.f.limit"), t("setup.f.limit.v", { n: f.devices, limit: f.device_limit })));
+      facts.appendChild(setupFactRow(t("setup.f.disk"), t("setup.f.disk.v", { free: f.free_bytes == null ? "?" : fmtSize(f.free_bytes), used: fmtSize(f.data_bytes || 0) }), f.free_bytes != null && f.free_bytes < 10 * 1024 ** 3 ? "warn" : ""));
+      if (f.apphub) facts.appendChild(setupFactRow(t("setup.f.ram"), t("setup.f.ram.v")));
+      facts.appendChild(setupFactRow(t("setup.f.sessions"), t("setup.f.sessions.v", { h: f.session_idle_hours, d: f.session_max_days })));
+      facts.appendChild(setupFactRow(t("setup.f.updates"), t("setup.f.updates.v") + (f.auto_backup ? "" : " " + t("setup.f.updates.noauto")), f.auto_backup ? "" : "warn"));
+      if (f.apphub) facts.appendChild(setupFactRow(t("setup.f.license"), t("setup.f.license.v")));
+      facts.appendChild(setupFactRow(t("setup.f.version"), f.version || S.version || ""));
+      break;
+    case "admins":
+      facts.appendChild(setupFactRow(t("setup.f.admins"), String(f.admins), f.admins < 2 && !f.ldap && !f.oidc ? "warn" : ""));
+      facts.appendChild(setupFactRow(t("setup.f.owntotp"), onOff(f.own_totp), f.own_totp ? "" : "warn"));
+      facts.appendChild(setupFactRow(t("setup.f.dir"), t("setup.f.dir.v", { l: onOff(f.ldap), o: onOff(f.oidc) })));
+      go(t("setup.a.newuser"), "user-plus", async () => { await openSecurityModal(); openUserModal(); });
+      go(t("setup.a.totp"), "shield-check", () => openSecurityModal());
+      break;
+    case "backup":
+      facts.appendChild(setupFactRow(t("setup.f.manual"), f.manual_backups ? t("setup.f.manual.v", { n: f.manual_backups, t: fmtTime(f.last_manual_backup) }) : t("setup.none"), f.manual_backups ? "" : "warn"));
+      facts.appendChild(setupFactRow(t("setup.f.exported"), f.backup_exported_at ? fmtTime(f.backup_exported_at) : t("setup.f.exported.no"), f.backup_exported_at ? "" : "warn"));
+      facts.appendChild(setupFactRow(t("setup.f.autobk"), onOff(f.auto_backup)));
+      go(t("setup.a.backup"), "archive", () => openArchiveModal());
+      break;
+    case "mail": {
+      const smtp = f.smtp_host && f.smtp_from;
+      facts.appendChild(setupFactRow(t("setup.f.smtp"), smtp ? t("setup.f.smtp.ok") : t("setup.f.smtp.no"), smtp ? "" : "warn"));
+      facts.appendChild(setupFactRow(t("setup.f.recipients"), String(f.mail_recipients), f.mail_recipients ? "" : "warn"));
+      facts.appendChild(setupFactRow(t("setup.f.alertmail"), onOff(f.alert_mail), f.alert_mail ? "" : "warn"));
+      facts.appendChild(setupFactRow(t("setup.f.sent"), String(f.mail_sent_total || 0)));
+      if (f.mail_last_error) facts.appendChild(setupFactRow(t("setup.f.mailerr"), f.mail_last_error, "warn"));
+      go(t("setup.a.smtp"), "mail", () => openSmtpSettings());
+      go(t("setup.a.recipients"), "sliders-horizontal", async () => { await openDevicesModal("devices"); $("#btn-dev-thresholds").click(); });
+      break;
+    }
+    case "network":
+      facts.appendChild(setupFactRow(t("setup.f.net"), t("setup.f.net." + (f.network_mode === "bridge" ? "bridge" : "host")), f.network_mode === "bridge" ? "warn" : ""));
+      facts.appendChild(setupFactRow(t("setup.f.out"), t("setup.f.out.v")));
+      facts.appendChild(setupFactRow(t("setup.f.in"), t("setup.f.in.v", { port: f.trap_port })));
+      go(t("setup.a.lan"), "network", async () => { await openDevicesModal("devices"); $("#btn-dev-status").click(); });
+      go(t("setup.a.disc"), "radar", () => openDiscoveryModal());
+      break;
+    case "devices":
+      facts.appendChild(setupFactRow(t("setup.f.limit"), t("setup.f.limit.v", { n: f.devices, limit: f.device_limit }), f.devices ? "" : "warn"));
+      go(t("setup.a.disc"), "radar", () => openDiscoveryModal());
+      go(t("setup.a.newdev"), "plus", async () => { await openDevicesModal("devices"); $("#btn-dev-new").click(); });
+      break;
+    case "monitoring":
+      facts.appendChild(setupFactRow(t("setup.f.monitored"), t("setup.f.monitored.v", { n: f.monitored, m: f.devices }), f.monitored ? "" : "warn"));
+      facts.appendChild(setupFactRow(t("setup.f.poll"), f.poll_default ? t("setup.f.poll.v", { s: f.poll_default }) : t("setup.off")));
+      facts.appendChild(setupFactRow(t("setup.f.alerts"), onOff(f.alerts_enabled), f.alerts_enabled ? "" : "warn"));
+      go(t("setup.a.thresholds"), "sliders-horizontal", async () => { await openDevicesModal("devices"); $("#btn-dev-thresholds").click(); });
+      go(t("setup.a.devices"), "network-tree", () => openDevicesModal("devices"));
+      break;
+    case "traps":
+      facts.appendChild(setupFactRow(t("setup.f.trap"), f.trap_enabled ? t("setup.f.trap.v", { port: f.trap_port }) : t("setup.off")));
+      facts.appendChild(setupFactRow(t("setup.f.trapsrx"), f.traps_received ? t("setup.f.trapsrx.yes") : t("setup.f.trapsrx.no"), f.traps_received ? "" : "warn"));
+      go(t("setup.a.traps"), "radio-tower", async () => { await openDevicesModal("devices"); $("#btn-dev-traps").click(); });
+      break;
+    case "extras":
+      facts.appendChild(setupFactRow(t("setup.f.ntp"), onOff(f.ntp)));
+      facts.appendChild(setupFactRow(t("setup.f.heartbeat"), onOff(f.heartbeat)));
+      facts.appendChild(setupFactRow(t("setup.f.weballow"), f.web_allow ? t("setup.f.weballow.yes") : t("setup.f.weballow.no")));
+      facts.appendChild(setupFactRow(t("setup.f.archive"), f.archive_targets ? String(f.archive_targets) : t("setup.none")));
+      facts.appendChild(setupFactRow(t("setup.f.peer"), onOff(f.peer)));
+      go(t("setup.a.appcfg"), "settings", () => openAppcfgModal());
+      go(t("setup.a.users"), "users", () => openSecurityModal());
+      go(t("setup.a.status"), "monitor", async () => { await openDevicesModal("devices"); $("#btn-dev-status").click(); });
+      break;
+    case "done": {
+      const list = el("ul", "setup-summary");
+      for (const x of setupSteps().slice(0, -1)) {
+        const li = el("li", "st-" + x.status);
+        li.innerHTML = `<span class="setup-pill st-${x.status}">${esc(setupStatusText(x.status))}</span> ${esc(t("setup." + x.id + ".title"))}`;
+        li.onclick = () => { SETUP.idx = setupSteps().findIndex((y) => y.id === x.id); renderSetup(); };
+        list.appendChild(li);
+      }
+      body.appendChild(list);
+      body.appendChild(el("p", "muted small", t("setup.done.again")));
+      break;
+    }
+  }
+  if (facts.children.length) body.appendChild(facts);
+  const tips = t("setup." + s.id + ".tips", { port: f.trap_port, limit: f.device_limit });
+  if (tips && tips !== "setup." + s.id + ".tips") {
+    const ul = el("ul", "setup-tips");
+    for (const line of tips.split("\n")) if (line.trim()) ul.appendChild(el("li", "", line.trim()));
+    body.appendChild(ul);
+  }
+  if (acts.length) {
+    const row = el("div", "setup-acts");
+    for (const a of acts) {
+      const b = el("button", "btn with-icon");
+      b.type = "button";
+      b.innerHTML = inlineIcon(a.iconName, 16) + `<span>${esc(a.label)}</span>`;
+      b.onclick = async () => {
+        $("#modal-setup").classList.add("hidden");
+        $("#setup-bar-text").textContent = t("setup.bar", { n: SETUP.idx + 1, m: steps.length, s: t("setup." + s.id + ".title") });
+        $("#setup-bar").classList.remove("hidden");
+        try { await a.fn(); } catch (e) { toast(e.message, "error"); }
+      };
+      row.appendChild(b);
+    }
+    body.appendChild(row);
+  }
+  if (s.manual) {
+    const lab = el("label", "setup-manual");
+    const cb = el("input"); cb.type = "checkbox"; cb.id = "setup-manual-cb";
+    cb.checked = s.status === "ok";
+    cb.onchange = async () => {
+      try {
+        SETUP.data = await api("/api/setup", { method: "PUT", json: { done: { [s.id]: cb.checked } } });
+        renderSetup();
+      } catch (e) { toast(e.message, "error"); cb.checked = !cb.checked; }
+    };
+    lab.appendChild(cb);
+    lab.appendChild(el("span", "", t("setup.manual." + s.id)));
+    body.appendChild(lab);
+  }
+  $("#btn-setup-prev").disabled = SETUP.idx === 0;
+  const last = SETUP.idx === steps.length - 1;
+  $("#btn-setup-next").classList.toggle("hidden", last);
+  $("#btn-setup-finish").classList.toggle("hidden", !last);
+  $("#setup-progress").textContent = t("setup.progress", { n: SETUP.idx + 1, m: steps.length, open: (SETUP.data && SETUP.data.open) || 0 });
+}
+
+async function closeSetup() {
+  $("#modal-setup").classList.add("hidden");
+  $("#setup-bar").classList.add("hidden");
+}
+
+async function setupSetAuto() {
+  const dismissed = $("#setup-auto").checked;
+  try { SETUP.data = await api("/api/setup", { method: "PUT", json: { dismissed } }); } catch (e) { toast(e.message, "error"); }
+}
+
+async function finishSetup() {
+  try {
+    SETUP.data = await api("/api/setup", { method: "PUT", json: { finished: true } });
+    closeSetup();
+    toast(t("setup.finished"), "ok");
+  } catch (e) { toast(e.message, "error"); }
+}
+
+function setupSetup() {
+  $("#btn-setup-prev").onclick = () => { if (SETUP.idx > 0) { SETUP.idx--; renderSetup(); } };
+  $("#btn-setup-next").onclick = () => { SETUP.idx++; renderSetup(); };
+  $("#btn-setup-finish").onclick = finishSetup;
+  $("#btn-setup-later").onclick = closeSetup;
+  $("#btn-setup-refresh").onclick = async () => { await loadSetup(); renderSetup(); };
+  $("#setup-auto").onchange = setupSetAuto;
+  $("#btn-setup-back").onclick = async () => { await loadSetup().catch(() => {}); showSetup(); };
+  $("#btn-setup-bar-close").onclick = () => $("#setup-bar").classList.add("hidden");
+  $("#modal-setup").addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { e.stopPropagation(); closeSetup(); }
+  });
+}
+
 // Reiter „Weitere Einstellungen“: Einstellungen, die in der App selbst liegen
 const ACFG_MORE = [
+  { id: "setup", icon: "list-checks", go: () => openSetupWizard() },
   { id: "users", icon: "users", go: () => openSecurityModal() },
   { id: "smtp", icon: "mail", go: () => openSmtpSettings() },
   { id: "logs", icon: "scroll-text", go: async () => { await openLogsModal(); showLogTab("settings"); } },
@@ -11239,6 +11497,7 @@ function init() {
   setupGlobalKeys();
   setupLogs();
   setupAppcfg();
+  setupSetup();
 
   (async () => {
     const st = await refreshAuthStatus();

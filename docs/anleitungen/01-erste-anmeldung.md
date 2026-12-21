@@ -32,6 +32,9 @@ lässt sich nichts anderes bedienen.
 > **Tipp:** Legen Sie gleich einen zweiten Admin an ([Anleitung 8](08-benutzer-und-rollen.md)).
 > Ein vergessenes Admin-Passwort kann nur ein anderer Admin zurücksetzen.
 
+Danach öffnet sich für Admins der **Einrichtungsassistent** mit den ersten Schritten für den Betrieb
+([Anleitung 34](34-einrichtungsassistent.md)).
+
 ## Das Hauptfenster
 
 ![Hauptfenster mit Symbolleiste und Seitenleiste](../bilder/04-hauptfenster.png)

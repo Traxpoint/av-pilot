@@ -135,6 +135,11 @@ als Linux-Pakete (.deb/.rpm/tar.gz) – siehe „Linux-Pakete“ unten. Windows/
   CSV exportInventoryCsv (BOM, „;“, CRLF, invCsvField mit Formel-Schutz), Drucken printInventory → #inv-print +
   body.printing-inv (@media print in style.css; PDF immer A4 hoch, Ränder links 2 cm/rechts 1,5 cm; Deckblatt, Übersicht + Verzeichnis A–Z
   vorn, dann Gruppenabschnitte; Logo/Titel/Datum/Seitenzahl als @page-Randboxen im Stil #inv-print-page, :first = Deckblatt ohne). Bilder: scripts/doku-screenshots/s_inventory.js <lang>. Test: UI-36.
+- Einrichtungsassistent (seit v1.82): src/setup.rs, GET/PUT /api/setup (nur Admin-Gruppen, nicht open access). Fortschritt in
+  DATA_DIR/setup-wizard.json (dismissed, done nur für MANUAL-Schritte, backup_exported_at über note_backup_exported aus backup.rs
+  download/copy, finished_*). Status je Schritt live aus Facts (evaluate: ok/partial/open/info). Frontend: SETUP-Block in app.js
+  (maybeAutoSetup nach loadState, openSetupWizard, #modal-setup, #setup-bar beim Sprung in Dialoge), Eintrag in ACFG_MORE.
+  Texte setup.* in allen 11 Sprachen; F1-Anleitung „setup“; Bilder scripts/doku-screenshots/t_setup.js <lang>.
 - Status-Punkte (devDotCls/devStatusText): up grün, down rot, unknown grau, .stale = nur Ring (älter als
   3 × check_interval, min. 180 s). Backend: devices::is_monitored() (SNMP, TCP-Port, Hersteller-API);
   nicht überwachte Geräte prüft der Poller per reach_check() (TCP auf Zugangsport, services, 80/443/22/23;
