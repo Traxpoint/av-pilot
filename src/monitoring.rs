@@ -232,6 +232,11 @@ fn outbox_stats_on(c: &Connection) -> rusqlite::Result<OutboxStats> {
     })
 }
 
+/// Zeilen je Transaktion beim Schreiben eines Demo-Verlaufs (`MonitorDb::demo_insert`).
+const DEMO_CHUNK: usize = 2000;
+/// Pause zwischen zwei Blöcken, damit andere Zugriffe die Sperre bekommen.
+const DEMO_CHUNK_PAUSE_MS: u64 = 5;
+
 impl MonitorDb {
     /// Öffnet (oder erzeugt) `data/monitoring.db`. Schlägt das fehl, wird eine
     /// In-Memory-Datenbank verwendet (die App bleibt nutzbar, Verlauf geht beim Neustart verloren).
@@ -458,72 +463,96 @@ impl MonitorDb {
         let _ = self.with(|c| c.execute("DELETE FROM traps WHERE device_id = ?1", [device_id]));
     }
 
-    /// Schreibt den nachträglich erzeugten Verlauf eines Demo-Szenarios in einer Transaktion.
+    /// Schreibt eine Zeilenliste in Blöcken zu je `DEMO_CHUNK` Zeilen, jeden Block in einer
+    /// eigenen Transaktion. Zwischen den Blöcken wird die Sperre freigegeben, damit Poller,
+    /// Oberfläche und Wartung weiterarbeiten können (auf langsamen Speichern wie dem Align
+    /// Controller dauert eine einzige große Transaktion sonst minutenlang und blockiert alles).
+    fn insert_chunked<T>(
+        &self,
+        sql: &str,
+        rows: &[T],
+        mut bind: impl FnMut(&mut rusqlite::CachedStatement<'_>, &T) -> rusqlite::Result<()>,
+    ) -> rusqlite::Result<()> {
+        for chunk in rows.chunks(DEMO_CHUNK) {
+            self.with(|c| {
+                c.execute_batch("BEGIN")?;
+                let res = (|| {
+                    let mut q = c.prepare_cached(sql)?;
+                    for r in chunk {
+                        bind(&mut q, r)?;
+                    }
+                    Ok(())
+                })();
+                match res {
+                    Ok(()) => c.execute_batch("COMMIT"),
+                    Err(e) => {
+                        let _ = c.execute_batch("ROLLBACK");
+                        Err(e)
+                    }
+                }
+            })?;
+            // anderen Wartenden die Sperre überlassen (std::sync::Mutex ist nicht fair)
+            std::thread::sleep(std::time::Duration::from_millis(DEMO_CHUNK_PAUSE_MS));
+        }
+        Ok(())
+    }
+
+    /// Schreibt den nachträglich erzeugten Verlauf eines Demo-Szenarios in Blöcken
+    /// (siehe `insert_chunked`). Bei einem Fehler bleiben bereits geschriebene Blöcke stehen;
+    /// der Aufrufer räumt das Szenario dann wieder ab.
     pub fn demo_insert(&self, b: &crate::demo::Backfill) -> rusqlite::Result<()> {
-        self.with(|c| {
-            c.execute_batch("BEGIN")?;
-            let res = (|| {
-                {
-                    let mut q = c.prepare_cached(
-                        "INSERT INTO samples (device_id, ts, state, snmp_ok, tcp_ok, ifs_up, ifs_down, rtt_ms, uptime, error)
-                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
-                    )?;
-                    for (id, st, rtt) in &b.samples {
-                        q.execute(params![id, st.checked_at, state_code(&st.state), st.snmp_ok, st.tcp_ok, st.ifs_up, st.ifs_down, rtt, st.uptime, st.error])?;
-                    }
-                }
-                {
-                    let mut q = c.prepare_cached(
-                        "INSERT OR REPLACE INTO samples_hourly
-                           (device_id, hour, n, n_up, n_down, ifs_up_avg, ifs_down_avg, ifs_down_max, rtt_avg, rtt_max)
-                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
-                    )?;
-                    for r in &b.samples_hourly {
-                        q.execute(params![r.0, r.1, r.2, r.3, r.4, r.5, r.6, r.7, r.8, r.9])?;
-                    }
-                }
-                {
-                    let mut q = c.prepare_cached("INSERT INTO metric_samples (device_id, ts, metric, value) VALUES (?1, ?2, ?3, ?4)")?;
-                    for (id, ts, m, v) in &b.metrics {
-                        if v.is_finite() {
-                            q.execute(params![id, ts, m, v])?;
-                        }
-                    }
-                }
-                {
-                    let mut q = c.prepare_cached("INSERT OR REPLACE INTO metric_hourly (device_id, hour, metric, n, avg, max) VALUES (?1, ?2, ?3, ?4, ?5, ?6)")?;
-                    for (id, h, m, n, avg, max) in &b.metrics_hourly {
-                        q.execute(params![id, h, m, n, avg, max])?;
-                    }
-                }
-                {
-                    let mut q = c.prepare_cached(
-                        "INSERT INTO alerts (akey, device_id, device_name, rule_id, metric, instance, label, severity, peak, value, text, threshold, unit, started, updated, ended)
-                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
-                    )?;
-                    for a in &b.alerts {
-                        q.execute(params![a.akey, a.device_id, a.device_name, a.rule_id, a.metric, a.instance, a.label, a.severity, a.peak.max(a.severity), a.value, a.text, a.threshold, a.unit, a.started, a.updated, a.ended])?;
-                    }
-                }
-                {
-                    let mut q = c.prepare_cached(
-                        "INSERT INTO traps (ts, source, device_id, device_name, verified, version, kind, trap_oid, trap_name, uptime, user, varbinds)
-                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
-                    )?;
-                    for t in &b.traps {
-                        q.execute(params![t.ts, t.source, t.device_id, t.device_name, t.verified, t.version, t.kind, t.trap_oid, t.trap_name, t.uptime, t.user, serde_json::to_string(&t.varbinds).unwrap_or_else(|_| "[]".into())])?;
-                    }
+        self.insert_chunked(
+            "INSERT INTO samples (device_id, ts, state, snmp_ok, tcp_ok, ifs_up, ifs_down, rtt_ms, uptime, error)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+            &b.samples,
+            |q, (id, st, rtt)| {
+                q.execute(params![id, st.checked_at, state_code(&st.state), st.snmp_ok, st.tcp_ok, st.ifs_up, st.ifs_down, rtt, st.uptime, st.error])
+                    .map(|_| ())
+            },
+        )?;
+        self.insert_chunked(
+            "INSERT OR REPLACE INTO samples_hourly
+               (device_id, hour, n, n_up, n_down, ifs_up_avg, ifs_down_avg, ifs_down_max, rtt_avg, rtt_max)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+            &b.samples_hourly,
+            |q, r| {
+                q.execute(params![r.0, r.1, r.2, r.3, r.4, r.5, r.6, r.7, r.8, r.9])
+                    .map(|_| ())
+            },
+        )?;
+        self.insert_chunked(
+            "INSERT INTO metric_samples (device_id, ts, metric, value) VALUES (?1, ?2, ?3, ?4)",
+            &b.metrics,
+            |q, (id, ts, m, v)| {
+                if v.is_finite() {
+                    q.execute(params![id, ts, m, v])?;
                 }
                 Ok(())
-            })();
-            match res {
-                Ok(()) => c.execute_batch("COMMIT"),
-                Err(e) => {
-                    let _ = c.execute_batch("ROLLBACK");
-                    Err(e)
-                }
-            }
-        })
+            },
+        )?;
+        self.insert_chunked(
+            "INSERT OR REPLACE INTO metric_hourly (device_id, hour, metric, n, avg, max) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            &b.metrics_hourly,
+            |q, (id, h, m, n, avg, max)| q.execute(params![id, h, m, n, avg, max]).map(|_| ()),
+        )?;
+        self.insert_chunked(
+            "INSERT INTO alerts (akey, device_id, device_name, rule_id, metric, instance, label, severity, peak, value, text, threshold, unit, started, updated, ended)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
+            &b.alerts,
+            |q, a| {
+                q.execute(params![a.akey, a.device_id, a.device_name, a.rule_id, a.metric, a.instance, a.label, a.severity, a.peak.max(a.severity), a.value, a.text, a.threshold, a.unit, a.started, a.updated, a.ended])
+                    .map(|_| ())
+            },
+        )?;
+        self.insert_chunked(
+            "INSERT INTO traps (ts, source, device_id, device_name, verified, version, kind, trap_oid, trap_name, uptime, user, varbinds)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+            &b.traps,
+            |q, t| {
+                q.execute(params![t.ts, t.source, t.device_id, t.device_name, t.verified, t.version, t.kind, t.trap_oid, t.trap_name, t.uptime, t.user, serde_json::to_string(&t.varbinds).unwrap_or_else(|_| "[]".into())])
+                    .map(|_| ())
+            },
+        )
     }
 
     /// Löscht alle Monitoring-Daten eines Geräts (beim Entfernen aus dem Inventar).
