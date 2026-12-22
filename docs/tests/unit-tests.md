@@ -7,7 +7,7 @@ Die Unit-Tests stehen direkt im Quelltext (`#[cfg(test)] mod tests` am Ende jede
 Sie laufen ohne Netz und ohne externe Dienste mit `cargo test --locked` (Stufe `unit`).
 Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Test im jeweiligen Modul.
 
-**Anzahl:** 355 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
+**Anzahl:** 356 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
 
 | Modul | Bereich | Tests |
 |---|---|---|
@@ -59,7 +59,7 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`startgate`](#startgate) |  | 2 |
 | [`statusboard`](#statusboard) |  | 7 |
 | [`statuswidgets`](#statuswidgets) |  | 5 |
-| [`sync`](#sync) | Sperren ohne Vergiftung (lk/rd/wr) | 1 |
+| [`sync`](#sync) | Sperren ohne Vergiftung (lk/rd/wr) | 2 |
 | [`telnet`](#telnet) | Telnet: IAC-Filter, Login-Erkennung | 5 |
 | [`tftp`](#tftp) | TFTP-Server: Anfragen, Pfade, Sitzungsgrenzen | 5 |
 | [`trapmail`](#trapmail) | Trap-Mails: Filter, Drosselung | 5 |
@@ -729,6 +729,7 @@ Datei: [`src/sync.rs`](../../src/sync.rs) – Sperren ohne Vergiftung (lk/rd/wr)
 | Test | Geprüftes Verhalten |
 |---|---|
 | `poisoned_lock_stays_usable` | Gesperrte (vergiftete) Locks bleiben nutzbar |
+| `reentrant_lock_panics_in_debug` | Erneutes Sperren derselben Sperre im selben Thread fällt in Debug-Builds sofort auf (statt die App zu verklemmen) |
 
 ## telnet
 

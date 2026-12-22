@@ -1365,6 +1365,23 @@ pub fn spawn_poller(state: Arc<AppState>) {
     });
 }
 
+/// Schreibt die gepufferten Abfrage-Ergebnisse jede Sekunde in einer Transaktion
+/// (MonitorDb::flush), statt je Gerät einzeln zu schreiben. Schont den Speicher des
+/// Align Controllers und hält die Schreibsperre kurz.
+pub fn spawn_db_flush(state: Arc<AppState>) {
+    state.devices.db.enable_batching();
+    crate::health::supervise("db-flush", None, move || {
+        let state = state.clone();
+        async move {
+            loop {
+                tokio::time::sleep(Duration::from_secs(1)).await;
+                let st = state.clone();
+                let _ = tokio::task::spawn_blocking(move || st.devices.db.flush()).await;
+            }
+        }
+    });
+}
+
 /// Geräte, deren Abfrage gerade läuft oder in der Warteschlange steht. Ein Gerät wird
 /// erst wieder eingeplant, wenn seine vorige Abfrage beendet ist (sonst wächst bei
 /// langsamen Geräten die Warteschlange, und eine manuelle Abfrage läuft parallel zur
@@ -1762,6 +1779,16 @@ fn redact_for_viewer(v: &mut serde_json::Value) {
 
 /// Gerät für die API (ohne Geheimnisse, mit Flags und Status).
 fn device_json(state: &AppState, d: &Device) -> serde_json::Value {
+    device_json_with(state, d, &state.devices.settings().alerts)
+}
+
+/// Wie `device_json`, mit bereits gelesenen Alarm-Einstellungen. Nie aufrufen, während
+/// eine Sperre auf `devices.store` gehalten wird (liest Dateien, sperrt Status).
+fn device_json_with(
+    state: &AppState,
+    d: &Device,
+    alerts: &crate::alerts::AlertSettings,
+) -> serde_json::Value {
     let s = DeviceSecrets::load(&state.data_dir, &d.id);
     let status = state.devices.status.lk().get(&d.id).cloned();
     let mut v = serde_json::to_value(d).unwrap_or_default();
@@ -1771,7 +1798,6 @@ fn device_json(state: &AppState, d: &Device) -> serde_json::Value {
     v["has_priv_pass"] = json!(s.priv_pass.is_some());
     v["has_login_password"] = json!(s.login_password.is_some());
     v["status"] = json!(status);
-    let alerts = &state.devices.settings().alerts;
     v["kind_auto"] = json!(crate::alerts::auto_kind(d));
     v["kind_effective"] = json!(crate::alerts::device_kind(d));
     v["poll_effective"] = json!(crate::alerts::effective_interval(d, alerts));
@@ -1786,21 +1812,28 @@ pub async fn list_devices(
     headers: axum::http::HeaderMap,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let admin = require_viewer(&state, &headers)?;
-    let devices: Vec<serde_json::Value> = {
+    // Geräte und Einstellungen kurz kopieren und die Sperre sofort freigeben: device_json
+    // liest Dateien und weitere Sperren. Ein zweites rd() bei gehaltener Lesesperre
+    // verklemmt die App, sobald ein Schreiber wartet (v1.70.0 auf dem Align beim Demo-Laden).
+    let (list, settings) = {
         let store = state.devices.store.rd();
-        store
-            .devices
-            .iter()
+        (store.devices.clone(), store.settings.clone())
+    };
+    // je Gerät eine Datei (Geheimnis-Flags): außerhalb der Tokio-Worker lesen
+    let (st, alerts) = (state.clone(), settings.alerts.clone());
+    let devices: Vec<serde_json::Value> = tokio::task::spawn_blocking(move || {
+        list.iter()
             .map(|d| {
-                let mut v = device_json(&state, d);
+                let mut v = device_json_with(&st, d, &alerts);
                 if !admin {
                     redact_for_viewer(&mut v);
                 }
                 v
             })
             .collect()
-    };
-    let settings = state.devices.settings();
+    })
+    .await
+    .map_err(|e| ApiError::internal(e.into()))?;
     let intervals = json!({ "default": settings.alerts.poll_default, "groups": settings.alerts.group_intervals });
     let custom = custom_json(&state, admin)["standards"].take();
     if !admin {
@@ -2526,6 +2559,9 @@ pub async fn poll_device_now(
         tokio::time::sleep(Duration::from_millis(200)).await;
     };
     let st = poll_device(&state, &id).await?;
+    // manuelle Abfrage: Ergebnis sofort im Verlauf sichtbar (sonst erst beim nächsten Takt)
+    let stf = state.clone();
+    let _ = tokio::task::spawn_blocking(move || stf.devices.db.flush()).await;
     let d = state
         .devices
         .get(&id)

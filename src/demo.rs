@@ -1712,7 +1712,11 @@ pub fn load_scenario(
     sum.alerts = bf.alerts.len();
     sum.open_alerts = bf.alerts.iter().filter(|a| a.ended.is_none()).count();
     sum.traps = bf.traps.len();
-    state.devices.db.demo_insert(&bf)?;
+    if let Err(e) = state.devices.db.demo_insert(&bf) {
+        // blockweise geschrieben: halb geladenes Szenario wieder abräumen
+        let _ = remove(state, sc);
+        return Err(e.into());
+    }
     let open: Vec<Alert> = bf
         .alerts
         .iter()

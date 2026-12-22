@@ -309,6 +309,14 @@ die App an welchen Server sendet. TLS kann er nicht; StartTLS lehnt er ab.
 | API-SETUP-05 | Externe Sicherung | Sicherung erstellen, dann herunterladen | erst „teilweise“, nach dem Download erledigt mit `backup_exported_at` |
 | API-SETUP-06 | Ausblenden, Abschließen, Zurücksetzen | `dismissed`, `finished`, `reset` nacheinander | Flags gesetzt, `finished_by` = admin; Zurücksetzen hebt alles auf außer dem Export-Zeitpunkt |
 
+### 1.23 Last beim Demo-Laden – [`23-demo-load-stress.test.mjs`](../../test/integration/23-demo-load-stress.test.mjs)
+
+Regression zum Hänger auf dem Align Controller (v1.70.0): Die Geräteliste hielt eine Lesesperre und sperrte im selben Thread erneut, während das Demo-Laden schreiben wollte – die App stand dauerhaft. Die App läuft hier mit nur einem Tokio-Worker (`TOKIO_WORKER_THREADS=1`).
+
+| ID | Was wird geprüft | Ablauf | Erwartetes Ergebnis |
+|---|---|---|---|
+| API-DEMO-04 | App bleibt beim Laden aller Szenarien erreichbar | Alle Szenarien mit 2 Tagen Verlauf nacheinander laden; parallel alle 200 ms `/health`, `/api/devices`, `/api/alerts/summary`, `/api/monitoring` | Jedes Laden 200; keine Anfrage hängt (`/health` < 3 s, Rest < 15 s); danach ≥ 300 Geräte und `/health` in < 2 s; längste Antwortzeiten werden ausgegeben |
+
 ---
 
 ## 2. Protokolle (Stufe `proto`)

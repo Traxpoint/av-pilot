@@ -27,7 +27,7 @@ static LOCK: Mutex<()> = Mutex::new(());
 
 /// Sperre für data/known_hosts und data/rdp_known_hosts.json, auch für
 /// ssh_client::check_host_key (Lesen–Prüfen–Schreiben als ein Schritt).
-pub fn lock() -> std::sync::MutexGuard<'static, ()> {
+pub fn lock() -> crate::sync::LockGuard<'static, ()> {
     LOCK.lk()
 }
 
