@@ -208,6 +208,7 @@ async fn main() -> anyhow::Result<()> {
 
     // SNMP: Hintergrund-Abfrage der Geräte + Trap-Empfänger (Default an, udp/1162,
     // da der Container ohne Root läuft; SNMP_TRAP=off schaltet ab)
+    devices::spawn_db_flush(state.clone());
     devices::spawn_poller(state.clone());
     devices::spawn_maintenance(state.clone());
     if !crate::appcfg::var("SNMP_TRAP")

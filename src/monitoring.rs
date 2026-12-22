@@ -192,7 +192,18 @@ pub struct DbStats {
 }
 
 pub struct MonitorDb {
+    /// Schreibverbindung: alle Änderungen laufen nacheinander hierüber
     conn: Mutex<Connection>,
+    /// Leseverbindungen (WAL: Lesen läuft parallel zum Schreiben). Leer bei der
+    /// In-Memory-Datenbank – dann liest `read` über die Schreibverbindung.
+    readers: Vec<Mutex<Connection>>,
+    /// reihum vergebene Leseverbindung, wenn alle belegt sind
+    next_reader: std::sync::atomic::AtomicUsize,
+    /// Puffer für Abfrage-Ergebnisse (Proben, Messwerte): wird gesammelt in einer
+    /// Transaktion geschrieben (`flush`), statt je Gerät einzeln. Nur aktiv nach
+    /// `enable_batching` (im Betrieb), sonst wird sofort geschrieben.
+    pending: Mutex<Vec<PendingRow>>,
+    batching: std::sync::atomic::AtomicBool,
     path: std::path::PathBuf,
     in_memory: bool,
     /// zuletzt gelesene Werte für Zustandsprüfungen, die nie auf die Datenbank warten
@@ -236,6 +247,80 @@ fn outbox_stats_on(c: &Connection) -> rusqlite::Result<OutboxStats> {
 const DEMO_CHUNK: usize = 2000;
 /// Pause zwischen zwei Blöcken, damit andere Zugriffe die Sperre bekommen.
 const DEMO_CHUNK_PAUSE_MS: u64 = 5;
+/// Anzahl der Leseverbindungen (Oberfläche, Statusseite, Auswertungen).
+const READERS: usize = 3;
+/// Ab so vielen gepufferten Zeilen schreibt der Aufrufer selbst (sonst der Takt in `flush`).
+const FLUSH_ROWS: usize = 500;
+
+/// Gepuffertes Abfrage-Ergebnis (siehe `MonitorDb::flush`).
+enum PendingRow {
+    Sample(String, DeviceStatus, Option<u32>),
+    Metrics(String, i64, Vec<(String, f64)>),
+}
+
+impl PendingRow {
+    fn rows(&self) -> usize {
+        match self {
+            PendingRow::Sample(..) => 1,
+            PendingRow::Metrics(_, _, v) => v.len(),
+        }
+    }
+}
+
+const INSERT_SAMPLE: &str = "INSERT INTO samples (device_id, ts, state, snmp_ok, tcp_ok, ifs_up, ifs_down, rtt_ms, uptime, error)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)";
+const INSERT_METRIC: &str =
+    "INSERT INTO metric_samples (device_id, ts, metric, value) VALUES (?1, ?2, ?3, ?4)";
+
+/// Schreibt gepufferte Zeilen in einer Transaktion.
+fn write_rows(c: &Connection, rows: &[PendingRow]) -> rusqlite::Result<()> {
+    c.execute_batch("BEGIN")?;
+    let res = (|| {
+        for r in rows {
+            match r {
+                PendingRow::Sample(id, st, rtt) => {
+                    c.prepare_cached(INSERT_SAMPLE)?.execute(params![
+                        id,
+                        st.checked_at,
+                        state_code(&st.state),
+                        st.snmp_ok,
+                        st.tcp_ok,
+                        st.ifs_up,
+                        st.ifs_down,
+                        rtt,
+                        st.uptime,
+                        st.error
+                    ])?;
+                }
+                PendingRow::Metrics(id, ts, values) => {
+                    let mut q = c.prepare_cached(INSERT_METRIC)?;
+                    for (m, v) in values {
+                        if v.is_finite() {
+                            q.execute(params![id, ts, m, v])?;
+                        }
+                    }
+                }
+            }
+        }
+        Ok(())
+    })();
+    match res {
+        Ok(()) => c.execute_batch("COMMIT"),
+        Err(e) => {
+            let _ = c.execute_batch("ROLLBACK");
+            Err(e)
+        }
+    }
+}
+
+/// Öffnet eine Leseverbindung auf die Datenbankdatei. `query_only` verhindert
+/// versehentliches Schreiben; die Schreibverbindung hat WAL bereits eingeschaltet.
+fn open_reader(path: &Path) -> rusqlite::Result<Connection> {
+    let c = Connection::open(path)?;
+    c.busy_timeout(std::time::Duration::from_secs(5))?;
+    c.execute_batch("PRAGMA query_only = ON;")?;
+    Ok(c)
+}
 
 impl MonitorDb {
     /// Öffnet (oder erzeugt) `data/monitoring.db`. Schlägt das fehl, wird eine
@@ -270,8 +355,28 @@ impl MonitorDb {
                 }
             }
         }
+        let readers = if in_memory {
+            Vec::new()
+        } else {
+            (0..READERS)
+                .filter_map(|_| {
+                    open_reader(&path)
+                        .map_err(|e| {
+                            tracing::warn!(
+                                "Leseverbindung zur Monitoring-Datenbank nicht möglich: {e}"
+                            )
+                        })
+                        .ok()
+                        .map(Mutex::new)
+                })
+                .collect()
+        };
         let db = Self {
             conn: Mutex::new(conn),
+            readers,
+            next_reader: std::sync::atomic::AtomicUsize::new(0),
+            pending: Mutex::new(Vec::new()),
+            batching: std::sync::atomic::AtomicBool::new(false),
             path,
             in_memory,
             quick: Mutex::new((OutboxStats::default(), 0)),
@@ -287,6 +392,7 @@ impl MonitorDb {
 
     /// WAL in die Datenbankdatei übernehmen (beim Herunterfahren)
     pub fn checkpoint(&self) {
+        self.flush();
         let _ = self.with(|c| c.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);"));
     }
 
@@ -295,36 +401,97 @@ impl MonitorDb {
         f(&c)
     }
 
+    /// Nur lesen: über eine freie Leseverbindung, damit Abfragen der Oberfläche nie auf
+    /// Schreibvorgänge (Poller, Wartung, Demo-Laden) warten. Sind alle belegt, wird reihum
+    /// gewartet; ohne Leseverbindungen (In-Memory) über die Schreibverbindung.
+    fn read<T>(&self, f: impl FnOnce(&Connection) -> rusqlite::Result<T>) -> rusqlite::Result<T> {
+        if self.readers.is_empty() {
+            return self.with(f);
+        }
+        for r in &self.readers {
+            if let Ok(c) = r.try_lock() {
+                return f(&c);
+            }
+        }
+        let i = self
+            .next_reader
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+            % self.readers.len();
+        let c = self.readers[i].lock().unwrap_or_else(|e| e.into_inner());
+        f(&c)
+    }
+
+    /// Wie `read`, wartet aber nie: `None`, wenn gerade keine Verbindung frei ist.
+    fn try_read<T>(&self, f: impl FnOnce(&Connection) -> T) -> Option<T> {
+        if self.readers.is_empty() {
+            return self.conn.try_lock().ok().map(|c| f(&c));
+        }
+        self.readers
+            .iter()
+            .find_map(|r| r.try_lock().ok())
+            .map(|c| f(&c))
+    }
+
     // ---------------------------------------------------------------- Abfragen
 
-    /// Speichert das Ergebnis einer Geräteabfrage.
+    /// Speichert das Ergebnis einer Geräteabfrage (im Betrieb gepuffert, siehe `flush`).
     pub fn insert_sample(&self, device_id: &str, st: &DeviceStatus, rtt_ms: Option<u32>) {
-        let r = self.with(|c| {
-            c.execute(
-                "INSERT INTO samples (device_id, ts, state, snmp_ok, tcp_ok, ifs_up, ifs_down, rtt_ms, uptime, error)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
-                params![
-                    device_id,
-                    st.checked_at,
-                    state_code(&st.state),
-                    st.snmp_ok,
-                    st.tcp_ok,
-                    st.ifs_up,
-                    st.ifs_down,
-                    rtt_ms,
-                    st.uptime,
-                    st.error.as_deref().map(|e| e.chars().take(500).collect::<String>()),
-                ],
-            )
-        });
-        if let Err(e) = r {
-            tracing::warn!("Monitoring-Wert speichern fehlgeschlagen: {e}");
+        self.push(PendingRow::Sample(
+            device_id.to_string(),
+            st.clone(),
+            rtt_ms,
+        ));
+    }
+
+    /// Ab jetzt Abfrage-Ergebnisse puffern; `flush` muss dann regelmäßig laufen.
+    pub fn enable_batching(&self) {
+        self.batching
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    fn push(&self, row: PendingRow) {
+        if !self.batching.load(std::sync::atomic::Ordering::SeqCst) {
+            if let Err(e) = self.with(|c| write_rows(c, std::slice::from_ref(&row))) {
+                tracing::warn!("Monitoring-Wert speichern fehlgeschlagen: {e}");
+            }
+            return;
+        }
+        let full = {
+            let mut p = self.pending.lock().unwrap_or_else(|e| e.into_inner());
+            p.push(row);
+            p.iter().map(PendingRow::rows).sum::<usize>() >= FLUSH_ROWS
+        };
+        if full {
+            self.flush();
+        }
+    }
+
+    /// Schreibt alle gepufferten Abfrage-Ergebnisse in einer Transaktion. Läuft im
+    /// Sekundentakt (devices::spawn_db_flush), vor der Wartung und beim Beenden.
+    /// Schlägt das Schreiben fehl, bleiben die Zeilen für den nächsten Versuch im Puffer
+    /// (höchstens 50 000, ältere werden dann verworfen).
+    pub fn flush(&self) {
+        let rows = std::mem::take(&mut *self.pending.lock().unwrap_or_else(|e| e.into_inner()));
+        if rows.is_empty() {
+            return;
+        }
+        if let Err(e) = self.with(|c| write_rows(c, &rows)) {
+            tracing::warn!(
+                "Monitoring-Werte speichern fehlgeschlagen ({} Einträge): {e}",
+                rows.len()
+            );
+            let mut p = self.pending.lock().unwrap_or_else(|e| e.into_inner());
+            let mut back = rows;
+            back.append(&mut p);
+            let over = back.len().saturating_sub(50_000);
+            back.drain(..over);
+            *p = back;
         }
     }
 
     /// Letzter gespeicherter Status je Gerät (stellt die Anzeige nach einem Neustart wieder her).
     pub fn last_status(&self) -> Vec<(String, DeviceStatus)> {
-        self.with(|c| {
+        self.read(|c| {
             let mut stmt = c.prepare(
                 "SELECT s.device_id, s.ts, s.state, s.snmp_ok, s.tcp_ok, s.ifs_up, s.ifs_down, s.uptime, s.error
                  FROM samples s JOIN (SELECT device_id, MAX(ts) AS mts FROM samples GROUP BY device_id) m
@@ -370,7 +537,7 @@ impl MonitorDb {
         let hours = hours.clamp(1, 24 * 366);
         let from = now - hours * HOUR;
         let use_raw = hours <= 48 && hours <= raw_days.max(1) * 24;
-        self.with(|c| {
+        self.read(|c| {
             let points: Vec<HistoryPoint> = if use_raw {
                 let mut stmt = c.prepare(
                     "SELECT ts, state, ifs_up, ifs_down, rtt_ms FROM samples
@@ -430,7 +597,7 @@ impl MonitorDb {
     /// (Ausfälle dann stundengenau, `approx`).
     pub fn availability(&self, device_id: &str, now: i64) -> rusqlite::Result<Availability> {
         let from = now - AVAIL_DAYS * DAY;
-        self.with(|c| {
+        self.read(|c| {
             let mut stmt = c.prepare(
                 // ohne Fehlertext: fehlgeschlagene Prüfung als Ursache nennen
                 "SELECT ts, state, COALESCE(error, CASE WHEN state = 2 AND tcp_ok = 0 THEN 'TCP-Port antwortet nicht'
@@ -501,6 +668,7 @@ impl MonitorDb {
     /// (siehe `insert_chunked`). Bei einem Fehler bleiben bereits geschriebene Blöcke stehen;
     /// der Aufrufer räumt das Szenario dann wieder ab.
     pub fn demo_insert(&self, b: &crate::demo::Backfill) -> rusqlite::Result<()> {
+        self.flush();
         self.insert_chunked(
             "INSERT INTO samples (device_id, ts, state, snmp_ok, tcp_ok, ifs_up, ifs_down, rtt_ms, uptime, error)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
@@ -557,6 +725,7 @@ impl MonitorDb {
 
     /// Löscht alle Monitoring-Daten eines Geräts (beim Entfernen aus dem Inventar).
     pub fn delete_device(&self, device_id: &str) {
+        self.flush();
         let _ = self.with(|c| {
             c.execute("DELETE FROM samples WHERE device_id = ?1", [device_id])?;
             c.execute(
@@ -617,7 +786,7 @@ impl MonitorDb {
 
     /// Neueste Traps zuerst, optional nur für ein Gerät.
     pub fn list_traps(&self, device: Option<&str>, limit: usize) -> Vec<TrapRecord> {
-        self.with(|c| {
+        self.read(|c| {
             let mut stmt = c.prepare(
                 "SELECT id, ts, source, device_id, device_name, verified, version, kind, trap_oid, trap_name, uptime, user, varbinds
                  FROM traps WHERE (?1 IS NULL OR device_id = ?1) ORDER BY id DESC LIMIT ?2",
@@ -711,29 +880,11 @@ impl MonitorDb {
         if values.is_empty() {
             return;
         }
-        // eine Transaktion je Abfrage statt eines Commits je Messwert (schont die SSD)
-        let r = self.with(|c| {
-            c.execute_batch("BEGIN")?;
-            let res = (|| {
-                let mut stmt = c.prepare_cached("INSERT INTO metric_samples (device_id, ts, metric, value) VALUES (?1, ?2, ?3, ?4)")?;
-                for (m, v) in values {
-                    if v.is_finite() {
-                        stmt.execute(params![device_id, ts, m, v])?;
-                    }
-                }
-                Ok(())
-            })();
-            match res {
-                Ok(()) => c.execute_batch("COMMIT"),
-                Err(e) => {
-                    let _ = c.execute_batch("ROLLBACK");
-                    Err(e)
-                }
-            }
-        });
-        if let Err(e) = r {
-            tracing::warn!("Messwerte speichern fehlgeschlagen: {e}");
-        }
+        self.push(PendingRow::Metrics(
+            device_id.to_string(),
+            ts,
+            values.to_vec(),
+        ));
     }
 
     /// Verlauf der Messwerte eines Geräts: (metric → [(ts, wert)]); Rohwerte bis 48 h
@@ -748,7 +899,7 @@ impl MonitorDb {
         let hours = hours.clamp(1, 24 * 366);
         let from = now - hours * HOUR;
         let use_raw = hours <= 48 && hours <= raw_days.max(1) * 24;
-        self.with(|c| {
+        self.read(|c| {
             let mut out: std::collections::BTreeMap<String, Vec<(i64, f64)>> = Default::default();
             let q = if use_raw {
                 "SELECT metric, ts, value FROM metric_samples WHERE device_id = ?1 AND ts >= ?2 ORDER BY ts"
@@ -837,7 +988,7 @@ impl MonitorDb {
 
     /// Schlüssel (Gerät|Regel|Instanz) eines Alarms.
     pub fn alert_akey(&self, id: i64) -> Option<String> {
-        self.with(|c| {
+        self.read(|c| {
             c.query_row("SELECT akey FROM alerts WHERE id = ?1", [id], |r| {
                 r.get::<_, String>(0)
             })
@@ -856,7 +1007,7 @@ impl MonitorDb {
     /// Zahlen offener Alarme direkt per SQL (statt bis zu 2000 Zeilen zu laden):
     /// (kritisch, Warnung, unquittiert, kritisch unquittiert, Warnung unquittiert, neueste Änderung).
     pub fn open_alert_counts(&self) -> (i64, i64, i64, i64, i64, Option<i64>) {
-        self.with(|c| {
+        self.read(|c| {
             c.query_row(
                 "SELECT COALESCE(SUM(severity = 2), 0), COALESCE(SUM(severity = 1), 0),
                         COALESCE(SUM(acked_at IS NULL), 0),
@@ -886,7 +1037,7 @@ impl MonitorDb {
         device: Option<&str>,
         limit: usize,
     ) -> Vec<crate::alerts::Alert> {
-        self.with(|c| {
+        self.read(|c| {
             let mut stmt = c.prepare(
                 "SELECT id, akey, device_id, device_name, rule_id, metric, instance, label, severity, peak, value, text, threshold, unit,
                         started, updated, ended, acked_by, acked_at
@@ -923,7 +1074,7 @@ impl MonitorDb {
 
     /// Alarme, die seit `from` begonnen haben oder beendet wurden (Widgets der Statusanzeige).
     pub fn alerts_since(&self, from: i64, limit: usize) -> Vec<crate::alerts::Alert> {
-        self.with(|c| {
+        self.read(|c| {
             let mut stmt = c.prepare(
                 "SELECT id, akey, device_id, device_name, rule_id, metric, instance, label, severity, peak, value, text, threshold, unit,
                         started, updated, ended, acked_by, acked_at
@@ -961,7 +1112,7 @@ impl MonitorDb {
     /// Erreichbarkeit je Gerät seit `from`: (Proben „up“, Proben „down“). Stundenwerte
     /// bis zur Verdichtung, danach Rohwerte (wie `history`).
     pub fn avail_counts(&self, from: i64) -> HashMap<String, (i64, i64)> {
-        self.with(|c| {
+        self.read(|c| {
             let agg_until = get_meta(c, "agg_until")?.unwrap_or(0);
             let mut out: HashMap<String, (i64, i64)> = HashMap::new();
             let mut stmt = c.prepare(
@@ -1007,7 +1158,7 @@ impl MonitorDb {
     /// für Geräte mit mindestens einer „down“-Probe: (Gerät, Abschnitt, up, down).
     pub fn down_buckets(&self, from: i64, width: i64) -> Vec<(String, i64, i64, i64)> {
         let width = width.max(60);
-        self.with(|c| {
+        self.read(|c| {
             let mut stmt = c.prepare(
                 "SELECT device_id, (ts - ?1) / ?2 AS b, SUM(state = 1), SUM(state = 2) FROM samples
                  WHERE ts >= ?1 AND device_id IN (SELECT DISTINCT device_id FROM samples WHERE ts >= ?1 AND state = 2)
@@ -1033,6 +1184,7 @@ impl MonitorDb {
     /// Verdichtet abgeschlossene Stunden zu Stundenwerten und löscht Daten
     /// außerhalb der Aufbewahrungsfristen.
     pub fn maintain(&self, now: i64, ret: &Retention) -> rusqlite::Result<()> {
+        self.flush();
         let cur_hour = now - now.rem_euclid(HOUR);
         self.with(|c| {
             let agg_from = match get_meta(c, "agg_until")? {
@@ -1218,7 +1370,7 @@ impl MonitorDb {
     }
 
     pub fn outbox_stats(&self) -> OutboxStats {
-        let s = self.with(outbox_stats_on).unwrap_or_default();
+        let s = self.read(outbox_stats_on).unwrap_or_default();
         self.quick.lock().unwrap_or_else(|e| e.into_inner()).0 = s.clone();
         s
     }
@@ -1226,12 +1378,12 @@ impl MonitorDb {
     /// Wie `outbox_stats` + `used_bytes`, aber ohne zu warten: Ist die Datenbank gerade
     /// belegt (VACUUM, Wartung, große Abfrage), kommen die zuletzt gelesenen Werte.
     pub fn quick_stats(&self) -> (OutboxStats, i64) {
-        if let Ok(c) = self.conn.try_lock() {
-            let fresh = (
-                outbox_stats_on(&c).unwrap_or_default(),
-                used_bytes_on(&c).unwrap_or(0),
-            );
-            drop(c);
+        if let Some(fresh) = self.try_read(|c| {
+            (
+                outbox_stats_on(c).unwrap_or_default(),
+                used_bytes_on(c).unwrap_or(0),
+            )
+        }) {
             *self.quick.lock().unwrap_or_else(|e| e.into_inner()) = fresh.clone();
             return fresh;
         }
@@ -1240,7 +1392,7 @@ impl MonitorDb {
 
     /// Letzte Einträge der Warteschlange (für die Anzeige)
     pub fn outbox_list(&self, limit: usize) -> rusqlite::Result<Vec<serde_json::Value>> {
-        self.with(|c| {
+        self.read(|c| {
             let mut st = c.prepare(
                 "SELECT id, created, channel, source, subject, attempts, next_try, sent_at, failed_at, last_error FROM outbox ORDER BY id DESC LIMIT ?1",
             )?;
@@ -1280,6 +1432,7 @@ impl MonitorDb {
 
     /// Löscht den gesamten Abfrageverlauf (Roh- und Stundenwerte); Traps bleiben.
     pub fn purge_history(&self) -> rusqlite::Result<()> {
+        self.flush();
         self.with(|c| {
             c.execute_batch(
                 "DELETE FROM samples; DELETE FROM samples_hourly; DELETE FROM metric_samples; DELETE FROM metric_hourly;
@@ -1291,7 +1444,7 @@ impl MonitorDb {
     pub fn stats(&self) -> DbStats {
         let size = |p: &Path| std::fs::metadata(p).map(|m| m.len()).unwrap_or(0);
         let mut s = self
-            .with(|c| {
+            .read(|c| {
                 let one = |q: &str| c.query_row(q, [], |r| r.get::<_, i64>(0));
                 // belegte Bytes je Tabelle inkl. ihrer Indizes (dbstat ist im gebündelten SQLite aktiv)
                 let bytes = |t: &str| -> Option<i64> {

@@ -6,6 +6,19 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.83.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.83.0) – 2026-12-22
+
+App no longer hangs under load (Align Controller), database relieved / App hängt unter Last nicht mehr (Align Controller), Datenbank entlastet
+
+- **Hänger behoben:** Auf dem Align Controller blieb AV Pilot beim Laden von Demo-Szenarien dauerhaft stehen (Status „Degraded“, keine neuen Messwerte, Oberfläche ohne Antwort). Ursache war eine Sperren-Verklemmung: Die Geräteliste hielt eine Lesesperre auf das Inventar und sperrte im selben Thread erneut, während das Laden schreiben wollte. Die Geräteliste kopiert jetzt kurz und gibt die Sperre sofort frei; die Geheimnis-Flags liest sie außerhalb des Webservers. In Debug-Builds (allen Tests) fällt jedes erneute Sperren im selben Thread sofort auf; die Prüfung des ganzen Codes fand keine weitere Stelle.
+- **Datenbank:** eigene Leseverbindungen (WAL) für alle Abfragen der Oberfläche, Statusseite und Auswertungen – Lesen wartet nicht mehr auf Schreiben. Abfrage-Ergebnisse werden gepuffert und einmal pro Sekunde (bzw. ab 500 Zeilen) in einer Transaktion geschrieben statt je Gerät einzeln. Der Demo-Verlauf wird in Blöcken zu 2000 Zeilen geschrieben, dazwischen laufen Poller und Oberfläche weiter; bricht das Laden ab, wird das Szenario wieder entfernt.
+- **Anmeldung:** Die Schlüsselableitung (PBKDF2) beim Entsperren des Tresors läuft nicht mehr unter der Sperre der Benutzerdaten, damit andere Anfragen bei einer Anmeldung nicht warten.
+- **Tests:** neuer Lasttest API-DEMO-04 (alle Szenarien mit einem Tokio-Worker, parallele Lese-Anfragen; längste Antwort von `/health` 35 ms), 1 neuer Unit-Test.
+- **Hang fixed:** on the Align Controller AV Pilot stopped for good while demo scenarios were loading (status "Degraded", no new readings, UI not answering). The cause was a lock deadlock: the device list held a read lock on the inventory and locked it again on the same thread while loading wanted to write. The device list now copies briefly and releases the lock at once; it reads the secret flags outside the web server. Debug builds (all tests) now catch any re-locking on the same thread immediately; a review of the whole code found no further case.
+- **Database:** separate read connections (WAL) for all queries of the UI, status page and evaluations – reading no longer waits for writing. Poll results are buffered and written once per second (or from 500 rows) in one transaction instead of one per device. Demo history is written in blocks of 2000 rows, the poller and UI keep running in between; if loading fails, the scenario is removed again.
+- **Sign-in:** key derivation (PBKDF2) when unlocking the vault no longer runs under the user-data lock, so other requests don't wait during a sign-in.
+- **Tests:** new load test API-DEMO-04 (all scenarios with one Tokio worker, parallel read requests; longest `/health` answer 35 ms), 1 new unit test.
+
 ## [1.82.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.82.0) – 2026-12-21
 
 Setup wizard for admins / Einrichtungsassistent für Admins

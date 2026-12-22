@@ -216,7 +216,9 @@ als Linux-Pakete (.deb/.rpm/tar.gz) – siehe „Linux-Pakete“ unten. Windows/
   Panic/Ende, `beat()`-Herzschlag), Panic-Hook → App-Log, `/healthz` (öffentlich, 503 bei fail; Details nur Loopback/Admin),
   `/api/health` (Admin), Selbst-Alarm-Mails, HEARTBEAT_URL/_INTERVAL/_MAIL_HOUR, Uhrprüfung (CLOCK_NTP_SERVER/SNTP,
   Zeitsprünge → `maintenance_should_skip`), `shutdown()` bei SIGTERM (App ist PID 1 im Image, kein tini). `sync.rs`: `lk()/rd()/wr()` statt
-  `lock()/read()/write().unwrap()` – Sperren ohne Vergiftung, im neuen Code immer diese verwenden.
+  `lock()/read()/write().unwrap()` – Sperren ohne Vergiftung, im neuen Code immer diese verwenden. Seit v1.83: In Debug-Builds
+  (alle Tests) Panic bei erneutem Sperren derselben Sperre im selben Thread (std-RwLock verklemmt sonst, sobald ein Schreiber
+  wartet). Nie bei gehaltener Sperre Funktionen rufen, die dieselbe Sperre nehmen (z. B. `settings()`, `get()` bei `devices.store.rd()`).
   `notify.rs` (seit v1.39): Warteschlange `outbox` in monitoring.db für Mail/Webhook/Syslog (notify::mail/event statt
   trapmail::send aus alerts/trapmail/health), Zusteller-Task mit Backoff 30 s…1 h bis retry_hours, GlobalSettings.notify,
   Webhook-URL im Tresor (`_webhook`), API /api/notify*. Größengrenze MONITORING_MAX_MB → MonitorDb::enforce_size.
@@ -228,8 +230,9 @@ als Linux-Pakete (.deb/.rpm/tar.gz) – siehe „Linux-Pakete“ unten. Windows/
   `call()` verwirft unsignierte Antworten); Konfig AES-GCM-verschlüsselt. Abgleich angehalten (`sync_block_reason`) bei
   anderer Minor-Version oder wenn beide Knoten befüllt und nie abgeglichen sind (außer PEER_ADOPT=on); http:// nur mit
   PEER_ALLOW_HTTP=on; Partner mit hängender Zustellung (Beat.notify_problem) → `is_owner` liefert immer true.
-  `monitoring.rs`: MonitorDb (eine Connection hinter Mutex; Aufrufe aus async-Code per
-  spawn_blocking), Tabellen samples/samples_hourly/traps/meta + metric_samples/metric_hourly/alerts (ALERT_RETENTION_DAYS), stündliche Wartung
+  `monitoring.rs`: MonitorDb (Schreibverbindung hinter Mutex + seit v1.83 drei Leseverbindungen `read()` (WAL, `query_only`) für
+  alle reinen Abfragen; Proben/Messwerte gepuffert, `flush()` im Sekundentakt (devices::spawn_db_flush) bzw. ab 500 Zeilen in einer
+  Transaktion; Demo-Verlauf blockweise je 2000 Zeilen; Aufrufe aus async-Code per spawn_blocking), Tabellen samples/samples_hourly/traps/meta + metric_samples/metric_hourly/alerts (ALERT_RETENTION_DAYS), stündliche Wartung
   (Verdichtung ab meta.agg_until, Retention MONITORING_RAW_DAYS/_RETENTION_DAYS, TRAP_RETENTION_DAYS),
   Wartungs-Tab (/api/monitoring, POST /api/monitoring/maintain: maintain|vacuum|integrity|purge_history).
   Migration: altes devices/traps.jsonl wird beim Start übernommen und gelöscht.

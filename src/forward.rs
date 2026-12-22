@@ -48,7 +48,11 @@ impl Gate {
     }
     /// Wartet auf einen freien Platz; None, wenn vorher gestoppt wird.
     fn acquire(&self, stop: &AtomicBool) -> Option<GatePermit<'_>> {
-        let mut free = self.free.lk();
+        // echte MutexGuard für die Condvar (nicht lk())
+        let mut free = self
+            .free
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         loop {
             if stop.load(Ordering::SeqCst) {
                 return None;

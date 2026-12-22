@@ -652,22 +652,24 @@ impl Auth {
         password: Option<&str>,
         iter: u32,
     ) -> Option<[u8; 32]> {
-        let file = self.file.rd();
-        let user = file
-            .users
-            .iter()
-            .find(|u| u.username.eq_ignore_ascii_case(username))?;
-        let salt = crate::vault::salt(self.data_dir(), &user.username);
+        // Nur kopieren, dann die Sperre freigeben: PBKDF2 (600 000 Runden) dauert auf
+        // schwacher Hardware Sekunden und hielte sonst jede Anmeldeprüfung auf, sobald ein
+        // Schreiber (z. B. Sitzungs-Update) wartet.
+        let (name, secret) = {
+            let file = self.file.rd();
+            let user = file
+                .users
+                .iter()
+                .find(|u| u.username.eq_ignore_ascii_case(username))?;
+            // TOTP-only-Benutzer: Ableitung aus dem TOTP-Secret; externe
+            // Benutzer (OIDC): aus dem stabilen vault_secret
+            let secret = user.totp_secret.clone().or(user.vault_secret.clone());
+            (user.username.clone(), secret)
+        };
+        let salt = crate::vault::salt(self.data_dir(), &name);
         match password {
             Some(pw) => Some(pbkdf2_sha256(pw.as_bytes(), &salt, iter)),
-            None => {
-                // TOTP-only-Benutzer: Ableitung aus dem TOTP-Secret; externe
-                // Benutzer (OIDC): aus dem stabilen vault_secret
-                user.totp_secret
-                    .as_ref()
-                    .or(user.vault_secret.as_ref())
-                    .map(|s| pbkdf2_sha256(s.as_bytes(), &salt, iter))
-            }
+            None => secret.map(|s| pbkdf2_sha256(s.as_bytes(), &salt, iter)),
         }
     }
 
@@ -678,19 +680,18 @@ impl Auth {
     /// Vault nach Login entsperren (Passwort neu eingeben).
     pub fn unlock_vault(&self, token: &str, password: &str) -> Result<(), &'static str> {
         let username = self.session_username(token).ok_or("not_authorized")?;
-        let user_has_pw = {
+        // Hash kopieren und außerhalb der Sperre prüfen (PBKDF2 dauert)
+        let hash = {
             let file = self.file.rd();
             file.users
                 .iter()
                 .find(|u| u.username.eq_ignore_ascii_case(&username))
-                .map(|u| {
-                    u.password_hash
-                        .as_ref()
-                        .map(|h| verify_password(password, h))
-                        .unwrap_or(false)
-                })
-                .unwrap_or(false)
+                .and_then(|u| u.password_hash.clone())
         };
+        let user_has_pw = hash
+            .as_ref()
+            .map(|h| verify_password(password, h))
+            .unwrap_or(false);
         // Bei TOTP-only-Benutzern reicht die Session selbst (Schlüssel aus Secret)
         let key = if user_has_pw {
             self.vault_key_upgraded(&username, Some(password))

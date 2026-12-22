@@ -353,5 +353,6 @@
   "vnc::handshake_tests::v38_none_reads_security_result": "VNC 3.8 ohne Passwort: SecurityResult wird gelesen",
   "vnc::handshake_tests::v38_none_rejected_shows_reason": "VNC 3.8 ohne Passwort: Ablehnung zeigt den Grund des Servers",
   "vnc::handshake_tests::v38_vnc_auth_and_wrong_password": "VNC 3.8 mit Passwort: Anmeldung und Meldung bei falschem Passwort",
-  "vnc::handshake_tests::version_mapping": "VNC: Protokollversionen 3.3/3.7/3.8 (und Varianten) werden richtig zugeordnet"
+  "vnc::handshake_tests::version_mapping": "VNC: Protokollversionen 3.3/3.7/3.8 (und Varianten) werden richtig zugeordnet",
+  "sync::tests::reentrant_lock_panics_in_debug": "Erneutes Sperren derselben Sperre im selben Thread fällt in Debug-Builds sofort auf (statt die App zu verklemmen)"
 }
