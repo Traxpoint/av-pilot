@@ -354,5 +354,12 @@
   "vnc::handshake_tests::v38_none_rejected_shows_reason": "VNC 3.8 ohne Passwort: Ablehnung zeigt den Grund des Servers",
   "vnc::handshake_tests::v38_vnc_auth_and_wrong_password": "VNC 3.8 mit Passwort: Anmeldung und Meldung bei falschem Passwort",
   "vnc::handshake_tests::version_mapping": "VNC: Protokollversionen 3.3/3.7/3.8 (und Varianten) werden richtig zugeordnet",
-  "sync::tests::reentrant_lock_panics_in_debug": "Erneutes Sperren derselben Sperre im selben Thread fällt in Debug-Builds sofort auf (statt die App zu verklemmen)"
+  "sync::tests::reentrant_lock_panics_in_debug": "Erneutes Sperren derselben Sperre im selben Thread fällt in Debug-Builds sofort auf (statt die App zu verklemmen)",
+  "streams::tests::urls_are_checked": "Streams: Adressen nur mit erlaubten Verfahren, ohne Leer-/Steuerzeichen, Anführungszeichen und Benutzername/Passwort; %-Kodierung geprüft",
+  "streams::tests::sdp_is_checked": "Streams: SDP-Beschreibung muss mit v=0 beginnen und darf höchstens 16 KiB groß sein",
+  "streams::tests::vlc_playability": "Streams: VLC-Abspielbarkeit aus SDP-Formaten und Adresse (L24/H.264 ja, ST 2110-20/JPEG XS nein, gemischt teilweise, NDI nein)",
+  "streams::tests::play_link_roundtrip": "Streams: avpilot-play-Link kodiert Adresse bzw. SDP und Namen verlustfrei",
+  "streams::tests::sap_and_auto_merge": "Streams: SAP-Sitzungen werden übernommen und aktualisiert; Gerätesuche ersetzt nur Einträge derselben Quelle",
+  "streams::tests::onvif_parsing_helpers": "Streams: ONVIF-Antworten auslesen (Media-Adresse, Profile, Stream-Adresse), WS-Security-Kopf, Benutzerdaten aus Adressen entfernt",
+  "streams::tests::helper_zips": "Streams: Player-Helfer-ZIPs je System mit Installer, Ausführrechten und Zeilenenden passend zum System"
 }

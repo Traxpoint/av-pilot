@@ -164,6 +164,8 @@ pub struct Device {
     pub services: Vec<ServiceHit>,
     pub mdns_names: Vec<String>,
     pub sap_sessions: Vec<String>,
+    /// Streams zum Ansehen (SAP/SDP, NMOS, ONVIF, NDI, von Hand; siehe streams.rs)
+    pub streams: Vec<crate::streams::Stream>,
     /// Lichtsteuerung aus der Discovery (sACN-Quelle/Universen, Art-Net-Knoten/Ports)
     pub lighting: Vec<String>,
     /// Hersteller-Daten (Crestron/AMX/Matrox/Lightware): Modell, Firmware, Rolle …
@@ -333,8 +335,8 @@ pub struct GlobalSettings {
 
 #[derive(Debug, Serialize, Deserialize, Default)]
 #[serde(default)]
-struct DeviceStore {
-    devices: Vec<Device>,
+pub(crate) struct DeviceStore {
+    pub(crate) devices: Vec<Device>,
     settings: GlobalSettings,
 }
 
@@ -410,7 +412,7 @@ impl RateLimiter {
 /// Laufzeitzustand des Inventars (Teil von AppState).
 pub struct Devices {
     dir: PathBuf,
-    store: RwLock<DeviceStore>,
+    pub(crate) store: RwLock<DeviceStore>,
     status: Mutex<HashMap<String, DeviceStatus>>,
     last_poll: Mutex<HashMap<String, Instant>>,
     traps: Mutex<TrapLog>,
@@ -726,7 +728,7 @@ impl Devices {
 
     /// Speichert alle Änderungen am Inventar (transaktional, nur geänderte Geräte).
     /// Eine echte Änderung erhöht den Konfigurationsstand für den Partner-Abgleich.
-    fn save(&self) -> std::io::Result<()> {
+    pub(crate) fn save(&self) -> std::io::Result<()> {
         if self.save_inner()? {
             crate::peer::bump(&self.inv);
         }
@@ -881,7 +883,7 @@ impl Devices {
         Ok(())
     }
 
-    fn get(&self, id: &str) -> Option<Device> {
+    pub(crate) fn get(&self, id: &str) -> Option<Device> {
         self.store.rd().devices.iter().find(|d| d.id == id).cloned()
     }
 
@@ -1792,6 +1794,11 @@ fn device_json_with(
     let s = DeviceSecrets::load(&state.data_dir, &d.id);
     let status = state.devices.status.lk().get(&d.id).cloned();
     let mut v = serde_json::to_value(d).unwrap_or_default();
+    // Streams (mit SDP-Texten) liefert nur /api/devices/{id}/streams, hier nur die Anzahl
+    if let Some(o) = v.as_object_mut() {
+        o.remove("streams");
+    }
+    v["stream_count"] = json!(d.streams.len());
     v["standards"] = json!(d.standards());
     v["has_community"] = json!(s.community.is_some());
     v["has_auth_pass"] = json!(s.auth_pass.is_some());
@@ -1890,6 +1897,8 @@ pub struct DeviceInput {
     pub services: Option<Vec<ServiceHit>>,
     pub mdns_names: Option<Vec<String>>,
     pub sap_sessions: Option<Vec<String>>,
+    /// SDP-Texte der SAP-Ankündigungen (Discovery) → Streams
+    pub sap_sdp: Option<Vec<String>>,
     pub lighting: Option<Vec<String>>,
     pub platform: Option<crate::platforms::PlatformInfo>,
     pub variants: Option<Vec<crate::avvar::Variant>>,
@@ -2080,6 +2089,9 @@ fn apply_input(
         crate::avvar::extend(&mut d.variants, new);
         d.variants
             .sort_by(|a, b| a.standard.cmp(&b.standard).then(a.label.cmp(&b.label)));
+    }
+    if let Some(list) = inp.sap_sdp {
+        crate::streams::add_sap(&mut d.streams, &list);
     }
     // Hersteller-Daten: neue Werte ergänzen/ersetzen die alten
     if let Some(p) = inp.platform {

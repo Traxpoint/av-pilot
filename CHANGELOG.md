@@ -6,6 +6,21 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.84.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.84.0) – 2026-12-23
+
+Watch device streams in VLC, player helper per system / Streams von Geräten in VLC ansehen, Player-Helfer je System
+
+- **Streams ansehen:** neuer Reiter **Streams** je Gerät in Geräte & Überwachung. Streams kommen aus NMOS-Sendern (IS-04 mit SDP), ONVIF-Profilen (RTSP, mit dem Login aus dem Reiter Zugang), SAP/SDP-Ankündigungen der Discovery, NDI-Namen oder werden von Hand eingetragen (rtsp, rtsps, rtmp, rtmps, srt, rtp, udp, http, https, mms oder SDP-Text). **Am Gerät suchen** fragt NMOS/ONVIF/NDI ab. Benutzername und Passwort stehen nie in einer Stream-Adresse.
+- **VLC bevorzugt:** Für jeden Stream prüft AV Pilot, ob VLC ihn abspielen kann (Formate aus der SDP-Beschreibung bzw. Adresse: z. B. H.264, AES67/L24 ja; ST 2110-20, JPEG XS, NDI nein, mit Grund). **Mit VLC abspielen** öffnet den Stream in VLC auf dem eigenen Rechner; ohne Helfer als .sdp-/.m3u-Datei oder Adresse kopieren.
+- **Player-Helfer:** Die App erkennt Windows, macOS oder Linux und bietet den passenden Helfer als ZIP mit Installer an (Doppelklick, keine Administratorrechte). Er meldet sich für `avpilot-play:`-Links an, startet VLC mit festen Optionen und bietet VLC zum Installieren an, wenn es fehlt (winget, Homebrew, Paketverwaltung). Windows- und macOS-Helfer sind noch nicht auf echten Rechnern erprobt.
+- Demo „Leitstelle“ mit Streams an Encodern und Kameras. Texte und Hilfe (F1) in allen elf Sprachen, neue Anleitung 35.
+- **Tests:** API-STREAM-01 bis -05 (u. a. NMOS/ONVIF-Simulator, Linux-Helfer mit Ersatz-VLC), 7 neue Unit-Tests.
+- **Watch streams:** new **Streams** tab per device in Devices & monitoring. Streams come from NMOS senders (IS-04 with SDP), ONVIF profiles (RTSP, using the login from the Access tab), SAP/SDP announcements from Discovery, NDI names, or are entered manually (rtsp, rtsps, rtmp, rtmps, srt, rtp, udp, http, https, mms or SDP text). **Search on device** queries NMOS/ONVIF/NDI. User names and passwords are never kept in a stream address.
+- **VLC preferred:** for each stream AV Pilot checks whether VLC can play it (formats from the SDP description or address: e.g. H.264, AES67/L24 yes; ST 2110-20, JPEG XS, NDI no, with reason). **Play with VLC** opens the stream in VLC on your own computer; without the helper as an .sdp/.m3u file or copy the address.
+- **Player helper:** the app detects Windows, macOS or Linux and offers the matching helper as a ZIP with installer (double-click, no admin rights). It registers for `avpilot-play:` links, starts VLC with fixed options and offers to install VLC if missing (winget, Homebrew, package manager). The Windows and macOS helpers have not yet been tried on real computers.
+- Demo "Leitstelle" with streams on encoders and cameras. Texts and help (F1) in all eleven languages, new guide 35.
+- **Tests:** API-STREAM-01 to -05 (incl. NMOS/ONVIF simulator, Linux helper with stand-in VLC), 7 new unit tests.
+
 ## [1.83.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.83.0) – 2026-12-22
 
 App no longer hangs under load (Align Controller), database relieved / App hängt unter Last nicht mehr (Align Controller), Datenbank entlastet

@@ -4272,6 +4272,7 @@ pub async fn discovery_scan(
             "snmp": snmp_hit.map(|(i, si)| json!({"cred_index": i, "sys": si})),
             "mdns": pf.and_then(|p| p.mdns.clone()),
             "sap_sessions": pf.map(|p| p.sap_sessions.clone()).unwrap_or_default(),
+            "sap_sdp": pf.map(|p| p.sap_sdp.clone()).unwrap_or_default(),
             "qdp": pf.and_then(|p| p.qdp.clone()),
             "light": pf.and_then(|p| p.light.clone()),
             "platform": platform,

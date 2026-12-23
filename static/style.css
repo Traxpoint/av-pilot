@@ -1864,3 +1864,23 @@ textarea.mono, input.mono, .mono { font-family: ui-monospace, monospace; font-si
   .setup-nav-item .setup-pill, .setup-nav-t { display: none; }
   .setup-nav-item.active .setup-nav-t { display: inline; }
 }
+
+/* Streams ansehen (Reiter Streams, seit v1.84) */
+.dev-tab-count { margin-left: 6px; font-size: 11px; padding: 0 6px; border-radius: 9px; background: var(--bg3); color: var(--muted); }
+.stream-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.stream-tools:empty { display: none; }
+.stream-why { font-size: 12px; color: var(--orange); overflow-wrap: anywhere; }
+.stream-vlc-yes { color: var(--green); background: color-mix(in srgb, var(--green) 12%, transparent); }
+.stream-vlc-partly { color: var(--orange); background: color-mix(in srgb, var(--orange) 14%, transparent); }
+.stream-vlc-no { color: var(--muted); }
+.stream-sdp { margin: -2px 0 4px 38px; padding: 8px 10px; background: var(--bg3); border-radius: var(--radius); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 260px; overflow: auto; }
+.stream-sdp-input { font-family: var(--mono, monospace); font-size: 12px; width: 100%; }
+.stream-helper { border: 1px solid var(--border); border-radius: var(--radius); padding: 6px 10px; }
+.stream-helper > summary { cursor: pointer; font-weight: 600; font-size: 13px; display: flex; align-items: center; gap: 6px; padding: 2px 0; }
+.stream-helper-missing { border-color: var(--orange); }
+.stream-helper-warn { color: var(--orange); font-weight: 600; font-size: 13px; margin: 6px 0; }
+.stream-helper-intro { font-size: 13px; margin: 6px 0; }
+.stream-helper-dl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.stream-helper-other { display: inline-flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12.5px; }
+.stream-helper-steps { font-size: 12.5px; margin: 8px 0 4px 18px; padding: 0; }
+.stream-helper-steps li { margin: 2px 0; }

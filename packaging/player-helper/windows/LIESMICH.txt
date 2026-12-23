@@ -1,0 +1,31 @@
+AV Pilot Player-Helfer (Windows)
+================================
+
+DE: Öffnet Streams aus AV Pilot ("Mit VLC abspielen") in VLC. Installation nur für den
+    eigenen Benutzer, ohne Administratorrechte.
+
+    1. ZIP-Datei entpacken: Rechtsklick → "Alle extrahieren…".
+    2. "Install AV Pilot Player.cmd" doppelklicken. Zeigt Windows "Der Computer wurde
+       durch Windows geschützt": "Weitere Informationen" → "Trotzdem ausführen"
+       (das Skript ist nicht signiert).
+    3. Fehlt VLC, bietet der Helfer die Installation mit winget (VideoLAN.VLC) oder die
+       VLC-Downloadseite an.
+    4. Danach in AV Pilot auf "Mit VLC abspielen" klicken; der Browser fragt beim
+       ersten Mal, ob er "AV Pilot Player" öffnen darf.
+
+    Entfernen: "Uninstall AV Pilot Player.cmd"   (VLC bleibt installiert)
+
+EN: Opens streams from AV Pilot ("Play with VLC") in VLC. Installs for your own user,
+    no administrator rights needed.
+
+    1. Unpack the ZIP file: right-click → "Extract All…".
+    2. Double-click "Install AV Pilot Player.cmd". If Windows shows "Windows protected
+       your PC": "More info" → "Run anyway" (the script is not signed).
+    3. If VLC is missing, the helper offers to install it with winget (VideoLAN.VLC) or
+       opens the VLC download page.
+    4. Then click "Play with VLC" in AV Pilot; the browser asks once whether it may
+       open "AV Pilot Player".
+
+    Remove: "Uninstall AV Pilot Player.cmd"   (VLC stays installed)
+
+https://github.com/Traxpoint/av-pilot

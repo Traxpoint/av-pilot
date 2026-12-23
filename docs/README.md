@@ -43,6 +43,7 @@ eintragen; die Nummern entsprechen den Schritten im Text.
 | 32 | [SSH-Zertifizierungsstelle: Anmeldung mit kurzlebigen SSH-Zertifikaten](anleitungen/32-ssh-zertifizierungsstelle.md) | Admins (eigenes Zertifikat: alle mit Rolle) |
 | 33 | [Inventarliste nach Gruppen: Anzahl je Gruppe, CSV und PDF](anleitungen/33-inventarliste.md) | alle |
 | 34 | [Einrichtungsassistent: die ersten Schritte als Admin](anleitungen/34-einrichtungsassistent.md) | Admins |
+| 35 | [Streams ansehen mit VLC: Player-Helfer für Windows, macOS und Linux](anleitungen/35-streams.md) | alle (Streams pflegen: Admins) |
 
 **Einrichtung per Umgebungsvariablen** (seit v1.59 einfacher im Admin-Menü **Einstellungen**, Anleitung 27; sonst am Align Controller in der App-Verwaltung):
 
@@ -92,6 +93,7 @@ In der App öffnet **F1** (oder das Fragezeichen in der Symbolleiste) die Hilfe 
 | SSH-CA verwalten, Geräte einrichten | ja | nein |
 | Eigenes SSH-Zertifikat ausstellen | ja | ja (mit Rolle) |
 | Handbücher ansehen | ja | ja (pflegen nur Admins) |
+| Streams ansehen und abspielen | ja | ja (eintragen und suchen nur Admins) |
 | Makros und Skripte, Multi-Exec | ja | ja (Geräte-APIs nur Admins) |
 | Eigenes Passwort und 2FA | ja | ja |
 

@@ -317,6 +317,16 @@ Regression zum Hänger auf dem Align Controller (v1.70.0): Die Geräteliste hiel
 |---|---|---|---|
 | API-DEMO-04 | App bleibt beim Laden aller Szenarien erreichbar | Alle Szenarien mit 2 Tagen Verlauf nacheinander laden; parallel alle 200 ms `/health`, `/api/devices`, `/api/alerts/summary`, `/api/monitoring` | Jedes Laden 200; keine Anfrage hängt (`/health` < 3 s, Rest < 15 s); danach ≥ 300 Geräte und `/health` in < 2 s; längste Antwortzeiten werden ausgegeben |
 
+### 1.24 Streams ansehen (VLC) – [`24-streams.test.mjs`](../../test/integration/24-streams.test.mjs)
+
+| ID | Was wird geprüft | Ablauf | Erwartetes Ergebnis |
+|---|---|---|---|
+| API-STREAM-01 | Eintragen, Prüfen, Datei, Rechte | Betrachter liest/legt an; unzulässige Adressen; Text ohne `v=0`; Adresse und SDP zugleich; RTSP-Adresse, SDP mit L24 und SDP mit ST 2110-20 anlegen; `.m3u`/`.sdp` abrufen, auch ohne Anmeldung; löschen | Betrachter liest, legt/löscht nicht; unzulässige Eingaben 400; Liste mit `playable` (L24/RTSP ja, ST 2110-20 nein, Grund `uncompressed`) und `avpilot-play`-Link nur für Abspielbare; Geräteliste mit `stream_count` statt Streams; `.m3u`/`.sdp` mit CRLF und richtigem Typ, ohne Anmeldung 401; unbekannte IDs 404 |
+| API-STREAM-02 | SAP aus der Discovery | Gerät mit `sap_sdp` anlegen, danach mit geänderter SDP erneut übernehmen | Stream mit Quelle `sap` und Format `SDP · L24`; erneute Übernahme aktualisiert statt zu verdoppeln |
+| API-STREAM-03 | Am Gerät suchen (NMOS, ONVIF) | lokaler Simulator mit IS-04-Sendern + SDP und ONVIF (GetCapabilities, GetProfiles, GetStreamUri); Zugang mit Benutzer/Passwort; Betrachter sucht; Suche zweimal | Betrachter abgelehnt; 2 NMOS-Sender, 2 ONVIF-Profile; RTSP-Adressen ohne Benutzername/Passwort, Passwort nirgends in der Antwort; zweite Suche behält die IDs |
+| API-STREAM-04 | Player-Helfer als ZIP | ohne Anmeldung, unbekanntes System; `/api/player-helper/windows|macos|linux` herunterladen und entpacken | 401 bzw. 404; ZIP mit Ordner `AV-Pilot-Player-<os>/`, Installer vorhanden, nur `.sh`/`.command` ausführbar, `.cmd` mit CRLF, `.ps1` mit UTF-8-BOM |
+| API-STREAM-05 | Linux-Helfer installieren und abspielen | ZIP entpacken, `install.sh` mit Ersatz-VLC und Ersatz-`xdg-mime`; `avpilot-play`-Links mit Adresse und SDP; ungültige Links; Deinstallation | Handler und `.desktop` mit `x-scheme-handler/avpilot-play` angemeldet; VLC mit festen Optionen und Adresse bzw. SDP-Datei gestartet; ungültige Links Rückgabe 2; Deinstallation entfernt Handler und `.desktop` |
+
 ---
 
 ## 2. Protokolle (Stufe `proto`)

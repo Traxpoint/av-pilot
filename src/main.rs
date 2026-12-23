@@ -49,6 +49,7 @@ mod startgate;
 mod state;
 mod statusboard;
 mod statuswidgets;
+mod streams;
 mod sync;
 mod telnet;
 mod terminal;
@@ -830,6 +831,20 @@ fn app_routes(state: Arc<AppState>) -> Router {
                 .delete(devices::delete_device),
         )
         .route("/api/devices/{id}/poll", post(devices::poll_device_now))
+        .route(
+            "/api/devices/{id}/streams",
+            get(streams::api_list).post(streams::api_add),
+        )
+        .route("/api/devices/{id}/streams/scan", post(streams::api_scan))
+        .route(
+            "/api/devices/{id}/streams/{sid}",
+            delete(streams::api_delete),
+        )
+        .route(
+            "/api/devices/{id}/streams/{sid}/file",
+            get(streams::api_file),
+        )
+        .route("/api/player-helper/{os}", get(streams::api_helper))
         .route("/api/devices/{id}/history", get(devices::device_history))
         .route(
             "/api/devices/{id}/availability",
@@ -970,7 +985,7 @@ async fn security_headers(req: Request, next: Next) -> Response {
     let csp = format!(
         "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; \
          img-src 'self' data:; connect-src 'self' {ws_src}; font-src 'self' data:; \
-         object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
+         frame-src 'self' avpilot-play:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
     );
     if let Ok(v) = HeaderValue::from_str(&csp) {
         h.insert("content-security-policy", v);

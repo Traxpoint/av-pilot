@@ -7,7 +7,7 @@ Die Unit-Tests stehen direkt im Quelltext (`#[cfg(test)] mod tests` am Ende jede
 Sie laufen ohne Netz und ohne externe Dienste mit `cargo test --locked` (Stufe `unit`).
 Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Test im jeweiligen Modul.
 
-**Anzahl:** 356 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
+**Anzahl:** 363 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
 
 | Modul | Bereich | Tests |
 |---|---|---|
@@ -59,6 +59,7 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`startgate`](#startgate) |  | 2 |
 | [`statusboard`](#statusboard) |  | 7 |
 | [`statuswidgets`](#statuswidgets) |  | 5 |
+| [`streams`](#streams) |  | 7 |
 | [`sync`](#sync) | Sperren ohne Vergiftung (lk/rd/wr) | 2 |
 | [`telnet`](#telnet) | Telnet: IAC-Filter, Login-Erkennung | 5 |
 | [`tftp`](#tftp) | TFTP-Server: Anfragen, Pfade, Sitzungsgrenzen | 5 |
@@ -721,6 +722,20 @@ Datei: [`src/statuswidgets.rs`](../../src/statuswidgets.rs) –
 | `default_layout_is_valid_and_known` | Standard-Widgets der Statusanzeige entsprechen der bisherigen Anzeige und sind alle im Katalog |
 | `normalize_rejects_unknown_and_dedups` | Widget-Auswahl: unbekannte Widgets/Größen abgewiesen, doppelte entfernt, leere Liste = Standard |
 | `pjlink_erst_parse` | PJLink-Fehlerstatus (ERST) des Projektor-Widgets wird richtig gelesen, ungültige Antworten verworfen |
+
+## streams
+
+Datei: [`src/streams.rs`](../../src/streams.rs) – 
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `helper_zips` | Streams: Player-Helfer-ZIPs je System mit Installer, Ausführrechten und Zeilenenden passend zum System |
+| `onvif_parsing_helpers` | Streams: ONVIF-Antworten auslesen (Media-Adresse, Profile, Stream-Adresse), WS-Security-Kopf, Benutzerdaten aus Adressen entfernt |
+| `play_link_roundtrip` | Streams: avpilot-play-Link kodiert Adresse bzw. SDP und Namen verlustfrei |
+| `sap_and_auto_merge` | Streams: SAP-Sitzungen werden übernommen und aktualisiert; Gerätesuche ersetzt nur Einträge derselben Quelle |
+| `sdp_is_checked` | Streams: SDP-Beschreibung muss mit v=0 beginnen und darf höchstens 16 KiB groß sein |
+| `urls_are_checked` | Streams: Adressen nur mit erlaubten Verfahren, ohne Leer-/Steuerzeichen, Anführungszeichen und Benutzername/Passwort; %-Kodierung geprüft |
+| `vlc_playability` | Streams: VLC-Abspielbarkeit aus SDP-Formaten und Adresse (L24/H.264 ja, ST 2110-20/JPEG XS nein, gemischt teilweise, NDI nein) |
 
 ## sync
 

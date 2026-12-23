@@ -51,6 +51,7 @@ Docker container (image in the GitHub Container Registry, prepared for the **NET
 | **Thresholds & alerts** | SNMP values (CPU, RAM, flash, temperature, fans, power supplies, bandwidth, errors, multicast, PoE, IGMP, PTP) with warning/critical thresholds, templates per device type (switch, audio, video, DSP, server), polling interval globally, per group or per device; alerts in the app and by e-mail with hysteresis and throttling, maintenance mode |
 | **Alerting** | SNMP trap receiver (v1/v2c/v3), verified traps only, e-mail notification with filters and throttling |
 | **Firmware** | firmware store with checksums, read-only TFTP and SFTP servers per network interface for distribution to AV devices; **installation on devices** via SSH or HTTP API, right away or scheduled, over LAN or Wi-Fi, with installation log |
+| **Watch streams** | video and audio streams per device (NMOS, ONVIF, SAP/SDP, NDI, manual) in **VLC** on your own computer with one click; the matching player helper for Windows, macOS or Linux is offered as a ZIP with installer and offers VLC if it is missing |
 | **Manuals** | datasheets and manuals per manufacturer and model as a device tab, also available offline |
 | **Security** | mandatory login, user groups with admin flag, 2FA (TOTP), LDAP/Active Directory, single sign-on (OIDC), encrypted per-user vault, audit log with SIEM export, HTTPS, GDPR features |
 | **Backup & update** | encrypted full backup (download, USB/SSD, restore, move to new hardware); automatic backup before every update with waiting mode until it is done; export and archives of the connection data |
@@ -249,6 +250,7 @@ click or what to enter. The same illustrated guides are built into the app: pres
 | 32 | [SSH certificate authority](docs/en/guides/32-ssh-ca.md) | short-lived SSH certificates instead of passwords, roles per user group, set up devices (OpenSSH) automatically, host certificates instead of trust on first use |
 | 33 | [Inventory list by group](docs/en/guides/33-inventory-list.md) | all devices broken down by group name with count and state per group; selectable columns, export as CSV (Excel) and print/PDF |
 | 34 | [Setup wizard](docs/en/guides/34-setup-wizard.md) | first steps as an admin: operating conditions, second admin, backup, e-mail, network, devices, monitoring, traps |
+| 35 | [Watch streams with VLC](docs/en/guides/35-streams.md) | play streams per device from NMOS, ONVIF, SAP/SDP or entered manually in VLC with one click; set up the player helper for Windows, macOS and Linux |
 | 24 | [Manuals and datasheets](docs/en/guides/24-manuals.md) | datasheets/manuals per manufacturer and model, bandwidth-limited download, available offline |
 
 <table>
