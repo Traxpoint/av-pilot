@@ -40,6 +40,7 @@ app: press **F1** and open the **Guides** tab.
 | 32 | [SSH certificate authority: sign in with short-lived SSH certificates](guides/32-ssh-ca.md) | admins (own certificate: everyone with a role) |
 | 33 | [Inventory list by group: count per group, CSV and PDF](guides/33-inventory-list.md) | all |
 | 34 | [Setup wizard: first steps as an admin](guides/34-setup-wizard.md) | admins |
+| 35 | [Watch streams with VLC: player helper for Windows, macOS and Linux](guides/35-streams.md) | all (maintaining streams: admins) |
 
 **Setup with environment variables** (since v1.59 easier in the admin menu **Settings**, guide 27; otherwise on the Align Controller in the app management):
 

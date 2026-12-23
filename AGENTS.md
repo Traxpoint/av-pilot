@@ -8,6 +8,7 @@ Workflow container.yml) / .app-Datei (gzip-komprimierter `docker save`-Tarball, 
 NETGEAR Align Controller (GB406) nimmt nur vom Align AppHub erzeugte Pakete an); seit v1.60 zusätzlich
 als Linux-Pakete (.deb/.rpm/tar.gz) – siehe „Linux-Pakete“ unten. Windows/macOS: bewusst KEINE Pakete
 (Entscheidung des Inhabers 2026-12-14: unsigniert, nicht auf echten Geräten getestet); dort Docker.
+Ausnahme nur clientseitig: der kleine Player-Helfer für „Streams ansehen“ (packaging/player-helper/, Skripte, kein Binary).
 
 ## Stack
 - Rust (Edition 2021): axum 0.8 (HTTP+WS), ssh2 0.9 (libssh2), ssh-key 0.7 (Zufall über `crate::rng`: `OsRng.fill_bytes`, `crypto_rng()` – rand_core 0.10 hat kein OsRng mehr),
@@ -355,6 +356,19 @@ als Linux-Pakete (.deb/.rpm/tar.gz) – siehe „Linux-Pakete“ unten. Windows/
   API /api/manuals* (GET Liste + /file: Viewer; Rest Admin, Audit manuals.*); Datei-Auslieferung nur pdf/Bild/Text inline, sonst
   attachment, nosniff. UI: Reiter „manuals“ in renderDevDetail → renderManuals() (MAN, Poll 3 s nur bei laufendem Download).
   Bilder: scripts/doku-screenshots/k_manuals.js <lang>. Tests: Unit manuals::tests, API-MAN-01..03, UI-20.
+- `streams.rs` (seit v1.84): Streams je Gerät in Device.streams (inventory.db, max 32; source manual|sap|nmos|onvif|ndi; url ODER sdp,
+  SDP ≤16 KiB, URL ≤1024, SCHEMES, nie Userinfo). playable() = VLC-3.x-Formatliste (live555) aus SDP rtpmap/Schema → yes|partly|no + why.
+  play_link() = `avpilot-play:` + base64url("AVP1\n<url|sdp>\n<name>\n") ≤12 KiB. Quellen: add_sap (DeviceInput.sap_sdp aus Discovery
+  PassiveFinding.sap_sdp), scan_nmos (IS-04 Sender + manifest_href nur gleicher Host), scan_onvif (GetProfiles/GetStreamUri, WS-Security
+  PasswordDigest mit Gerätezugang, Userinfo entfernt), ndi_sources (mDNS-Namen); merge_auto ersetzt nur Einträge derselben Quelle.
+  API /api/devices/{id}/streams (GET alle; POST/DELETE/scan Admin, Audit device.stream.*), /streams/{sid}/file (.sdp/.m3u),
+  /api/player-helper/{windows|macos|linux} (ZIP in Rust gebaut: flate2, 0755 für .sh/.command, .cmd/.ps1 CRLF, .ps1 mit BOM).
+  Helfer: packaging/player-helper/ (unix/avpilot-play.sh für Linux+macOS, linux/install.sh mit .desktop + xdg-mime, macos/*.command mit
+  osacompile-App + CFBundleURLTypes, windows/avpilot-play.ps1 HKCU\Software\Classes\avpilot-play); alle prüfen Schema/Zeichen selbst,
+  starten VLC mit festen Optionen, sonst mpv/ffplay, sonst VLC-Angebot (winget/brew/Paketverwaltung). CSP frame-src avpilot-play: (Firefox
+  über verstecktes iframe). UI: Reiter „streams“ → renderStreams(); Helfer-Erkennung per blur ≤2,5 s, localStorage avpilot_player_ok.
+  Bilder: scripts/doku-screenshots/u_streams.js <lang>. Tests: Unit streams::tests, API-STREAM-01..05. Windows/macOS-Helfer nur mit
+  pwsh-Stubs bzw. gar nicht auf echten Systemen erprobt.
 - `macros.rs` (seit v1.56): Makro-/Skript-Bibliothek = `Snippet` in store.json (kind macro|script, category = Ordnerpfad "A/B",
   description, variables [{name, default, label}], shared + allowed_groups). validate() normalisiert (Makro: getrimmt ohne Leerzeilen,
   Skript: Zeilen unverändert), script_command() = Shebang → `<interp> <<'__AVPILOT_SCRIPT_END__'`, parse_import() (.json = Objekt/Liste/

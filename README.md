@@ -52,6 +52,7 @@ Geschrieben in Rust, läuft komplett offline.
 | **Schwellwerte & Alarme** | SNMP-Messwerte (CPU, RAM, Flash, Temperatur, Lüfter, Netzteil, Bandbreite, Fehler, Multicast, PoE, IGMP, PTP) mit Warn-/Kritisch-Schwellen, Vorlagen je Gerätetyp (Switch, Audio, Video, DSP, Server), Abfrageintervall global, je Gruppe oder Gerät; Alarme in der App und per E-Mail mit Hysterese und Drosselung, Wartungsmodus |
 | **Alarmierung** | SNMP-Trap-Empfänger (v1/v2c/v3), nur verifizierte Traps, E-Mail-Benachrichtigung mit Filtern und Drosselung |
 | **Firmware** | Firmware-Ablage mit Prüfsummen, TFTP- und SFTP-Server (nur lesen) je Netzwerkschnittstelle zur Verteilung an AV-Geräte; **Installation auf Geräten** per SSH oder HTTP-API, sofort oder geplant, über LAN oder WLAN, mit Installationsprotokoll |
+| **Streams ansehen** | Video- und Ton-Streams je Gerät (NMOS, ONVIF, SAP/SDP, NDI, von Hand) mit einem Klick in **VLC** auf dem eigenen Rechner; der passende Player-Helfer für Windows, macOS oder Linux wird als ZIP mit Installer angeboten und bietet VLC an, falls es fehlt |
 | **Handbücher** | Datenblätter und Handbücher je Hersteller und Modell als Reiter am Gerät, auch offline verfügbar |
 | **Sicherheit** | Login-Pflicht, Benutzergruppen mit Admin-Recht, 2FA (TOTP), LDAP/Active Directory, Single Sign-On (OIDC), verschlüsselter Tresor pro Benutzer, Audit-Log mit SIEM-Export, HTTPS, DSGVO-Funktionen |
 | **Sicherung & Update** | verschlüsselte Komplett-Sicherung (Download, USB/SSD, Wiederherstellung, Umzug); automatische Sicherung vor jedem Update mit Wartebetrieb, bis sie fertig ist; Export und Archive der Verbindungsdaten |
@@ -249,6 +250,7 @@ Markierungen zeigen, wo Sie klicken oder etwas eintragen.
 | 32 | [SSH-Zertifizierungsstelle](docs/anleitungen/32-ssh-zertifizierungsstelle.md) | kurzlebige SSH-Zertifikate statt Passwörtern, Rollen je Benutzergruppe, Geräte (OpenSSH) automatisch einrichten, Host-Zertifikate statt Vertrauen beim ersten Kontakt |
 | 33 | [Inventarliste nach Gruppen](docs/anleitungen/33-inventarliste.md) | alle Geräte aufgeschlüsselt nach Gruppennamen mit Anzahl und Zustand je Gruppe; Spalten wählbar, Export als CSV (Excel) und Drucken/PDF |
 | 34 | [Einrichtungsassistent](docs/anleitungen/34-einrichtungsassistent.md) | erste Schritte als Admin: Rahmenbedingungen, zweiter Admin, Sicherung, E-Mail, Netzwerk, Geräte, Überwachung, Traps |
+| 35 | [Streams ansehen mit VLC](docs/anleitungen/35-streams.md) | Streams je Gerät aus NMOS, ONVIF, SAP/SDP oder von Hand mit einem Klick in VLC abspielen; Player-Helfer für Windows, macOS und Linux einrichten |
 | 24 | [Handbücher und Datenblätter](docs/anleitungen/24-handbuecher.md) | Datenblätter/Handbücher je Hersteller und Modell, Download bandbreitenbegrenzt, auch offline verfügbar |
 
 <table>

@@ -55,6 +55,7 @@ Liste `FILES`). Ein neues Szenario = neue Datei + Eintrag in `FILES`; der Unit-T
       "evidence": [ ["ipmx", "NMOS IS-04 …"] ],  // Standard + Quelle wie aus der Discovery; eigene Standards als "c_<id>"
       "mdns": [], "sap": [], "lighting": [], "services": [ [6970, "Banner"] ],
       "variants": [ ["ipmx", "…"], ["nmos", "IS-05 v1.1"] ],  // Versionen/Varianten (Anzeige wie aus der Discovery)
+      "streams": [ ["onvif", "Hauptstrom", "rtsp://{host}:554/stream1"], ["nmos", "Ton", "v=0\\n…"] ],  // Reiter Streams: [Quelle manual|sap|nmos|onvif|ndi, Name, Adresse oder SDP]
       "platform": { "platform": "crestron", "make": "Crestron", "model": "…", "role": "control", "firmware": "…" },
       "sys_descr": "…", "sys_object_id": "1.3.6.1.4.1.4526.…",
       "tcp_port": 22,

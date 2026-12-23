@@ -1,0 +1,31 @@
+AV Pilot Player-Helfer (Linux)
+==============================
+
+DE: Öffnet Streams aus AV Pilot ("Mit VLC abspielen") in VLC – oder, wenn VLC fehlt,
+    in mpv bzw. ffplay. Installation nur für den eigenen Benutzer, ohne root.
+
+    1. Ordner entpacken (Doppelklick auf die ZIP-Datei oder: unzip <Datei>.zip).
+    2. install.sh ausführen: im Dateimanager Rechtsklick → "Als Programm ausführen"
+       bzw. "Ausführen", oder im Terminal:  sh install.sh
+    3. Fehlt VLC, bietet install.sh die Installation über die Paketverwaltung
+       (sudo apt/dnf/zypper/pacman) bzw. als Flatpak an.
+    4. Danach in AV Pilot auf "Mit VLC abspielen" klicken; der Browser fragt beim
+       ersten Mal, ob er "AV Pilot Player" öffnen darf.
+
+    Entfernen: sh uninstall.sh   (VLC bleibt installiert)
+
+EN: Opens streams from AV Pilot ("Play with VLC") in VLC – or, if VLC is missing,
+    in mpv or ffplay. Installs for your own user only, no root needed.
+
+    1. Unpack the folder (double-click the ZIP file or: unzip <file>.zip).
+    2. Run install.sh: right-click in the file manager → "Run as program"/"Execute",
+       or in a terminal:  sh install.sh
+    3. If VLC is missing, install.sh offers to install it with your package manager
+       (sudo apt/dnf/zypper/pacman) or as a Flatpak.
+    4. Then click "Play with VLC" in AV Pilot; the browser asks once whether it may
+       open "AV Pilot Player".
+
+    Remove: sh uninstall.sh   (VLC stays installed)
+
+Multicast streams (SAP/SDP, ST 2110, AES67) only reach this computer if it is in
+the network/VLAN of the senders. https://github.com/Traxpoint/av-pilot

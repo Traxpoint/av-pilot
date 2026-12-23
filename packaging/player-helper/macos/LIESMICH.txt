@@ -1,0 +1,32 @@
+AV Pilot Player-Helfer (macOS)
+==============================
+
+DE: Öffnet Streams aus AV Pilot ("Mit VLC abspielen") in VLC. Installation nur für den
+    eigenen Benutzer.
+
+    1. ZIP-Datei per Doppelklick entpacken.
+    2. "Install AV Pilot Player.command" doppelklicken. Das Skript ist nicht signiert:
+       beim ersten Mal Rechtsklick → "Öffnen" bzw. Systemeinstellungen → Datenschutz &
+       Sicherheit → "Dennoch öffnen". Alternativ im Terminal:
+         bash "Install AV Pilot Player.command"
+    3. Fehlt VLC, bietet das Skript Homebrew (brew install --cask vlc) oder die
+       VLC-Downloadseite an.
+    4. Danach in AV Pilot auf "Mit VLC abspielen" klicken; der Browser fragt beim
+       ersten Mal, ob er "AV Pilot Player" öffnen darf.
+
+    Entfernen: "Uninstall AV Pilot Player.command"   (VLC bleibt installiert)
+
+EN: Opens streams from AV Pilot ("Play with VLC") in VLC. Installs for your own user.
+
+    1. Double-click the ZIP file to unpack it.
+    2. Double-click "Install AV Pilot Player.command". The script is not signed: the
+       first time right-click → "Open", or System Settings → Privacy & Security →
+       "Open Anyway". Or in Terminal:  bash "Install AV Pilot Player.command"
+    3. If VLC is missing, the script offers Homebrew (brew install --cask vlc) or the
+       VLC download page.
+    4. Then click "Play with VLC" in AV Pilot; the browser asks once whether it may
+       open "AV Pilot Player".
+
+    Remove: "Uninstall AV Pilot Player.command"   (VLC stays installed)
+
+https://github.com/Traxpoint/av-pilot

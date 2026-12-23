@@ -803,6 +803,8 @@ pub fn parse_qdp(buf: &[u8]) -> BTreeMap<String, String> {
 pub struct PassiveFinding {
     pub mdns: Option<MdnsInfo>,
     pub sap_sessions: Vec<String>,
+    /// SDP-Texte der SAP-Ankündigungen (je Sitzungsname einmal, max. 16)
+    pub sap_sdp: Vec<String>,
     pub qdp: Option<BTreeMap<String, String>>,
     pub light: Option<LightInfo>,
     /// Crestron-Autodiscovery bzw. AMX-Beacon (siehe platforms.rs)
@@ -1091,7 +1093,10 @@ pub async fn passive_probe(
                         let ip = if origin.is_unspecified() { from.ip() } else { origin };
                         let f = found.entry(ip).or_default();
                         if let Some(name) = sdp_session_name(&sdp) {
-                            if f.sap_sessions.len() < 16 && !f.sap_sessions.contains(&name) { f.sap_sessions.push(name); }
+                            if f.sap_sessions.len() < 16 && !f.sap_sessions.contains(&name) {
+                                f.sap_sessions.push(name);
+                                if sdp.len() <= crate::streams::MAX_SDP { f.sap_sdp.push(sdp.clone()); }
+                            }
                         }
                         f.evidence.extend(sdp_hints(&sdp));
                         crate::avvar::extend(&mut f.variants, crate::avvar::from_sdp(&sdp));

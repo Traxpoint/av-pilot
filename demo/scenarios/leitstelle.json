@@ -110,6 +110,11 @@
       "vendor": "Polaris Vision", "model": "PV-E400 IPMX", "location": "Einsatzleittisch {n}",
       "evidence": [ ["ipmx", "NMOS IS-04 v1.3: transport hkep, usb"], ["nmos", "mDNS _nmos-node._tcp"] ],
       "variants": [ ["nmos", "IS-04 v1.3"], ["nmos", "IS-05 v1.1"] ],
+      "streams": [
+        ["nmos", "Arbeitsplatz {n} · Video", "v=0\no=- 1{nn} 1 IN IP4 {host}\ns=Arbeitsplatz {n} Video\nt=0 0\nm=video 5000 RTP/AVP 96\nc=IN IP4 239.201.21.{n}/32\na=rtpmap:96 raw/90000\na=fmtp:96 sampling=YCbCr-4:2:2; width=1920; height=1080; depth=10; exactframerate=50\na=mediaclk:direct=0\na=ts-refclk:ptp=IEEE1588-2008:traceable"],
+        ["nmos", "Arbeitsplatz {n} · Ton", "v=0\no=- 2{nn} 1 IN IP4 {host}\ns=Arbeitsplatz {n} Ton\nt=0 0\nm=audio 5004 RTP/AVP 97\nc=IN IP4 239.201.31.{n}/32\na=rtpmap:97 L24/48000/2\na=ptime:1\na=ts-refclk:ptp=IEEE1588-2008:traceable"],
+        ["manual", "Arbeitsplatz {n} · Vorschau (H.264)", "rtsp://{host}:554/preview"]
+      ],
       "sim": { "cpu": 24, "temp": 49, "if_util": 58, "mcast": 0, "ptp": 0.4, "rtt": 1.2, "ifs": [2, 0] },
       "events": [ { "n": 4, "m": "ptp_offset", "v": 3.8, "every": 24, "at": 3.2, "dur": 25 } ]
     },
@@ -118,6 +123,11 @@
       "vendor": "Aurion", "model": "PTZ-4K NDI", "location": "Außenbereich Mast {n}",
       "evidence": [ ["ndi", "mDNS _ndi._tcp"] ], "mdns": [ "LAGEKAMERA-{n} (PTZ)._ndi._tcp.local" ],
       "variants": [ ["ndi", "NDI|HX3"] ],
+      "streams": [
+        ["onvif", "Hauptstrom", "rtsp://{host}:554/Streaming/Channels/101"],
+        ["onvif", "Nebenstrom", "rtsp://{host}:554/Streaming/Channels/102"],
+        ["ndi", "LAGEKAMERA-{n} (PTZ)", ""]
+      ],
       "tcp_port": 80, "access": { "username": "admin", "protocol": "https", "port": 443, "web_url": "https://10.201.22.11" },
       "sim": { "cpu": 35, "temp": 44, "if_util": 22, "rtt": 2.5 }
     },

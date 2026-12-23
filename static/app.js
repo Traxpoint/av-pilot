@@ -3965,6 +3965,7 @@ async function importDiscovered() {
       services: h.services,
       mdns_names: h.mdns ? h.mdns.instances : [],
       sap_sessions: h.sap_sessions || [],
+      sap_sdp: h.sap_sdp || [],
       lighting: lightLines(h.light).map((l) => `${l.tag}: ${l.text}`).concat((h.more || []).map((m) => `${m.tag}: ${m.text}`)),
       platform: h.platform || undefined,
       variants: h.variants || [],
@@ -4598,13 +4599,18 @@ function renderDevDetail() {
   }
   // Tabs
   const tabs = el("div", "help-tabs dev-tabs");
-  const TABS = ["general", "snmp", "access", "monitor", "traps", "manuals"];
-  if (!d.id && (DEV.tab === "traps" || DEV.tab === "manuals")) DEV.tab = "general";
+  const TABS = ["general", "snmp", "access", "monitor", "traps", "streams", "manuals"];
+  const NEEDS_ID = ["traps", "streams", "manuals"];
+  if (!d.id && NEEDS_ID.includes(DEV.tab)) DEV.tab = "general";
   for (const tb of TABS) {
-    if ((tb === "traps" || tb === "manuals") && !d.id) continue;
+    if (NEEDS_ID.includes(tb) && !d.id) continue;
     if (tb === "snmp" && DEV.ro) continue;
     const b = el("button", "help-tab" + (DEV.tab === tb ? " active" : ""), t(`dev.tab.${tb}`));
     if (tb === "manuals") b.title = t("dev.tab.manuals.title");
+    if (tb === "streams") {
+      b.title = t("dev.tab.streams.title");
+      if (d.stream_count) b.appendChild(el("span", "dev-tab-count", String(d.stream_count)));
+    }
     b.onclick = () => { DEV.tab = tb; renderDevDetail(); };
     tabs.appendChild(b);
   }
@@ -4615,6 +4621,8 @@ function renderDevDetail() {
     renderTrapList(body, d.id);
   } else if (DEV.tab === "manuals" && d.id) {
     renderManuals(body, d);
+  } else if (DEV.tab === "streams" && d.id) {
+    renderStreams(body, d);
   } else {
     body.appendChild(devForm(d));
     if (DEV.ro) makeReadOnly(body);
@@ -4967,6 +4975,265 @@ async function renderManuals(body, d) {
   if (r.admin && !DEV.ro) {
     wrap.appendChild(manAddForm(r, d, refresh));
     if (r.status) wrap.appendChild(manSettingsForm(r.status, refresh));
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Streams ansehen (Reiter in der Geräteansicht, seit v1.84)
+// Der Browser startet keinen Player selbst: „Mit VLC abspielen“ öffnet die Adresse
+// avpilot-play:<Daten> (vom Server gebaut, streams::play_link), die der Player-Helfer
+// auf dem Rechner des Benutzers übernimmt und an VLC weitergibt. Ohne Helfer bietet
+// die App den passenden Helfer für das erkannte System als ZIP mit Installer an
+// (GET /api/player-helper/<os>); als Ausweg geht immer „Als Datei öffnen“ (.sdp/.m3u).
+// ---------------------------------------------------------------------------
+const STREAM_OSES = ["windows", "macos", "linux"];
+const STREAM_SRC_ICON = { manual: "pencil", sap: "radio-tower", nmos: "av-nmos", onvif: "av-onvif", ndi: "av-ndi" };
+const PLAYER_OK_KEY = "avpilot_player_ok";
+
+/** Betriebssystem des Browsers für den passenden Player-Helfer (null = Telefon/Tablet/unbekannt) */
+function playerOs() {
+  const ua = navigator.userAgent || "";
+  const p = ((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || "").toLowerCase();
+  if (/android|iphone|ipad|ipod/i.test(ua) || (p === "macintel" && navigator.maxTouchPoints > 1)) return null;
+  if (p.startsWith("win") || /windows/i.test(ua)) return "windows";
+  if (p.startsWith("mac") || /mac os x/i.test(ua)) return "macos";
+  if (p.includes("linux") || p.includes("x11") || /linux|x11|cros/i.test(ua)) return "linux";
+  return null;
+}
+
+function playerHelperDownload(os) {
+  download(`/api/player-helper/${os}`, `AV-Pilot-Player-${os}.zip`);
+}
+
+/** Abspielen über den Player-Helfer. Verlässt der Browser kurz die Seite (Dialog
+ *  „Anwendung öffnen?“ bzw. VLC startet), gilt der Helfer als eingerichtet; sonst
+ *  erscheint das Angebot zum Herunterladen. */
+function playStream(s, onMissing) {
+  if (!s.play) return;
+  let left = false;
+  const onBlur = () => { left = true; };
+  window.addEventListener("blur", onBlur, { once: true });
+  document.addEventListener("visibilitychange", onBlur, { once: true });
+  if (/firefox/i.test(navigator.userAgent)) {
+    // Firefox zeigt bei unbekanntem Schema sonst eine Fehlerseite statt der App
+    const f = document.createElement("iframe");
+    f.style.display = "none";
+    f.src = s.play;
+    document.body.appendChild(f);
+    setTimeout(() => f.remove(), 5000);
+  } else {
+    const a = document.createElement("a");
+    a.href = s.play;
+    a.rel = "noopener";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+  setTimeout(() => {
+    window.removeEventListener("blur", onBlur);
+    document.removeEventListener("visibilitychange", onBlur);
+    if (left) {
+      try { localStorage.setItem(PLAYER_OK_KEY, "1"); } catch (_) { /* privat */ }
+    } else if (onMissing) {
+      onMissing();
+    }
+  }, 2500);
+}
+
+/** Kasten „Player-Helfer“: passendes System zuerst, die anderen als Links */
+function streamHelperBox(open) {
+  const os = playerOs();
+  const box = el("details", "stream-helper");
+  box.open = !!open;
+  const sum = el("summary");
+  sum.innerHTML = icon("download", 15);
+  let ok = false;
+  try { ok = localStorage.getItem(PLAYER_OK_KEY) === "1"; } catch (_) { /* privat */ }
+  sum.appendChild(el("span", "", t(ok ? "stream.helper.title.ok" : "stream.helper.title")));
+  box.appendChild(sum);
+  box.appendChild(el("p", "stream-helper-intro", t("stream.helper.intro")));
+  const row = el("div", "stream-helper-dl");
+  if (os) {
+    const b = iconButton("btn primary with-icon", "download", t("stream.helper.dl.tip"), t("stream.helper.dl", { os: t(`stream.os.${os}`) }));
+    b.onclick = () => playerHelperDownload(os);
+    row.appendChild(b);
+  } else {
+    row.appendChild(el("span", "muted", t("stream.helper.noos")));
+  }
+  const others = el("span", "stream-helper-other");
+  others.appendChild(el("span", "muted", t(os ? "stream.helper.other" : "stream.helper.all")));
+  for (const o of STREAM_OSES.filter((x) => x !== os)) {
+    const a = el("a", "", t(`stream.os.${o}`));
+    a.href = "#";
+    a.onclick = (e) => { e.preventDefault(); playerHelperDownload(o); };
+    others.appendChild(a);
+  }
+  row.appendChild(others);
+  box.appendChild(row);
+  const steps = el("ol", "stream-helper-steps");
+  for (const k of ["unzip", `run.${os || "linux"}`, "vlc", "play"]) steps.appendChild(el("li", "", t(`stream.helper.step.${k}`)));
+  box.appendChild(steps);
+  box.appendChild(el("p", "form-hint", t("stream.helper.net")));
+  return box;
+}
+
+function streamRow(s, r, d, refresh, showHelper) {
+  const row = el("div", "man-row stream-row");
+  row.appendChild(iconEl("span", "man-ic", STREAM_SRC_ICON[s.source] || "tv-minimal-play", 18));
+  const meta = el("div", "man-meta");
+  meta.appendChild(el("div", "man-title", s.name));
+  const sub = [t(`stream.src.${s.source}`)];
+  if (s.playable && s.playable.format) sub.push(s.playable.format);
+  if (s.url) sub.push(s.url);
+  meta.appendChild(el("div", "man-sub", sub.join(" · ")));
+  const pl = s.playable || { vlc: "no" };
+  if (pl.why) meta.appendChild(el("div", "stream-why", t(`stream.why.${pl.why}`)));
+  row.appendChild(meta);
+  const chip = el("span", `man-st stream-vlc stream-vlc-${pl.vlc}`, t(`stream.vlc.${pl.vlc}`));
+  chip.title = t(`stream.vlc.${pl.vlc}.tip`);
+  row.appendChild(chip);
+  const acts = el("div", "man-acts");
+  if (s.play) {
+    const bPlay = iconButton("btn small primary with-icon", "play", t("stream.play.tip"), t("stream.play"), 14);
+    bPlay.dataset.roOk = "1";
+    bPlay.onclick = () => playStream(s, showHelper);
+    acts.appendChild(bPlay);
+  }
+  if (s.url || s.sdp) {
+    const bFile = iconButton("btn small", "file-down", t(s.sdp ? "stream.file.sdp" : "stream.file.m3u"));
+    bFile.dataset.roOk = "1";
+    bFile.onclick = () => download(`/api/devices/${encodeURIComponent(d.id)}/streams/${encodeURIComponent(s.id)}/file`, "");
+    acts.appendChild(bFile);
+  }
+  if (s.url) {
+    const bCopy = iconButton("btn small", "copy", t("stream.copy"));
+    bCopy.dataset.roOk = "1";
+    bCopy.onclick = async () => {
+      try { await navigator.clipboard.writeText(s.url); toast(t("stream.copied")); } catch (_) { window.prompt(t("stream.copy"), s.url); }
+    };
+    acts.appendChild(bCopy);
+  }
+  if (s.sdp) {
+    const bSdp = iconButton("btn small", "file-text", t("stream.sdp.show"));
+    bSdp.dataset.roOk = "1";
+    bSdp.onclick = () => {
+      const open = row.nextElementSibling && row.nextElementSibling.classList.contains("stream-sdp");
+      if (open) { row.nextElementSibling.remove(); return; }
+      const pre = el("pre", "stream-sdp", s.sdp);
+      row.after(pre);
+    };
+    acts.appendChild(bSdp);
+  }
+  if (r.admin && !DEV.ro) {
+    const bDel = iconButton("btn small danger", "trash-2", t("stream.delete"));
+    bDel.onclick = async () => {
+      if (!confirm(t("stream.delete.confirm", { name: s.name }))) return;
+      try { await api(`/api/devices/${encodeURIComponent(d.id)}/streams/${encodeURIComponent(s.id)}`, { method: "DELETE" }); toast(t("stream.deleted")); refresh(); }
+      catch (err) { toast(err.message, "error"); }
+    };
+    acts.appendChild(bDel);
+  }
+  row.appendChild(acts);
+  return row;
+}
+
+function streamAddForm(r, d, refresh) {
+  const det = el("details", "man-add");
+  det.open = !r.streams.length;
+  const sum = el("summary");
+  sum.innerHTML = icon("plus", 15);
+  sum.appendChild(el("span", "", t("stream.add.title")));
+  det.appendChild(sum);
+  const grid = el("div", "form-grid");
+  const fName = inp("stream-name", "", "text", { placeholder: t("stream.add.name.ph"), maxLength: 120 });
+  grid.appendChild(field(t("stream.add.name"), fName));
+  const fKind = sel("stream-kind", [["url", t("stream.add.kind.url")], ["sdp", t("stream.add.kind.sdp")]], "url");
+  grid.appendChild(field(t("stream.add.kind"), fKind));
+  const fUrl = inp("stream-url", "", "text", { placeholder: "rtsp://192.168.1.20:554/stream1", maxLength: 1024, spellcheck: false });
+  const lUrl = field(t("stream.add.url"), fUrl, t("stream.add.url.hint", { schemes: (r.schemes || []).join(", ") }));
+  lUrl.classList.add("full");
+  grid.appendChild(lUrl);
+  const fSdp = el("textarea", "stream-sdp-input");
+  fSdp.id = "stream-sdp";
+  fSdp.rows = 7;
+  fSdp.spellcheck = false;
+  fSdp.placeholder = "v=0\no=- 1 1 IN IP4 192.168.1.30\ns=Stage\nc=IN IP4 239.69.1.1/32\nt=0 0\nm=audio 5004 RTP/AVP 96\na=rtpmap:96 L24/48000/2";
+  const lSdp = field(t("stream.add.sdp"), fSdp, t("stream.add.sdp.hint"));
+  lSdp.classList.add("full");
+  grid.appendChild(lSdp);
+  const sync = () => { lUrl.style.display = fKind.value === "url" ? "" : "none"; lSdp.style.display = fKind.value === "sdp" ? "" : "none"; };
+  fKind.onchange = sync;
+  sync();
+  det.appendChild(grid);
+  const acts = el("div", "archive-actions");
+  const bAdd = iconButton("btn primary with-icon", "plus", t("stream.add.btn"), t("stream.add.btn"));
+  bAdd.onclick = async () => {
+    const body = { name: fName.value.trim(), url: fKind.value === "url" ? fUrl.value.trim() : "", sdp: fKind.value === "sdp" ? fSdp.value : "" };
+    if (!body.url && !body.sdp.trim()) { toast(t("stream.add.missing"), "error"); return; }
+    bAdd.disabled = true;
+    try {
+      await api(`/api/devices/${encodeURIComponent(d.id)}/streams`, { method: "POST", json: body });
+      toast(t("stream.add.ok"));
+      fName.value = ""; fUrl.value = ""; fSdp.value = "";
+      refresh();
+    } catch (err) { toast(err.message, "error"); } finally { bAdd.disabled = false; }
+  };
+  acts.appendChild(bAdd);
+  det.appendChild(acts);
+  return det;
+}
+
+async function renderStreams(container, d) {
+  const wrap = el("div", "man-pane stream-pane");
+  container.appendChild(wrap);
+  wrap.appendChild(el("div", "man-intro", t("stream.intro")));
+  const helperSlot = el("div");
+  const tools = el("div", "stream-tools");
+  const listBox = el("div", "man-list");
+  wrap.append(helperSlot, tools, listBox);
+  let r;
+  const showHelper = () => {
+    helperSlot.innerHTML = "";
+    const box = streamHelperBox(true);
+    box.classList.add("stream-helper-missing");
+    box.insertBefore(el("p", "stream-helper-warn", t("stream.helper.missing")), box.children[1]);
+    helperSlot.appendChild(box);
+    box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  };
+  const paint = () => {
+    listBox.innerHTML = "";
+    if (!r.streams.length) listBox.appendChild(el("div", "empty-hint", t(r.admin && !DEV.ro ? "stream.empty" : "stream.empty.viewer")));
+    for (const s of r.streams) listBox.appendChild(streamRow(s, r, d, refresh, showHelper));
+  };
+  async function refresh() {
+    try { r = await api(`/api/devices/${encodeURIComponent(d.id)}/streams`); }
+    catch (err) { listBox.innerHTML = ""; listBox.appendChild(el("div", "empty-hint", err.message)); return; }
+    if (wrap.isConnected) paint();
+  }
+  await refresh();
+  if (!r || !wrap.isConnected) return;
+  let ok = false;
+  try { ok = localStorage.getItem(PLAYER_OK_KEY) === "1"; } catch (_) { /* privat */ }
+  helperSlot.appendChild(streamHelperBox(!ok && r.streams.some((s) => s.play)));
+  if (r.admin && !DEV.ro) {
+    if (r.can_scan) {
+      const bScan = iconButton("btn with-icon", "search", t("stream.scan.tip"), t("stream.scan"));
+      bScan.onclick = async () => {
+        bScan.disabled = true;
+        const old = bScan.lastChild.textContent;
+        bScan.lastChild.textContent = t("stream.scan.busy");
+        try {
+          const x = await api(`/api/devices/${encodeURIComponent(d.id)}/streams/scan`, { method: "POST" });
+          const f = x.found || {};
+          toast(t("stream.scan.done", { nmos: f.nmos || 0, onvif: f.onvif || 0, ndi: f.ndi || 0 }));
+          r.streams = x.streams;
+          paint();
+        } catch (err) { toast(err.message, "error"); } finally { bScan.disabled = false; bScan.lastChild.textContent = old; }
+      };
+      tools.appendChild(bScan);
+      tools.appendChild(el("span", "form-hint", t("stream.scan.hint")));
+    }
+    wrap.appendChild(streamAddForm(r, d, refresh));
   }
 }
 
@@ -9966,6 +10233,8 @@ const HELP_GUIDES = [
   { id: "devapi", icon: "plug", steps: ["da-exec", "da-setup"] },
   { id: "fwinst", icon: "calendar-clock", admin: true, steps: ["fw-repo", "fw-install", "fw-template", "fw-log"] },
   { id: "manuals", icon: "book-open", steps: ["manuals", "manuals-add", "manuals-backup"] },
+  // Streams ansehen mit VLC (Bilder: scripts/doku-screenshots/u_streams.js)
+  { id: "streams", icon: "tv-minimal-play", steps: ["streams", "streams-helper"] },
   // Admin-Menü „Einstellungen“ (Bilder: scripts/doku-screenshots/m_appcfg.js)
   { id: "appcfg", icon: "settings", admin: true, steps: ["acfg-params", "acfg-edit", "acfg-guard", "acfg-more"] },
   // Installation unter Linux (Schaubilder: scripts/doku-screenshots/n_install.js)
