@@ -19,6 +19,8 @@ COPY Cargo.toml Cargo.lock build.rs ./
 COPY src ./src
 COPY static ./static
 COPY demo ./demo
+# Player-Helfer für „Streams ansehen“ (per include_str! eingebettet, src/streams.rs)
+COPY packaging/player-helper ./packaging/player-helper
 ENV CC_x86_64_unknown_linux_musl=musl-gcc
 RUN cargo build --release --locked --target x86_64-unknown-linux-musl --features vendored-openssl \
  && cp target/x86_64-unknown-linux-musl/release/av-pilot /av-pilot \
