@@ -112,12 +112,12 @@
           <label class="radio" data-i18n-title="conn.auth.sshca.title" title="Short-lived certificate of the AV Pilot SSH CA for the signed-in user"><input type="radio" name="auth" id="auth-sshca"> <span data-i18n="conn.auth.sshca">SSH certificate</span></label>
         </div>
         <label id="wrap-password"><span id="label-password" data-i18n="conn.password">Password</span>
-          <span class="pw-field"><input id="f-password" type="password" autocomplete="new-password"><button type="button" class="pw-eye" data-pw-eye="f-password" data-i18n-title="conn.password.show" title="Show password" data-icon="eye" data-icon-size="16"></button></span>
+          <span class="pw-field"><input id="f-password" type="password" autocomplete="new-password"><button type="button" class="pw-eye" data-pw-eye="f-password" data-i18n-title="conn.password.show30" title="Show password for 30 seconds" data-icon="eye" data-icon-size="16"></button></span>
         </label>
         <p id="wrap-sshca" class="form-hint hidden only-ssh" data-i18n="conn.auth.sshca.hint">AV Pilot creates a certificate valid for a few minutes for the signed-in user at every connection. The device must trust the SSH CA (Key management → SSH CA → Set up a device) and the user name must be one of your principals.</p>
         <label id="wrap-key" class="hidden only-ssh"><span data-i18n="conn.key">Key</span><select id="f-key"></select></label>
         <label id="wrap-keypass" class="hidden only-ssh"><span data-i18n="conn.keypass">Key passphrase</span>
-          <span class="pw-field"><input id="f-keypass" type="password" autocomplete="new-password" data-i18n-ph="conn.optional" placeholder="(optional)"><button type="button" class="pw-eye" data-pw-eye="f-keypass" data-i18n-title="conn.password.show" title="Show password" data-icon="eye" data-icon-size="16"></button></span>
+          <span class="pw-field"><input id="f-keypass" type="password" autocomplete="new-password" data-i18n-ph="conn.optional" placeholder="(optional)"><button type="button" class="pw-eye" data-pw-eye="f-keypass" data-i18n-title="conn.password.show30" title="Show password for 30 seconds" data-icon="eye" data-icon-size="16"></button></span>
         </label>
         <label id="wrap-bind-device"><span data-i18n="conn.bind_device">Interface (optional)</span><select id="f-bind-device"></select>
           <span class="form-hint" data-i18n="conn.bind_device.hint">Bind outgoing connections to an interface (multi-LAN). Empty = automatic routing.</span>
@@ -287,8 +287,8 @@
         <p class="form-hint" data-i18n="ca.create.hint">AV Pilot creates a root CA and an intermediate CA. The root key is stored encrypted with the passphrase only; the passphrase is not saved. Without it, the intermediate CA cannot be renewed later – keep it safe.</p>
         <div class="form-grid">
           <label><span data-i18n="ca.name">Name</span><input id="ca-name" type="text" maxlength="64" placeholder="AV Pilot"></label>
-          <label><span data-i18n="ca.pass">CA passphrase (min. 12 characters)</span><span class="pw-field"><input id="ca-pass" type="password" autocomplete="new-password"><button type="button" class="pw-eye" data-pw-eye="ca-pass" data-i18n-title="conn.password.show" title="Show password" data-icon="eye" data-icon-size="16"></button></span></label>
-          <label><span data-i18n="ca.pass2">Repeat passphrase</span><span class="pw-field"><input id="ca-pass2" type="password" autocomplete="new-password"><button type="button" class="pw-eye" data-pw-eye="ca-pass2" data-i18n-title="conn.password.show" title="Show password" data-icon="eye" data-icon-size="16"></button></span></label>
+          <label><span data-i18n="ca.pass">CA passphrase (min. 12 characters)</span><span class="pw-field"><input id="ca-pass" type="password" autocomplete="new-password"><button type="button" class="pw-eye" data-pw-eye="ca-pass" data-i18n-title="conn.password.show30" title="Show password for 30 seconds" data-icon="eye" data-icon-size="16"></button></span></label>
+          <label><span data-i18n="ca.pass2">Repeat passphrase</span><span class="pw-field"><input id="ca-pass2" data-pw-match="ca-pass" type="password" autocomplete="new-password"><button type="button" class="pw-eye" data-pw-eye="ca-pass2" data-i18n-title="conn.password.show30" title="Show password for 30 seconds" data-icon="eye" data-icon-size="16"></button></span><span class="pw-match" id="ca-pass2-match" role="status" aria-live="polite"></span></label>
         </div>
         <label><span data-i18n="ca.constraints">Allowed networks and domains (name constraints, one per line)</span><textarea id="ca-constraints" rows="6" spellcheck="false"></textarea></label>
         <p class="form-hint" data-i18n="ca.constraints.hint">Certificates of this CA are only valid for these networks and domains. Should the key ever be stolen, it cannot be misused for internet sites. Empty = no restriction (not recommended).</p>
@@ -313,8 +313,8 @@
         <label><span id="ca-imp-key-label" data-i18n="ca.imp.key.int">Private key (PEM, PKCS#8; empty = key of the CSR)</span><textarea id="ca-imp-key" rows="4" spellcheck="false" placeholder="-----BEGIN PRIVATE KEY-----"></textarea></label>
         <label class="ca-imp-int-only"><span data-i18n="ca.imp.chain">Chain up to the root (PEM, root certificate included)</span><textarea id="ca-imp-chain" rows="4" spellcheck="false" placeholder="-----BEGIN CERTIFICATE-----"></textarea></label>
         <div class="form-grid ca-imp-root-only hidden">
-          <label><span data-i18n="ca.pass">CA passphrase (min. 12 characters)</span><span class="pw-field"><input id="ca-imp-pass" type="password" autocomplete="new-password"><button type="button" class="pw-eye" data-pw-eye="ca-imp-pass" data-i18n-title="conn.password.show" title="Show password" data-icon="eye" data-icon-size="16"></button></span></label>
-          <label><span data-i18n="ca.pass2">Repeat passphrase</span><span class="pw-field"><input id="ca-imp-pass2" type="password" autocomplete="new-password"><button type="button" class="pw-eye" data-pw-eye="ca-imp-pass2" data-i18n-title="conn.password.show" title="Show password" data-icon="eye" data-icon-size="16"></button></span></label>
+          <label><span data-i18n="ca.pass">CA passphrase (min. 12 characters)</span><span class="pw-field"><input id="ca-imp-pass" type="password" autocomplete="new-password"><button type="button" class="pw-eye" data-pw-eye="ca-imp-pass" data-i18n-title="conn.password.show30" title="Show password for 30 seconds" data-icon="eye" data-icon-size="16"></button></span></label>
+          <label><span data-i18n="ca.pass2">Repeat passphrase</span><span class="pw-field"><input id="ca-imp-pass2" data-pw-match="ca-imp-pass" type="password" autocomplete="new-password"><button type="button" class="pw-eye" data-pw-eye="ca-imp-pass2" data-i18n-title="conn.password.show30" title="Show password for 30 seconds" data-icon="eye" data-icon-size="16"></button></span><span class="pw-match" id="ca-imp-pass2-match" role="status" aria-live="polite"></span></label>
         </div>
         <label><span data-i18n="ca.constraints">Allowed networks and domains (name constraints, one per line)</span><textarea id="ca-imp-constraints" rows="4" spellcheck="false"></textarea></label>
         <p class="form-hint" data-i18n="ca.imp.constraints.hint">AV Pilot only issues certificates for these networks and domains, even if the company CA allows more.</p>
@@ -339,7 +339,7 @@
           <label><span data-i18n="ca.usage">Usage</span><select id="ca-usage"><option value="server" data-i18n="ca.usage.server">Server (HTTPS)</option><option value="client" data-i18n="ca.usage.client">Client</option><option value="both" data-i18n="ca.usage.both">Server and client</option></select></label>
           <label><span data-i18n="ca.days">Validity (days)</span><input id="ca-days" type="number" min="1" max="825" value="397"></label>
           <label class="ca-form-only"><span data-i18n="ca.format">Format</span><select id="ca-format"><option value="pem" data-i18n="ca.format.pem">PEM (certificate + key)</option><option value="p12" data-i18n="ca.format.p12">PKCS#12 / .pfx (AES-256)</option><option value="p12-legacy" data-i18n="ca.format.p12legacy">PKCS#12 / .pfx (3DES, older devices)</option></select></label>
-          <label class="ca-form-only hidden" id="ca-p12pw-wrap"><span data-i18n="ca.p12pw">.pfx password (min. 8 characters)</span><span class="pw-field"><input id="ca-p12pw" type="password" autocomplete="new-password"><button type="button" class="pw-eye" data-pw-eye="ca-p12pw" data-i18n-title="conn.password.show" title="Show password" data-icon="eye" data-icon-size="16"></button></span></label>
+          <label class="ca-form-only hidden" id="ca-p12pw-wrap"><span data-i18n="ca.p12pw">.pfx password (min. 8 characters)</span><span class="pw-field"><input id="ca-p12pw" type="password" autocomplete="new-password"><button type="button" class="pw-eye" data-pw-eye="ca-p12pw" data-i18n-title="conn.password.show30" title="Show password for 30 seconds" data-icon="eye" data-icon-size="16"></button></span></label>
         </div>
         <p class="form-hint ca-form-only" data-i18n="ca.key.once">The private key is only delivered with this download and is not stored by AV Pilot.</p>
         <button class="btn primary" id="btn-ca-issue" data-i18n="ca.issue.btn">Issue and download</button>
@@ -360,7 +360,7 @@
         <div id="ca-partner-status"></div>
         <div class="ca-partner-issue hidden">
           <p class="form-hint" data-i18n="ca.peer.issue.hint">The partner creates its own key and a request; the root signs it here. The private keys never leave the nodes. Afterwards both nodes check each other's TLS certificate against the root.</p>
-          <div class="form-grid"><label><span data-i18n="ca.pass.current">CA passphrase</span><span class="pw-field"><input id="ca-partner-pass" type="password" autocomplete="off"><button type="button" class="pw-eye" data-pw-eye="ca-partner-pass" data-i18n-title="conn.password.show" title="Show password" data-icon="eye" data-icon-size="16"></button></span></label></div>
+          <div class="form-grid"><label><span data-i18n="ca.pass.current">CA passphrase</span><span class="pw-field"><input id="ca-partner-pass" type="password" autocomplete="off"><button type="button" class="pw-eye" data-pw-eye="ca-partner-pass" data-i18n-title="conn.password.show30" title="Show password for 30 seconds" data-icon="eye" data-icon-size="16"></button></span></label></div>
           <button class="btn primary" id="btn-ca-partner" data-i18n="ca.peer.issue">Issue intermediate CA for the partner</button>
         </div>
       </details>
@@ -369,9 +369,9 @@
         <div class="ca-only-exists">
           <p class="form-hint" data-i18n="ca.bk.hint">Saves the complete CA (root key still encrypted, intermediate keys, list, revocation lists) in a file encrypted with its own password. Keep the file and password apart from the device: without a backup, losing the device means rolling out a new root to all clients.</p>
           <div class="form-grid">
-            <span class="ca-bk-pass"><label><span data-i18n="ca.pass.current">CA passphrase</span><span class="pw-field"><input id="ca-bk-pass" type="password" autocomplete="off"><button type="button" class="pw-eye" data-pw-eye="ca-bk-pass" data-i18n-title="conn.password.show" title="Show password" data-icon="eye" data-icon-size="16"></button></span></label></span>
-            <label><span data-i18n="ca.bk.pw">Backup password (min. 12 characters)</span><span class="pw-field"><input id="ca-bk-pw" type="password" autocomplete="new-password"><button type="button" class="pw-eye" data-pw-eye="ca-bk-pw" data-i18n-title="conn.password.show" title="Show password" data-icon="eye" data-icon-size="16"></button></span></label>
-            <label><span data-i18n="ca.bk.pw2">Repeat backup password</span><span class="pw-field"><input id="ca-bk-pw2" type="password" autocomplete="new-password"><button type="button" class="pw-eye" data-pw-eye="ca-bk-pw2" data-i18n-title="conn.password.show" title="Show password" data-icon="eye" data-icon-size="16"></button></span></label>
+            <span class="ca-bk-pass"><label><span data-i18n="ca.pass.current">CA passphrase</span><span class="pw-field"><input id="ca-bk-pass" type="password" autocomplete="off"><button type="button" class="pw-eye" data-pw-eye="ca-bk-pass" data-i18n-title="conn.password.show30" title="Show password for 30 seconds" data-icon="eye" data-icon-size="16"></button></span></label></span>
+            <label><span data-i18n="ca.bk.pw">Backup password (min. 12 characters)</span><span class="pw-field"><input id="ca-bk-pw" type="password" autocomplete="new-password"><button type="button" class="pw-eye" data-pw-eye="ca-bk-pw" data-i18n-title="conn.password.show30" title="Show password for 30 seconds" data-icon="eye" data-icon-size="16"></button></span></label>
+            <label><span data-i18n="ca.bk.pw2">Repeat backup password</span><span class="pw-field"><input id="ca-bk-pw2" data-pw-match="ca-bk-pw" type="password" autocomplete="new-password"><button type="button" class="pw-eye" data-pw-eye="ca-bk-pw2" data-i18n-title="conn.password.show30" title="Show password for 30 seconds" data-icon="eye" data-icon-size="16"></button></span><span class="pw-match" id="ca-bk-pw2-match" role="status" aria-live="polite"></span></label>
           </div>
           <button class="btn primary with-icon" id="btn-ca-backup" data-icon="download"><span data-i18n="ca.bk.btn">Download CA backup</span></button>
         </div>
@@ -383,7 +383,7 @@
               <span class="btn with-icon file-btn" data-icon="upload" data-icon-size="15"><span data-i18n="ca.rs.file">Choose backup file…</span></span>
               <span class="file-name" aria-live="polite">No file selected</span>
             </span>
-            <label><span data-i18n="ca.rs.pw">Backup password</span><span class="pw-field"><input id="ca-rs-pw" type="password" autocomplete="off"><button type="button" class="pw-eye" data-pw-eye="ca-rs-pw" data-i18n-title="conn.password.show" title="Show password" data-icon="eye" data-icon-size="16"></button></span></label>
+            <label><span data-i18n="ca.rs.pw">Backup password</span><span class="pw-field"><input id="ca-rs-pw" type="password" autocomplete="off"><button type="button" class="pw-eye" data-pw-eye="ca-rs-pw" data-i18n-title="conn.password.show30" title="Show password for 30 seconds" data-icon="eye" data-icon-size="16"></button></span></label>
           </div>
           <div class="ca-only-exists">
             <label class="radio"><input type="checkbox" id="ca-rs-replace"> <span data-i18n="ca.rs.replace">Replace the existing CA (needs its passphrase in “Manage CA”)</span></label>
@@ -396,7 +396,7 @@
         <label class="radio"><input type="checkbox" id="ca-app"> <span data-i18n="ca.app">Use a certificate of this CA for the AV Pilot web interface</span></label>
         <p class="form-hint" id="ca-app-hint"></p>
         <div class="form-grid">
-          <label><span data-i18n="ca.pass.current">CA passphrase</span><span class="pw-field"><input id="ca-pass-cur" type="password" autocomplete="off"><button type="button" class="pw-eye" data-pw-eye="ca-pass-cur" data-i18n-title="conn.password.show" title="Show password" data-icon="eye" data-icon-size="16"></button></span></label>
+          <label><span data-i18n="ca.pass.current">CA passphrase</span><span class="pw-field"><input id="ca-pass-cur" type="password" autocomplete="off"><button type="button" class="pw-eye" data-pw-eye="ca-pass-cur" data-i18n-title="conn.password.show30" title="Show password for 30 seconds" data-icon="eye" data-icon-size="16"></button></span></label>
         </div>
         <label class="radio ca-root-only"><input type="checkbox" id="ca-revoke-old"> <span data-i18n="ca.renew.revoke">Revoke the old intermediate CA (its certificates become invalid)</span></label>
         <div class="btn-row">
@@ -424,8 +424,8 @@
         <div class="bk-info" id="bk-info"></div>
         <div class="bk-form">
           <div class="form-grid">
-            <label><span data-i18n="bk.pass">Passphrase (min. 8 characters)</span><span class="pw-field"><input id="bk-pass" type="password" autocomplete="new-password"><button type="button" class="pw-eye" data-pw-eye="bk-pass" data-i18n-title="conn.password.show" title="Show password" data-icon="eye" data-icon-size="16"></button></span></label>
-            <label><span data-i18n="bk.pass2">Repeat passphrase (only for new backups)</span><span class="pw-field"><input id="bk-pass2" type="password" autocomplete="new-password"><button type="button" class="pw-eye" data-pw-eye="bk-pass2" data-i18n-title="conn.password.show" title="Show password" data-icon="eye" data-icon-size="16"></button></span></label>
+            <label><span data-i18n="bk.pass">Passphrase (min. 8 characters)</span><span class="pw-field"><input id="bk-pass" type="password" autocomplete="new-password"><button type="button" class="pw-eye" data-pw-eye="bk-pass" data-i18n-title="conn.password.show30" title="Show password for 30 seconds" data-icon="eye" data-icon-size="16"></button></span></label>
+            <label><span data-i18n="bk.pass2">Repeat passphrase (only for new backups)</span><span class="pw-field"><input id="bk-pass2" data-pw-match="bk-pass" type="password" autocomplete="new-password"><button type="button" class="pw-eye" data-pw-eye="bk-pass2" data-i18n-title="conn.password.show30" title="Show password for 30 seconds" data-icon="eye" data-icon-size="16"></button></span><span class="pw-match" id="bk-pass2-match" role="status" aria-live="polite"></span></label>
           </div>
           <label class="full"><span data-i18n="bk.note">Note (optional)</span><input id="bk-note" type="text" maxlength="60" data-i18n-ph="bk.note.ph" placeholder="e.g. before update to 1.54"></label>
           <div class="bk-opts">
@@ -498,11 +498,11 @@
         <summary data-i18n="sec.account">My account</summary>
         <div id="sec-account-info" class="sec-account-info"></div>
         <div class="pw-stack">
-          <label><span data-i18n="sec.pw.current">Current password</span><span class="pw-field"><input id="sec-pw-cur" type="password" autocomplete="current-password"><button type="button" class="pw-eye" data-pw-eye="sec-pw-cur" data-i18n-title="conn.password.show" title="Show password" data-icon="eye" data-icon-size="16"></button></span></label>
-          <label><span data-i18n="sec.pw.new">New password (min. 8 characters)</span><span class="pw-field"><input id="sec-pw-new" type="password" autocomplete="new-password"><button type="button" class="pw-eye" data-pw-eye="sec-pw-new" data-i18n-title="conn.password.show" title="Show password" data-icon="eye" data-icon-size="16"></button></span></label>
+          <label><span data-i18n="sec.pw.current">Current password</span><span class="pw-field"><input id="sec-pw-cur" type="password" autocomplete="current-password"><button type="button" class="pw-eye" data-pw-eye="sec-pw-cur" data-i18n-title="conn.password.show30" title="Show password for 30 seconds" data-icon="eye" data-icon-size="16"></button></span></label>
+          <label><span data-i18n="sec.pw.new">New password (min. 8 characters)</span><span class="pw-field"><input id="sec-pw-new" type="password" autocomplete="new-password"><button type="button" class="pw-eye" data-pw-eye="sec-pw-new" data-i18n-title="conn.password.show30" title="Show password for 30 seconds" data-icon="eye" data-icon-size="16"></button></span></label>
           <label class="pw-repeat">
             <span data-i18n="sec.pw.repeat">Repeat new password</span>
-            <span class="pw-field"><input id="sec-pw-new2" type="password" autocomplete="new-password"><button type="button" class="pw-eye" data-pw-eye="sec-pw-new2" data-i18n-title="conn.password.show" title="Show password" data-icon="eye" data-icon-size="16"></button></span>
+            <span class="pw-field"><input id="sec-pw-new2" data-pw-match="sec-pw-new" type="password" autocomplete="new-password"><button type="button" class="pw-eye" data-pw-eye="sec-pw-new2" data-i18n-title="conn.password.show30" title="Show password for 30 seconds" data-icon="eye" data-icon-size="16"></button></span><span class="pw-match" id="sec-pw-new2-match" role="status" aria-live="polite"></span>
             <span class="form-hint" data-i18n="sec.pw.repeat.hint">Required: enter the new password again for confirmation.</span>
           </label>
         </div>
@@ -569,7 +569,7 @@
           <label><span data-i18n="mail.security">Encryption</span><select id="smtp-sec"><option value="starttls">STARTTLS (587)</option><option value="tls">TLS/SMTPS (465)</option><option value="none" data-i18n="mail.sec.none">None (port 25, internal networks only)</option></select></label>
           <label><span data-i18n="mail.from">Sender</span><input id="smtp-from" type="text" placeholder="AV Pilot &lt;avpilot@example.org&gt;" autocomplete="off"></label>
           <label><span data-i18n="mail.user">SMTP user</span><input id="smtp-user" type="text" data-i18n-ph="mail.user.ph" placeholder="(optional)" autocomplete="off"></label>
-          <label><span data-i18n="mail.pass">SMTP password</span><span class="pw-field"><input id="smtp-pass" type="password" autocomplete="new-password"><button type="button" class="pw-eye" data-pw-eye="smtp-pass" data-i18n-title="conn.password.show" title="Show password" data-icon="eye" data-icon-size="16"></button></span></label>
+          <label><span data-i18n="mail.pass">SMTP password</span><span class="pw-field"><input id="smtp-pass" type="password" autocomplete="new-password"><button type="button" class="pw-eye" data-pw-eye="smtp-pass" data-i18n-title="conn.password.show30" title="Show password for 30 seconds" data-icon="eye" data-icon-size="16"></button></span></label>
         </div>
         <label class="radio"><input type="checkbox" id="smtp-clearpass"> <span data-i18n="smtp.clearpass">Delete stored password</span></label>
         <label class="radio"><input type="checkbox" id="smtp-insecure"> <span data-i18n="mail.insecure">Do not verify the SMTP server certificate (self-signed)</span></label>
@@ -654,14 +654,32 @@
   </div>
 </div>
 
+<!-- Modal: Passwort eines Benutzers zurücksetzen (Admin) -->
+<div class="modal-backdrop hidden" id="modal-resetpw">
+  <div class="modal">
+    <div class="modal-title" data-i18n="sec.users.resetpw">Reset password</div>
+    <div class="modal-body">
+      <p class="rp-user" id="rp-user"></p>
+      <p class="form-hint rp-hint" data-i18n="sec.users.resetpw.title">Set a new password for this user (their sessions are ended)</p>
+      <label><span data-i18n="sec.pw.new">New password (min. 8 characters)</span><span class="pw-field"><input id="rp-pass" type="password" autocomplete="new-password"><button type="button" class="pw-eye" data-pw-eye="rp-pass" data-i18n-title="conn.password.show30" title="Show password for 30 seconds" data-icon="eye" data-icon-size="16"></button></span></label>
+      <label><span data-i18n="sec.pw.repeat">Repeat new password</span><span class="pw-field"><input id="rp-pass2" data-pw-match="rp-pass" type="password" autocomplete="new-password"><button type="button" class="pw-eye" data-pw-eye="rp-pass2" data-i18n-title="conn.password.show30" title="Show password for 30 seconds" data-icon="eye" data-icon-size="16"></button></span><span class="pw-match" id="rp-pass2-match" role="status" aria-live="polite"></span></label>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" data-close data-i18n="common.cancel">Cancel</button>
+      <span class="spacer"></span>
+      <button class="btn primary" id="btn-rp-save" data-i18n="sec.users.resetpw.save">Set password</button>
+    </div>
+  </div>
+</div>
+
 <!-- Modal: Benutzer anlegen -->
 <div class="modal-backdrop hidden" id="modal-user">
   <div class="modal">
     <div class="modal-title" data-i18n="user.create.title">Create user</div>
     <div class="modal-body">
       <label><span data-i18n="sec.users.username">Username</span><input id="nu-name" type="text" autocomplete="off"></label>
-      <label><span data-i18n="sec.users.password">Password (min. 8 characters)</span><input id="nu-pass" type="password" autocomplete="new-password"></label>
-      <label><span data-i18n="sec.pw.repeat">Repeat new password</span><input id="nu-pass2" type="password" autocomplete="new-password"></label>
+      <label><span data-i18n="sec.users.password">Password (min. 8 characters)</span><span class="pw-field"><input id="nu-pass" type="password" autocomplete="new-password"><button type="button" class="pw-eye" data-pw-eye="nu-pass" data-i18n-title="conn.password.show30" title="Show password for 30 seconds" data-icon="eye" data-icon-size="16"></button></span></label>
+      <label><span data-i18n="sec.pw.repeat">Repeat new password</span><span class="pw-field"><input id="nu-pass2" data-pw-match="nu-pass" type="password" autocomplete="new-password"><button type="button" class="pw-eye" data-pw-eye="nu-pass2" data-i18n-title="conn.password.show30" title="Show password for 30 seconds" data-icon="eye" data-icon-size="16"></button></span><span class="pw-match" id="nu-pass2-match" role="status" aria-live="polite"></span></label>
       <span class="vis-label" data-i18n="sec.users.col.groups">Groups</span>
       <div class="group-picker" id="nu-groups"></div>
     </div>
@@ -1222,9 +1240,9 @@
     <div class="modal-body">
       <p class="form-hint" data-i18n="pwchange.hint">For security reasons you must replace the initial password before you can continue.</p>
       <div id="pwchange-error" class="login-error hidden"></div>
-      <label><span data-i18n="sec.pw.current">Current password</span><span class="pw-field"><input id="pwchange-cur" type="password" autocomplete="current-password"><button type="button" class="pw-eye" data-pw-eye="pwchange-cur" data-i18n-title="conn.password.show" title="Show password" data-icon="eye" data-icon-size="16"></button></span></label>
-      <label><span data-i18n="sec.pw.new">New password (min. 8 characters)</span><span class="pw-field"><input id="pwchange-new" type="password" autocomplete="new-password"><button type="button" class="pw-eye" data-pw-eye="pwchange-new" data-i18n-title="conn.password.show" title="Show password" data-icon="eye" data-icon-size="16"></button></span></label>
-      <label><span data-i18n="sec.pw.repeat">Repeat new password</span><span class="pw-field"><input id="pwchange-new2" type="password" autocomplete="new-password"><button type="button" class="pw-eye" data-pw-eye="pwchange-new2" data-i18n-title="conn.password.show" title="Show password" data-icon="eye" data-icon-size="16"></button></span></label>
+      <label><span data-i18n="sec.pw.current">Current password</span><span class="pw-field"><input id="pwchange-cur" type="password" autocomplete="current-password"><button type="button" class="pw-eye" data-pw-eye="pwchange-cur" data-i18n-title="conn.password.show30" title="Show password for 30 seconds" data-icon="eye" data-icon-size="16"></button></span></label>
+      <label><span data-i18n="sec.pw.new">New password (min. 8 characters)</span><span class="pw-field"><input id="pwchange-new" type="password" autocomplete="new-password"><button type="button" class="pw-eye" data-pw-eye="pwchange-new" data-i18n-title="conn.password.show30" title="Show password for 30 seconds" data-icon="eye" data-icon-size="16"></button></span></label>
+      <label><span data-i18n="sec.pw.repeat">Repeat new password</span><span class="pw-field"><input id="pwchange-new2" data-pw-match="pwchange-new" type="password" autocomplete="new-password"><button type="button" class="pw-eye" data-pw-eye="pwchange-new2" data-i18n-title="conn.password.show30" title="Show password for 30 seconds" data-icon="eye" data-icon-size="16"></button></span><span class="pw-match" id="pwchange-new2-match" role="status" aria-live="polite"></span></label>
       <button class="btn primary btn-login" id="btn-pwchange" data-i18n="pwchange.btn">Save password and continue</button>
       <button class="btn btn-login" id="btn-pwchange-logout" data-i18n="pwchange.logout">Sign out</button>
     </div>

@@ -29,8 +29,8 @@ the bin at the top right of the card deletes the group. The app protects the las
 Tell the user the password; they can change it themselves afterwards
 ([guide 9](09-change-password.md)). Later you assign users by **drag & drop**: grab the handle (six
 dots) and drop the user on a group on the right. **×** on a group chip removes the membership. **Edit**
-renames or disables an account, **Reset password** sets a new password (this empties the user's
-encrypted vault).
+renames or disables an account, **Reset password** opens a window with the new password and its repeat (match check and eye as
+for your own password) and sets it (this empties the user's encrypted vault).
 
 Users from **LDAP/Active Directory** or **single sign-on (OIDC)** are created automatically on their first
 sign-in and assigned through a group mapping; see [users, security and privacy](../users-security.md).

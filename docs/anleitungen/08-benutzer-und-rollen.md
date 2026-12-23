@@ -32,7 +32,8 @@ Teilen Sie das Passwort dem Benutzer mit; er kann es danach selbst ändern
 ([Anleitung 9](09-passwort-aendern.md)). Später ordnen Sie Benutzer per **Drag & Drop** zu: am
 Griff (sechs Punkte) packen und auf eine Gruppe rechts ziehen. Ein **×** am Gruppen-Chip entfernt
 die Mitgliedschaft. **Bearbeiten** ändert Namen oder sperrt ein Konto, **Passwort zurücksetzen**
-vergibt ein neues Passwort (der verschlüsselte Tresor des Benutzers wird dabei geleert).
+öffnet ein Fenster mit neuem Passwort und Wiederholung (Vergleich und Auge wie beim eigenen
+Passwort) und vergibt es (der verschlüsselte Tresor des Benutzers wird dabei geleert).
 
 Benutzer aus **LDAP/Active Directory** oder per **Single Sign-On (OIDC)** werden beim ersten Login
 automatisch angelegt und über ein Gruppen-Mapping zugeordnet; siehe
