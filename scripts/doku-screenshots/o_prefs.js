@@ -26,7 +26,7 @@ const HELP = path.resolve(__dirname, '../../static/help', lang) + '/';
     { sel: '[data-help-tab="prefs"]', n: 2, side: 'tr' },
     { sel: '#prefs-lang', n: 3, side: 'r' },
     { sel: '.prefs-theme', n: 4, side: 'r' },
-    { sel: '#theme-toggle', n: 5, side: 'b' },
+    { sel: '#btn-user-menu', n: 5, side: 'b' },
   ]);
   if (lang === 'de' || lang === 'en') await shot(page, '72-persoenlich' + sfx, {});
   await unmark(page);

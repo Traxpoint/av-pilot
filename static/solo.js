@@ -27,6 +27,10 @@
     (mode === "time" && (new Date().getHours() < 7 || new Date().getHours() >= 19)) ||
     (mode !== "light" && mode !== "time" && matchMedia("(prefers-color-scheme: dark)").matches);
   document.documentElement.dataset.theme = isDark ? "dark" : "light";
+  // Barrierefreiheits-Modus wie in der Haupt-App (Nutzermenü)
+  let a11y = false;
+  try { a11y = localStorage.getItem("avpilot_a11y") === "1"; } catch (_) { /* privat */ }
+  document.documentElement.dataset.a11y = a11y ? "on" : "off";
 
   const TERM_THEME_DARK = {
     background: "#14161b", foreground: "#e6e8ee", cursor: "#e6e8ee",
@@ -56,6 +60,7 @@
 
   const term = new Terminal({
     theme: isDark ? TERM_THEME_DARK : TERM_THEME_LIGHT,
+    screenReaderMode: a11y,
     fontSize, cursorBlink: true, scrollback: 10000,
     fontFamily: '"Cascadia Code", "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace',
   });

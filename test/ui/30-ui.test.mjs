@@ -150,13 +150,66 @@ describe("Weboberfläche im Browser", opt, () => {
     await page.context().close();
   });
 
-  test("UI-07 Design-Umschalter: dunkel und hell", async () => {
+  test("UI-07 Nutzermenü: Design dunkel und hell per Maus und Tastatur", async () => {
     const page = await newPage();
     await uiLogin(page);
-    await page.click('#theme-toggle [data-theme-val="dark"]');
+    await page.click("#btn-user-menu");
+    await page.waitForSelector("#user-menu:not(.hidden)");
+    assert.equal(await page.getAttribute("#btn-user-menu", "aria-expanded"), "true");
+    await page.click('[data-umenu-theme="dark"]');
     assert.equal(await page.getAttribute("html", "data-theme"), "dark");
-    await page.click('#theme-toggle [data-theme-val="light"]');
+    assert.equal(await page.getAttribute('[data-umenu-theme="dark"]', "aria-checked"), "true");
+    await page.click('[data-umenu-theme="light"]');
     assert.equal(await page.getAttribute("html", "data-theme"), "light");
+    // Pfeiltaste wählt das nächste Design (Radiogruppe)
+    await page.focus('[data-umenu-theme="light"]');
+    await page.keyboard.press("ArrowRight");
+    assert.equal(await page.getAttribute("html", "data-theme"), "dark");
+    // Esc schließt und gibt den Fokus an den Knopf zurück
+    await page.keyboard.press("Escape");
+    await page.waitForSelector("#user-menu", { state: "hidden" });
+    assert.equal(await page.evaluate(() => document.activeElement.id), "btn-user-menu");
+    await page.context().close();
+  });
+
+  test("UI-39 Barrierefreiheit: Modus im Nutzermenü am Konto, Dialog-Fokus, angesagte Meldungen", async () => {
+    const page = await newPage();
+    await uiLogin(page);
+    // Modus einschalten: html[data-a11y], am Konto gespeichert
+    await page.click("#btn-user-menu");
+    await Promise.all([
+      page.waitForResponse((r) => r.url().endsWith("/api/auth/prefs") && r.request().method() === "PUT"),
+      page.click(".umenu-a11y .switch-track"),
+    ]);
+    assert.equal(await page.getAttribute("html", "data-a11y"), "on");
+    const st = await page.evaluate(async () => (await (await fetch("/api/auth/status", { headers: { Authorization: "Bearer " + localStorage.getItem("avpilot_token") } })).json()));
+    assert.equal(st.ui_a11y, true);
+    await page.click('[data-umenu-theme="dark"]');
+    await page.keyboard.press("Escape");
+    // Dialog: Fokus hinein, Tab bleibt drin, Esc gibt Fokus zurück
+    await page.focus("#btn-keys");
+    await page.keyboard.press("Enter");
+    await page.waitForSelector("#modal-keys:not(.hidden)");
+    await page.waitForFunction(() => document.querySelector("#modal-keys").contains(document.activeElement));
+    assert.equal(await page.getAttribute("#modal-keys .modal", "role"), "dialog");
+    assert.equal(await page.getAttribute("#modal-keys .modal", "aria-modal"), "true");
+    for (let i = 0; i < 30; i++) {
+      await page.keyboard.press("Tab");
+      assert.ok(await page.evaluate(() => document.querySelector("#modal-keys").contains(document.activeElement)), "Fokus hat den Dialog verlassen");
+    }
+    await page.keyboard.press("Escape");
+    await page.waitForSelector("#modal-keys", { state: "hidden" });
+    assert.equal(await page.evaluate(() => document.activeElement.id), "btn-keys");
+    // Meldungen werden angesagt
+    assert.equal(await page.getAttribute("#toast", "role"), "status");
+    assert.equal(await page.getAttribute("#login-error", "role"), "alert");
+    // Ausschalten entfernt den Wert am Konto
+    await page.click("#btn-user-menu");
+    await Promise.all([
+      page.waitForResponse((r) => r.url().endsWith("/api/auth/prefs") && r.request().method() === "PUT"),
+      page.click(".umenu-a11y .switch-track"),
+    ]);
+    assert.equal(await page.getAttribute("html", "data-a11y"), "off");
     await page.context().close();
   });
 
@@ -806,8 +859,10 @@ describe("Weboberfläche im Browser", opt, () => {
     await p2.waitForSelector("#welcome");
     assert.equal(await p2.getAttribute("html", "lang"), "en");
     assert.equal(await p2.getAttribute("html", "data-theme"), "dark");
-    // Kopfleisten-Schalter ändert dieselbe Einstellung
-    await p2.click('#theme-toggle [data-theme-val="light"]');
+    // Nutzermenü ändert dieselbe Einstellung
+    await p2.click("#btn-user-menu");
+    await p2.click('[data-umenu-theme="light"]');
+    await p2.keyboard.press("Escape");
     await p2.click("#btn-help");
     await p2.click('[data-help-tab="prefs"]');
     assert.ok(await p2.isVisible('[data-prefs-theme="light"].active'));

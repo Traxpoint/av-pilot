@@ -47,6 +47,7 @@ const esc = (s) =>
 let toastTimer = null;
 function toast(msg, kind = "ok") {
   const tEl = $("#toast");
+  tEl.setAttribute("aria-live", kind === "error" ? "assertive" : "polite");
   tEl.textContent = msg;
   tEl.className = kind;
   clearTimeout(toastTimer);
@@ -174,9 +175,8 @@ async function refreshAuthStatus() {
     if (appcfgAllowed && !st.must_change_password) checkAppcfgGuard();
     const showUser = !st.open_access && st.authenticated && S.username;
     $("#btn-logout").classList.toggle("hidden", !showUser);
-    $("#user-chip").classList.toggle("hidden", !showUser);
-    if (showUser) $("#user-chip").innerHTML = inlineIcon("user", 16) + esc(S.username) + (S.isAdmin ? " (Admin)" : "");
-    S.uiPrefs = { lang: st.ui_lang || "", theme: st.ui_theme || "" };
+    S.uiPrefs = { lang: st.ui_lang || "", theme: st.ui_theme || "", a11y: !!st.ui_a11y };
+    UserMenu.render();
     if (showUser) applyAccountPrefs(S.uiPrefs);
     return st;
   } catch (_) {
@@ -1835,6 +1835,14 @@ function devViewValues(d) {
 function addTab(type, title, pane, onClose) {
   const id = "tab-" + Math.random().toString(36).slice(2);
   const tab = el("div", "tab");
+  tab.id = id;
+  tab.setAttribute("role", "tab");
+  tab.setAttribute("aria-selected", "false");
+  tab.tabIndex = -1;
+  if (!pane.id) pane.id = id + "-panel";
+  pane.setAttribute("role", "tabpanel");
+  pane.setAttribute("aria-labelledby", id);
+  tab.setAttribute("aria-controls", pane.id);
   const tabIcon = type === "term" ? "square-terminal" : type === "sftp" ? "folder" : type === "dev" ? "activity" : "monitor";
   const tabLabel = el("span", "tab-label");
   tabLabel.innerHTML = inlineIcon(tabIcon);
@@ -1842,6 +1850,10 @@ function addTab(type, title, pane, onClose) {
   tab.append(tabLabel);
   const close = iconEl("button", "close", "x", 14);
   close.title = t("tab.close");
+  // Schließen per Tastatur: Entf auf dem Reiter (ein Knopf im Reiter wäre verschachtelt)
+  close.tabIndex = -1;
+  close.setAttribute("aria-hidden", "true");
+  tab.title = t("tab.keys.title", { name: title });
   tab.appendChild(close);
   $("#tabbar").appendChild(tab);
   $("#tabcontent").appendChild(pane);
@@ -1858,8 +1870,12 @@ function addTab(type, title, pane, onClose) {
 function activateTab(id) {
   S.activeTab = id;
   for (const tb of S.tabs) {
-    tb.tabEl.classList.toggle("active", tb.id === id);
-    tb.pane.classList.toggle("active", tb.id === id);
+    const on = tb.id === id;
+    tb.tabEl.classList.toggle("active", on);
+    tb.tabEl.setAttribute("aria-selected", on ? "true" : "false");
+    // Reiter per Tab erreichbar nur im Barrierefreiheits-Modus (sonst Alt+1…9)
+    tb.tabEl.tabIndex = on && A11y.on ? 0 : -1;
+    tb.pane.classList.toggle("active", on);
   }
   const active = S.tabs.find((tb) => tb.id === id);
   if (active && active.fit) setTimeout(() => active.fit(), 30);
@@ -1883,6 +1899,260 @@ function closeTab(id) {
     activateTab(S.tabs[Math.max(0, i - 1)].id);
   }
 }
+
+// Reiterleiste per Tastatur: ←/→/Pos1/Ende wechseln, Entf schließt
+function setupTabbarKeys() {
+  $("#tabbar").addEventListener("keydown", (e) => {
+    const tabEl = e.target.closest(".tab");
+    if (!tabEl) return;
+    const i = S.tabs.findIndex((tb) => tb.tabEl === tabEl);
+    if (i < 0) return;
+    let n = -1;
+    if (e.key === "ArrowRight") n = (i + 1) % S.tabs.length;
+    else if (e.key === "ArrowLeft") n = (i - 1 + S.tabs.length) % S.tabs.length;
+    else if (e.key === "Home") n = 0;
+    else if (e.key === "End") n = S.tabs.length - 1;
+    else if (e.key === "Delete") {
+      e.preventDefault();
+      closeTab(S.tabs[i].id);
+      const cur = S.tabs.find((tb) => tb.id === S.activeTab);
+      if (cur) cur.tabEl.focus();
+      return;
+    } else if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      // In die Sitzung springen (Terminal o. ä.)
+      const f = S.tabs[i].pane.querySelector(".xterm-helper-textarea, canvas[tabindex], input, button");
+      if (f) f.focus();
+      return;
+    }
+    if (n < 0) return;
+    e.preventDefault();
+    activateTab(S.tabs[n].id);
+    S.tabs[n].tabEl.focus();
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Barrierefreiheits-Modus (pro Benutzer, wie Farbschema am Konto gespeichert)
+// ---------------------------------------------------------------------------
+const A11y = {
+  saving: 0,
+  on: (() => { try { return localStorage.getItem("avpilot_a11y") === "1"; } catch (_) { return false; } })(),
+  apply() {
+    document.documentElement.dataset.a11y = this.on ? "on" : "off";
+    for (const tb of S.tabs) {
+      tb.tabEl.tabIndex = this.on && tb.id === S.activeTab ? 0 : -1;
+      for (const term of tb.terms || []) {
+        term.options.screenReaderMode = this.on;
+        term.options.cursorBlink = !this.on;
+      }
+    }
+    for (const id of ["#umenu-a11y", "#prefs-a11y"]) {
+      const cb = $(id);
+      if (cb) cb.checked = this.on;
+    }
+  },
+  // save=false: nur übernehmen (Vorgabe des Kontos beim Login)
+  set(on, save = true) {
+    const changed = this.on !== !!on;
+    this.on = !!on;
+    try {
+      if (this.on) localStorage.setItem("avpilot_a11y", "1");
+      else localStorage.removeItem("avpilot_a11y");
+    } catch (_) { /* privat */ }
+    this.apply();
+    if (save) {
+      if (changed) toast(t(this.on ? "a11y.now.on" : "a11y.now.off"));
+      // Während des Speicherns darf ein gleichzeitiger Status-Abruf den alten Wert nicht zurückholen
+      this.saving = (this.saving || 0) + 1;
+      savePrefs({ a11y: this.on })
+        .catch((e) => toast(e.message, "error"))
+        .finally(() => { this.saving--; });
+    }
+  },
+  init() { this.apply(); },
+};
+
+// ---------------------------------------------------------------------------
+// Nutzermenü: Design (Hell/Dunkel/wie Betriebssystem) + Barrierefreiheit
+// ---------------------------------------------------------------------------
+const UserMenu = {
+  isOpen() { return !$("#user-menu").classList.contains("hidden"); },
+  render() {
+    const named = prefsOnAccount();
+    const chip = $("#user-chip");
+    chip.innerHTML = inlineIcon("user", 16) +
+      (named ? `<span class="user-chip-name">${esc(S.username)}${S.isAdmin ? " (Admin)" : ""}</span>` : "");
+    const btn = $("#btn-user-menu");
+    const label = named ? t("umenu.title.user", { name: S.username }) : t("umenu.title");
+    btn.title = label;
+    btn.setAttribute("aria-label", label);
+    const head = $("#umenu-head");
+    head.innerHTML = inlineIcon("user", 16);
+    head.append(named ? S.username : t("umenu.personal"));
+    if (named && S.isAdmin) head.append(el("span", "muted", "(Admin)"));
+    $("#umenu-where").textContent = t(named ? "umenu.where.account" : "umenu.where.local");
+    A11y.apply();
+    Theme.updateButtons();
+  },
+  open() {
+    this.render();
+    $("#user-menu").classList.remove("hidden");
+    $("#btn-user-menu").setAttribute("aria-expanded", "true");
+    const cur = $("#user-menu [data-umenu-theme][aria-checked='true']") || $("#user-menu [data-umenu-theme]");
+    cur.focus();
+  },
+  close(refocus = true) {
+    if (!this.isOpen()) return;
+    $("#user-menu").classList.add("hidden");
+    $("#btn-user-menu").setAttribute("aria-expanded", "false");
+    if (refocus) $("#btn-user-menu").focus();
+  },
+  init() {
+    const btn = $("#btn-user-menu");
+    const menu = $("#user-menu");
+    btn.onclick = () => (this.isOpen() ? this.close() : this.open());
+    menu.querySelectorAll("[data-umenu-theme]").forEach((b) => {
+      b.onclick = () => Theme.set(b.dataset.umenuTheme);
+    });
+    // Radiogruppe: Pfeiltasten wählen
+    menu.querySelector(".umenu-theme").addEventListener("keydown", (e) => {
+      if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) return;
+      e.preventDefault();
+      const bs = [...menu.querySelectorAll("[data-umenu-theme]")];
+      const i = bs.indexOf(document.activeElement);
+      const n = (i + (e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 1) + bs.length) % bs.length;
+      Theme.set(bs[n].dataset.umenuTheme);
+      bs[n].focus();
+    });
+    $("#umenu-a11y").onchange = (e) => A11y.set(e.target.checked);
+    $("#umenu-more").onclick = () => {
+      this.close(false);
+      toggleHelp(true);
+      showHelpTab("prefs");
+    };
+    menu.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { e.stopPropagation(); this.close(); }
+    });
+    document.addEventListener("mousedown", (e) => {
+      if (this.isOpen() && !e.target.closest(".user-menu-wrap")) this.close(false);
+    });
+    menu.addEventListener("focusout", (e) => {
+      if (this.isOpen() && e.relatedTarget && !e.relatedTarget.closest(".user-menu-wrap")) this.close(false);
+    });
+    this.render();
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Dialoge: Rolle und Titel immer (unsichtbar); Fokus hinein, festhalten und
+// zurück nur im Barrierefreiheits-Modus
+// ---------------------------------------------------------------------------
+const Dialogs = {
+  seq: 0,
+  SEL: ".modal-backdrop, .help-lightbox, .app-window",
+  FOCUSABLE: 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+  isOpen(d) { return d.isConnected && !d.classList.contains("hidden") && d.getClientRects().length > 0; },
+  modal(d) { return !d.classList.contains("app-window"); },
+  box(d) { return d.classList.contains("modal-backdrop") ? d.querySelector(".modal") || d : d; },
+  focusables(root) {
+    // checkVisibility erkennt auch Inhalt geschlossener <details> (nicht fokussierbar)
+    const vis = (e) => (e.checkVisibility ? e.checkVisibility({ visibilityProperty: true, contentVisibilityAuto: true }) : e.getClientRects().length > 0);
+    return [...root.querySelectorAll(this.FOCUSABLE)].filter((e) => vis(e) && !e.closest(".hidden"));
+  },
+  prepare(d) {
+    const box = this.box(d);
+    if (this.modal(d)) {
+      if (!box.getAttribute("role")) box.setAttribute("role", "dialog");
+      box.setAttribute("aria-modal", "true");
+    }
+    if (!box.hasAttribute("aria-labelledby") && !box.hasAttribute("aria-label")) {
+      const ttl = box.querySelector(".modal-title, .win-title, h2, h3");
+      if (ttl) {
+        if (!ttl.id) ttl.id = "dlg-title-" + ++this.seq;
+        box.setAttribute("aria-labelledby", ttl.id);
+      }
+    }
+    // Felder, die nur einen Tooltip haben: Name für Screenreader
+    box.querySelectorAll("input[title], select[title], textarea[title]").forEach((f) => {
+      if (f.hasAttribute("aria-label") || f.closest("label") || (f.id && box.querySelector(`label[for="${f.id}"]`))) return;
+      f.setAttribute("aria-label", f.title);
+    });
+  },
+  opened(d) {
+    const active = document.activeElement;
+    d._opener = active && active !== document.body && !d.contains(active) ? active : null;
+    this.prepare(d);
+    if (!A11y.on) return;
+    setTimeout(() => {
+      if (!this.isOpen(d) || d.contains(document.activeElement)) return; // Dialog setzt Fokus selbst
+      const box = this.box(d);
+      const list = this.focusables(box);
+      const body = box.querySelector(".modal-body, .win-body") || box;
+      const first =
+        box.querySelector("[autofocus]") ||
+        this.focusables(body).find((e) => /^(INPUT|SELECT|TEXTAREA)$/.test(e.tagName) && !e.readOnly) ||
+        list.find((e) => !e.classList.contains("modal-close") && !e.classList.contains("win-btn")) ||
+        list[0];
+      if (first) first.focus();
+      else { box.tabIndex = -1; box.focus(); }
+    }, 60);
+  },
+  closed(d) {
+    const op = d._opener;
+    d._opener = null;
+    if (!A11y.on) return;
+    const a = document.activeElement;
+    if (!a || a === document.body || d.contains(a)) {
+      if (op && op.isConnected && op.getClientRects().length) op.focus();
+    }
+  },
+  top() {
+    const open = [...document.querySelectorAll(this.SEL)].filter((d) => this.modal(d) && this.isOpen(d));
+    return open[open.length - 1] || null;
+  },
+  watch(d) {
+    if (d._dlgWatched) return;
+    d._dlgWatched = true;
+    let was = this.isOpen(d);
+    if (was) this.opened(d);
+    new MutationObserver(() => {
+      const now = !d.classList.contains("hidden");
+      if (now === was) return;
+      was = now;
+      if (now) this.opened(d);
+      else this.closed(d);
+    }).observe(d, { attributes: true, attributeFilter: ["class"] });
+  },
+  init() {
+    document.querySelectorAll(this.SEL).forEach((d) => this.watch(d));
+    // Später erzeugte Dialoge (direkt an <body> gehängt)
+    new MutationObserver((muts) => {
+      for (const m of muts) {
+        for (const n of m.addedNodes) {
+          if (n.nodeType === 1 && n.matches(this.SEL)) this.watch(n);
+        }
+        for (const n of m.removedNodes) {
+          if (n.nodeType === 1 && n._dlgWatched && n._opener) this.closed(n);
+        }
+      }
+    }).observe(document.body, { childList: true });
+    // Tab/Umschalt+Tab bleiben im obersten modalen Dialog
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Tab" || !A11y.on) return;
+      const d = this.top();
+      if (!d) return;
+      const list = this.focusables(this.box(d));
+      if (!list.length) { e.preventDefault(); return; }
+      const first = list[0];
+      const last = list[list.length - 1];
+      const a = document.activeElement;
+      if (!this.box(d).contains(a)) { e.preventDefault(); (e.shiftKey ? last : first).focus(); }
+      else if (e.shiftKey && a === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && a === last) { e.preventDefault(); first.focus(); }
+    }, true);
+  },
+};
 
 // ---------------------------------------------------------------------------
 // Persönliche Einstellungen (Sprache, Farbschema) – am Konto gespeichert
@@ -1912,6 +2182,7 @@ function prefsOnAccount() {
 // Sprache per Neuladen – aber nie, solange Verbindungen offen sind.
 function applyAccountPrefs(p) {
   if (p.theme && p.theme !== Theme.mode) Theme.set(p.theme, false);
+  if (!A11y.saving && !!p.a11y !== A11y.on) A11y.set(!!p.a11y, false);
   let cur = "";
   try { cur = localStorage.getItem("avpilot_lang") || ""; } catch (_) { /* privat */ }
   if ((p.lang || "") === cur) return;
@@ -1926,7 +2197,7 @@ function applyAccountPrefs(p) {
 async function savePrefs(change) {
   if (!prefsOnAccount()) return;
   const r = await api("/api/auth/prefs", { method: "PUT", json: change });
-  S.uiPrefs = { lang: r.ui_lang || "", theme: r.ui_theme || "" };
+  S.uiPrefs = { lang: r.ui_lang || "", theme: r.ui_theme || "", a11y: !!r.ui_a11y };
 }
 
 // Hilfe → Tab „Persönlich“: Sprache und Farbschema festlegen
@@ -2005,8 +2276,18 @@ function buildPrefs() {
   }
   themeLbl.append(seg);
 
+  // Barrierefreiheit
+  const a11yField = el("div", "prefs-field");
+  a11yField.append(el("span", "prefs-label", t("a11y.title")));
+  const sw = makeSwitch("prefs-a11y", A11y.on, t("a11y.label"));
+  sw.input.setAttribute("aria-describedby", "prefs-a11y-hint");
+  sw.input.onchange = () => A11y.set(sw.input.checked);
+  const hint = el("div", "form-hint", t("a11y.hint"));
+  hint.id = "prefs-a11y-hint";
+  a11yField.append(sw.label, hint);
+
   const where = el("p", "muted prefs-where", t(prefsOnAccount() ? "prefs.where.account" : "prefs.where.local"));
-  wrap.append(langLbl, reloadNote, themeLbl, where);
+  wrap.append(langLbl, reloadNote, themeLbl, a11yField, where);
 }
 
 // ---------------------------------------------------------------------------
@@ -2046,9 +2327,10 @@ const Theme = {
     }
   },
   updateButtons() {
-    // Kopfleiste und Hilfe → Persönlich zeigen immer dasselbe
-    document.querySelectorAll("#theme-toggle [data-theme-val]").forEach((b) => {
-      b.classList.toggle("active", b.dataset.themeVal === this.mode);
+    // Nutzermenü und Hilfe → Persönlich zeigen immer dasselbe
+    document.querySelectorAll("[data-umenu-theme]").forEach((b) => {
+      b.setAttribute("aria-checked", b.dataset.umenuTheme === this.mode ? "true" : "false");
+      b.tabIndex = b.dataset.umenuTheme === this.mode || !["light", "dark", "auto"].includes(this.mode) ? 0 : -1;
     });
     document.querySelectorAll("[data-prefs-theme]").forEach((b) => {
       b.classList.toggle("active", b.dataset.prefsTheme === this.mode);
@@ -2062,9 +2344,6 @@ const Theme = {
     setInterval(() => {
       if (this.mode === "time") this.apply();
     }, 60000);
-    document.querySelectorAll("#theme-toggle [data-theme-val]").forEach((b) => {
-      b.onclick = () => this.set(b.dataset.themeVal);
-    });
     this.apply();
     this.updateButtons();
   },
@@ -2183,7 +2462,8 @@ function openTerminalTab(conn) {
 
     const term = new Terminal({
       theme: Theme.isDark ? TERM_THEME_DARK : TERM_THEME_LIGHT,
-      fontSize: currentFontSize(), cursorBlink: true, scrollback: 5000,
+      fontSize: currentFontSize(), cursorBlink: !A11y.on, scrollback: 5000,
+      screenReaderMode: A11y.on,
       fontFamily: '"Cascadia Code", "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace',
     });
     const fit = new FitAddon.FitAddon();
@@ -10646,6 +10926,7 @@ function acfgControl(it) {
     input = sw.input;
     sw.input.onchange = () => acfgSet(it, sw.input.checked ? "on" : "off");
     sw.label.classList.add("acfg-switch");
+    input.setAttribute("aria-label", it.key);
     if (!it.editable) input.disabled = true;
     return sw.label;
   }
@@ -10676,6 +10957,7 @@ function acfgControl(it) {
     input.oninput = () => acfgSet(it, input.value, true);
   }
   input.classList.add("acfg-input");
+  input.setAttribute("aria-label", it.key);
   if (!it.editable) input.disabled = true;
   return input;
 }
@@ -11666,6 +11948,10 @@ function setupLogs() {
 function init() {
   applyI18n();
   Theme.init();
+  A11y.init();
+  UserMenu.init();
+  Dialogs.init();
+  setupTabbarKeys();
   Sidebar.load();
   Sidebar.initDrag();
 

@@ -31,13 +31,27 @@
       <button id="btn-appcfg" class="btn icon hidden" data-icon="settings" data-icon-size="20" data-i18n-title="top.appcfg" title="Settings (admins)"></button>
     </div>
     <div class="topbar-right">
-      <span id="user-chip" class="user-chip hidden"></span>
-      <button id="btn-logout" class="btn danger hidden with-icon" data-icon="log-out" data-i18n-title="top.logout.title" title="Sign out"><span data-i18n="top.logout">Log out</span></button>
-      <div id="theme-toggle" class="theme-toggle" role="group" aria-label="Theme">
-        <button class="btn icon" data-theme-val="light" data-icon="sun" data-i18n-title="theme.light" title="Light"></button>
-        <button class="btn icon" data-theme-val="auto" data-icon="sun-moon" data-i18n-title="theme.autoos" title="OS default"></button>
-        <button class="btn icon" data-theme-val="dark" data-icon="moon" data-i18n-title="theme.dark" title="Dark"></button>
+      <div class="user-menu-wrap">
+        <button id="btn-user-menu" class="btn user-menu-btn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="user-menu" data-i18n-title="umenu.title" title="User menu: appearance and accessibility"><span id="user-chip" class="user-chip"></span><span class="umenu-caret" data-icon="chevron-down" data-icon-size="14" aria-hidden="true"></span></button>
+        <div id="user-menu" class="user-menu hidden" role="dialog" aria-labelledby="umenu-head">
+          <div id="umenu-head" class="umenu-head"></div>
+          <div class="umenu-sec">
+            <div class="umenu-label" id="umenu-theme-lbl" data-i18n="umenu.theme">Appearance</div>
+            <div class="seg umenu-theme" role="radiogroup" aria-labelledby="umenu-theme-lbl">
+              <button type="button" class="btn with-icon" role="radio" aria-checked="false" data-umenu-theme="light" data-icon="sun" data-icon-size="15" data-i18n-title="theme.light.title" title="Always light"><span data-i18n="theme.light">Light</span></button>
+              <button type="button" class="btn with-icon" role="radio" aria-checked="false" data-umenu-theme="dark" data-icon="moon" data-icon-size="15" data-i18n-title="theme.dark.title" title="Always dark"><span data-i18n="theme.dark">Dark</span></button>
+              <button type="button" class="btn with-icon" role="radio" aria-checked="false" data-umenu-theme="auto" data-icon="sun-moon" data-icon-size="15" data-i18n-title="theme.autoos" title="OS default"><span data-i18n="umenu.theme.os">Like OS</span></button>
+            </div>
+          </div>
+          <div class="umenu-sec">
+            <label class="switch umenu-a11y"><input type="checkbox" role="switch" id="umenu-a11y" aria-describedby="umenu-a11y-hint"><span class="switch-track"></span><span class="switch-text" data-i18n="a11y.label">Accessibility mode</span></label>
+            <p class="umenu-hint" id="umenu-a11y-hint" data-i18n="a11y.hint">High contrast, clear field borders, terminal readable by screen readers, larger click targets, no animations.</p>
+          </div>
+          <div class="umenu-where muted" id="umenu-where"></div>
+          <button type="button" class="umenu-item with-icon" id="umenu-more" data-icon="sliders-horizontal" data-icon-size="15"><span data-i18n="umenu.more">Language and more personal settings…</span></button>
+        </div>
       </div>
+      <button id="btn-logout" class="btn danger hidden with-icon" data-icon="log-out" data-i18n-title="top.logout.title" title="Sign out"><span data-i18n="top.logout">Log out</span></button>
     </div>
   </header>
   <div id="workspace">
@@ -71,7 +85,7 @@
     </aside>
     <div id="sidebar-resizer" title="↔"></div>
     <main id="main">
-      <div id="tabbar"></div>
+      <div id="tabbar" role="tablist" data-i18n-aria="tabbar.aria" aria-label="Open sessions"></div>
       <div id="tabcontent">
         <div id="welcome" class="welcome">
           <img class="welcome-logo" src="icon.svg" alt="AV Pilot">
@@ -442,7 +456,7 @@
           <div class="archive-actions bk-acts">
             <button class="btn primary with-icon" id="btn-bk-create" data-icon="database"><span data-i18n="bk.create">Create full backup</span></button>
             <span class="file-pick">
-              <input id="bk-file" type="file" class="file-input" accept=".avpbak">
+              <input id="bk-file" type="file" class="file-input" accept=".avpbak" data-i18n-aria="bk.upload" aria-label="Upload backup…">
               <span class="btn with-icon file-btn" data-icon="upload" data-icon-size="15" data-i18n-title="bk.upload.tip" title="Upload a backup file from this computer (e.g. onto a new controller)"><span data-i18n="bk.upload">Upload backup…</span></span>
               <span class="file-name" aria-live="polite">No file selected</span>
             </span>
@@ -699,7 +713,7 @@
       <div class="modal-title" data-i18n="login.title">Sign in</div>
     </div>
     <div class="modal-body">
-      <div id="login-error" class="login-error hidden"></div>
+      <div id="login-error" class="login-error hidden" role="alert"></div>
       <label><span data-i18n="login.username">Username</span><input id="login-username" type="text" autocomplete="username" autofocus></label>
       <label id="login-pw-wrap"><span data-i18n="login.password">Password</span><input id="login-password" type="password" autocomplete="current-password"></label>
       <label id="login-totp-wrap"><span data-i18n="login.totp">One-time code (6 digits, if enabled)</span><input id="login-totp" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></label>
@@ -1275,7 +1289,7 @@
   <img alt="">
 </div>
 
-<div id="toast" class="hidden"></div>
+<div id="toast" class="hidden" role="status" aria-live="polite" aria-atomic="true"></div>
 
 <script src="base.js"></script>
 <script src="i18n.js"></script>

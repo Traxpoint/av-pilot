@@ -17,9 +17,9 @@
 | Question mark | User manual (F1) |
 | Gear | Settings: all parameters and environment variables (members of an admin group only, hidden for everyone else) |
 | **Log out** (red) | Sign out |
-| Sun / sun-moon / moon | Light, system default, dark |
+| Person with name | User menu: appearance (light / dark / like OS) and accessibility mode |
 
-The icons always sit in the middle of the bar, with the name on the left and user, log out and theme on the right. Every button has a tooltip. In narrow windows "Connection" and "Log out" also show only their icon, and in very narrow windows only the logo is shown on the left.
+The icons always sit in the middle of the bar, with the name on the left and the user menu and log out on the right. Every button has a tooltip. In narrow windows "Connection" and "Log out" also show only their icon, and in very narrow windows only the logo is shown on the left.
 
 ## Sidebar: connections and devices
 

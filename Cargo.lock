@@ -203,7 +203,7 @@ checksum = "107d767ae7f210ff0fc54d5c3a5b82d419af40bac5d038cc0a8a85c1c9720d0c"
 
 [[package]]
 name = "av-pilot"
-version = "1.85.0"
+version = "1.86.0"
 dependencies = [
  "aes",
  "aes-gcm",
