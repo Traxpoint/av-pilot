@@ -11,6 +11,7 @@
 //!   Dann sind Multicast-Erkennung und Dienste je Netzwerkkarte nicht möglich; die
 //!   Oberfläche zeigt einen Hinweis, die passive Erkennung wird übersprungen.
 
+use crate::sync::LockExt;
 use axum::{
     extract::Request,
     http::{HeaderValue, StatusCode, Uri},
@@ -210,8 +211,26 @@ fn align_dir() -> PathBuf {
         .unwrap_or_else(|_| PathBuf::from("/align-host"))
 }
 
-/// Inhalt von `align-app.json`.
-pub fn align_info(created_at: &str) -> serde_json::Value {
+/// Gibt es das Verzeichnis für `align-app.json` (nur auf dem Align Controller)?
+pub fn align_dir_present() -> bool {
+    align_dir().is_dir()
+}
+
+/// Text für `FIRST_LOGIN`: das Standardkonto nur, solange es noch das
+/// Standardpasswort hat; danach ein Hinweis aufs eigene Konto.
+fn first_login_text(default_user: Option<&str>) -> String {
+    match default_user {
+        Some(u) => format!(
+            "{u} / {} (Passwortwechsel wird erzwungen)",
+            crate::auth::DEFAULT_ADMIN_PASSWORD
+        ),
+        None => "Standardpasswort bereits geändert – mit eigenem Konto anmelden".to_string(),
+    }
+}
+
+/// Inhalt von `align-app.json`. `default_user` = lokales Konto, das noch das
+/// Standardpasswort hat (siehe `Auth::default_login_user`).
+pub fn align_info(created_at: &str, default_user: Option<&str>) -> serde_json::Value {
     let tls = crate::appcfg::var("TLS_MODE").unwrap_or_else(|_| "https".into());
     let base = base_path();
     serde_json::json!({
@@ -223,7 +242,7 @@ pub fn align_info(created_at: &str) -> serde_json::Value {
         "WEB_PATH": format!("{base}/"),
         "WEB_TLS": tls.to_ascii_lowercase(),
         "NETWORK_MODE": network_mode(),
-        "FIRST_LOGIN": "admin / password (Passwortwechsel wird erzwungen)",
+        "FIRST_LOGIN": first_login_text(default_user),
     })
 }
 
@@ -236,13 +255,24 @@ fn now_iso_millis() -> String {
         .unwrap_or_default()
 }
 
-/// Schreibt `align-app.json`, wenn das Verzeichnis existiert (sonst nichts).
-pub fn write_align_info() {
+/// Zuletzt geschriebener Stand von `FIRST_LOGIN` (None = noch nie geschrieben).
+static LAST_LOGIN: std::sync::Mutex<Option<Option<String>>> = std::sync::Mutex::new(None);
+
+/// Schreibt `align-app.json`, wenn das Verzeichnis existiert (sonst nichts) und sich
+/// der Anmeldehinweis geändert hat bzw. beim ersten Aufruf (Start).
+pub fn write_align_info(default_user: Option<String>) {
     let dir = align_dir();
     if !dir.is_dir() {
         return;
     }
-    match write_align_info_to(&dir, &now_iso_millis()) {
+    {
+        let mut last = LAST_LOGIN.lk();
+        if last.as_ref() == Some(&default_user) {
+            return;
+        }
+        *last = Some(default_user.clone());
+    }
+    match write_align_info_to(&dir, &now_iso_millis(), default_user.as_deref()) {
         Ok(()) => tracing::info!(
             "Align-Controller-Info geschrieben: {}",
             dir.join("align-app.json").display()
@@ -251,8 +281,12 @@ pub fn write_align_info() {
     }
 }
 
-fn write_align_info_to(dir: &Path, created_at: &str) -> std::io::Result<()> {
-    let body = serde_json::to_vec_pretty(&align_info(created_at))?;
+fn write_align_info_to(
+    dir: &Path,
+    created_at: &str,
+    default_user: Option<&str>,
+) -> std::io::Result<()> {
+    let body = serde_json::to_vec_pretty(&align_info(created_at, default_user))?;
     let tmp = dir.join(".align-app.json.tmp");
     std::fs::write(&tmp, &body)?;
     std::fs::rename(&tmp, dir.join("align-app.json"))
@@ -414,7 +448,7 @@ mod tests {
     fn align_info_has_required_keys() {
         let d = std::env::temp_dir().join(format!("avp-align-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&d).unwrap();
-        write_align_info_to(&d, "2026-12-15T10:00:00.000Z").unwrap();
+        write_align_info_to(&d, "2026-12-15T10:00:00.000Z", Some("admin")).unwrap();
         let v: serde_json::Value =
             serde_json::from_slice(&std::fs::read(d.join("align-app.json")).unwrap()).unwrap();
         for k in [
@@ -429,6 +463,19 @@ mod tests {
         assert_eq!(v["CREATED_AT"], "2026-12-15T10:00:00.000Z");
         assert!(!d.join(".align-app.json.tmp").exists());
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn align_info_first_login_follows_password_state() {
+        let v = align_info("2026-12-23T10:00:00.000Z", Some("admin"));
+        assert_eq!(
+            v["FIRST_LOGIN"],
+            "admin / password (Passwortwechsel wird erzwungen)"
+        );
+        let v = align_info("2026-12-23T10:00:00.000Z", None);
+        let t = v["FIRST_LOGIN"].as_str().unwrap();
+        assert!(!t.contains("password"), "{t}");
+        assert!(t.contains("geändert"), "{t}");
     }
 
     #[test]

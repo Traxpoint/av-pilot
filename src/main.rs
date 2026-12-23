@@ -243,7 +243,7 @@ async fn main() -> anyhow::Result<()> {
     appcfg::spawn_guard(state.clone());
 
     // Info-Datei align-app.json (ALIGN_HOST_DIR)
-    apphub::write_align_info();
+    apphub::write_align_info(state.auth.default_login_user());
     let base = apphub::base_path();
     if !base.is_empty() {
         tracing::info!("Basis-Pfad der Oberfläche: {base}/");
