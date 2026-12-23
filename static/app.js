@@ -261,13 +261,48 @@ async function doLogin() {
 }
 
 // Passwort-Augen in einem Bereich zurücksetzen: Felder wieder verdeckt, Icon/Tooltip "anzeigen"
+const PW_EYE_SECONDS = 30;
+
+function hidePwEye(b) {
+  clearTimeout(b._pwEyeTimer);
+  b._pwEyeTimer = null;
+  const input = document.getElementById(b.dataset.pwEye);
+  if (input) input.type = "password";
+  b.innerHTML = icon("eye", 16);
+  b.title = t("conn.password.show30");
+  b.setAttribute("aria-label", b.title);
+  b.setAttribute("aria-pressed", "false");
+}
+
+// Auge: Klartext für 30 Sekunden, danach automatisch wieder verdeckt
+function togglePwEye(b) {
+  const input = document.getElementById(b.dataset.pwEye);
+  if (!input) return;
+  if (input.type !== "password") { hidePwEye(b); return; }
+  input.type = "text";
+  b.innerHTML = icon("eye-off", 16);
+  b.title = t("conn.password.hide");
+  b.setAttribute("aria-label", b.title);
+  b.setAttribute("aria-pressed", "true");
+  clearTimeout(b._pwEyeTimer);
+  b._pwEyeTimer = setTimeout(() => hidePwEye(b), PW_EYE_SECONDS * 1000);
+}
+
 function resetPwEyes(root = document) {
-  root.querySelectorAll(".pw-eye").forEach((b) => {
-    const input = document.getElementById(b.dataset.pwEye);
-    if (input) input.type = "password";
-    b.innerHTML = icon("eye", 16);
-    b.title = t("conn.password.show");
-  });
+  root.querySelectorAll(".pw-eye").forEach(hidePwEye);
+  root.querySelectorAll("[data-pw-match]").forEach(updatePwMatch);
+}
+
+// Wiederholungsfeld: zeigt live, ob beide neuen Passwörter übereinstimmen
+function updatePwMatch(input) {
+  const first = document.getElementById(input.dataset.pwMatch);
+  const hint = document.getElementById(input.id + "-match");
+  const a = first ? first.value : "", b = input.value;
+  const state = !b ? "" : a === b ? "ok" : "bad";
+  input.classList.toggle("invalid", state === "bad");
+  if (!hint) return;
+  hint.className = "pw-match" + (state ? " " + state : "");
+  hint.textContent = state === "ok" ? t("pw.match.ok") : state === "bad" ? t("err.pw_mismatch") : "";
 }
 
 // Erzwungener Passwortwechsel: blockiert die App, bis ein neues Passwort gesetzt ist
@@ -514,6 +549,7 @@ async function openUserModal() {
   $("#nu-name").classList.remove("invalid");
   $("#nu-pass").classList.remove("invalid");
   $("#nu-pass2").classList.remove("invalid");
+  resetPwEyes($("#modal-user"));
   const wrap = $("#nu-groups");
   wrap.innerHTML = "";
   let groups = [];
@@ -554,6 +590,47 @@ async function createUser() {
     $("#modal-user").classList.add("hidden");
     toast(t("sec.users.created", { name: body.username }));
     renderUsers(); renderUserGroups(); refreshAuthStatus();
+  } catch (err) { toast(authErrorText(err.message), "error"); }
+}
+
+// --- Passwort eines Benutzers zurücksetzen (Admin, eigener Dialog) ----------
+let resetPwUser = null;
+
+function openResetPwModal(u) {
+  resetPwUser = u;
+  const m = $("#modal-resetpw");
+  $("#rp-user").textContent = t("sec.users.resetpw.for", { name: u.username });
+  $("#rp-pass").value = "";
+  $("#rp-pass2").value = "";
+  $("#rp-pass").classList.remove("invalid");
+  resetPwEyes(m);
+  validateResetPw();
+  m.classList.remove("hidden");
+  $("#rp-pass").focus();
+}
+
+function validateResetPw() {
+  const pw = $("#rp-pass").value, pw2 = $("#rp-pass2").value;
+  $("#rp-pass").classList.toggle("invalid", pw.length > 0 && pw.length < 8);
+  $("#btn-rp-save").disabled = !(pw.length >= 8 && pw === pw2);
+}
+
+async function doResetPw() {
+  const pw = $("#rp-pass").value;
+  if (!resetPwUser) return;
+  if (pw !== $("#rp-pass2").value) {
+    updatePwMatch($("#rp-pass2"));
+    $("#rp-pass2").focus();
+    return;
+  }
+  try {
+    await api(`/api/users/${resetPwUser.id}/password`, { method: "POST", json: { new_password: pw } });
+    $("#rp-pass").value = "";
+    $("#rp-pass2").value = "";
+    resetPwEyes($("#modal-resetpw"));
+    $("#modal-resetpw").classList.add("hidden");
+    resetPwUser = null;
+    toast(t("sec.users.pwreset"));
   } catch (err) { toast(authErrorText(err.message), "error"); }
 }
 
@@ -617,20 +694,7 @@ async function renderUsers() {
     const bEdit = iconButton("btn small", "pencil", t("sec.users.edit.title"), t("sec.users.edit"), 14);
     bEdit.onclick = () => editUserDialog(u);
     const bPw = iconButton("btn small", "key-round", t("sec.users.resetpw.title"), t("sec.users.resetpw"), 14);
-    bPw.onclick = async () => {
-      const pw = prompt(t("sec.users.resetpw.prompt", { name: u.username }));
-      if (!pw) return;
-      const pw2 = prompt(t("sec.pw.repeat") + ":");
-      if (pw2 === null) return;
-      if (pw !== pw2) {
-        toast(t("err.pw_mismatch"), "error");
-        return;
-      }
-      try {
-        await api(`/api/users/${u.id}/password`, { method: "POST", json: { new_password: pw } });
-        toast(t("sec.users.pwreset"));
-      } catch (err) { toast(authErrorText(err.message), "error"); }
-    };
+    bPw.onclick = () => openResetPwModal(u);
     acts.append(bEdit, bPw);
     if (u.has_password && u.totp_enabled) {
       const bOnlyTotp = el("button", "btn small", t("sec.users.onlytotp"));
@@ -9501,6 +9565,7 @@ async function caImport() {
   try {
     CA.st = await api("/api/ca/import", { method: "POST", json: body });
     for (const id of ["ca-imp-cert", "ca-imp-key", "ca-imp-chain", "ca-imp-pass", "ca-imp-pass2"]) $("#" + id).value = "";
+    updatePwMatch($("#ca-imp-pass2"));
     toast(t("ca.imp.done"));
     renderCa();
     loadCaDevices();
@@ -9521,6 +9586,7 @@ async function caBackup() {
     const r = await api("/api/ca/backup", { method: "POST", json: body });
     caSaveFile(r);
     for (const id of ["ca-bk-pw", "ca-bk-pw2", "ca-bk-pass"]) $("#" + id).value = "";
+    updatePwMatch($("#ca-bk-pw2"));
     toast(t("ca.bk.done"));
   } catch (err) { toast(err.message, "error"); }
   finally { btn.disabled = false; }
@@ -9688,7 +9754,7 @@ async function caCreate() {
   btn.disabled = true;
   try {
     CA.st = await api("/api/ca", { method: "POST", json: body });
-    $("#ca-pass").value = ""; $("#ca-pass2").value = "";
+    $("#ca-pass").value = ""; $("#ca-pass2").value = ""; updatePwMatch($("#ca-pass2"));
     toast(t("ca.created"));
     renderCa();
     loadCaDevices();
@@ -10230,6 +10296,7 @@ async function createBackup() {
     });
     $("#bk-status").textContent = t("bk.created", { name: r.name, size: fmtSize(r.size) });
     $("#bk-pass2").value = "";
+    updatePwMatch($("#bk-pass2"));
     $("#bk-note").value = "";
     await renderBackups();
   } catch (err) {
@@ -11977,16 +12044,16 @@ function init() {
     forwardRows.push({ id: "", type: "local", enabled: false, bind_addr: "127.0.0.1", bind_port: 8080, target_host: "", target_port: 80 });
     drawForwardRows();
   };
-  // Auge: Passwort ein-/ausblenden (Default: ausgeblendet)
+  // Auge: Passwort 30 s einblenden (Default: ausgeblendet)
   document.querySelectorAll(".pw-eye").forEach((b) => {
-    b.addEventListener("click", () => {
-      const input = document.getElementById(b.dataset.pwEye);
-      if (!input) return;
-      const show = input.type === "password";
-      input.type = show ? "text" : "password";
-      b.innerHTML = icon(show ? "eye-off" : "eye", 16);
-      b.title = show ? t("conn.password.hide") : t("conn.password.show");
-    });
+    b.addEventListener("click", () => togglePwEye(b));
+    hidePwEye(b);
+  });
+  // Wiederholungsfelder: Vergleich live beim Tippen in beiden Feldern
+  document.querySelectorAll("[data-pw-match]").forEach((rep) => {
+    const first = document.getElementById(rep.dataset.pwMatch);
+    rep.addEventListener("input", () => updatePwMatch(rep));
+    if (first) first.addEventListener("input", () => updatePwMatch(rep));
   });
 
   $("#btn-save-group").onclick = saveGroup;
@@ -12028,6 +12095,12 @@ function init() {
   $("#nu-name").onkeydown = nuEnter;
   $("#nu-pass").onkeydown = nuEnter;
   $("#nu-pass2").onkeydown = nuEnter;
+  $("#btn-rp-save").onclick = doResetPw;
+  const rpEnter = (e) => { if (e.key === "Enter" && !$("#btn-rp-save").disabled) doResetPw(); };
+  ["#rp-pass", "#rp-pass2"].forEach((id) => {
+    $(id).addEventListener("input", validateResetPw);
+    $(id).onkeydown = rpEnter;
+  });
   $("#btn-ldap-save").onclick = saveLdap;
   $("#btn-ldap-test").onclick = testLdap;
   $("#btn-ldap-map-add").onclick = () => { ldapMappingRows.push({ dn: "", gid: "" }); drawLdapMapping(); };

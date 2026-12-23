@@ -6,7 +6,7 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
-## [1.85.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.85.0) – 2026-12-23
+## [1.86.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.86.0) – 2026-12-23
 
 User menu with appearance and accessibility mode / Nutzermenü mit Darstellung und Barrierefreiheits-Modus
 
@@ -14,12 +14,25 @@ User menu with appearance and accessibility mode / Nutzermenü mit Darstellung u
 - **Barrierefreiheits-Modus** (wirkt nur für Benutzer, die ihn einschalten): hohe Kontraste in hellem und dunklem Design (u. a. Hauptknöpfe, rote Texte, AV-Abzeichen, Log-Stufen), deutliche Feldränder, dicker Fokusrahmen; Terminal für Screenreader lesbar (xterm `screenReaderMode`, auch im abgelösten Fenster); Bearbeiten/Löschen/SFTP in der Verbindungsliste immer sichtbar; Klickflächen mindestens 28 × 28 px; Gerätezustand auch über die Form (Kreis/Raute/Ring); keine Animationen; Dialoge setzen den Fokus hinein, halten ihn beim Tabben und geben ihn beim Schließen zurück; Reiter offener Sitzungen per Tab erreichbar (←/→, Enter, Entf).
 - **Für alle, unsichtbar:** Dialoge mit `role="dialog"`, `aria-modal` und Titel, benannte Felder (Einstellungen, Wiederherstellen, Filter), Sitzungsreiter als `tablist`/`tab`, Meldungen (`role="status"`) und Anmeldefehler (`role="alert"`) werden angesagt; Anmeldefehler im hellen Design lesbar; `prefers-reduced-motion` wird beachtet.
 - Prüfung mit axe-core 4.14 (WCAG 2.2 AA): im Modus keine Kontrastfehler mehr in Hauptansicht und Dialogen, hell wie dunkel. Texte und Hilfe (F1) in allen elf Sprachen, Anleitung 30 erweitert.
-- **Tests:** UI-07 (Nutzermenü), UI-38 (Modus, Dialog-Fokus, Ansagen) neu, API-PREFS-01 und Unit-Test um `a11y` erweitert.
+- **Tests:** UI-07 (Nutzermenü), UI-39 (Modus, Dialog-Fokus, Ansagen) neu, API-PREFS-01 und Unit-Test um `a11y` erweitert.
 - **User menu:** on the right of the top bar a user menu (person icon with user name) replaces the three light/dark buttons. It holds **Appearance** fixed to *Light*, *Dark* or *Like OS*, the **Accessibility mode** switch and a way to language and more settings (Help → Personal). Everything is saved with the user account as before (`ui_a11y` new in `/api/auth/status` and `PUT /api/auth/prefs`), with open access only in the browser.
 - **Accessibility mode** (only for users who switch it on): high contrast in light and dark design, clear field borders, thick focus outline; terminal readable by screen readers (xterm `screenReaderMode`, also in the detached window); edit/delete/SFTP in the connection list always visible; click targets at least 28 × 28 px; device state also shown by shape (circle/diamond/ring); no animations; dialogs move focus inside, keep it while tabbing and return it on close; tabs of open sessions reachable with Tab (←/→, Enter, Delete).
 - **For everyone, invisible:** dialogs with `role="dialog"`, `aria-modal` and title, named fields (settings, restore, filters), session tabs as `tablist`/`tab`, messages (`role="status"`) and sign-in errors (`role="alert"`) are announced; sign-in error readable in the light design; `prefers-reduced-motion` is honored.
 - Checked with axe-core 4.14 (WCAG 2.2 AA): in the mode no contrast errors left in the main view and dialogs, light and dark. Texts and help (F1) in all eleven languages, guide 30 extended.
-- **Tests:** UI-07 (user menu), UI-38 (mode, dialog focus, announcements) new, API-PREFS-01 and unit test extended with `a11y`.
+- **Tests:** UI-07 (user menu), UI-39 (mode, dialog focus, announcements) new, API-PREFS-01 and unit test extended with `a11y`.
+
+## [1.85.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.85.0) – 2026-12-23
+
+Password change: live comparison of the repeat field, eye for 30 seconds / Passwortwechsel: Live-Vergleich der Wiederholung, Auge für 30 Sekunden
+
+- **Vergleich der Wiederholung:** Unter jedem Feld „Neues Passwort wiederholen“ steht beim Tippen sofort, ob beide Eingaben übereinstimmen (✓ grün) oder nicht (✗ rot), in beiden Passwortwechsel-Fenstern (erzwungen und Sicherheit → Mein Konto), bei Benutzer anlegen, Passwort zurücksetzen sowie bei CA- und Sicherungs-Passphrasen.
+- **Auge für 30 Sekunden:** Das Augen-Symbol zeigt ein Passwort jetzt höchstens 30 Sekunden im Klartext, danach wird es automatisch wieder verdeckt; ein zweiter Klick verdeckt sofort. Gilt für alle Passwortfelder mit Auge. Für Screenreader meldet das Auge seinen Zustand (`aria-pressed`).
+- **Admin: Passwort zurücksetzen** öffnet ein eigenes Fenster mit neuem Passwort, Wiederholung, Vergleich und Augen statt zweier Browser-Abfragen; Speichern erst, wenn beide übereinstimmen. **Benutzer anlegen** hat jetzt ebenfalls Augen.
+- **Tests:** UI-38.
+- **Repeat comparison:** below every "Repeat new password" field you see while typing whether both entries match (✓ green) or not (✗ red), in both password change windows (forced and Security → My account), when creating a user, resetting a password and for CA and backup passphrases.
+- **Eye for 30 seconds:** the eye icon now shows a password in plain text for at most 30 seconds, then hides it again automatically; a second click hides it at once. Applies to all password fields with an eye. For screen readers the eye reports its state (`aria-pressed`).
+- **Admin: Reset password** opens its own window with new password, repeat, comparison and eyes instead of two browser prompts; saving only once both match. **Create user** now has eyes too.
+- **Tests:** UI-38.
 
 ## [1.84.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.84.0) – 2026-12-23
 

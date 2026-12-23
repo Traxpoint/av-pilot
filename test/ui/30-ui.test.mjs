@@ -172,7 +172,7 @@ describe("Weboberfläche im Browser", opt, () => {
     await page.context().close();
   });
 
-  test("UI-38 Barrierefreiheit: Modus im Nutzermenü am Konto, Dialog-Fokus, angesagte Meldungen", async () => {
+  test("UI-39 Barrierefreiheit: Modus im Nutzermenü am Konto, Dialog-Fokus, angesagte Meldungen", async () => {
     const page = await newPage();
     await uiLogin(page);
     // Modus einschalten: html[data-a11y], am Konto gespeichert
@@ -1241,6 +1241,66 @@ describe("Weboberfläche im Browser", opt, () => {
     await page.waitForSelector("#modal-setup", { state: "hidden" });
     const p = (await admin.get("/api/setup")).json.progress;
     assert.ok(p.finished_at > 0 && p.dismissed, JSON.stringify(p));
+    await page.context().close();
+  });
+
+  test("UI-38 Passwortwechsel: Wiederholung mit Live-Vergleich, Auge 30 Sekunden, Admin-Dialog Passwort zurücksetzen", async () => {
+    const admin = await setupAdminApi();
+    await createUser(admin, "ui-pwtest", "erstes-pw-123");
+    const page = await newPage("de-DE");
+    await page.clock.install();
+    await uiLogin(page);
+    await page.click("#btn-security");
+    await page.waitForSelector("#modal-security:not(.hidden)");
+    // Mein Konto: Vergleich live, ohne Absenden
+    await page.fill("#sec-pw-new", "neues-pw-123");
+    await page.fill("#sec-pw-new2", "neues-pw-12");
+    assert.match(await page.getAttribute("#sec-pw-new2-match", "class"), /\bbad\b/);
+    assert.equal((await page.textContent("#sec-pw-new2-match")).trim(), "Passwörter stimmen nicht überein");
+    await page.fill("#sec-pw-new2", "neues-pw-123");
+    assert.match(await page.getAttribute("#sec-pw-new2-match", "class"), /\bok\b/);
+    assert.equal((await page.textContent("#sec-pw-new2-match")).trim(), "Passwörter stimmen überein");
+    await page.fill("#sec-pw-new", "neues-pw-1234");
+    assert.match(await page.getAttribute("#sec-pw-new2-match", "class"), /\bbad\b/, "Änderung im ersten Feld nicht verglichen");
+    // Auge: 30 Sekunden sichtbar, dann automatisch verdeckt; zweiter Klick verdeckt sofort
+    const eye = '[data-pw-eye="sec-pw-new"]';
+    assert.equal(await page.getAttribute(eye, "title"), "Passwort 30 Sekunden anzeigen");
+    await page.click(eye);
+    assert.equal(await page.getAttribute("#sec-pw-new", "type"), "text");
+    assert.equal(await page.getAttribute(eye, "aria-pressed"), "true");
+    await page.clock.runFor(29000);
+    assert.equal(await page.getAttribute("#sec-pw-new", "type"), "text", "Auge vor Ablauf von 30 s verdeckt");
+    await page.clock.runFor(1500);
+    assert.equal(await page.getAttribute("#sec-pw-new", "type"), "password", "Auge nach 30 s nicht verdeckt");
+    assert.equal(await page.getAttribute(eye, "aria-pressed"), "false");
+    await page.click(eye);
+    await page.click(eye);
+    assert.equal(await page.getAttribute("#sec-pw-new", "type"), "password");
+    // Admin: Passwort zurücksetzen im eigenen Dialog statt Browser-Abfrage
+    const card = page.locator("#users-list .user-row").filter({ has: page.locator('.ucard-uname:text-is("ui-pwtest")') });
+    await card.locator('button[title^="Neues Passwort"]').click();
+    await page.waitForSelector("#modal-resetpw:not(.hidden)");
+    assert.match(await page.textContent("#rp-user"), /ui-pwtest/);
+    assert.equal(await page.isDisabled("#btn-rp-save"), true);
+    await page.fill("#rp-pass", "zweites-pw-123");
+    await page.fill("#rp-pass2", "zweites-pw-12");
+    assert.equal(await page.isDisabled("#btn-rp-save"), true, "Speichern trotz Abweichung möglich");
+    assert.match(await page.getAttribute("#rp-pass2-match", "class"), /\bbad\b/);
+    await page.click('[data-pw-eye="rp-pass2"]');
+    assert.equal(await page.getAttribute("#rp-pass2", "type"), "text");
+    await page.fill("#rp-pass2", "zweites-pw-123");
+    assert.match(await page.getAttribute("#rp-pass2-match", "class"), /\bok\b/);
+    await page.click("#btn-rp-save");
+    await page.waitForSelector("#modal-resetpw", { state: "hidden" });
+    assert.equal((await login(app.base, "ui-pwtest", "zweites-pw-123")).status, 200, "neues Passwort greift nicht");
+    // Benutzer anlegen hat jetzt ebenfalls Augen und den Vergleich
+    await page.click("#btn-new-user-sec");
+    await page.waitForSelector("#modal-user:not(.hidden)");
+    assert.equal(await page.isVisible('[data-pw-eye="nu-pass"]'), true);
+    assert.equal(await page.isVisible('[data-pw-eye="nu-pass2"]'), true);
+    await page.fill("#nu-pass", "abcdefgh1");
+    await page.fill("#nu-pass2", "abcdefgh1");
+    assert.match(await page.getAttribute("#nu-pass2-match", "class"), /\bok\b/);
     await page.context().close();
   });
 

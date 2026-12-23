@@ -33,7 +33,7 @@ test("API-PREFS-01 Eigene Sprache, Farbschema und Barrierefreiheit speichern, im
     assert.equal(x.status, 400, JSON.stringify(body));
   }
   assert.equal((await anna.get("/api/auth/status")).json.ui_lang, "fr");
-  // Barrierefreiheits-Modus (seit v1.85.0): an, im Status lesbar, aus; falscher Typ abgelehnt
+  // Barrierefreiheits-Modus (seit v1.86.0): an, im Status lesbar, aus; falscher Typ abgelehnt
   assert.equal(st.ui_a11y, false);
   r = await anna.put("/api/auth/prefs", { a11y: true });
   assert.equal(r.status, 200, r.text);
