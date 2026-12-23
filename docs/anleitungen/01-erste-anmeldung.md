@@ -26,7 +26,8 @@ lässt sich nichts anderes bedienen.
 1. **Aktuelles Passwort**: `password`.
 2. **Neues Passwort**: mindestens 8 Zeichen.
 3. Das neue Passwort **wiederholen**.
-4. Mit dem **Auge** blenden Sie die Eingabe ein und aus, um Tippfehler zu erkennen.
+4. Mit dem **Auge** blenden Sie die Eingabe für 30 Sekunden ein, um Tippfehler zu erkennen. Unter dem
+   Wiederholungsfeld steht sofort, ob beide neuen Passwörter übereinstimmen.
 5. **Passwort speichern und fortfahren**.
 
 > **Tipp:** Legen Sie gleich einen zweiten Admin an ([Anleitung 8](08-benutzer-und-rollen.md)).

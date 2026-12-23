@@ -6,6 +6,19 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.85.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.85.0) – 2026-12-23
+
+Password change: live comparison of the repeat field, eye for 30 seconds / Passwortwechsel: Live-Vergleich der Wiederholung, Auge für 30 Sekunden
+
+- **Vergleich der Wiederholung:** Unter jedem Feld „Neues Passwort wiederholen“ steht beim Tippen sofort, ob beide Eingaben übereinstimmen (✓ grün) oder nicht (✗ rot), in beiden Passwortwechsel-Fenstern (erzwungen und Sicherheit → Mein Konto), bei Benutzer anlegen, Passwort zurücksetzen sowie bei CA- und Sicherungs-Passphrasen.
+- **Auge für 30 Sekunden:** Das Augen-Symbol zeigt ein Passwort jetzt höchstens 30 Sekunden im Klartext, danach wird es automatisch wieder verdeckt; ein zweiter Klick verdeckt sofort. Gilt für alle Passwortfelder mit Auge. Für Screenreader meldet das Auge seinen Zustand (`aria-pressed`).
+- **Admin: Passwort zurücksetzen** öffnet ein eigenes Fenster mit neuem Passwort, Wiederholung, Vergleich und Augen statt zweier Browser-Abfragen; Speichern erst, wenn beide übereinstimmen. **Benutzer anlegen** hat jetzt ebenfalls Augen.
+- **Tests:** UI-38.
+- **Repeat comparison:** below every "Repeat new password" field you see while typing whether both entries match (✓ green) or not (✗ red), in both password change windows (forced and Security → My account), when creating a user, resetting a password and for CA and backup passphrases.
+- **Eye for 30 seconds:** the eye icon now shows a password in plain text for at most 30 seconds, then hides it again automatically; a second click hides it at once. Applies to all password fields with an eye. For screen readers the eye reports its state (`aria-pressed`).
+- **Admin: Reset password** opens its own window with new password, repeat, comparison and eyes instead of two browser prompts; saving only once both match. **Create user** now has eyes too.
+- **Tests:** UI-38.
+
 ## [1.84.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.84.0) – 2026-12-23
 
 Watch device streams in VLC, player helper per system / Streams von Geräten in VLC ansehen, Player-Helfer je System

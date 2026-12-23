@@ -26,7 +26,8 @@ Nothing else can be used until you have set it.
 1. **Current password**: `password`.
 2. **New password**: at least 8 characters.
 3. **Repeat** the new password.
-4. The **eye** shows and hides the input so you can spot typos.
+4. The **eye** shows the input for 30 seconds so you can spot typos. Below the repeat field you see at
+   once whether both new passwords match.
 5. **Save password and continue**.
 
 > **Tip:** create a second admin right away ([guide 8](08-users-and-roles.md)). A forgotten admin

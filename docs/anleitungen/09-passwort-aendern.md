@@ -7,8 +7,9 @@ Jeder Benutzer ändert sein Passwort selbst unter **Sicherheit** → **Mein Kont
 1. In der Symbolleiste auf das **Schild-Symbol** (Sicherheit) klicken.
 2. **Aktuelles Passwort** eingeben.
 3. **Neues Passwort** eingeben (mindestens 8 Zeichen).
-4. Das neue Passwort **wiederholen**. Mit dem **Auge** rechts im Feld blenden Sie die Eingabe zur
-   Kontrolle ein.
+4. Das neue Passwort **wiederholen**. Unter dem Feld steht sofort, ob beide Eingaben übereinstimmen
+   (✓ grün) oder nicht (✗ rot). Mit dem **Auge** rechts im Feld blenden Sie die Eingabe 30 Sekunden
+   zur Kontrolle ein; danach wird sie automatisch wieder verdeckt.
 5. **Passwort ändern** klicken.
 
 Ihr Tresor mit den gespeicherten Zugangsdaten wird dabei automatisch mit dem neuen Passwort neu

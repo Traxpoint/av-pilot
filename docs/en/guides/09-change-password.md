@@ -7,7 +7,9 @@ Every user changes their own password under **Security** (shield icon) → **My 
 1. Click the **shield icon** (Security) in the toolbar.
 2. Enter your **current password**.
 3. Enter the **new password** (at least 8 characters).
-4. **Repeat** the new password. The **eye** on the right of the field shows the input for checking.
+4. **Repeat** the new password. Right below the field you see at once whether both entries match
+   (✓ green) or not (✗ red). The **eye** on the right of the field shows the input for 30 seconds,
+   then hides it again automatically.
 5. Click **Change password**.
 
 Your vault with the stored credentials is re-encrypted with the new password automatically; you do not

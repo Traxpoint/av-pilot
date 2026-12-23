@@ -487,6 +487,14 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus
 }
 .pw-eye:hover { color: var(--fg); }
 .pw-eye:focus-visible { outline: 1px solid var(--accent); border-radius: 4px; }
+/* Wiederholungsfeld: Live-Vergleich (Text + Symbol, nicht nur Farbe) */
+.pw-match { display: block; min-height: 16px; margin-top: 3px; font-size: 12px; }
+.pw-match.ok { color: var(--green); }
+.pw-match.bad { color: var(--red); }
+.pw-match.ok::before { content: "\2713  "; font-weight: 700; }
+.pw-match.bad::before { content: "\2717  "; font-weight: 700; }
+#modal-resetpw .rp-user { margin: 0; font-weight: 600; }
+#modal-resetpw .rp-hint { margin: 2px 0 12px; }
 
 /* ---------- Drag & Drop (Benutzer → Gruppe) ---------- */
 .user-row { cursor: grab; }
