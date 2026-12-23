@@ -12,7 +12,7 @@ before(async () => {
 });
 after(async () => app && (await app.stop()));
 
-test("API-PREFS-01 Eigene Sprache und Farbschema speichern, im Status lesen, Werte prüfen", async () => {
+test("API-PREFS-01 Eigene Sprache, Farbschema und Barrierefreiheit speichern, im Status lesen, Werte prüfen", async () => {
   let st = (await anna.get("/api/auth/status")).json;
   assert.equal(st.ui_lang, null);
   assert.equal(st.ui_theme, null);
@@ -33,6 +33,16 @@ test("API-PREFS-01 Eigene Sprache und Farbschema speichern, im Status lesen, Wer
     assert.equal(x.status, 400, JSON.stringify(body));
   }
   assert.equal((await anna.get("/api/auth/status")).json.ui_lang, "fr");
+  // Barrierefreiheits-Modus (seit v1.85.0): an, im Status lesbar, aus; falscher Typ abgelehnt
+  assert.equal(st.ui_a11y, false);
+  r = await anna.put("/api/auth/prefs", { a11y: true });
+  assert.equal(r.status, 200, r.text);
+  assert.equal(r.json.ui_a11y, true);
+  assert.equal(r.json.ui_theme, "light", "a11y ändert das Farbschema nicht");
+  assert.equal((await anna.get("/api/auth/status")).json.ui_a11y, true);
+  assert.equal((await anna.put("/api/auth/prefs", { a11y: "ja" })).status >= 400, true);
+  r = await anna.put("/api/auth/prefs", { a11y: false });
+  assert.equal(r.json.ui_a11y, false);
   // Leer = zurück auf Browser-/OS-Vorgabe
   r = await anna.put("/api/auth/prefs", { lang: "", theme: "" });
   assert.equal(r.json.ui_lang, null);

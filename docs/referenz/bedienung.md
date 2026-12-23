@@ -17,9 +17,9 @@
 | Fragezeichen | Bedienungsanleitung (F1) |
 | Zahnrad | Einstellungen: alle Parameter und Umgebungsvariablen (nur für Mitglieder einer Admin-Gruppe, sonst ausgeblendet) |
 | **Abmelden** (rot) | Abmelden |
-| Sonne / Sonne-Mond / Mond | Hell, Systemvorgabe, Dunkel |
+| Person mit Name | Nutzermenü: Darstellung (Hell / Dunkel / wie System) und Barrierefreiheits-Modus |
 
-Die Icons sitzen immer in der Mitte der Leiste, links steht der Name, rechts Benutzer, Abmelden und Theme. Jede Schaltfläche hat einen Tooltip. In schmalen Fenstern zeigen auch „Verbindung“ und „Abmelden“ nur ihr Icon, in sehr schmalen Fenstern steht links nur das Logo.
+Die Icons sitzen immer in der Mitte der Leiste, links steht der Name, rechts das Nutzermenü und Abmelden. Jede Schaltfläche hat einen Tooltip. In schmalen Fenstern zeigen auch „Verbindung“ und „Abmelden“ nur ihr Icon, in sehr schmalen Fenstern steht links nur das Logo.
 
 ## Seitenleiste: Verbindungen und Geräte
 

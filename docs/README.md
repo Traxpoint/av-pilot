@@ -38,7 +38,7 @@ eintragen; die Nummern entsprechen den Schritten im Text.
 | 27 | [Einstellungen: alle Parameter im Admin-Menü](anleitungen/27-einstellungen.md) | Admins |
 | 28 | [AV Pilot unter Linux installieren (.deb, .rpm)](anleitungen/28-installation-linux.md) | Admins |
 | 29 | [AV Pilot und der NETGEAR Align AppHub](anleitungen/29-align-apphub.md) | Admins |
-| 30 | [Sprache und Farbschema festlegen](anleitungen/30-persoenliche-einstellungen.md) | alle |
+| 30 | [Sprache, Farbschema und Barrierefreiheit festlegen](anleitungen/30-persoenliche-einstellungen.md) | alle |
 | 31 | [Statusanzeige für Wand- und Leitstellenbildschirme](anleitungen/31-statusanzeige.md) | alle (Anzeige-Links: Admins) |
 | 32 | [SSH-Zertifizierungsstelle: Anmeldung mit kurzlebigen SSH-Zertifikaten](anleitungen/32-ssh-zertifizierungsstelle.md) | Admins (eigenes Zertifikat: alle mit Rolle) |
 | 33 | [Inventarliste nach Gruppen: Anzahl je Gruppe, CSV und PDF](anleitungen/33-inventarliste.md) | alle |

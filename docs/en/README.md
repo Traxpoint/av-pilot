@@ -35,7 +35,7 @@ app: press **F1** and open the **Guides** tab.
 | 27 | [Settings: all parameters in the admin menu](guides/27-settings.md) | admins |
 | 28 | [Install AV Pilot on Linux (.deb, .rpm)](guides/28-install-linux.md) | admins |
 | 29 | [AV Pilot and the NETGEAR Align AppHub](guides/29-align-apphub.md) | admins |
-| 30 | [Set language and color scheme](guides/30-personal-settings.md) | all |
+| 30 | [Set language, color scheme and accessibility](guides/30-personal-settings.md) | all |
 | 31 | [Status display for wall and control-room screens](guides/31-status-display.md) | all (display links: admins) |
 | 32 | [SSH certificate authority: sign in with short-lived SSH certificates](guides/32-ssh-ca.md) | admins (own certificate: everyone with a role) |
 | 33 | [Inventory list by group: count per group, CSV and PDF](guides/33-inventory-list.md) | all |

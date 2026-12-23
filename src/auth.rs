@@ -85,11 +85,18 @@ pub struct UiPrefs {
     /// Widgets der Statusanzeige (Reihenfolge, Breite); None = Standardanzeige
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub status_widgets: Option<Vec<crate::statuswidgets::WidgetPref>>,
+    /// Barrierefreiheits-Modus (hohe Kontraste, Terminal für Screenreader …);
+    /// None = aus
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub a11y: Option<bool>,
 }
 
 impl UiPrefs {
     pub fn is_empty(&self) -> bool {
-        self.lang.is_none() && self.theme.is_none() && self.status_widgets.is_none()
+        self.lang.is_none()
+            && self.theme.is_none()
+            && self.status_widgets.is_none()
+            && self.a11y.is_none()
     }
 }
 
@@ -1730,6 +1737,7 @@ impl Auth {
         username: &str,
         lang: Option<&str>,
         theme: Option<&str>,
+        a11y: Option<bool>,
     ) -> Result<UiPrefs, &'static str> {
         let norm = |v: &str,
                     allowed: &[&str],
@@ -1762,6 +1770,9 @@ impl Auth {
             }
             if let Some(t) = theme {
                 user.ui.theme = t;
+            }
+            if let Some(a) = a11y {
+                user.ui.a11y = a.then_some(true);
             }
             user.ui.clone()
         };
@@ -2872,32 +2883,43 @@ mod tests {
         // Ohne Vorgabe: leer, wird nicht in auth.json geschrieben
         assert!(auth.ui_prefs("admin").is_empty());
         let p = auth
-            .set_ui_prefs("admin", Some("fr"), Some("dark"))
+            .set_ui_prefs("admin", Some("fr"), Some("dark"), None)
             .unwrap();
         assert_eq!(p.lang.as_deref(), Some("fr"));
         assert_eq!(p.theme.as_deref(), Some("dark"));
         // Nur übergebene Felder ändern sich
-        let p = auth.set_ui_prefs("admin", None, Some("light")).unwrap();
+        let p = auth
+            .set_ui_prefs("admin", None, Some("light"), None)
+            .unwrap();
         assert_eq!(p.lang.as_deref(), Some("fr"));
         assert_eq!(p.theme.as_deref(), Some("light"));
         // Ungültige Werte werden abgelehnt, nichts ändert sich
         assert_eq!(
-            auth.set_ui_prefs("admin", Some("xx"), None),
+            auth.set_ui_prefs("admin", Some("xx"), None, None),
             Err("invalid_lang")
         );
         assert_eq!(
-            auth.set_ui_prefs("admin", None, Some("time")),
+            auth.set_ui_prefs("admin", None, Some("time"), None),
             Err("invalid_theme")
         );
         assert_eq!(
-            auth.set_ui_prefs("nobody", Some("de"), None),
+            auth.set_ui_prefs("nobody", Some("de"), None, None),
             Err("user_not_found")
         );
         // Überlebt Neustart
         let auth = Auth::load(&dir.0).unwrap();
         assert_eq!(auth.ui_prefs("admin").lang.as_deref(), Some("fr"));
         // Leerer Text = zurück auf Browser-/OS-Vorgabe
-        let p = auth.set_ui_prefs("admin", Some(""), Some("")).unwrap();
+        // Barrierefreiheit: an wird gespeichert, aus entfernt das Feld
+        let p = auth.set_ui_prefs("admin", None, None, Some(true)).unwrap();
+        assert_eq!(p.a11y, Some(true));
+        let auth = Auth::load(&dir.0).unwrap();
+        assert_eq!(auth.ui_prefs("admin").a11y, Some(true));
+        let p = auth.set_ui_prefs("admin", None, None, Some(false)).unwrap();
+        assert_eq!(p.a11y, None);
+        let p = auth
+            .set_ui_prefs("admin", Some(""), Some(""), None)
+            .unwrap();
         assert!(p.is_empty());
     }
 

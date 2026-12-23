@@ -75,7 +75,7 @@ body {
 @media (max-width: 1100px) {
   #topbar .btn.with-icon > span { display: none; }
   #topbar .btn.with-icon { padding: 0; width: 34px; justify-content: center; }
-  #topbar .user-chip { display: none; }
+
 }
 /* Sehr schmale Fenster: nur das Logo zeigen, damit die Mitte Platz behält */
 @media (max-width: 900px) {
@@ -1884,3 +1884,103 @@ textarea.mono, input.mono, .mono { font-family: ui-monospace, monospace; font-si
 .stream-helper-other { display: inline-flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12.5px; }
 .stream-helper-steps { font-size: 12.5px; margin: 8px 0 4px 18px; padding: 0; }
 .stream-helper-steps li { margin: 2px 0; }
+
+/* ---------- Nutzermenü (Kopfleiste rechts) ---------- */
+.user-menu-wrap { position: relative; }
+.user-menu-btn {
+  display: inline-flex; align-items: center; gap: 4px; height: 34px; padding: 0 8px;
+  background: transparent; border-color: transparent;
+}
+.user-menu-btn:hover, .user-menu-btn[aria-expanded="true"] { background: var(--hover); border-color: var(--border); }
+.user-menu-btn .user-chip { padding: 0; display: inline-flex; align-items: center; gap: 4px; }
+.user-menu-btn .umenu-caret { display: inline-flex; color: var(--muted); }
+.user-menu {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 1200; width: 370px; max-width: calc(100vw - 16px);
+  background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .35); padding: 12px; white-space: normal;
+}
+.umenu-head { font-weight: 600; padding: 0 2px 10px; border-bottom: 1px solid var(--border); margin-bottom: 10px; display: flex; align-items: center; gap: 6px; }
+.umenu-head .muted { font-weight: 400; }
+.umenu-sec { margin-bottom: 12px; }
+.umenu-label { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+.umenu-theme { display: flex; width: 100%; }
+.umenu-theme .btn { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 6px 6px; white-space: nowrap; }
+.umenu-theme .btn[aria-checked="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.umenu-a11y { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--fg); font-size: 13px; font-weight: 600; cursor: pointer; }
+.umenu-hint { font-size: 12px; color: var(--muted); margin: 4px 0 0 46px; line-height: 1.4; }
+.umenu-where { font-size: 11.5px; margin-bottom: 8px; }
+.umenu-item {
+  display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; cursor: pointer;
+  background: none; border: 1px solid transparent; border-radius: var(--radius); color: var(--fg);
+  padding: 7px 8px; font-size: 13px; font-family: inherit;
+}
+.umenu-item:hover, .umenu-item:focus-visible { background: var(--hover); border-color: var(--border); }
+@media (max-width: 1100px) {
+  .user-menu-btn .user-chip-name { display: none; }
+}
+
+/* ---------- Barrierefreiheit: gilt immer (unsichtbar oder Fehlerkorrektur) ---------- */
+[data-theme="light"] .login-error { color: #a51d2d; }
+#tabbar .tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+}
+
+/* ---------- Barrierefreiheits-Modus (Nutzermenü, pro Benutzer) ----------
+   Hohe Kontraste (Text ≥ 7:1 wo möglich, mind. 4,5:1), deutliche Ränder an
+   Feldern (≥ 3:1), dicker Fokusrahmen, Aktionen immer sichtbar, größere
+   Klickflächen, Zustand auch über die Form, keine Animationen. */
+html[data-a11y="on"][data-theme="dark"] {
+  --bg: #111216; --bg2: #18191e; --bg3: #262932; --border: #8b93a5;
+  --fg: #ffffff; --muted: #c9ced9; --accent: #7cb7ff; --accent2: #a6ceff;
+  --green: #5fe3a0; --red: #ff8a8e; --orange: #ffb061; --yellow: #ffe066;
+  --hover: #30343f; --active: #2d3546; --bg-term: #000000;
+  --btn-fill: #1a5fb4; --btn-fill-hover: #1c4f94; --danger-fill: #b3141d;
+}
+html[data-a11y="on"][data-theme="light"] {
+  --bg: #ffffff; --bg2: #ffffff; --bg3: #eceff3; --border: #66707d;
+  --fg: #000000; --muted: #333a44; --accent: #0b4f9e; --accent2: #083c78;
+  --green: #12663a; --red: #a3121d; --orange: #8f4300; --yellow: #6b4e00;
+  --hover: #e1e6ee; --active: #d5e2f5; --bg-term: #ffffff;
+  --btn-fill: #0b4f9e; --btn-fill-hover: #083c78; --danger-fill: #a3121d;
+}
+html[data-a11y="on"] .btn.primary:not(.icon),
+html[data-a11y="on"] .seg .btn.active,
+html[data-a11y="on"] .umenu-theme .btn[aria-checked="true"],
+html[data-a11y="on"] .badge-admin { background: var(--btn-fill); border-color: var(--fg); color: #fff; }
+html[data-a11y="on"] .btn.primary:not(.icon):hover { background: var(--btn-fill-hover); }
+html[data-a11y="on"] .btn.danger:hover { background: var(--danger-fill); border-color: var(--danger-fill); color: #fff; }
+html[data-a11y="on"] #topbar .btn.icon { opacity: 1; }
+html[data-a11y="on"] .inline-icon { opacity: 1; }
+html[data-a11y="on"] .btn:disabled { opacity: .65; }
+/* Fokus: dick und mit Abstand */
+html[data-a11y="on"] :focus-visible {
+  outline: 3px solid var(--accent) !important; outline-offset: 2px !important;
+  box-shadow: 0 0 0 5px var(--bg2) !important;
+}
+/* Abzeichen, Pillen, Log-Stufen: Text in Vordergrundfarbe, Farbe nur am Rand */
+html[data-a11y="on"] .av-badge,
+html[data-a11y="on"] .setup-pill,
+html[data-a11y="on"] .acfg-badge,
+html[data-a11y="on"] .log-lvl { color: var(--fg) !important; }
+html[data-a11y="on"] .av-badge { border-color: var(--av); border-width: 2px; }
+/* Bedienelemente immer sichtbar, nicht nur beim Überfahren */
+html[data-a11y="on"] .tree-conn .actions,
+html[data-a11y="on"] .side-dev-row .actions { display: flex; }
+html[data-a11y="on"] .term-controls { opacity: 1 !important; }
+/* Mindestgröße für Klickflächen (24 × 24 px) */
+html[data-a11y="on"] .pw-eye,
+html[data-a11y="on"] .chip-x,
+html[data-a11y="on"] .tab .close { min-width: 28px; min-height: 28px; }
+html[data-a11y="on"] .btn.icon { min-width: 28px; min-height: 28px; }
+/* Links unterstreichen */
+html[data-a11y="on"] a { text-decoration: underline; }
+/* Zustand nicht nur über Farbe: gestört = Raute, unbekannt = Ring */
+html[data-a11y="on"] .status-dot { width: 11px; height: 11px; opacity: 1; background: transparent; box-shadow: inset 0 0 0 2px var(--muted); }
+html[data-a11y="on"] .status-dot.up { background: var(--green); box-shadow: none; }
+html[data-a11y="on"] .status-dot.down { background: var(--red); border-radius: 1px; transform: rotate(45deg) scale(.85); box-shadow: none; }
+/* Keine Animationen */
+html[data-a11y="on"] *, html[data-a11y="on"] *::before, html[data-a11y="on"] *::after {
+  transition: none !important; animation: none !important;
+}
