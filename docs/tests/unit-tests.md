@@ -7,14 +7,14 @@ Die Unit-Tests stehen direkt im Quelltext (`#[cfg(test)] mod tests` am Ende jede
 Sie laufen ohne Netz und ohne externe Dienste mit `cargo test --locked` (Stufe `unit`).
 Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Test im jeweiligen Modul.
 
-**Anzahl:** 363 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
+**Anzahl:** 364 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
 
 | Modul | Bereich | Tests |
 |---|---|---|
 | [`alerts`](#alerts) | Schwellwert-Regeln, Vorlagen je Gerätetyp, Hysterese/Entprellung, Intervalle | 9 |
 | [`api`](#api) | API-Hilfen: Eingabeprüfung, Rechte, Import-IDs, Client-IP, Weiterleitungsregeln | 10 |
 | [`appcfg`](#appcfg) |  | 8 |
-| [`apphub`](#apphub) |  | 7 |
+| [`apphub`](#apphub) |  | 8 |
 | [`applog`](#applog) | App-Log: Rotation, Filter, Grenzen, Archiv, Pseudonymisierung | 5 |
 | [`audit`](#audit) | Audit-Log: Rotation, Aufbewahrung, Pseudonymisierung | 5 |
 | [`auth`](#auth) | Anmeldung, Passwort-Hashing, TOTP, Sitzungen, Login-Bremse, Gruppenrechte | 33 |
@@ -121,6 +121,7 @@ Datei: [`src/apphub.rs`](../../src/apphub.rs) –
 
 | Test | Geprüftes Verhalten |
 |---|---|
+| `align_info_first_login_follows_password_state` | align-app.json: FIRST_LOGIN nennt admin/password nur, solange das Standardpasswort gilt |
 | `align_info_has_required_keys` | align-app.json für den Align Controller enthält APP_NAME, APP_ID, CREATED_AT, Version und Pfad; atomar geschrieben |
 | `base_injected_into_meta` | Basis-Pfad wird in <meta name="avp-base"> der Oberfläche eingetragen |
 | `bridge_detected_from_veth_links` | Netzwerkmodus: im Container nur veth-Schnittstellen = bridge, echte Netzwerkkarte oder kein Container = host |

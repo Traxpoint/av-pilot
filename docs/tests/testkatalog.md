@@ -218,6 +218,7 @@ Simulierte Geräte auf `127.0.0.1` (Node-Server im Test): Lightware LW3, SVSI, C
 | API-HUB-02 | Basis-Pfad | `/apps/av-pilot?x=1`, API und `base.js` mit und ohne Präfix, HTML mit `X-Forwarded-Prefix` (gültig und ungültig), `/api/state` | 308 auf `/apps/av-pilot/?x=1`; alles 200; `<meta name="avp-base">` = `/apps/av-pilot` bzw. Proxy-Präfix, ungültiger ignoriert; `base_path` und `apphub` im Zustand |
 | API-HUB-03 | `align-app.json` | `ALIGN_HOST_DIR` = Testordner, Datei nach dem Start lesen | `APP_NAME`, `APP_ID`, `CREATED_AT` (ms, Z), `WEB_PATH`, `NETWORK_MODE`, Version vorhanden |
 | API-HUB-04 | Netzwerkmodus `bridge` | App mit `NETWORK_MODE=bridge`, `/api/state`, `/api/firmware/servers` | `network_mode` = `bridge`, kein Präfix ohne AppHub; Firmware-Dienste `bridge_suspected` |
+| API-HUB-05 | `FIRST_LOGIN` in `align-app.json` | Neue Instanz mit `ALIGN_HOST_DIR`, Datei lesen, erzwungenen Passwortwechsel durchführen, Datei erneut lesen | Vorher `admin / password (Passwortwechsel wird erzwungen)`, danach kein Standardpasswort mehr, Hinweis auf eigenes Konto; übrige Angaben unverändert |
 
 ### 1.15 Persönliche Einstellungen – [`15-ui-prefs.test.mjs`](../../test/integration/15-ui-prefs.test.mjs)
 

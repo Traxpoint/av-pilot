@@ -361,5 +361,6 @@
   "streams::tests::play_link_roundtrip": "Streams: avpilot-play-Link kodiert Adresse bzw. SDP und Namen verlustfrei",
   "streams::tests::sap_and_auto_merge": "Streams: SAP-Sitzungen werden übernommen und aktualisiert; Gerätesuche ersetzt nur Einträge derselben Quelle",
   "streams::tests::onvif_parsing_helpers": "Streams: ONVIF-Antworten auslesen (Media-Adresse, Profile, Stream-Adresse), WS-Security-Kopf, Benutzerdaten aus Adressen entfernt",
-  "streams::tests::helper_zips": "Streams: Player-Helfer-ZIPs je System mit Installer, Ausführrechten und Zeilenenden passend zum System"
+  "streams::tests::helper_zips": "Streams: Player-Helfer-ZIPs je System mit Installer, Ausführrechten und Zeilenenden passend zum System",
+  "apphub::tests::align_info_first_login_follows_password_state": "align-app.json: FIRST_LOGIN nennt admin/password nur, solange das Standardpasswort gilt"
 }

@@ -6,6 +6,15 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.86.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.86.1) – 2026-12-23
+
+align-app.json shows the default login only while it is valid / align-app.json nennt das Standardkonto nur, solange es gilt
+
+- **`FIRST_LOGIN` in `align-app.json`:** Bisher stand dort immer „admin / password“, auch nachdem das Passwort längst geändert war. Jetzt nennt der Eintrag das Standardkonto nur, solange ein aktives lokales Konto noch das Standardpasswort hat; danach steht dort „Standardpasswort bereits geändert – mit eigenem Konto anmelden“. Die Datei wird beim Start und sofort nach einem Passwortwechsel neu geschrieben (nur wenn sich der Hinweis ändert).
+- **Tests:** Unit-Test `align_info_first_login_follows_password_state`, API-HUB-05 neu.
+- **`FIRST_LOGIN` in `align-app.json`:** it always showed "admin / password", even long after the password had been changed. It now names the default account only while an active local account still has the default password; afterwards it reads that the default password has been changed and to sign in with your own account. The file is rewritten at start and right after a password change (only when the hint changes).
+- **Tests:** unit test `align_info_first_login_follows_password_state`, API-HUB-05 new.
+
 ## [1.86.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.86.0) – 2026-12-23
 
 User menu with appearance and accessibility mode / Nutzermenü mit Darstellung und Barrierefreiheits-Modus

@@ -72,6 +72,22 @@ test("API-HUB-03 align-app.json: Pflichtschlüssel APP_NAME, APP_ID, CREATED_AT 
   assert.ok(j.APP_VERSION && j.BUILD_TIME, JSON.stringify(j));
 });
 
+test("API-HUB-05 align-app.json: FIRST_LOGIN nennt admin/password nur bis zum Passwortwechsel", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "avpilot-align-"));
+  const app5 = await startApp({ env: { APP_ID: "10021", APP_NAME: "av-pilot", ALIGN_HOST_DIR: dir } });
+  try {
+    const read = () => JSON.parse(readFileSync(join(dir, "align-app.json"), "utf8"));
+    assert.equal(read().FIRST_LOGIN, "admin / password (Passwortwechsel wird erzwungen)");
+    await setupAdmin(app5); // erzwungener Passwortwechsel
+    const j = read();
+    assert.doesNotMatch(j.FIRST_LOGIN, /password/, JSON.stringify(j));
+    assert.match(j.FIRST_LOGIN, /geändert/);
+    assert.equal(j.APP_ID, "10021", "übrige Angaben bleiben");
+  } finally {
+    await app5.stop();
+  }
+});
+
 test("API-HUB-04 Netzwerkmodus bridge: /api/state meldet ihn, Firmware-Dienste warnen", async () => {
   const app3 = await startApp({ env: { NETWORK_MODE: "bridge" } });
   try {

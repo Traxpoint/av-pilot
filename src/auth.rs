@@ -808,6 +808,27 @@ impl Auth {
                 tracing::error!("auth.json speichern fehlgeschlagen: {e}");
             }
         }
+        // align-app.json: Anmeldehinweis nachführen (nur auf dem Align, nur bei Änderung)
+        if crate::apphub::align_dir_present() {
+            crate::apphub::write_align_info(self.default_login_user());
+        }
+    }
+
+    /// Aktives lokales Konto, das noch das Standardpasswort hat (Name), sonst None.
+    /// Prüft den Hash nur bei Konten mit ausstehendem Passwortwechsel – wer noch das
+    /// Standardpasswort hat, ist beim Laden so markiert worden.
+    pub fn default_login_user(&self) -> Option<String> {
+        let file = self.file.rd();
+        file.users
+            .iter()
+            .filter(|u| u.enabled && !u.ldap && u.must_change_password)
+            .find(|u| {
+                u.password_hash
+                    .as_deref()
+                    .map(|h| verify_password(DEFAULT_ADMIN_PASSWORD, h))
+                    .unwrap_or(false)
+            })
+            .map(|u| u.username.clone())
     }
 
     // -----------------------------------------------------------------------
@@ -2932,11 +2953,13 @@ mod tests {
         assert!(is_admin);
         let au = auth.is_authenticated(Some(&token)).unwrap();
         assert!(au.must_change_password);
+        assert_eq!(auth.default_login_user().as_deref(), Some("admin"));
 
         auth.change_own_password("admin", Some(DEFAULT_ADMIN_PASSWORD), "neues-geheimnis")
             .unwrap();
         let au = auth.is_authenticated(Some(&token)).unwrap();
         assert!(!au.must_change_password);
+        assert_eq!(auth.default_login_user(), None);
         assert!(!auth.list_users()[0].must_change_password);
 
         // Neues Passwort gilt, Standardpasswort nicht mehr; nach Neustart kein Flag
