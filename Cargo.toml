@@ -1,6 +1,6 @@
 [package]
 name = "av-pilot"
-version = "1.86.2"
+version = "1.87.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
 description = "AV-Geräte Verbindungsmanager und Überwachung für den NETGEAR Align Controller"
@@ -52,18 +52,17 @@ x509-parser = { version = "0.18", features = ["verify"] }
 # aktiv, rustls kann dann keinen Standard-Provider mehr selbst wählen.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
-jsonwebtoken = "9"
+jsonwebtoken = { version = "12", features = ["aws_lc_rs"] }
 base64ct = "1"
 time = { version = "0.3", features = ["formatting"] }
-ureq = { version = "2", default-features = false, features = ["tls"] }
-socket2 = { version = "0.5", features = ["all"] }
+socket2 = { version = "0.6", features = ["all"] }
 libc = "0.2"
-russh = "0.66.2"
+russh = "0.67.1"
 russh-sftp = "4.0.0"
 flate2 = "1"
 # Komplett-Sicherung (tar.gz, ohne xattr)
 tar = { version = "0.4", default-features = false }
-rusqlite = { version = "0.43.0", features = ["bundled"] }
+rusqlite = { version = "0.44.0", features = ["bundled"] }
 # Eingebautes OpenSSL (nur mit Feature vendored-openssl): fest auf OpenSSL 4.0.4.
 # OpenSSL 3.6 hat seit 2026-11-01 keinen Support mehr; 4.1.0 (openssl-src 400.1.0)
 # ist von den Moderate-CVEs vom 2026-12-01 betroffen, die erst 4.1.1 behebt.

@@ -10,6 +10,10 @@ updates:
     ignore:
       - dependency-name: openssl-src
         versions: ["400.1.0+4.1.0"]
+      # IronRDP 0.15 (ironrdp-pdu 0.12) bricht die Lizenzphase mit xrdp-Servern ab
+      # (PROTO-RDP-01, 2026-12-26). Nur Patch-Updates, bis das upstream behoben ist.
+      - dependency-name: "ironrdp-*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
     groups:
       dependencies:
         dependency-type: all
