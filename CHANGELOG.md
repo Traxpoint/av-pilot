@@ -6,6 +6,19 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.86.2](https://github.com/Traxpoint/av-pilot/releases/tag/v1.86.2) – 2026-12-26
+
+Libraries and build tools updated (stage 1) / Bibliotheken und Build-Werkzeuge aktualisiert (Stufe 1)
+
+- **Rust-Bibliotheken:** `cargo update` auf die neuesten verträglichen Versionen (24 Pakete), u. a. tokio 1.55.0, ssh-key 0.7.1, uuid 1.30.0, p12-keystore 0.4.4, libc 0.2.192. Keine Codeänderung, keine sichtbare Änderung.
+- **Build-Image:** `rust:1-bookworm` auf den aktuellen Digest (neuester Rust-Compiler). Laufzeit-Image distroless/static-debian12 war schon aktuell.
+- **GitHub Actions:** actions/checkout v7, actions/upload-artifact v7, actions/download-artifact v8, actions/setup-node v7 (Node-24-Laufzeit statt der auslaufenden Node 20).
+- **Dependabot:** schlägt openssl-src 400.1.0 (OpenSSL 4.1.0, offene Moderate-CVEs) nicht mehr vor; OpenSSL bleibt auf 4.0.4.
+- **Rust libraries:** `cargo update` to the newest compatible versions (24 packages), e.g. tokio 1.55.0, ssh-key 0.7.1, uuid 1.30.0, p12-keystore 0.4.4, libc 0.2.192. No code change, nothing visible.
+- **Build image:** `rust:1-bookworm` moved to the current digest (newest Rust compiler). The runtime image distroless/static-debian12 was already current.
+- **GitHub Actions:** actions/checkout v7, actions/upload-artifact v7, actions/download-artifact v8, actions/setup-node v7 (Node 24 runtime instead of the expiring Node 20).
+- **Dependabot:** no longer proposes openssl-src 400.1.0 (OpenSSL 4.1.0, open Moderate CVEs); OpenSSL stays at 4.0.4.
+
 ## [1.86.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.86.1) – 2026-12-23
 
 align-app.json shows the default login only while it is valid / align-app.json nennt das Standardkonto nur, solange es gilt
