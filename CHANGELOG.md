@@ -12,14 +12,14 @@ Libraries on current major versions (stage 2) / Bibliotheken auf aktuellen Haupt
 
 - **SFTP-Server/SSH:** russh 0.67.1.
 - **Datenbank:** rusqlite 0.44 mit SQLite 3.55.0 (vorher 3.54.1). Vorhandene Datenbanken bleiben unverändert nutzbar.
-- **OIDC:** jsonwebtoken 12 (Krypto über aws-lc-rs, das schon für SSH eingebaut ist).
+- **OIDC:** jsonwebtoken 12 (Krypto über aws-lc-rs, das schon für SSH eingebaut ist). Behebt die Dependabot-Warnung GHSA-h395-gr6q-cpjc (mittel): falsch typisierte Zeit-Claims (`exp`/`nbf`) wurden in Version 9 übersprungen statt abgelehnt; ausnutzbar nur mit einem vom Identitätsanbieter signierten Token.
 - **Netzwerk:** socket2 0.6.
 - **SIEM-Webhook:** sendet jetzt über reqwest wie alle anderen HTTP-Aufrufe; die Bibliothek ureq ist entfernt. Verhalten gleich (POST JSON, 1,5 s Zeitlimit, im Hintergrund).
 - Doppelt eingebaute Bibliotheksversionen: 49 → 45.
 - **IronRDP bleibt vorerst auf 0.14/0.13:** Die neue Version 0.15 bricht die Anmeldung an xrdp-Servern ab (Lizenzphase, Test PROTO-RDP-01); Umstellung, sobald IronRDP das behebt.
 - **SFTP server/SSH:** russh 0.67.1.
 - **Database:** rusqlite 0.44 with SQLite 3.55.0 (was 3.54.1). Existing databases keep working unchanged.
-- **OIDC:** jsonwebtoken 12 (crypto via aws-lc-rs, which is already built in for SSH).
+- **OIDC:** jsonwebtoken 12 (crypto via aws-lc-rs, which is already built in for SSH). Fixes Dependabot alert GHSA-h395-gr6q-cpjc (medium): wrongly typed time claims (`exp`/`nbf`) were skipped instead of rejected in version 9; exploitable only with a token signed by the identity provider.
 - **Network:** socket2 0.6.
 - **SIEM webhook:** now sent via reqwest like all other HTTP calls; the ureq library is removed. Same behavior (POST JSON, 1.5 s timeout, in the background).
 - Library versions built in twice: 49 → 45.
