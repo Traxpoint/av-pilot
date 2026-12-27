@@ -51,7 +51,7 @@ jobs:
             gcc gcc-c++ make perl-core perl-IPC-Cmd git curl tar gzip findutils which
           curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ env.REF }}
           persist-credentials: false
@@ -83,7 +83,7 @@ jobs:
           cp packaging/linux/av-pilot.service "/tmp/$d/av-pilot.service.example"
           tar -C /tmp -czf "dist/$d.tar.gz" "$d"
           ls -l dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: pkg-linux
           path: dist/*
@@ -100,7 +100,7 @@ jobs:
       matrix:
         image: ["debian:12", "ubuntu:22.04", "rockylinux:9", "almalinux:8", "fedora:latest"]
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: pkg-linux
           path: dist
@@ -171,11 +171,11 @@ jobs:
       group: release-checksums
     steps:
       # Prüfsummen-Skript immer vom Standard-Branch
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: pkg-*
           path: dist

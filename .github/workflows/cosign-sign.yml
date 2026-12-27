@@ -33,7 +33,7 @@ jobs:
       TAG: ${{ inputs.tag }}
       COSIGN_VERSION: v2.4.3
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Image reference from release

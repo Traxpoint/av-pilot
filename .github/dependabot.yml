@@ -5,6 +5,11 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    # openssl-src ist bewusst auf OpenSSL 4.0.x festgelegt (Cargo.toml): 4.1.0 hat
+    # Moderate-CVEs vom 2026-12-01, erst 4.1.1 behebt sie. 400.1.0 daher nicht vorschlagen.
+    ignore:
+      - dependency-name: openssl-src
+        versions: ["400.1.0+4.1.0"]
     groups:
       dependencies:
         dependency-type: all
