@@ -111,19 +111,52 @@ pub fn emit(data_dir: &std::path::Path, ev: &AuditEvent) {
                 "app": "av-pilot",
             });
             let body = serde_json::to_string(&payload).unwrap_or_default();
-            std::thread::spawn(move || {
-                let agent = ureq::AgentBuilder::new()
-                    .timeout(std::time::Duration::from_millis(1500))
-                    .build();
-                let _ = agent
-                    .post(&target)
-                    .set("Content-Type", "application/json")
-                    .send_string(&body);
-            });
+            post_webhook(target, body);
         }
         _ => {}
     }
     let _ = data_dir;
+}
+
+/// Webhook im Hintergrund senden (POST JSON, 1,5 s Zeitlimit, Ergebnis egal).
+/// Läuft auf der Tokio-Laufzeit der App; ohne Laufzeit (z. B. in Unit-Tests)
+/// in einem eigenen Thread mit kleiner Laufzeit.
+fn post_webhook(target: String, body: String) {
+    static CLIENT: std::sync::OnceLock<Option<reqwest::Client>> = std::sync::OnceLock::new();
+    let Some(client) = CLIENT
+        .get_or_init(|| {
+            reqwest::Client::builder()
+                .timeout(std::time::Duration::from_millis(1500))
+                .build()
+                .ok()
+        })
+        .clone()
+    else {
+        return;
+    };
+    let send = async move {
+        let _ = client
+            .post(&target)
+            .header(reqwest::header::CONTENT_TYPE, "application/json")
+            .body(body)
+            .send()
+            .await;
+    };
+    match tokio::runtime::Handle::try_current() {
+        Ok(rt) => {
+            rt.spawn(send);
+        }
+        Err(_) => {
+            std::thread::spawn(move || {
+                if let Ok(rt) = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                {
+                    rt.block_on(send);
+                }
+            });
+        }
+    }
 }
 
 #[cfg(test)]

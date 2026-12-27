@@ -15,7 +15,7 @@ Ausnahme nur clientseitig: der kleine Player-Helfer für „Streams ansehen“ (
   IronRDP (ironrdp-connector/-session/-async/-tls/-input/-pdu/-graphics) für RDP,
   eigene RFB-Implementierung (VNC) mit des-Crate, jpeg-encoder, tokio, serde,
   hmac/sha1/sha2 (Login), include_dir (bettet `static/` zur Compile-Zeit ein),
-  russh 0.66 + russh-sftp 4.0 (SFTP-Server), IronRDP mit ironrdp-connector 0.13 (picky rc.31, rsa 0.10.0;
+  russh 0.67 + russh-sftp 4.0 (SFTP-Server), IronRDP mit ironrdp-connector 0.13 (0.14/ironrdp-pdu 0.12 bricht die Lizenzphase mit xrdp 0.9: „RSA public key modulus is shorter than 512 bits“, PROTO-RDP-01 – vorerst nicht anheben) (picky rc.31, rsa 0.10.0;
   `.cargo/audit.toml` ohne Ausnahmen seit v1.70.0), rustls mit ring-Provider (`#[allow(deprecated)]`), aes-gcm (Tresor), ldap3, axum-server 0.9 (Rustls).
 - Frontend: Vanilla-JS in `static/` (i18n.js, app.js, desktop.js, style.css,
   index.html), xterm.js + qrcode-generator vendored in `static/vendor/` (MIT),

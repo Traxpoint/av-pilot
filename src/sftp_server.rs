@@ -211,10 +211,9 @@ impl Handler for SshSession {
 
 /// Server-Konfiguration mit dem persistenten Host-Key.
 pub fn config(state: &AppState) -> Result<Arc<russh::server::Config>> {
-    Ok(Arc::new(russh::server::Config {
-        keys: vec![host_key(state)?],
-        ..Default::default()
-    }))
+    let mut cfg = russh::server::Config::default();
+    cfg.keys = vec![host_key(state)?];
+    Ok(Arc::new(cfg))
 }
 
 /// SFTP-Server auf einem bereits gebundenen Listener betreiben (Task); läuft, bis
