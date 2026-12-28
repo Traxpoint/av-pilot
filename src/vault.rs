@@ -404,6 +404,26 @@ pub fn delete_vault(data_dir: &Path, username: &str) {
     let _ = fs::remove_file(vault_path(data_dir, username));
 }
 
+/// Tresor eines Namens ohne Konto beiseitelegen statt löschen (`*.verwaist-<Zeit>`).
+/// Ein später angelegtes Konto gleichen Namens findet ihn so nicht vor; fehlt die
+/// Benutzerliste aber nur vorübergehend (auth.json verloren oder aus einem älteren
+/// Stand zurückgelegt), lässt sich die Datei von Hand zurückbenennen.
+pub fn set_aside_vault(data_dir: &Path, username: &str) -> Option<PathBuf> {
+    let _g = write_guard();
+    let from = vault_path(data_dir, username);
+    if !from.exists() {
+        return None;
+    }
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let mut name = from.file_name()?.to_os_string();
+    name.push(format!(".verwaist-{ts}"));
+    let to = from.with_file_name(name);
+    fs::rename(&from, &to).ok().map(|_| to)
+}
+
 /// Persönlichen Tresor beim Umbenennen eines Benutzers mitnehmen. Eine fremde
 /// Altdatei unter dem neuen Namen wird dabei ersetzt bzw. entfernt.
 pub fn rename_vault(data_dir: &Path, old: &str, new: &str) {

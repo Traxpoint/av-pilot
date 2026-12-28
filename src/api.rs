@@ -435,8 +435,15 @@ pub fn release_orphaned_ownership(state: &AppState) -> usize {
         }
     }
     for g in &gone {
-        // persönlicher Tresor eines nicht mehr vorhandenen Kontos
-        crate::vault::delete_vault(state.auth.data_dir(), g);
+        // Persönlicher Tresor eines nicht mehr vorhandenen Kontos: beiseitelegen, nicht
+        // löschen. Dieser Lauf startet auch, wenn die Benutzerliste nur fehlt oder aus
+        // einem älteren Stand stammt; gelöschte Tresore wären dann unwiederbringlich.
+        if let Some(to) = crate::vault::set_aside_vault(state.auth.data_dir(), g) {
+            tracing::warn!(
+                "Tresor von {g} (kein Konto mehr) beiseitegelegt: {}",
+                to.display()
+            );
+        }
     }
     if let Err(e) = state.save() {
         tracing::error!("Besitz-Übergabe nicht gespeichert: {e}");
@@ -4786,6 +4793,13 @@ mod ownership_tests {
         assert_eq!(st.store.rd().connections[0].owner.as_deref(), Some("admin"));
         assert_eq!(st.store.rd().groups[0].owner.as_deref(), Some("admin"));
         assert!(!vault.exists());
+        // … aber nicht gelöscht: beiseitegelegt und damit wiederherstellbar
+        let aside = std::fs::read_dir(vault.parent().unwrap())
+            .unwrap()
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().contains(".verwaist-"))
+            .count();
+        assert_eq!(aside, 1);
         // vorhandene Konten behalten ihren Besitz
         st.store.wr().connections[0].owner = Some("ANNA".into());
         assert_eq!(release_orphaned_ownership(&st), 0);

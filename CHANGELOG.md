@@ -6,6 +6,15 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.91.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.91.1) – 2026-12-28
+
+Follow-up from the code review of v1.88.2–v1.91.0 / Nachtrag aus der Nachprüfung von v1.88.2–v1.91.0
+
+- **Tresore:** Seit v1.88.2 löschte der Start den persönlichen Tresor jedes Besitzers, für den es kein Konto gibt. Fehlte die Benutzerliste nur (auth.json verloren oder aus einem älteren Stand zurückgelegt), waren die Zugangsdaten aller übrigen Benutzer unwiederbringlich weg. Solche Tresore werden jetzt beiseitegelegt (`vaults/<name>.json.verwaist-<Zeit>`) statt gelöscht; ein neues Konto gleichen Namens findet sie weiterhin nicht vor.
+- **Benutzer löschen:** Der Tresor wird erst vernichtet, wenn feststeht, dass das Löschen erlaubt ist.
+- **Vaults:** since v1.88.2 startup deleted the personal vault of every owner without an account. If the user list was merely missing (auth.json lost or put back from an older state), the credentials of all other users were gone for good. Such vaults are now set aside (`vaults/<name>.json.verwaist-<time>`) instead of deleted; a new account with the same name still does not find them.
+- **Deleting users:** the vault is destroyed only once it is certain that the deletion is allowed.
+
 ## [1.91.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.91.0) – 2026-12-28
 
 Colours change after acknowledging an alert, everywhere / Farben ändern sich nach dem Quittieren eines Alarms überall
