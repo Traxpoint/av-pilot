@@ -362,5 +362,7 @@
   "streams::tests::sap_and_auto_merge": "Streams: SAP-Sitzungen werden übernommen und aktualisiert; Gerätesuche ersetzt nur Einträge derselben Quelle",
   "streams::tests::onvif_parsing_helpers": "Streams: ONVIF-Antworten auslesen (Media-Adresse, Profile, Stream-Adresse), WS-Security-Kopf, Benutzerdaten aus Adressen entfernt",
   "streams::tests::helper_zips": "Streams: Player-Helfer-ZIPs je System mit Installer, Ausführrechten und Zeilenenden passend zum System",
-  "apphub::tests::align_info_first_login_follows_password_state": "align-app.json: FIRST_LOGIN nennt admin/password nur, solange das Standardpasswort gilt"
+  "apphub::tests::align_info_first_login_follows_password_state": "align-app.json: FIRST_LOGIN nennt admin/password nur, solange das Standardpasswort gilt",
+  "alerts::tests::alarm_sum_level_ack_only_when_all_acked": "Alarmstufe je Gerät: rot/gelb solange ein Alarm unquittiert ist, „quittiert“ erst wenn alle offenen Alarme quittiert sind, leer ohne offenen Alarm",
+  "statusboard::tests::overview_acked_alarms_level_ack_but_keep_state": "Statusanzeige: quittierte Alarme färben Gerät und Schnittstelle „quittiert“ (blau), der Zustand „nicht erreichbar“ bleibt; unerreichbar ohne quittierten Ausfall-Alarm bleibt rot, neue Warnung wieder gelb; Sortierung rot, gelb, quittiert"
 }

@@ -42,6 +42,24 @@ second poll.
 3. **Acknowledge** marks an alert as seen. It stays open until the value is back in range.
 4. **Thresholds** (admins only) opens the configuration.
 
+### Colours for open and acknowledged alerts (since v1.91)
+
+When you acknowledge an alert, AV Pilot checks the device again right away (at most about 30 seconds)
+and then shows its current state. If the value is fine again, the alert ends; if the rule requires
+several good polls in a row, it ends after those.
+
+The dot in front of a device still shows reachability only: green reachable, red unreachable, grey
+not checked. Next to it an alert mark appears in the device tree, the sidebar, the device view and the
+inventory list (column **Alert**, totals **Alert open** and **Acknowledged**):
+
+- red bell: at least one critical alert is open and not acknowledged,
+- yellow warning triangle: at least one warning is open and not acknowledged,
+- blue double check: all open alerts of the device are acknowledged.
+
+A new unacknowledged alert, or an acknowledged warning escalating to critical, turns the mark red or
+yellow again. On the status display such devices and LANs get a blue frame with "Acknowledged"; the
+state (e.g. "Unreachable" in red) stays visible above it.
+
 ## Intervals and notification
 
 1. **Thresholds** icon (sliders) above the device tree.

@@ -6,6 +6,21 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.91.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.91.0) – 2026-12-28
+
+Colours change after acknowledging an alert, everywhere / Farben ändern sich nach dem Quittieren eines Alarms überall
+
+- **Quittieren prüft sofort neu:** Beim Quittieren (Hauptfenster, Geräteansicht und Statusanzeige) prüft AV Pilot das Gerät sofort erneut, höchstens etwa 30 Sekunden, und die Anzeige zeigt danach den aktuellen Zustand. Ist der Wert wieder in Ordnung, endet der Alarm; verlangt eine Regel mehrere gute Abfragen hintereinander, endet er erst danach.
+- **Neue Stufe „Quittiert“ (blau mit Doppelhaken):** Sind alle offenen Alarme eines Geräts quittiert, wird es in der Statusanzeige (Gerätekacheln, LAN-Kacheln, Gesamtzeile, Alarmliste, Widgets „Gruppen“ und „AV-Standards“, auch an Anzeige-Links) blau statt rot/gelb. Ein neuer, nicht quittierter Alarm macht es wieder rot bzw. gelb.
+- **Zustand bleibt sichtbar:** Die Quittierung überdeckt nie den Zustand. „Nicht erreichbar“ bleibt rot, „Erreichbar“ grün, jeweils mit Symbol und Text. Ein unerreichbares Gerät ohne quittierten Ausfall-Alarm (z. B. nicht überwacht) bleibt rot.
+- **Offene Alarme auch außerhalb der Statusanzeige:** Gerätebaum, Seitenleiste, Geräteansicht und Inventarliste zeigen neben dem Erreichbarkeits-Punkt ein Alarm-Zeichen: rote Glocke (kritisch offen), gelbes Dreieck (Warnung offen), blauer Doppelhaken (quittiert). Bisher sah ein Gerät mit offenem Schwellwert-Alarm dort grün und „in Ordnung“ aus. Die Inventarliste hat dafür die Spalte „Alarm“ und die Summen „Alarm offen“ und „Quittiert“ (auch in CSV und PDF).
+- Keine Änderung an Daten oder Konfiguration.
+- **Acknowledging checks again right away:** when an alert is acknowledged (main window, device view and status display), AV Pilot checks the device again immediately, for at most about 30 seconds, and the view then shows the current state. If the value is fine again the alert ends; if a rule requires several good polls in a row, it ends after those.
+- **New level "Acknowledged" (blue with double check):** when all open alerts of a device are acknowledged, it turns blue instead of red/yellow on the status display (device tiles, LAN tiles, overall line, alert list, widgets "Groups" and "AV standards", display links included). A new unacknowledged alert turns it red or yellow again.
+- **State stays visible:** acknowledging never hides the state. "Unreachable" stays red, "Reachable" green, each with symbol and text. An unreachable device without an acknowledged outage alert (e.g. not monitored) stays red.
+- **Open alerts outside the status display too:** device tree, sidebar, device view and inventory list show an alert mark next to the reachability dot: red bell (critical open), yellow triangle (warning open), blue double check (acknowledged). Until now a device with an open threshold alert looked green and fine there. The inventory list gains the column "Alert" and the totals "Alert open" and "Acknowledged" (also in CSV and PDF).
+- No change to data or configuration.
+
 ## [1.88.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.88.0) – 2026-12-28
 
 Libraries, terminal and build image updated (stage 3) / Bibliotheken, Terminal und Build-Image aktualisiert (Stufe 3)

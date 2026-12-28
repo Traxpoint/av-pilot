@@ -1829,9 +1829,13 @@ pub async fn list_devices(
     // je Gerät eine Datei (Geheimnis-Flags): außerhalb der Tokio-Worker lesen
     let (st, alerts) = (state.clone(), settings.alerts.clone());
     let devices: Vec<serde_json::Value> = tokio::task::spawn_blocking(move || {
+        // offene Alarme je Gerät (eine Abfrage für alle): Baum, Inventar und Geräteansicht
+        // zeigen neben der Erreichbarkeit auch offene bzw. quittierte Alarme
+        let alarms = st.devices.db.open_alarms_by_device();
         list.iter()
             .map(|d| {
                 let mut v = device_json_with(&st, d, &alerts);
+                v["alarm"] = alarms.get(&d.id).copied().unwrap_or_default().to_json();
                 if !admin {
                     redact_for_viewer(&mut v);
                 }
@@ -2580,7 +2584,50 @@ pub async fn poll_device_now(
         .ok_or_else(|| ApiError::not_found("Gerät nicht gefunden"))?;
     let mut v = device_json(&state, &d);
     v["status"] = json!(st);
+    v["alarm"] = alarm_json(&state, &id).await;
     Ok(Json(v))
+}
+
+/// Zusammenfassung der offenen Alarme eines Geräts (siehe alerts::AlarmSum).
+async fn alarm_json(state: &Arc<AppState>, id: &str) -> serde_json::Value {
+    let (st, id) = (state.clone(), id.to_string());
+    tokio::task::spawn_blocking(move || st.devices.db.open_alarms_by_device().remove(&id))
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or_default()
+        .to_json()
+}
+
+/// Längste Wartezeit der Quittierung auf die erneute Prüfung (danach läuft sie weiter,
+/// die Ansicht zeigt das Ergebnis bei der nächsten Aktualisierung).
+const RECHECK_WAIT: Duration = Duration::from_secs(30);
+
+/// Gerät nach dem Quittieren eines Alarms sofort erneut prüfen, damit die Anzeige den
+/// aktuellen Zustand zeigt (statt bis zum nächsten Abfragetakt zu warten). Läuft gerade
+/// eine Abfrage, wird deren Ende abgewartet und danach neu geprüft. `true` = Prüfung fertig.
+pub async fn recheck_after_ack(state: &Arc<AppState>, id: &str) -> bool {
+    if state.devices.get(id).is_none() {
+        return false;
+    }
+    let (st, id) = (state.clone(), id.to_string());
+    let job = tokio::spawn(async move {
+        let deadline = Instant::now() + POLL_MAX;
+        let _claim = loop {
+            if let Some(c) = claim_poll(&id) {
+                break c;
+            }
+            if Instant::now() >= deadline {
+                return false;
+            }
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        };
+        let ok = poll_device(&st, &id).await.is_ok();
+        let stf = st.clone();
+        let _ = tokio::task::spawn_blocking(move || stf.devices.db.flush()).await;
+        ok
+    });
+    matches!(tokio::time::timeout(RECHECK_WAIT, job).await, Ok(Ok(true)))
 }
 
 #[derive(Deserialize)]
@@ -2622,6 +2669,7 @@ pub async fn get_device(
         .get(&id)
         .ok_or_else(|| ApiError::not_found("Gerät nicht gefunden"))?;
     let mut v = device_json(&state, &d);
+    v["alarm"] = alarm_json(&state, &id).await;
     if !admin {
         redact_for_viewer(&mut v);
     }
