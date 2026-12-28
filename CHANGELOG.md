@@ -6,6 +6,13 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.91.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.91.1) – 2026-12-28
+
+Recheck after acknowledging with time limit / Prüfung nach dem Quittieren mit Zeitgrenze
+
+- **Geräteprüfung nach dem Quittieren:** läuft jetzt mit denselben Grenzen wie die normale Abfrage (höchstens 120 s, höchstens 16 Abfragen gleichzeitig). Vorher konnte eine hängende Prüfung dazu führen, dass das Gerät bis zum Neustart nicht mehr abgefragt wurde.
+- **Device check after acknowledging:** now runs with the same limits as regular polling (at most 120 s, at most 16 polls at a time). Before, a hanging check could stop the device from being polled until restart.
+
 ## [1.91.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.91.0) – 2026-12-28
 
 Colours change after acknowledging an alert, everywhere / Farben ändern sich nach dem Quittieren eines Alarms überall

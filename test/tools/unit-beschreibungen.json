@@ -384,5 +384,6 @@
   "api::ownership_tests::ownership_follows_rename_and_does_not_outlive_the_account": "Besitz von Verbindungen und Ordnern zieht beim Umbenennen mit; Einträge ohne vorhandenes Konto gehen an den ersten Admin, der Tresor unter diesem Namen wird entfernt",
   "auth::tests::user_lock_applies_per_source_address": "Login-Bremse je Benutzer gilt pro Absenderadresse: gesperrt nur dort, wo die Fehlversuche herkamen; gemerkte Einträge bleiben begrenzt",
   "devices::tests::trap_admission_limits_per_source": "Trap-Eingangsprüfung: unplausible Quellen und Pakete über der Mengengrenze werden weder ausgewertet noch weitergereicht",
-  "fsutil::tests::tighten_data_dir_restricts_subdirs_and_db_sidecars": "Unterverzeichnisse (0700) und Datenbank-Begleitdateien (0600) im Datenverzeichnis nur für den eigenen Benutzer; Datenverzeichnis selbst und andere Dateien unverändert"
+  "fsutil::tests::tighten_data_dir_restricts_subdirs_and_db_sidecars": "Unterverzeichnisse (0700) und Datenbank-Begleitdateien (0600) im Datenverzeichnis nur für den eigenen Benutzer; Datenverzeichnis selbst und andere Dateien unverändert",
+  "devices::tests::hanging_poll_is_cut_off_and_frees_slot_and_claim": "Geräteabfrage mit Platz- und Zeitgrenze: eine hängende Abfrage wird abgebrochen, Platz und Anspruch werden frei, ohne freien Platz läuft keine Abfrage"
 }
