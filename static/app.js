@@ -860,11 +860,7 @@ async function renderUsers() {
     bDel.setAttribute("aria-label", bDel.title);
     bDel.onclick = async () => {
       if (!(await uiConfirm(t("sec.users.delete.confirm", { name: u.username }), { danger: true }))) return;
-      try {
-        await api(`/api/users/${u.id}`, { method: "DELETE" });
-        toast(t("sec.users.deleted"));
-        renderUsers(); renderUserGroups();
-      } catch (err) { toast(authErrorText(err.message), "error"); }
+      UX.deferDelete(u.username, ["user:" + u.id], () => api(`/api/users/${u.id}`, { method: "DELETE" }), () => { renderUsers(); renderUserGroups(); }, row);
     };
     meta.querySelector(".ucard-head").appendChild(bDel);
     wrap.appendChild(row);
@@ -963,8 +959,7 @@ async function renderUserGroups() {
     bDel.setAttribute("aria-label", bDel.title);
     bDel.onclick = async () => {
       if (!(await uiConfirm(t("sec.groups.delete.confirm", { name: g.name }), { danger: true }))) return;
-      try { await api(`/api/user-groups/${g.id}`, { method: "DELETE" }); toast(t("sec.groups.deleted")); renderUserGroups(); renderUsers(); }
-      catch (err) { toast(authErrorText(err.message), "error"); }
+      UX.deferDelete(g.name, ["ugroup:" + g.id], () => api(`/api/user-groups/${g.id}`, { method: "DELETE" }), () => { renderUserGroups(); renderUsers(); }, row);
     };
     meta.querySelector(".ucard-head").appendChild(bDel);
     wrap.appendChild(row);
@@ -1450,6 +1445,7 @@ function renderTree() {
 
   for (const g of S.groups) {
     const wrap = el("div", "tree-group");
+    if (UX.gone.has("group:" + g.id)) wrap.classList.add("ux-going"); // Löschen läuft, „Rückgängig“ noch möglich
     const head = el("div", "tree-group-head");
     const arrow = iconEl("span", "arrow", collapsed.has(g.id) ? "chevron-right" : "chevron-down", 14);
     const grip = el("span", "grip");
@@ -1465,8 +1461,7 @@ function renderTree() {
     bDel.onclick = async (e) => {
       e.stopPropagation();
       if (!(await uiConfirm(t("confirm.delete.group", { name: g.name }), { danger: true }))) return;
-      try { await api(`/api/groups/${g.id}`, { method: "DELETE" }); await loadState(); toast(t("toast.deleted.group")); }
-      catch (err) { toast(err.message, "error"); }
+      UX.deferDelete(g.name, ["group:" + g.id], () => api(`/api/groups/${g.id}`, { method: "DELETE" }), () => loadState(), wrap);
     };
     if (g.can_manage !== false) head.append(bEdit, bDel);
     const items = el("div", "tree-items");
@@ -9589,8 +9584,7 @@ function renderKeys() {
     const bDel = iconEl("button", "btn small danger", "trash-2");
     bDel.onclick = async () => {
       if (!(await uiConfirm(t("keys.delete.confirm", { name: k.name }), { danger: true }))) return;
-      try { await api(`/api/keys/${k.id}`, { method: "DELETE" }); await loadState(); renderKeys(); toast(t("toast.deleted.key")); }
-      catch (err) { toast(t("toast.error.prefix.delete") + err.message, "error"); }
+      UX.deferDelete(k.name, ["key:" + k.id], () => api(`/api/keys/${k.id}`, { method: "DELETE" }), async () => { await loadState(); renderKeys(); }, row);
     };
     row.append(bPub, bInstall, bDel);
     wrap.appendChild(row);
@@ -10917,6 +10911,8 @@ const HELP_GUIDES = [
   // Einrichtungsassistent für Admins (Bilder: scripts/doku-screenshots/t_setup.js)
   { id: "setup", doc: 34, icon: "list-checks", admin: true, steps: ["setup-1", "setup-2", "setup-3"] },
   { id: "conn", doc: 2, icon: "plus", steps: ["conn"] },
+  // Übersicht, Suche, Mehrfachauswahl (Texte in i18n-ux.js, Bilder: scripts/doku-screenshots/v_ux.js)
+  { id: "ux", doc: 36, icon: "search", steps: ["ux-home", "ux-search", "ux-bulk"] },
   { id: "devview", doc: 20, icon: "activity", steps: ["devview", "devview2"] },
   // Inventarliste nach Gruppen (Bilder: scripts/doku-screenshots/s_inventory.js)
   { id: "inventory", doc: 33, icon: "clipboard-list", steps: ["inventory", "inventory-export"] },

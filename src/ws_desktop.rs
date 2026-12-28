@@ -65,7 +65,7 @@ async fn desktop_session(
     let (mut ws_tx, mut ws_rx) = socket.split();
     let (in_tx, in_rx) = tokmpsc::unbounded_channel::<DesktopIn>();
     let (out_tx, mut out_rx) = desktop::DesktopOut::channel();
-    let notice_tx = out_tx.clone();
+    let notice_tx = out_tx.downgrade();
 
     match conn.protocol {
         Protocol::Vnc => {
@@ -114,11 +114,13 @@ async fn desktop_session(
         _ = &mut recv_task => {},
         _ = &mut send_task => {},
         _ = crate::pace::session_ended(state.clone(), token) => {
-            desktop::send_status(
-                &notice_tx,
-                "error",
-                "Sitzung beendet: Anmeldung ist nicht mehr gültig",
-            );
+            if let Some(tx) = desktop::DesktopOut::upgrade(&notice_tx) {
+                desktop::send_status(
+                    &tx,
+                    "error",
+                    "Sitzung beendet: Anmeldung ist nicht mehr gültig",
+                );
+            }
             tokio::time::sleep(std::time::Duration::from_millis(300)).await;
         },
     }

@@ -5,6 +5,8 @@ Stellen deutlicher durch die Arbeit. Diese Anleitung fasst die Hilfen zusammen.
 
 ## Zustand auf einen Blick
 
+![Startseite mit Zustandszeile, Kennzahlen und Geräten mit Störung](../bilder/96-uebersicht.png)
+
 - **Startseite:** Solange kein Reiter offen ist, steht dort eine Zustandszeile (grün „Alle Geräte in
   Ordnung“, gelb „Warnung“, rot „Störung“), darunter Kennzahlen (Geräte, erreichbar, nicht
   erreichbar, offene Alarme) und die Liste der Geräte mit Störung. Ein Klick auf ein Gerät öffnet
@@ -32,10 +34,12 @@ Stellen deutlicher durch die Arbeit. Diese Anleitung fasst die Hilfen zusammen.
   sie schließen.
 - Die **Glocke** oben rechts zeigt die letzten Meldungen dieser Sitzung.
 - Vor dem Ende der Anmeldung (spätestens nach 7 Tagen) warnt AV Pilot rechtzeitig.
-- Schlägt eine Verbindung fehl, steht die Ursache in Klartext im Reiter, mit den Knöpfen **Erneut
+- Schlägt eine Verbindung fehl (SSH, Telnet, RDP oder VNC), steht die Ursache in Klartext im Reiter, mit den Knöpfen **Erneut
   verbinden** und **Verbindung bearbeiten**.
 
 ## Suche und Kopfleiste
+
+![Suche über alles mit Strg+K](../bilder/97-suche.png)
 
 - **Strg+K** (oder die Lupe) öffnet die Suche über Verbindungen, Geräte, Funktionen und
   Anleitungen. Pfeiltasten wählen, Eingabe öffnet, Esc schließt.
@@ -45,12 +49,15 @@ Stellen deutlicher durch die Arbeit. Diese Anleitung fasst die Hilfen zusammen.
 
 ## Geräte und Verbindungen
 
+![Gerätebaum mit Sammelzustand und Mehrfachauswahl](../bilder/98-mehrfachauswahl.png)
+
 - **Gerät anlegen:** Name und Adresse sind Pflichtfelder. Die Gruppe lässt sich aus den vorhandenen
   Gruppen wählen, die AV-Standards sind eingeklappt.
 - **Mehrere Geräte auf einmal:** Der Schalter **Mehrere Geräte auswählen** über dem Baum zeigt
   Ankreuzfelder. Für die Auswahl gibt es **Gruppe ändern**, **Alarme 1 h stumm**, **Stumm aufheben**
   und **Löschen**.
-- **Löschen mit Bedenkzeit:** Gelöschte Verbindungen und Geräte verschwinden sofort aus der Liste,
+- **Löschen mit Bedenkzeit:** Gelöschte Verbindungen, Verbindungsgruppen, Geräte, Benutzer,
+  Benutzergruppen und Schlüssel verschwinden sofort aus der Liste,
   werden aber erst nach 8 Sekunden wirklich gelöscht. Bis dahin holt **Rückgängig** sie zurück.
 - **Verbindung duplizieren:** Im Dialog einer vorhandenen Verbindung legt **Duplizieren** eine Kopie
   an. Ein gespeichertes Passwort muss neu eingegeben werden.

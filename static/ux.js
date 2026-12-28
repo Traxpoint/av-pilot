@@ -753,7 +753,8 @@ const UX = {
       if (win && !win.classList.contains("hidden") && typeof DEV !== "undefined") {
         const disc = document.getElementById("dev-tab-disc");
         id = disc && disc.classList.contains("active") ? "disc" : (UX.HELP_VIEW[DEV.view] || "device");
-        if (DEV.view === "device" && !DEV.selected) id = "device";
+        // ohne gewähltes Gerät steht rechts die Übersicht, mit Mehrfachauswahl die Sammelleiste → Anleitung „ux“
+        if ((DEV.view === "device" && !DEV.selected) || UX.selMode) id = "ux";
       } else if (typeof S !== "undefined" && S.tabs && S.activeTab) {
         const tb = S.tabs.find((x) => x.id === S.activeTab);
         if (tb && tb.type === "dev") id = "devview";
@@ -1016,7 +1017,10 @@ const UX = {
   gone: new Set(),
   pending: [],
   UNDO_SECS: 8,
-  deferDelete(what, keys, run, refresh) {
+  // mark: Zeile, die nicht über UX.gone ausgeblendet wird (Benutzer, Gruppen, Schlüssel):
+  // sie bleibt sichtbar, aber durchgestrichen, bis gelöscht oder „Rückgängig“ gewählt ist.
+  deferDelete(what, keys, run, refresh, mark) {
+    if (mark) mark.classList.add("ux-going");
     let box = document.getElementById("ux-undo");
     if (!box) { box = document.createElement("div"); box.id = "ux-undo"; box.className = "ux-undo"; box.setAttribute("role", "status"); box.setAttribute("aria-live", "polite"); document.body.appendChild(box); }
     const redraw = () => { try { if (typeof renderTree === "function") renderTree(); renderDevTree(); renderSideDevTree(); UX.renderHome(); } catch (_) { /* Ansicht nicht offen */ } };
@@ -1029,7 +1033,7 @@ const UX = {
     row.append(txt, b);
     box.appendChild(row);
     const label = () => { txt.textContent = t("ux.undo.msg", { what, s: it.left }); };
-    const finish = () => { clearInterval(it.timer); row.remove(); UX.pending = UX.pending.filter((x) => x !== it); for (const k of keys) UX.gone.delete(k); };
+    const finish = () => { if (mark) mark.classList.remove("ux-going"); clearInterval(it.timer); row.remove(); UX.pending = UX.pending.filter((x) => x !== it); for (const k of keys) UX.gone.delete(k); };
     it.exec = async () => {
       if (it.done) return;
       it.done = true;
@@ -1037,7 +1041,7 @@ const UX = {
       row.remove();
       UX.pending = UX.pending.filter((x) => x !== it);
       try { await run(); UX.noteAdd(t("ux.undo.deleted", { what }), "ok"); }
-      catch (e) { toast(e.message, "error"); }
+      catch (e) { toast(typeof authErrorText === "function" ? authErrorText(e.message) : e.message, "error"); if (mark) mark.classList.remove("ux-going"); }
       for (const k of keys) UX.gone.delete(k);
       try { if (refresh) await refresh(); } catch (_) { /* Liste lädt beim nächsten Mal */ }
       redraw();

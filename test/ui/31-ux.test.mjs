@@ -1,6 +1,6 @@
 // UI-5x: Browser-Tests der Nutzerführung seit v1.93 (Nutzeraudit Teil 2, Punkte 30–57):
 // Übersicht auf der Startseite, Alarmliste, Meldungen, Suche, Mehrfachauswahl, Löschen mit
-// Rückgängig, Einrichtungsassistent, Hilfe passend zur Stelle. Eigene App-Instanz.
+// Rückgängig, Einrichtungsassistent, Hilfe passend zur Stelle, Anleitung „ux“. Eigene App-Instanz.
 import { describe, test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
@@ -243,6 +243,41 @@ describe("Nutzerführung im Browser", opt, () => {
     assert.ok(await page.locator(".thr-view > .thr-save.hidden").count(), "Speicherleiste auf dem Kanäle-Reiter sichtbar");
     await admin.put("/api/setup", { dismissed: true });
     await page.context().close();
+  });
+
+  test("UI-56 Benutzer löschen mit Rückgängig; F1 im Gerätefenster öffnet die bebilderte Anleitung zur Übersicht (auch auf Finnisch)", async () => {
+    const u = await admin.post("/api/users", { username: "probe56", password: "Probe-Nutzer-2026!", groups: [] });
+    assert.equal(u.status, 200, u.text);
+    const page = await newPage("de-DE");
+    await uiLogin(page);
+    await page.click("#btn-security");
+    const row = page.locator(".user-row", { hasText: "probe56" });
+    await row.waitFor();
+    await row.locator("button.danger").last().click();
+    await page.click(".ui-dlg-ok");
+    await page.waitForSelector("#ux-undo .ux-undo-item");
+    assert.equal(await page.locator(".user-row.ux-going", { hasText: "probe56" }).count(), 1, "Zeile ist nicht als „wird gelöscht“ markiert");
+    await page.click("#ux-undo .ux-undo-item button");
+    await page.waitForSelector("#ux-undo .ux-undo-item", { state: "detached" });
+    assert.ok((await admin.get("/api/users")).json.some((x) => x.username === "probe56"), "Benutzer trotz „Rückgängig“ gelöscht");
+    assert.equal(await page.locator(".user-row.ux-going").count(), 0);
+    await page.context().close();
+    assert.equal((await admin.del(`/api/users/${u.json.id}`)).status, 200);
+    // Anleitung „ux“: Texte und Bilder in der Sprache des Browsers
+    for (const [locale, title] of [["de-DE", "Übersicht, Suche und Mehrfachauswahl"], ["fi-FI", "Yleiskuva, haku ja monivalinta"]]) {
+      const p = await newPage(locale);
+      await uiLogin(p);
+      await p.evaluate(() => openDevicesModal("devices"));
+      await p.waitForSelector("#win-devices:not(.hidden) #dev-detail .ov-state");
+      await p.keyboard.press("F1");
+      await p.waitForSelector("#modal-help:not(.hidden) .help-guide-head");
+      assert.ok((await p.innerText("#help-guides .help-guide-head")).includes(title), `${locale}: falsche Anleitung`);
+      await p.waitForFunction(() => { const i = [...document.querySelectorAll("#help-guides img")]; return i.length === 3 && i.every((x) => x.complete && x.naturalWidth === 1200); });
+      const src = await p.getAttribute("#help-guides img >> nth=0", "src");
+      assert.ok(src.includes(`help/${locale.slice(0, 2)}/ux-home.png`), src);
+      assert.equal(await p.locator("#help-guides ol.hs li").count(), 12);
+      await p.context().close();
+    }
   });
 
   test("UI-55 Keine JavaScript-Fehler in den Tests der Nutzerführung", () => {

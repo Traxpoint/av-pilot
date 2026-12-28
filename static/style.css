@@ -2214,3 +2214,7 @@ th.ux-sortable[aria-sort="descending"]::after { content: " ▼"; font-size: 10px
 .ux-bk-rec svg { color: var(--green); flex: none; margin-top: 1px; }
 .ux-adv > details { margin-top: 8px; }
 .modal:has(.modal-x) .modal-help-btn { right: 46px; }
+/* Löschen mit Bedenkzeit: Zeile bleibt bis zum Ablauf sichtbar, aber durchgestrichen */
+.ux-going { opacity: .45; text-decoration: line-through; pointer-events: none; }
+.desktop-wrap { position: relative; }
+.desktop-wrap > .term-ended { bottom: 12px; }

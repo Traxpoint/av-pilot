@@ -5,6 +5,8 @@ guidance in many places. This guide summarises these aids.
 
 ## State at a glance
 
+![Start page with state line, key figures and devices with a problem](../../bilder/96-uebersicht-en.png)
+
 - **Start page:** while no tab is open it shows a state line (green "All devices are fine", yellow
   "Warning", red "Fault"), key figures (devices, reachable, unreachable, open alerts) and the list of
   devices with a problem. A click on a device opens its device view as a tab. The
@@ -28,10 +30,12 @@ guidance in many places. This guide summarises these aids.
 - Success messages disappear after a few seconds, **error messages stay** until you close them.
 - The **bell** at the top right shows the latest messages of this session.
 - AV Pilot warns in good time before the sign-in ends (after 7 days at the latest).
-- If a connection fails, the tab shows the cause in plain words with the buttons **Reconnect** and
+- If a connection fails (SSH, Telnet, RDP or VNC), the tab shows the cause in plain words with the buttons **Reconnect** and
   **Edit connection**.
 
 ## Search and top bar
+
+![Search everything with Ctrl+K](../../bilder/97-suche-en.png)
 
 - **Ctrl+K** (or the magnifier) opens the search across connections, devices, functions and guides.
   Arrow keys select, Enter opens, Esc closes.
@@ -41,13 +45,15 @@ guidance in many places. This guide summarises these aids.
 
 ## Devices and connections
 
+![Device tree with roll-up state and multi-select](../../bilder/98-mehrfachauswahl-en.png)
+
 - **Add device:** name and address are required. The group can be picked from the existing groups,
   the AV standards are collapsed.
 - **Several devices at once:** the switch **Select several devices** above the tree shows check
   boxes. For the selection there are **Change group**, **Mute alerts for 1 h**, **Unmute** and
   **Delete**.
-- **Delete with time to reconsider:** deleted connections and devices disappear from the list at
-  once but are really deleted only after 8 seconds. Until then **Undo** brings them back.
+- **Delete with time to reconsider:** deleted connections, connection groups, devices, users,
+  user groups and keys disappear from the list at once but are really deleted only after 8 seconds. Until then **Undo** brings them back.
 - **Duplicate connection:** in the dialog of an existing connection **Duplicate** creates a copy. A
   stored password must be entered again.
 - **Recently used connections** are listed on the start page.
