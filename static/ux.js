@@ -424,7 +424,9 @@ const UX = {
     pane.appendChild(wrap);
   },
 
-  selectInWindow(d) {
+  async selectInWindow(d) {
+    const win = document.getElementById("win-devices");
+    if (!win || win.classList.contains("hidden") || document.getElementById("dev-tab-devices").getAttribute("aria-selected") !== "true") await openDevicesModal("devices");
     DEV.sel = d.id;
     DEV.view = "device";
     DEV.tab = "monitor";

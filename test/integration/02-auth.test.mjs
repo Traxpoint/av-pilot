@@ -154,3 +154,13 @@ async function setupAdminOrLogin() {
   if (r.status === 200 && !r.json.must_change_password) return (adminClient = client(app.base, r.json.token));
   return (adminClient = await setupAdmin(app));
 }
+
+test("API-AUTH-12 Anmeldestatus nennt das Ende der Sitzung (für die Warnung vor dem Ablauf)", async () => {
+  const admin = await setupAdminOrLogin();
+  const st = (await admin.get("/api/auth/status")).json;
+  const now = Math.floor(Date.now() / 1000);
+  assert.ok(Number.isInteger(st.session_expires_at), JSON.stringify(st));
+  assert.ok(st.session_expires_at > now + 3600 && st.session_expires_at <= now + 8 * 86400, `Ablauf ${st.session_expires_at - now} s`);
+  const anon = (await client(app.base).get("/api/auth/status")).json;
+  assert.ok(anon.session_expires_at == null, "ohne Anmeldung kein Ablauf");
+});

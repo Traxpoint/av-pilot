@@ -44,6 +44,7 @@ eintragen; die Nummern entsprechen den Schritten im Text.
 | 33 | [Inventarliste nach Gruppen: Anzahl je Gruppe, CSV und PDF](anleitungen/33-inventarliste.md) | alle |
 | 34 | [Einrichtungsassistent: die ersten Schritte als Admin](anleitungen/34-einrichtungsassistent.md) | Admins |
 | 35 | [Streams ansehen mit VLC: Player-Helfer für Windows, macOS und Linux](anleitungen/35-streams.md) | alle (Streams pflegen: Admins) |
+| 36 | [Übersicht, Suche und schnelle Bedienung](anleitungen/36-uebersicht-und-bedienung.md) | alle |
 
 **Einrichtung per Umgebungsvariablen** (seit v1.59 einfacher im Admin-Menü **Einstellungen**, Anleitung 27; sonst am Align Controller in der App-Verwaltung):
 

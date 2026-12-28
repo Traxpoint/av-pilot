@@ -251,6 +251,7 @@ Markierungen zeigen, wo Sie klicken oder etwas eintragen.
 | 33 | [Inventarliste nach Gruppen](docs/anleitungen/33-inventarliste.md) | alle Geräte aufgeschlüsselt nach Gruppennamen mit Anzahl und Zustand je Gruppe; Spalten wählbar, Export als CSV (Excel) und Drucken/PDF |
 | 34 | [Einrichtungsassistent](docs/anleitungen/34-einrichtungsassistent.md) | erste Schritte als Admin: Rahmenbedingungen, zweiter Admin, Sicherung, E-Mail, Netzwerk, Geräte, Überwachung, Traps |
 | 35 | [Streams ansehen mit VLC](docs/anleitungen/35-streams.md) | Streams je Gerät aus NMOS, ONVIF, SAP/SDP oder von Hand mit einem Klick in VLC abspielen; Player-Helfer für Windows, macOS und Linux einrichten |
+| 36 | [Übersicht, Suche und schnelle Bedienung](docs/anleitungen/36-uebersicht-und-bedienung.md) | Zustand aller Geräte auf der Startseite, Alarmzahl im Tab-Titel, Suche mit Strg+K, Mehrfachauswahl, Löschen mit Rückgängig, Hilfe passend zur Stelle |
 | 24 | [Handbücher und Datenblätter](docs/anleitungen/24-handbuecher.md) | Datenblätter/Handbücher je Hersteller und Modell, Download bandbreitenbegrenzt, auch offline verfügbar |
 
 <table>

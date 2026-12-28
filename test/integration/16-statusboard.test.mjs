@@ -276,3 +276,37 @@ test("API-STAT-07 Quittieren prüft das Gerät sofort erneut; Geräteliste und �
   // Zustand (Erreichbarkeit) bleibt unabhängig von der Quittierung
   assert.equal(od.state, after.status.state);
 });
+
+test("API-STAT-08 Quittieren mit Vermerk: gespeichert, auf 200 Zeichen gekürzt, in Alarmliste und Übersicht sichtbar; ohne Vermerk bleibt er leer", async () => {
+  assert.equal((await admin.post("/api/demo/leitstelle/remove")).status, 200);
+  const re = await admin.post("/api/demo/leitstelle/load", { days: 1 });
+  assert.equal(re.status, 200, re.text);
+  let open = [];
+  await waitFor(async () => {
+    const a = await admin.get("/api/alerts?active=1");
+    open = (a.json.alerts || []).filter((x) => !x.acked_at && !x.ended);
+    return open.length >= 1;
+  }, { timeout: 90000, what: "offener Demo-Alarm" });
+  const a = open[0];
+  assert.equal(a.ack_note, undefined, "Vermerk vor dem Quittieren");
+  const long = "Techniker ist unterwegs. " + "x".repeat(300);
+  const r = await admin.post(`/api/alerts/${a.id}/ack`, { note: `  ${long}  ` });
+  assert.equal(r.status, 200, r.text);
+  const got = (await admin.get("/api/alerts?limit=200")).json.alerts.find((x) => x.id === a.id);
+  assert.ok(got.acked_at > 0);
+  assert.equal(got.ack_note.length, 200, "Vermerk auf 200 Zeichen gekürzt");
+  assert.ok(got.ack_note.startsWith("Techniker ist unterwegs."), got.ack_note);
+  const sb = (await admin.get("/api/status/overview")).json;
+  const sa = (sb.alerts || []).find((x) => x.id === a.id);
+  if (sa) assert.equal(sa.ack_note, got.ack_note, "Vermerk in der Statusanzeige");
+  // Betrachter sehen den Vermerk, dürfen aber nicht quittieren
+  const va = (await viewer.get("/api/alerts?limit=200")).json.alerts.find((x) => x.id === a.id);
+  assert.equal(va.ack_note, got.ack_note);
+  // Ohne Vermerk (leerer Rumpf, leerer Text) bleibt das Feld weg
+  if (open[1]) {
+    const r2 = await admin.post(`/api/alerts/${open[1].id}/ack`, { note: "   " });
+    assert.equal(r2.status, 200, r2.text);
+    const g2 = (await admin.get("/api/alerts?limit=200")).json.alerts.find((x) => x.id === open[1].id);
+    assert.equal(g2.ack_note, undefined);
+  }
+});

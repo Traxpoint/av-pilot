@@ -273,4 +273,13 @@ const UX_STRINGS = {
       if (I18N_STRINGS[lang] && row[i]) I18N_STRINGS[lang][key] = row[i];
     });
   }
+  // Tastenkürzel im Handbuch (F1): Suche über alles ergänzen
+  UX_LANGS.forEach((lang) => {
+    const d = I18N_STRINGS[lang];
+    if (!d || !d["help.s14.html"] || d["help.s14.html"].includes("Ctrl+K")) return;
+    const i = d["help.s14.html"].lastIndexOf("</ul>");
+    if (i < 0) return;
+    const line = `<li><b>${lang === "de" ? "Strg+K" : "Ctrl+K"}</b> ${d["ux.search.btn"].replace(/\s*\((Ctrl|Strg)\+K\)/, "")}</li>`;
+    d["help.s14.html"] = d["help.s14.html"].slice(0, i) + line + d["help.s14.html"].slice(i);
+  });
 })();

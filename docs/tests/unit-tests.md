@@ -542,7 +542,7 @@ Datei: [`src/monitoring.rs`](../../src/monitoring.rs) – Monitoring-Datenbank: 
 
 | Test | Geprüftes Verhalten |
 |---|---|
-| `alert_ack_and_escalation_resets_ack` | Quittierter Alarm bleibt quittiert, bis er von Warnung auf kritisch steigt (gilt dann als neu und zählt wieder im Alarm-Zeichen) |
+| `alert_ack_and_escalation_resets_ack` | Quittierter Alarm bleibt quittiert, bis er von Warnung auf kritisch steigt (gilt dann als neu und zählt wieder im Alarm-Zeichen); der Vermerk zum Quittieren wird gespeichert und beim Eskalieren gelöscht |
 | `availability_ongoing_outage_and_db` | Verfügbarkeit: andauernder Ausfall, Zustand seit, Gerät ohne Ausfälle und ohne Werte |
 | `availability_outages_and_periods` | Verfügbarkeit: Ausfälle aus Roh- und Stundenwerten, Kennzahlen je Zeitraum (Ausfallzeit, MTTR, Abdeckung) |
 | `outbox_retry_and_delivery` | Benachrichtigungs-Warteschlange: Wiederholung und Zustellung |
