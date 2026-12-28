@@ -199,14 +199,21 @@ pub struct Visible {
     pub devs: HashMap<String, (String, String, String)>,
     /// alle Geräte sichtbar (kein Filter)
     pub all: bool,
+    /// Stufe je Gerät aus der Übersicht: crit | warn | ack | ok
+    pub levels: HashMap<String, String>,
 }
 
 impl Visible {
     pub fn from_overview(v: &Value, all: bool) -> Self {
         let mut devs = HashMap::new();
+        let mut levels = HashMap::new();
         if let Some(list) = v["devices"].as_array() {
             for d in list {
                 if let Some(id) = d["id"].as_str() {
+                    levels.insert(
+                        id.to_string(),
+                        d["level"].as_str().unwrap_or("ok").to_string(),
+                    );
                     devs.insert(
                         id.to_string(),
                         (
@@ -218,7 +225,10 @@ impl Visible {
                 }
             }
         }
-        Self { devs, all }
+        Self { devs, all, levels }
+    }
+    fn level(&self, id: &str) -> &str {
+        self.levels.get(id).map(String::as_str).unwrap_or("ok")
     }
     fn has(&self, id: &str) -> bool {
         self.devs.contains_key(id)
@@ -739,12 +749,23 @@ fn w_standards(state: &AppState, vis: &Visible, open: &[crate::alerts::Alert]) -
             )
         })
         .collect();
+    // Geräte mit unquittiertem Alarm; nur quittierte zählen gesondert
     let alerting: HashSet<&str> = open
         .iter()
-        .filter(|a| a.ended.is_none())
+        .filter(|a| a.ended.is_none() && a.acked_at.is_none())
         .map(|a| a.device_id.as_str())
         .collect();
-    let mut per: BTreeMap<String, (String, i64, i64, i64, i64)> = BTreeMap::new();
+    #[derive(Default)]
+    struct C {
+        label: String,
+        total: i64,
+        up: i64,
+        down: i64,
+        alerting: i64,
+        acked: i64,
+        rank: i64,
+    }
+    let mut per: BTreeMap<String, C> = BTreeMap::new();
     for d in state.devices.all().iter().filter(|d| vis.has(&d.id)) {
         let st = vis
             .devs
@@ -757,22 +778,31 @@ fn w_standards(state: &AppState, vis: &Visible, open: &[crate::alerts::Alert]) -
                 .map(str::to_string)
                 .or_else(|| custom.get(&key).cloned())
                 .unwrap_or_else(|| key.clone());
-            let e = per.entry(key).or_insert((label, 0, 0, 0, 0));
-            e.1 += 1;
+            let e = per.entry(key).or_insert_with(|| C {
+                label,
+                ..Default::default()
+            });
+            e.total += 1;
             match st {
-                "up" => e.2 += 1,
-                "down" => e.3 += 1,
+                "up" => e.up += 1,
+                "down" => e.down += 1,
                 _ => {}
             }
             if alerting.contains(d.id.as_str()) {
-                e.4 += 1;
+                e.alerting += 1;
+            } else if vis.level(&d.id) == "ack" {
+                e.acked += 1;
             }
+            e.rank = e.rank.max(level_rank(vis.level(&d.id)));
         }
     }
     let mut items: Vec<Value> = per
         .into_iter()
-        .map(|(k, (label, total, up, down, alerts))| {
-            json!({ "key": k, "label": label, "total": total, "up": up, "down": down, "alerting": alerts })
+        .map(|(k, c)| {
+            json!({
+                "key": k, "label": c.label, "total": c.total, "up": c.up, "down": c.down,
+                "alerting": c.alerting, "acked": c.acked, "level": rank_level(c.rank),
+            })
         })
         .collect();
     items.sort_by(|a, b| {
@@ -785,16 +815,22 @@ fn w_standards(state: &AppState, vis: &Visible, open: &[crate::alerts::Alert]) -
 }
 
 fn w_groups(state: &AppState, vis: &Visible, open: &[crate::alerts::Alert]) -> Value {
+    // nur unquittierte Alarme zählen als kritisch/Warnung, quittierte gesondert
     let mut crit: HashMap<&str, i64> = HashMap::new();
     let mut warn: HashMap<&str, i64> = HashMap::new();
+    let mut acked: HashMap<&str, i64> = HashMap::new();
     for a in open.iter().filter(|a| a.ended.is_none()) {
-        if a.severity >= 2 {
-            *crit.entry(a.device_id.as_str()).or_default() += 1;
+        let m = if a.acked_at.is_some() {
+            &mut acked
+        } else if a.severity >= 2 {
+            &mut crit
         } else {
-            *warn.entry(a.device_id.as_str()).or_default() += 1;
-        }
+            &mut warn
+        };
+        *m.entry(a.device_id.as_str()).or_default() += 1;
     }
-    let mut per: BTreeMap<String, [i64; 6]> = BTreeMap::new();
+    // total, up, down, unknown, crit, warn, acked, Stufe (3 crit, 2 warn, 1 ack, 0 ok)
+    let mut per: BTreeMap<String, [i64; 8]> = BTreeMap::new();
     for d in state.devices.all().iter().filter(|d| vis.has(&d.id)) {
         let st = vis
             .devs
@@ -812,16 +848,34 @@ fn w_groups(state: &AppState, vis: &Visible, open: &[crate::alerts::Alert]) -> V
         }
         e[4] += crit.get(d.id.as_str()).copied().unwrap_or(0);
         e[5] += warn.get(d.id.as_str()).copied().unwrap_or(0);
+        e[6] += acked.get(d.id.as_str()).copied().unwrap_or(0);
+        e[7] = e[7].max(level_rank(vis.level(&d.id)));
     }
     let count = per.len();
     let items: Vec<Value> = per
         .into_iter()
         .take(80)
         .map(|(g, c)| {
-            json!({ "group": g, "total": c[0], "up": c[1], "down": c[2], "unknown": c[3], "crit": c[4], "warn": c[5] })
+            json!({
+                "group": g, "total": c[0], "up": c[1], "down": c[2], "unknown": c[3],
+                "crit": c[4], "warn": c[5], "acked": c[6], "level": rank_level(c[7]),
+            })
         })
         .collect();
     json!({ "items": items, "count": count })
+}
+
+fn level_rank(lv: &str) -> i64 {
+    match lv {
+        "crit" => 3,
+        "warn" => 2,
+        "ack" => 1,
+        _ => 0,
+    }
+}
+
+fn rank_level(r: i64) -> &'static str {
+    ["ok", "ack", "warn", "crit"][r.clamp(0, 3) as usize]
 }
 
 fn w_new_devices(state: &AppState, vis: &Visible) -> Value {
@@ -1185,7 +1239,11 @@ mod tests {
             "d1".to_string(),
             ("A".to_string(), String::new(), "up".to_string()),
         );
-        let vis = Visible { devs, all: true };
+        let vis = Visible {
+            devs,
+            all: true,
+            levels: HashMap::new(),
+        };
         let v = w_alert_hist(
             &[
                 mk(t - 60, 2, false),

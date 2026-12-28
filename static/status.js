@@ -58,9 +58,12 @@ const LEVEL = {
   crit: ["lv-crit", "circle-x", "sb.lv.crit"],
   warn: ["lv-warn", "triangle-alert", "sb.lv.warn"],
   ok: ["lv-ok", "circle-check", "sb.lv.ok"],
+  // alle offenen Alarme quittiert: blau, der Zustand des Geräts bleibt daneben sichtbar
+  ack: ["lv-ack", "check-check", "sb.lv.ack"],
   idle: ["lv-idle", "minus", "sb.lv.idle"],
 };
 function devLevel(d) {
+  if (d.level) return d.level; // Server: crit | warn | ack | ok
   if (d.state === "down" || d.crit > 0) return "crit";
   if (d.warn > 0 || d.state !== "up" || d.stale) return "warn";
   return "ok";
@@ -244,6 +247,7 @@ function renderOverall(d) {
   let txt;
   if (lv === "crit") txt = t("sb.overall.crit", { n: tot.down + tot.crit_unacked });
   else if (lv === "warn") txt = t("sb.overall.warn");
+  else if (lv === "ack") txt = t("sb.overall.ack", { n: tot.acked || 0 });
   else txt = t("sb.overall.ok");
   const o = $("#sb-overall");
   o.className = "sb-overall " + cls;
@@ -304,8 +308,10 @@ function renderIfaces(d) {
       (c.unknown ? `<span class="lv-warn">${icon("circle-help", 16)}${esc(t("sb.n.unknown", { n: c.unknown }))}</span>` : "") +
       `</span>` +
       `<span class="sb-if-counts">` +
-      `<span class="${c.crit ? "lv-crit" : ""}">${icon("bell-ring", 16)}${esc(t("sb.n.crit", { n: c.crit }))}</span>` +
-      `<span class="${c.warn ? "lv-warn" : ""}">${icon("triangle-alert", 16)}${esc(t("sb.n.warn", { n: c.warn }))}</span>` +
+      // nur unquittierte Alarme rot/gelb; quittierte stehen blau daneben
+      `<span class="${(c.crit_unacked ?? c.crit) ? "lv-crit" : ""}">${icon("bell-ring", 16)}${esc(t("sb.n.crit", { n: c.crit }))}</span>` +
+      `<span class="${(c.warn_unacked ?? c.warn) ? "lv-warn" : ""}">${icon("triangle-alert", 16)}${esc(t("sb.n.warn", { n: c.warn }))}</span>` +
+      (c.acked ? `<span class="lv-ack">${icon("check-check", 16)}${esc(t("sb.n.acked", { n: c.acked }))}</span>` : "") +
       `</span>`;
     if (i.name && i.label) b.title = t("sb.if.port", { name: i.name });
     b.setAttribute("aria-label", t("sb.if.aria", {
@@ -341,10 +347,12 @@ function renderDevices(d) {
     let extra = "";
     if (x.crit) extra += ` · ${esc(t("sb.n.crit", { n: x.crit }))}`;
     if (x.warn) extra += ` · ${esc(t("sb.n.warn", { n: x.warn }))}`;
+    // Quittiert: eigenes Zeichen, der Zustand (Symbol, Text, Farbe) bleibt unverändert
+    const ack = lv === "ack" ? `<div class="sb-dev-ack lv-ack">${icon("check-check", 18)}<span>${esc(t("sb.dev.acked"))}</span></div>` : "";
     const stCls = x.state === "down" ? "lv-crit" : x.state !== "up" || x.stale ? "lv-warn" : "lv-ok";
     parts.push(
       `<li class="sb-dev lv-${lv}"><div class="sb-dev-name" title="${esc(x.name)}">${esc(x.name)}</div>` +
-      `<div class="sb-dev-state ${stCls}">${icon(ic, 18)}<span>${esc(txt)}${extra}</span></div>` +
+      `<div class="sb-dev-state ${stCls}">${icon(ic, 18)}<span>${esc(txt)}${extra}</span></div>` + ack +
       `<div class="sb-dev-meta" title="${esc(x.host)}">${esc(x.host)}${x.iface ? " · " + esc(ifLabel(x.iface)) : ""}${x.group ? " · " + esc(x.group) : ""}</div></li>`
     );
   }
@@ -381,11 +389,11 @@ function renderAlerts(d) {
     const lv = a.severity >= 2 ? "crit" : "warn";
     const sev = a.severity >= 2 ? ["circle-x", t("sb.sev.crit")] : ["triangle-alert", t("sb.sev.warn")];
     let ack;
-    if (a.acked_at) ack = `<span class="sb-acked">${icon("check-check", 18)}${esc(t("sb.alert.acked_by", { user: a.acked_by || "", time: fmtTime(a.acked_at) }))}</span>`;
+    if (a.acked_at) ack = `<span class="sb-acked lv-ack">${icon("check-check", 18)}${esc(t("sb.alert.acked_by", { user: a.acked_by || "", time: fmtTime(a.acked_at) }))}</span>`;
     else if (canAckNow(d)) ack = `<button class="sb-btn small" data-ack="${a.id}" data-fk="ack:${a.id}" aria-label="${esc(t("sb.ack.aria", { dev: a.device_name, what: alertWhat(a) }))}">${icon("check", 18)}<span>${esc(t("sb.ack"))}</span></button>`;
     else ack = `<span class="sb-alert-sub">${esc(t("sb.alert.open"))}</span>`;
     const val = alertValue(a);
-    return `<tr class="lv-${lv}"><td><span class="sb-sev lv-${lv}">${icon(sev[0], 20)}${esc(sev[1])}</span></td>` +
+    return `<tr class="lv-${a.acked_at ? "ack" : lv}"><td><span class="sb-sev lv-${lv}">${icon(sev[0], 20)}${esc(sev[1])}</span></td>` +
       `<td><div class="sb-alert-dev">${esc(a.device_name)}</div><div class="sb-alert-what">${esc(alertWhat(a))}</div>${val ? `<div class="sb-alert-sub">${esc(val)}</div>` : ""}${a.iface ? `<div class="sb-alert-sub">${esc(ifLabel(a.iface))}</div>` : ""}</td>` +
       `<td><div>${esc(fmtDur(now - a.started))}</div><div class="sb-alert-sub">${esc(fmtTime(a.started))}</div></td>` +
       `<td>${ack}</td></tr>`;
@@ -543,7 +551,7 @@ const fmtPct = (p, digits = 2) => (p === null || p === undefined ? "–" : new I
 const fmtNum = (v, digits = 1) => (v === null || v === undefined ? "–" : new Intl.NumberFormat(LANG, { maximumFractionDigits: digits }).format(v));
 const sevLv = (n) => (n >= 2 ? "crit" : n >= 1 ? "warn" : "ok");
 function lvTag(lv, text, size = 18) {
-  const ic = { crit: "circle-x", warn: "triangle-alert", ok: "circle-check", idle: "minus" }[lv] || "circle-help";
+  const ic = { crit: "circle-x", warn: "triangle-alert", ok: "circle-check", ack: "check-check", idle: "minus" }[lv] || "circle-help";
   return `<span class="sb-lv lv-${lv}">${icon(ic, size)}<span>${esc(text)}</span></span>`;
 }
 function barHtml(pct, lv) {
@@ -646,10 +654,10 @@ const WRENDER = {
   standards(v) {
     if (!v.items.length) return emptyMsg("sb.w.nodata");
     return `<ul class="sb-tiles">` + v.items.map((s) => {
-      const lv = s.down ? "crit" : s.alerting ? "warn" : "ok";
+      const lv = s.level || (s.down ? "crit" : s.alerting ? "warn" : "ok");
       const ic = icon("av-" + s.key, 22).includes("<path") || icon("av-" + s.key, 22).includes("<rect") ? icon("av-" + s.key, 22) : icon("tag", 22);
       return `<li class="sb-tile lv-${lv}"><div class="sb-tile-h">${ic}<span>${esc(s.label)}</span></div>` +
-        `<div>${lvTag(lv, lv === "crit" ? t("sb.n.down", { n: s.down }) : lv === "warn" ? t("sb.w.std.alerting", { n: s.alerting }) : t("sb.lv.ok"), 16)}</div>` +
+        `<div>${lvTag(lv, lv === "crit" ? (s.down ? t("sb.n.down", { n: s.down }) : t("sb.w.std.alerting", { n: s.alerting })) : lv === "warn" ? (s.alerting ? t("sb.w.std.alerting", { n: s.alerting }) : t("sb.n.down", { n: s.down })) : lv === "ack" ? t("sb.n.acked", { n: s.acked }) : t("sb.lv.ok"), 16)}</div>` +
         `<div class="sb-alert-sub">${esc(t("sb.n.devices", { n: s.total }))} · ${esc(t("sb.n.up", { n: s.up }))}</div></li>`;
     }).join("") + `</ul>`;
   },
@@ -657,8 +665,8 @@ const WRENDER = {
     scope("groups", v.count > v.items.length ? t("sb.w.more", { n: v.count - v.items.length }) : "");
     if (!v.items.length) return emptyMsg("sb.w.nodata");
     return `<ul class="sb-tiles">` + v.items.map((g) => {
-      const lv = g.down || g.crit ? "crit" : g.warn || g.unknown ? "warn" : "ok";
-      let st = lv === "ok" ? t("sb.lv.ok") : [g.down ? t("sb.n.down", { n: g.down }) : "", g.crit ? t("sb.n.crit", { n: g.crit }) : "", g.warn ? t("sb.n.warn", { n: g.warn }) : "", g.unknown ? t("sb.n.unknown", { n: g.unknown }) : ""].filter(Boolean).join(" · ");
+      const lv = g.level ? g.level : g.down || g.crit ? "crit" : g.warn || g.unknown ? "warn" : "ok";
+      let st = lv === "ok" ? t("sb.lv.ok") : [g.down ? t("sb.n.down", { n: g.down }) : "", g.crit ? t("sb.n.crit", { n: g.crit }) : "", g.warn ? t("sb.n.warn", { n: g.warn }) : "", g.unknown ? t("sb.n.unknown", { n: g.unknown }) : "", g.acked ? t("sb.n.acked", { n: g.acked }) : ""].filter(Boolean).join(" · ");
       const parts = (g.group || "").split("/").filter(Boolean);
       const leaf = parts.length ? parts[parts.length - 1] : t("sb.w.groups.none");
       const parent = parts.slice(0, -1).join(" / ");
@@ -930,14 +938,20 @@ async function ackAlert(id, btn) {
   const d = SB.data;
   let token = d.mode === "session" ? SB.token : SB.ackToken;
   if (!token) { openLogin(id); return; }
-  if (btn) btn.disabled = true;
+  if (btn) {
+    btn.disabled = true;
+    btn.setAttribute("aria-busy", "true");
+    const sp = btn.querySelector("span");
+    if (sp) sp.textContent = t("sb.ack.checking");
+  }
   try {
     const res = await fetch(`/api/alerts/${id}/ack`, { method: "POST", headers: { Authorization: "Bearer " + token } });
     const r = await res.json().catch(() => null);
     if (res.status === 401 && d.mode === "display") { ackLogout(false); openLogin(id); return; }
     if (!res.ok) throw new Error(srvText((r && r.error) || "HTTP " + res.status));
     if (SB.ackToken) SB.ackUntil = nowS() + ACK_IDLE_S;
-    announce(t("sb.ack.done"));
+    // Der Server prüft das Gerät nach dem Quittieren sofort erneut; die Anzeige zeigt danach den aktuellen Zustand
+    announce(t(r && r.rechecked ? "sb.ack.rechecked" : "sb.ack.done"));
     await refresh();
     const h = $("#sb-alerts-h");
     if (document.activeElement === document.body && h) h.focus();

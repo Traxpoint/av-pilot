@@ -16,6 +16,8 @@
   --sb-crit-bg: #4a1418;
   --sb-warn-bg: #3d3010;
   --sb-ok-bg: #12301f;
+  --sb-ack: #7cc4ff;
+  --sb-ack-bg: #10243d;
   --sb-focus: #8cc4ff;
   --sb-accent: #8cc4ff;
   --sb-bw: 2px;
@@ -34,6 +36,8 @@
   --sb-crit-bg: #fde4e4;
   --sb-warn-bg: #fff2cc;
   --sb-ok-bg: #e2f5e9;
+  --sb-ack: #1349a8;
+  --sb-ack-bg: #e3edfb;
   --sb-focus: #0b4fb3;
   --sb-accent: #0b4fb3;
   --sb-bw: 2px;
@@ -52,6 +56,8 @@
   --sb-crit-bg: #000000;
   --sb-warn-bg: #000000;
   --sb-ok-bg: #000000;
+  --sb-ack: #66ccff;
+  --sb-ack-bg: #000000;
   --sb-focus: #ffff00;
   --sb-accent: #ffff00;
   --sb-bw: 3px;
@@ -115,6 +121,8 @@ h2 { font-size: 1.25rem; margin: 0 0 .5rem; }
 .lv-ok { color: var(--sb-ok); }
 .lv-warn { color: var(--sb-warn); }
 .lv-crit { color: var(--sb-crit); }
+/* quittiert: Alarm bekannt, Zustand des Geräts steht daneben */
+.lv-ack { color: var(--sb-ack); }
 .lv-idle, .lv-unknown { color: var(--sb-muted); }
 
 /* Kennzahlen */
@@ -151,6 +159,7 @@ h2 { font-size: 1.25rem; margin: 0 0 .5rem; }
 .sb-if.lv-crit { border-color: var(--sb-crit); background: var(--sb-crit-bg); }
 .sb-if.lv-warn { border-color: var(--sb-warn); background: var(--sb-warn-bg); }
 .sb-if.lv-ok { border-color: var(--sb-ok); }
+.sb-if.lv-ack { border-color: var(--sb-ack); background: var(--sb-ack-bg); }
 .sb-if[aria-pressed="true"] { outline: 4px solid var(--sb-accent); outline-offset: 2px; }
 .sb-if-head { display: flex; align-items: center; gap: .5rem; font-size: 1.25rem; font-weight: 800; color: var(--sb-fg); }
 .sb-if-vlan { display: flex; align-items: center; gap: .4rem; font-size: 1.05rem; font-weight: 700; color: var(--sb-fg); }
@@ -166,6 +175,8 @@ h2 { font-size: 1.25rem; margin: 0 0 .5rem; }
 .sb-dev.lv-crit { border-color: var(--sb-crit); background: var(--sb-crit-bg); }
 .sb-dev.lv-warn { border-color: var(--sb-warn); background: var(--sb-warn-bg); }
 .sb-dev.lv-ok { border-left-color: var(--sb-ok); }
+.sb-dev.lv-ack { border-color: var(--sb-ack); background: var(--sb-ack-bg); }
+.sb-dev-ack { display: flex; align-items: center; gap: .35rem; font-weight: 700; font-size: .95rem; }
 .sb-dev-name { font-weight: 700; color: var(--sb-fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sb-dev-state { display: flex; align-items: center; gap: .35rem; font-weight: 700; font-size: .95rem; }
 .sb-dev-meta { color: var(--sb-muted); font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -178,12 +189,14 @@ h2 { font-size: 1.25rem; margin: 0 0 .5rem; }
 .sb-alerts td { padding: .5rem .4rem; border-bottom: 1px solid var(--sb-border); vertical-align: top; }
 .sb-alerts tr.lv-crit td:first-child { box-shadow: inset .4rem 0 0 var(--sb-crit); }
 .sb-alerts tr.lv-warn td:first-child { box-shadow: inset .4rem 0 0 var(--sb-warn); }
+.sb-alerts tr.lv-ack td:first-child { box-shadow: inset .4rem 0 0 var(--sb-ack); }
 .sb-alerts td:first-child { padding-left: .8rem; }
 .sb-sev { display: inline-flex; align-items: center; gap: .35rem; font-weight: 800; }
 .sb-alert-dev { font-weight: 700; }
 .sb-alert-what { color: var(--sb-fg); }
 .sb-alert-sub { color: var(--sb-muted); font-size: .9rem; }
 .sb-acked { display: inline-flex; align-items: center; gap: .3rem; color: var(--sb-muted); }
+.sb-acked.lv-ack { color: var(--sb-ack); }
 .sb-more { color: var(--sb-muted); margin-top: .6rem; }
 
 /* Anmeldedialog */
@@ -223,6 +236,7 @@ dialog input {
 .sb-tile.lv-crit { border-color: var(--sb-crit); background: var(--sb-crit-bg); }
 .sb-tile.lv-warn { border-color: var(--sb-warn); background: var(--sb-warn-bg); }
 .sb-tile.lv-ok { border-left-color: var(--sb-ok); }
+.sb-tile.lv-ack { border-color: var(--sb-ack); background: var(--sb-ack-bg); }
 .sb-tile, .sb-tile .sb-tile-h { color: var(--sb-fg); }
 .sb-tile-h { display: flex; align-items: center; gap: .4rem; font-weight: 700; }
 .sb-tile-h span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -277,4 +291,5 @@ dialog input {
   .sb-if, .sb-dev, .sb-kpi, .sb-right, .sb-panel, .sb-tile, .sb-btn { border: 2px solid CanvasText; }
   .sb-tl-c.down, .sb-tl-c.part, .sb-tl-c.up, .sb-hist-c, .sb-bar > span { background: CanvasText; forced-color-adjust: none; }
   .sb-if[aria-pressed="true"], .sb-btn[aria-pressed="true"] { outline: 4px solid Highlight; }
+  .sb-dev.lv-ack, .sb-if.lv-ack, .sb-tile.lv-ack { border-style: dashed; }
 }
