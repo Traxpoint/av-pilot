@@ -1577,6 +1577,8 @@ function renderSideDevTree() {
     tree.appendChild(el("div", "muted dev-empty", t("common.loading")));
     return;
   }
+  // Neuzeichnen (z. B. durch die Aktualisierung der Startseite) darf den Tastaturfokus nicht verlieren
+  const keep = tree.contains(document.activeElement) ? document.activeElement.dataset.id : null;
   drawDevTree(tree, {
     list: SIDE.devs,
     q: $("#sidebar-filter").value.trim().toLowerCase(),
@@ -1586,6 +1588,10 @@ function renderSideDevTree() {
     rerender: renderSideDevTree,
     rowFor: sideDevRow,
   });
+  if (keep) {
+    const again = [...tree.querySelectorAll(".dev-row")].find((r) => r.dataset.id === keep);
+    if (again) again.focus({ preventScroll: true });
+  }
   setTimeout(markActiveSideDevice, 0); // connId wird erst nach addTab() gesetzt
 }
 
