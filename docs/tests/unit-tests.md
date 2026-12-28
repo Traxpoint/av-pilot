@@ -7,17 +7,17 @@ Die Unit-Tests stehen direkt im Quelltext (`#[cfg(test)] mod tests` am Ende jede
 Sie laufen ohne Netz und ohne externe Dienste mit `cargo test --locked` (Stufe `unit`).
 Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Test im jeweiligen Modul.
 
-**Anzahl:** 364 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
+**Anzahl:** 368 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
 
 | Modul | Bereich | Tests |
 |---|---|---|
 | [`alerts`](#alerts) | Schwellwert-Regeln, Vorlagen je Gerätetyp, Hysterese/Entprellung, Intervalle | 9 |
-| [`api`](#api) | API-Hilfen: Eingabeprüfung, Rechte, Import-IDs, Client-IP, Weiterleitungsregeln | 10 |
+| [`api`](#api) | API-Hilfen: Eingabeprüfung, Rechte, Import-IDs, Client-IP, Weiterleitungsregeln | 11 |
 | [`appcfg`](#appcfg) |  | 8 |
 | [`apphub`](#apphub) |  | 8 |
 | [`applog`](#applog) | App-Log: Rotation, Filter, Grenzen, Archiv, Pseudonymisierung | 5 |
 | [`audit`](#audit) | Audit-Log: Rotation, Aufbewahrung, Pseudonymisierung | 5 |
-| [`auth`](#auth) | Anmeldung, Passwort-Hashing, TOTP, Sitzungen, Login-Bremse, Gruppenrechte | 33 |
+| [`auth`](#auth) | Anmeldung, Passwort-Hashing, TOTP, Sitzungen, Login-Bremse, Gruppenrechte | 34 |
 | [`av`](#av) | AV-/Licht-Erkennung aus mDNS, SAP/SDP, QDP, Ports, OUI, sysDescr, sACN/Art-Net | 14 |
 | [`avmore`](#avmore) | Weitere Standards: PTP, PSN, ONVIF, SSDP/UPnP, KNX, PJLink, VISCA, Ember+, LLDP | 14 |
 | [`avvar`](#avvar) |  | 6 |
@@ -28,10 +28,10 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`demo`](#demo) |  | 8 |
 | [`desktop`](#desktop) | Remote-Desktop-Kachelprotokoll, Eingaben, Dirty-Regionen | 4 |
 | [`devapi`](#devapi) |  | 7 |
-| [`devices`](#devices) | Geräte-Inventar, Eingaben, Rechte für Betrachter, Trap-Verarbeitung | 14 |
+| [`devices`](#devices) | Geräte-Inventar, Eingaben, Rechte für Betrachter, Trap-Verarbeitung | 15 |
 | [`discovery`](#discovery) | Discovery: Ziel-Parser, Grenzen, Schnittstellenprüfung | 6 |
 | [`forward`](#forward) | Port-Weiterleitungen: CIDR-Listen, Bind-Regeln, SOCKS5 | 8 |
-| [`fsutil`](#fsutil) |  | 3 |
+| [`fsutil`](#fsutil) |  | 4 |
 | [`fwjobs`](#fwjobs) |  | 5 |
 | [`fwsvc`](#fwsvc) |  | 7 |
 | [`health`](#health) | Selbstüberwachung: Prüfungen, Herzschlag, Uhr, Pausen-Erkennung | 7 |
@@ -99,6 +99,7 @@ Datei: [`src/api.rs`](../../src/api.rs) – API-Hilfen: Eingabeprüfung, Rechte,
 | `api::ownership_tests::bind_device_checked` | Schnittstelle einer Verbindung: gültiger Name, vorhanden, Freigabeliste USER_IFACES für Nicht-Admins |
 | `api::ownership_tests::foreign_keys_are_not_usable` | Fremde SSH-Schlüssel können nicht für eigene Verbindungen benutzt werden |
 | `api::ownership_tests::legacy_connections_are_migrated_to_team_vault` | Alte Verbindungen ohne Besitzer wandern in den Team-Tresor |
+| `api::ownership_tests::ownership_follows_rename_and_does_not_outlive_the_account` | Besitz von Verbindungen und Ordnern zieht beim Umbenennen mit; Einträge ohne vorhandenes Konto gehen an den ersten Admin, der Tresor unter diesem Namen wird entfernt |
 
 ## appcfg
 
@@ -190,6 +191,7 @@ Datei: [`src/auth.rs`](../../src/auth.rs) – Anmeldung, Passwort-Hashing, TOTP,
 | `totp_code_only_once_per_user` | TOTP: ein Code gilt je Benutzer nur einmal (kein Wiederverwenden mitgelesener Codes), unabhängig von Groß-/Kleinschreibung |
 | `totp_rfc6238_vector` | TOTP stimmt mit dem Testvektor aus RFC 6238 überein |
 | `ui_prefs_per_user_persist_and_validate` | Sprache und Farbschema pro Benutzer: nur erlaubte Werte, nur übergebene Felder ändern sich, bleiben nach Neustart erhalten, leer = Browser-/OS-Vorgabe |
+| `user_lock_applies_per_source_address` | Login-Bremse je Benutzer gilt pro Absenderadresse: gesperrt nur dort, wo die Fehlversuche herkamen; gemerkte Einträge bleiben begrenzt |
 | `wrong_totp_gives_same_error_as_wrong_password` | Falscher TOTP-Code bei richtigem Passwort liefert dieselbe Meldung wie ein falsches Passwort |
 | `ws_ticket_expires` | WebSocket-Ticket läuft nach 60 s ab |
 | `ws_ticket_single_use` | WebSocket-Ticket gilt nur einmal |
@@ -362,6 +364,7 @@ Datei: [`src/devices.rs`](../../src/devices.rs) – Geräte-Inventar, Eingaben, 
 | `reach_ports_order_and_limit` | Erreichbarkeitsprüfung: Reihenfolge der Ports (Zugangsport, Discovery-Dienste, 80/443/22/23), ohne Doppelte, höchstens 6 |
 | `rejected_trap_log_is_throttled_per_source` | Abgewiesene Traps werden je Quelle und Art höchstens einmal in 10 Minuten protokolliert |
 | `standards_manual_and_excluded` | Manuell gesetzte und ausgeschlossene AV-Standards wirken |
+| `trap_admission_limits_per_source` | Trap-Eingangsprüfung: unplausible Quellen und Pakete über der Mengengrenze werden weder ausgewertet noch weitergereicht |
 | `trap_verification_and_storage` | Traps: Community-Prüfung, Zuordnung zum Gerät, Speicherung |
 | `viewer_redaction` | Betrachter sehen keine Geheimnis-Flags, v3-Benutzer oder Login-Namen |
 
@@ -402,6 +405,7 @@ Datei: [`src/fsutil.rs`](../../src/fsutil.rs) –
 | `atomic_write_replaces_and_is_private` | Atomares Schreiben: neue Fassung ersetzt die alte, Modus 0600, keine tmp-Reste |
 | `corrupt_without_backup_is_an_error` | Beschädigte Datei ohne Sicherung führt zu einem Fehler statt zu leeren Daten |
 | `missing_then_good_then_corrupt_uses_backup` | Beschädigte Datei wird beiseitegelegt und aus der Sicherung (.bak) wiederhergestellt |
+| `tighten_data_dir_restricts_subdirs_and_db_sidecars` | Unterverzeichnisse (0700) und Datenbank-Begleitdateien (0600) im Datenverzeichnis nur für den eigenen Benutzer; Datenverzeichnis selbst und andere Dateien unverändert |
 
 ## fwjobs
 

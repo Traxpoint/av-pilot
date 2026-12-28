@@ -31,6 +31,7 @@ pub struct AppState {
 impl AppState {
     pub fn load(data_dir: PathBuf) -> io::Result<Arc<Self>> {
         fs::create_dir_all(data_dir.join("keys"))?;
+        crate::fsutil::tighten_data_dir(&data_dir);
         let store_path = data_dir.join("store.json");
         // Kaputte store.json nie still durch eine leere ersetzen (siehe fsutil)
         // Ohne Sicherung startet die App mit leerer Liste weiter (Überwachung läuft), die
