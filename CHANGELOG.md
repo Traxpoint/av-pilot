@@ -6,6 +6,27 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.90.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.90.1) – 2026-12-28
+
+Consistent user guidance, part 2 (user audit, findings 10–29) / Einheitliche Nutzerführung, Teil 2 (Nutzeraudit, Punkte 10–29)
+
+- **Bedienelemente:** Reiter überall gleich (Symbol neben Text, auch Firmware und Multi-Exec), jeder Dialog hat oben rechts ein ×, Esc schließt auch das Fenster „Geräte & Überwachung“. Fußleisten: links „Abbrechen“ bzw. „Schließen“, rechts Speichern. Werkzeugleiste im Gerätefenster: Schwellwerte, Demo, Eigene Standards und Datenbank mit Text. Plus-Knöpfe mit Symbol statt getipptem „+“, Löschen überall rot, Stift und Papierkorb an Gruppen wie an Verbindungen erst beim Überfahren.
+- **Anmeldung:** das Feld „Einmalcode“ erscheint nur, wenn es gebraucht wird (Konto mit 2FA in diesem Browser, Klick auf „Ich habe einen Einmalcode“ oder nach einer gescheiterten Anmeldung); hinter dem Anmeldedialog keine Kopfleisten-Knöpfe mehr.
+- **Darstellung:** die Statusanzeige startet in der Darstellung der App; Seitenleiste nennt den gewählten Reiter, im Reiter Geräte „Gerät hinzufügen“ statt des Gruppen-Knopfs; die Legende der AV-Standards ist eingeklappt und zeigt nur Standards im Bestand.
+- **Begriffe:** Verbindungsgruppe und Gerätegruppe statt nur „Gruppe“, Demo-Verbindungsgruppen heißen wie im Gerätebaum („Demo Leitstelle Nordhafen / Netz“); deutsche Texte einheitlich (E-Mail, Benutzermenü, Überwachungsdatenbank, Log-Ansicht, Reiter, durchgehend „Sie“); Dialogtitel wie die Knöpfe; Spalten der Alarme in App und Statusanzeige gleich; Multi-Exec nennt „SSH-Verbindungen“.
+- **Zahlen und Einheiten:** App, Statusanzeige und Einzelfenster nutzen dieselben Formate (`static/fmt.js`): Dezimalzeichen und Prozent der Sprache („68,6 °C“, „84,3 %“), Größen mit KiB/MiB/GiB, Dauern wie „7 T 2 h“, Laufzeit vom Gerät ebenso, Datum vierstellig.
+- **Platzhalter** übersetzt, kursiv und blass („z. B. …“); kein „leer = behalten“ bei einer neuen Verbindung.
+- **Logbuch:** keine Spalte mit Roh-Codes mehr, das Ereignis steht in Worten in der Meldung; das Laden eines Demo-Szenarios erscheint einmal (Kategorie Geräte).
+- **Übersetzungen:** Titel und Beschreibungen der Demo-Szenarien in allen elf Sprachen; Einrichtungsassistent ohne Rohwerte („nur HTTP, unverschlüsselt“), Schritt „Zweites Admin-Konto“.
+- **Controls:** tabs look the same everywhere, every dialog has a × at the top right, Esc also closes the “Devices & monitoring” window; footers: Cancel/Close left, Save right; device window toolbar buttons with text; plus buttons with an icon, delete always red, group edit/delete on hover like connections.
+- **Sign-in:** the one-time code field only appears when needed; no top bar buttons behind the sign-in dialog.
+- **Appearance:** the status page starts in the app’s appearance; the sidebar names the chosen tab, with “Add device” on the Devices tab; the AV standards legend is collapsed and lists only standards in the inventory.
+- **Terms:** connection group and device group instead of just “group”, demo connection groups named like the device tree; consistent German wording; dialog titles match the buttons; same alarm columns in app and status page.
+- **Numbers and units:** one set of formats for app, status page and single windows (`static/fmt.js`): locale decimal and percent, sizes in KiB/MiB/GiB, durations, device uptime, four-digit years.
+- **Placeholders** translated, italic and faint; no “empty = keep” for a new connection.
+- **Log:** no raw event-code column, the event is named in the message; loading a demo scenario is logged once.
+- **Translations:** demo scenario titles and descriptions in all eleven languages; setup wizard without raw values, step “Second admin account”.
+
 ## [1.90.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.90.0) – 2026-12-28
 
 Consistent user guidance (user audit, findings 2–9) / Einheitliche Nutzerführung (Nutzeraudit, Punkte 2–9)
