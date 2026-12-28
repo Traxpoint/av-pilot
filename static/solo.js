@@ -175,7 +175,7 @@
     ws = new WebSocket(`${proto}://${location.host}${u(path)}`);
     ws.binaryType = "arraybuffer";
     ws.onopen = () => { setStatus("●"); sendResize(); };
-    ws.onmessage = (ev) => term.write(new Uint8Array(ev.data));
+    ws.onmessage = (ev) => term.write(typeof srvTermBytes === "function" ? srvTermBytes(new Uint8Array(ev.data)) : new Uint8Array(ev.data));
     ws.onclose = () => setStatus(t("term.wsclosed"), false);
     ws.onerror = () => setStatus(t("term.wserror"), true);
   })();

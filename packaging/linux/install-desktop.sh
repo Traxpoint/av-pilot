@@ -56,7 +56,8 @@ for s in $SIZES; do
 done
 install -D -m 0644 "$DIR/icons/hicolor/scalable/apps/av-pilot.svg" "$ICONS/scalable/apps/av-pilot.svg"
 
-tmp="${TMPDIR:-/tmp}/av-pilot-install-$$.desktop"
+# Zwischendatei im Zielverzeichnis (nicht im gemeinsamen /tmp)
+tmp="$APPS/.av-pilot-install-$$.desktop"
 cat > "$tmp" <<DESKTOP_END
 [Desktop Entry]
 Type=Application

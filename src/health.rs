@@ -28,7 +28,7 @@ use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicUsize, Ordering}
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use axum::extract::{ConnectInfo, State};
+use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
@@ -757,16 +757,16 @@ fn overall(checks: &[Check]) -> &'static str {
 }
 
 /// `GET /healthz` (öffentlich, Docker-HEALTHCHECK): 200 bei ok/warn, 503 wenn eine
-/// Prüfung fehlschlägt. Details nur für Aufrufe vom Container selbst (Loopback) oder
-/// angemeldete Admins.
+/// Prüfung fehlschlägt. Details nur für angemeldete Admins; ohne Anmeldung gibt es
+/// nur Zustand und Namen der Prüfungen – auch für Aufrufe vom Gerät selbst, denn
+/// hinter einem vorgeschalteten Proxy kommt jede Anfrage von dort.
 pub async fn healthz(
     State(state): State<Arc<AppState>>,
-    ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: axum::http::HeaderMap,
 ) -> Response {
     let checks = evaluate(&state);
     let status = overall(&checks);
-    let detail = peer.ip().is_loopback() || crate::api::require_admin_pub(&state, &headers).is_ok();
+    let detail = crate::api::require_admin_pub(&state, &headers).is_ok();
     let code = if status == "fail" {
         StatusCode::SERVICE_UNAVAILABLE
     } else {

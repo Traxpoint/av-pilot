@@ -11,6 +11,7 @@
   --red: #e01b24;
   --orange: #ff7800;
   --yellow: #f6d32d;
+  --ack: #62a0ea;
   --radius: 8px;
   --bg-term: #14161b;
   --bg-desktop: #0a0b0e;
@@ -32,6 +33,7 @@
   --red: #d01b24;
   --orange: #e66100;
   --yellow: #b8860b;
+  --ack: #1a5fb4;
   --radius: 8px;
   --bg-term: #eef1f5;
   --bg-desktop: #dfe4ea;
@@ -1097,6 +1099,18 @@ svg.lucide-icon { display: block; flex-shrink: 0; }
 .status-dot.stale { background: transparent; box-shadow: inset 0 0 0 2px var(--muted); opacity: .8; }
 .status-dot.up.stale { box-shadow: inset 0 0 0 2px var(--green); }
 .status-dot.down.stale { box-shadow: inset 0 0 0 2px var(--red); }
+/* Alarm-Zeichen neben dem Status-Punkt: rot/gelb = offener Alarm, blau = quittiert.
+   Der Punkt zeigt weiter die Erreichbarkeit (aktueller Zustand bleibt sichtbar). */
+.alarm-mark { display: inline-flex; align-items: center; gap: 3px; flex: none; line-height: 1; }
+.alarm-mark.crit { color: var(--red); }
+.alarm-mark.warn { color: var(--orange); }
+.alarm-mark.ack { color: var(--ack); }
+.alarm-mark svg { flex: none; }
+.devview-alarm { margin-left: 12px; }
+.dev-head-status .alarm-mark { margin-left: 8px; }
+tr.alert-acked td:first-child { box-shadow: inset 3px 0 0 var(--ack); }
+.inv-sum td.inv-alarm { color: var(--red); font-weight: 600; }
+.inv-sum td.inv-acked { color: var(--ack); font-weight: 600; }
 .dev-empty, .dev-placeholder { padding: 18px; font-size: 13px; white-space: pre-line; }
 .dev-detail-pane { flex: 1; overflow: auto; padding: 14px 18px; min-width: 0; }
 .dev-head { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 10px; }
@@ -1752,6 +1766,8 @@ textarea.mono, input.mono, .mono { font-family: ui-monospace, monospace; font-si
 .inv-kpi span { font-size: 11px; color: var(--muted); }
 .inv-kpi.up { border-left-color: var(--green); }
 .inv-kpi.down { border-left-color: var(--red); }
+.inv-kpi.alarm { border-left-color: var(--orange); }
+.inv-kpi.acked { border-left-color: var(--ack); }
 .inv-no { display: inline-block; min-width: 22px; padding: 1px 5px; border-radius: 5px; background: var(--accent, #3584e4); color: #fff; font-size: 11px; font-weight: 700; text-align: center; line-height: 16px; }
 .inv-crumb { color: var(--muted); }
 .inv-bar { display: inline-flex; width: 120px; height: 9px; border-radius: 5px; overflow: hidden; background: var(--bg3); vertical-align: middle; }
@@ -1781,6 +1797,13 @@ textarea.mono, input.mono, .mono { font-family: ui-monospace, monospace; font-si
   #inv-print .inv-kpi span { font-size: 7.5pt; color: #555; }
   #inv-print .inv-kpi.up { border-left-color: #2e9e5b; }
   #inv-print .inv-kpi.down { border-left-color: #d01b24; }
+  #inv-print .inv-kpi.alarm { border-left-color: #e66100; }
+  #inv-print .inv-kpi.acked { border-left-color: #1a5fb4; }
+  #inv-print .inv-alarm { color: #b0121b; font-weight: 700; }
+  #inv-print .inv-acked { color: #1a5fb4; font-weight: 700; }
+  #inv-print .alarm-mark.crit { color: #b0121b; }
+  #inv-print .alarm-mark.warn { color: #9a4700; }
+  #inv-print .alarm-mark.ack { color: #1a5fb4; }
   #inv-print h2.inv-p-sec { font-size: 11pt; margin: 6pt 0 4pt; color: #1c4f8f; }
   #inv-print table { width: 100%; border-collapse: collapse; margin-bottom: 4pt; }
   #inv-print th, #inv-print td { border-bottom: 0.5pt solid #ccc; padding: 2.2pt 4pt; text-align: left; vertical-align: top; font-weight: 400; hyphens: auto; }
@@ -1856,6 +1879,10 @@ textarea.mono, input.mono, .mono { font-family: ui-monospace, monospace; font-si
 .setup-fact.warn .setup-fact-v { color: var(--orange); font-weight: 600; }
 .setup-tips { margin: 0 0 14px 20px; line-height: 1.5; max-width: 76ch; }
 .setup-tips li { margin-bottom: 4px; }
+.setup-ports li { margin-bottom: 8px; }
+.setup-ports li.warn::marker { color: var(--warn, #d97706); }
+.setup-ports-sec { margin: 0 0 14px; }
+.setup-ports-sec summary { cursor: pointer; font-weight: 600; margin-bottom: 6px; }
 .setup-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
 .setup-acts .btn.with-icon { display: inline-flex; align-items: center; gap: 6px; }
 .setup-manual { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1px dashed var(--border); border-radius: var(--radius); cursor: pointer; }
@@ -1992,3 +2019,30 @@ html[data-a11y="on"] .status-dot.down { background: var(--red); border-radius: 1
 html[data-a11y="on"] *, html[data-a11y="on"] *::before, html[data-a11y="on"] *::after {
   transition: none !important; animation: none !important;
 }
+
+/* ---------- Eigene Rückfragen/Eingaben (statt confirm/prompt, seit v1.90) ---------- */
+.ui-dlg .ui-dlg-box { width: 460px; }
+.ui-dlg .ui-dlg-msg { margin: 0 0 12px; white-space: pre-line; line-height: 1.45; color: var(--fg); }
+.ui-dlg .ui-dlg-msg:last-child { margin-bottom: 0; }
+.ui-dlg textarea { min-height: 70px; }
+.ui-dlg .ui-dlg-choices { display: flex; flex-direction: column; gap: 6px; max-height: 50vh; overflow-y: auto; }
+.ui-dlg .ui-dlg-choice { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; align-items: center; margin: 0; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius); color: var(--fg); font-size: 13px; cursor: pointer; }
+.ui-dlg .ui-dlg-choice input { width: auto; margin: 0; }
+.ui-dlg .ui-dlg-choice small { grid-column: 2; font-size: 11px; }
+.ui-dlg .ui-dlg-choice:has(input:checked) { border-color: var(--accent); background: var(--bg3); }
+.btn.danger-solid { background: var(--red); border-color: var(--red); color: #fff; }
+.btn.danger-solid:hover { filter: brightness(.92); }
+html[data-a11y="on"] .btn.danger-solid { background: var(--danger-fill); border-color: var(--danger-fill); }
+.ro-note-block { margin: 0 0 12px; }
+/* Schnellaktionen je Gerät (gleich in Fenster und Geräteansicht, seit v1.90) */
+.dev-quick { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.dev-quick .btn { display: inline-flex; align-items: center; gap: 5px; }
+.ro-hidden { display: none !important; }
+.umenu-lang { margin-top: 0; }
+.umenu-lang-note { margin-top: 6px; font-size: 12px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.umenu-lang-note.hidden { display: none; }
+.mail-where { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 12px; }
+
+/* Gerät nur ansehen (v1.90): Hinweis oben, Felder als Werte statt als Eingabefelder */
+.dev-view-note { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 10px; margin: 0 0 10px; background: var(--bg3); border-radius: var(--radius); }
+.dev-viewing input:disabled, .dev-viewing select:disabled, .dev-viewing textarea:disabled { background: var(--bg); border-style: dashed; color: var(--fg); opacity: 1; cursor: default; }

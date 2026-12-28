@@ -60,8 +60,135 @@ function authErrorText(msg) {
     const key = prefix + m;
     if (I18N_STRINGS.en[key] !== undefined) return t(key);
   }
-  return m;
+  // Übrige Server-Meldungen (deutsch) über static/srvmsg.js übersetzen (seit v1.90)
+  return typeof srvText === "function" ? srvText(m) : m;
 }
+
+// ---------------------------------------------------------------------------
+// Eigene Dialoge statt confirm()/prompt() des Browsers (seit v1.90): Knöpfe in der
+// Sprache der App, gleiches Aussehen wie die übrigen Dialoge, Esc = Abbrechen,
+// Enter = OK. Alle liefern ein Promise.
+// ---------------------------------------------------------------------------
+let uiDlgDepth = 0;
+function uiDialog(o = {}) {
+  return new Promise((resolve) => {
+    const prevFocus = document.activeElement;
+    const back = el("div", "modal-backdrop ui-dlg");
+    back.style.zIndex = String(2100 + uiDlgDepth++);
+    const box = el("div", "modal ui-dlg-box");
+    box.setAttribute("role", o.input || o.choices || o.copy || o.content ? "dialog" : "alertdialog");
+    box.setAttribute("aria-modal", "true");
+    const titleId = "ui-dlg-t-" + Date.now();
+    const title = el("div", "modal-title", o.title || t(o.danger ? "dlg.title.danger" : o.input ? "dlg.title.input" : "dlg.title.confirm"));
+    title.id = titleId;
+    box.setAttribute("aria-labelledby", titleId);
+    const body = el("div", "modal-body");
+    if (o.message) {
+      const msg = el("p", "ui-dlg-msg", o.message);
+      msg.id = titleId + "-m";
+      box.setAttribute("aria-describedby", msg.id);
+      body.appendChild(msg);
+    }
+    let inp = null;
+    let pick = null;
+    if (o.input || o.copy) {
+      inp = el(o.multiline ? "textarea" : "input");
+      if (!o.multiline) inp.type = o.inputType || "text";
+      inp.value = o.value ?? "";
+      if (o.placeholder) inp.placeholder = o.placeholder;
+      if (o.inputMode) inp.inputMode = o.inputMode;
+      if (o.maxLength) inp.maxLength = o.maxLength;
+      if (o.copy) { inp.readOnly = true; inp.rows = 3; }
+      inp.autocomplete = "off";
+      inp.setAttribute("aria-label", o.message || title.textContent);
+      body.appendChild(inp);
+    }
+    if (o.choices) {
+      pick = el("div", "ui-dlg-choices");
+      pick.setAttribute("role", "radiogroup");
+      o.choices.forEach((c, i) => {
+        const lab = el("label", "ui-dlg-choice");
+        const r = el("input"); r.type = "radio"; r.name = titleId + "-c"; r.value = String(i);
+        if (i === (o.selected ?? 0)) r.checked = true;
+        const tx = el("span", "", c.label);
+        lab.append(r, tx);
+        if (c.hint) lab.appendChild(el("small", "muted", c.hint));
+        pick.appendChild(lab);
+      });
+      body.appendChild(pick);
+    }
+    // Eigener Inhalt: content(body) baut Felder und liefert eine Funktion, die den Wert
+    // zurückgibt (undefined = noch ungültig, Dialog bleibt offen)
+    const getter = o.content ? o.content(body) : null;
+    const foot = el("div", "modal-footer");
+    const bCancel = el("button", "btn", o.cancelText || t(o.copy ? "common.close" : "common.cancel"));
+    bCancel.type = "button";
+    bCancel.setAttribute("data-close", "");
+    foot.appendChild(bCancel);
+    let bOk = null;
+    if (o.copy) {
+      bOk = el("button", "btn primary with-icon", t("dlg.copy"));
+    } else {
+      bOk = el("button", "btn " + (o.danger ? "danger-solid" : "primary"), o.okText || t("dlg.ok"));
+    }
+    bOk.type = "button";
+    bOk.classList.add("ui-dlg-ok");
+    if (!o.alertOnly) foot.appendChild(bOk);
+    box.append(title, body, foot);
+    back.appendChild(box);
+    document.body.appendChild(back);
+    const done = (val) => {
+      uiDlgDepth = Math.max(0, uiDlgDepth - 1);
+      back.remove();
+      try { if (prevFocus && prevFocus.focus) prevFocus.focus(); } catch (_) { /* egal */ }
+      resolve(val);
+    };
+    const ok = async () => {
+      if (o.copy) {
+        try { await navigator.clipboard.writeText(inp.value); toast(t("dlg.copied")); done(true); }
+        catch (_) { inp.focus(); inp.select(); }
+        return;
+      }
+      if (getter) { const v = getter(); if (v !== undefined) done(v); return; }
+      if (pick) { const r = pick.querySelector("input:checked"); done(r ? parseInt(r.value, 10) : null); return; }
+      if (inp) { done(inp.value); return; }
+      done(true);
+    };
+    bOk.onclick = ok;
+    bCancel.onclick = () => done(o.copy ? true : (inp || pick || getter) ? null : false);
+    back.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); bCancel.click(); return; }
+      if (e.key === "Enter" && !(o.multiline && e.target === inp) && e.target.tagName !== "BUTTON") { e.preventDefault(); e.stopPropagation(); ok(); return; }
+      if (e.key === "Tab") {
+        const f = [...box.querySelectorAll("button, input, textarea, select")].filter((x) => !x.disabled && x.offsetParent !== null);
+        if (!f.length) return;
+        const first = f[0], last = f[f.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      }
+    });
+    // Schutz vor dem globalen Esc-Handler (schließt sonst den darunterliegenden Dialog)
+    back.addEventListener("keyup", (e) => e.stopPropagation());
+    setTimeout(() => {
+      const first = getter ? body.querySelector("input, select, textarea") : null;
+      if (first) { first.focus(); if (first.select) first.select(); }
+      else if (inp) { inp.focus(); if (o.copy || o.selectAll) inp.select(); }
+      else if (pick) { (pick.querySelector("input:checked") || pick.querySelector("input")).focus(); }
+      else if (o.danger) bCancel.focus();
+      else bOk.focus();
+    }, 0);
+  });
+}
+/** Ja/Nein-Rückfrage. danger: rote OK-Schaltfläche, Fokus auf Abbrechen. */
+function uiConfirm(message, o = {}) { return uiDialog(Object.assign({ message }, o)); }
+/** Texteingabe; liefert den Text oder null (Abbrechen). */
+function uiPrompt(message, value = "", o = {}) { return uiDialog(Object.assign({ message, value, input: true, selectAll: true }, o)); }
+/** Text zum Kopieren anzeigen (statt prompt() als Kopier-Ersatz). */
+function uiCopy(message, text, o = {}) { return uiDialog(Object.assign({ message, value: text, copy: true, multiline: String(text).length > 80, title: t("dlg.title.copy") }, o)); }
+/** Auswahl aus einer Liste (Radiobuttons); liefert den Index oder null. */
+function uiPick(message, choices, o = {}) { return uiDialog(Object.assign({ message, choices }, o)); }
+/** Nach außen: läuft gerade ein eigener Dialog? (globale Tastenkürzel ruhen dann) */
+function uiDialogOpen() { return uiDlgDepth > 0; }
 
 async function api(path, opts = {}) {
   const headers = Object.assign({}, opts.headers || {});
@@ -357,7 +484,7 @@ async function doLogout() {
 }
 
 // --- Sicherheits-Modal (Konto, Benutzer, Gruppen) ---------------------------
-async function openSecurityModal() {
+async function openSecurityModal(section) {
   await refreshAuthStatus();
   $("#sec-account-info").textContent = S.openAccess
     ? t("sec.users.empty")
@@ -377,6 +504,12 @@ async function openSecurityModal() {
   }
   resetPwEyes($("#modal-security"));
   $("#modal-security").classList.remove("hidden");
+  if (section === "account") {
+    // Aus dem Nutzermenü: „Mein Konto“ aufklappen und dorthin springen
+    const det = $("#sec-account-info").closest("details");
+    if (det) { det.open = true; det.scrollIntoView({ block: "start" }); }
+    setTimeout(() => $("#sec-pw-cur").focus(), 0);
+  }
 }
 
 // E-Mail-Server (SMTP, Admin) – genutzt von der Trap-Benachrichtigung
@@ -700,7 +833,7 @@ async function renderUsers() {
       const bOnlyTotp = el("button", "btn small", t("sec.users.onlytotp"));
       bOnlyTotp.title = t("sec.users.onlytotp.title");
       bOnlyTotp.onclick = async () => {
-        if (!confirm(t("sec.users.onlytotp.confirm", { name: u.username }))) return;
+        if (!(await uiConfirm(t("sec.users.onlytotp.confirm", { name: u.username }), { danger: true }))) return;
         try {
           await api(`/api/users/${u.id}/password/delete`, { method: "POST", json: {} });
           toast(t("sec.users.onlytotp.done", { name: u.username }));
@@ -727,7 +860,7 @@ async function renderUsers() {
     bDel.title = t("sec.users.delete.title");
     bDel.setAttribute("aria-label", bDel.title);
     bDel.onclick = async () => {
-      if (!confirm(t("sec.users.delete.confirm", { name: u.username }))) return;
+      if (!(await uiConfirm(t("sec.users.delete.confirm", { name: u.username }), { danger: true }))) return;
       try {
         await api(`/api/users/${u.id}`, { method: "DELETE" });
         toast(t("sec.users.deleted"));
@@ -739,11 +872,31 @@ async function renderUsers() {
   }
 }
 
-function editUserDialog(u) {
-  const uname = prompt(t("sec.users.username") + ":", u.username);
-  if (uname === null) return;
-  const enabled = confirm(u.username + ": " + t("sec.users.enabled") + "? (OK = " + t("sec.users.enabled") + ")");
-  const body = { username: uname.trim() || u.username, enabled };
+// Benutzer bearbeiten: Name und Status in einem Dialog (seit v1.90; vorher Browser-
+// Rückfragen, bei denen „Abbrechen“ den Benutzer deaktivierte)
+async function editUserDialog(u) {
+  const body = await uiDialog({
+    title: t("sec.users.edit.title"),
+    okText: t("common.save"),
+    content: (box) => {
+      const lab = el("label");
+      lab.appendChild(el("span", "", t("sec.users.username")));
+      const name = el("input"); name.type = "text"; name.value = u.username; name.autocomplete = "off"; name.maxLength = 64;
+      lab.appendChild(name);
+      const sw = el("label", "switch");
+      const cb = el("input"); cb.type = "checkbox"; cb.setAttribute("role", "switch"); cb.checked = u.enabled !== false;
+      sw.append(cb, el("span", "switch-track"), el("span", "switch-text", t("sec.users.enabled.switch")));
+      const hint = el("p", "form-hint", t("sec.users.enabled.hint"));
+      box.append(lab, sw, hint);
+      return () => {
+        const n = name.value.trim();
+        if (!n) { name.focus(); toast(t("sec.users.username.required"), "error"); return undefined; }
+        return { username: n, enabled: cb.checked };
+      };
+    },
+  });
+  if (!body) return;
+  if (body.username === u.username && body.enabled === (u.enabled !== false)) return;
   api(`/api/users/${u.id}`, { method: "PUT", json: body })
     .then(() => { toast(t("sec.users.updated")); renderUsers(); })
     .catch((err) => toast(authErrorText(err.message), "error"));
@@ -810,7 +963,7 @@ async function renderUserGroups() {
     bDel.title = t("sec.groups.delete.title");
     bDel.setAttribute("aria-label", bDel.title);
     bDel.onclick = async () => {
-      if (!confirm(t("sec.groups.delete.confirm", { name: g.name }))) return;
+      if (!(await uiConfirm(t("sec.groups.delete.confirm", { name: g.name }), { danger: true }))) return;
       try { await api(`/api/user-groups/${g.id}`, { method: "DELETE" }); toast(t("sec.groups.deleted")); renderUserGroups(); renderUsers(); }
       catch (err) { toast(authErrorText(err.message), "error"); }
     };
@@ -962,7 +1115,7 @@ async function testLdap() {
       method: "POST",
       json: { username: $("#ldap-test-user").value.trim(), password: $("#ldap-test-pass").value },
     });
-    toast(r.ok ? t("sec.ldap.testok", { msg: r.message }) : t("sec.ldap.testfail", { msg: r.message }), r.ok ? "ok" : "error");
+    toast(r.ok ? t("sec.ldap.testok", { msg: srvText(r.message) }) : t("sec.ldap.testfail", { msg: srvText(r.message) }), r.ok ? "ok" : "error");
   } catch (err) { toast(authErrorText(err.message), "error"); }
 }
 
@@ -1020,7 +1173,7 @@ async function totpEnable() {
 }
 
 async function totpDisable() {
-  const code = prompt(t("sec.totp.code") + ":");
+  const code = await uiPrompt(t("sec.totp.code"), "", { inputMode: "numeric", maxLength: 6, okText: t("sec.totp.disable") });
   if (!code) return;
   try {
     await api("/api/auth/totp/disable", { method: "POST", json: { code: code.trim() } });
@@ -1107,7 +1260,7 @@ function setupSidebarKeys() {
     if (e.key === "ArrowDown") { e.preventDefault(); focusSidebarRow(i + 1); }
     else if (e.key === "ArrowUp") { e.preventDefault(); focusSidebarRow(i - 1); }
   });
-  $("#conn-tree").addEventListener("keydown", (e) => {
+  $("#conn-tree").addEventListener("keydown", async (e) => {
     const row = e.target.closest(".tree-conn");
     if (!row) return;
     const rows = visibleSidebarRows();
@@ -1118,11 +1271,11 @@ function setupSidebarKeys() {
     else if (e.key.toLowerCase() === "e" && e.ctrlKey) {
       e.preventDefault();
       const c = connById(row.dataset.id);
-      if (c) openConnModal(c);
+      if (c && c.can_edit !== false) openConnModal(c);
     } else if (e.key === "Delete") {
       e.preventDefault();
       const c = connById(row.dataset.id);
-      if (c && confirm(t("confirm.delete.conn", { name: c.name }))) {
+      if (c && c.can_edit !== false && (await uiConfirm(t("confirm.delete.conn", { name: c.name }), { danger: true }))) {
         api(`/api/connections/${c.id}`, { method: "DELETE" })
           .then(() => { toast(t("toast.deleted.conn")); loadState(); })
           .catch((err) => toast(err.message, "error"));
@@ -1147,11 +1300,59 @@ function isTyping() {
 }
 
 function closeTopModal() {
+  if (uiDialogOpen()) return;
   const open = [...document.querySelectorAll(".modal-backdrop")].filter(
-    (m) => !m.classList.contains("hidden") && m.id !== "modal-login" && m.id !== "modal-pwchange"
+    (m) => !m.classList.contains("hidden") && m.id !== "modal-login" && m.id !== "modal-pwchange" && !m.classList.contains("ui-dlg")
   );
   const top = open[open.length - 1];
-  if (top) top.classList.add("hidden");
+  if (top) guardedClose(top);
+}
+
+// ---------------------------------------------------------------------------
+// Ungesicherte Eingaben (seit v1.90): Dialoge mit Formular (data-guard) fragen beim
+// Schließen per Esc, „Abbrechen“/„Schließen“ oder Fenster-X nach, wenn der Benutzer
+// etwas eingegeben, aber nicht gespeichert hat. Speichern schließt direkt (ohne Rückfrage).
+// ---------------------------------------------------------------------------
+const GUARD_EXTRA = {
+  // Einstellungen: eigene Änderungsliste statt Eingabe-Ereignissen
+  "modal-appcfg": () => typeof ACFG !== "undefined" && ACFG.changes && Object.keys(ACFG.changes).length > 0,
+};
+function isGuardDirty(m) {
+  if (!m) return false;
+  const extra = GUARD_EXTRA[m.id];
+  if (extra) return !!extra();
+  return m.dataset.dirty === "1";
+}
+function markGuardClean(m) { if (m) delete m.dataset.dirty; }
+async function confirmDiscard(m) {
+  if (!isGuardDirty(m)) return true;
+  const ok = await uiConfirm(t("dlg.discard"), { title: t("dlg.discard.title"), okText: t("dlg.discard.ok"), cancelText: t("dlg.discard.keep"), danger: true });
+  if (ok) markGuardClean(m);
+  return ok;
+}
+async function guardedClose(m) {
+  if (!(await confirmDiscard(m))) return false;
+  m.classList.add("hidden");
+  return true;
+}
+function setupDirtyGuard() {
+  const mark = (e) => {
+    if (!e.isTrusted) return;
+    const tg = e.target;
+    if (!tg || tg.closest("[data-no-guard]") || tg.type === "search" || tg.type === "file") return;
+    const m = tg.closest("[data-guard]");
+    if (m) m.dataset.dirty = "1";
+  };
+  document.addEventListener("input", mark, true);
+  document.addEventListener("change", mark, true);
+  // Beim Öffnen sauber starten
+  const obs = new MutationObserver((list) => {
+    for (const r of list) {
+      const m = r.target;
+      if (m.dataset && m.dataset.guard !== undefined && !m.classList.contains("hidden") && r.oldValue && r.oldValue.split(/\s+/).includes("hidden")) markGuardClean(m);
+    }
+  });
+  document.querySelectorAll("[data-guard]").forEach((m) => obs.observe(m, { attributes: true, attributeFilter: ["class"], attributeOldValue: true }));
 }
 
 function setupGlobalKeys() {
@@ -1229,11 +1430,12 @@ function renderTree() {
     const bDel = iconEl("button", "btn icon", "trash-2"); bDel.title = t("common.delete");
     bDel.onclick = async (e) => {
       e.stopPropagation();
-      if (!confirm(t("confirm.delete.conn", { name: c.name }))) return;
+      if (!(await uiConfirm(t("confirm.delete.conn", { name: c.name }), { danger: true }))) return;
       try { await api(`/api/connections/${c.id}`, { method: "DELETE" }); await loadState(); toast(t("toast.deleted.conn")); }
       catch (err) { toast(err.message, "error"); }
     };
-    acts.append(bEdit, bDel);
+    // Nur anbieten, was der Server auch erlaubt (Besitzer oder Admin)
+    if (c.can_edit !== false) acts.append(bEdit, bDel);
     row.appendChild(acts);
     row.onclick = () => openConnFor(c);
     return row;
@@ -1263,11 +1465,11 @@ function renderTree() {
     bDel.title = t("common.delete");
     bDel.onclick = async (e) => {
       e.stopPropagation();
-      if (!confirm(t("confirm.delete.group", { name: g.name }))) return;
+      if (!(await uiConfirm(t("confirm.delete.group", { name: g.name }), { danger: true }))) return;
       try { await api(`/api/groups/${g.id}`, { method: "DELETE" }); await loadState(); toast(t("toast.deleted.group")); }
       catch (err) { toast(err.message, "error"); }
     };
-    head.append(bEdit, bDel);
+    if (g.can_manage !== false) head.append(bEdit, bDel);
     const items = el("div", "tree-items");
     if (collapsed.has(g.id)) items.style.display = "none";
     for (const c of grouped.get(g.id)) items.appendChild(makeConnRow(c));
@@ -1417,7 +1619,8 @@ function newConnForDevice(d) {
   openConnModal({ name: d.name, protocol: proto, host: d.host, port: ac.port || { ssh: 22, telnet: 23, rdp: 3389, vnc: 5900 }[proto], username: ac.username || "", bind_device: d.interface || null });
 }
 
-function openDeviceDetails(d) {
+async function openDeviceDetails(d) {
+  if (DEV.sel !== d.id && !(await devLeaveOk())) return;
   DEV.sel = d.id;
   DEV.view = "device";
   DEV.tab = "general";
@@ -1578,7 +1781,7 @@ async function renderDeviceView(entry, root, initial) {
     const scroll = root.scrollTop;
     root.innerHTML = "";
     drawDevViewHead(root, d, false, r.read_only, entry);
-    root.appendChild(devViewAvailability(a, h24, h30));
+    root.appendChild(devViewAvailability(a, h24, h30, d));
     root.appendChild(devViewValues(d));
     // Messwerte, Schwellen und Alarme wie im Überwachungs-Reiter (nur lesend für Nicht-Admins)
     const met = devMetricsBlock(d);
@@ -1602,6 +1805,8 @@ function drawDevViewHead(root, d, loading, ro, entry) {
   dot.setAttribute("role", "img");
   dot.setAttribute("aria-label", t(`dev.status.${devStatus(d)}`));
   name.append(dot, document.createTextNode(d.name));
+  const mark = devAlarmMark(d, 16);
+  if (mark) name.appendChild(mark);
   if (d.demo) name.appendChild(el("span", "demo-badge", t("demo.badge")));
   txt.appendChild(name);
   txt.appendChild(el("div", "muted", [d.host, d.group, d.kind_effective ? t("kind." + d.kind_effective) : ""].filter(Boolean).join(" · ")));
@@ -1609,18 +1814,9 @@ function drawDevViewHead(root, d, loading, ro, entry) {
   head.appendChild(txt);
   if (!loading) {
     const acts = el("div", "devview-actions");
-    for (const c of connsForDevice(d).slice(0, 2)) {
-      const proto = c.protocol || "ssh";
-      const b = iconButton("btn with-icon", proto === "rdp" ? "monitor" : proto === "vnc" ? "screen-share" : "square-terminal", t("side.dev.act.conn", { name: `${c.name} (${proto.toUpperCase()})` }), proto.toUpperCase());
-      b.onclick = () => openConnFor(c);
-      acts.appendChild(b);
-    }
-    const web = webUrlOf(d);
-    if (web) {
-      const b = iconButton("btn with-icon", "external-link", `${t("side.dev.act.web")}\n${web}`, t("devview.web"));
-      b.onclick = () => window.open(web, "_blank", "noopener,noreferrer");
-      acts.appendChild(b);
-    }
+    // Gleiche Aktionen wie im Fenster „Geräte & Überwachung“ (devQuickActions)
+    const quick = devQuickActions(d, "view");
+    while (quick.firstChild) acts.appendChild(quick.firstChild);
     if (!ro) {
       const bPoll = iconButton("btn with-icon", "refresh-cw", t("dev.poll.title"), t("dev.poll"));
       bPoll.onclick = async () => {
@@ -1639,22 +1835,21 @@ function drawDevViewHead(root, d, loading, ro, entry) {
       };
       acts.appendChild(bPoll);
     }
-    const bWin = iconButton("btn icon", "maximize", t("side.dev.act.details"));
-    bWin.onclick = () => openDeviceDetails(d);
-    acts.appendChild(bWin);
     head.appendChild(acts);
   }
   root.appendChild(head);
 }
 
 // Abschnitt Verfügbarkeit: Zustand seit, Kennzahlen je Zeitraum, 24-h-Streifen, 30 Tage, Ausfälle
-function devViewAvailability(a, h24, h30) {
+function devViewAvailability(a, h24, h30, d) {
   const card = el("section", "devview-card devview-avail");
   card.appendChild(el("h3", "devview-title", t("devview.avail.title")));
   // Zustand jetzt
   const now = el("div", `devview-state ${a.state}`);
   const since = a.since ? (a.since_exact ? t("devview.since", { t: fmtTime(a.since), d: fmtDur(a.now - a.since) }) : t("devview.since.min", { d: fmtDur(a.now - a.since) })) : "";
-  now.innerHTML = `<span class="status-dot ${a.state}"></span><b>${esc(t("dev.status." + a.state))}</b>${since ? ` <span class="muted">${esc(since)}</span>` : ""}`;
+  const alv = devAlarm(d);
+  now.innerHTML = `<span class="status-dot ${a.state}"></span><b>${esc(t("dev.status." + a.state))}</b>${since ? ` <span class="muted">${esc(since)}</span>` : ""}` +
+    (alv ? `<span class="alarm-mark ${alv} devview-alarm">${icon(ALARM_ICON[alv], 15)} <b>${esc(devAlarmText(d))}</b></span>` : "");
   card.appendChild(now);
   if (!a.first) {
     card.appendChild(el("div", "muted dev-placeholder", t("devview.avail.empty")));
@@ -1718,7 +1913,7 @@ function devViewAvailability(a, h24, h30) {
       const row = el("tr", (o.end ? "" : "outage-open") + (i >= LIMIT ? " out-more hidden" : ""));
       const end = o.end ? fmtTime(o.end) : t("devview.ongoing");
       row.innerHTML = `<td>${esc(fmtTime(o.start))}</td><td>${esc(end)}</td><td class="num">${o.approx ? "≈ " : ""}${esc(fmtDur(o.secs))}</td>` +
-        `<td>${o.error ? esc(o.error) : `<span class="muted">${esc(o.approx ? t("devview.approx") : "–")}</span>`}</td>`;
+        `<td>${o.error ? esc(srvText(o.error)) : `<span class="muted">${esc(o.approx ? t("devview.approx") : "–")}</span>`}</td>`;
       if (o.approx) row.title = t("devview.approx.tip");
       tb.appendChild(row);
     });
@@ -1810,7 +2005,7 @@ function devViewValues(d) {
   if (s.reach_ok != null) how.push(`${t("dev.status.how.reach")} ${s.reach_ok ? "✓" : "✗"}`);
   add(t("devview.v.checks"), how.join(" · "));
   add(t("devview.v.interval"), d.check_interval ? ivLabel(d.check_interval) : d.demo ? "" : t("dev.status.off"));
-  if (s.error && devStatus(d) !== "up") add(t("devview.v.error"), s.error);
+  if (s.error && devStatus(d) !== "up") add(t("devview.v.error"), srvText(s.error));
   add(t("devview.v.uptime"), s.uptime);
   if (s.ifs_up != null || s.ifs_down != null) add(t("devview.v.ifs"), t("devview.v.ifs.val", { u: s.ifs_up ?? 0, d: s.ifs_down ?? 0 }));
   add(t("dev.f.vendor"), [d.vendor, d.model].filter(Boolean).join(" "));
@@ -1992,6 +2187,8 @@ const UserMenu = {
     head.append(named ? S.username : t("umenu.personal"));
     if (named && S.isAdmin) head.append(el("span", "muted", "(Admin)"));
     $("#umenu-where").textContent = t(named ? "umenu.where.account" : "umenu.where.local");
+    $("#umenu-account").classList.toggle("hidden", !named);
+    fillLangSelect($("#umenu-lang"));
     A11y.apply();
     Theme.updateButtons();
   },
@@ -2026,10 +2223,10 @@ const UserMenu = {
       bs[n].focus();
     });
     $("#umenu-a11y").onchange = (e) => A11y.set(e.target.checked);
-    $("#umenu-more").onclick = () => {
+    $("#umenu-lang").onchange = (e) => changeUiLang(e.target);
+    $("#umenu-account").onclick = () => {
       this.close(false);
-      toggleHelp(true);
-      showHelpTab("prefs");
+      openSecurityModal("account");
     };
     menu.addEventListener("keydown", (e) => {
       if (e.key === "Escape") { e.stopPropagation(); this.close(); }
@@ -2200,20 +2397,11 @@ async function savePrefs(change) {
   S.uiPrefs = { lang: r.ui_lang || "", theme: r.ui_theme || "", a11y: !!r.ui_a11y };
 }
 
-// Hilfe → Tab „Persönlich“: Sprache und Farbschema festlegen
-function buildPrefs() {
-  const wrap = $("#help-prefs");
-  wrap.innerHTML = "";
-  wrap.append(el("p", "prefs-intro", t(prefsOnAccount() ? "prefs.intro" : "prefs.intro.local")));
-
-  // Sprache
+// Sprache der Oberfläche (Nutzermenü; bis v1.89 auch Hilfe → „Persönlich“)
+function fillLangSelect(sel) {
   let fixed = "";
   try { fixed = localStorage.getItem("avpilot_lang") || ""; } catch (_) { /* privat */ }
-  const langLbl = el("label", "prefs-field");
-  langLbl.append(el("span", "", t("prefs.lang")));
-  const sel = el("select");
-  sel.id = "prefs-lang";
-  sel.title = t("prefs.lang.title");
+  sel.innerHTML = "";
   const optAuto = el("option", "", t("prefs.lang.auto", { lang: UI_LANG_NAMES[browserLang()] }));
   optAuto.value = "";
   sel.append(optAuto);
@@ -2224,70 +2412,39 @@ function buildPrefs() {
     sel.append(o);
   }
   sel.value = fixed;
-  langLbl.append(sel);
-  const reloadNote = el("div", "prefs-note hidden");
-  reloadNote.id = "prefs-reload";
-  sel.onchange = async () => {
-    const lang = sel.value;
-    try {
-      await savePrefs({ lang });
-    } catch (e) {
-      toast(e.message, "error");
-      sel.value = fixed;
-      return;
-    }
-    fixed = lang;
-    try {
-      if (lang) localStorage.setItem("avpilot_lang", lang);
-      else localStorage.removeItem("avpilot_lang");
-    } catch (_) { /* privat */ }
-    const target = lang || browserLang();
-    if (target === LANG) { reloadNote.classList.add("hidden"); toast(t("prefs.saved")); return; }
-    const doReload = () => {
-      try { sessionStorage.setItem("avpilot_open_prefs", "1"); } catch (_) { /* egal */ }
-      location.reload();
-    };
-    if (!S.tabs.length) { doReload(); return; }
-    // Offene Verbindungen nicht ungefragt trennen
-    reloadNote.innerHTML = "";
-    const btn = el("button", "btn primary", t("prefs.reload.btn"));
-    btn.type = "button";
-    btn.title = t("prefs.reload.title");
-    btn.onclick = doReload;
-    reloadNote.append(el("span", "", t("prefs.reload.hint", { n: S.tabs.length })), btn);
-    reloadNote.classList.remove("hidden");
-  };
+  sel.dataset.fixed = fixed;
+}
 
-  // Farbschema
-  const themeLbl = el("div", "prefs-field");
-  themeLbl.append(el("span", "prefs-label", t("prefs.theme")));
-  const seg = el("div", "seg prefs-theme");
-  seg.setAttribute("role", "group");
-  seg.setAttribute("aria-label", t("prefs.theme"));
-  for (const [val, ic, key] of [["light", "sun", "theme.light"], ["auto", "sun-moon", "prefs.theme.auto"], ["dark", "moon", "theme.dark"]]) {
-    const b = el("button", "btn");
-    b.type = "button";
-    b.dataset.prefsTheme = val;
-    b.title = t(val === "auto" ? "theme.autoos" : key);
-    b.innerHTML = inlineIcon(ic, 16) + esc(t(key));
-    b.classList.toggle("active", Theme.mode === val);
-    b.onclick = () => Theme.set(val);
-    seg.append(b);
+async function changeUiLang(sel) {
+  const lang = sel.value;
+  const note = $("#umenu-lang-note");
+  try {
+    await savePrefs({ lang });
+  } catch (e) {
+    toast(e.message, "error");
+    sel.value = sel.dataset.fixed || "";
+    return;
   }
-  themeLbl.append(seg);
-
-  // Barrierefreiheit
-  const a11yField = el("div", "prefs-field");
-  a11yField.append(el("span", "prefs-label", t("a11y.title")));
-  const sw = makeSwitch("prefs-a11y", A11y.on, t("a11y.label"));
-  sw.input.setAttribute("aria-describedby", "prefs-a11y-hint");
-  sw.input.onchange = () => A11y.set(sw.input.checked);
-  const hint = el("div", "form-hint", t("a11y.hint"));
-  hint.id = "prefs-a11y-hint";
-  a11yField.append(sw.label, hint);
-
-  const where = el("p", "muted prefs-where", t(prefsOnAccount() ? "prefs.where.account" : "prefs.where.local"));
-  wrap.append(langLbl, reloadNote, themeLbl, a11yField, where);
+  sel.dataset.fixed = lang;
+  try {
+    if (lang) localStorage.setItem("avpilot_lang", lang);
+    else localStorage.removeItem("avpilot_lang");
+  } catch (_) { /* privat */ }
+  const target = lang || browserLang();
+  if (target === LANG) { note.classList.add("hidden"); toast(t("prefs.saved")); return; }
+  const doReload = () => {
+    try { sessionStorage.setItem("avpilot_open_umenu", "1"); } catch (_) { /* egal */ }
+    location.reload();
+  };
+  if (!S.tabs.length) { doReload(); return; }
+  // Offene Verbindungen nicht ungefragt trennen
+  note.innerHTML = "";
+  const btn = el("button", "btn primary small", t("prefs.reload.btn"));
+  btn.type = "button";
+  btn.title = t("prefs.reload.title");
+  btn.onclick = doReload;
+  note.append(el("span", "", t("prefs.reload.hint", { n: S.tabs.length })), btn);
+  note.classList.remove("hidden");
 }
 
 // ---------------------------------------------------------------------------
@@ -2376,9 +2533,9 @@ function currentFontSize() {
   return Math.min(28, Math.max(8, parseInt(localStorage.getItem(FONT_KEY)) || 14));
 }
 
-function openTerminalTab(conn) {
+async function openTerminalTab(conn) {
   const isTelnet = (conn.protocol || "ssh") === "telnet";
-  if (isTelnet && !confirm(t("telnet.warn"))) return;
+  if (isTelnet && !(await uiConfirm(t("telnet.warn"), { danger: true, okText: t("dev.quick.connect", { p: "Telnet" }) }))) return;
 
   const pane = el("div", "pane");
   if (isTelnet) {
@@ -2482,7 +2639,7 @@ function openTerminalTab(conn) {
       p.ws = ws;
       ws.binaryType = "arraybuffer";
       ws.onopen = () => p.fitAndNotify();
-      ws.onmessage = (ev) => term.write(new Uint8Array(ev.data));
+      ws.onmessage = (ev) => term.write(srvTermBytes(new Uint8Array(ev.data)));
       ws.onclose = () => term.write("\r\n\x1b[2m" + t("term.wsclosed") + "\x1b[0m\r\n");
       ws.onerror = () => term.write("\r\n\x1b[1;31m" + t("term.wserror") + "\x1b[0m\r\n");
     })();
@@ -2713,7 +2870,7 @@ function firmwareNicCell(srv, nic, key, label) {
     if (st.error) {
       const e = el("span", "fw-nic-state err", "");
       e.innerHTML = inlineIcon("triangle-alert") + " " + esc(t("fw.nic.error"));
-      e.title = st.error;
+      e.title = srvText(st.error);
       td.appendChild(e);
     } else if (st.waiting) {
       const w = el("span", "fw-nic-state wait", t("fw.nic.waiting"));
@@ -2791,7 +2948,7 @@ function toggleFirmwareUrls(row, f) {
       bCopy.title = t("fw.urls.copy");
       bCopy.onclick = async () => {
         try { await navigator.clipboard.writeText(u.url); toast(t("fw.urls.copied")); }
-        catch (_) { prompt(t("fw.urls.copy"), u.url); }
+        catch (_) { uiCopy(t("fw.urls.copy"), u.url); }
       };
       line.append(el("span", "fw-url-label", u.label), code, bCopy);
       box.appendChild(line);
@@ -2804,6 +2961,7 @@ function openFirmwareModal(tab) {
   loadFirmwareServers();
   renderFirmware();
   document.querySelectorAll("#modal-firmware .admin-only").forEach((n) => n.classList.toggle("hidden", !S.isAdmin));
+  $("#fw-ro-note").classList.toggle("hidden", !!S.isAdmin);
   $("#modal-firmware").classList.remove("hidden");
   let last = "repo";
   try { last = localStorage.getItem("avpilot_fw_tab") || "repo"; } catch (_) {}
@@ -2844,7 +3002,7 @@ async function renderFirmware() {
       const bDel = iconEl("button", "btn small danger", "trash-2");
       bDel.title = t("fw.delete");
       bDel.onclick = async () => {
-        if (!confirm(t("fw.delete.confirm", { name: f.filename }))) return;
+        if (!(await uiConfirm(t("fw.delete.confirm", { name: f.filename }), { danger: true }))) return;
         try {
           const r = await api(`/api/firmware/${f.id}`, { method: "DELETE" });
           if (r && r.services_stopped && r.services_stopped.length) toast(t("fw.svc.emptystop", { svc: r.services_stopped.join(", ") }));
@@ -2883,7 +3041,7 @@ async function uploadFirmware() {
       body: file,
     });
     const j = await r.json();
-    if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+    if (!r.ok) throw new Error(srvText(j.error) || `HTTP ${r.status}`);
     let status = t("fw.uploaded", { name: j.filename });
     if (j.services_started && j.services_started.length) status += " · " + t("fw.svc.started", { svc: j.services_started.join(" + ") });
     $("#fw-upload-status").textContent = status;
@@ -3091,7 +3249,7 @@ async function planFwInstall() {
   }
   const f = FWI.files.find((x) => x.id === firmware_id);
   const when = at ? fmtTime(at) : t("fwi.when.now");
-  if (!confirm(t("fwi.plan.confirm", { n: device_ids.length, fw: `${f.device_type} ${f.version}`, when }))) return;
+  if (!(await uiConfirm(t("fwi.plan.confirm", { n: device_ids.length, fw: `${f.device_type} ${f.version}`, when })))) return;
   const btn = $("#btn-fwi-plan");
   btn.disabled = true;
   try {
@@ -3124,7 +3282,7 @@ function fwiJobTable(jobs, opts) {
       b.title = t("fwi.cancel");
       b.onclick = async (e) => {
         e.stopPropagation();
-        if (!confirm(t("fwi.cancel.confirm", { dev: j.device_name }))) return;
+        if (!(await uiConfirm(t("fwi.cancel.confirm", { dev: j.device_name }), { danger: true }))) return;
         try { await api(`/api/firmware/install/${j.id}/cancel`, { method: "POST" }); loadFwInstall(false); } catch (err) { toast(err.message, "error"); }
       };
       td.appendChild(b);
@@ -3187,7 +3345,7 @@ async function showFwJob(id, refresh) {
   box.innerHTML = "";
   const head = el("div", "fwl-head");
   head.innerHTML = `<span class="fwl-title"><b>${esc(j.device_name)}</b> (${esc(j.host)}) · ${esc(j.fw_type)} ${esc(j.fw_version)} · <span class="fwi-st ${fwiStatusCls(j.status)}">${esc(fwiStatusText(j.status))}</span></span>` +
-    (j.error ? `<div class="fwl-err">${inlineIcon("triangle-alert")} ${esc(j.error)}</div>` : "");
+    (j.error ? `<div class="fwl-err">${inlineIcon("triangle-alert")} ${esc(srvText(j.error))}</div>` : "");
   const acts = el("div", "fwl-acts");
   const bExp = iconEl("button", "btn small with-icon", "file-down");
   bExp.appendChild(el("span", "", t("fwl.export.one")));
@@ -3199,7 +3357,7 @@ async function showFwJob(id, refresh) {
     bRe.appendChild(el("span", "", t("fwl.retry")));
     bRe.title = t("fwl.retry.title");
     bRe.onclick = async () => {
-      if (!confirm(t("fwl.retry.confirm", { dev: j.device_name, fw: `${j.fw_type} ${j.fw_version}` }))) return;
+      if (!(await uiConfirm(t("fwl.retry.confirm", { dev: j.device_name, fw: `${j.fw_type} ${j.fw_version}` })))) return;
       try { const r = await api(`/api/firmware/install/${j.id}/retry`, { method: "POST" }); FWI.sel = r.id; loadFwInstall(false); } catch (e) { toast(e.message, "error"); }
     };
     acts.appendChild(bRe);
@@ -3237,7 +3395,7 @@ function renderFwTemplates() {
     const bDel = iconEl("button", "btn small danger", "trash-2");
     bDel.title = t("fwt.delete");
     bDel.onclick = async () => {
-      if (!confirm(t("fwt.delete.confirm", { name: tp.name }))) return;
+      if (!(await uiConfirm(t("fwt.delete.confirm", { name: tp.name }), { danger: true }))) return;
       try { await api(`/api/firmware/templates/${tp.id}`, { method: "DELETE" }); await loadFwInstall(true); } catch (e) { toast(e.message, "error"); }
     };
     row.append(meta, bEd, bDel);
@@ -3441,7 +3599,7 @@ function updateMultiCount() {
 
 // Ergebnis einer Verbindung als Text: Ausgabe, Fehlerausgabe, Hinweise (Exit-Status, Zeitlimit, gekürzt)
 function multiResultText(res) {
-  if (res.error) return res.error;
+  if (res.error) return srvText(res.error);
   const parts = [];
   if (res.timed_out) parts.push(t("multi.timeout", { s: res.timeout_secs }));
   else if (res.exit_status !== undefined && res.exit_status !== 0) parts.push(t("multi.exit", { code: res.exit_status }));
@@ -3667,7 +3825,7 @@ function daExchange(x) {
 
 function daErrorBox(err, id) {
   const box = el("div", "da-err");
-  box.appendChild(el("div", "da-err-msg", err.message));
+  box.appendChild(el("div", "da-err-msg", srvText(err.message)));
   const hint = t("devapi.err." + err.code);
   if (hint && hint !== "devapi.err." + err.code) box.appendChild(el("div", "form-hint", hint));
   if (id) {
@@ -3688,7 +3846,7 @@ function devApiForgetCertButton() {
   b.id = "btn-devapi-cert-forget";
   b.onclick = async () => {
     const d = DA.cur;
-    if (!confirm(t("devapi.cert.confirm", { name: d.name, host: d.host }))) return;
+    if (!(await uiConfirm(t("devapi.cert.confirm", { name: d.name, host: d.host })))) return;
     try {
       const r = await api(`/api/devapi/${encodeURIComponent(d.id)}/cert`, { method: "DELETE" });
       toast(t("devapi.cert.forgotten"));
@@ -3864,7 +4022,7 @@ async function devApiAuto() {
   try {
     let r = await api(`/api/devapi/${encodeURIComponent(DA.cur.id)}/setup`, { method: "POST", json: devApiBody() });
     // nur ein unverschlüsselter Port: erst nach ausdrücklicher Bestätigung einrichten
-    if (r.error && r.error.code === "insecure_http" && confirm(t("devapi.http.confirm", { port: r.port }))) {
+    if (r.error && r.error.code === "insecure_http" && (await uiConfirm(t("devapi.http.confirm", { port: r.port })))) {
       r = await api(`/api/devapi/${encodeURIComponent(DA.cur.id)}/setup`, { method: "POST", json: { ...devApiBody(), allow_http: true } });
     }
     if (r.device) await devApiReloadCur(r.device);
@@ -3893,7 +4051,7 @@ async function devApiDeviceSetup() {
   if (!conn) { toast(t("devapi.dev.noconn"), "error"); return; }
   if (!user || pass.length < 6) { toast(t("devapi.dev.needcreds"), "error"); return; }
   const reboot = $("#devapi-reboot").checked;
-  if (!confirm(t("devapi.dev.confirm", { name: d.name, host: d.host, user }) + (reboot ? "\n\n" + t("devapi.dev.confirm.reboot") : ""))) return;
+  if (!(await uiConfirm(t("devapi.dev.confirm", { name: d.name, host: d.host, user }) + (reboot ? "\n\n" + t("devapi.dev.confirm.reboot") : "")))) return;
   const btn = $("#btn-devapi-macro");
   btn.disabled = true;
   try {
@@ -3903,7 +4061,7 @@ async function devApiDeviceSetup() {
     box.classList.toggle("ok", !!r.ok);
     box.innerHTML = "";
     box.appendChild(el("div", "devapi-res-title", r.ok ? t(r.status === "already" ? "devapi.dev.already" : "devapi.dev.done") : t("devapi.dev.fail")));
-    if (r.error) box.appendChild(el("div", "da-err-msg", r.error));
+    if (r.error) box.appendChild(el("div", "da-err-msg", srvText(r.error)));
     if (r.transcript) {
       const pre = el("pre", "multi-output");
       pre.textContent = r.transcript;
@@ -4565,7 +4723,10 @@ function makeAppWindow(name, opts) {
   });
   root.querySelector("[data-win-min]").onclick = w.minimize;
   root.querySelector("[data-win-max]").onclick = w.toggleMax;
-  root.querySelector("[data-win-close]").onclick = w.close;
+  root.querySelector("[data-win-close]").onclick = async () => {
+    if (opts.beforeClose && !(await opts.beforeClose())) return;
+    w.close();
+  };
   task.onclick = w.open;
   window.addEventListener("resize", () => { if (w.state === "open") apply(); });
   return w;
@@ -4583,6 +4744,7 @@ function devWin() {
       button: "#btn-devices",
       onShow: (was) => { if (was === "min") devLiveRefresh(); startDevLive(); },
       onHide: stopDevLive,
+      beforeClose: devLeaveOk,
     });
   }
   return DEVWIN;
@@ -4711,6 +4873,30 @@ function devDotCls(d) {
   return `status-dot ${devStatus(d)}${devStale(d) ? " stale" : ""}`;
 }
 
+// Offene Alarme eines Geräts (GET /api/devices → alarm): crit/warn = mindestens ein
+// unquittierter Alarm, ack = alle offenen Alarme quittiert, "" = kein offener Alarm.
+// Steht immer NEBEN dem Status-Punkt: der Punkt zeigt weiter die Erreichbarkeit.
+const ALARM_ICON = { crit: "bell-ring", warn: "triangle-alert", ack: "check-check" };
+function devAlarm(d) {
+  return (d && d.alarm && d.alarm.level) || "";
+}
+function devAlarmText(d) {
+  const lv = devAlarm(d);
+  if (!lv) return "";
+  const a = d.alarm;
+  return t(`alarm.lv.${lv}`) + (a.crit + a.warn > 1 ? ` (${t("alarm.n", { n: a.crit + a.warn })})` : "");
+}
+function devAlarmMark(d, size = 13) {
+  const lv = devAlarm(d);
+  if (!lv) return null;
+  const m = el("span", `alarm-mark ${lv}`);
+  m.setAttribute("role", "img");
+  m.setAttribute("aria-label", devAlarmText(d));
+  m.title = devAlarmText(d);
+  m.innerHTML = icon(ALARM_ICON[lv], size);
+  return m;
+}
+
 // Text für Tooltip/Statuszeile: Zustand, Art der Prüfung, Zeitpunkt der letzten Prüfung
 function devStatusText(d) {
   const s = d.status;
@@ -4723,13 +4909,16 @@ function devStatusText(d) {
   } else if (st === "unknown" && !d.demo && d.check_interval === 0) {
     txt += ` · ${t("dev.status.off")}`;
   }
+  if (devAlarm(d)) txt += `\n${devAlarmText(d)}`;
   return txt;
 }
 
 function fillDevHeadStatus(box, d) {
   box.className = `dev-head-status ${devStatus(d)}`;
-  box.innerHTML = `<span class="${devDotCls(d)}"></span> ${esc(t(`dev.status.${devStatus(d)}`))}`;
-  box.title = devStatusText(d) + (d.status && d.status.error && devStatus(d) !== "up" ? `\n${d.status.error}` : "");
+  const lv = devAlarm(d);
+  box.innerHTML = `<span class="${devDotCls(d)}"></span> ${esc(t(`dev.status.${devStatus(d)}`))}` +
+    (lv ? ` <span class="alarm-mark ${lv}">${icon(ALARM_ICON[lv], 13)} ${esc(devAlarmText(d))}</span>` : "");
+  box.title = devStatusText(d) + (d.status && d.status.error && devStatus(d) !== "up" ? `\n${srvText(d.status.error)}` : "");
 }
 
 function devMatches(d, q) {
@@ -4857,6 +5046,8 @@ function devRowContent(row, d) {
   dot.setAttribute("role", "img");
   dot.setAttribute("aria-label", t(`dev.status.${devStatus(d)}`));
   row.appendChild(dot);
+  const mark = devAlarmMark(d);
+  if (mark) row.appendChild(mark);
   const glyph = el("span", "dev-row-icon");
   const first = primaryStd(d.standards);
   glyph.innerHTML = first ? `<span class="av-dot ${avCls(first)}">${icon(AV_BY_KEY[first].icon, 14)}</span>` : icon("server", 15);
@@ -4875,7 +5066,9 @@ function devRow(d, depth) {
   row.style.paddingLeft = `${10 + depth * 14}px`;
   row.title = `${d.name} – ${d.host}\n${devStatusText(d)}${d.demo ? `\n${t("demo.badge.title")}` : ""}`;
   devRowContent(row, d);
-  const select = () => {
+  const select = async () => {
+    if (DEV.sel === d.id && DEV.view === "device") return;
+    if (!(await devLeaveOk())) return;
     DEV.sel = d.id;
     DEV.view = "device";
     DEV.clear = new Set();
@@ -4927,6 +5120,7 @@ function renderDevDetail() {
     head.appendChild(s);
   }
   pane.appendChild(head);
+  if (d.id) pane.appendChild(devQuickActions(d, "window"));
   // Standards-Beschreibung
   if ((d.standards || []).length) {
     const info = el("div", "dev-std-info");
@@ -4955,7 +5149,7 @@ function renderDevDetail() {
       b.title = t("dev.tab.streams.title");
       if (d.stream_count) b.appendChild(el("span", "dev-tab-count", String(d.stream_count)));
     }
-    b.onclick = () => { DEV.tab = tb; renderDevDetail(); };
+    b.onclick = async () => { if (DEV.tab === tb || !(await devLeaveOk(true))) return; DEV.tab = tb; renderDevDetail(); };
     tabs.appendChild(b);
   }
   pane.appendChild(tabs);
@@ -4970,7 +5164,91 @@ function renderDevDetail() {
   } else {
     body.appendChild(devForm(d));
     if (DEV.ro) makeReadOnly(body);
+    else if (d.id && DEV.editing !== d.id) devViewMode(body, d);
+    else if (d.id) markEditing(pane, d);
   }
+}
+
+// ---------------------------------------------------------------------------
+// Ansehen und Bearbeiten (seit v1.90): Ein Klick auf ein Gerät zeigt es überall gleich an
+// (Baum, Inventar, Alarme) – zuerst nur zum Ansehen. „Bearbeiten“ schaltet die Felder frei;
+// Wechsel zu einem anderen Gerät/Reiter oder Schließen fragt bei ungesicherten Änderungen nach.
+// ---------------------------------------------------------------------------
+function devViewMode(body, d) {
+  body.querySelectorAll("input, select, textarea").forEach((n) => {
+    if (n.closest(".dev-hist, .dev-metrics, [data-ro-ok]")) return;
+    n.disabled = true;
+  });
+  body.querySelectorAll(".dev-std-opt, .dev-form .btn.small").forEach((n) => { if (!n.dataset.roOk && !n.closest(".dev-hist, .dev-metrics")) n.classList.add("ro-hidden"); });
+  body.classList.add("dev-viewing");
+  const startEdit = () => { DEV.editing = d.id; DEV.clear = new Set(); renderDevDetail(); };
+  // Oben ein Hinweis mit „Bearbeiten“, damit man nicht erst bis zur Knopfleiste scrollen muss
+  const top = el("div", "dev-view-note");
+  top.appendChild(el("span", "muted small", t("dev.view.note")));
+  const bTop = iconButton("btn small primary with-icon", "pencil", t("dev.edit.title"), t("dev.edit"), 14);
+  bTop.onclick = startEdit;
+  top.appendChild(bTop);
+  body.prepend(top);
+  const bar = body.querySelector(".dev-actions");
+  if (bar) {
+    bar.querySelectorAll("button").forEach((b) => { if (!b.dataset.viewOk) b.classList.add("hidden"); });
+    const bEdit = iconButton("btn primary with-icon", "pencil", t("dev.edit.title"), t("dev.edit"));
+    bEdit.onclick = startEdit;
+    bar.prepend(bEdit);
+  }
+  const pane = $("#dev-detail");
+  delete pane.dataset.guard;
+  markGuardClean(pane);
+}
+function markEditing(pane, d) {
+  pane.dataset.guard = "";
+  markGuardClean(pane);
+  const bar = pane.querySelector(".dev-actions");
+  if (bar) {
+    const bDone = iconButton("btn with-icon", "x", t("dev.edit.end.title"), t("dev.edit.end"));
+    bDone.onclick = async () => { if (!(await devLeaveOk(true))) return; DEV.editing = null; renderDevDetail(); };
+    bar.appendChild(bDone);
+  }
+}
+/** Darf die Gerätebearbeitung verlassen werden? keepEditing: im Bearbeitungsmodus bleiben (Reiterwechsel). */
+async function devLeaveOk(keepEditing = false) {
+  const pane = $("#dev-detail");
+  if (!DEV.editing || !pane || pane.dataset.guard === undefined) { if (!keepEditing) DEV.editing = null; return true; }
+  if (!(await confirmDiscard(pane))) return false;
+  if (!keepEditing) DEV.editing = null;
+  return true;
+}
+/** Gleiche Schnellaktionen für ein Gerät, wo immer es gezeigt wird (Seitenleiste, Fenster, Geräteansicht). */
+function devQuickActions(d, where) {
+  const box = el("div", "dev-quick");
+  for (const c of connsForDevice(d).slice(0, 2)) {
+    const proto = c.protocol || "ssh";
+    const b = iconButton("btn small with-icon", proto === "rdp" ? "monitor" : proto === "vnc" ? "screen-share" : "square-terminal",
+      t("side.dev.act.conn", { name: `${c.name} (${proto.toUpperCase()})` }), t("dev.quick.connect", { p: proto.toUpperCase() }), 14);
+    b.dataset.roOk = "1";
+    b.onclick = () => openConnFor(c);
+    box.appendChild(b);
+  }
+  const web = webUrlOf(d);
+  if (web) {
+    const b = iconButton("btn small with-icon", "external-link", t("side.dev.act.web") + `\n${web}`, t("dev.quick.web"), 14);
+    b.dataset.roOk = "1";
+    b.onclick = () => window.open(web, "_blank", "noopener,noreferrer");
+    box.appendChild(b);
+  }
+  if (where !== "view") {
+    const b = iconButton("btn small with-icon", "activity", t("side.dev.act.view.tip"), t("dev.quick.view"), 14);
+    b.dataset.roOk = "1";
+    b.onclick = () => openDeviceView(d);
+    box.appendChild(b);
+  }
+  if (where !== "window") {
+    const b = iconButton("btn small with-icon", S.isAdmin ? "pencil" : "list", t("side.dev.act.details"), t(S.isAdmin ? "dev.quick.edit" : "dev.quick.details"), 14);
+    b.dataset.roOk = "1";
+    b.onclick = () => openDeviceDetails(d);
+    box.appendChild(b);
+  }
+  return box;
 }
 
 // ---------------------------------------------------------------------------
@@ -5031,7 +5309,7 @@ function manStatusChip(doc) {
     cls += " man-st-retry";
   }
   const chip = el("span", cls, txt);
-  if (doc.error) chip.title = doc.error;
+  if (doc.error) chip.title = srvText(doc.error);
   else chip.title = t(`man.st.${st}.tip`);
   return chip;
 }
@@ -5047,7 +5325,7 @@ function manDocRow(doc, r, d, refresh) {
   if (doc.filename && doc.source !== "link") parts.push(doc.filename);
   if (doc.source === "upload") parts.push(t("man.src.upload"));
   meta.appendChild(el("div", "man-sub", parts.join(" · ")));
-  if (doc.error && (doc.status === "error" || doc.status === "queued")) meta.appendChild(el("div", "man-err", doc.error));
+  if (doc.error && (doc.status === "error" || doc.status === "queued")) meta.appendChild(el("div", "man-err", srvText(doc.error)));
   if (doc.status === "missing") meta.appendChild(el("div", "man-err", t(doc.source === "upload" ? "man.missing.upload" : "man.missing.url")));
   row.appendChild(meta);
   row.appendChild(manStatusChip(doc));
@@ -5085,7 +5363,7 @@ function manDocRow(doc, r, d, refresh) {
     }
     const bx = iconButton("btn small icon danger", "trash-2", t("man.delete.tip"));
     bx.onclick = async () => {
-      if (!confirm(t("man.delete.confirm", { title: doc.title }))) return;
+      if (!(await uiConfirm(t("man.delete.confirm", { title: doc.title }), { danger: true }))) return;
       try { await api(`/api/manuals/${doc.id}`, { method: "DELETE" }); toast(t("man.deleted")); refresh(); }
       catch (err) { toast(err.message, "error"); }
     };
@@ -5234,7 +5512,7 @@ function manAddForm(r, d, refresh) {
         body: file,
       });
       const j = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(j.error || `HTTP ${res.status}`);
+      if (!res.ok) throw new Error(srvText(j.error) || `HTTP ${res.status}`);
       toast(t("man.upload.ok"));
       resetFilePick(fFile);
       fTitle.value = "";
@@ -5453,7 +5731,7 @@ function streamRow(s, r, d, refresh, showHelper) {
     const bCopy = iconButton("btn small", "copy", t("stream.copy"));
     bCopy.dataset.roOk = "1";
     bCopy.onclick = async () => {
-      try { await navigator.clipboard.writeText(s.url); toast(t("stream.copied")); } catch (_) { window.prompt(t("stream.copy"), s.url); }
+      try { await navigator.clipboard.writeText(s.url); toast(t("stream.copied")); } catch (_) { uiCopy(t("stream.copy"), s.url); }
     };
     acts.appendChild(bCopy);
   }
@@ -5471,7 +5749,7 @@ function streamRow(s, r, d, refresh, showHelper) {
   if (r.admin && !DEV.ro) {
     const bDel = iconButton("btn small danger", "trash-2", t("stream.delete"));
     bDel.onclick = async () => {
-      if (!confirm(t("stream.delete.confirm", { name: s.name }))) return;
+      if (!(await uiConfirm(t("stream.delete.confirm", { name: s.name }), { danger: true }))) return;
       try { await api(`/api/devices/${encodeURIComponent(d.id)}/streams/${encodeURIComponent(s.id)}`, { method: "DELETE" }); toast(t("stream.deleted")); refresh(); }
       catch (err) { toast(err.message, "error"); }
     };
@@ -5797,7 +6075,7 @@ function devForm(d) {
     add("SNMP", st && st.snmp_ok != null ? (st.snmp_ok ? "OK" : t("dev.mon.fail")) : "");
     add("TCP", st && st.tcp_ok != null ? (st.tcp_ok ? "OK" : t("dev.mon.fail")) : "");
     if (st && st.api_ok != null) add(t("dev.mon.api"), st.api_ok ? "OK" : t("dev.mon.fail"));
-    if (st && st.error) add(t("dev.mon.error"), st.error);
+    if (st && st.error) add(t("dev.mon.error"), srvText(st.error));
     f.appendChild(dl);
     if (d.id) f.appendChild(devMetricsBlock(d));
     if (d.id) f.appendChild(devHistoryBlock(d.id));
@@ -5809,6 +6087,7 @@ function devForm(d) {
   bar.appendChild(bSave);
   if (d.id) {
     const bPoll = iconButton("btn with-icon", "activity", t("dev.poll.title"), t("dev.poll"));
+    bPoll.dataset.viewOk = "1";
     bPoll.onclick = async () => {
       bPoll.disabled = true;
       try {
@@ -5828,7 +6107,7 @@ function devForm(d) {
     bar.appendChild(bPoll);
     const bDel = iconButton("btn danger with-icon", "trash-2", t("dev.delete.title"), t("common.delete"));
     bDel.onclick = async () => {
-      if (!confirm(t("dev.delete.confirm", { n: d.name }))) return;
+      if (!(await uiConfirm(t("dev.delete.confirm", { n: d.name }), { danger: true }))) return;
       try {
         await api(`/api/devices/${encodeURIComponent(d.id)}`, { method: "DELETE" });
         DEV.sel = null;
@@ -5945,7 +6224,7 @@ async function renderTrapList(container, deviceId) {
       const info = el("div", "dev-trap-info");
       const ls = (r.listeners || []).map((l) => "udp/" + l).join(", ");
       info.innerHTML = `<div class="trap-listen">${icon("bell", 14)} ${esc(ls ? t("trap.listening", { a: ls }) : t("trap.notlistening"))}</div>` +
-        (r.error ? `<div class="err">${esc(r.error)}</div>` : "") +
+        (r.error ? `<div class="err">${esc(srvText(r.error))}</div>` : "") +
         (r.dropped_unverified || r.rejected || r.dropped_rate
           ? `<div class="muted">${esc(t("trap.dropped", { u: r.dropped_unverified, r: r.rejected, l: r.dropped_rate }))}${r.last_dropped_source ? " · " + esc(t("trap.lastsrc", { s: r.last_dropped_source })) : ""}</div>`
           : "");
@@ -6208,7 +6487,7 @@ async function renderDemoView(pane) {
 }
 
 async function demoAction(id, what, question, btn) {
-  if (question && !confirm(question)) return;
+  if (question && !(await uiConfirm(question))) return;
   if (btn) btn.disabled = true;
   try {
     if (what === "load") {
@@ -6267,7 +6546,7 @@ async function renderCustomStdView(pane) {
     row.appendChild(bEdit);
     const bDel = iconButton("btn small icon danger", "trash-2", t("cstd.delete"));
     bDel.onclick = async () => {
-      if (!confirm(t("cstd.delete.confirm", { name: c.name, n: c.devices }))) return;
+      if (!(await uiConfirm(t("cstd.delete.confirm", { name: c.name, n: c.devices }), { danger: true }))) return;
       try {
         await api(`/api/av/custom/${encodeURIComponent(c.id)}`, { method: "DELETE" });
         toast(t("cstd.deleted", { name: c.name }));
@@ -6525,7 +6804,7 @@ async function renderDbView(pane) {
   // Aktionen
   const acts = el("div", "archive-actions dev-actions");
   const run = async (btn, action, confirmKey) => {
-    if (confirmKey && !confirm(t(confirmKey))) return;
+    if (confirmKey && !(await uiConfirm(t(confirmKey)))) return;
     btn.disabled = true;
     try {
       const res = await api("/api/monitoring/maintain", { method: "POST", json: { action } });
@@ -6790,7 +7069,7 @@ function alertTable(alerts, ro, reload, showDevice = true) {
   table.innerHTML = `<thead><tr><th>${esc(t("alert.col.sev"))}</th>${showDevice ? `<th>${esc(t("alert.col.device"))}</th>` : ""}<th>${esc(t("alert.col.what"))}</th><th class="alert-val">${esc(t("alert.col.value"))}</th><th>${esc(t("alert.col.since"))}</th><th>${esc(t("alert.col.ack"))}</th></tr></thead>`;
   const tb = el("tbody");
   for (const a of alerts) {
-    const row = el("tr", a.ended ? "alert-ended" : "");
+    const row = el("tr", a.ended ? "alert-ended" : a.acked_at ? "alert-acked" : "");
     const base = (a.metric || "").split(":")[0];
     const val = a.text || fmtMetric(a.value, a.unit);
     const thr = a.threshold != null && !["down", "reboot", "fan", "psu", "poe_fault", "ptp_fault", "igmp_querier", "link_lost"].includes(base) ? ` <span class="muted small">(${esc(t("alert.thr"))} ${esc(fmtMetric(a.threshold, a.unit))})</span>` : "";
@@ -6803,21 +7082,32 @@ function alertTable(alerts, ro, reload, showDevice = true) {
       `<td class="alert-since">${esc(fmtTime(a.started))}<div class="muted small">${esc(a.ended ? t("alert.duration", { d: durTxt }) : t("alert.open_for", { d: durTxt }))}</div></td><td class="alert-ack"></td>`;
     const ackTd = row.querySelector(".alert-ack");
     if (a.acked_at) {
-      ackTd.innerHTML = `${inlineIcon("check-check", 14)} ${esc(a.acked_by || "")}<div class="muted small">${esc(fmtTime(a.acked_at))}</div>`;
+      ackTd.innerHTML = `<span class="alarm-mark ack">${inlineIcon("check-check", 14)} ${esc(a.acked_by || "")}</span><div class="muted small">${esc(fmtTime(a.acked_at))}</div>`;
     } else if (!ro && !a.ended) {
       const b = iconButton("btn small with-icon", "check", t("alert.ack.title"), t("alert.ack"));
       b.onclick = async () => {
         b.disabled = true;
+        // Der Server prüft das Gerät nach dem Quittieren sofort erneut (bis ca. 30 s)
+        const lbl = b.querySelector("span:last-child");
+        if (lbl) lbl.textContent = t("alert.ack.checking");
         try {
-          await api(`/api/alerts/${a.id}/ack`, { method: "POST" });
+          const r = await api(`/api/alerts/${a.id}/ack`, { method: "POST" });
+          toast(t(r && r.rechecked ? "alert.ack.rechecked" : "alert.ack.done"), "ok");
           reload();
           pollAlertSummary();
+          devLiveRefresh();
+          loadSideDevices(false);
         } catch (e) {
           toast(e.message, "error");
           b.disabled = false;
         }
       };
       ackTd.appendChild(b);
+    } else if (!a.ended) {
+      // Ohne Recht „Alarme quittieren“: sagen, warum es keinen Knopf gibt
+      const sp = el("span", "muted small", t("alert.ack.noright"));
+      sp.title = t("alert.ack.noright.title");
+      ackTd.appendChild(sp);
     } else {
       ackTd.textContent = "–";
     }
@@ -6854,7 +7144,7 @@ function showDisplayLink(box, name, key) {
   const bCopy = iconButton("btn small with-icon", "copy", t("sbd.link.copy"), t("sbd.link.copy"), 14);
   bCopy.onclick = async () => {
     try { await navigator.clipboard.writeText(inp.value); toast(t("sbd.link.copied")); }
-    catch (_) { inp.select(); prompt(t("sbd.link.copy"), inp.value); }
+    catch (_) { inp.select(); uiCopy(t("sbd.link.copy"), inp.value); }
   };
   row.append(inp, bCopy);
   box.appendChild(row);
@@ -6962,13 +7252,13 @@ async function renderStatusboardView(pane) {
     };
     const bRenew = iconButton("btn small with-icon", "refresh-cw", t("sbd.renew.title"), t("sbd.renew"), 14);
     bRenew.onclick = async () => {
-      if (!confirm(t("sbd.renew.confirm", { name: d.name }))) return;
+      if (!(await uiConfirm(t("sbd.renew.confirm", { name: d.name }), { danger: true }))) return;
       try { const x = await api(`/api/status/displays/${d.id}/renew`, { method: "POST" }); showDisplayLink(linkBox, d.name, x.key); }
       catch (e) { toast(e.message, "error"); }
     };
     const bDel = iconButton("btn small danger with-icon", "trash-2", t("sbd.delete.title"), t("sbd.delete"), 14);
     bDel.onclick = async () => {
-      if (!confirm(t("sbd.delete.confirm", { name: d.name }))) return;
+      if (!(await uiConfirm(t("sbd.delete.confirm", { name: d.name }), { danger: true }))) return;
       try { await api(`/api/status/displays/${d.id}`, { method: "DELETE" }); toast(t("sbd.deleted")); reload(); }
       catch (e) { toast(e.message, "error"); }
     };
@@ -7330,8 +7620,8 @@ function drawThresholds(body) {
     const active = s.rules.filter((r) => r.template === tpl.key).length;
     card.innerHTML = `<div><b>${esc(t("tpl." + tpl.key))}</b> <span class="muted small">${esc(scopeText(tpl.scope))} · ${esc(t("thr.tpl.rules", { n: tpl.rules.length }))}${active ? "" : " · " + esc(t("thr.tpl.notused"))}</span></div><div class="muted small">${esc(t("tpl." + tpl.key + ".desc"))}</div>`;
     const b = iconButton("btn small with-icon", "refresh-cw", t("thr.tpl.apply.title"), active ? t("thr.tpl.reset") : t("thr.tpl.apply"));
-    b.onclick = () => {
-      if (active && !confirm(t("thr.tpl.reset.confirm", { n: t("tpl." + tpl.key) }))) return;
+    b.onclick = async () => {
+      if (active && !(await uiConfirm(t("thr.tpl.reset.confirm", { n: t("tpl." + tpl.key) }), { danger: true }))) return;
       s.rules = s.rules.filter((r) => r.template !== tpl.key).concat(JSON.parse(JSON.stringify(tpl.rules)));
       markDirty();
       drawThresholds(body);
@@ -7553,6 +7843,7 @@ const INV_COLS = [
   ["location", true, (d) => d.location || ""],
   ["mac", true, (d) => d.mac || (d.platform && d.platform.mac) || ""],
   ["status", true, (d) => t(`dev.status.${devStatus(d)}`)],
+  ["alarm", true, (d) => devAlarmText(d)],
   ["standards", false, (d) => (d.standards || []).map((k) => (AV_BY_KEY[k] || {}).label || k).join(", ")],
   ["firmware", false, (d) => (d.platform && d.platform.firmware) || ""],
   ["serial", false, (d) => (d.platform && d.platform.serial) || ""],
@@ -7596,8 +7887,13 @@ function invGroups() {
   }
   const groups = [...map.entries()].map(([name, devices]) => {
     devices.sort((a, b) => (a.name || "").localeCompare(b.name || "", undefined, { numeric: true }));
-    const c = { up: 0, down: 0, unknown: 0 };
-    for (const d of devices) c[devStatus(d)] = (c[devStatus(d)] || 0) + 1;
+    const c = { up: 0, down: 0, unknown: 0, alarm: 0, acked: 0 };
+    for (const d of devices) {
+      c[devStatus(d)] = (c[devStatus(d)] || 0) + 1;
+      const lv = devAlarm(d);
+      if (lv === "ack") c.acked++;
+      else if (lv) c.alarm++;
+    }
     return { name, label: name || t("dev.nogroup"), devices, ...c };
   });
   groups.sort((a, b) => (a.name === "" ? 1 : 0) - (b.name === "" ? 1 : 0) || a.name.localeCompare(b.name, undefined, { numeric: true }));
@@ -7605,8 +7901,8 @@ function invGroups() {
 }
 
 function invTotals(groups) {
-  const s = { n: 0, up: 0, down: 0, unknown: 0 };
-  for (const g of groups) { s.n += g.devices.length; s.up += g.up; s.down += g.down; s.unknown += g.unknown; }
+  const s = { n: 0, up: 0, down: 0, unknown: 0, alarm: 0, acked: 0 };
+  for (const g of groups) { s.n += g.devices.length; s.up += g.up; s.down += g.down; s.unknown += g.unknown; s.alarm += g.alarm; s.acked += g.acked; }
   return s;
 }
 
@@ -7726,10 +8022,16 @@ function invStatusHtml(d) {
   return `<span class="inv-st inv-st-${st}"><span aria-hidden="true">${INV_ST_SYM[st] || "?"}</span> ${esc(t(`dev.status.${st}`))}</span>`;
 }
 
+// Spalte Alarm: offener (rot/gelb) bzw. quittierter Alarm (blau), Symbol + Text
+function invAlarmHtml(d) {
+  const lv = devAlarm(d);
+  return lv ? `<span class="alarm-mark ${lv}">${icon(ALARM_ICON[lv], 13)} ${esc(devAlarmText(d))}</span>` : "";
+}
+
 // Kennzahlen oben: Geräte, erreichbar, nicht erreichbar, nicht geprüft, Gruppen
 function invKpiHtml(tot, ng) {
   const k = (cls, v, lbl) => `<div class="inv-kpi ${cls}"><b>${v}</b><span>${esc(lbl)}</span></div>`;
-  return `<div class="inv-kpis">${k("", tot.n, t("inv.devices"))}${k("up", tot.up, t("dev.status.up"))}${k("down", tot.down, t("dev.status.down"))}${k("unknown", tot.unknown, t("dev.status.unknown"))}${k("", ng, t("inv.groups"))}</div>`;
+  return `<div class="inv-kpis">${k("", tot.n, t("inv.devices"))}${k("up", tot.up, t("dev.status.up"))}${k("down", tot.down, t("dev.status.down"))}${k("unknown", tot.unknown, t("dev.status.unknown"))}${k("alarm", tot.alarm, t("inv.alarm.open"))}${k("acked", tot.acked, t("inv.alarm.acked"))}${k("", ng, t("inv.groups"))}</div>`;
 }
 
 // Übersicht (Nr., Anzahl und Zustand je Gruppe) + je Gruppe eine Tabelle; Zeilenklick öffnet das Gerät
@@ -7747,18 +8049,18 @@ function drawInventory(body) {
   body.appendChild(st);
   const sum = el("table", "sftp audit-table inv-sum");
   sum.id = "inv-sum";
-  sum.innerHTML = `<thead><tr><th class="num">${esc(t("inv.nr"))}</th><th>${esc(t("inv.col.group"))}</th><th class="num">${esc(t("inv.devices"))}</th><th class="inv-bar-col">${esc(t("inv.state"))}</th><th class="num">${esc(t("dev.status.up"))}</th><th class="num">${esc(t("dev.status.down"))}</th><th class="num">${esc(t("dev.status.unknown"))}</th></tr></thead>`;
+  sum.innerHTML = `<thead><tr><th class="num">${esc(t("inv.nr"))}</th><th>${esc(t("inv.col.group"))}</th><th class="num">${esc(t("inv.devices"))}</th><th class="inv-bar-col">${esc(t("inv.state"))}</th><th class="num">${esc(t("dev.status.up"))}</th><th class="num">${esc(t("dev.status.down"))}</th><th class="num">${esc(t("dev.status.unknown"))}</th><th class="num">${esc(t("inv.alarm.open"))}</th><th class="num">${esc(t("inv.alarm.acked"))}</th></tr></thead>`;
   const sb = el("tbody");
   groups.forEach((g, i) => {
     const tr = el("tr", "clickable");
-    tr.innerHTML = `<td class="num"><span class="inv-no">${i + 1}</span></td><td>${invCrumbHtml(g)}</td><td class="num"><b>${g.devices.length}</b></td><td class="inv-bar-col">${invBarHtml(g)}</td><td class="num">${g.up || ""}</td><td class="num${g.down ? " inv-down" : ""}">${g.down || ""}</td><td class="num">${g.unknown || ""}</td>`;
+    tr.innerHTML = `<td class="num"><span class="inv-no">${i + 1}</span></td><td>${invCrumbHtml(g)}</td><td class="num"><b>${g.devices.length}</b></td><td class="inv-bar-col">${invBarHtml(g)}</td><td class="num">${g.up || ""}</td><td class="num${g.down ? " inv-down" : ""}">${g.down || ""}</td><td class="num">${g.unknown || ""}</td><td class="num${g.alarm ? " inv-alarm" : ""}">${g.alarm || ""}</td><td class="num${g.acked ? " inv-acked" : ""}">${g.acked || ""}</td>`;
     tr.title = t("inv.jump");
     tr.onclick = () => { const s = body.querySelector(`#inv-g-${i}`); if (s) s.scrollIntoView({ behavior: "smooth", block: "start" }); };
     sb.appendChild(tr);
   });
   sum.appendChild(sb);
   const tf = el("tfoot");
-  tf.innerHTML = `<tr><th></th><th>${esc(t("inv.total", { n: groups.length }))}</th><th class="num">${tot.n}</th><th class="inv-bar-col">${invBarHtml(tot)}</th><th class="num">${tot.up || ""}</th><th class="num">${tot.down || ""}</th><th class="num">${tot.unknown || ""}</th></tr>`;
+  tf.innerHTML = `<tr><th></th><th>${esc(t("inv.total", { n: groups.length }))}</th><th class="num">${tot.n}</th><th class="inv-bar-col">${invBarHtml(tot)}</th><th class="num">${tot.up || ""}</th><th class="num">${tot.down || ""}</th><th class="num">${tot.unknown || ""}</th><th class="num">${tot.alarm || ""}</th><th class="num">${tot.acked || ""}</th></tr>`;
   sum.appendChild(tf);
   body.appendChild(sum);
 
@@ -7786,10 +8088,11 @@ function drawInventory(body) {
       for (const [k, , fn] of cols) {
         const td = el("td", "inv-c-" + k);
         if (k === "status") td.innerHTML = invStatusHtml(d);
+        else if (k === "alarm") td.innerHTML = invAlarmHtml(d);
         else td.textContent = fn(d);
         tr.appendChild(td);
       }
-      tr.onclick = () => { DEV.view = "device"; DEV.sel = d.id; DEV.tab = "general"; renderDevTree(); renderDevDetail(); };
+      tr.onclick = () => { DEV.view = "device"; DEV.sel = d.id; DEV.tab = "general"; DEV.editing = null; renderDevTree(); renderDevDetail(); };
       tbody.appendChild(tr);
     }
     tb.appendChild(tbody);
@@ -7853,9 +8156,9 @@ function printInventory() {
   h += `<div class="inv-p-coverbar">${invBarHtml(tot)}</div>`;
   h += `<ol class="inv-p-toc"><li>${esc(t("inv.summary"))}</li><li>${esc(t("inv.index"))}</li><li>${esc(t("inv.details"))}</li></ol></section>`;
   // 2a. Gruppen-Übersicht
-  h += `<section class="inv-p-start"><h2 class="inv-p-sec"><span class="inv-p-secno">1</span>${esc(t("inv.summary"))}</h2><table class="inv-p-sum"><thead><tr><th>${esc(t("inv.nr"))}</th><th>${esc(t("inv.col.group"))}</th><th>${esc(t("inv.devices"))}</th><th>${esc(t("inv.state"))}</th><th>${esc(t("dev.status.down"))}</th></tr></thead><tbody>`;
-  groups.forEach((g, i) => { h += `<tr><td class="c"><span class="inv-no">${i + 1}</span></td><td>${invCrumbHtml(g)}</td><td class="c"><b>${g.devices.length}</b></td><td>${invBarHtml(g)}</td><td class="c${g.down ? " inv-down" : ""}">${g.down || "–"}</td></tr>`; });
-  h += `</tbody><tfoot><tr><th></th><th>${esc(t("inv.total", { n: groups.length }))}</th><th class="c">${tot.n}</th><th>${invBarHtml(tot)}</th><th class="c">${tot.down || "–"}</th></tr></tfoot></table></section>`;
+  h += `<section class="inv-p-start"><h2 class="inv-p-sec"><span class="inv-p-secno">1</span>${esc(t("inv.summary"))}</h2><table class="inv-p-sum"><thead><tr><th>${esc(t("inv.nr"))}</th><th>${esc(t("inv.col.group"))}</th><th>${esc(t("inv.devices"))}</th><th>${esc(t("inv.state"))}</th><th>${esc(t("dev.status.down"))}</th><th>${esc(t("inv.alarm.open"))}</th><th>${esc(t("inv.alarm.acked"))}</th></tr></thead><tbody>`;
+  groups.forEach((g, i) => { h += `<tr><td class="c"><span class="inv-no">${i + 1}</span></td><td>${invCrumbHtml(g)}</td><td class="c"><b>${g.devices.length}</b></td><td>${invBarHtml(g)}</td><td class="c${g.down ? " inv-down" : ""}">${g.down || "–"}</td><td class="c${g.alarm ? " inv-alarm" : ""}">${g.alarm || "–"}</td><td class="c${g.acked ? " inv-acked" : ""}">${g.acked || "–"}</td></tr>`; });
+  h += `</tbody><tfoot><tr><th></th><th>${esc(t("inv.total", { n: groups.length }))}</th><th class="c">${tot.n}</th><th>${invBarHtml(tot)}</th><th class="c">${tot.down || "–"}</th><th class="c">${tot.alarm || "–"}</th><th class="c">${tot.acked || "–"}</th></tr></tfoot></table></section>`;
   // 2b. Geräteverzeichnis A–Z: Name → Adresse, Gruppen-Nr.
   const idx = [];
   groups.forEach((g, i) => g.devices.forEach((d) => idx.push([d.name || d.host || "", d.host || "", i + 1, devStatus(d)])));
@@ -7918,7 +8221,7 @@ function renderTrapView(pane) {
   bRef.onclick = () => renderTrapList(list, null);
   const bClr = iconButton("btn small danger with-icon", "trash-2", t("trap.clear.title"), t("trap.clear"));
   bClr.onclick = async () => {
-    if (!confirm(t("trap.clear.confirm"))) return;
+    if (!(await uiConfirm(t("trap.clear.confirm"), { danger: true }))) return;
     try {
       await api("/api/snmp/traps", { method: "DELETE" });
       renderTrapList(list, null);
@@ -8407,7 +8710,7 @@ async function saveMacroEditor() {
 }
 
 async function mxDelete(s) {
-  if (!confirm(t("snip.delete.confirm", { name: s.name }))) return;
+  if (!(await uiConfirm(t("snip.delete.confirm", { name: s.name }), { danger: true }))) return;
   try {
     await api(`/api/snippets/${s.id}`, { method: "DELETE" });
     if (MX.loaded === s.id) { MX.loaded = null; mxShowCurrent(); }
@@ -8467,7 +8770,7 @@ async function mxRenameFolder(from, to) {
 }
 
 async function mxDeleteFolder(path, cnt) {
-  if (cnt && !confirm(t("mx.delfolder.confirm", { folder: path, n: cnt }))) return;
+  if (cnt && !(await uiConfirm(t("mx.delfolder.confirm", { folder: path, n: cnt }), { danger: true }))) return;
   for (const p of [...MX.extra]) if (mxInFolder(p, path)) MX.extra.delete(p);
   if (mxInFolder(MX.sel, path)) MX.sel = "";
   mxSaveUi();
@@ -8819,7 +9122,7 @@ function openSftpTab(conn) {
       const bRen = iconEl("button", "btn icon", "pencil"); bRen.title = t("sftp.rename");
       bRen.onclick = async (e) => {
         e.stopPropagation();
-        const to = prompt(t("sftp.rename.prompt"), f.path);
+        const to = await uiPrompt(t("sftp.rename.prompt"), f.path, { title: t("sftp.rename"), okText: t("sftp.rename") });
         if (!to || to === f.path) return;
         try { await api(`/api/sftp/${conn.id}/rename`, { method: "POST", json: { from: f.path, to } }); load(cwd); }
         catch (err) { toast(t("toast.error.prefix.rename") + err.message, "error"); }
@@ -8827,7 +9130,7 @@ function openSftpTab(conn) {
       const bDel = iconEl("button", "btn icon", "trash-2"); bDel.title = t("sftp.delete");
       bDel.onclick = async (e) => {
         e.stopPropagation();
-        if (!confirm(t("confirm.delete.file", { name: f.name }))) return;
+        if (!(await uiConfirm(t("confirm.delete.file", { name: f.name }), { danger: true }))) return;
         try {
           await api(`/api/sftp/${conn.id}/delete?path=` + encodeURIComponent(f.path) + "&dir=" + (f.is_dir ? 1 : 0), { method: "DELETE" });
           load(cwd);
@@ -8847,7 +9150,7 @@ function openSftpTab(conn) {
   btnGo.onclick = () => load(pathInput.value.trim() || "/");
   pathInput.onkeydown = (e) => { if (e.key === "Enter") btnGo.click(); };
   btnMkdir.onclick = async () => {
-    const name = prompt(t("sftp.mkdir.prompt"));
+    const name = await uiPrompt(t("sftp.mkdir.prompt"), "", { okText: t("dlg.create") });
     if (!name) return;
     try { await api(`/api/sftp/${conn.id}/mkdir`, { method: "POST", json: { path: joinPath(cwd, name) } }); load(cwd); }
     catch (err) { toast(t("toast.error.prefix.mkdir") + err.message, "error"); }
@@ -9010,7 +9313,7 @@ function updateAuthVisibility() {
 
 async function forgetHostKey() {
   if (!S.editingConn) return;
-  if (!confirm(t("conn.hostkey.forget.confirm"))) return;
+  if (!(await uiConfirm(t("conn.hostkey.forget.confirm"), { danger: true }))) return;
   try {
     const res = await api(`/api/connections/${S.editingConn}/hostkey`, { method: "DELETE" });
     toast(res.removed ? t("conn.hostkey.forgotten") : t("conn.hostkey.none"), "ok");
@@ -9221,14 +9524,14 @@ function renderKeys() {
     bPub.title = k.public_key;
     bPub.onclick = async () => {
       try { await navigator.clipboard.writeText(k.public_key); toast(t("keys.pub.copied")); }
-      catch (_) { prompt(t("keys.pub") + ":", k.public_key); }
+      catch (_) { uiCopy(t("keys.pub"), k.public_key); }
     };
     const bInstall = el("button", "btn small", t("keys.install"));
     bInstall.title = t("keys.install.title");
     bInstall.onclick = () => installKeyDialog(k);
     const bDel = iconEl("button", "btn small danger", "trash-2");
     bDel.onclick = async () => {
-      if (!confirm(t("keys.delete.confirm", { name: k.name }))) return;
+      if (!(await uiConfirm(t("keys.delete.confirm", { name: k.name }), { danger: true }))) return;
       try { await api(`/api/keys/${k.id}`, { method: "DELETE" }); await loadState(); renderKeys(); toast(t("toast.deleted.key")); }
       catch (err) { toast(t("toast.error.prefix.delete") + err.message, "error"); }
     };
@@ -9237,16 +9540,16 @@ function renderKeys() {
   }
 }
 
-function installKeyDialog(key) {
+async function installKeyDialog(key) {
   const usable = S.connections.filter((c) => (c.protocol || "ssh") === "ssh");
   if (usable.length === 0) { toast(t("keys.install.none"), "error"); return; }
-  const names = usable.map((c, i) => `${i + 1}. ${c.name} (${c.username}@${c.host})`).join("\n");
-  const pick = prompt(t("keys.install.prompt", { name: key.name, list: names }), "1");
-  const idx = parseInt(pick || "") - 1;
-  if (isNaN(idx) || !usable[idx]) return;
+  const idx = await uiPick(t("keys.install.pick", { name: key.name }),
+    usable.map((c) => ({ label: c.name, hint: `${c.username}@${c.host}:${c.port}` })),
+    { title: t("keys.install"), okText: t("keys.install") });
+  if (idx === null || !usable[idx]) return;
   const conn = usable[idx];
   api(`/api/connections/${conn.id}/install-key`, { method: "POST", json: { key_id: key.id } })
-    .then((r) => toast(r.message || t("keys.install")))
+    .then((r) => toast(srvText(r.message) || t("keys.install")))
     .catch((err) => toast(t("toast.error.prefix.install") + err.message, "error"));
 }
 
@@ -9366,7 +9669,7 @@ function renderCa() {
   card.append(row(t("ca.valid.int"), caDate(c.intermediate.not_after), caLeftCls(c.intermediate.not_after, 60)));
   if (admin) {
     card.append(row(t("ca.constraints.short"), (c.constraints || []).length ? c.constraints.join(", ") : t("ca.constraints.none")));
-    card.append(row(t("ca.app.short"), c.tls_env ? t("ca.app.env") : c.app_cert ? (c.app_error ? t("ca.app.error", { err: c.app_error }) : t("ca.app.on")) : t("ca.app.off"), c.app_cert && c.app_error ? "ca-expired" : ""));
+    card.append(row(t("ca.app.short"), c.tls_env ? t("ca.app.env") : c.app_cert ? (c.app_error ? t("ca.app.error", { err: srvText(c.app_error) }) : t("ca.app.on")) : t("ca.app.off"), c.app_cert && c.app_error ? "ca-expired" : ""));
   }
   const btns = el("div", "btn-row");
   const a1 = el("a", "btn small with-icon"); a1.href = u("/ca.crt"); a1.download = ""; a1.innerHTML = icon("download", 14) + " " + esc(t("ca.dl.crt"));
@@ -9460,7 +9763,7 @@ function renderCaCas() {
 async function caRevokeCa(x) {
   const pass = $("#ca-pass-cur").value;
   if (!pass) { toast(t("ca.err.pass.cur"), "error"); $("#ca-pass-cur").focus(); return; }
-  if (!confirm(t("ca.revoke.ca.confirm", { name: x.subject }))) return;
+  if (!(await uiConfirm(t("ca.revoke.ca.confirm", { name: x.subject }), { danger: true }))) return;
   try {
     CA.st = await api("/api/ca/revoke-ca", { method: "POST", json: { serial: x.serial, reason: x.kind === "node" ? "cessationOfOperation" : "superseded", passphrase: pass } });
     $("#ca-pass-cur").value = "";
@@ -9509,7 +9812,7 @@ function renderCaPartner() {
 async function caPartner() {
   const pass = $("#ca-partner-pass").value;
   if (!pass) { toast(t("ca.err.pass.cur"), "error"); return; }
-  if (!confirm(t("ca.peer.confirm"))) return;
+  if (!(await uiConfirm(t("ca.peer.confirm")))) return;
   const btn = $("#btn-ca-partner");
   btn.disabled = true;
   try {
@@ -9559,7 +9862,7 @@ async function caImport() {
     if (body.passphrase.length < 12) { toast(t("ca.err.pass"), "error"); return; }
     if (body.passphrase !== $("#ca-imp-pass2").value) { toast(t("ca.err.pass2"), "error"); return; }
   }
-  if (!body.constraints.length && !confirm(t("ca.constraints.empty.confirm"))) return;
+  if (!body.constraints.length && !(await uiConfirm(t("ca.constraints.empty.confirm")))) return;
   const btn = $("#btn-ca-import");
   btn.disabled = true;
   try {
@@ -9600,7 +9903,7 @@ async function caRestore() {
   const replace = !!(CA.st.exists && $("#ca-rs-replace").checked);
   if (CA.st.exists && !replace) { toast(t("ca.err.rs.replace"), "error"); return; }
   if (replace && CA.st.root_key && !$("#ca-pass-cur").value) { toast(t("ca.err.pass.cur"), "error"); $("#ca-admin-details").open = true; $("#ca-pass-cur").focus(); return; }
-  if (replace && !confirm(t("ca.rs.confirm"))) return;
+  if (replace && !(await uiConfirm(t("ca.rs.confirm"), { danger: true }))) return;
   const btn = $("#btn-ca-restore");
   btn.disabled = true;
   try {
@@ -9655,7 +9958,7 @@ function renderCaList() {
       bRv.title = t("ca.revoke.tip");
       bRv.onclick = async () => {
         const reason = $("#ca-reason") ? $("#ca-reason").value : "unspecified";
-        if (!confirm(t("ca.revoke.confirm", { name: i.common_name, reason: t("ca.reason." + reason) }))) return;
+        if (!(await uiConfirm(t("ca.revoke.confirm", { name: i.common_name, reason: t("ca.reason." + reason) }), { danger: true }))) return;
         try {
           CA.st = await api(`/api/ca/issued/${encodeURIComponent(i.serial)}/revoke`, { method: "POST", json: { reason, node: i.node || "" } });
           renderCa();
@@ -9668,7 +9971,7 @@ function renderCaList() {
       const bDel = iconEl("button", "btn small danger", "trash-2");
       bDel.title = t("ca.remove");
       bDel.onclick = async () => {
-        if (!confirm(t("ca.remove.confirm", { name: i.common_name }))) return;
+        if (!(await uiConfirm(t("ca.remove.confirm", { name: i.common_name }), { danger: true }))) return;
         try { CA.st = await api(`/api/ca/issued/${encodeURIComponent(i.serial)}`, { method: "DELETE" }); renderCa(); }
         catch (err) { toast(err.message, "error"); }
       };
@@ -9748,7 +10051,7 @@ async function caCreate() {
   if (pass.length < 12) { toast(t("ca.err.pass"), "error"); return; }
   if (pass !== $("#ca-pass2").value) { toast(t("ca.err.pass2"), "error"); return; }
   const constraints = caLines($("#ca-constraints").value);
-  if (!constraints.length && !confirm(t("ca.constraints.empty.confirm"))) return;
+  if (!constraints.length && !(await uiConfirm(t("ca.constraints.empty.confirm")))) return;
   const body = { name: $("#ca-name").value.trim() || "AV Pilot", passphrase: pass, constraints, app_cert: $("#ca-app-new").checked };
   const btn = $("#btn-ca-create");
   btn.disabled = true;
@@ -9805,7 +10108,7 @@ async function caRenew() {
   const pass = $("#ca-pass-cur").value;
   if (!pass) { toast(t("ca.err.pass.cur"), "error"); return; }
   const revokeOld = $("#ca-revoke-old").checked;
-  if (!confirm(t(revokeOld ? "ca.renew.confirm.revoke" : "ca.renew.confirm"))) return;
+  if (!(await uiConfirm(t(revokeOld ? "ca.renew.confirm.revoke" : "ca.renew.confirm"), { danger: true }))) return;
   try {
     CA.st = await api("/api/ca/intermediate", { method: "POST", json: { passphrase: pass, revoke_old: revokeOld } });
     $("#ca-revoke-old").checked = false;
@@ -9818,7 +10121,7 @@ async function caRenew() {
 async function caDelete() {
   const pass = $("#ca-pass-cur").value;
   if (!pass && CA.st.root_key) { toast(t("ca.err.pass.cur"), "error"); return; }
-  if (!confirm(t("ca.delete.confirm"))) return;
+  if (!(await uiConfirm(t("ca.delete.confirm"), { danger: true }))) return;
   try {
     CA.st = await api("/api/ca", { method: "DELETE", json: { passphrase: pass } });
     $("#ca-pass-cur").value = "";
@@ -9848,7 +10151,7 @@ function sshcaCopyBtn(text) {
   b.title = t("sshca.copy");
   b.onclick = async () => {
     try { await navigator.clipboard.writeText(text); toast(t("sshca.copied")); }
-    catch (_) { prompt(t("sshca.copy"), text); }
+    catch (_) { uiCopy(t("sshca.copy"), text); }
   };
   return b;
 }
@@ -10029,7 +10332,7 @@ async function sshcaSetup(run) {
     revoked: $("#sshca-do-rev").checked,
     names: $("#sshca-names").value.split(",").map((s) => s.trim()).filter(Boolean),
   };
-  if (run && !confirm(t("sshca.setup.confirm", { name: $("#sshca-conn").selectedOptions[0].textContent }))) return;
+  if (run && !(await uiConfirm(t("sshca.setup.confirm", { name: $("#sshca-conn").selectedOptions[0].textContent })))) return;
   const out = $("#sshca-setup-out");
   out.innerHTML = "";
   out.append(el("div", "form-hint", t("sshca.setup.busy")));
@@ -10093,7 +10396,7 @@ function renderSshCaList() {
     if (i.kind === "user" && !i.revoked_at && i.valid_before > now) {
       const b = el("button", "btn small danger", t("sshca.revoke"));
       b.onclick = async () => {
-        if (!confirm(t("sshca.revoke.confirm", { n: i.serial, user: i.user }))) return;
+        if (!(await uiConfirm(t("sshca.revoke.confirm", { n: i.serial, user: i.user }), { danger: true }))) return;
         try { SSHCA.st = await api(`/api/sshca/issued/${i.serial}/revoke`, { method: "POST", json: {} }); renderSshCa(); toast(t("sshca.revoked.toast")); }
         catch (err) { toast(err.message, "error"); }
       };
@@ -10114,7 +10417,7 @@ async function sshcaCreate(imp) {
 }
 
 async function sshcaDelete() {
-  if (!confirm(t("sshca.delete.confirm"))) return;
+  if (!(await uiConfirm(t("sshca.delete.confirm"), { danger: true }))) return;
   try { SSHCA.st = await api("/api/sshca", { method: "DELETE" }); await loadSshCa(); }
   catch (err) { toast(err.message, "error"); }
 }
@@ -10202,7 +10505,7 @@ async function renderBackups() {
     const lr = d.last_restore;
     line(lr.ok ? "circle-check" : "triangle-alert", lr.ok
       ? t("bk.info.restored", { name: lr.name, v: lr.backup_version, when: fmtTime(lr.restored_at) })
-      : t("bk.info.restorefail", { name: lr.name, err: lr.error || "" }));
+      : t("bk.info.restorefail", { name: lr.name, err: srvText(lr.error) || "" }));
   }
   $("#bk-sz-history").textContent = d.history_bytes ? `(${fmtSize(d.history_bytes)})` : "";
   $("#bk-sz-firmware").textContent = d.firmware_bytes ? `(${fmtSize(d.firmware_bytes)})` : "";
@@ -10236,7 +10539,7 @@ async function renderBackups() {
     }
     meta.appendChild(el("div", "kfp", parts.filter(Boolean).join(" · ")));
     if (b.note) meta.appendChild(el("div", "kfp", b.name));
-    if (b.error) meta.appendChild(el("div", "kfp bk-err", b.error));
+    if (b.error) meta.appendChild(el("div", "kfp bk-err", srvText(b.error)));
     row.appendChild(meta);
     if (b.encrypted) {
       const bDl = iconEl("button", "btn small", "download");
@@ -10258,7 +10561,7 @@ async function renderBackups() {
     const bDel = iconEl("button", "btn small danger", "trash-2");
     bDel.title = t("common.delete");
     bDel.onclick = async () => {
-      if (!confirm(t("bk.delete.confirm", { name: b.name }))) return;
+      if (!(await uiConfirm(t("bk.delete.confirm", { name: b.name }), { danger: true }))) return;
       try { await api(`/api/backups/${encodeURIComponent(b.name)}`, { method: "DELETE" }); renderBackups(); }
       catch (err) { toast(err.message, "error"); }
     };
@@ -10317,7 +10620,7 @@ async function uploadBackup() {
       body: file,
     });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+    if (!r.ok) throw new Error(srvText(j.error) || `HTTP ${r.status}`);
     $("#bk-status").textContent = t("bk.uploaded", { name: j.name, v: j.app_version });
     await renderBackups();
   } catch (err) {
@@ -10329,9 +10632,9 @@ async function uploadBackup() {
 async function copyBackup(b, targets) {
   let target = targets[0].path;
   if (targets.length > 1) {
-    const pick = prompt(t("bk.copy.pick", { list: targets.map((x) => x.path).join(", ") }), target);
-    if (!pick) return;
-    target = pick.trim();
+    const i = await uiPick(t("bk.copy.pick2"), targets.map((x) => ({ label: x.path })), { okText: t("dlg.copyto") });
+    if (i === null) return;
+    target = targets[i].path;
   }
   try {
     const r = await api(`/api/backups/${encodeURIComponent(b.name)}/copy`, { method: "POST", json: { target } });
@@ -10343,7 +10646,7 @@ async function restoreBackup(b) {
   const pass = $("#bk-pass").value;
   if (b.encrypted && !pass) { toast(t("bk.restore.needpass"), "error"); $("#bk-pass").focus(); return; }
   const when = b.created_at ? fmtTime(b.created_at) : "";
-  if (!confirm(t("bk.restore.confirm", { name: b.note || b.name, when, data: bkDataLabel(b) }))) return;
+  if (!(await uiConfirm(t("bk.restore.confirm", { name: b.note || b.name, when, data: bkDataLabel(b) }), { danger: true }))) return;
   $("#bk-status").textContent = t("bk.restoring");
   try {
     await api(`/api/backups/${encodeURIComponent(b.name)}/restore`, {
@@ -10376,9 +10679,9 @@ function waitForRestart() {
   setTimeout(tick, 2500);
 }
 
-function doExport() {
+async function doExport() {
   const secrets = $("#exp-secrets").checked;
-  if (secrets && !confirm(t("arch.export.warn"))) return;
+  if (secrets && !(await uiConfirm(t("arch.export.warn"), { danger: true }))) return;
   download(`/api/export?secrets=${secrets ? 1 : 0}`).then(() => toast(t("arch.export.done")));
 }
 
@@ -10414,7 +10717,7 @@ async function renderArchives() {
     const bReplace = el("button", "btn small danger", t("arch.replace"));
     bReplace.title = t("arch.replace.title");
     bReplace.onclick = async () => {
-      if (!confirm(t("arch.replace.confirm", { name: a.name }))) return;
+      if (!(await uiConfirm(t("arch.replace.confirm", { name: a.name }), { danger: true }))) return;
       try {
         const r = await api(`/api/archives/${encodeURIComponent(a.name)}/restore`, {
           method: "POST",
@@ -10426,7 +10729,7 @@ async function renderArchives() {
     };
     const bDel = iconEl("button", "btn small danger", "trash-2");
     bDel.onclick = async () => {
-      if (!confirm(t("arch.delete.confirm", { name: a.name }))) return;
+      if (!(await uiConfirm(t("arch.delete.confirm", { name: a.name }), { danger: true }))) return;
       try { await api(`/api/archives/${encodeURIComponent(a.name)}`, { method: "DELETE" }); renderArchives(); }
       catch (err) { toast(t("toast.error.prefix.archive") + err.message, "error"); }
     };
@@ -10450,7 +10753,7 @@ async function doArchiveImport() {
   const content = $("#arc-content").value.trim();
   if (!content) { toast(t("arch.import.empty"), "error"); return; }
   const mode = $("#arc-replace").checked ? "replace" : "merge";
-  if (mode === "replace" && !confirm(t("arch.import.replace.confirm"))) return;
+  if (mode === "replace" && !(await uiConfirm(t("arch.import.replace.confirm"), { danger: true }))) return;
   try {
     const r = await api("/api/import/archive", {
       method: "POST",
@@ -10553,48 +10856,50 @@ function buildHelp() {
 // Anleitungen: bebilderte Abläufe. Bilder liegen je Sprache unter static/help/<de|en|fr>/;
 // die roten Nummern im Bild entsprechen den <ol class="hs">-Schritten in help.g.<id>.s<n>.
 const HELP_GUIDES = [
-  { id: "start", icon: "log-in", steps: ["login", "pwchange", "main"] },
+  { id: "start", doc: 1, icon: "log-in", steps: ["login", "pwchange", "main"] },
   // Einrichtungsassistent für Admins (Bilder: scripts/doku-screenshots/t_setup.js)
-  { id: "setup", icon: "list-checks", admin: true, steps: ["setup-1", "setup-2", "setup-3"] },
-  { id: "conn", icon: "plus", steps: ["conn"] },
-  { id: "devview", icon: "activity", steps: ["devview", "devview2"] },
+  { id: "setup", doc: 34, icon: "list-checks", admin: true, steps: ["setup-1", "setup-2", "setup-3"] },
+  { id: "conn", doc: 2, icon: "plus", steps: ["conn"] },
+  { id: "devview", doc: 20, icon: "activity", steps: ["devview", "devview2"] },
   // Inventarliste nach Gruppen (Bilder: scripts/doku-screenshots/s_inventory.js)
-  { id: "inventory", icon: "clipboard-list", steps: ["inventory", "inventory-export"] },
-  { id: "status", icon: "monitor", steps: ["status", "status-links", "status-ack", "status-nets", "status-widgets2", "status-widgets"] },
-  { id: "device", icon: "network-tree", admin: true, steps: ["dev-new", "tree", "access"] },
-  { id: "disc", icon: "radar", admin: true, steps: ["disc", "disc2", "disc-light", "disc-plat"] },
-  { id: "cstd", icon: "star", admin: true, steps: ["cstd", "cstd-test", "cstd-disc"] },
-  { id: "monitor", icon: "activity", admin: true, steps: ["snmp", "monitor"] },
-  { id: "alerts", icon: "bell-ring", admin: true, steps: ["metrics", "alerts", "thresholds", "rules", "rule-edit"] },
-  { id: "traps", icon: "bell", admin: true, steps: ["traps", "trapset", "mail", "mail2", "smtp"] },
-  { id: "db", icon: "database", admin: true, steps: ["db"] },
-  { id: "logs", icon: "scroll-text", admin: true, steps: ["logs", "logs-archive"] },
-  { id: "users", icon: "users", admin: true, steps: ["users", "newuser", "readonly"] },
-  { id: "pw", icon: "key-round", steps: ["pw"] },
+  { id: "inventory", doc: 33, icon: "clipboard-list", steps: ["inventory", "inventory-export"] },
+  { id: "status", doc: 31, icon: "monitor", steps: ["status", "status-links", "status-ack", "status-nets", "status-widgets2", "status-widgets"] },
+  { id: "device", doc: 3, icon: "network-tree", admin: true, steps: ["dev-new", "tree", "access"] },
+  { id: "disc", doc: 4, icon: "radar", admin: true, steps: ["disc", "disc2", "disc-light", "disc-plat"] },
+  { id: "cstd", doc: 18, icon: "star", admin: true, steps: ["cstd", "cstd-test", "cstd-disc"] },
+  { id: "monitor", doc: 5, icon: "activity", admin: true, steps: ["snmp", "monitor"] },
+  { id: "alerts", doc: 11, icon: "bell-ring", admin: true, steps: ["metrics", "alerts", "thresholds", "rules", "rule-edit"] },
+  { id: "traps", doc: 6, icon: "bell", admin: true, steps: ["traps", "trapset", "mail", "mail2", "smtp"] },
+  { id: "db", doc: 7, icon: "database", admin: true, steps: ["db"] },
+  { id: "logs", doc: 10, icon: "scroll-text", admin: true, steps: ["logs", "logs-archive"] },
+  { id: "users", doc: 8, icon: "users", admin: true, steps: ["users", "newuser", "readonly"] },
+  { id: "pw", doc: 9, icon: "key-round", steps: ["pw"] },
   // Hilfe → Persönlich (Bilder: scripts/doku-screenshots/o_prefs.js)
-  { id: "prefs", icon: "user", steps: ["prefs"] },
-  { id: "ca", icon: "shield-check", admin: true, steps: ["ca-create", "ca-status", "ca-issue", "ca-revoke", "ca-backup", "ca-import", "ca-partner"] },
-  { id: "sshca", icon: "lock", admin: true, steps: ["sshca-mine", "sshca-roles", "sshca-setup", "sshca-conn"] },
-  { id: "backup", icon: "database", admin: true, steps: ["backup-create", "backup-list", "backup-restart"] },
-  { id: "macros", icon: "square-code", steps: ["mx-lib", "mx-edit", "mx-export"] },
-  { id: "devapi", icon: "plug", steps: ["da-exec", "da-setup"] },
-  { id: "fwinst", icon: "calendar-clock", admin: true, steps: ["fw-repo", "fw-install", "fw-template", "fw-log"] },
-  { id: "manuals", icon: "book-open", steps: ["manuals", "manuals-add", "manuals-backup"] },
+  { id: "prefs", doc: 30, icon: "user", steps: ["prefs"] },
+  { id: "ca", doc: 21, icon: "shield-check", admin: true, steps: ["ca-create", "ca-status", "ca-issue", "ca-revoke", "ca-backup", "ca-import", "ca-partner"] },
+  { id: "sshca", doc: 32, icon: "lock", admin: true, steps: ["sshca-mine", "sshca-roles", "sshca-setup", "sshca-conn"] },
+  { id: "backup", doc: 22, icon: "database", admin: true, steps: ["backup-create", "backup-list", "backup-restart"] },
+  { id: "macros", doc: 25, icon: "square-code", steps: ["mx-lib", "mx-edit", "mx-export"] },
+  { id: "devapi", doc: 26, icon: "plug", steps: ["da-exec", "da-setup"] },
+  { id: "fwinst", doc: 23, icon: "calendar-clock", admin: true, steps: ["fw-repo", "fw-install", "fw-template", "fw-log"] },
+  { id: "manuals", doc: 24, icon: "book-open", steps: ["manuals", "manuals-add", "manuals-backup"] },
   // Streams ansehen mit VLC (Bilder: scripts/doku-screenshots/u_streams.js)
-  { id: "streams", icon: "tv-minimal-play", steps: ["streams", "streams-helper"] },
+  { id: "streams", doc: 35, icon: "tv-minimal-play", steps: ["streams", "streams-helper"] },
   // Admin-Menü „Einstellungen“ (Bilder: scripts/doku-screenshots/m_appcfg.js)
-  { id: "appcfg", icon: "settings", admin: true, steps: ["acfg-params", "acfg-edit", "acfg-guard", "acfg-more"] },
+  { id: "appcfg", doc: 27, icon: "settings", admin: true, steps: ["acfg-params", "acfg-edit", "acfg-guard", "acfg-more"] },
   // Installation unter Linux (Schaubilder: scripts/doku-screenshots/n_install.js)
-  { id: "install", icon: "download", admin: true, steps: ["inst-choose", "inst-linux", "inst-docker"] },
+  { id: "install", doc: 28, icon: "download", admin: true, steps: ["inst-choose", "inst-linux", "inst-docker"] },
   // Einrichtung per Umgebungsvariablen (Schaubilder aus scripts/doku-screenshots/f_env.js,
   // Systemzustand-Fotos aus g_env.js)
-  { id: "envbase", icon: "sliders-horizontal", admin: true, steps: ["env-where", "env-format", "env-check"] },
-  { id: "peer", icon: "arrow-left-right", admin: true, steps: ["peer-plan", "peer-vars", "peer-steps", "peer-ok", "peer-traps"] },
-  { id: "h247", icon: "radio-tower", admin: true, steps: ["hb-vars", "hb-ok"] },
-  { id: "access", icon: "shield-check", admin: true, steps: ["net-vars", "tls-vars", "fwd-vars"] },
-  { id: "servers", icon: "server", admin: true, steps: ["srv-vars", "trap-vars"] },
-  { id: "storage", icon: "hard-drive", admin: true, steps: ["arch-vars", "logs-archive", "ret-vars", "misc-vars"] },
-];
+  { id: "envbase", doc: 12, icon: "sliders-horizontal", admin: true, steps: ["env-where", "env-format", "env-check"] },
+  { id: "peer", doc: 13, icon: "arrow-left-right", admin: true, steps: ["peer-plan", "peer-vars", "peer-steps", "peer-ok", "peer-traps"] },
+  { id: "h247", doc: 14, icon: "radio-tower", admin: true, steps: ["hb-vars", "hb-ok"] },
+  { id: "access", doc: 15, icon: "shield-check", admin: true, steps: ["net-vars", "tls-vars", "fwd-vars"] },
+  { id: "servers", doc: 16, icon: "server", admin: true, steps: ["srv-vars", "trap-vars"] },
+  { id: "storage", doc: 17, icon: "hard-drive", admin: true, steps: ["arch-vars", "logs-archive", "ret-vars", "misc-vars"] },
+].sort((a, b) => a.doc - b.doc);
+// Nummer = Nummer der Anleitung im Handbuch (docs/anleitungen/NN-*.md, seit v1.90), damit
+// Hilfe und Handbuch dieselbe Zählung haben; Anleitungen ohne Hilfe-Gegenstück (19, 29) fehlen hier
 // Ablaufgrafik: Discovery → Inventar → Überwachung → Schwellwerte → Traps/E-Mail → Datenbank
 const HELP_FLOW = [["disc", "radar"], ["device", "network-tree"], ["monitor", "activity"], ["alerts", "bell-ring"], ["traps", "bell"], ["db", "database"]];
 
@@ -10638,10 +10943,10 @@ function buildGuides(id) {
     wrap.appendChild(flow);
     // Karten
     const grid = el("div", "help-cards");
-    HELP_GUIDES.forEach((x, i) => {
+    HELP_GUIDES.forEach((x) => {
       const c = el("button", "help-card");
       c.type = "button";
-      c.innerHTML = `<span class="help-card-icon">${icon(x.icon, 20)}</span><span class="help-card-body"><span class="help-card-title">${i + 1}. ${esc(t(`help.g.${x.id}.title`))}</span><span class="help-card-desc">${esc(t(`help.g.${x.id}.desc`))}</span>${x.admin ? `<span class="help-badge">${esc(t("help.g.admin"))}</span>` : ""}</span>`;
+      c.innerHTML = `<span class="help-card-icon">${icon(x.icon, 20)}</span><span class="help-card-body"><span class="help-card-title">${x.doc}. ${esc(t(`help.g.${x.id}.title`))}</span><span class="help-card-desc">${esc(t(`help.g.${x.id}.desc`))}</span>${x.admin ? `<span class="help-badge">${esc(t("help.g.admin"))}</span>` : ""}</span>`;
       c.onclick = () => buildGuides(x.id);
       grid.appendChild(c);
     });
@@ -10655,7 +10960,7 @@ function buildGuides(id) {
   nav.appendChild(back);
   wrap.appendChild(nav);
   const head = el("div", "help-guide-head");
-  head.innerHTML = `<span class="help-card-icon">${icon(g.icon, 22)}</span><h2>${idx + 1}. ${esc(t(`help.g.${g.id}.title`))}</h2>${g.admin ? `<span class="help-badge">${esc(t("help.g.admin"))}</span>` : ""}`;
+  head.innerHTML = `<span class="help-card-icon">${icon(g.icon, 22)}</span><h2>${g.doc}. ${esc(t(`help.g.${g.id}.title`))}</h2>${g.admin ? `<span class="help-badge">${esc(t("help.g.admin"))}</span>` : ""}`;
   wrap.appendChild(head);
   g.steps.forEach((img, i) => {
     const sec = el("section", "help-step");
@@ -10743,11 +11048,13 @@ function buildAbout() {
   if (built) row("about.built", built);
   row("about.author", link(ABOUT.authorUrl, ABOUT.author));
   row("about.source", link(ABOUT.repoUrl, "github.com/Traxpoint/av-pilot"));
-  row("about.license", "GNU GPL-3.0");
+  // Lizenztexte der enthaltenen Fremdkomponenten (Dateiname, sprachneutral)
+  row("about.license", "GNU GPL-3.0 · ", link(u("/third-party-licenses.txt"), "THIRD-PARTY-LICENSES.txt"));
   wrap.append(head, desc, dl);
 }
 
 function showHelpTab(name) {
+  if (!["guides", "manual", "about"].includes(name)) name = "guides";
   document.querySelectorAll("#modal-help .help-tab").forEach((b) => {
     const on = b.dataset.helpTab === name;
     b.classList.toggle("active", on);
@@ -10756,9 +11063,9 @@ function showHelpTab(name) {
   $("#help-guides").classList.toggle("hidden", name !== "guides");
   $("#help-content").classList.toggle("hidden", name !== "manual");
   $("#help-about").classList.toggle("hidden", name !== "about");
-  $("#help-prefs").classList.toggle("hidden", name !== "prefs");
+
   if (name === "about") buildAbout();
-  if (name === "prefs") buildPrefs();
+
 }
 
 function toggleHelp(force) {
@@ -11006,6 +11313,13 @@ function renderAcfgList() {
     sec.appendChild(h);
     const hint = t("acfg.gh." + g);
     if (hint !== "acfg.gh." + g) sec.appendChild(el("p", "form-hint", hint));
+    // Gruppen mit Gegenstück in der App: direkt dorthin springen (eine Stelle je Einstellung)
+    const link = ACFG_GROUP_LINK[g] && ACFG_MORE.find((m) => m.id === ACFG_GROUP_LINK[g]);
+    if (link) {
+      const b = iconButton("btn small with-icon", "external-link", t("acfg.more." + link.id + ".d"), t("acfg.jump", { what: t("acfg.more." + link.id) }), 14);
+      b.onclick = async () => { if (!(await confirmDiscard($("#modal-appcfg")))) return; $("#modal-appcfg").classList.add("hidden"); try { await link.go(); } catch (e) { toast(e.message, "error"); } };
+      sec.appendChild(b);
+    }
     for (const it of items) {
       shown++;
       const row = el("div", "acfg-row" + (ACFG.changes[it.key] !== undefined ? " dirty" : "") + (it.editable ? "" : " ro"));
@@ -11061,7 +11375,7 @@ async function saveAppcfg() {
   const keys = Object.keys(ACFG.changes);
   if (!keys.length) return;
   const crit = keys.filter((k) => (acfgItems().find((i) => i.key === k) || {}).critical);
-  if (crit.length && !confirm(t("acfg.crit.confirm", { keys: crit.join(", "), min: Math.round(ACFG.cfg.guard_secs / 60) }))) return;
+  if (crit.length && !(await uiConfirm(t("acfg.crit.confirm", { keys: crit.join(", "), min: Math.round(ACFG.cfg.guard_secs / 60) })))) return;
   try {
     const r = await api("/api/appconfig", { method: "PUT", json: { values: ACFG.changes } });
     ACFG.cfg = r.config;
@@ -11074,8 +11388,8 @@ async function saveAppcfg() {
 }
 
 async function restartAppcfg() {
-  if (Object.keys(ACFG.changes).length && !confirm(t("acfg.restart.unsaved"))) return;
-  if (!confirm(t("acfg.restart.confirm"))) return;
+  if (Object.keys(ACFG.changes).length && !(await uiConfirm(t("acfg.restart.unsaved")))) return;
+  if (!(await uiConfirm(t("acfg.restart.confirm")))) return;
   const next = (ACFG.cfg && ACFG.cfg.next) || {};
   try {
     await api("/api/appconfig/restart", { method: "POST" });
@@ -11148,7 +11462,7 @@ async function confirmAppcfgGuard() {
 }
 
 async function revertAppcfgGuard() {
-  if (!confirm(t("acfg.guard.revert.confirm"))) return;
+  if (!(await uiConfirm(t("acfg.guard.revert.confirm"), { danger: true }))) return;
   try {
     const r = await api("/api/appconfig/revert", { method: "POST" });
     applyGuardState(null);
@@ -11165,7 +11479,7 @@ async function revertAppcfgGuard() {
 // ---------------------------------------------------------------------------
 const SETUP = { data: null, idx: 0, auto: false, checked: false };
 const SETUP_ICONS = {
-  welcome: "info", admins: "users", backup: "archive", mail: "mail", network: "network",
+  welcome: "info", admins: "users", backup: "archive", mail: "mail", network: "network", ports: "plug",
   devices: "radar", monitoring: "activity", traps: "radio-tower", extras: "settings", done: "check",
 };
 
@@ -11179,11 +11493,14 @@ async function maybeAutoSetup() {
   SETUP.checked = true;
   try {
     const d = await api("/api/setup");
-    if (d.progress && d.progress.dismissed) return;
+    // Neue Port-Anpassung (Portkonflikt, Sicherheit): auch bei „nicht mehr automatisch
+    // zeigen“ einmal den Schritt „Ports“ öffnen, bis ein Admin sie bestätigt
+    const portsIdx = d.steps.findIndex((s) => s.id === "ports" && s.status === "open");
+    if (d.progress && d.progress.dismissed && portsIdx < 0) return;
     SETUP.auto = true;
     SETUP.data = d;
     const first = d.steps.findIndex((s) => s.status === "open" || s.status === "partial");
-    SETUP.idx = first < 0 ? 0 : first;
+    SETUP.idx = d.progress && d.progress.dismissed ? portsIdx : (first < 0 ? 0 : first);
     showSetup();
   } catch (_) { /* kein Admin oder Server älter: still */ }
 }
@@ -11223,6 +11540,68 @@ function setupFactRow(label, value, kind) {
 
 function onOff(v) { return v ? t("setup.on") : t("setup.off"); }
 
+// Tatsächlicher Port eines Dienstes aus /api/setup (facts.ports), sonst Standard
+function setupPort(f, id) {
+  const e = (f.ports || []).find((x) => x.svc === id);
+  return e ? e.effective : ({ web: 8080, tls: 8443, sftp: 2222, tftp: 1069, trap: 1162 })[id];
+}
+
+// Schritt „Ports“: je Dienst eingestellter/tatsächlicher Port und – in einfacher
+// Sprache – warum AV Pilot einen anderen Port nimmt und was zu tun ist
+function renderSetupPorts(f, facts) {
+  const list = (f.ports || []).filter((e) => !e.inactive);
+  facts.appendChild(setupFactRow(t("setup.f.portauto"), onOff(f.ports_auto), f.ports_auto ? "" : "warn"));
+  if (f.network_mode === "bridge") facts.appendChild(setupFactRow(t("setup.f.portbridge"), t("setup.f.portbridge.v")));
+  const changes = []; // Anpassungen: Grund + was zu tun ist
+  const sec = []; // Anpassungen aus Sicherheitsgründen, die schon im Standard stecken
+  for (const e of list) {
+    const proto = e.proto.toUpperCase();
+    const name = t("setup.p." + e.svc);
+    const moved = e.effective !== e.configured;
+    let v;
+    if (e.unresolved) v = t("setup.p.v.unres", { proto, cfg: e.configured });
+    else if (moved) v = t("setup.p.v.changed", { proto, eff: e.effective, cfg: e.configured });
+    else v = t("setup.p.v.same", { proto, port: e.effective });
+    if (e.manual) v += " · " + t("setup.p.v.manual");
+    if (e.since && moved) v += " · " + t("setup.p.since", { t: fmtTime(e.since) });
+    facts.appendChild(setupFactRow(name, v, e.unresolved || moved ? "warn" : ""));
+    if (e.reason) {
+      const why = t("setup.p.why." + e.reason, { cfg: e.configured });
+      const key = !e.unresolved ? "setup.p.moved" : (f.ports_auto ? "setup.p.u.auto" : "setup.p.u.off");
+      const lines = [t(key, { why, eff: e.effective })];
+      if (!e.unresolved) {
+        const doKey = e.svc === "trap" ? "setup.p.do.trap" : (e.svc === "web" || e.svc === "tls") ? "setup.p.do.web" : "setup.p.do.fw";
+        lines.push(t(doKey, { eff: e.effective, cfg: e.configured }));
+      }
+      changes.push({ name, lines });
+    } else if (e.protocol < 1024 && e.svc !== "tls") {
+      // Ports unter 1024 (443/80, 22, 69, 162) brauchen Administratorrechte
+      sec.push({ name, lines: [t("setup.p.sec." + e.svc, { port: e.effective })] });
+    }
+  }
+  const box = el("div", "setup-ports-box");
+  const ul = (items, cls) => {
+    const u = el("ul", "setup-tips setup-ports" + (cls ? " " + cls : ""));
+    for (const n of items) {
+      const li = el("li", cls || "");
+      if (n.name) li.appendChild(el("strong", "", n.name + ": "));
+      li.appendChild(document.createTextNode(n.lines.join(" ")));
+      u.appendChild(li);
+    }
+    return u;
+  };
+  box.appendChild(changes.length ? ul(changes, "warn") : ul([{ name: "", lines: [t("setup.p.none")] }]));
+  if (sec.length) {
+    // ohne Anpassung offen, sonst eingeklappt (die Anpassungen stehen im Vordergrund)
+    const d = el("details", "setup-ports-sec");
+    d.open = !changes.length;
+    d.appendChild(el("summary", "", t("setup.p.secsum")));
+    d.appendChild(ul(sec));
+    box.appendChild(d);
+  }
+  return box;
+}
+
 function renderSetup() {
   const steps = setupSteps();
   if (SETUP.idx >= steps.length) SETUP.idx = steps.length - 1;
@@ -11250,6 +11629,7 @@ function renderSetup() {
   body.appendChild(head);
   body.appendChild(el("p", "setup-intro", t("setup." + s.id + ".intro", { limit: f.device_limit, port: f.trap_port })));
   const facts = el("div", "setup-facts");
+  let extra = null; // zusätzlicher Block nach den Kennzahlen (Schritt „Ports“)
   const acts = [];
   const go = (label, iconName, fn) => acts.push({ label, iconName, fn });
   switch (s.id) {
@@ -11291,9 +11671,13 @@ function renderSetup() {
     case "network":
       facts.appendChild(setupFactRow(t("setup.f.net"), t("setup.f.net." + (f.network_mode === "bridge" ? "bridge" : "host")), f.network_mode === "bridge" ? "warn" : ""));
       facts.appendChild(setupFactRow(t("setup.f.out"), t("setup.f.out.v")));
-      facts.appendChild(setupFactRow(t("setup.f.in"), t("setup.f.in.v", { port: f.trap_port })));
+      facts.appendChild(setupFactRow(t("setup.f.in"), t("setup.f.in.v", { port: f.trap_port, tftp: setupPort(f, "tftp"), sftp: setupPort(f, "sftp") })));
       go(t("setup.a.lan"), "network", async () => { await openDevicesModal("devices"); $("#btn-dev-status").click(); });
       go(t("setup.a.disc"), "radar", () => openDiscoveryModal());
+      break;
+    case "ports":
+      extra = renderSetupPorts(f, facts);
+      go(t("setup.a.ports"), "settings", () => openAppcfgModal());
       break;
     case "devices":
       facts.appendChild(setupFactRow(t("setup.f.limit"), t("setup.f.limit.v", { n: f.devices, limit: f.device_limit }), f.devices ? "" : "warn"));
@@ -11336,6 +11720,7 @@ function renderSetup() {
     }
   }
   if (facts.children.length) body.appendChild(facts);
+  if (extra) body.appendChild(extra);
   const tips = t("setup." + s.id + ".tips", { port: f.trap_port, limit: f.device_limit });
   if (tips && tips !== "setup." + s.id + ".tips") {
     const ul = el("ul", "setup-tips");
@@ -11412,6 +11797,8 @@ function setupSetup() {
 }
 
 // Reiter „Weitere Einstellungen“: Einstellungen, die in der App selbst liegen
+// Parametergruppe → Dialog in der App, in dem dasselbe Thema eingestellt wird
+const ACFG_GROUP_LINK = { logging: "logs", snmp: "traps", firmware: "firmware", backup: "backup", security: "users" };
 const ACFG_MORE = [
   { id: "setup", icon: "list-checks", go: () => openSetupWizard() },
   { id: "users", icon: "users", go: () => openSecurityModal() },
@@ -11438,6 +11825,7 @@ function renderAcfgMore() {
     card.innerHTML = `<span class="acfg-more-icon">${inlineIcon(m.icon, 20)}</span>` +
       `<span class="acfg-more-text"><b>${esc(t("acfg.more." + m.id))}</b><span>${esc(t("acfg.more." + m.id + ".d"))}</span></span>`;
     card.onclick = async () => {
+      if (!(await confirmDiscard($("#modal-appcfg")))) return;
       $("#modal-appcfg").classList.add("hidden");
       try { await m.go(); } catch (e) { toast(e.message, "error"); }
     };
@@ -11769,7 +12157,7 @@ async function renderLogStore() {
     const files = [...table.querySelectorAll(".log-file-sel:checked")].map((c) => c.value);
     if (!files.length) { toast(t("log.arch.nosel"), "error"); return; }
     const del = $("#log-arch-del").checked;
-    if (del && !confirm(t("log.arch.delete.confirm", { n: files.length }))) return;
+    if (del && !(await uiConfirm(t("log.arch.delete.confirm", { n: files.length }), { danger: true }))) return;
     bArch.disabled = true;
     try {
       const r = await api("/api/logs/archive", { method: "POST", json: { target: sel.value, files, delete_source: del } });
@@ -11850,7 +12238,7 @@ async function renderLogArchives(target, box) {
     bDl.onclick = () => download(`/api/logs/archives/download?target=${encodeURIComponent(target)}&name=${encodeURIComponent(a.name)}`, a.name);
     const bDel = iconButton("btn small icon danger", "trash-2", t("log.tg.delete"));
     bDel.onclick = async () => {
-      if (!confirm(t("log.tg.delete.confirm", { n: a.name }))) return;
+      if (!(await uiConfirm(t("log.tg.delete.confirm", { n: a.name }), { danger: true }))) return;
       try {
         await api(`/api/logs/archives?target=${encodeURIComponent(target)}&name=${encodeURIComponent(a.name)}`, { method: "DELETE" });
         renderLogArchives(target, box);
@@ -11970,7 +12358,10 @@ function init() {
   $("#btn-archive").onclick = openArchiveModal;
   $("#btn-bk-create").onclick = createBackup;
   $("#bk-file").addEventListener("change", uploadBackup);
-  $("#btn-security").onclick = openSecurityModal;
+  $("#btn-security").onclick = () => openSecurityModal();
+  // E-Mail: Server hier, Empfänger bei Traps bzw. Schwellwerten – direkt dorthin springen
+  $("#btn-smtp-to-traps").onclick = async () => { $("#modal-security").classList.add("hidden"); await openDevicesModal("devices"); DEV.view = "settings"; DEV.clear = new Set(); renderDevTree(); renderDevDetail(); };
+  $("#btn-smtp-to-alerts").onclick = async () => { $("#modal-security").classList.add("hidden"); await openDevicesModal("devices"); $("#btn-dev-thresholds").click(); };
   $("#btn-audit-refresh").onclick = renderAudit;
   $("#btn-user-export").onclick = async () => {
     try {
@@ -12016,15 +12407,15 @@ function init() {
   $("#dev-filter").oninput = renderDevTree;
   $("#dev-groupby").onchange = renderDevTree;
   $("#btn-dev-refresh").onclick = () => loadDevices();
-  $("#btn-dev-new").onclick = () => { DEV.view = "new"; DEV.sel = null; DEV.tab = "general"; DEV.clear = new Set(); renderDevTree(); renderDevDetail(); };
-  $("#btn-dev-traps").onclick = () => { DEV.view = "traps"; renderDevTree(); renderDevDetail(); };
-  $("#btn-dev-inventory").onclick = () => { DEV.view = "inventory"; renderDevTree(); renderDevDetail(); };
-  $("#btn-dev-db").onclick = () => { DEV.view = "db"; renderDevTree(); renderDevDetail(); };
-  $("#btn-dev-alerts").onclick = () => { DEV.view = "alerts"; renderDevTree(); renderDevDetail(); };
-  $("#btn-dev-thresholds").onclick = () => { DEV.view = "thresholds"; renderDevTree(); renderDevDetail(); };
-  $("#btn-dev-stds").onclick = () => { DEV.view = "customstd"; DEV.cstdSel = null; renderDevTree(); renderDevDetail(); };
-  $("#btn-dev-demo").onclick = () => { DEV.view = "demo"; renderDevTree(); renderDevDetail(); };
-  $("#btn-dev-status").onclick = () => { DEV.view = "statusboard"; renderDevTree(); renderDevDetail(); };
+  $("#btn-dev-new").onclick = async () => { if (!(await devLeaveOk())) return; DEV.view = "new"; DEV.sel = null; DEV.tab = "general"; DEV.clear = new Set(); renderDevTree(); renderDevDetail(); };
+  $("#btn-dev-traps").onclick = async () => { if (!(await devLeaveOk())) return; DEV.view = "traps"; renderDevTree(); renderDevDetail(); };
+  $("#btn-dev-inventory").onclick = async () => { if (!(await devLeaveOk())) return; DEV.view = "inventory"; renderDevTree(); renderDevDetail(); };
+  $("#btn-dev-db").onclick = async () => { if (!(await devLeaveOk())) return; DEV.view = "db"; renderDevTree(); renderDevDetail(); };
+  $("#btn-dev-alerts").onclick = async () => { if (!(await devLeaveOk())) return; DEV.view = "alerts"; renderDevTree(); renderDevDetail(); };
+  $("#btn-dev-thresholds").onclick = async () => { if (!(await devLeaveOk())) return; DEV.view = "thresholds"; renderDevTree(); renderDevDetail(); };
+  $("#btn-dev-stds").onclick = async () => { if (!(await devLeaveOk())) return; DEV.view = "customstd"; DEV.cstdSel = null; renderDevTree(); renderDevDetail(); };
+  $("#btn-dev-demo").onclick = async () => { if (!(await devLeaveOk())) return; DEV.view = "demo"; renderDevTree(); renderDevDetail(); };
+  $("#btn-dev-status").onclick = async () => { if (!(await devLeaveOk())) return; DEV.view = "statusboard"; renderDevTree(); renderDevDetail(); };
   $("#btn-macro-save").onclick = saveMacroEditor;
   $("#btn-macro-folder-ok").onclick = saveMacroFolderDialog;
   $("#macro-folder-path").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); saveMacroFolderDialog(); } };
@@ -12116,8 +12507,9 @@ function init() {
   $("#auth-key").onchange = updateAuthVisibility;
   $("#auth-sshca").onchange = updateAuthVisibility;
   document.querySelectorAll("[data-close]").forEach((b) => {
-    b.onclick = () => b.closest(".modal-backdrop").classList.add("hidden");
+    b.onclick = () => guardedClose(b.closest(".modal-backdrop"));
   });
+  setupDirtyGuard();
 
   setupSidebarFilter();
   setupSidebarKeys();
@@ -12145,10 +12537,10 @@ function init() {
     loadState().catch((e) => {
       if (!String(e.message).includes(t("login.err.required"))) toast(e.message, "error");
     });
-    // Nach Sprachwechsel neu geladen: Hilfe → Persönlich wieder öffnen
+    // Nach Sprachwechsel neu geladen: Nutzermenü wieder öffnen
     let reopen = false;
-    try { reopen = sessionStorage.getItem("avpilot_open_prefs") === "1"; sessionStorage.removeItem("avpilot_open_prefs"); } catch (_) { /* egal */ }
-    if (reopen) { toggleHelp(true); showHelpTab("prefs"); }
+    try { reopen = sessionStorage.getItem("avpilot_open_umenu") === "1"; sessionStorage.removeItem("avpilot_open_umenu"); } catch (_) { /* egal */ }
+    if (reopen) UserMenu.open();
   })();
 
   setInterval(refreshForwards, 4000);

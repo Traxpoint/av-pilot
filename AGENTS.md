@@ -149,6 +149,12 @@ Ausnahme nur clientseitig: der kleine Player-Helfer für „Streams ansehen“ (
   nicht überwachte Geräte prüft der Poller per reach_check() (TCP auf Zugangsport, services, 80/443/22/23;
   Connection refused = erreichbar) alle check_interval() ≤ REACH_INTERVAL 60 s → status.reach_ok,
   KEINE alerts::process/Mails, App-Log nur Info.
+- Alarm-Zeichen je Gerät (seit v1.91): GET /api/devices und /api/devices/{id} liefern `alarm` {level crit|warn|ack|"", crit,
+  warn, unacked} aus MonitorDb::open_alarms_by_device (alerts::AlarmSum: ack = alle offenen Alarme quittiert). Frontend
+  devAlarm/devAlarmMark/devAlarmText (.alarm-mark crit/warn/ack, Farbe --ack) NEBEN dem Status-Punkt (Punkt = nur Erreichbarkeit).
+  Statusanzeige: statusboard::dev_level (crit bei unquittiertem kritischem Alarm oder down ohne quittierten down-Alarm, warn,
+  ack, ok) → Gerät `level`, Schnittstellen/Gesamt aus den Gerätestufen; Widgets groups/standards liefern `level`/`acked`.
+  POST /api/alerts/{id}/ack prüft das Gerät danach sofort (devices::recheck_after_ack, claim_poll, max. 30 s) → `rechecked`.
 - Browser-Kompat: nur Standards ES2020+; Fullscreen mit WebKit-Fallback;
   Clipboard mit Prompt-Fallback; keine polyfill-pflichtigen APIs.
 
@@ -477,4 +483,9 @@ Ausnahme nur clientseitig: der kleine Player-Helfer für „Streams ansehen“ (
 - `Session` (ssh2) ist `Send` aber nicht `Sync` → nie über Threads teilen;
   jede Terminal-Sitzung/Tunnel/SFTP-Anfrage nutzt eine eigene Session.
 - Fehler: `anyhow` im Backend; HTTP-Fehler als JSON `{"error": "..."}` (deutsch).
-- Lizenzheader/Lizenz (GPL-3.0) beibehalten; Third-Party-Lizenzen in README.md pflegen.
+- Lizenzheader/Lizenz (GPL-3.0) beibehalten; Third-Party-Lizenzen in README.md pflegen. Nach jeder Änderung an
+  Cargo.lock (neue/aktualisierte Crates) oder static/vendor: `python3 scripts/third-party-licenses.py` ausführen und
+  THIRD-PARTY-LICENSES.txt mit einchecken (CI-Job „Format + Clippy“ prüft mit `--check`; ein reiner Versionssprung von
+  AV Pilot ändert den Fingerabdruck nicht). Die Datei ist per include_str! eingebaut (GET /third-party-licenses.txt, öffentlich),
+  liegt im Image unter /licenses/ und in den Paketen unter /usr/share/doc/av-pilot/. Neue Datei in static/vendor = Lizenztext
+  daneben legen und in VENDOR im Skript eintragen.

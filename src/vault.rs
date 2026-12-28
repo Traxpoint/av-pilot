@@ -404,6 +404,23 @@ pub fn delete_vault(data_dir: &Path, username: &str) {
     let _ = fs::remove_file(vault_path(data_dir, username));
 }
 
+/// Persönlichen Tresor beim Umbenennen eines Benutzers mitnehmen. Eine fremde
+/// Altdatei unter dem neuen Namen wird dabei ersetzt bzw. entfernt.
+pub fn rename_vault(data_dir: &Path, old: &str, new: &str) {
+    let _g = write_guard();
+    let (from, to) = (vault_path(data_dir, old), vault_path(data_dir, new));
+    if from == to {
+        return;
+    }
+    if from.exists() {
+        if let Err(e) = fs::rename(&from, &to) {
+            tracing::warn!("Tresor von {old} nicht umbenannt: {e}");
+        }
+    } else {
+        let _ = fs::remove_file(&to);
+    }
+}
+
 pub fn is_empty(data_dir: &Path, username: &str) -> bool {
     !vault_path(data_dir, username).exists()
         || read_file(&vault_path(data_dir, username))

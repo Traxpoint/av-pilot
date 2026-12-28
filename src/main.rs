@@ -36,6 +36,7 @@ mod oidc;
 mod pace;
 mod peer;
 mod platforms;
+mod ports;
 mod rdp;
 mod rng;
 mod setup;
@@ -99,14 +100,16 @@ fn install_crypto_provider() {
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     install_crypto_provider();
+    fsutil::private_umask();
     // `av-pilot healthcheck`: Lebendprüfung für den Docker-HEALTHCHECK (ohne curl/Shell im Image)
     if std::env::args().nth(1).as_deref() == Some("healthcheck") {
         std::process::exit(healthcheck::run().await);
     }
     // Windows-Neustart (backup::restart_now) startet einen neuen Prozess, bevor der
     // alte beendet ist: kurz warten, bis dieser Ports und Dateien freigegeben hat
+    // (die Variable bleibt gesetzt: Umgebungsvariablen ändert man nicht, während
+    // andere Threads laufen; sie wird nur hier gelesen)
     if std::env::var_os("AVPILOT_RESTARTED").is_some() {
-        std::env::remove_var("AVPILOT_RESTARTED");
         tokio::time::sleep(std::time::Duration::from_secs(2)).await;
     }
     let data_dir = std::env::var("DATA_DIR")
@@ -135,10 +138,15 @@ async fn main() -> anyhow::Result<()> {
     // Vorgemerkte Wiederherstellung einspielen und bei einem Versionswechsel den alten
     // Stand sichern – vor allem anderen, damit noch kein Modul Daten gelesen/migriert hat
     // Dauert das länger, antwortet solange ein Wartebetrieb auf dem Port (/health = ok)
+    // Freie Ports prüfen, bevor irgendein Dienst bindet (auch der Wartebetrieb)
+    ports::init(&data_dir);
     let backup_report = startgate::run(&data_dir).await;
     // Nach einer eingespielten Wiederherstellung gelten deren Admin-Menü-Werte
     appcfg::init(&data_dir);
     let guard_msg = appcfg::arm_guard(&data_dir);
+    // … und deren Ports (nach einer Rücknahme durch den Guard); der Wartebetrieb hat
+    // seine Ports wieder freigegeben
+    ports::init(&data_dir);
     // App-Log vor allem anderen starten, damit auch Startmeldungen erfasst werden
     applog::init(&data_dir);
     applog::app(
@@ -216,10 +224,7 @@ async fn main() -> anyhow::Result<()> {
         .map(|v| v.eq_ignore_ascii_case("off") || v == "0")
         .unwrap_or(false)
     {
-        let trap_port: u16 = crate::appcfg::var("SNMP_TRAP_PORT")
-            .ok()
-            .and_then(|p| p.parse().ok())
-            .unwrap_or(1162);
+        let trap_port = ports::get(ports::Svc::Trap);
         let addrs = listen_addrs("SNMP_TRAP_LISTEN_ADDR");
         health::set_traps_expected(addrs.len());
         for ip in addrs {
@@ -256,10 +261,7 @@ async fn main() -> anyhow::Result<()> {
     }
 
     let app = build_router(state.clone());
-    let port: u16 = crate::appcfg::var("PORT")
-        .ok()
-        .and_then(|p| p.parse().ok())
-        .unwrap_or(8080);
+    let port = ports::get(ports::Svc::Web);
     let mode = crate::appcfg::var("TLS_MODE")
         .unwrap_or_else(|_| "https".to_string())
         .to_ascii_lowercase();
@@ -268,10 +270,7 @@ async fn main() -> anyhow::Result<()> {
     let addrs = listen_addrs("WEB_LISTEN_ADDRS");
     // Adresse für den Menüeintrag der Linux-Pakete (AVPILOT_URL_FILE)
     {
-        let tls_port: u16 = crate::appcfg::var("TLS_PORT")
-            .ok()
-            .and_then(|p| p.parse().ok())
-            .unwrap_or(8443);
+        let tls_port = ports::get(ports::Svc::Tls);
         apphub::write_url_file(&apphub::local_url(&mode, port, tls_port, &addrs));
     }
     // Server bis zum Signal (SIGTERM bei docker stop/Update, SIGINT); dann geordnet beenden
@@ -286,15 +285,21 @@ async fn main() -> anyhow::Result<()> {
                                 "AV Pilot läuft auf http://{ip}:{port} (TLS deaktiviert)"
                             );
                             let app_http = app.clone();
+                            let addr = std::net::SocketAddr::new(ip, port);
                             handles.push(tokio::spawn(async move {
-                                let _ = axum::serve(
-                                    listener,
-                                    app_http.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+                                server_result(
+                                    addr,
+                                    axum::serve(
+                                        listener,
+                                        app_http.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+                                    )
+                                    .await,
                                 )
-                                .await;
                             }));
                         }
-                        Err(e) => tracing::warn!("WEB_LISTEN_ADDRS {ip}: bind fehlgeschlagen: {e}"),
+                        Err(e) => {
+                            let _ = server_result(std::net::SocketAddr::new(ip, port), Err(e));
+                        }
                     }
                 }
                 if handles.is_empty() {
@@ -308,7 +313,7 @@ async fn main() -> anyhow::Result<()> {
                     )
                     .await?;
                 } else {
-                    let _ = futures_util::future::join_all(handles).await;
+                    wait_servers(handles).await?;
                 }
             }
             "both" => {
@@ -317,22 +322,25 @@ async fn main() -> anyhow::Result<()> {
                         Ok(listener) => {
                             tracing::info!("AV Pilot läuft auf http://{ip}:{port} (HTTP)");
                             let app_http = app.clone();
+                            let addr = std::net::SocketAddr::new(ip, port);
                             tokio::spawn(async move {
-                                let _ = axum::serve(
-                                    listener,
-                                    app_http.into_make_service_with_connect_info::<std::net::SocketAddr>(),
-                                )
-                                .await;
+                                let _ = server_result(
+                                    addr,
+                                    axum::serve(
+                                        listener,
+                                        app_http.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+                                    )
+                                    .await,
+                                );
                             });
                         }
-                        Err(e) => tracing::warn!("WEB_LISTEN_ADDRS {ip}: bind fehlgeschlagen: {e}"),
+                        Err(e) => {
+                            let _ = server_result(std::net::SocketAddr::new(ip, port), Err(e));
+                        }
                     }
                 }
                 let config = tls_config(&state).await?;
-                let tls_port: u16 = crate::appcfg::var("TLS_PORT")
-                    .ok()
-                    .and_then(|p| p.parse().ok())
-                    .unwrap_or(8443);
+                let tls_port = ports::get(ports::Svc::Tls);
                 let mut handles = Vec::new();
                 for ip in addrs {
                     let addr = std::net::SocketAddr::new(ip, tls_port);
@@ -340,15 +348,18 @@ async fn main() -> anyhow::Result<()> {
                     let app_https = app.clone();
                     let cfg = config.clone();
                     handles.push(tokio::spawn(async move {
-                        let _ = tls_server(addr, cfg)
-                            .serve(
-                                app_https
-                                    .into_make_service_with_connect_info::<std::net::SocketAddr>(),
-                            )
-                            .await;
+                        server_result(
+                            addr,
+                            tls_server(addr, cfg)
+                                .serve(
+                                    app_https
+                                        .into_make_service_with_connect_info::<std::net::SocketAddr>(),
+                                )
+                                .await,
+                        )
                     }));
                 }
-                let _ = futures_util::future::join_all(handles).await;
+                wait_servers(handles).await?;
             }
             _ => {
                 // Standard: HTTPS auf PORT
@@ -359,12 +370,15 @@ async fn main() -> anyhow::Result<()> {
                     let app_https = app.clone();
                     let cfg = config.clone();
                     handles.push(tokio::spawn(async move {
-                        let _ = tls_server(addr, cfg)
-                            .serve(
-                                app_https
-                                    .into_make_service_with_connect_info::<std::net::SocketAddr>(),
-                            )
-                            .await;
+                        server_result(
+                            addr,
+                            tls_server(addr, cfg)
+                                .serve(
+                                    app_https
+                                        .into_make_service_with_connect_info::<std::net::SocketAddr>(),
+                                )
+                                .await,
+                        )
                     }));
                 }
                 if handles.is_empty() {
@@ -374,7 +388,7 @@ async fn main() -> anyhow::Result<()> {
                         .serve(app.into_make_service_with_connect_info::<std::net::SocketAddr>())
                         .await?;
                 } else {
-                    let _ = futures_util::future::join_all(handles).await;
+                    wait_servers(handles).await?;
                 }
             }
         }
@@ -400,6 +414,49 @@ async fn main() -> anyhow::Result<()> {
         }
     }
     Ok(())
+}
+
+/// Ergebnis eines Webserver-Tasks: Fehler sofort ins Log (auch wenn andere Adressen
+/// weiterlaufen), mit Hinweis bei belegtem Port.
+fn server_result(addr: std::net::SocketAddr, r: std::io::Result<()>) -> Result<(), String> {
+    let msg = match r {
+        Ok(()) => format!("Webserver {addr} unerwartet beendet"),
+        Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => format!(
+            "Webserver {addr}: Port {} ist von einem anderen Programm belegt ({e}). \
+             Anderen Port einstellen (PORT/TLS_PORT) oder die automatische Portwahl \
+             einschalten (PORT_AUTO=on)",
+            addr.port()
+        ),
+        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => format!(
+            "Webserver {addr}: Port {} braucht Administratorrechte ({e}). Port ab 1024 \
+             einstellen oder die automatische Portwahl einschalten (PORT_AUTO=on)",
+            addr.port()
+        ),
+        Err(e) => format!("Webserver {addr}: {e}"),
+    };
+    tracing::error!("{msg}");
+    applog::app(applog::Level::Error, "system", "web.fail", &msg, None);
+    Err(msg)
+}
+
+/// Auf alle Webserver-Tasks warten. Sie enden nur bei einem Fehler: Endet der letzte,
+/// ist die Oberfläche nicht mehr erreichbar – dann mit Fehler beenden (Exit-Code ≠ 0),
+/// damit systemd/Docker das sehen und die Meldung im Log steht.
+async fn wait_servers(
+    handles: Vec<tokio::task::JoinHandle<Result<(), String>>>,
+) -> anyhow::Result<()> {
+    let mut errors = Vec::new();
+    for r in futures_util::future::join_all(handles).await {
+        match r {
+            Ok(Ok(())) => {}
+            Ok(Err(e)) => errors.push(e),
+            Err(e) => errors.push(format!("Webserver-Task: {e}")),
+        }
+    }
+    if errors.is_empty() {
+        errors.push("Webserver beendet".into());
+    }
+    anyhow::bail!("{}", errors.join("; "))
 }
 
 /// HTTPS-Server mit HTTP→HTTPS-Umleitung auf demselben Port: Klartext-HTTP
@@ -429,6 +486,11 @@ pub(crate) fn listen_addrs(var: &str) -> Vec<std::net::IpAddr> {
         addrs
     }
 }
+
+/// Gültigkeit des selbstsignierten Zertifikats in Tagen (10 Jahre).
+const SELF_SIGNED_VALID_DAYS: i64 = 3650;
+/// Alter in Tagen, ab dem es beim Start erneuert wird (9 Jahre).
+const SELF_SIGNED_RENEW_DAYS: u64 = 3285;
 
 /// Zertifikat laden (TLS_CERT/TLS_KEY) oder selbstsigniertes erzeugen. Die Konfiguration
 /// wird gemerkt, damit ein Zertifikat der eigenen CA ohne Neustart nachgeladen werden kann.
@@ -528,7 +590,14 @@ async fn self_signed(state: &AppState) -> anyhow::Result<(Vec<u8>, Vec<u8>)> {
     let stale = std::fs::read_to_string(&sans_path)
         .map(|t| t != sans_text)
         .unwrap_or(true);
-    if !crt_path.exists() || !key_path.exists() || stale {
+    // Laufzeit begrenzt (10 Jahre); nach 9 Jahren wird beim Start neu erzeugt
+    let aged = std::fs::metadata(&crt_path)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.elapsed().ok())
+        .map(|d| d.as_secs() > SELF_SIGNED_RENEW_DAYS * 86_400)
+        .unwrap_or(false);
+    if !crt_path.exists() || !key_path.exists() || stale || aged {
         tracing::info!(
             "Erzeuge selbstsigniertes TLS-Zertifikat in {} für {}",
             dir.display(),
@@ -543,6 +612,14 @@ async fn self_signed(state: &AppState) -> anyhow::Result<(Vec<u8>, Vec<u8>)> {
                     Err(e) => tracing::warn!("Name {n} nicht ins Zertifikat übernommen: {e}"),
                 },
             }
+        }
+        // Gültigkeit ab gestern für 10 Jahre. Steht die Uhr offensichtlich falsch
+        // (Gerät ohne Zeitquelle), bleibt der weite Vorgabe-Zeitraum der Bibliothek,
+        // damit das Zertifikat nach dem Stellen der Uhr nicht als abgelaufen gilt.
+        let now = time::OffsetDateTime::now_utc();
+        if now.year() >= 2026 {
+            params.not_before = now - time::Duration::days(1);
+            params.not_after = now + time::Duration::days(SELF_SIGNED_VALID_DAYS);
         }
         let key_pair = rcgen::KeyPair::generate()?;
         let cert = params.self_signed(&key_pair)?;
@@ -684,6 +761,8 @@ fn app_routes(state: Arc<AppState>) -> Router {
         .route("/api/sshca/setup", post(sshca::api_setup))
         .route("/api/sshca/issued/{serial}/revoke", post(sshca::api_revoke))
         .route("/ssh-ca/{name}", get(sshca::public_file))
+        // Lizenz- und Urheberhinweise der enthaltenen Fremdkomponenten (öffentlich, wie LICENSE)
+        .route("/third-party-licenses.txt", get(third_party_licenses))
         .route("/ca.crt", get(ca::public_root))
         .route("/ca.der", get(ca::public_root))
         .route("/ca.crl", get(ca::public_crl))
@@ -1018,14 +1097,22 @@ async fn auth_middleware(
         let local_health = (path == "/healthz" && peer.0.ip().is_loopback()) || path == "/health";
         if !list.is_empty() && !local_health {
             let ip = api::client_ip(req.headers(), &peer.0);
-            if let Ok(ip_addr) = ip.parse::<std::net::IpAddr>() {
-                if !forward::source_allowed(ip_addr, &list) {
-                    return (
-                        StatusCode::FORBIDDEN,
-                        Json(serde_json::json!({"error": "ip_not_allowed"})),
-                    )
-                        .into_response();
+            // Eine nicht lesbare Client-Adresse wird abgewiesen, nicht durchgelassen
+            let allowed = ip
+                .parse::<std::net::IpAddr>()
+                .is_ok_and(|a| forward::source_allowed(a, &list));
+            if !allowed {
+                if path.starts_with("/fwdl/") {
+                    // sonst scheitert die Firmware-Installation ohne erkennbaren Grund
+                    tracing::warn!(
+                        "Firmware-Download von {ip} abgewiesen: Adresse steht nicht in WEB_ALLOW"
+                    );
                 }
+                return (
+                    StatusCode::FORBIDDEN,
+                    Json(serde_json::json!({"error": "ip_not_allowed"})),
+                )
+                    .into_response();
             }
         }
     }
@@ -1080,6 +1167,20 @@ async fn auth_middleware(
         }
     }
     next.run(req).await
+}
+
+/// Lizenztexte der Fremdkomponenten (THIRD-PARTY-LICENSES.txt, erzeugt von
+/// scripts/third-party-licenses.py) – fest eingebaut, damit sie jedes ausgelieferte
+/// Programm begleiten (auch das Image ohne Shell).
+async fn third_party_licenses() -> Response {
+    (
+        [
+            (header::CONTENT_TYPE, "text/plain; charset=utf-8"),
+            (header::CACHE_CONTROL, "public, max-age=3600"),
+        ],
+        include_str!("../THIRD-PARTY-LICENSES.txt"),
+    )
+        .into_response()
 }
 
 async fn health_live() -> Response {

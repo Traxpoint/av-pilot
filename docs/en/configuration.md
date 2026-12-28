@@ -14,6 +14,7 @@ shown in guides [12 to 17](guides/12-environment-variables.md), e.g.
 | Variable | Default | Meaning |
 |---|---|---|
 | `PORT` | `8080` | Port of the interface (HTTPS; HTTP with `TLS_MODE=off` or `both`) |
+| `PORT_AUTO` | `on` | Automatic port choice: if a port of AV Pilot (interface, TLS, TFTP, SFTP, traps) is in use, needs administrator rights or is blocked by browsers, AV Pilot takes the best free port ([guide 34](guides/34-setup-wizard.md#ports-of-the-services-automatic-port-choice)). `off` = use the ports exactly as set and only report conflicts |
 | `TLS_MODE` | `https` (with `APP_ID`: `off`) | `https` = HTTPS only · `both` = HTTP on `PORT` and HTTPS on `TLS_PORT` · `off` = HTTP only |
 | `TLS_PORT` | `8443` | HTTPS port in `both` mode |
 | `TLS_CERT` / `TLS_KEY` | *(empty)* | Your own certificate and key (PEM). Empty = certificate of the own CA if switched on in key management ([guide 21](guides/21-certificate-authority.md)), otherwise self-signed in `data/tls/` |

@@ -1,7 +1,9 @@
 // Einrichtungsassistent (v1.82): Bilder für Anleitung 34 und die eingebaute Hilfe.
 // Setzt den Fortschritt des Assistenten zurück, damit er nach dem Laden erscheint.
 // Aufruf: node t_setup.js de|en|fr|it|pl|es|cs|da|sv|fi|nl   (PASS = Admin-Passwort, Standard Demo-Passwort)
-//   de/en → docs/bilder/91-einrichtungsassistent(-en).png, 92-einrichtung-schritt(-en).png, 93-einrichtung-leiste(-en).png
+//   de/en → docs/bilder/91-einrichtungsassistent(-en).png, 92-einrichtung-schritt(-en).png, 93-einrichtung-leiste(-en).png,
+//           96-einrichtung-ports(-en).png (Portkonflikt nachstellen: vor dem App-Start UDP 1069 belegen, z. B.
+//           python3 -c "import socket,time;s=socket.socket(2,2);s.bind(('',1069));time.sleep(9999)")
 //   alle  → static/help/<lang>/setup-1.png, setup-2.png, setup-3.png (1200 px nach optimize.py)
 const path = require('path');
 const { launch, mark, unmark, shot, BASE } = require('./lib');
@@ -45,6 +47,20 @@ const PASS = process.env.PASS || 'AvPilot-Demo-2026';
   if (lang === 'de' || lang === 'en') await shot(page, '92-einrichtung-schritt' + sfx);
   await page.screenshot({ path: HELP + 'setup-2.png' }); console.log('help', lang, 'setup-2');
   await unmark(page);
+  // Bild 4 (nur Doku): Schritt „Ports der Dienste“ – Ports, Gründe in einfacher Sprache, Einstellungen
+  if (lang === 'de' || lang === 'en') {
+    await page.click('.setup-nav-item[data-step="ports"]');
+    await page.waitForTimeout(400);
+    await mark(page, [
+      { sel: '.setup-facts', n: 1, side: 'tl' },
+      { sel: '.setup-ports.warn', n: 2, side: 'tl' },
+      { sel: '.setup-ports-sec summary', n: 3, side: 'tl' },
+    ]);
+    await shot(page, '96-einrichtung-ports' + sfx);
+    await unmark(page);
+    await page.click('.setup-nav-item[data-step="admins"]');
+    await page.waitForTimeout(300);
+  }
   // Bild 3: Dialog aus dem Assistenten geöffnet, Leiste „Zurück zum Assistenten“
   await page.click('.setup-acts button');
   await page.waitForSelector('#setup-bar:not(.hidden)');

@@ -44,11 +44,16 @@
             </div>
           </div>
           <div class="umenu-sec">
+            <label class="umenu-label" for="umenu-lang" data-i18n="prefs.lang">Language</label>
+            <select id="umenu-lang" class="umenu-lang" data-i18n-title="prefs.lang.title" title="Language of the user interface"></select>
+            <div id="umenu-lang-note" class="umenu-lang-note hidden" role="status"></div>
+          </div>
+          <div class="umenu-sec">
             <label class="switch umenu-a11y"><input type="checkbox" role="switch" id="umenu-a11y" aria-describedby="umenu-a11y-hint"><span class="switch-track"></span><span class="switch-text" data-i18n="a11y.label">Accessibility mode</span></label>
             <p class="umenu-hint" id="umenu-a11y-hint" data-i18n="a11y.hint">High contrast, clear field borders, terminal readable by screen readers, larger click targets, no animations.</p>
           </div>
           <div class="umenu-where muted" id="umenu-where"></div>
-          <button type="button" class="umenu-item with-icon" id="umenu-more" data-icon="sliders-horizontal" data-icon-size="15"><span data-i18n="umenu.more">Language and more personal settings…</span></button>
+          <button type="button" class="umenu-item with-icon" id="umenu-account" data-icon="key-round" data-icon-size="15"><span data-i18n="umenu.account">My account: password, two-factor, data export …</span></button>
         </div>
       </div>
       <button id="btn-logout" class="btn danger hidden with-icon" data-icon="log-out" data-i18n-title="top.logout.title" title="Sign out"><span data-i18n="top.logout">Log out</span></button>
@@ -99,7 +104,7 @@
 </div>
 
 <!-- Modal: Verbindung bearbeiten -->
-<div class="modal-backdrop hidden" id="modal-conn">
+<div class="modal-backdrop hidden" id="modal-conn" data-guard>
   <div class="modal modal-wide">
     <div class="modal-title" id="modal-conn-title" data-i18n="conn.new">New connection</div>
     <div class="modal-body">
@@ -175,7 +180,7 @@
 </div>
 
 <!-- Modal: Gruppe -->
-<div class="modal-backdrop hidden" id="modal-group">
+<div class="modal-backdrop hidden" id="modal-group" data-guard>
   <div class="modal">
     <div class="modal-title" data-i18n="group.title">Group</div>
     <div class="modal-body">
@@ -577,6 +582,11 @@
       <details class="key-details admin-only" id="sec-smtp-details">
         <summary data-i18n="smtp.title">E-mail server (SMTP)</summary>
         <p class="form-hint" data-i18n="smtp.hint">Connection used to send e-mail notifications, e.g. for SNMP traps. Recipients and filters are set in the Traps dialog (Devices &amp; monitoring → Traps → settings).</p>
+        <div class="mail-where" id="smtp-where">
+          <span class="muted small" data-i18n="smtp.where">Who gets which e-mail:</span>
+          <button type="button" class="btn small with-icon" id="btn-smtp-to-traps" data-icon="radio-tower" data-icon-size="14"><span data-i18n="smtp.where.traps">Trap mails: recipients and filters</span></button>
+          <button type="button" class="btn small with-icon" id="btn-smtp-to-alerts" data-icon="sliders-horizontal" data-icon-size="14"><span data-i18n="smtp.where.alerts">Alarm mails: recipients per rule</span></button>
+        </div>
         <div class="form-grid">
           <label><span data-i18n="mail.host">SMTP server</span><input id="smtp-host" type="text" placeholder="smtp.example.org" autocomplete="off"></label>
           <label><span data-i18n="mail.port">Port</span><input id="smtp-port" type="number" value="587" min="1" max="65535"></label>
@@ -669,7 +679,7 @@
 </div>
 
 <!-- Modal: Passwort eines Benutzers zurücksetzen (Admin) -->
-<div class="modal-backdrop hidden" id="modal-resetpw">
+<div class="modal-backdrop hidden" id="modal-resetpw" data-guard>
   <div class="modal">
     <div class="modal-title" data-i18n="sec.users.resetpw">Reset password</div>
     <div class="modal-body">
@@ -687,7 +697,7 @@
 </div>
 
 <!-- Modal: Benutzer anlegen -->
-<div class="modal-backdrop hidden" id="modal-user">
+<div class="modal-backdrop hidden" id="modal-user" data-guard>
   <div class="modal">
     <div class="modal-title" data-i18n="user.create.title">Create user</div>
     <div class="modal-body">
@@ -733,6 +743,7 @@
       <button class="help-tab with-icon" role="tab" aria-selected="false" data-fw-tab="log" data-icon="scroll-text" data-icon-size="15" data-i18n-title="fwi.tab.log.title" title="Log of every installation, with export"><span data-i18n="fwi.tab.log">Installation log</span></button>
     </div>
     <div class="modal-body" id="fw-pane-repo" role="tabpanel">
+      <div id="fw-ro-note" class="dev-ro-note ro-note-block hidden" data-i18n="fw.readonly">Read only – uploading, deleting and installing firmware is reserved for admins. You can download files and copy their addresses.</div>
       <details class="key-details" id="fw-servers-details" open>
         <summary data-i18n="fw.servers">Download addresses for devices</summary>
         <div id="fw-servers"></div>
@@ -912,7 +923,7 @@
 </div>
 
 <!-- Modal: Geräte-API einrichten (Art/Port/TLS/Zugang, Hinweise zur Gerätekonfiguration) -->
-<div class="modal-backdrop hidden" id="modal-devapi">
+<div class="modal-backdrop hidden" id="modal-devapi" data-guard>
   <div class="modal modal-wide devapi-modal">
     <div class="modal-title" id="devapi-title" data-i18n="devapi.title">Set up device API</div>
     <div class="modal-body">
@@ -1053,7 +1064,7 @@
 </div>
 
 <!-- Modal: Einstellungen (Admin-Menü: alle Parameter/Umgebungsvariablen, seit v1.59) -->
-<div class="modal-backdrop hidden" id="modal-appcfg">
+<div class="modal-backdrop hidden" id="modal-appcfg" data-guard>
   <div class="modal modal-appcfg">
     <div class="modal-title"><span data-i18n="acfg.title">Settings</span> <span class="muted small" id="acfg-subtitle"></span></div>
     <div class="help-tabs" role="tablist">
@@ -1176,7 +1187,7 @@
 </div>
 
 <!-- Modal: Makro/Skript bearbeiten -->
-<div class="modal-backdrop hidden" id="modal-macro">
+<div class="modal-backdrop hidden" id="modal-macro" data-guard>
   <div class="modal modal-wide">
     <div class="modal-title" id="macro-title">Macro</div>
     <div class="modal-body">
@@ -1217,7 +1228,7 @@
 </div>
 
 <!-- Modal: Ordner anlegen/umbenennen (Makro-Bibliothek) -->
-<div class="modal-backdrop hidden" id="modal-macro-folder">
+<div class="modal-backdrop hidden" id="modal-macro-folder" data-guard>
   <div class="modal">
     <div class="modal-title" id="macro-folder-title">Folder</div>
     <div class="modal-body">
@@ -1271,12 +1282,10 @@
       <button class="help-tab active" role="tab" aria-selected="true" data-help-tab="guides" data-i18n="help.tab.guides">Guides</button>
       <button class="help-tab" role="tab" aria-selected="false" data-help-tab="manual" data-i18n="help.tab.manual">Reference</button>
       <button class="help-tab" role="tab" aria-selected="false" data-help-tab="about" data-i18n="help.tab.about">About</button>
-      <button class="help-tab" role="tab" aria-selected="false" data-help-tab="prefs" data-i18n="help.tab.prefs" data-i18n-title="help.tab.prefs.title" title="Language and color scheme for your account">Personal</button>
     </div>
     <div class="modal-body" id="help-guides" role="tabpanel"></div>
     <div class="modal-body hidden" id="help-content" role="tabpanel"></div>
     <div class="modal-body hidden" id="help-about" role="tabpanel"></div>
-    <div class="modal-body hidden" id="help-prefs" role="tabpanel"></div>
     <div class="modal-footer">
       <button class="btn" data-close data-i18n="common.close">Close</button>
         <span class="spacer"></span>
@@ -1293,6 +1302,7 @@
 
 <script src="base.js"></script>
 <script src="i18n.js"></script>
+<script src="srvmsg.js"></script>
 <script src="icons.js"></script>
 <script src="vendor/xterm.min.js"></script>
 <script src="vendor/addon-fit.min.js"></script>

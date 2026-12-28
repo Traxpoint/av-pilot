@@ -58,14 +58,14 @@ All features of AV Pilot in detail.
 
 ## Interface
 - Languages **German, English, French, Italian, Polish, Spanish, Czech, Danish, Swedish, Finnish, Dutch** (automatic, based on the browser language; also the F1 help with its pictures).
-- **Light/dark** following the system setting or manually; language and color scheme per user, stored with the account (Help → Personal); consistent [Lucide](https://lucide.dev) icons.
+- **Light/dark** following the system setting or manually; language and color scheme per user, stored with the account (user menu in the top bar); consistent [Lucide](https://lucide.dev) icons.
 - Resizable sidebar that can be hidden and docked left or right.
 - Fully **keyboard** operable; built-in manual via **F1**.
 - Runs completely **offline**: all libraries and icons are embedded.
 
 ## Installation and operation
 - **Linux packages** (.deb, .rpm, .tar.gz) with a systemd service and a **container image** `ghcr.io/traxpoint/av-pilot` (linux/amd64, signed with cosign) with every release ([guide 28](guides/28-install-linux.md)). AV Pilot gets onto the NETGEAR Align Controller only through the NETGEAR Align AppHub ([guide 29](guides/29-align-apphub.md)).
-- **Reverse proxy:** interface under a sub-path (`BASE_PATH` or `X-Forwarded-Prefix`); `/health` as a simple liveness check, `/healthz` with the detailed state.
+- **Reverse proxy:** interface under a sub-path (`BASE_PATH` or `X-Forwarded-Prefix`); `/health` as a simple liveness check, `/healthz` with the state of the checks (details only for signed-in admins).
 - **Without host network** (`NETWORK_MODE`): detects container networks by itself, then skips multicast detection and shows a hint.
 
 ---

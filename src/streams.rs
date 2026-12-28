@@ -588,8 +588,8 @@ async fn soap(c: &reqwest::Client, url: &str, sec: &str, body: &str) -> Option<S
     if !r.status().is_success() {
         return None;
     }
-    let b = r.bytes().await.ok()?;
-    Some(String::from_utf8_lossy(&b[..b.len().min(512 * 1024)]).into_owned())
+    // beim Lesen begrenzen statt die ganze Antwort zu laden
+    Some(crate::fwjobs::read_text_limited(r, 512 * 1024).await)
 }
 
 /// Zugangsdaten aus einer Adresse entfernen (manche Kameras liefern rtsp://user:pass@…)

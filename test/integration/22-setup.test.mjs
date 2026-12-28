@@ -1,9 +1,12 @@
 // API-SETUP: Einrichtungsassistent für Admins (v1.82.0) – Rahmenbedingungen, Status je Schritt, Fortschritt.
+// API-SETUP-07/08: automatische Portwahl bei Portkonflikten (v1.89.0), Schritt „Ports“.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { startApp, setupAdmin, createUser } from "../lib/harness.mjs";
+import net from "node:net";
+import dgram from "node:dgram";
+import { startApp, setupAdmin, createUser, freePort, freeUdpPort } from "../lib/harness.mjs";
 
-const STEPS = ["welcome", "admins", "backup", "mail", "network", "devices", "monitoring", "traps", "extras"];
+const STEPS = ["welcome", "admins", "backup", "mail", "network", "ports", "devices", "monitoring", "traps", "extras"];
 let app, admin, viewer;
 before(async () => {
   app = await startApp();
@@ -75,4 +78,66 @@ test("API-SETUP-06 Nicht mehr zeigen, Abschließen und Zurücksetzen", async () 
   assert.ok(r.json.progress.backup_exported_at > 0, "Export-Zeitpunkt bleibt");
   const log = await admin.get("/api/audit?limit=50");
   if (log.status === 200) assert.ok(JSON.stringify(log.json).includes("setup.wizard"));
+});
+
+// Fremdes Programm simulieren: TCP- und UDP-Port belegen
+async function occupy() {
+  const tcpPort = await freePort();
+  const srv = net.createServer();
+  await new Promise((r) => srv.listen(tcpPort, "0.0.0.0", r));
+  const udpPort = await freeUdpPort();
+  const sock = dgram.createSocket("udp4");
+  await new Promise((r) => sock.bind(udpPort, "0.0.0.0", r));
+  return { tcpPort, udpPort, close: () => { srv.close(); sock.close(); } };
+}
+
+test("API-SETUP-07 Belegte Ports: AV Pilot weicht aus, Schritt Ports offen bis zur Bestätigung", async () => {
+  const busy = await occupy();
+  const a = await startApp({ env: { SFTP_SERVER_PORT: String(busy.tcpPort), TFTP_SERVER_PORT: String(busy.udpPort) } });
+  try {
+    const ad = await setupAdmin(a);
+    let v = (await ad.get("/api/setup")).json;
+    const p = (id) => v.facts.ports.find((e) => e.svc === id);
+    assert.equal(v.facts.ports_auto, true);
+    for (const [id, cfg] of [["sftp", busy.tcpPort], ["tftp", busy.udpPort]]) {
+      assert.equal(p(id).configured, cfg, id);
+      assert.notEqual(p(id).effective, cfg, `${id} muss ausweichen`);
+      assert.equal(p(id).reason, "in_use", id);
+      assert.equal(p(id).unresolved, false, id);
+    }
+    assert.equal(p("trap").inactive, true, "Trap-Empfänger aus");
+    assert.equal(step(v, "ports").status, "open");
+    // Firmware-Server melden den tatsächlichen Port
+    const fw = await ad.get("/api/firmware/servers");
+    if (fw.status === 200) assert.equal(fw.json.tftp.port, p("tftp").effective);
+    // Bestätigen → erledigt
+    v = (await ad.put("/api/setup", { done: { ports: true } })).json;
+    assert.equal(step(v, "ports").status, "ok");
+    assert.ok(v.progress.ports_ack.includes("tftp:"));
+  } finally {
+    await a.stop();
+    busy.close();
+  }
+});
+
+test("API-SETUP-08 PORT_AUTO=off: eingestellter Port bleibt, Konflikt wird nur gemeldet", async () => {
+  const busy = await occupy();
+  const a = await startApp({ env: { PORT_AUTO: "off", TFTP_SERVER_PORT: String(busy.udpPort) } });
+  try {
+    const ad = await setupAdmin(a);
+    const v = (await ad.get("/api/setup")).json;
+    const e = v.facts.ports.find((x) => x.svc === "tftp");
+    assert.equal(v.facts.ports_auto, false);
+    assert.equal(e.effective, busy.udpPort);
+    assert.equal(e.reason, "in_use");
+    assert.equal(e.unresolved, true);
+    assert.equal(step(v, "ports").status, "open");
+    // freie Ports: keine Anpassung, Weboberfläche auf dem eingestellten Port
+    const web = v.facts.ports.find((x) => x.svc === "web");
+    assert.equal(web.effective, web.configured);
+    assert.equal(web.reason ?? null, null);
+  } finally {
+    await a.stop();
+    busy.close();
+  }
 });
