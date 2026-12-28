@@ -6,6 +6,13 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.87.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.87.1) – 2026-12-28
+
+Device view uses the full window width / Geräteansicht nutzt die volle Fensterbreite
+
+- **Geräteansicht:** Die Geräte-Tabs im Hauptfenster (Verfügbarkeit, Aktuelle Werte, Messwerte & Schwellen) nutzen jetzt die ganze Breite des Fensters statt höchstens 1280 Pixel. Verbindungs-Tabs (Terminal, SFTP, Remote-Desktop) nutzten die volle Breite schon.
+- **Device view:** device tabs in the main window (availability, current values, metrics & thresholds) now use the whole window width instead of at most 1280 pixels. Connection tabs (terminal, SFTP, remote desktop) already used the full width.
+
 ## [1.87.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.87.0) – 2026-12-26
 
 Libraries on current major versions (stage 2) / Bibliotheken auf aktuellen Hauptversionen (Stufe 2)
