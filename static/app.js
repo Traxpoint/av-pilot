@@ -44,15 +44,9 @@ const el = (tag, cls, text) => {
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-let toastTimer = null;
-function toast(msg, kind = "ok") {
-  const tEl = $("#toast");
-  tEl.setAttribute("aria-live", kind === "error" ? "assertive" : "polite");
-  tEl.textContent = msg;
-  tEl.className = kind;
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => tEl.classList.add("hidden"), 5000);
-}
+// Meldungen (seit v1.93): Fehler bleiben stehen, bis man sie schließt; alle Meldungen
+// stehen zusätzlich in der Liste „Letzte Meldungen“ (static/ux.js).
+function toast(msg, kind = "ok") { UX.toast(msg, kind); }
 
 function authErrorText(msg) {
   const m = String(msg || "").trim();
@@ -288,6 +282,7 @@ async function refreshAuthStatus() {
     S.totpEnabled = !!st.totp_enabled;
     S.vaultLocked = !!st.vault_locked;
     S.mustChangePassword = !!st.must_change_password;
+    UX.sessionWatch(st.authenticated && !st.open_access ? st.session_expires_at : null);
     $("#btn-oidc-login").classList.toggle("hidden", !st.oidc_enabled);
     // Geräte & Überwachung: alle Angemeldeten (Nicht-Admins nur lesend; Backend prüft ebenfalls)
     $("#btn-devices").classList.toggle("hidden", !(st.authenticated || st.open_access));
@@ -376,6 +371,9 @@ async function doLogin() {
     S.awaitingLogin = false;
     localStorage.setItem("avpilot_token", S.token);
     $("#modal-login").classList.add("hidden");
+    // Erzwungener Passwortwechsel direkt nach der Anmeldung: das eben eingegebene
+    // Passwort nicht noch einmal abfragen (Feld vorbelegen, bleibt verdeckt).
+    if (r.must_change_password) $("#pwchange-cur").value = $("#login-password").value;
     $("#login-password").value = "";
     $("#login-totp").value = "";
     await refreshAuthStatus();
@@ -440,7 +438,7 @@ function showPasswordChange() {
   $("#pwchange-error").classList.add("hidden");
   if (wasHidden) resetPwEyes(m);
   m.classList.remove("hidden");
-  if (wasHidden) $("#pwchange-cur").focus();
+  if (wasHidden) ($("#pwchange-cur").value ? $("#pwchange-new") : $("#pwchange-cur")).focus();
 }
 
 function showPasswordChangeError(msg) {
@@ -2629,16 +2627,31 @@ async function openTerminalTab(conn) {
     const proto = location.protocol === "https:" ? "wss" : "ws";
     const wsPath = (c.protocol || "ssh") === "telnet" ? "/ws/telnet" : "/ws/terminal";
     let ws = null;
-    (async () => {
-      const url = await wsAuthedUrl(`${wsPath}?connection_id=${c.id}`);
-      ws = new WebSocket(`${proto}://${location.host}${url}`);
-      p.ws = ws;
-      ws.binaryType = "arraybuffer";
-      ws.onopen = () => p.fitAndNotify();
-      ws.onmessage = (ev) => term.write(srvTermBytes(new Uint8Array(ev.data)));
-      ws.onclose = () => term.write("\r\n\x1b[2m" + t("term.wsclosed") + "\x1b[0m\r\n");
-      ws.onerror = () => term.write("\r\n\x1b[1;31m" + t("term.wserror") + "\x1b[0m\r\n");
-    })();
+    // Ende oder Fehlschlag der Sitzung: Leiste mit Ursache, „Erneut verbinden“ und
+    // „Verbindung bearbeiten“ statt nur einer Textzeile (seit v1.93, static/ux.js).
+    const tail = UX.termTail();
+    const connect = async () => {
+      UX.paneEndClear(body);
+      tail.reset();
+      let url;
+      try { url = await wsAuthedUrl(`${wsPath}?connection_id=${c.id}`); } catch (e) { toast(e.message, "error"); return; }
+      const sock = new WebSocket(`${proto}://${location.host}${url}`);
+      ws = sock;
+      p.ws = sock;
+      sock.binaryType = "arraybuffer";
+      sock.onopen = () => p.fitAndNotify();
+      sock.onmessage = (ev) => { const b = new Uint8Array(ev.data); tail.add(b); term.write(srvTermBytes(b)); };
+      sock.onclose = () => {
+        if (ws !== sock || p.closed) return;
+        term.write("\r\n\x1b[2m" + t("term.wsclosed") + "\x1b[0m\r\n");
+        UX.paneEnded(body, connById(c.id) || c, tail.text(), {
+          reconnect: () => { term.write("\r\n"); connect(); },
+          edit: (connById(c.id) || c).can_edit !== false ? () => openConnModal(connById(c.id) || c) : null,
+        });
+      };
+      sock.onerror = () => term.write("\r\n\x1b[1;31m" + t("term.wserror") + "\x1b[0m\r\n");
+    };
+    connect();
     const sendResize = () => {
       if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: "resize", cols: term.cols, rows: term.rows }));
     };
@@ -2649,6 +2662,7 @@ async function openTerminalTab(conn) {
         sendResize();
       },
       close() {
+        p.closed = true;
         try { ws.close(); } catch (_) {}
         ro.disconnect();
         term.dispose();
@@ -4601,9 +4615,20 @@ function makeAppWindow(name, opts) {
     $("#win-taskbar").classList.toggle("hidden", !document.querySelector(".win-task:not(.hidden)"));
     if (opts.button) $(opts.button).classList.toggle("win-open", w.state !== "closed");
   };
+  // Beim Öffnen und bei kleinerem Browserfenster ganz in die sichtbare Fläche holen
+  // (Verschieben darf weiterhin teilweise hinausragen, die Fensterknöpfe aber nie verlieren).
+  const fitIn = () => {
+    if (!w.geo) return;
+    const a = area();
+    const g = clamp(w.geo);
+    g.x = Math.max(0, Math.min(g.x, a.w - g.w));
+    g.y = Math.max(a.y, Math.min(g.y, a.y + a.h - g.h));
+    w.geo = g;
+  };
   w.open = () => {
     const was = w.state;
     w.state = "open";
+    fitIn();
     apply();
     syncChrome();
     w.front();
@@ -4724,7 +4749,7 @@ function makeAppWindow(name, opts) {
     w.close();
   };
   task.onclick = w.open;
-  window.addEventListener("resize", () => { if (w.state === "open") apply(); });
+  window.addEventListener("resize", () => { if (w.state === "open") { fitIn(); apply(); } });
   return w;
 }
 
@@ -6903,7 +6928,11 @@ async function pollAlertSummary() {
       badge.title = t("alert.badge.title", { n });
     }
     $("#btn-devices").title = n ? t("alert.top.title", { c: cu, w: wu }) : t("top.devices");
-    if (cu > ALERT_POLL.crit && (s.newest || 0) > ALERT_POLL.newest && ALERT_POLL.newest) toast(t("alert.toast.new", { n: cu }), "error");
+    UX.alertTitle(cu, wu);
+    if (cu > ALERT_POLL.crit && (s.newest || 0) > ALERT_POLL.newest && ALERT_POLL.newest) {
+      toast(t("alert.toast.new", { n: cu }), "error");
+      UX.alertNotify(t("alert.toast.new", { n: cu }));
+    }
     ALERT_POLL.crit = cu;
     ALERT_POLL.newest = Math.max(ALERT_POLL.newest, s.newest || 0) || 1;
   } catch (_) {
@@ -12330,19 +12359,19 @@ function init() {
   $("#btn-create-archive").onclick = createArchive;
   $("#btn-do-arc-import").onclick = doArchiveImport;
   $("#btn-login").onclick = () => {
-    if ($("#login-username").readOnly && S.vaultLocked) doUnlock();
-    else doLogin();
+    // Knopf während der Prüfung sperren und „Bitte warten“ zeigen (Passwort-Hash dauert spürbar)
+    UX.busy($("#btn-login"), $("#login-username").readOnly && S.vaultLocked ? doUnlock() : doLogin());
   };
-  $("#btn-sec-pw").onclick = changePassword;
-  $("#btn-pwchange").onclick = doForcedPasswordChange;
+  $("#btn-sec-pw").onclick = () => UX.busy($("#btn-sec-pw"), changePassword());
+  $("#btn-pwchange").onclick = () => UX.busy($("#btn-pwchange"), doForcedPasswordChange());
   $("#btn-pwchange-logout").onclick = doLogout;
-  const pwChangeEnter = (e) => { if (e.key === "Enter") doForcedPasswordChange(); };
+  const pwChangeEnter = (e) => { if (e.key === "Enter") $("#btn-pwchange").click(); };
   ["#pwchange-cur", "#pwchange-new", "#pwchange-new2"].forEach((id) => { $(id).onkeydown = pwChangeEnter; });
   $("#btn-totp-begin").onclick = totpBegin;
   $("#btn-totp-enable").onclick = totpEnable;
   $("#btn-totp-disable").onclick = totpDisable;
   document.querySelectorAll('input[name="sec-mode"]').forEach((r) => {});
-  const loginEnter = (e) => { if (e.key === "Enter") doLogin(); };
+  const loginEnter = (e) => { if (e.key === "Enter") $("#btn-login").click(); };
   $("#login-username").onkeydown = loginEnter;
   $("#login-password").onkeydown = loginEnter;
   $("#login-totp").onkeydown = loginEnter;

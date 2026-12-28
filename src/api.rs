@@ -508,7 +508,9 @@ pub async fn auth_status(
         .as_deref()
         .map(|u| state.auth.ui_prefs(u))
         .unwrap_or_default();
+    let session_expires_at = bearer_token(&headers).and_then(|t| state.auth.session_expires_at(&t));
     Json(json!({
+        "session_expires_at": session_expires_at,
         "open_access": open,
         "authenticated": open || user.is_some(),
         "username": user,
