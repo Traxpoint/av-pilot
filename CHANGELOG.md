@@ -6,6 +6,36 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.88.2](https://github.com/Traxpoint/av-pilot/releases/tag/v1.88.2) – 2026-12-28
+
+Security hardening before the first public release / Sicherheitshärtung vor dem ersten öffentlichen Release
+
+- **Benutzer löschen/umbenennen:** Verbindungen, Schlüssel, Makros und Ordner eines gelöschten Benutzers gehen an den löschenden Admin, der persönliche Tresor wird entfernt; beim Umbenennen ziehen Besitz und Tresor mit. Einträge, deren Besitzer es nicht mehr gibt, gehen beim Start einmalig an den ersten Admin (Audit-Eintrag `owner.release`).
+- **Login-Bremse:** Die Sperre je Benutzer gilt jetzt pro Absenderadresse (Web und SFTP). Die Grenze je Adresse bleibt.
+- **`/healthz`:** Einzelheiten (Version, Aufgaben, Partner, Inventar) nur noch für angemeldete Admins; ohne Anmeldung wie bisher Zustand und Namen der Prüfungen. Der Docker-HEALTHCHECK (`/health`) ist nicht betroffen.
+- **Trap-Weiterleitung an den Partner (PEER_TRAPS=relay):** nur noch Pakete, die die Eingangsprüfung bestanden haben, und höchstens 8 Weiterleitungen gleichzeitig. Empfangsfehler am Trap-Port drehen nicht mehr ohne Pause.
+- **Einmal-Tickets:** WebSocket-/Download-Tickets und der Anmelde-Code der OIDC-Anmeldung sind getrennte Arten.
+- **Weiterleitungen:** `/api/forwards` zeigt nur Weiterleitungen von Verbindungen, die der Benutzer sehen darf.
+- **Dateirechte:** Der Prozess legt neue Dateien nur für den eigenen Benutzer an (umask 077); vorhandene Unterverzeichnisse und SQLite-Begleitdateien im Datenverzeichnis werden beim Start angepasst.
+- **Selbstsigniertes Zertifikat:** neu erzeugte Zertifikate gelten 10 Jahre (vorher 1975 bis 4096) und werden nach 9 Jahren beim Start erneuert. Vorhandene Zertifikate bleiben, bis sich die Adressen ändern.
+- **Redundanz:** Partner-Anfragen mit der eigenen Knoten-ID werden abgewiesen (außer dem Heartbeat, der die doppelte ID meldet).
+- **SSH-CA:** Der Anmeldename `root` wird nicht mehr automatisch zum Principal (weiter möglich über eine Rolle). Das Einrichtungsskript legt seine Zwischendatei neben der sshd-Konfiguration an statt in `/tmp`.
+- **Linux-Pakete:** zusätzliche systemd-Härtung (Kernel-, cgroup- und Namespace-Schutz, UMask 0077); `install-desktop.sh` ohne Zwischendatei in `/tmp`.
+- **`security.txt`:** nur noch der vertrauliche Meldeweg.
+- **Build:** Fremd-Actions auf Commit-Hashes festgelegt, `security.yml` mit Leserechten, rustup und nfpm mit Prüfsumme.
+- **Deleting/renaming users:** connections, keys, macros and folders of a deleted user pass to the deleting admin, the personal vault is removed; on rename, ownership and vault move along. Entries whose owner no longer exists pass to the first admin once at startup (audit entry `owner.release`).
+- **Login throttling:** the per-user lock now applies per source address (web and SFTP). The per-address limit stays.
+- **`/healthz`:** details (version, tasks, partner, inventory) only for signed-in admins; without sign-in still state and names of the checks. The Docker HEALTHCHECK (`/health`) is not affected.
+- **Trap relay to the partner (PEER_TRAPS=relay):** only packets that passed the intake check, and at most 8 relays at a time. Receive errors on the trap port no longer spin without a pause.
+- **One-time tickets:** WebSocket/download tickets and the OIDC sign-in code are separate kinds.
+- **Forwards:** `/api/forwards` lists only forwards of connections the user may see.
+- **File permissions:** the process creates new files for its own user only (umask 077); existing subdirectories and SQLite side files in the data directory are adjusted at startup.
+- **Self-signed certificate:** newly created certificates are valid for 10 years (was 1975 to 4096) and are renewed at startup after 9 years. Existing certificates stay until the addresses change.
+- **Redundancy:** partner requests carrying the node's own ID are rejected (except the heartbeat, which reports the duplicate ID).
+- **SSH CA:** the sign-in name `root` no longer becomes a principal automatically (still possible via a role). The setup script keeps its intermediate file next to the sshd configuration instead of in `/tmp`.
+- **Linux packages:** additional systemd hardening (kernel, cgroup and namespace protection, UMask 0077); `install-desktop.sh` without an intermediate file in `/tmp`.
+- **`security.txt`:** only the confidential reporting channel.
+- **Build:** third-party actions pinned to commit hashes, `security.yml` with read permissions, rustup and nfpm verified by checksum.
 ## [1.88.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.88.1) – 2026-12-28
 
 Fixes from the code review before the first public release / Korrekturen aus dem Code Review vor dem ersten öffentlichen Release
