@@ -2341,9 +2341,7 @@ pub fn spawn_renewal(state: Arc<AppState>) {
 // ---------------------------------------------------------------------------
 
 /// Prüfung `certs`: None = keine CA. Nur ok/warn (Ablauf führt nie zu /healthz 503).
-pub fn health(
-    data_dir: &Path,
-) -> Option<(&'static str, String, Vec<crate::health::Part>)> {
+pub fn health(data_dir: &Path) -> Option<(&'static str, String, Vec<crate::health::Part>)> {
     use crate::health::part;
     use serde_json::json;
     let m = load(data_dir);
@@ -2362,13 +2360,21 @@ pub fn health(
             if left < 0 {
                 warn.push(format!("{what} abgelaufen"));
                 parts.push(part(
-                    if kind == "root" { "ca.root_expired" } else { "ca.int_expired" },
+                    if kind == "root" {
+                        "ca.root_expired"
+                    } else {
+                        "ca.int_expired"
+                    },
                     json!({}),
                 ));
             } else if left < CA_WARN_DAYS {
                 warn.push(format!("{what} läuft in {left} Tagen ab"));
                 parts.push(part(
-                    if kind == "root" { "ca.root_expires" } else { "ca.int_expires" },
+                    if kind == "root" {
+                        "ca.root_expires"
+                    } else {
+                        "ca.int_expires"
+                    },
                     json!({"d": left}),
                 ));
             }

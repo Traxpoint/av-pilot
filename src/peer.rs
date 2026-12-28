@@ -420,7 +420,12 @@ pub fn health_check() -> Option<(&'static str, String, Vec<crate::health::Part>)
             return one("ok", "peer.leaving", json!({"host": host}), format!("Partner {host} geordnet beendet (Wartung) – dieser Knoten übernimmt alle Benachrichtigungen"));
         }
         let min = (t - since) / 60;
-        return one("warn", "peer.left", json!({"host": host, "min": min}), format!("Partner {host} seit {min} min abgemeldet – dieser Knoten arbeitet allein"));
+        return one(
+            "warn",
+            "peer.left",
+            json!({"host": host, "min": min}),
+            format!("Partner {host} seit {min} min abgemeldet – dieser Knoten arbeitet allein"),
+        );
     }
     if let Some(m) = &st.sync_blocked {
         return one("warn", "raw", json!({"t": m}), m.clone());
@@ -434,7 +439,11 @@ pub fn health_check() -> Option<(&'static str, String, Vec<crate::health::Part>)
         if let Some((at, e)) = &st.last_sync_error {
             if t - at < 900 {
                 parts.push(part("peer.sync_error", json!({"e": e})));
-                return Some(("warn", format!("{d}; Konfigurationsabgleich gestört: {e}"), parts));
+                return Some((
+                    "warn",
+                    format!("{d}; Konfigurationsabgleich gestört: {e}"),
+                    parts,
+                ));
             }
         }
         if let Some(off) = st.clock_offset_s.filter(|o| o.abs() > 120) {

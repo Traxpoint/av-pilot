@@ -666,12 +666,7 @@ pub fn evaluate(state: &AppState) -> Vec<Check> {
     }
     // Eigene Zertifizierungsstelle: Ablauf (seit v1.50.0)
     let ssh_exp = crate::sshca::expiring_hosts(&state.data_dir);
-    let ssh_part = || {
-        part(
-            "sshca.hosts_expiring",
-            json!({"list": ssh_exp.join(", ")}),
-        )
-    };
+    let ssh_part = || part("sshca.hosts_expiring", json!({"list": ssh_exp.join(", ")}));
     match crate::ca::health(&state.data_dir) {
         Some((level, detail, parts)) if ssh_exp.is_empty() => out.push(Check {
             name: "certs",
