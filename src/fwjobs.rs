@@ -572,10 +572,7 @@ fn choose_server(
 
 /// Web-Adresse (Schema + Port) für HTTP-Downloads der Geräte.
 fn web_base(ip: IpAddr) -> String {
-    let port: u16 = crate::appcfg::var("PORT")
-        .ok()
-        .and_then(|p| p.parse().ok())
-        .unwrap_or(8080);
+    let port = crate::ports::get(crate::ports::Svc::Web);
     let mode = crate::appcfg::var("TLS_MODE")
         .unwrap_or_else(|_| "https".into())
         .to_ascii_lowercase();

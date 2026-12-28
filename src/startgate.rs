@@ -143,10 +143,7 @@ async fn start_servers(data_dir: &Path, phase: Shared) -> Servers {
         tls_handles: Vec::new(),
     };
     let app = router(phase);
-    let port: u16 = crate::appcfg::var("PORT")
-        .ok()
-        .and_then(|p| p.parse().ok())
-        .unwrap_or(8080);
+    let port = crate::ports::get(crate::ports::Svc::Web);
     let mode = crate::appcfg::var("TLS_MODE")
         .unwrap_or_else(|_| "https".to_string())
         .to_ascii_lowercase();

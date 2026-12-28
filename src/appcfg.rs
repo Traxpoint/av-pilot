@@ -166,6 +166,8 @@ pub const GROUPS: &[&str] = &[
 pub const CATALOG: &[Def] = &[
     // Weboberfläche & TLS (Netzwerkzugang → Bestätigung nach Neustart)
     crit("PORT", Kind::Port, "8080"),
+    // Automatische Portwahl bei Portkonflikten für alle Dienste (ports.rs)
+    crit("PORT_AUTO", ON_OFF, "on"),
     crit("TLS_MODE", Kind::Choice(&["https", "both", "off"]), "https"),
     crit("TLS_PORT", Kind::Port, "8443"),
     crit("HTTPS_REDIRECT", ON_OFF, "on"),

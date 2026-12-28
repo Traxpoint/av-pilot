@@ -1209,7 +1209,7 @@ describe("Weboberfläche im Browser", opt, () => {
     for (const id of ids) await admin.del(`/api/devices/${id}`);
   });
 
-  test("UI-37 Einrichtungsassistent: Status je Schritt, Hinweis abhaken, Sprung in Dialog und zurück, Abschließen", async () => {
+  test("UI-37 Einrichtungsassistent: Status je Schritt, Ports-Erklärung, Hinweis abhaken, Sprung in Dialog und zurück, Abschließen", async () => {
     const admin = await setupAdminApi();
     await admin.put("/api/setup", { reset: true });
     const page = await newPage("de-DE");
@@ -1217,7 +1217,12 @@ describe("Weboberfläche im Browser", opt, () => {
     // Erscheint automatisch beim ersten offenen Schritt (nach dem Zurücksetzen: Willkommen)
     await page.waitForSelector("#modal-setup:not(.hidden)");
     assert.equal(await page.getAttribute("#setup-nav .active", "data-step"), "welcome");
-    assert.equal(await page.locator("#setup-nav [data-step]").count(), 10);
+    assert.equal(await page.locator("#setup-nav [data-step]").count(), 11);
+    // Schritt „Ports“: je Dienst eine Zeile mit Port und verständlicher Erklärung
+    await page.click('#setup-nav [data-step="ports"]');
+    await page.waitForSelector("#setup-body .setup-ports-box li");
+    assert.match(await page.textContent("#setup-body .setup-facts"), /Weboberfläche/);
+    assert.match(await page.textContent("#setup-body .setup-ports-box"), /Administratorrechte/);
     assert.ok(await page.locator('#setup-nav [data-step="mail"] .setup-pill.st-open').count(), "E-Mail nicht als offen markiert");
     // Hinweis-Schritt „Netzwerk“ von Hand abhaken
     await page.click('#setup-nav [data-step="network"]');

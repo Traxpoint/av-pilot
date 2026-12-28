@@ -46,10 +46,9 @@ pub async fn run() -> i32 {
         .map(PathBuf::from)
         .unwrap_or_else(|_| PathBuf::from("./data"));
     crate::appcfg::init(&data_dir);
-    let port: u16 = crate::appcfg::var("PORT")
-        .ok()
-        .and_then(|p| p.parse().ok())
-        .unwrap_or(8080);
+    // tatsächlicher Port aus ports.json (bei Portkonflikt automatisch gewählt)
+    let port = crate::ports::saved_port(&data_dir, crate::ports::Svc::Web)
+        .unwrap_or_else(|| crate::ports::configured(crate::ports::Svc::Web));
     let mode = crate::appcfg::var("TLS_MODE").unwrap_or_else(|_| "https".to_string());
     let addrs = crate::listen_addrs("WEB_LISTEN_ADDRS");
     let url = health_url(&mode, port, &addrs);

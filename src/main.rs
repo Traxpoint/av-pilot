@@ -36,6 +36,7 @@ mod oidc;
 mod pace;
 mod peer;
 mod platforms;
+mod ports;
 mod rdp;
 mod rng;
 mod setup;
@@ -135,10 +136,15 @@ async fn main() -> anyhow::Result<()> {
     // Vorgemerkte Wiederherstellung einspielen und bei einem Versionswechsel den alten
     // Stand sichern – vor allem anderen, damit noch kein Modul Daten gelesen/migriert hat
     // Dauert das länger, antwortet solange ein Wartebetrieb auf dem Port (/health = ok)
+    // Freie Ports prüfen, bevor irgendein Dienst bindet (auch der Wartebetrieb)
+    ports::init(&data_dir);
     let backup_report = startgate::run(&data_dir).await;
     // Nach einer eingespielten Wiederherstellung gelten deren Admin-Menü-Werte
     appcfg::init(&data_dir);
     let guard_msg = appcfg::arm_guard(&data_dir);
+    // … und deren Ports (nach einer Rücknahme durch den Guard); der Wartebetrieb hat
+    // seine Ports wieder freigegeben
+    ports::init(&data_dir);
     // App-Log vor allem anderen starten, damit auch Startmeldungen erfasst werden
     applog::init(&data_dir);
     applog::app(
@@ -216,10 +222,7 @@ async fn main() -> anyhow::Result<()> {
         .map(|v| v.eq_ignore_ascii_case("off") || v == "0")
         .unwrap_or(false)
     {
-        let trap_port: u16 = crate::appcfg::var("SNMP_TRAP_PORT")
-            .ok()
-            .and_then(|p| p.parse().ok())
-            .unwrap_or(1162);
+        let trap_port = ports::get(ports::Svc::Trap);
         let addrs = listen_addrs("SNMP_TRAP_LISTEN_ADDR");
         health::set_traps_expected(addrs.len());
         for ip in addrs {
@@ -256,10 +259,7 @@ async fn main() -> anyhow::Result<()> {
     }
 
     let app = build_router(state.clone());
-    let port: u16 = crate::appcfg::var("PORT")
-        .ok()
-        .and_then(|p| p.parse().ok())
-        .unwrap_or(8080);
+    let port = ports::get(ports::Svc::Web);
     let mode = crate::appcfg::var("TLS_MODE")
         .unwrap_or_else(|_| "https".to_string())
         .to_ascii_lowercase();
@@ -268,10 +268,7 @@ async fn main() -> anyhow::Result<()> {
     let addrs = listen_addrs("WEB_LISTEN_ADDRS");
     // Adresse für den Menüeintrag der Linux-Pakete (AVPILOT_URL_FILE)
     {
-        let tls_port: u16 = crate::appcfg::var("TLS_PORT")
-            .ok()
-            .and_then(|p| p.parse().ok())
-            .unwrap_or(8443);
+        let tls_port = ports::get(ports::Svc::Tls);
         apphub::write_url_file(&apphub::local_url(&mode, port, tls_port, &addrs));
     }
     // Server bis zum Signal (SIGTERM bei docker stop/Update, SIGINT); dann geordnet beenden
@@ -286,15 +283,21 @@ async fn main() -> anyhow::Result<()> {
                                 "AV Pilot läuft auf http://{ip}:{port} (TLS deaktiviert)"
                             );
                             let app_http = app.clone();
+                            let addr = std::net::SocketAddr::new(ip, port);
                             handles.push(tokio::spawn(async move {
-                                let _ = axum::serve(
-                                    listener,
-                                    app_http.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+                                server_result(
+                                    addr,
+                                    axum::serve(
+                                        listener,
+                                        app_http.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+                                    )
+                                    .await,
                                 )
-                                .await;
                             }));
                         }
-                        Err(e) => tracing::warn!("WEB_LISTEN_ADDRS {ip}: bind fehlgeschlagen: {e}"),
+                        Err(e) => {
+                            let _ = server_result(std::net::SocketAddr::new(ip, port), Err(e));
+                        }
                     }
                 }
                 if handles.is_empty() {
@@ -308,7 +311,7 @@ async fn main() -> anyhow::Result<()> {
                     )
                     .await?;
                 } else {
-                    let _ = futures_util::future::join_all(handles).await;
+                    wait_servers(handles).await?;
                 }
             }
             "both" => {
@@ -317,22 +320,25 @@ async fn main() -> anyhow::Result<()> {
                         Ok(listener) => {
                             tracing::info!("AV Pilot läuft auf http://{ip}:{port} (HTTP)");
                             let app_http = app.clone();
+                            let addr = std::net::SocketAddr::new(ip, port);
                             tokio::spawn(async move {
-                                let _ = axum::serve(
-                                    listener,
-                                    app_http.into_make_service_with_connect_info::<std::net::SocketAddr>(),
-                                )
-                                .await;
+                                let _ = server_result(
+                                    addr,
+                                    axum::serve(
+                                        listener,
+                                        app_http.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+                                    )
+                                    .await,
+                                );
                             });
                         }
-                        Err(e) => tracing::warn!("WEB_LISTEN_ADDRS {ip}: bind fehlgeschlagen: {e}"),
+                        Err(e) => {
+                            let _ = server_result(std::net::SocketAddr::new(ip, port), Err(e));
+                        }
                     }
                 }
                 let config = tls_config(&state).await?;
-                let tls_port: u16 = crate::appcfg::var("TLS_PORT")
-                    .ok()
-                    .and_then(|p| p.parse().ok())
-                    .unwrap_or(8443);
+                let tls_port = ports::get(ports::Svc::Tls);
                 let mut handles = Vec::new();
                 for ip in addrs {
                     let addr = std::net::SocketAddr::new(ip, tls_port);
@@ -340,15 +346,18 @@ async fn main() -> anyhow::Result<()> {
                     let app_https = app.clone();
                     let cfg = config.clone();
                     handles.push(tokio::spawn(async move {
-                        let _ = tls_server(addr, cfg)
-                            .serve(
-                                app_https
-                                    .into_make_service_with_connect_info::<std::net::SocketAddr>(),
-                            )
-                            .await;
+                        server_result(
+                            addr,
+                            tls_server(addr, cfg)
+                                .serve(
+                                    app_https
+                                        .into_make_service_with_connect_info::<std::net::SocketAddr>(),
+                                )
+                                .await,
+                        )
                     }));
                 }
-                let _ = futures_util::future::join_all(handles).await;
+                wait_servers(handles).await?;
             }
             _ => {
                 // Standard: HTTPS auf PORT
@@ -359,12 +368,15 @@ async fn main() -> anyhow::Result<()> {
                     let app_https = app.clone();
                     let cfg = config.clone();
                     handles.push(tokio::spawn(async move {
-                        let _ = tls_server(addr, cfg)
-                            .serve(
-                                app_https
-                                    .into_make_service_with_connect_info::<std::net::SocketAddr>(),
-                            )
-                            .await;
+                        server_result(
+                            addr,
+                            tls_server(addr, cfg)
+                                .serve(
+                                    app_https
+                                        .into_make_service_with_connect_info::<std::net::SocketAddr>(),
+                                )
+                                .await,
+                        )
                     }));
                 }
                 if handles.is_empty() {
@@ -374,7 +386,7 @@ async fn main() -> anyhow::Result<()> {
                         .serve(app.into_make_service_with_connect_info::<std::net::SocketAddr>())
                         .await?;
                 } else {
-                    let _ = futures_util::future::join_all(handles).await;
+                    wait_servers(handles).await?;
                 }
             }
         }
@@ -400,6 +412,49 @@ async fn main() -> anyhow::Result<()> {
         }
     }
     Ok(())
+}
+
+/// Ergebnis eines Webserver-Tasks: Fehler sofort ins Log (auch wenn andere Adressen
+/// weiterlaufen), mit Hinweis bei belegtem Port.
+fn server_result(addr: std::net::SocketAddr, r: std::io::Result<()>) -> Result<(), String> {
+    let msg = match r {
+        Ok(()) => format!("Webserver {addr} unerwartet beendet"),
+        Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => format!(
+            "Webserver {addr}: Port {} ist von einem anderen Programm belegt ({e}). \
+             Anderen Port einstellen (PORT/TLS_PORT) oder die automatische Portwahl \
+             einschalten (PORT_AUTO=on)",
+            addr.port()
+        ),
+        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => format!(
+            "Webserver {addr}: Port {} braucht Administratorrechte ({e}). Port ab 1024 \
+             einstellen oder die automatische Portwahl einschalten (PORT_AUTO=on)",
+            addr.port()
+        ),
+        Err(e) => format!("Webserver {addr}: {e}"),
+    };
+    tracing::error!("{msg}");
+    applog::app(applog::Level::Error, "system", "web.fail", &msg, None);
+    Err(msg)
+}
+
+/// Auf alle Webserver-Tasks warten. Sie enden nur bei einem Fehler: Endet der letzte,
+/// ist die Oberfläche nicht mehr erreichbar – dann mit Fehler beenden (Exit-Code ≠ 0),
+/// damit systemd/Docker das sehen und die Meldung im Log steht.
+async fn wait_servers(
+    handles: Vec<tokio::task::JoinHandle<Result<(), String>>>,
+) -> anyhow::Result<()> {
+    let mut errors = Vec::new();
+    for r in futures_util::future::join_all(handles).await {
+        match r {
+            Ok(Ok(())) => {}
+            Ok(Err(e)) => errors.push(e),
+            Err(e) => errors.push(format!("Webserver-Task: {e}")),
+        }
+    }
+    if errors.is_empty() {
+        errors.push("Webserver beendet".into());
+    }
+    anyhow::bail!("{}", errors.join("; "))
 }
 
 /// HTTPS-Server mit HTTP→HTTPS-Umleitung auf demselben Port: Klartext-HTTP

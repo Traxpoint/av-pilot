@@ -362,5 +362,18 @@
   "streams::tests::sap_and_auto_merge": "Streams: SAP-Sitzungen werden übernommen und aktualisiert; Gerätesuche ersetzt nur Einträge derselben Quelle",
   "streams::tests::onvif_parsing_helpers": "Streams: ONVIF-Antworten auslesen (Media-Adresse, Profile, Stream-Adresse), WS-Security-Kopf, Benutzerdaten aus Adressen entfernt",
   "streams::tests::helper_zips": "Streams: Player-Helfer-ZIPs je System mit Installer, Ausführrechten und Zeilenenden passend zum System",
-  "apphub::tests::align_info_first_login_follows_password_state": "align-app.json: FIRST_LOGIN nennt admin/password nur, solange das Standardpasswort gilt"
+  "apphub::tests::align_info_first_login_follows_password_state": "align-app.json: FIRST_LOGIN nennt admin/password nur, solange das Standardpasswort gilt",
+  "ports::tests::alternates_skip_avoid_and_blocked": "Portwahl: Ausweichliste überspringt Ports verbreiteter Fremddienste (z. B. 8000)",
+  "ports::tests::auto_off_keeps_port_and_reports": "Portwahl: PORT_AUTO=off behält den Port und meldet den Konflikt als ungelöst",
+  "ports::tests::browser_blocked_web_port": "Portwahl: von Browsern gesperrter Port nur für die Weboberfläche ersetzt, SFTP darf ihn nutzen",
+  "ports::tests::busy_port_moves_to_first_alternate": "Portwahl: belegter Port → erster freier Ausweichport des Dienstes (8081 Web, 6969 TFTP)",
+  "ports::tests::collision_between_own_services": "Portwahl: zwei eigene Dienste auf demselben Port → der spätere weicht aus (Grund collision)",
+  "ports::tests::fingerprint_only_changed": "Portwahl: Kennung der Anpassungen enthält nur geänderte Dienste",
+  "ports::tests::free_port_kept": "Portwahl: freier eingestellter Port wird unverändert genutzt",
+  "ports::tests::manual_free_port_respected": "Portwahl: von Hand gesetzter freier Port bleibt maßgeblich",
+  "ports::tests::manual_privileged_port_falls_back_to_default": "Portwahl: von Hand gesetzter Port unter 1024 ohne Rechte → Standardport (Grund no_permission)",
+  "ports::tests::nothing_free_unresolved": "Portwahl: kein freier Ausweichport → eingestellter Port, als ungelöst gemeldet",
+  "ports::tests::previous_alternate_preferred": "Portwahl: Ausweichport vom letzten Start hat Vorrang (Geräte bleiben eingestellt)",
+  "ports::tests::real_probe_detects_busy_ports": "Portwahl: Probebindung erkennt belegte TCP-/UDP-Ports und freigegebene wieder als frei",
+  "setup::tests::ports_step_needs_ack_of_current_changes": "Einrichtungsassistent: Schritt „Ports“ erledigt ohne Anpassung, sonst erst nach Bestätigung genau der aktuellen Anpassung"
 }
