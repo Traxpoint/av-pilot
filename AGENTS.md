@@ -86,6 +86,9 @@ Ausnahme nur clientseitig: der kleine Player-Helfer für „Streams ansehen“ (
   sofort, Sprache per Neuladen nur ohne offene Tabs), Theme.set(mode, save) speichert am Konto. UI: Hilfe → Reiter
   „Persönlich“ (#help-prefs, buildPrefs), F1-Anleitung „prefs“, Bilder scripts/doku-screenshots/o_prefs.js <lang>. Backend-Fehlermeldungen bleiben Deutsch;
   Fehlercodes (login.err.*/err.*) werden im Frontend lokalisiert.
+- Systemzustand (seit v1.92.0): jede Prüfung in health.rs/ca.rs/peer.rs hat neben dem deutschen `detail`
+  (Mails, Protokoll) `parts` = [{code, vars}]; Oberfläche zeigt sie mit `hcText(c)` (i18n.js) als `hc.<code>`.
+  Neue Prüfung/neuer Text = Kennung + `hc.<code>` in allen elf Sprachen (Test API-I18N-02 prüft das).
 - Neue UI-Texte: Schlüssel in allen elf Sprachen in i18n.js pflegen,
   statische Texte via data-i18n / data-i18n-ph / data-i18n-title.
 - Sidebar (app.js `Sidebar`): Breite (Splitter), ausblendbar (panel-left/

@@ -453,7 +453,7 @@ async function renderOidc() {
   $("#oidc-issuer").value = cfg.issuer || "";
   $("#oidc-client-id").value = cfg.client_id || "";
   $("#oidc-client-secret").value = "";
-  $("#oidc-client-secret").placeholder = cfg.has_secret ? "••••••••" : "(optional)";
+  $("#oidc-client-secret").placeholder = cfg.has_secret ? "••••••••" : t("conn.optional");
   $("#oidc-scopes").value = cfg.scopes || "openid profile email";
   $("#oidc-group-claim").value = cfg.group_claim || "groups";
   $("#oidc-auto-provision").checked = !!cfg.auto_provision;
@@ -6086,7 +6086,7 @@ function renderHealthBox(h) {
     const li = el("li", "lvl-" + c.level);
     li.appendChild(el("span", "health-dot"));
     li.appendChild(el("b", "", t("db.health.c." + c.name)));
-    li.appendChild(el("span", "muted", c.detail || ""));
+    li.appendChild(el("span", "muted", hcText(c)));
     ul.appendChild(li);
   }
   box.appendChild(ul);
@@ -9036,15 +9036,15 @@ function drawForwardRows() {
       typeSel.appendChild(o);
     }
     typeSel.onchange = () => { r.type = typeSel.value; drawForwardRows(); };
-    const bind = el("input"); bind.type = "text"; bind.value = r.bind_addr || "127.0.0.1"; bind.title = "Bind";
+    const bind = el("input"); bind.type = "text"; bind.value = r.bind_addr || "127.0.0.1"; bind.title = t("fwd.t.bind");
     bind.oninput = () => (r.bind_addr = bind.value);
-    const bport = el("input"); bport.type = "number"; bport.value = r.bind_port || 8080; bport.title = "Port";
+    const bport = el("input"); bport.type = "number"; bport.value = r.bind_port || 8080; bport.title = t("fwd.t.port");
     bport.oninput = () => (r.bind_port = parseInt(bport.value) || 0);
     row.append(typeSel, bind, bport);
     if ((r.type || "local") !== "dynamic") {
-      const thost = el("input"); thost.type = "text"; thost.value = r.target_host || ""; thost.placeholder = "host"; thost.title = "Target host";
+      const thost = el("input"); thost.type = "text"; thost.value = r.target_host || ""; thost.placeholder = t("fwd.ph.host"); thost.title = t("fwd.t.thost");
       thost.oninput = () => (r.target_host = thost.value);
-      const tport = el("input"); tport.type = "number"; tport.value = r.target_port || 80; tport.title = "Target port";
+      const tport = el("input"); tport.type = "number"; tport.value = r.target_port || 80; tport.title = t("fwd.t.tport");
       tport.oninput = () => (r.target_port = parseInt(tport.value) || 0);
       row.append(thost, tport);
     } else {
