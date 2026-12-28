@@ -1781,7 +1781,7 @@ async function renderDeviceView(entry, root, initial) {
     const scroll = root.scrollTop;
     root.innerHTML = "";
     drawDevViewHead(root, d, false, r.read_only, entry);
-    root.appendChild(devViewAvailability(a, h24, h30));
+    root.appendChild(devViewAvailability(a, h24, h30, d));
     root.appendChild(devViewValues(d));
     // Messwerte, Schwellen und Alarme wie im Überwachungs-Reiter (nur lesend für Nicht-Admins)
     const met = devMetricsBlock(d);
@@ -1805,6 +1805,8 @@ function drawDevViewHead(root, d, loading, ro, entry) {
   dot.setAttribute("role", "img");
   dot.setAttribute("aria-label", t(`dev.status.${devStatus(d)}`));
   name.append(dot, document.createTextNode(d.name));
+  const mark = devAlarmMark(d, 16);
+  if (mark) name.appendChild(mark);
   if (d.demo) name.appendChild(el("span", "demo-badge", t("demo.badge")));
   txt.appendChild(name);
   txt.appendChild(el("div", "muted", [d.host, d.group, d.kind_effective ? t("kind." + d.kind_effective) : ""].filter(Boolean).join(" · ")));
@@ -1839,13 +1841,15 @@ function drawDevViewHead(root, d, loading, ro, entry) {
 }
 
 // Abschnitt Verfügbarkeit: Zustand seit, Kennzahlen je Zeitraum, 24-h-Streifen, 30 Tage, Ausfälle
-function devViewAvailability(a, h24, h30) {
+function devViewAvailability(a, h24, h30, d) {
   const card = el("section", "devview-card devview-avail");
   card.appendChild(el("h3", "devview-title", t("devview.avail.title")));
   // Zustand jetzt
   const now = el("div", `devview-state ${a.state}`);
   const since = a.since ? (a.since_exact ? t("devview.since", { t: fmtTime(a.since), d: fmtDur(a.now - a.since) }) : t("devview.since.min", { d: fmtDur(a.now - a.since) })) : "";
-  now.innerHTML = `<span class="status-dot ${a.state}"></span><b>${esc(t("dev.status." + a.state))}</b>${since ? ` <span class="muted">${esc(since)}</span>` : ""}`;
+  const alv = devAlarm(d);
+  now.innerHTML = `<span class="status-dot ${a.state}"></span><b>${esc(t("dev.status." + a.state))}</b>${since ? ` <span class="muted">${esc(since)}</span>` : ""}` +
+    (alv ? `<span class="alarm-mark ${alv} devview-alarm">${icon(ALARM_ICON[alv], 15)} <b>${esc(devAlarmText(d))}</b></span>` : "");
   card.appendChild(now);
   if (!a.first) {
     card.appendChild(el("div", "muted dev-placeholder", t("devview.avail.empty")));
@@ -4869,6 +4873,30 @@ function devDotCls(d) {
   return `status-dot ${devStatus(d)}${devStale(d) ? " stale" : ""}`;
 }
 
+// Offene Alarme eines Geräts (GET /api/devices → alarm): crit/warn = mindestens ein
+// unquittierter Alarm, ack = alle offenen Alarme quittiert, "" = kein offener Alarm.
+// Steht immer NEBEN dem Status-Punkt: der Punkt zeigt weiter die Erreichbarkeit.
+const ALARM_ICON = { crit: "bell-ring", warn: "triangle-alert", ack: "check-check" };
+function devAlarm(d) {
+  return (d && d.alarm && d.alarm.level) || "";
+}
+function devAlarmText(d) {
+  const lv = devAlarm(d);
+  if (!lv) return "";
+  const a = d.alarm;
+  return t(`alarm.lv.${lv}`) + (a.crit + a.warn > 1 ? ` (${t("alarm.n", { n: a.crit + a.warn })})` : "");
+}
+function devAlarmMark(d, size = 13) {
+  const lv = devAlarm(d);
+  if (!lv) return null;
+  const m = el("span", `alarm-mark ${lv}`);
+  m.setAttribute("role", "img");
+  m.setAttribute("aria-label", devAlarmText(d));
+  m.title = devAlarmText(d);
+  m.innerHTML = icon(ALARM_ICON[lv], size);
+  return m;
+}
+
 // Text für Tooltip/Statuszeile: Zustand, Art der Prüfung, Zeitpunkt der letzten Prüfung
 function devStatusText(d) {
   const s = d.status;
@@ -4881,12 +4909,15 @@ function devStatusText(d) {
   } else if (st === "unknown" && !d.demo && d.check_interval === 0) {
     txt += ` · ${t("dev.status.off")}`;
   }
+  if (devAlarm(d)) txt += `\n${devAlarmText(d)}`;
   return txt;
 }
 
 function fillDevHeadStatus(box, d) {
   box.className = `dev-head-status ${devStatus(d)}`;
-  box.innerHTML = `<span class="${devDotCls(d)}"></span> ${esc(t(`dev.status.${devStatus(d)}`))}`;
+  const lv = devAlarm(d);
+  box.innerHTML = `<span class="${devDotCls(d)}"></span> ${esc(t(`dev.status.${devStatus(d)}`))}` +
+    (lv ? ` <span class="alarm-mark ${lv}">${icon(ALARM_ICON[lv], 13)} ${esc(devAlarmText(d))}</span>` : "");
   box.title = devStatusText(d) + (d.status && d.status.error && devStatus(d) !== "up" ? `\n${srvText(d.status.error)}` : "");
 }
 
@@ -5015,6 +5046,8 @@ function devRowContent(row, d) {
   dot.setAttribute("role", "img");
   dot.setAttribute("aria-label", t(`dev.status.${devStatus(d)}`));
   row.appendChild(dot);
+  const mark = devAlarmMark(d);
+  if (mark) row.appendChild(mark);
   const glyph = el("span", "dev-row-icon");
   const first = primaryStd(d.standards);
   glyph.innerHTML = first ? `<span class="av-dot ${avCls(first)}">${icon(AV_BY_KEY[first].icon, 14)}</span>` : icon("server", 15);
@@ -7036,7 +7069,7 @@ function alertTable(alerts, ro, reload, showDevice = true) {
   table.innerHTML = `<thead><tr><th>${esc(t("alert.col.sev"))}</th>${showDevice ? `<th>${esc(t("alert.col.device"))}</th>` : ""}<th>${esc(t("alert.col.what"))}</th><th class="alert-val">${esc(t("alert.col.value"))}</th><th>${esc(t("alert.col.since"))}</th><th>${esc(t("alert.col.ack"))}</th></tr></thead>`;
   const tb = el("tbody");
   for (const a of alerts) {
-    const row = el("tr", a.ended ? "alert-ended" : "");
+    const row = el("tr", a.ended ? "alert-ended" : a.acked_at ? "alert-acked" : "");
     const base = (a.metric || "").split(":")[0];
     const val = a.text || fmtMetric(a.value, a.unit);
     const thr = a.threshold != null && !["down", "reboot", "fan", "psu", "poe_fault", "ptp_fault", "igmp_querier", "link_lost"].includes(base) ? ` <span class="muted small">(${esc(t("alert.thr"))} ${esc(fmtMetric(a.threshold, a.unit))})</span>` : "";
@@ -7049,15 +7082,21 @@ function alertTable(alerts, ro, reload, showDevice = true) {
       `<td class="alert-since">${esc(fmtTime(a.started))}<div class="muted small">${esc(a.ended ? t("alert.duration", { d: durTxt }) : t("alert.open_for", { d: durTxt }))}</div></td><td class="alert-ack"></td>`;
     const ackTd = row.querySelector(".alert-ack");
     if (a.acked_at) {
-      ackTd.innerHTML = `${inlineIcon("check-check", 14)} ${esc(a.acked_by || "")}<div class="muted small">${esc(fmtTime(a.acked_at))}</div>`;
+      ackTd.innerHTML = `<span class="alarm-mark ack">${inlineIcon("check-check", 14)} ${esc(a.acked_by || "")}</span><div class="muted small">${esc(fmtTime(a.acked_at))}</div>`;
     } else if (!ro && !a.ended) {
       const b = iconButton("btn small with-icon", "check", t("alert.ack.title"), t("alert.ack"));
       b.onclick = async () => {
         b.disabled = true;
+        // Der Server prüft das Gerät nach dem Quittieren sofort erneut (bis ca. 30 s)
+        const lbl = b.querySelector("span:last-child");
+        if (lbl) lbl.textContent = t("alert.ack.checking");
         try {
-          await api(`/api/alerts/${a.id}/ack`, { method: "POST" });
+          const r = await api(`/api/alerts/${a.id}/ack`, { method: "POST" });
+          toast(t(r && r.rechecked ? "alert.ack.rechecked" : "alert.ack.done"), "ok");
           reload();
           pollAlertSummary();
+          devLiveRefresh();
+          loadSideDevices(false);
         } catch (e) {
           toast(e.message, "error");
           b.disabled = false;
@@ -7804,6 +7843,7 @@ const INV_COLS = [
   ["location", true, (d) => d.location || ""],
   ["mac", true, (d) => d.mac || (d.platform && d.platform.mac) || ""],
   ["status", true, (d) => t(`dev.status.${devStatus(d)}`)],
+  ["alarm", true, (d) => devAlarmText(d)],
   ["standards", false, (d) => (d.standards || []).map((k) => (AV_BY_KEY[k] || {}).label || k).join(", ")],
   ["firmware", false, (d) => (d.platform && d.platform.firmware) || ""],
   ["serial", false, (d) => (d.platform && d.platform.serial) || ""],
@@ -7847,8 +7887,13 @@ function invGroups() {
   }
   const groups = [...map.entries()].map(([name, devices]) => {
     devices.sort((a, b) => (a.name || "").localeCompare(b.name || "", undefined, { numeric: true }));
-    const c = { up: 0, down: 0, unknown: 0 };
-    for (const d of devices) c[devStatus(d)] = (c[devStatus(d)] || 0) + 1;
+    const c = { up: 0, down: 0, unknown: 0, alarm: 0, acked: 0 };
+    for (const d of devices) {
+      c[devStatus(d)] = (c[devStatus(d)] || 0) + 1;
+      const lv = devAlarm(d);
+      if (lv === "ack") c.acked++;
+      else if (lv) c.alarm++;
+    }
     return { name, label: name || t("dev.nogroup"), devices, ...c };
   });
   groups.sort((a, b) => (a.name === "" ? 1 : 0) - (b.name === "" ? 1 : 0) || a.name.localeCompare(b.name, undefined, { numeric: true }));
@@ -7856,8 +7901,8 @@ function invGroups() {
 }
 
 function invTotals(groups) {
-  const s = { n: 0, up: 0, down: 0, unknown: 0 };
-  for (const g of groups) { s.n += g.devices.length; s.up += g.up; s.down += g.down; s.unknown += g.unknown; }
+  const s = { n: 0, up: 0, down: 0, unknown: 0, alarm: 0, acked: 0 };
+  for (const g of groups) { s.n += g.devices.length; s.up += g.up; s.down += g.down; s.unknown += g.unknown; s.alarm += g.alarm; s.acked += g.acked; }
   return s;
 }
 
@@ -7977,10 +8022,16 @@ function invStatusHtml(d) {
   return `<span class="inv-st inv-st-${st}"><span aria-hidden="true">${INV_ST_SYM[st] || "?"}</span> ${esc(t(`dev.status.${st}`))}</span>`;
 }
 
+// Spalte Alarm: offener (rot/gelb) bzw. quittierter Alarm (blau), Symbol + Text
+function invAlarmHtml(d) {
+  const lv = devAlarm(d);
+  return lv ? `<span class="alarm-mark ${lv}">${icon(ALARM_ICON[lv], 13)} ${esc(devAlarmText(d))}</span>` : "";
+}
+
 // Kennzahlen oben: Geräte, erreichbar, nicht erreichbar, nicht geprüft, Gruppen
 function invKpiHtml(tot, ng) {
   const k = (cls, v, lbl) => `<div class="inv-kpi ${cls}"><b>${v}</b><span>${esc(lbl)}</span></div>`;
-  return `<div class="inv-kpis">${k("", tot.n, t("inv.devices"))}${k("up", tot.up, t("dev.status.up"))}${k("down", tot.down, t("dev.status.down"))}${k("unknown", tot.unknown, t("dev.status.unknown"))}${k("", ng, t("inv.groups"))}</div>`;
+  return `<div class="inv-kpis">${k("", tot.n, t("inv.devices"))}${k("up", tot.up, t("dev.status.up"))}${k("down", tot.down, t("dev.status.down"))}${k("unknown", tot.unknown, t("dev.status.unknown"))}${k("alarm", tot.alarm, t("inv.alarm.open"))}${k("acked", tot.acked, t("inv.alarm.acked"))}${k("", ng, t("inv.groups"))}</div>`;
 }
 
 // Übersicht (Nr., Anzahl und Zustand je Gruppe) + je Gruppe eine Tabelle; Zeilenklick öffnet das Gerät
@@ -7998,18 +8049,18 @@ function drawInventory(body) {
   body.appendChild(st);
   const sum = el("table", "sftp audit-table inv-sum");
   sum.id = "inv-sum";
-  sum.innerHTML = `<thead><tr><th class="num">${esc(t("inv.nr"))}</th><th>${esc(t("inv.col.group"))}</th><th class="num">${esc(t("inv.devices"))}</th><th class="inv-bar-col">${esc(t("inv.state"))}</th><th class="num">${esc(t("dev.status.up"))}</th><th class="num">${esc(t("dev.status.down"))}</th><th class="num">${esc(t("dev.status.unknown"))}</th></tr></thead>`;
+  sum.innerHTML = `<thead><tr><th class="num">${esc(t("inv.nr"))}</th><th>${esc(t("inv.col.group"))}</th><th class="num">${esc(t("inv.devices"))}</th><th class="inv-bar-col">${esc(t("inv.state"))}</th><th class="num">${esc(t("dev.status.up"))}</th><th class="num">${esc(t("dev.status.down"))}</th><th class="num">${esc(t("dev.status.unknown"))}</th><th class="num">${esc(t("inv.alarm.open"))}</th><th class="num">${esc(t("inv.alarm.acked"))}</th></tr></thead>`;
   const sb = el("tbody");
   groups.forEach((g, i) => {
     const tr = el("tr", "clickable");
-    tr.innerHTML = `<td class="num"><span class="inv-no">${i + 1}</span></td><td>${invCrumbHtml(g)}</td><td class="num"><b>${g.devices.length}</b></td><td class="inv-bar-col">${invBarHtml(g)}</td><td class="num">${g.up || ""}</td><td class="num${g.down ? " inv-down" : ""}">${g.down || ""}</td><td class="num">${g.unknown || ""}</td>`;
+    tr.innerHTML = `<td class="num"><span class="inv-no">${i + 1}</span></td><td>${invCrumbHtml(g)}</td><td class="num"><b>${g.devices.length}</b></td><td class="inv-bar-col">${invBarHtml(g)}</td><td class="num">${g.up || ""}</td><td class="num${g.down ? " inv-down" : ""}">${g.down || ""}</td><td class="num">${g.unknown || ""}</td><td class="num${g.alarm ? " inv-alarm" : ""}">${g.alarm || ""}</td><td class="num${g.acked ? " inv-acked" : ""}">${g.acked || ""}</td>`;
     tr.title = t("inv.jump");
     tr.onclick = () => { const s = body.querySelector(`#inv-g-${i}`); if (s) s.scrollIntoView({ behavior: "smooth", block: "start" }); };
     sb.appendChild(tr);
   });
   sum.appendChild(sb);
   const tf = el("tfoot");
-  tf.innerHTML = `<tr><th></th><th>${esc(t("inv.total", { n: groups.length }))}</th><th class="num">${tot.n}</th><th class="inv-bar-col">${invBarHtml(tot)}</th><th class="num">${tot.up || ""}</th><th class="num">${tot.down || ""}</th><th class="num">${tot.unknown || ""}</th></tr>`;
+  tf.innerHTML = `<tr><th></th><th>${esc(t("inv.total", { n: groups.length }))}</th><th class="num">${tot.n}</th><th class="inv-bar-col">${invBarHtml(tot)}</th><th class="num">${tot.up || ""}</th><th class="num">${tot.down || ""}</th><th class="num">${tot.unknown || ""}</th><th class="num">${tot.alarm || ""}</th><th class="num">${tot.acked || ""}</th></tr>`;
   sum.appendChild(tf);
   body.appendChild(sum);
 
@@ -8037,6 +8088,7 @@ function drawInventory(body) {
       for (const [k, , fn] of cols) {
         const td = el("td", "inv-c-" + k);
         if (k === "status") td.innerHTML = invStatusHtml(d);
+        else if (k === "alarm") td.innerHTML = invAlarmHtml(d);
         else td.textContent = fn(d);
         tr.appendChild(td);
       }
@@ -8104,9 +8156,9 @@ function printInventory() {
   h += `<div class="inv-p-coverbar">${invBarHtml(tot)}</div>`;
   h += `<ol class="inv-p-toc"><li>${esc(t("inv.summary"))}</li><li>${esc(t("inv.index"))}</li><li>${esc(t("inv.details"))}</li></ol></section>`;
   // 2a. Gruppen-Übersicht
-  h += `<section class="inv-p-start"><h2 class="inv-p-sec"><span class="inv-p-secno">1</span>${esc(t("inv.summary"))}</h2><table class="inv-p-sum"><thead><tr><th>${esc(t("inv.nr"))}</th><th>${esc(t("inv.col.group"))}</th><th>${esc(t("inv.devices"))}</th><th>${esc(t("inv.state"))}</th><th>${esc(t("dev.status.down"))}</th></tr></thead><tbody>`;
-  groups.forEach((g, i) => { h += `<tr><td class="c"><span class="inv-no">${i + 1}</span></td><td>${invCrumbHtml(g)}</td><td class="c"><b>${g.devices.length}</b></td><td>${invBarHtml(g)}</td><td class="c${g.down ? " inv-down" : ""}">${g.down || "–"}</td></tr>`; });
-  h += `</tbody><tfoot><tr><th></th><th>${esc(t("inv.total", { n: groups.length }))}</th><th class="c">${tot.n}</th><th>${invBarHtml(tot)}</th><th class="c">${tot.down || "–"}</th></tr></tfoot></table></section>`;
+  h += `<section class="inv-p-start"><h2 class="inv-p-sec"><span class="inv-p-secno">1</span>${esc(t("inv.summary"))}</h2><table class="inv-p-sum"><thead><tr><th>${esc(t("inv.nr"))}</th><th>${esc(t("inv.col.group"))}</th><th>${esc(t("inv.devices"))}</th><th>${esc(t("inv.state"))}</th><th>${esc(t("dev.status.down"))}</th><th>${esc(t("inv.alarm.open"))}</th><th>${esc(t("inv.alarm.acked"))}</th></tr></thead><tbody>`;
+  groups.forEach((g, i) => { h += `<tr><td class="c"><span class="inv-no">${i + 1}</span></td><td>${invCrumbHtml(g)}</td><td class="c"><b>${g.devices.length}</b></td><td>${invBarHtml(g)}</td><td class="c${g.down ? " inv-down" : ""}">${g.down || "–"}</td><td class="c${g.alarm ? " inv-alarm" : ""}">${g.alarm || "–"}</td><td class="c${g.acked ? " inv-acked" : ""}">${g.acked || "–"}</td></tr>`; });
+  h += `</tbody><tfoot><tr><th></th><th>${esc(t("inv.total", { n: groups.length }))}</th><th class="c">${tot.n}</th><th>${invBarHtml(tot)}</th><th class="c">${tot.down || "–"}</th><th class="c">${tot.alarm || "–"}</th><th class="c">${tot.acked || "–"}</th></tr></tfoot></table></section>`;
   // 2b. Geräteverzeichnis A–Z: Name → Adresse, Gruppen-Nr.
   const idx = [];
   groups.forEach((g, i) => g.devices.forEach((d) => idx.push([d.name || d.host || "", d.host || "", i + 1, devStatus(d)])));

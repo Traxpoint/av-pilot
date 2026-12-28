@@ -258,6 +258,40 @@ pub struct Alert {
     pub acked_at: Option<i64>,
 }
 
+/// Offene Alarme eines Geräts, zusammengefasst (Gerätebaum, Inventar, Geräteansicht).
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct AlarmSum {
+    pub crit: i64,
+    pub warn: i64,
+    pub crit_unacked: i64,
+    pub warn_unacked: i64,
+    /// ein offener Alarm „nicht erreichbar“ ist quittiert
+    pub down_acked: bool,
+}
+
+impl AlarmSum {
+    /// Alarmstufe: crit/warn = mindestens ein unquittierter Alarm dieser Stufe,
+    /// ack = alle offenen Alarme quittiert, "" = kein offener Alarm.
+    pub fn level(&self) -> &'static str {
+        if self.crit_unacked > 0 {
+            "crit"
+        } else if self.warn_unacked > 0 {
+            "warn"
+        } else if self.crit + self.warn > 0 {
+            "ack"
+        } else {
+            ""
+        }
+    }
+
+    pub fn to_json(self) -> serde_json::Value {
+        json!({
+            "level": self.level(), "crit": self.crit, "warn": self.warn,
+            "unacked": self.crit_unacked + self.warn_unacked,
+        })
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Gerätetyp und Vorlagen
 // ---------------------------------------------------------------------------
@@ -1669,7 +1703,17 @@ pub async fn ack_alert(
             crate::peer::forward_ack(akey, user.clone());
         }
     }
-    Ok(Json(json!({"ok": true})))
+    // Quittieren heißt: Gerät sofort erneut prüfen und dann den aktuellen Zustand zeigen
+    let st = state.clone();
+    let dev = tokio::task::spawn_blocking(move || st.devices.db.alert_device(id))
+        .await
+        .ok()
+        .flatten();
+    let rechecked = match dev {
+        Some(d) => crate::devices::recheck_after_ack(&state, &d).await,
+        None => false,
+    };
+    Ok(Json(json!({"ok": true, "rechecked": rechecked})))
 }
 
 /// Konfiguration (nur Admins): Einstellungen, Regeln, Katalog, Vorlagen.
@@ -1801,6 +1845,21 @@ pub async fn device_metrics(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn alarm_sum_level_ack_only_when_all_acked() {
+        let mut a = AlarmSum::default();
+        assert_eq!(a.level(), "");
+        a.crit = 1;
+        a.crit_unacked = 1;
+        assert_eq!(a.level(), "crit");
+        a.crit_unacked = 0;
+        assert_eq!(a.level(), "ack");
+        a.warn = 1;
+        a.warn_unacked = 1;
+        assert_eq!(a.level(), "warn");
+        assert_eq!(a.to_json()["unacked"], 1);
+    }
 
     fn dev() -> Device {
         Device {
