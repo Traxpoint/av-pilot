@@ -375,6 +375,84 @@ pub fn usable_public_key(
     }
 }
 
+/// Besitz aller Einträge (Verbindungen, Schlüssel, Makros, Ordner) von einem
+/// Benutzernamen auf einen anderen übertragen. Besitz hängt am Namen; ohne die
+/// Übergabe bliebe er nach Löschen oder Umbenennen am alten Namen hängen.
+/// Liefert die Anzahl geänderter Einträge (ungespeichert).
+fn move_ownership(store: &mut crate::models::Store, from: &str, to: &str) -> usize {
+    let mut n = 0;
+    let mut mv = |o: &mut Option<String>| {
+        if o.as_deref().is_some_and(|x| x.eq_ignore_ascii_case(from)) {
+            *o = Some(to.to_string());
+            n += 1;
+        }
+    };
+    store.connections.iter_mut().for_each(|c| mv(&mut c.owner));
+    store.keys.iter_mut().for_each(|k| mv(&mut k.owner));
+    store.snippets.iter_mut().for_each(|x| mv(&mut x.owner));
+    store.groups.iter_mut().for_each(|g| mv(&mut g.owner));
+    n
+}
+
+/// Einträge, deren Besitzer es als Benutzer nicht (mehr) gibt, an den ersten
+/// Admin übergeben. Sonst gehörten sie einem später angelegten Konto gleichen
+/// Namens. Läuft beim Start (Altbestand) und nach dem Löschen eines Benutzers.
+pub fn release_orphaned_ownership(state: &AppState) -> usize {
+    let Some(admin) = state.auth.first_admin_username() else {
+        return 0;
+    };
+    let users: Vec<String> = state
+        .auth
+        .list_users()
+        .iter()
+        .map(|u| u.username.clone())
+        .collect();
+    let known = |o: &str| users.iter().any(|u| u.eq_ignore_ascii_case(o));
+    let mut gone: Vec<String> = Vec::new();
+    {
+        let store = state.store.rd();
+        let owners = store
+            .connections
+            .iter()
+            .map(|c| &c.owner)
+            .chain(store.keys.iter().map(|k| &k.owner))
+            .chain(store.snippets.iter().map(|x| &x.owner))
+            .chain(store.groups.iter().map(|g| &g.owner));
+        for o in owners.flatten() {
+            if !known(o) && !gone.iter().any(|g| g.eq_ignore_ascii_case(o)) {
+                gone.push(o.clone());
+            }
+        }
+    }
+    if gone.is_empty() {
+        return 0;
+    }
+    let mut n = 0;
+    {
+        let mut store = state.store.wr();
+        for g in &gone {
+            n += move_ownership(&mut store, g, &admin);
+        }
+    }
+    for g in &gone {
+        // persönlicher Tresor eines nicht mehr vorhandenen Kontos
+        crate::vault::delete_vault(state.auth.data_dir(), g);
+    }
+    if let Err(e) = state.save() {
+        tracing::error!("Besitz-Übergabe nicht gespeichert: {e}");
+    } else {
+        tracing::info!("{n} Eintrag/Einträge ohne vorhandenen Besitzer an {admin} übergeben");
+        crate::audit::log(
+            &state.data_dir,
+            "-",
+            "owner.release",
+            &format!("{n} Einträge ohne vorhandenen Besitzer an {admin} übergeben"),
+            None,
+        );
+    }
+    n
+}
+
 /// Migration von Legacy-Verbindungen (ohne Besitzer, Zugangsdaten im Klartext
 /// in store.json): Besitzer = erster Admin, Zugangsdaten in den Team-Tresor,
 /// Team-Verbindung. Wer die Verbindung bisher nutzen konnte, kann es weiter –
@@ -424,6 +502,7 @@ pub fn migrate_legacy_connections(state: &AppState) -> usize {
             );
         }
     }
+    release_orphaned_ownership(state);
     migrated
 }
 
@@ -663,10 +742,11 @@ pub async fn auth_login(
         .map_err(ApiError::unauthorized)?;
     let result = state
         .auth
-        .login(
+        .login_from(
             &username,
             body.password.as_deref(),
             body.totp_code.as_deref(),
+            &ip,
         )
         .await;
     state.auth.ip_rate_note(&ip, result.is_ok());
@@ -834,7 +914,7 @@ pub async fn oidc_callback(
     // die App umgeleitet und bekommt im URL-Fragment einen Einmal-Code (60 s), den
     // app.js per POST /api/auth/oidc/exchange gegen das Sitzungs-Token tauscht. Das
     // Fragment wird nicht an Server/Proxys gesendet und landet in keinem Log.
-    let ticket = state.auth.issue_ws_ticket(&token);
+    let ticket = state.auth.issue_login_ticket(&token);
     let home = format!("{}/#oidc={ticket}", crate::apphub::request_base(&headers));
     Ok((
         [
@@ -875,7 +955,7 @@ pub async fn oidc_exchange(
 ) -> Result<axum::response::Response, ApiError> {
     let token = state
         .auth
-        .consume_ws_ticket(b.ticket.trim())
+        .consume_login_ticket(b.ticket.trim())
         .ok_or_else(|| ApiError::unauthorized("oidc_failed"))?;
     Ok((
         [(axum::http::header::CACHE_CONTROL, "no-store")],
@@ -1259,6 +1339,12 @@ pub async fn update_user(
     Json(body): Json<UpdateUserBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let actor = require_admin(&state, &headers)?;
+    let old_name = state
+        .auth
+        .list_users()
+        .iter()
+        .find(|u| u.id == id)
+        .map(|u| u.username.clone());
     let u = state
         .auth
         .update_user(
@@ -1269,6 +1355,14 @@ pub async fn update_user(
             &actor,
         )
         .map_err(ApiError::bad_request)?;
+    // Umbenannt: Besitz und persönlicher Tresor ziehen mit zum neuen Namen
+    if let Some(old) = old_name.filter(|o| *o != u.username) {
+        crate::vault::rename_vault(state.auth.data_dir(), &old, &u.username);
+        let n = move_ownership(&mut state.store.wr(), &old, &u.username);
+        if n > 0 {
+            state.save().map_err(|e| ApiError::internal(e.into()))?;
+        }
+    }
     audit(&state, &headers, "user.update", &u.username);
     Ok(Json(user_json(&state, &u)))
 }
@@ -1289,6 +1383,22 @@ pub async fn delete_user(
         .auth
         .delete_user(&id, &actor)
         .map_err(ApiError::bad_request)?;
+    // Besitz des gelöschten Kontos geht an den löschenden Admin; ein später
+    // angelegtes Konto gleichen Namens übernimmt nichts.
+    if let Some(name) = &username {
+        let n = move_ownership(&mut state.store.wr(), name, &actor);
+        if n > 0 {
+            if let Err(e) = state.save() {
+                tracing::error!("Besitz-Übergabe nach user.delete nicht gespeichert: {e}");
+            }
+            audit(
+                &state,
+                &headers,
+                "owner.release",
+                &format!("{n} Einträge des gelöschten Benutzers übernommen"),
+            );
+        }
+    }
     // DSGVO Art. 17: Audit-Einträge des gelöschten Benutzers pseudonymisieren
     if let Some(name) = username {
         crate::audit::anonymize_user(&state.data_dir, &name);
@@ -1491,8 +1601,26 @@ pub async fn get_state(
 
 /// Nur der Zustand der Port-Weiterleitungen (für die Aktualisierung alle paar Sekunden;
 /// `/api/state` liefert dagegen alle Verbindungen samt eigener Zugangsdaten).
-pub async fn get_forwards(State(state): State<Arc<AppState>>) -> Json<serde_json::Value> {
-    Json(json!({ "forwards": forward::statuses(&state) }))
+pub async fn get_forwards(
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+) -> Json<serde_json::Value> {
+    let mut all = forward::statuses(&state);
+    // nur Weiterleitungen von Verbindungen, die der Benutzer sehen darf
+    let au = auth_user(&state, &headers);
+    if !au.is_admin {
+        let store = state.store.rd();
+        if let Some(m) = all.as_object_mut() {
+            m.retain(|k, _| {
+                let cid = k.split('/').next().unwrap_or_default();
+                store
+                    .connections
+                    .iter()
+                    .any(|c| c.id == cid && can_see(&au, c))
+            });
+        }
+    }
+    Json(json!({ "forwards": all }))
 }
 
 // ---------------------------------------------------------------------------
@@ -4602,6 +4730,51 @@ mod ownership_tests {
             &["eth1".into()],
             "eth2"
         ));
+    }
+
+    #[test]
+    fn ownership_follows_rename_and_does_not_outlive_the_account() {
+        let (st, dir) = state();
+        st.auth
+            .create_user("anna", "geheim-12345", Vec::new())
+            .unwrap();
+        {
+            let mut s = st.store.wr();
+            s.connections.push(conn(serde_json::json!({
+                "id": "c1", "name": "A", "host": "10.0.0.1", "username": "root", "owner": "anna"
+            })));
+            s.connections.push(conn(serde_json::json!({
+                "id": "c2", "name": "B", "host": "10.0.0.2", "username": "root", "owner": "admin"
+            })));
+            s.groups.push(Group {
+                id: "g1".into(),
+                name: "Ordner".into(),
+                color: None,
+                owner: Some("Anna".into()),
+            });
+        }
+        // Umbenennen: Besitz zieht mit (Groß-/Kleinschreibung egal)
+        assert_eq!(move_ownership(&mut st.store.wr(), "anna", "anna.b"), 2);
+        assert_eq!(
+            st.store.rd().connections[0].owner.as_deref(),
+            Some("anna.b")
+        );
+        assert_eq!(st.store.rd().groups[0].owner.as_deref(), Some("anna.b"));
+        assert_eq!(st.store.rd().connections[1].owner.as_deref(), Some("admin"));
+        // Besitzer ohne Konto (anna.b gibt es nicht): Einträge gehen an den ersten Admin,
+        // der Tresor unter diesem Namen verschwindet
+        let vault = crate::vault::vault_path(&dir, "anna.b");
+        std::fs::create_dir_all(vault.parent().unwrap()).unwrap();
+        std::fs::write(&vault, b"{}").unwrap();
+        assert_eq!(release_orphaned_ownership(&st), 2);
+        assert_eq!(st.store.rd().connections[0].owner.as_deref(), Some("admin"));
+        assert_eq!(st.store.rd().groups[0].owner.as_deref(), Some("admin"));
+        assert!(!vault.exists());
+        // vorhandene Konten behalten ihren Besitz
+        st.store.wr().connections[0].owner = Some("ANNA".into());
+        assert_eq!(release_orphaned_ownership(&st), 0);
+        assert_eq!(st.store.rd().connections[0].owner.as_deref(), Some("ANNA"));
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

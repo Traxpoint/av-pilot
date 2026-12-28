@@ -100,14 +100,16 @@ fn install_crypto_provider() {
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     install_crypto_provider();
+    fsutil::private_umask();
     // `av-pilot healthcheck`: Lebendprüfung für den Docker-HEALTHCHECK (ohne curl/Shell im Image)
     if std::env::args().nth(1).as_deref() == Some("healthcheck") {
         std::process::exit(healthcheck::run().await);
     }
     // Windows-Neustart (backup::restart_now) startet einen neuen Prozess, bevor der
     // alte beendet ist: kurz warten, bis dieser Ports und Dateien freigegeben hat
+    // (die Variable bleibt gesetzt: Umgebungsvariablen ändert man nicht, während
+    // andere Threads laufen; sie wird nur hier gelesen)
     if std::env::var_os("AVPILOT_RESTARTED").is_some() {
-        std::env::remove_var("AVPILOT_RESTARTED");
         tokio::time::sleep(std::time::Duration::from_secs(2)).await;
     }
     let data_dir = std::env::var("DATA_DIR")
@@ -485,6 +487,11 @@ pub(crate) fn listen_addrs(var: &str) -> Vec<std::net::IpAddr> {
     }
 }
 
+/// Gültigkeit des selbstsignierten Zertifikats in Tagen (10 Jahre).
+const SELF_SIGNED_VALID_DAYS: i64 = 3650;
+/// Alter in Tagen, ab dem es beim Start erneuert wird (9 Jahre).
+const SELF_SIGNED_RENEW_DAYS: u64 = 3285;
+
 /// Zertifikat laden (TLS_CERT/TLS_KEY) oder selbstsigniertes erzeugen. Die Konfiguration
 /// wird gemerkt, damit ein Zertifikat der eigenen CA ohne Neustart nachgeladen werden kann.
 async fn tls_config(state: &AppState) -> anyhow::Result<axum_server::tls_rustls::RustlsConfig> {
@@ -583,7 +590,14 @@ async fn self_signed(state: &AppState) -> anyhow::Result<(Vec<u8>, Vec<u8>)> {
     let stale = std::fs::read_to_string(&sans_path)
         .map(|t| t != sans_text)
         .unwrap_or(true);
-    if !crt_path.exists() || !key_path.exists() || stale {
+    // Laufzeit begrenzt (10 Jahre); nach 9 Jahren wird beim Start neu erzeugt
+    let aged = std::fs::metadata(&crt_path)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.elapsed().ok())
+        .map(|d| d.as_secs() > SELF_SIGNED_RENEW_DAYS * 86_400)
+        .unwrap_or(false);
+    if !crt_path.exists() || !key_path.exists() || stale || aged {
         tracing::info!(
             "Erzeuge selbstsigniertes TLS-Zertifikat in {} für {}",
             dir.display(),
@@ -598,6 +612,14 @@ async fn self_signed(state: &AppState) -> anyhow::Result<(Vec<u8>, Vec<u8>)> {
                     Err(e) => tracing::warn!("Name {n} nicht ins Zertifikat übernommen: {e}"),
                 },
             }
+        }
+        // Gültigkeit ab gestern für 10 Jahre. Steht die Uhr offensichtlich falsch
+        // (Gerät ohne Zeitquelle), bleibt der weite Vorgabe-Zeitraum der Bibliothek,
+        // damit das Zertifikat nach dem Stellen der Uhr nicht als abgelaufen gilt.
+        let now = time::OffsetDateTime::now_utc();
+        if now.year() >= 2026 {
+            params.not_before = now - time::Duration::days(1);
+            params.not_after = now + time::Duration::days(SELF_SIGNED_VALID_DAYS);
         }
         let key_pair = rcgen::KeyPair::generate()?;
         let cert = params.self_signed(&key_pair)?;
@@ -739,6 +761,8 @@ fn app_routes(state: Arc<AppState>) -> Router {
         .route("/api/sshca/setup", post(sshca::api_setup))
         .route("/api/sshca/issued/{serial}/revoke", post(sshca::api_revoke))
         .route("/ssh-ca/{name}", get(sshca::public_file))
+        // Lizenz- und Urheberhinweise der enthaltenen Fremdkomponenten (öffentlich, wie LICENSE)
+        .route("/third-party-licenses.txt", get(third_party_licenses))
         .route("/ca.crt", get(ca::public_root))
         .route("/ca.der", get(ca::public_root))
         .route("/ca.crl", get(ca::public_crl))
@@ -1073,14 +1097,22 @@ async fn auth_middleware(
         let local_health = (path == "/healthz" && peer.0.ip().is_loopback()) || path == "/health";
         if !list.is_empty() && !local_health {
             let ip = api::client_ip(req.headers(), &peer.0);
-            if let Ok(ip_addr) = ip.parse::<std::net::IpAddr>() {
-                if !forward::source_allowed(ip_addr, &list) {
-                    return (
-                        StatusCode::FORBIDDEN,
-                        Json(serde_json::json!({"error": "ip_not_allowed"})),
-                    )
-                        .into_response();
+            // Eine nicht lesbare Client-Adresse wird abgewiesen, nicht durchgelassen
+            let allowed = ip
+                .parse::<std::net::IpAddr>()
+                .is_ok_and(|a| forward::source_allowed(a, &list));
+            if !allowed {
+                if path.starts_with("/fwdl/") {
+                    // sonst scheitert die Firmware-Installation ohne erkennbaren Grund
+                    tracing::warn!(
+                        "Firmware-Download von {ip} abgewiesen: Adresse steht nicht in WEB_ALLOW"
+                    );
                 }
+                return (
+                    StatusCode::FORBIDDEN,
+                    Json(serde_json::json!({"error": "ip_not_allowed"})),
+                )
+                    .into_response();
             }
         }
     }
@@ -1135,6 +1167,20 @@ async fn auth_middleware(
         }
     }
     next.run(req).await
+}
+
+/// Lizenztexte der Fremdkomponenten (THIRD-PARTY-LICENSES.txt, erzeugt von
+/// scripts/third-party-licenses.py) – fest eingebaut, damit sie jedes ausgelieferte
+/// Programm begleiten (auch das Image ohne Shell).
+async fn third_party_licenses() -> Response {
+    (
+        [
+            (header::CONTENT_TYPE, "text/plain; charset=utf-8"),
+            (header::CACHE_CONTROL, "public, max-age=3600"),
+        ],
+        include_str!("../THIRD-PARTY-LICENSES.txt"),
+    )
+        .into_response()
 }
 
 async fn health_live() -> Response {
