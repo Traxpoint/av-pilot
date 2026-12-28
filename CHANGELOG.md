@@ -6,6 +6,23 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.88.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.88.0) – 2026-12-28
+
+Libraries, terminal and build image updated (stage 3) / Bibliotheken, Terminal und Build-Image aktualisiert (Stufe 3)
+
+- **Terminal:** xterm.js 6.0.0 (vorher 5.5.0) mit addon-fit 0.11.0; addon-search 0.16.0 passt jetzt zur Terminal-Version. Bedienung unverändert.
+- **TOTP-QR-Code:** qrcode-generator 2.0.4 (vorher 1.4.4).
+- **HTTP-Aufrufe** (Geräte-APIs, OIDC, Handbücher, Active-Active, Webhooks): reqwest 0.13. Öffentliche HTTPS-Zertifikate werden jetzt gegen die Zertifizierungsstellen des Systems geprüft statt gegen eine eingebaute Liste, wie schon beim Mailversand (im Container-Image und in den Linux-Paketen enthalten).
+- **Speicher-Allokator im Container-Image:** mimalloc 3 (vorher 0.1 mit mimalloc 2). Lastvergleich siehe Pull Request.
+- **Build-Image** `rust:1-trixie` (Debian 13, neueres musl) und **Laufzeit-Image** `distroless/static-debian13:nonroot`, beide per Digest festgelegt.
+- Keine Änderung an Daten oder Konfiguration.
+- **Terminal:** xterm.js 6.0.0 (was 5.5.0) with addon-fit 0.11.0; addon-search 0.16.0 now matches the terminal version. Usage unchanged.
+- **TOTP QR code:** qrcode-generator 2.0.4 (was 1.4.4).
+- **HTTP calls** (device APIs, OIDC, manuals, active-active, webhooks): reqwest 0.13. Public HTTPS certificates are now checked against the system's certificate authorities instead of a built-in list, as mail delivery already did (included in the container image and the Linux packages).
+- **Memory allocator in the container image:** mimalloc 3 (was 0.1 with mimalloc 2). Load comparison see pull request.
+- **Build image** `rust:1-trixie` (Debian 13, newer musl) and **runtime image** `distroless/static-debian13:nonroot`, both pinned by digest.
+- No change to data or configuration.
+
 ## [1.87.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.87.1) – 2026-12-28
 
 Device view uses the full window width / Geräteansicht nutzt die volle Fensterbreite

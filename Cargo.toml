@@ -1,6 +1,6 @@
 [package]
 name = "av-pilot"
-version = "1.87.1"
+version = "1.88.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
 description = "AV-Geräte Verbindungsmanager und Überwachung für den NETGEAR Align Controller"
@@ -51,7 +51,7 @@ x509-parser = { version = "0.18", features = ["verify"] }
 # Expliziter Krypto-Provider: aws-lc-rs (russh) und ring (IronRDP) sind beide
 # aktiv, rustls kann dann keinen Standard-Provider mehr selbst wählen.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls", "form"] }
 jsonwebtoken = { version = "12", features = ["aws_lc_rs"] }
 base64ct = "1"
 time = { version = "0.3", features = ["formatting"] }
@@ -77,7 +77,7 @@ vendored-openssl = ["ssh2/vendored-openssl", "dep:openssl-src"]
 # Statisches Binary für das Container-Image (musl): der Speicher-Allokator von musl
 # ist bei vielen Threads langsam, daher dort mimalloc
 [target.'cfg(target_env = "musl")'.dependencies]
-mimalloc = { version = "0.1", default-features = false }
+mimalloc = { version = "3", default-features = false }
 
 # Plattformabhängig: der Code baut auch unter Windows (keine Pakete dafür)
 [target.'cfg(windows)'.dependencies]
