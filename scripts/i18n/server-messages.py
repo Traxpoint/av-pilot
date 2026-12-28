@@ -5,8 +5,8 @@ Der Server meldet Fehler auf Deutsch (so stehen sie auch im App-Log). Dieses Skr
 sammelt alle Meldungstexte aus src/ (ApiError, Err, anyhow!, bail!, ok_or, context,
 "error"-Felder) und erzeugt static/srvmsg.js: je Meldung ein Muster (Platzhalter wie {}
 oder {host} werden zu Lücken) und die Übersetzung aus server-messages.<lang>.json.
-Die Oberfläche (srvText in app.js) übersetzt damit jede Server-Meldung; für Sprachen ohne
-eigene Liste gilt Englisch, wie bei den übrigen Texten der App.
+Die Oberfläche (srvText in app.js) übersetzt damit jede Server-Meldung in alle elf Sprachen
+(de ist das Original); fehlt ein Eintrag in einer Sprachdatei, gilt Englisch.
 
   python3 scripts/i18n/server-messages.py           # static/srvmsg.js neu schreiben
   python3 scripts/i18n/server-messages.py --check   # Fehler, wenn Meldungen ohne Übersetzung sind
@@ -130,6 +130,13 @@ def main():
         langs[lang] = json.load(open(f, encoding='utf-8'))
     missing = sorted(m for m in msgs if m not in langs.get('en', {}))
     check = '--check' in sys.argv
+    # Jede Sprachdatei muss alle Meldungen der englischen enthalten (sonst Englisch als Ersatz)
+    gaps = {lang: sorted(set(langs.get('en', {})) - set(t)) for lang, t in langs.items() if lang != 'en'}
+    gaps = {k: v for k, v in gaps.items() if v}
+    if check and gaps:
+        for lang, keys in gaps.items():
+            print(f'server-messages.{lang}.json: {len(keys)} Meldungen fehlen, z. B. ' + json.dumps(keys[0], ensure_ascii=False))
+        sys.exit(1)
     if check and missing:
         print('Server-Meldungen ohne englische Übersetzung (scripts/i18n/server-messages.en.json):')
         for m in missing:
