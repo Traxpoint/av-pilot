@@ -286,11 +286,13 @@ async function refreshAuthStatus() {
     S.username = st.username || null;
     S.isAdmin = !!st.is_admin;
     S.totpEnabled = !!st.totp_enabled;
+    if (st.authenticated && st.username) noteTotpUser(st.username, S.totpEnabled);
     S.vaultLocked = !!st.vault_locked;
     S.mustChangePassword = !!st.must_change_password;
     $("#btn-oidc-login").classList.toggle("hidden", !st.oidc_enabled);
     // Geräte & Überwachung: alle Angemeldeten (Nicht-Admins nur lesend; Backend prüft ebenfalls)
     $("#btn-devices").classList.toggle("hidden", !(st.authenticated || st.open_access));
+    $("#btn-side-new-dev").classList.toggle("hidden", SIDE.tab !== "devs" || !S.isAdmin);
     if ((st.authenticated || st.open_access) && !st.must_change_password) startAlertPolling();
     // Logging: nur Admins (Logs enthalten Benutzernamen/IP-Adressen; Backend prüft ebenfalls)
     $("#btn-logs").classList.toggle("hidden", !(st.open_access || (st.authenticated && S.isAdmin)));
@@ -320,10 +322,32 @@ function showLogin() {
   $("#login-username").readOnly = false;
   $("#login-username").value = "";
   $("#login-pw-wrap").classList.remove("hidden");
-  $("#login-totp-wrap").classList.remove("hidden");
+  loginTotpField(false);
   $("#btn-login").textContent = t("login.btn");
   $("#modal-login").classList.remove("hidden");
   if (wasHidden) $("#login-username").focus();
+}
+
+// Feld „Einmalcode“ nur zeigen, wenn es gebraucht wird (seit v1.90): für Konten, die in diesem
+// Browser schon mit 2FA angemeldet waren, auf Klick, oder nachdem die Anmeldung ohne Code scheiterte.
+// Der Server verrät weiterhin nicht, ob ein Konto 2FA nutzt (Fehler bleibt „Falsches Passwort“).
+const TOTP_USERS_KEY = "avpilot_totp_users";
+function totpUsers() {
+  try { return new Set(JSON.parse(localStorage.getItem(TOTP_USERS_KEY) || "[]")); } catch { return new Set(); }
+}
+function noteTotpUser(name, on) {
+  if (!name) return;
+  const set = totpUsers();
+  const k = String(name).toLowerCase();
+  if (on) set.add(k); else set.delete(k);
+  localStorage.setItem(TOTP_USERS_KEY, JSON.stringify([...set].slice(-20)));
+}
+function loginTotpField(show) {
+  const known = totpUsers().has(($("#login-username").value || "").trim().toLowerCase());
+  const on = show || known || !!$("#login-totp").value;
+  $("#login-totp-wrap").classList.toggle("hidden", !on);
+  $("#btn-login-totp-show").classList.toggle("hidden", on);
+  return on;
 }
 
 // Tresor entsperren: nur Passwort erforderlich (Benutzer ist bereits angemeldet)
@@ -334,6 +358,7 @@ function showUnlock() {
   $("#login-username").readOnly = true;
   $("#login-pw-wrap").classList.remove("hidden");
   $("#login-totp-wrap").classList.add("hidden");
+  $("#btn-login-totp-show").classList.add("hidden");
   $("#btn-login").textContent = t("login.unlock.btn");
   $("#modal-login").classList.remove("hidden");
   $("#login-password").focus();
@@ -383,6 +408,15 @@ async function doLogin() {
     if (S.vaultLocked) { showUnlock(); return; }
     loadState().catch((e) => toast(e.message, "error"));
   } catch (err) {
+    // Ohne Einmalcode gescheitert: das Feld einblenden, es könnte am fehlenden Code liegen
+    const wasHidden = $("#login-totp-wrap").classList.contains("hidden");
+    if (wasHidden && err.message === t("login.err.invalid_credentials") && !$("#login-username").readOnly) {
+      loginTotpField(true);
+      const e = $("#login-error");
+      e.textContent = t("login.err.invalid_or_totp");
+      e.classList.remove("hidden");
+      return;
+    }
     showLoginError(err.message);
   }
 }
@@ -659,7 +693,7 @@ async function renderAudit() {
   const tb = el("tbody");
   for (const ev of events) {
     const tr = el("tr");
-    const date = new Date(ev.ts * 1000).toLocaleString();
+    const date = new Date(ev.ts * 1000).toLocaleString(uiLocale());
     tr.innerHTML = `<td>${esc(date)}</td><td>${esc(ev.user)}</td><td><code>${esc(ev.action)}</code></td><td>${esc(ev.detail)}</td><td>${esc(ev.ip || "–")}</td>`;
     tb.appendChild(tr);
   }
@@ -1305,7 +1339,13 @@ function closeTopModal() {
     (m) => !m.classList.contains("hidden") && m.id !== "modal-login" && m.id !== "modal-pwchange" && !m.classList.contains("ui-dlg")
   );
   const top = open[open.length - 1];
-  if (top) guardedClose(top);
+  if (top) { guardedClose(top); return; }
+  // Kein Dialog offen: Esc schließt das Fenster „Geräte & Überwachung“, wenn es den Fokus hat
+  const win = $("#win-devices");
+  if (win && !win.classList.contains("hidden") && win.contains(document.activeElement)) {
+    const x = win.querySelector("[data-win-close]");
+    if (x) x.click();
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1427,7 +1467,7 @@ function renderTree() {
     }
     const bEdit = iconEl("button", "btn icon", "pencil"); bEdit.title = t("conn.editbtn");
     bEdit.onclick = (e) => { e.stopPropagation(); openConnModal(c); };
-    const bDel = iconEl("button", "btn icon", "trash-2"); bDel.title = t("common.delete");
+    const bDel = iconEl("button", "btn icon danger", "trash-2"); bDel.title = t("common.delete");
     bDel.onclick = async (e) => {
       e.stopPropagation();
       if (!(await uiConfirm(t("confirm.delete.conn", { name: c.name }), { danger: true }))) return;
@@ -1461,7 +1501,7 @@ function renderTree() {
     const bEdit = iconEl("button", "btn icon", "pencil");
     bEdit.title = t("conn.editbtn");
     bEdit.onclick = (e) => { e.stopPropagation(); openGroupModal(g); };
-    const bDel = iconEl("button", "btn icon", "trash-2");
+    const bDel = iconEl("button", "btn icon danger", "trash-2");
     bDel.title = t("common.delete");
     bDel.onclick = async (e) => {
       e.stopPropagation();
@@ -1469,7 +1509,8 @@ function renderTree() {
       try { await api(`/api/groups/${g.id}`, { method: "DELETE" }); await loadState(); toast(t("toast.deleted.group")); }
       catch (err) { toast(err.message, "error"); }
     };
-    if (g.can_manage !== false) head.append(bEdit, bDel);
+    // Wie bei Verbindungen: Stift und Papierkorb erst beim Überfahren oder mit Tastaturfokus
+    if (g.can_manage !== false) { const gActs = el("span", "actions"); gActs.append(bEdit, bDel); head.appendChild(gActs); }
     const items = el("div", "tree-items");
     if (collapsed.has(g.id)) items.style.display = "none";
     for (const c of grouped.get(g.id)) items.appendChild(makeConnRow(c));
@@ -1513,6 +1554,7 @@ function setupSideTabs() {
   };
   $("#btn-side-dev-refresh").onclick = () => loadSideDevices(true);
   $("#btn-side-dev-open").onclick = () => openDevicesModal("devices");
+  $("#btn-side-new-dev").onclick = async () => { await openDevicesModal("devices"); $("#btn-dev-new").click(); };
   setSideTab(SIDE.tab);
 }
 
@@ -1528,6 +1570,11 @@ function setSideTab(tab) {
   $("#conn-tree").classList.toggle("hidden", devs);
   $("#side-devs").classList.toggle("hidden", !devs);
   $("#btn-side-new-group").classList.toggle("hidden", devs);
+  // Kopf nennt den gewählten Reiter; im Reiter Geräte ersetzt „Gerät hinzufügen“ (Admins) den Gruppen-Knopf
+  const title = $("#sidebar-title");
+  title.dataset.i18n = devs ? "side.tab.devs" : "side.title";
+  title.textContent = t(title.dataset.i18n);
+  $("#btn-side-new-dev").classList.toggle("hidden", !devs || !S.isAdmin);
   const input = $("#sidebar-filter");
   input.title = t(devs ? "side.dev.filter.title" : "side.filter.title");
   // Filter gilt für den jeweils sichtbaren Reiter: neu anwenden
@@ -1710,21 +1757,14 @@ function markActiveSideDevice() {
 const DEVVIEW_REFRESH_MS = 30000;
 
 // Dauer kompakt: 45 s, 12 min, 3 h 5 min, 2 d 4 h
+// Formate kommen seit v1.90 aus static/fmt.js (gleich in App, Statusanzeige und Einzelfenster)
 function fmtDur(s) {
-  s = Math.max(0, Math.round(s || 0));
-  if (s < 60) return `${s} s`;
-  if (s < 3600) return `${Math.round(s / 60)} min`;
-  if (s < 86400) {
-    const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60);
-    return m ? `${h} h ${m} min` : `${h} h`;
-  }
-  const d = Math.floor(s / 86400), h = Math.round((s % 86400) / 3600);
-  return h ? `${d} d ${h} h` : `${d} d`;
+  return durFmt(s);
 }
 
 function fmtPct(v) {
   if (v == null) return "–";
-  return `${v >= 99.995 ? "100" : v >= 99 ? v.toFixed(2) : v.toFixed(1)} %`;
+  return v >= 99.995 ? pctFmt(100, 0) : pctFmt(v, v >= 99 ? 2 : 1);
 }
 
 function openDeviceView(d) {
@@ -1938,7 +1978,7 @@ function availStrip(h, n) {
   const box = el("div", "");
   const strip = el("div", "hist-strip");
   strip.setAttribute("role", "img");
-  strip.setAttribute("aria-label", t("hist.strip.aria", { a: h.availability == null ? "–" : h.availability.toFixed(2) }));
+  strip.setAttribute("aria-label", t("hist.strip.aria", { a: h.availability == null ? "–" : numFmt(h.availability, 2) }));
   for (const b of histBins(h, n)) {
     const cell = el("span", "hist-cell " + availCellCls(b));
     cell.title = `${fmtTime(Math.round(b.from))} – ${fmtTime(Math.round(b.to))}\n` + (b.n ? t("hist.cell", { u: b.up, d: b.down }) : t("hist.nodata"));
@@ -1975,13 +2015,13 @@ function availDays(h, days) {
     // auch 90 % sollen sichtbar niedriger sein: Skala 90..100 %
     bar.style.height = pct == null ? "100%" : `${Math.max(8, Math.min(100, (pct - 90) * 10))}%`;
     col.appendChild(bar);
-    col.title = `${b.day.toLocaleDateString()}\n` + (pct == null ? t("hist.nodata") : `${fmtPct(pct)} · ${t("hist.cell", { u: b.up, d: b.down })}`);
+    col.title = `${b.day.toLocaleDateString(uiLocale())}\n` + (pct == null ? t("hist.nodata") : `${fmtPct(pct)} · ${t("hist.cell", { u: b.up, d: b.down })}`);
     box.appendChild(col);
   }
   const wrap = el("div", "");
   wrap.appendChild(box);
   const axis = el("div", "hist-axis muted small");
-  axis.append(el("span", "", bins[0].day.toLocaleDateString()), el("span", "", t("devview.dayscale")), el("span", "", bins[bins.length - 1].day.toLocaleDateString()));
+  axis.append(el("span", "", bins[0].day.toLocaleDateString(uiLocale())), el("span", "", t("devview.dayscale")), el("span", "", bins[bins.length - 1].day.toLocaleDateString(uiLocale())));
   wrap.appendChild(axis);
   return wrap;
 }
@@ -2002,7 +2042,7 @@ function devViewValues(d) {
   add(t("devview.v.checks"), how.join(" · "));
   add(t("devview.v.interval"), d.check_interval ? ivLabel(d.check_interval) : d.demo ? "" : t("dev.status.off"));
   if (s.error && devStatus(d) !== "up") add(t("devview.v.error"), srvText(s.error));
-  add(t("devview.v.uptime"), s.uptime);
+  add(t("devview.v.uptime"), uptimeFmt(s.uptime));
   if (s.ifs_up != null || s.ifs_down != null) add(t("devview.v.ifs"), t("devview.v.ifs.val", { u: s.ifs_up ?? 0, d: s.ifs_down ?? 0 }));
   add(t("dev.f.vendor"), [d.vendor, d.model].filter(Boolean).join(" "));
   if (d.platform) add(t("devview.v.platform"), [d.platform.model, d.platform.firmware ? `FW ${d.platform.firmware}` : "", d.platform.role].filter(Boolean).join(" · "));
@@ -3860,7 +3900,7 @@ function openDevApi(id) {
   DA.cur = d;
   $("#devapi-title").textContent = t("devapi.title") + ": " + d.name;
   $("#devapi-dev").innerHTML = `${inlineIcon("plug", 14)} ${esc(d.host)}${d.vendor ? " · " + esc(d.vendor) : ""}${d.model ? " · " + esc(d.model) : ""}` +
-    (d.api.configured ? ` · <span class="muted">${esc(t("devapi.configured", { when: new Date(d.api.configured * 1000).toLocaleString() }))}</span>` : "");
+    (d.api.configured ? ` · <span class="muted">${esc(t("devapi.configured", { when: new Date(d.api.configured * 1000).toLocaleString(uiLocale()) }))}</span>` : "");
   if (d.cert_fingerprint) {
     const c = el("div", "devapi-cert");
     c.appendChild(el("span", "muted", t("devapi.cert", { fp: d.cert_fingerprint })));
@@ -4843,10 +4883,25 @@ async function loadDevices(keepSel = true) {
   }
 }
 
+// Legende der AV-Standards (seit v1.90): eingeklappt und nur mit den Standards, die im
+// Bestand vorkommen, damit der Gerätebaum (der Zustand der Geräte) den Platz bekommt
+const DEV_LEGEND_KEY = "avpilot_dev_legend_open";
 function renderLegend() {
   const lg = $("#dev-legend");
   lg.innerHTML = "";
-  for (const s of AV_STANDARDS) lg.appendChild(avBadge(s.key));
+  const used = new Set();
+  for (const d of DEV.list || []) for (const k of d.standards || []) used.add(k);
+  const shown = AV_STANDARDS.filter((s) => used.has(s.key));
+  if (!shown.length) { lg.classList.add("hidden"); return; }
+  lg.classList.remove("hidden");
+  const det = el("details", "dev-legend-det");
+  try { det.open = localStorage.getItem(DEV_LEGEND_KEY) === "1"; } catch (_) { /* egal */ }
+  det.appendChild(el("summary", "", t("dev.legend", { n: shown.length })));
+  const chips = el("div", "dev-legend-chips");
+  for (const s of shown) chips.appendChild(avBadge(s.key));
+  det.appendChild(chips);
+  det.addEventListener("toggle", () => { try { localStorage.setItem(DEV_LEGEND_KEY, det.open ? "1" : "0"); } catch (_) { /* egal */ } });
+  lg.appendChild(det);
 }
 
 function devStatus(d) {
@@ -5954,7 +6009,7 @@ function devForm(d) {
       add(t("dev.f.lighting"), (d.lighting || []).join(" | "));
       add(t("dev.f.platform"), platformText(d.platform));
       add(t("dev.f.variants"), (d.variants || []).map((v) => `${(AV_BY_KEY[v.standard] || {}).label || v.standard}: ${v.label}`).join(" | "));
-      add(t("dev.f.lastseen"), d.last_seen ? new Date(d.last_seen * 1000).toLocaleString() : "");
+      add(t("dev.f.lastseen"), d.last_seen ? new Date(d.last_seen * 1000).toLocaleString(uiLocale()) : "");
       f.appendChild(dl);
     }
   } else if (tab === "snmp") {
@@ -6036,8 +6091,8 @@ function devForm(d) {
     const dl = el("dl", "about-list dev-facts");
     const add = (k, v) => { dl.appendChild(el("dt", "", k)); dl.appendChild(el("dd", "", v == null || v === "" ? "–" : String(v))); };
     add(t("dev.mon.state"), st ? t(`dev.status.${st.state}`) : t("dev.status.unknown"));
-    add(t("dev.mon.checked"), st && st.checked_at ? new Date(st.checked_at * 1000).toLocaleString() : "");
-    add("sysUpTime", st && st.uptime);
+    add(t("dev.mon.checked"), st && st.checked_at ? new Date(st.checked_at * 1000).toLocaleString(uiLocale()) : "");
+    add("sysUpTime", st && st.uptime ? uptimeFmt(st.uptime) : null);
     add(t("dev.mon.ifs"), st && st.ifs_up != null ? t("dev.mon.ifs.val", { u: st.ifs_up, d: st.ifs_down }) : "");
     add("SNMP", st && st.snmp_ok != null ? (st.snmp_ok ? "OK" : t("dev.mon.fail")) : "");
     add("TCP", st && st.tcp_ok != null ? (st.tcp_ok ? "OK" : t("dev.mon.fail")) : "");
@@ -6207,7 +6262,7 @@ async function renderTrapList(container, deviceId) {
     for (const tr of r.traps) {
       const row = el("tr");
       const ver = tr.verified ? `<span class="tag ok" title="${esc(t("trap.verified.title"))}">${esc(t("trap.verified"))}</span>` : `<span class="tag warn" title="${esc(t("trap.unverified.title"))}">${esc(t("trap.unverified"))}</span>`;
-      row.innerHTML = `<td>${esc(new Date(tr.ts * 1000).toLocaleString())}</td>` +
+      row.innerHTML = `<td>${esc(new Date(tr.ts * 1000).toLocaleString(uiLocale()))}</td>` +
         `<td>${esc(tr.device_name || tr.source)}${tr.device_name ? `<div class="muted small">${esc(tr.source)}</div>` : ""}</td>` +
         `<td><b>${esc(tr.trap_name || tr.trap_oid)}</b><div class="muted small">${esc(tr.version)} ${esc(tr.kind)}${tr.user ? " · " + esc(tr.user) : ""}${tr.uptime ? " · up " + esc(tr.uptime) : ""}</div>${ver}</td>` +
         `<td class="trap-vbs">${(tr.varbinds || []).slice(0, 8).map(([o, v]) => `<div><code>${esc(o)}</code> = ${esc(v)}</div>`).join("") || "–"}</td>`;
@@ -6271,7 +6326,7 @@ function devHistoryBlock(id) {
       const rtts = h.points.filter((p) => p.rtt_ms != null);
       const n = h.points.reduce((a, p) => a + p.n, 0);
       const down = h.points.reduce((a, p) => a + p.down, 0);
-      tile(t("hist.avail"), h.availability == null ? "–" : `${h.availability.toFixed(h.availability >= 99.95 || h.availability < 10 ? 0 : 2)} %`);
+      tile(t("hist.avail"), fmtPct(h.availability));
       tile(t("hist.polls"), `${n}`);
       tile(t("hist.downs"), `${down}`);
       if (rtts.length) {
@@ -6283,7 +6338,7 @@ function devHistoryBlock(id) {
       const bins = histBins(h, hours <= 24 ? 96 : hours <= 168 ? 84 : 90);
       const strip = el("div", "hist-strip");
       strip.setAttribute("role", "img");
-      strip.setAttribute("aria-label", t("hist.strip.aria", { a: h.availability == null ? "–" : h.availability.toFixed(2) }));
+      strip.setAttribute("aria-label", t("hist.strip.aria", { a: h.availability == null ? "–" : numFmt(h.availability, 2) }));
       for (const b of bins) {
         const cell = el("span", "hist-cell " + (b.n === 0 ? "none" : b.down === 0 ? "up" : b.up === 0 ? "down" : "mixed"));
         const rtt = b.rtt.length ? ` · ${Math.round(b.rtt.reduce((a, v) => a + v, 0) / b.rtt.length)} ms` : "";
@@ -6377,8 +6432,7 @@ async function renderDemoView(pane) {
   const note = el("div", "demo-note");
   note.innerHTML = icon("triangle-alert", 16) + `<span>${esc(t("demo.note"))}</span>`;
   body.appendChild(note);
-  const lang = ["de", "en", "fr"].includes(LANG) ? LANG : "en";
-  const tr = (x) => (x && (x[lang] || x.en || x.de)) || "";
+  const tr = (x) => (x && (x[LANG] || x.en || x.de)) || "";
   const bar = el("div", "demo-bar");
   const days = sel("demo-days", [["1", t("demo.days", { n: 1 })], ["7", t("demo.days", { n: 7 })], ["14", t("demo.days", { n: 14 })], ["31", t("demo.days", { n: 31 })]], String(DEV.demoDays || 7));
   days.onchange = () => (DEV.demoDays = Number(days.value));
@@ -6443,7 +6497,7 @@ async function renderDemoView(pane) {
     bLoad.onclick = () => demoAction(sc.id, "load", loaded ? t("demo.reload.confirm", { name: tr(sc.title) }) : null, bLoad);
     acts.appendChild(bLoad);
     if (loaded) {
-      const bDel = iconButton("btn with-icon", "trash-2", t("demo.remove.title"), t("demo.remove"));
+      const bDel = iconButton("btn with-icon danger", "trash-2", t("demo.remove.title"), t("demo.remove"));
       bDel.onclick = () => demoAction(sc.id, "remove", t("demo.remove.confirm", { name: tr(sc.title) }));
       acts.appendChild(bDel);
     }
@@ -6719,7 +6773,7 @@ async function renderDbView(pane) {
   const used = Math.max(0, s.page_count - s.free_pages);
   const pct = s.page_count ? (s.free_pages * 100) / s.page_count : 0;
   const meter = el("div", "db-meter");
-  meter.appendChild(el("div", "db-meter-label", t("db.usage", { u: fmtSize(used * s.page_size), f: fmtSize(s.free_pages * s.page_size), p: pct.toFixed(1) })));
+  meter.appendChild(el("div", "db-meter-label", t("db.usage", { u: fmtSize(used * s.page_size), f: fmtSize(s.free_pages * s.page_size), p: numFmt(pct, 1) })));
   const bar = el("div", "db-bar");
   bar.setAttribute("role", "meter");
   bar.setAttribute("aria-valuemin", "0");
@@ -6738,8 +6792,8 @@ async function renderDbView(pane) {
   const dl = el("dl", "about-list dev-facts");
   const add = (k, v) => { dl.appendChild(el("dt", "", k)); dl.appendChild(el("dd", "", v == null || v === "" ? "–" : String(v))); };
   add(t("db.size"), `${fmtSize(s.size_bytes)} (${t("db.size.detail", { f: fmtSize(s.file_bytes), w: fmtSize(s.wal_bytes) })})`);
-  add(t("db.pages"), t("db.pages.val", { n: s.page_count.toLocaleString(), s: fmtSize(s.page_size), f: s.free_pages.toLocaleString() }));
-  if (s.disk_total_bytes) add(t("db.disk"), t("db.disk.val", { f: fmtSize(s.disk_free_bytes), t: fmtSize(s.disk_total_bytes), p: ((s.size_bytes * 100) / s.disk_total_bytes).toFixed(2) }));
+  add(t("db.pages"), t("db.pages.val", { n: s.page_count.toLocaleString(uiLocale()), s: fmtSize(s.page_size), f: s.free_pages.toLocaleString(uiLocale()) }));
+  if (s.disk_total_bytes) add(t("db.disk"), t("db.disk.val", { f: fmtSize(s.disk_free_bytes), t: fmtSize(s.disk_total_bytes), p: numFmt((s.size_bytes * 100) / s.disk_total_bytes, 2) }));
   const r = s.retention || {};
   const days = (v) => (v ? t("db.days", { n: v }) : t("db.unlimited"));
   add(t("db.retention"), t("db.retention.val", { r: days(r.raw_days), h: days(r.hourly_days), t: days(r.trap_days) }));
@@ -6762,7 +6816,7 @@ async function renderDbView(pane) {
   for (const x of s.tables || []) {
     const row = el("tr");
     row.innerHTML = `<td><b>${esc(t("db.tbl." + x.name))}</b><div class="muted small"><code>${esc(x.name)}</code></div></td>` +
-      `<td class="num">${x.rows.toLocaleString()}</td><td class="num">${x.bytes != null ? esc(fmtSize(x.bytes)) : "–"}</td>` +
+      `<td class="num">${x.rows.toLocaleString(uiLocale())}</td><td class="num">${x.bytes != null ? esc(fmtSize(x.bytes)) : "–"}</td>` +
       `<td class="num">${x.devices ?? "–"}</td><td>${esc(fmtTime(x.oldest) || "–")}</td><td>${esc(fmtTime(x.newest) || "–")}</td>`;
     tb.appendChild(row);
   }
@@ -6853,9 +6907,7 @@ function metricUnit(key) {
 }
 
 function fmtMetric(v, unit) {
-  if (v == null) return "–";
-  const n = Math.abs(v) >= 100 || Number.isInteger(v) ? Math.round(v) : v.toFixed(Math.abs(v) < 1 ? 3 : 1);
-  return `${n}${unit ? (unit.startsWith("/") || unit === "%" ? "" : " ") + unit : ""}`;
+  return metricFmt(v, unit);
 }
 
 function sevPill(sev) {
@@ -7041,7 +7093,7 @@ function alertTable(alerts, ro, reload, showDevice = true) {
     const val = a.text || fmtMetric(a.value, a.unit);
     const thr = a.threshold != null && !["down", "reboot", "fan", "psu", "poe_fault", "ptp_fault", "igmp_querier", "link_lost"].includes(base) ? ` <span class="muted small">(${esc(t("alert.thr"))} ${esc(fmtMetric(a.threshold, a.unit))})</span>` : "";
     const dur = (a.ended || Date.now() / 1000) - a.started;
-    const durTxt = dur < 3600 ? `${Math.max(1, Math.round(dur / 60))} min` : dur < 86400 ? `${(dur / 3600).toFixed(1)} h` : `${(dur / 86400).toFixed(1)} d`;
+    const durTxt = durFmt(Math.max(60, dur));
     row.innerHTML = `<td>${a.ended ? `<span class="sev-pill sev-ok">${esc(t("alert.ended"))}</span>` : sevPill(a.severity)}${a.peak > a.severity && !a.ended ? "" : ""}</td>` +
       (showDevice ? `<td><a href="#" class="alert-dev">${esc(a.device_name)}</a></td>` : "") +
       `<td class="alert-what"><b>${esc(metricName(a.metric))}</b>${a.label ? `<div class="muted small">${esc(a.label)}</div>` : ""}</td>` +
@@ -7461,7 +7513,7 @@ async function drawNotifyChannels(box) {
   };
   acts.appendChild(bSave);
   if (c.has_webhook_url) {
-    const bDel = iconButton("btn with-icon", "trash-2", t("notify.webhook.del"), t("notify.webhook.del"));
+    const bDel = iconButton("btn with-icon danger", "trash-2", t("notify.webhook.del"), t("notify.webhook.del"));
     bDel.onclick = async () => {
       try { await api("/api/notify", { method: "PUT", json: Object.assign({}, c, { webhook_enabled: false, webhook_url: "" }) }); drawNotifyChannels(box); } catch (e) { toast(e.message, "error"); }
     };
@@ -7510,7 +7562,7 @@ function drawThresholds(body) {
     gs.onchange = () => { row.group = gs.value; markDirty(); };
     const is = intervalSelect(`thr-gi-v-${i}`, { poll_interval: row.interval }, "", false);
     is.onchange = () => { row.interval = parseInt(is.value, 10) || 0; markDirty(); };
-    const del = iconButton("btn small icon", "trash-2", t("common.delete"));
+    const del = iconButton("btn small icon danger", "trash-2", t("common.delete"));
     del.onclick = () => { s.group_intervals.splice(i, 1); markDirty(); drawThresholds(body); };
     for (const x of [gs, is, del]) { const td = el("td"); td.appendChild(x); tr.appendChild(td); }
     gtb.appendChild(tr);
@@ -7634,7 +7686,7 @@ function drawThresholds(body) {
         markDirty();
         openRuleEditor(body, s.rules.length - 1);
       };
-      const bd = iconButton("btn small icon", "trash-2", t("common.delete"));
+      const bd = iconButton("btn small icon danger", "trash-2", t("common.delete"));
       bd.onclick = () => { s.rules.splice(i, 1); markDirty(); drawRules(); };
       acts.append(be, bc, bd);
       tb.appendChild(tr);
@@ -8989,11 +9041,7 @@ function initFilePicks(root = document) {
 }
 function resetFilePick(input) { input.value = ""; updateFilePick(input); }
 function fmtSize(n) {
-  if (n === null || n === undefined) return "";
-  const u = ["B", "KB", "MB", "GB", "TB"];
-  let i = 0; let v = n;
-  while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
-  return (i === 0 ? v : v.toFixed(1)) + " " + u[i];
+  return bytesFmt(n);
 }
 function fmtTime(ts) {
   if (!ts) return "";
@@ -9011,7 +9059,9 @@ function openSftpTab(conn) {
   pathInput.type = "text"; pathInput.value = "/";
   const btnGo = el("button", "btn small", t("sftp.open"));
   const btnRefresh = iconEl("button", "btn small", "refresh-cw"); btnRefresh.title = t("sftp.refresh");
-  const btnMkdir = el("button", "btn small", t("sftp.newfolder"));
+  const btnMkdir = el("button", "btn small with-icon");
+  btnMkdir.innerHTML = icon("folder-plus", 14);
+  btnMkdir.appendChild(el("span", "", t("sftp.newfolder")));
   const btnUpload = iconButton("btn small primary with-icon", "upload", "", t("sftp.upload"), 14);
   const fileInput = el("input");
   fileInput.type = "file"; fileInput.multiple = true; fileInput.className = "hidden";
@@ -9075,7 +9125,7 @@ function openSftpTab(conn) {
         try { await api(`/api/sftp/${conn.id}/rename`, { method: "POST", json: { from: f.path, to } }); load(cwd); }
         catch (err) { toast(t("toast.error.prefix.rename") + err.message, "error"); }
       };
-      const bDel = iconEl("button", "btn icon", "trash-2"); bDel.title = t("sftp.delete");
+      const bDel = iconEl("button", "btn icon danger", "trash-2"); bDel.title = t("sftp.delete");
       bDel.onclick = async (e) => {
         e.stopPropagation();
         if (!(await uiConfirm(t("confirm.delete.file", { name: f.name }), { danger: true }))) return;
@@ -9174,7 +9224,8 @@ async function openConnModal(conn) {
   $("#auth-key").checked = isKey;
   $("#auth-sshca").checked = isCert;
   $("#f-password").value = conn && conn.password ? conn.password : "";
-  $("#f-password").placeholder = t("conn.password.keep");
+  // „leer = behalten“ nur bei einer gespeicherten Verbindung; neue Verbindung ohne Platzhalter
+  $("#f-password").placeholder = conn ? t("conn.password.keep") : "";
   // Passwort-Sichtbarkeit: immer ausgeblendet beim Öffnen
   $("#f-password").type = "password";
   $("#f-keypass").type = "password";
@@ -10646,7 +10697,7 @@ async function renderArchives() {
     const row = el("div", "key-row");
     const meta = el("div", "kmeta");
     const date = a.created_at ? fmtTime(a.created_at) : "";
-    meta.innerHTML = `<div class="kname">${esc(a.name)}</div><div class="kfp">${date} · ${(a.size / 1024).toFixed(1)} KB</div>`;
+    meta.innerHTML = `<div class="kname">${esc(a.name)}</div><div class="kfp">${date} · ${esc(bytesFmt(a.size))}</div>`;
     row.appendChild(meta);
     const bDl = iconEl("button", "btn small", "download");
     bDl.title = t("arch.download");
@@ -11060,6 +11111,15 @@ function logCatLabel(c) {
 function logEvLabel(ev) {
   const k = "log.ev." + ev;
   return I18N_STRINGS.en[k] !== undefined ? t(k) : "";
+}
+// Meldung im Logbuch: Ereignis in Worten (fett, wenn bekannt), dann der Text in der Sprache der
+// Oberfläche (Fehlercodes und deutsche Server-Texte übersetzt), Doppeltes entfällt
+function logMsgHtml(e) {
+  const label = logEvLabel(e.ev);
+  const msg = authErrorText(e.msg || "");
+  if (!label) return esc(msg);
+  if (!msg || label.toLowerCase().includes(msg.toLowerCase())) return `<b>${esc(label)}</b>`;
+  return `<b>${esc(label)}</b> – ${esc(msg)}`;
 }
 function fmtTimeMs(ms) {
   if (!ms) return "";
@@ -11582,7 +11642,7 @@ function renderSetup() {
   const go = (label, iconName, fn) => acts.push({ label, iconName, fn });
   switch (s.id) {
     case "welcome":
-      facts.appendChild(setupFactRow(t("setup.f.access"), f.apphub ? t("setup.f.access.app", { p: (f.base_path || "") + "/" }) : t("setup.f.access.own", { m: f.tls_mode })));
+      facts.appendChild(setupFactRow(t("setup.f.access"), f.apphub ? t("setup.f.access.app", { p: (f.base_path || "") + "/" }) : t("setup.f.access.own", { m: ["https", "both", "off"].includes(f.tls_mode) ? t("setup.tls." + f.tls_mode) : f.tls_mode })));
       facts.appendChild(setupFactRow(t("setup.f.net"), t("setup.f.net." + (f.network_mode === "bridge" ? "bridge" : "host")), f.network_mode === "bridge" ? "warn" : ""));
       facts.appendChild(setupFactRow(t("setup.f.limit"), t("setup.f.limit.v", { n: f.devices, limit: f.device_limit })));
       facts.appendChild(setupFactRow(t("setup.f.disk"), t("setup.f.disk.v", { free: f.free_bytes == null ? "?" : fmtSize(f.free_bytes), used: fmtSize(f.data_bytes || 0) }), f.free_bytes != null && f.free_bytes < 10 * 1024 ** 3 ? "warn" : ""));
@@ -11611,7 +11671,7 @@ function renderSetup() {
       facts.appendChild(setupFactRow(t("setup.f.recipients"), String(f.mail_recipients), f.mail_recipients ? "" : "warn"));
       facts.appendChild(setupFactRow(t("setup.f.alertmail"), onOff(f.alert_mail), f.alert_mail ? "" : "warn"));
       facts.appendChild(setupFactRow(t("setup.f.sent"), String(f.mail_sent_total || 0)));
-      if (f.mail_last_error) facts.appendChild(setupFactRow(t("setup.f.mailerr"), f.mail_last_error, "warn"));
+      if (f.mail_last_error) facts.appendChild(setupFactRow(t("setup.f.mailerr"), srvText(f.mail_last_error), "warn"));
       go(t("setup.a.smtp"), "mail", () => openSmtpSettings());
       go(t("setup.a.recipients"), "sliders-horizontal", async () => { await openDevicesModal("devices"); $("#btn-dev-thresholds").click(); });
       break;
@@ -11825,7 +11885,7 @@ async function loadLogStatus() {
   }
   const s = LOG.status;
   $("#log-subtitle").textContent = t("log.subtitle", {
-    s: fmtSize(s.total_bytes), m: s.settings.max_mb, d: Object.keys(s.days || {}).length, r: s.settings.retention_days,
+    s: fmtSize(s.total_bytes), m: mibFmt(s.settings.max_mb), d: Object.keys(s.days || {}).length, r: s.settings.retention_days,
   });
   fillLogSelects();
   return s;
@@ -11967,13 +12027,13 @@ function renderLogList() {
   const list = $("#log-list");
   list.innerHTML = "";
   $("#btn-log-more").classList.toggle("hidden", !LOG.next);
-  $("#log-count").textContent = t("log.count", { n: LOG.entries.length.toLocaleString() });
+  $("#log-count").textContent = t("log.count", { n: LOG.entries.length.toLocaleString(uiLocale()) });
   if (!LOG.entries.length) {
     list.appendChild(el("div", "muted log-empty", t("log.empty")));
     return;
   }
   const table = el("table", "sftp-table audit-table log-table");
-  table.innerHTML = `<thead><tr><th>${esc(t("log.col.time"))}</th><th>${esc(t("log.col.lvl"))}</th><th>${esc(t("log.col.cat"))}</th><th>${esc(t("log.col.ev"))}</th><th>${esc(t("log.col.user"))}</th><th>${esc(t("log.col.msg"))}</th><th></th></tr></thead>`;
+  table.innerHTML = `<thead><tr><th>${esc(t("log.col.time"))}</th><th>${esc(t("log.col.lvl"))}</th><th>${esc(t("log.col.cat"))}</th><th>${esc(t("log.col.user"))}</th><th>${esc(t("log.col.msg"))}</th><th></th></tr></thead>`;
   const tb = el("tbody");
   for (const e of LOG.entries) {
     const row = el("tr", "log-row log-" + e.lvl);
@@ -11982,9 +12042,10 @@ function renderLogList() {
       `<td class="log-time">${esc(fmtTimeMs(e.ts))}</td>` +
       `<td><button type="button" class="log-lvl lvl-${esc(e.lvl)}" data-f="lvl" title="${esc(t("log.same.lvl"))}">${esc(lvlTxt)}</button></td>` +
       `<td><button type="button" class="log-link" data-f="cat" title="${esc(t("log.same.cat"))}">${icon(LOG_CAT_ICON[e.cat] || "file", 13)} ${esc(logCatLabel(e.cat))}</button></td>` +
-      `<td><button type="button" class="log-link log-ev" data-f="ev" title="${esc(logEvLabel(e.ev) || t("log.same.ev"))}"><code>${esc(e.ev)}</code></button></td>` +
       `<td>${e.user ? `<button type="button" class="log-link" data-f="user" title="${esc(t("log.same.user"))}">${esc(e.user)}</button>` : ""}${e.ip ? `<div class="muted small">${esc(e.ip)}</div>` : ""}</td>` +
-      `<td class="log-msg">${esc(e.msg)}${e.src && e.src !== "app" && e.src !== "audit" ? ` <span class="muted small">[${esc(e.src)}]</span>` : ""}</td>` +
+      // Seit v1.90 keine eigene Spalte mit dem Ereignis-Code mehr: die Meldung sagt es in Worten,
+      // der Code steht im Tooltip, „Gleiche Ereignisse“ (rechts) und der Filter oben finden ihn
+      `<td class="log-msg" title="${esc(e.ev)}">${logMsgHtml(e)}${e.src && e.src !== "app" && e.src !== "audit" ? ` <span class="muted small">[${esc(e.src)}]</span>` : ""}</td>` +
       `<td class="log-act"></td>`;
     const same = iconButton("btn small icon log-same", "list-filter", t("log.same.title"));
     same.onclick = () => setLogFilter("ev", e.ev);
@@ -12041,7 +12102,7 @@ async function renderLogStore() {
   const pct = Math.min(100, (s.total_bytes * 100) / maxB);
   const days = Object.keys(s.days || {}).length;
   const meter = el("div", "db-meter");
-  meter.appendChild(el("div", "db-meter-label", t("log.store.usage", { u: fmtSize(s.total_bytes), m: fmtSize(maxB), p: pct.toFixed(1), d: days, r: s.settings.retention_days })));
+  meter.appendChild(el("div", "db-meter-label", t("log.store.usage", { u: fmtSize(s.total_bytes), m: fmtSize(maxB), p: numFmt(pct, 1), d: days, r: s.settings.retention_days })));
   const bar = el("div", "db-bar");
   bar.setAttribute("role", "meter");
   bar.setAttribute("aria-valuemin", "0");
@@ -12056,9 +12117,9 @@ async function renderLogStore() {
   const dl = el("dl", "about-list dev-facts");
   const add = (k, v) => { dl.appendChild(el("dt", "", k)); dl.appendChild(el("dd", "", v == null || v === "" ? "–" : String(v))); };
   add(t("log.store.range"), s.oldest_day ? `${s.oldest_day} – ${s.newest_day}` : "");
-  add(t("log.store.limits"), t("log.store.limits.val", { d: s.settings.retention_days, m: s.settings.max_mb }));
+  add(t("log.store.limits"), t("log.store.limits.val", { d: s.settings.retention_days, m: mibFmt(s.settings.max_mb) }));
   add(t("log.store.datafree"), s.data_free_bytes != null ? fmtSize(s.data_free_bytes) : "");
-  if (s.dropped) add(t("log.store.dropped"), s.dropped.toLocaleString());
+  if (s.dropped) add(t("log.store.dropped"), s.dropped.toLocaleString(uiLocale()));
   const lm = s.last_maintenance;
   add(t("log.store.lastmaint"), lm ? t("log.store.lastmaint.val", { t: fmtTimeMs(lm.ts), n: lm.deleted_age + lm.deleted_size, f: fmtSize(lm.freed_bytes) }) : t("db.never"));
   const la = s.last_archive;
@@ -12212,7 +12273,7 @@ async function renderLogSettings() {
       <label><span>${esc(t("log.set.days"))}</span><input id="log-set-days" type="number" min="1" max="${lim.max_retention_days}" value="${st.retention_days}">
         <span class="form-hint">${esc(t("log.set.days.hint", { n: lim.max_retention_days }))}</span></label>
       <label><span>${esc(t("log.set.mb"))}</span><input id="log-set-mb" type="number" min="${lim.min_mb}" max="${lim.max_mb}" step="1" value="${st.max_mb}">
-        <span class="form-hint">${esc(t("log.set.mb.hint", { n: lim.max_mb }))}</span></label>
+        <span class="form-hint">${esc(t("log.set.mb.hint", { n: mibFmt(lim.max_mb) }))}</span></label>
       <label><span>${esc(t("log.set.lvl"))}</span><select id="log-set-lvl">
         <option value="debug">${esc(t("log.lvl.debug"))}</option><option value="info">${esc(t("log.lvl.info"))}</option>
         <option value="warn">${esc(t("log.lvl.warn"))}</option><option value="error">${esc(t("log.lvl.error"))}</option></select>
@@ -12418,6 +12479,8 @@ function init() {
   $("#login-username").onkeydown = loginEnter;
   $("#login-password").onkeydown = loginEnter;
   $("#login-totp").onkeydown = loginEnter;
+  $("#btn-login-totp-show").onclick = () => { loginTotpField(true); $("#login-totp").focus(); };
+  $("#login-username").addEventListener("input", () => loginTotpField(false));
   $("#btn-new-user-sec").onclick = openUserModal;
   $("#btn-nu-create").onclick = createUser;
   // Gruppe direkt im Verbindungs-Editor anlegen (Funktionen des Gruppe-Buttons)
@@ -12454,6 +12517,18 @@ function init() {
   $("#auth-pw").onchange = updateAuthVisibility;
   $("#auth-key").onchange = updateAuthVisibility;
   $("#auth-sshca").onchange = updateAuthVisibility;
+  // Oben rechts ein X an jedem Dialog (nicht Anmeldung/Pflicht-Passwortwechsel/Assistent mit eigenem Ablauf)
+  document.querySelectorAll(".modal-backdrop:not(#modal-login):not(#modal-pwchange):not(#modal-setup) > .modal").forEach((md) => {
+    if (md.querySelector(":scope > .modal-x")) return;
+    const x = el("button", "modal-x");
+    x.type = "button";
+    x.setAttribute("data-close", "");
+    x.setAttribute("data-i18n-title", "win.close");
+    x.title = t("win.close");
+    x.setAttribute("aria-label", t("win.close"));
+    x.innerHTML = icon("x", 16);
+    md.appendChild(x);
+  });
   document.querySelectorAll("[data-close]").forEach((b) => {
     b.onclick = () => guardedClose(b.closest(".modal-backdrop"));
   });

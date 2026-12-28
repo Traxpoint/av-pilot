@@ -26,7 +26,7 @@ Archivieren und automatisches Archivieren beschreibt die Anleitung *Logs ansehen
 ![Aufbewahrung und Größengrenzen](../../static/help/de/ret-vars.png)
 
 1. **App-Log**: `LOG_RETENTION_DAYS` (1–30, Standard 30), `LOG_MAX_MB` (10–1024, Standard 1024), `LOG_LEVEL` (`debug`, `info`, `warn`, `error`). Das sind Startwerte; danach gelten die Einstellungen im Logging.
-2. **Monitoring-Datenbank**: `MONITORING_RAW_DAYS` (Rohwerte, Standard 7, mindestens 1), `MONITORING_RETENTION_DAYS` (Stundenwerte, Standard 365), `MONITORING_MAX_MB` (Größengrenze, Standard 5120, mindestens 100).
+2. **Überwachungsdatenbank**: `MONITORING_RAW_DAYS` (Rohwerte, Standard 7, mindestens 1), `MONITORING_RETENTION_DAYS` (Stundenwerte, Standard 365), `MONITORING_MAX_MB` (Größengrenze, Standard 5120, mindestens 100).
 3. **Traps, Alarme, Audit**: `TRAP_RETENTION_DAYS` (Standard wie `AUDIT_RETENTION_DAYS`), `ALERT_RETENTION_DAYS` (Standard 365), `AUDIT_RETENTION_DAYS` (Standard 90), jeweils in Tagen.
 
 Bei Tagen und `MONITORING_MAX_MB` bedeutet `0` „nie löschen“ bzw. „keine Grenze“. Die wirksamen Werte zeigt die Datenbank-Ansicht unter *Aufbewahrung* und *Größengrenze*.

@@ -55,6 +55,15 @@ pub struct Text {
     pub de: String,
     pub en: String,
     pub fr: String,
+    // Seit v1.90 in allen elf Sprachen der Oberfläche (fehlt eine, zeigt die App Englisch)
+    pub it: String,
+    pub pl: String,
+    pub es: String,
+    pub cs: String,
+    pub da: String,
+    pub sv: String,
+    pub fi: String,
+    pub nl: String,
 }
 
 #[derive(Debug, Clone, Deserialize, Default)]
@@ -1933,7 +1942,10 @@ pub fn backfill(state: &AppState, devices: &[Device], now: i64, days: i64) -> Ba
 // ---------------------------------------------------------------------------
 
 fn text(t: &Text) -> serde_json::Value {
-    json!({"de": t.de, "en": t.en, "fr": t.fr})
+    json!({
+        "de": t.de, "en": t.en, "fr": t.fr, "it": t.it, "pl": t.pl, "es": t.es,
+        "cs": t.cs, "da": t.da, "sv": t.sv, "fi": t.fi, "nl": t.nl,
+    })
 }
 
 /// GET /api/demo – Szenarien mit Umfang und Ladezustand
@@ -2012,24 +2024,15 @@ pub async fn load(
         .await
         .map_err(|e| ApiError::internal(anyhow::anyhow!(e)))?
         .map_err(ApiError::internal)?;
+    // Ein Eintrag (Audit → App-Log, Kategorie Geräte) statt zwei mit unterschiedlichem Text
     crate::api::audit_pub(
         &state,
         &headers,
         "demo.load",
         &format!(
-            "{} ({} Geräte, {} Verbindungen, {days} Tage)",
-            sc.id, sum.devices, sum.connections
+            "Demo-Szenario „{}“ ({}) geladen: {} Geräte, {} Verbindungen, {} Alarme, {days} Tage",
+            sc.title.de, sc.id, sum.devices, sum.connections, sum.alerts
         ),
-    );
-    crate::applog::app(
-        crate::applog::Level::Info,
-        "device",
-        "demo.load",
-        &format!(
-            "Demo-Szenario „{}“ geladen: {} Geräte, {} Alarme",
-            sc.title.de, sum.devices, sum.alerts
-        ),
-        None,
     );
     Ok(Json(json!({"ok": true, "summary": sum})))
 }
@@ -2088,11 +2091,16 @@ mod tests {
                 "{}",
                 sc.id
             );
-            assert!(
-                !sc.title.de.is_empty() && !sc.title.en.is_empty() && !sc.title.fr.is_empty(),
-                "{}",
-                sc.id
-            );
+            for t in [&sc.title, &sc.summary] {
+                let all = [
+                    &t.de, &t.en, &t.fr, &t.it, &t.pl, &t.es, &t.cs, &t.da, &t.sv, &t.fi, &t.nl,
+                ];
+                assert!(
+                    all.iter().all(|x| !x.is_empty()),
+                    "{}: Titel/Beschreibung in allen elf Sprachen",
+                    sc.id
+                );
+            }
             assert!(sc.group.starts_with("Demo "), "{}", sc.group);
             let devs = build_devices(sc, 1_700_000_000);
             assert!(devs.len() >= 10, "{}: zu wenige Geräte", sc.id);

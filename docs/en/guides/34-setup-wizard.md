@@ -39,7 +39,7 @@ This guide is also in the app: **F1** → **Guides** → *Setup wizard*.
 | Step | Done when … | Opens |
 |---|---|---|
 | Operating conditions | you ticked it | – |
-| Second access | at least two active admins (or LDAP/SSO) and two-factor for your account; without two-factor *started* | create user, security |
+| Second admin account | at least two active admins (or LDAP/SSO) and two-factor for your account; without two-factor *started* | create user, security |
 | Off-site backup | a full backup was downloaded or copied to an archive target; only created = *started* | archive → backup |
 | Email for alerts | mail server, recipients and email on alerts are set up | security → mail server, thresholds |
 | Network and ports | you ticked it (shows outgoing and incoming ports) | status display (LAN names, VLANs), discovery |
