@@ -524,7 +524,7 @@ describe("Weboberfläche im Browser", opt, () => {
     assert.equal((await page.textContent("#modal-firmware .file-pick .file-name")).trim(), "Keine Datei ausgewählt");
     const [fc] = await Promise.all([page.waitForEvent("filechooser"), page.click("#modal-firmware .file-pick .file-btn")]);
     await fc.setFiles({ name: "fw.bin", mimeType: "application/octet-stream", buffer: Buffer.alloc(2048) });
-    assert.equal((await page.textContent("#modal-firmware .file-pick .file-name")).trim(), "fw.bin (2.0 KB)");
+    assert.equal((await page.textContent("#modal-firmware .file-pick .file-name")).trim(), "fw.bin (2\u00a0KiB)");
     await page.context().close();
   });
 
@@ -1037,8 +1037,8 @@ describe("Weboberfläche im Browser", opt, () => {
     // Schrift größer, Kontrast-Modus
     await wall.click("#sb-larger");
     assert.equal(await wall.evaluate(() => getComputedStyle(document.documentElement).fontSize), "20.25px");
-    await wall.click("#sb-theme");
-    await wall.click("#sb-theme");
+    // Start wie die Darstellung der App in diesem Browser (seit v1.90), dann reihum bis Kontrast
+    for (let i = 0; i < 3 && (await wall.getAttribute("html", "data-sb-theme")) !== "contrast"; i++) await wall.click("#sb-theme");
     assert.equal(await wall.getAttribute("html", "data-sb-theme"), "contrast");
     // Quittier-Anmeldung: ohne Recht abgewiesen, mit Recht angemeldet (Token nur im Speicher)
     await wall.click("#sb-login-btn");
