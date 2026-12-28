@@ -27,6 +27,23 @@ Clearer user guidance (user audit part 2, points 30–57) / Deutlichere Nutzerf�
 - **Sign-in:** uniform "User name or password wrong"; at the first password change the current password is prefilled; buttons show that work is in progress. The "Devices & monitoring" window stays inside the screen at 1024 px.
 - Database: new column `ack_note` in the alert table (schema 4), added at start. No other change to data or configuration.
 
+## [1.92.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.92.0) – 2026-12-28
+
+All texts in the chosen language (language check) / Alle Texte in der gewählten Sprache (Sprachprüfung)
+
+- **Systemzustand** (Geräte & Überwachung und Statusseite): Die Zustandstexte („letzter Durchlauf vor 2 s“, „1 Empfänger aktiv“, Speicherplatz, Uhr, Benachrichtigungen, Zertifikate, Partner, Heartbeat) erscheinen jetzt in allen 11 Sprachen. Der Server liefert dazu eine Kennung mit Werten; Mails und Protokoll behalten den deutschen Text.
+- **Terminal im eigenen Fenster:** Tooltips und Suchfeld werden übersetzt (vorher englisch bzw. deutsch).
+- **Oberfläche:** Farbauswahl für Gruppen, Tooltips der Port-Weiterleitungen, Platzhalter (Name der Verbindung/Gruppe, OIDC-Client-Secret) und die Schrittleiste des Einrichtungsassistenten (Screenreader) sind übersetzt. Die Erklärung zu `PORT_AUTO` in der Konfiguration fehlte auf Italienisch, Polnisch, Spanisch, Tschechisch, Dänisch, Schwedisch, Finnisch und Niederländisch.
+- **F1-Hilfe:** Der Absatz zum Anwendungsmenü bei der Linux-Installation fehlte auf Italienisch, Polnisch, Spanisch, Tschechisch, Dänisch, Schwedisch und Finnisch. Einzelne unübersetzte Begriffe auf Dänisch und „Active-active“ in sechs Sprachen nachgezogen.
+- **Linux-Anwendungsmenü:** Name, Beschreibung und „Dienst neu starten“ in allen 11 Sprachen (vorher nur en/de/fr).
+- Keine Änderung an Daten oder Konfiguration.
+- **System health** (Devices & monitoring and status page): the state texts ("last run 2 s ago", "1 receiver active", disk space, clock, notifications, certificates, partner, heartbeat) now appear in all 11 languages. The server sends a code with values; mails and the log keep the German text.
+- **Terminal in its own window:** tooltips and the search field are translated (were English or German).
+- **Interface:** group colour choice, port forwarding tooltips, placeholders (connection/group name, OIDC client secret) and the setup wizard step bar (screen readers) are translated. The explanation of `PORT_AUTO` in the configuration was missing in Italian, Polish, Spanish, Czech, Danish, Swedish, Finnish and Dutch.
+- **F1 help:** the paragraph about the application menu in the Linux installation was missing in Italian, Polish, Spanish, Czech, Danish, Swedish and Finnish. A few untranslated Danish terms and "Active-active" in six languages fixed.
+- **Linux application menu:** name, description and "Restart service" in all 11 languages (were en/de/fr only).
+- No change to data or configuration.
+
 ## [1.91.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.91.0) – 2026-12-28
 
 Colours change after acknowledging an alert, everywhere / Farben ändern sich nach dem Quittieren eines Alarms überall
