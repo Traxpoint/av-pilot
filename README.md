@@ -7,8 +7,8 @@
 > [!IMPORTANT]
 > **Align Controller nur über den NETGEAR Align AppHub.** Die Downloads in diesem Repository
 > (`.app`/ZIP, Container-Image, Linux-Pakete) lassen sich **nicht** auf dem NETGEAR Align Controller
-> installieren. Apps für den Align Controller gibt es ausschließlich über den **NETGEAR Align AppHub**;
-> AV Pilot ist dort noch nicht verfügbar. Die Downloads hier sind für andere Docker-Hosts und
+> installieren. Apps für den Align Controller gibt es ausschließlich über den **NETGEAR Align AppHub**.
+> Die Downloads hier sind für andere Docker-Hosts und
 > Linux-Rechner ([Details](#installation-auf-dem-netgear-align-controller)).
 
 [![Release](https://img.shields.io/github/v/release/Traxpoint/av-pilot?label=Release)](https://github.com/Traxpoint/av-pilot/releases)
@@ -157,15 +157,14 @@ Der Align Controller (GB406) ist eine Docker-Appliance; Apps laufen dort je in e
 Docker-Container und werden unter **Apps** (Align AppHub) verwaltet. Fremd-Apps brauchen nach den ersten
 3 Monaten die App-Lizenz des Controllers (*Settings → Configuration → App Licenses*).
 
-**Stand: AV Pilot ist noch nicht im Align AppHub und lässt sich deshalb noch nicht auf dem Controller
-installieren.** AV Pilot erfüllt die technischen Anforderungen des Align AppHub an App-Images ([Anleitung 29](docs/anleitungen/29-align-apphub.md)). Der Controller nimmt nur Pakete an, die NETGEARs Align AppHub selbst erzeugt
+AV Pilot erfüllt die technischen Anforderungen des Align AppHub an App-Images ([Anleitung 29](docs/anleitungen/29-align-apphub.md)). Der Controller nimmt nur Pakete an, die NETGEARs Align AppHub selbst erzeugt
 (*Export as USB Installed Image*, eigenes verschlüsseltes Format). Die `.app`-Datei aus den Releases ist
 ein gewöhnliches Docker-Image und wird unter **Apps → Offline Install** mit „Unable to install
 application“ abgelehnt (getestet auf einem GB406, Dezember 2026).
 
 Jedes Release stellt das Container-Image `ghcr.io/traxpoint/av-pilot:<version>` (linux/amd64) bereit;
 Referenz und sha256-Digest stehen in den Release-Notes und in `av-pilot-<version>-image.txt`.
-Bis AV Pilot im AppHub verfügbar ist, läuft es auf einem anderen Rechner im selben Netz
+Außerhalb des Controllers läuft AV Pilot auf jedem Rechner im selben Netz
 ([Linux-Paket](#installation-unter-linux-deb-rpm) oder Docker).
 
 Die Datei `app.json` beschreibt Ports, Volume und Umgebungsvariablen.

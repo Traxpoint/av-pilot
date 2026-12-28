@@ -1,11 +1,9 @@
 # Guide 29: AV Pilot and the NETGEAR Align AppHub
 
 Apps reach the NETGEAR Align Controller **only through the NETGEAR Align AppHub**. A self-built `.app`
-or the downloads from the GitHub releases cannot be installed there. AV Pilot is not yet available in
-the AppHub.
+or the downloads from the GitHub releases cannot be installed there.
 
-> **v1.61.0 is the first version of AV Pilot that meets the Align AppHub's technical requirements for app
-> images.** Earlier versions do not meet them. Only steps on NETGEAR's side remain.
+> **AV Pilot meets the Align AppHub's technical requirements for app images.**
 
 ## Running behind a reverse proxy
 

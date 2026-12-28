@@ -2,11 +2,8 @@
 
 Auf den NETGEAR Align Controller kommen Apps **ausschließlich über den NETGEAR Align AppHub**. Eine
 selbst gebaute `.app` oder die Downloads aus den GitHub-Releases lassen sich dort nicht installieren.
-AV Pilot ist im AppHub noch nicht verfügbar.
 
-> **v1.61.0 ist die erste Version von AV Pilot, die die technischen Anforderungen des Align AppHub an
-> App-Images erfüllt.** Frühere Versionen erfüllen sie nicht. Offen sind nur Schritte auf
-> NETGEAR-Seite.
+> **AV Pilot erfüllt die technischen Anforderungen des Align AppHub an App-Images.**
 
 ## Betrieb hinter einem Reverse Proxy
 
