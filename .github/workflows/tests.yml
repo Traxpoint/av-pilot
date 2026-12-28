@@ -53,6 +53,8 @@ jobs:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo fmt --check
+      # Lizenzhinweise müssen zum Cargo.lock passen (scripts/third-party-licenses.py)
+      - run: python3 scripts/third-party-licenses.py --check
       - run: cargo clippy --locked --all-targets -- -D warnings
 
   unit-docs:

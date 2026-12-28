@@ -277,6 +277,8 @@ struct Inner {
     data: Mutex<FileData>,
     /// Aufträge, die gerade laufen (Abbruch nicht möglich)
     running: Mutex<Vec<String>>,
+    /// Zeitpunkt (ms) des letzten Speicherns; Protokollzeilen speichern gebremst
+    last_save_ms: std::sync::atomic::AtomicI64,
 }
 
 static INNER: OnceLock<Inner> = OnceLock::new();
@@ -295,6 +297,8 @@ fn now_ms() -> i64 {
 }
 
 fn save(i: &Inner, d: &FileData) {
+    i.last_save_ms
+        .store(now_ms(), std::sync::atomic::Ordering::Relaxed);
     match serde_json::to_vec_pretty(d) {
         Ok(bytes) => {
             if let Err(e) = crate::fsutil::atomic_write(&i.path, &bytes) {
@@ -337,6 +341,7 @@ pub fn init(state: Arc<AppState>) {
         path,
         data: Mutex::new(data),
         running: Mutex::new(Vec::new()),
+        last_save_ms: std::sync::atomic::AtomicI64::new(0),
     };
     if changed {
         save(&inner, &inner.data.lk());
@@ -429,7 +434,21 @@ fn scheduler_tick(state: &Arc<AppState>) {
     for id in to_start {
         let state = state.clone();
         tokio::spawn(async move {
-            run_job(&state, &id).await;
+            // In eigener Task ausführen: Bricht der Auftrag mit einem Panic ab, bliebe
+            // er sonst bis zum Neustart „läuft“ und belegte einen der Plätze.
+            let (st, jid) = (state.clone(), id.clone());
+            let run = tokio::spawn(async move { run_job(&st, &jid).await });
+            if run.await.is_err() {
+                job_update(&id, |j| {
+                    if !j.status.done() {
+                        j.status = Status::Failed;
+                        j.finished = Some(now_epoch());
+                        j.error = Some("Interner Fehler".into());
+                        j.push("error", "Ergebnis: fehlgeschlagen – interner Fehler");
+                    }
+                });
+                applog(Level::Error, "firmware.install.panic", &id, None);
+            }
             if let Ok(i) = inner() {
                 i.running.lk().retain(|x| x != &id);
             }
@@ -454,14 +473,23 @@ pub fn demo_replace(prefix: &str, templates: Vec<Template>, jobs: Vec<Job>) -> u
     n
 }
 
-/// Protokollzeile an einen Auftrag anhängen (mit Speichern).
+/// Abstand, in dem reine Protokollzeilen höchstens auf die Platte gehen.
+const LOG_SAVE_EVERY_MS: i64 = 1000;
+
+/// Protokollzeile an einen Auftrag anhängen. Gespeichert wird höchstens einmal
+/// pro Sekunde: Ein Befehl mit vielen Ausgabezeilen schrieb sonst je Zeile die
+/// ganze Datei samt fsync, während alle anderen Aufträge auf die Sperre warteten.
+/// Jeder Statuswechsel (`job_update`) speichert sofort und nimmt die Zeilen mit.
 fn job_log(id: &str, lvl: &str, msg: impl Into<String>) {
     let Ok(i) = inner() else { return };
     let mut d = i.data.lk();
     if let Some(j) = d.jobs.iter_mut().find(|j| j.id == id) {
         j.push(lvl, msg);
     }
-    save(i, &d);
+    let last = i.last_save_ms.load(std::sync::atomic::Ordering::Relaxed);
+    if (now_ms() - last).abs() >= LOG_SAVE_EVERY_MS {
+        save(i, &d);
+    }
 }
 
 fn job_update(id: &str, f: impl FnOnce(&mut Job)) -> Option<Job> {
@@ -986,8 +1014,7 @@ async fn execute(state: &Arc<AppState>, job: &Job) -> Result<(), String> {
             let resp = req.send().await.map_err(|e| format!("HTTP-Fehler: {e}"))?;
             let code = resp.status();
             job_update(&id, |j| j.http_status = Some(code.as_u16()));
-            let text = resp.text().await.unwrap_or_default();
-            let text: String = text.chars().take(MAX_OUTPUT_BYTES).collect();
+            let text = read_text_limited(resp, MAX_OUTPUT_BYTES).await;
             for l in text.lines().take(200) {
                 job_log(&id, "out", l.to_string());
             }
@@ -1010,6 +1037,19 @@ async fn execute(state: &Arc<AppState>, job: &Job) -> Result<(), String> {
     Ok(())
 }
 
+/// Antwort eines Geräts lesen, höchstens `max` Bytes (der Rest wird nicht geladen).
+pub(crate) async fn read_text_limited(mut resp: reqwest::Response, max: usize) -> String {
+    let mut buf: Vec<u8> = Vec::new();
+    while let Ok(Some(chunk)) = resp.chunk().await {
+        let room = max.saturating_sub(buf.len());
+        buf.extend_from_slice(&chunk[..chunk.len().min(room)]);
+        if buf.len() >= max {
+            break;
+        }
+    }
+    String::from_utf8_lossy(&buf).into_owned()
+}
+
 /// SSH-Befehl ausführen, Ausgabe zeilenweise ins Protokoll (stdout + stderr).
 fn ssh_exec(
     conn: &crate::models::Connection,
@@ -1023,6 +1063,11 @@ fn ssh_exec(
     sess.set_timeout(timeout_s.saturating_mul(1000));
     let mut ch = sess
         .channel_session()
+        .map_err(|e| format!("SSH-Kanal: {e}"))?;
+    // stderr in denselben Strom mischen: Getrennt gelesen blieb ein Befehl hängen,
+    // sobald er mehr auf stderr schrieb, als das SSH-Fenster fasst, und die
+    // Fehlerzeilen erschienen erst nach dem Ende statt an ihrer Stelle.
+    ch.handle_extended_data(ssh2::ExtendedData::Merge)
         .map_err(|e| format!("SSH-Kanal: {e}"))?;
     ch.exec(cmd).map_err(|e| format!("SSH-Befehl: {e}"))?;
     let mut all = String::new();
@@ -1055,16 +1100,8 @@ fn ssh_exec(
             pending.drain(..=p);
         }
     }
-    let mut err = String::new();
-    let _ = ch.stderr().read_to_string(&mut err);
     if !pending.trim().is_empty() {
         job_log(job_id, "out", pending.trim_end().to_string());
-    }
-    for l in err.lines().filter(|l| !l.trim().is_empty()).take(200) {
-        job_log(job_id, "out", format!("[stderr] {l}"));
-    }
-    if all.len() < MAX_OUTPUT_BYTES {
-        all.push_str(&err);
     }
     let _ = ch.wait_close();
     let code = ch.exit_status().unwrap_or(-1);
@@ -1076,20 +1113,37 @@ fn ssh_exec(
 /// zuordnen (gleiche Geräteadresse + Firmware) und protokollieren.
 pub fn note_download(peer: IpAddr, fw: &FirmwareFile, via: &str, what: &str) {
     let Ok(i) = inner() else { return };
-    let mut d = i.data.lk();
     let now = now_epoch();
-    let mut hit = false;
-    for j in d.jobs.iter_mut() {
-        // laufend oder kürzlich beendet (Geräte laden oft erst nach dem Befehl);
-        // abgebrochene/verpasste Aufträge haben nie begonnen
+    // laufend oder kürzlich beendet (Geräte laden oft erst nach dem Befehl);
+    // abgebrochene/verpasste Aufträge haben nie begonnen
+    let candidate = |j: &Job| {
         let active = j.status == Status::Running
             || (matches!(j.status, Status::Ok | Status::Failed)
                 && j.finished.is_some_and(|f| now - f < TOKEN_GRACE_SECS));
-        if !active || j.fw_type != fw.device_type || j.fw_file != fw.filename {
-            continue;
-        }
-        let same_host = resolve_host(&j.host).is_some_and(|ip| ip == peer);
-        if !same_host {
+        active && j.fw_type == fw.device_type && j.fw_file == fw.filename
+    };
+    // Namensauflösung ohne die Sperre: Ein langsamer DNS-Server hielt sonst alle
+    // Aufträge und die Firmware-Ansicht an.
+    let hosts: Vec<(String, String)> = i
+        .data
+        .lk()
+        .jobs
+        .iter()
+        .filter(|j| candidate(j))
+        .map(|j| (j.id.clone(), j.host.clone()))
+        .collect();
+    let ids: Vec<String> = hosts
+        .into_iter()
+        .filter(|(_, host)| resolve_host(host).is_some_and(|ip| ip == peer))
+        .map(|(id, _)| id)
+        .collect();
+    if ids.is_empty() {
+        return;
+    }
+    let mut d = i.data.lk();
+    let mut hit = false;
+    for j in d.jobs.iter_mut().filter(|j| ids.contains(&j.id)) {
+        if !candidate(j) {
             continue;
         }
         if what == "start" {

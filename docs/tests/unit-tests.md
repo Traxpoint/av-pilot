@@ -7,7 +7,7 @@ Die Unit-Tests stehen direkt im Quelltext (`#[cfg(test)] mod tests` am Ende jede
 Sie laufen ohne Netz und ohne externe Dienste mit `cargo test --locked` (Stufe `unit`).
 Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Test im jeweiligen Modul.
 
-**Anzahl:** 368 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
+**Anzahl:** 371 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
 
 | Modul | Bereich | Tests |
 |---|---|---|
@@ -21,7 +21,7 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`av`](#av) | AV-/Licht-Erkennung aus mDNS, SAP/SDP, QDP, Ports, OUI, sysDescr, sACN/Art-Net | 14 |
 | [`avmore`](#avmore) | Weitere Standards: PTP, PSN, ONVIF, SSDP/UPnP, KNX, PJLink, VISCA, Ember+, LLDP | 14 |
 | [`avvar`](#avvar) |  | 6 |
-| [`backup`](#backup) |  | 12 |
+| [`backup`](#backup) |  | 13 |
 | [`ca`](#ca) |  | 8 |
 | [`crypto_tests`](#cryptotests) | TLS-Krypto-Provider (main.rs) | 1 |
 | [`customstd`](#customstd) | Eigene AV-Standards: Prüfung, Grenzen, Merkmalsabgleich | 6 |
@@ -62,7 +62,7 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`streams`](#streams) |  | 7 |
 | [`sync`](#sync) | Sperren ohne Vergiftung (lk/rd/wr) | 2 |
 | [`telnet`](#telnet) | Telnet: IAC-Filter, Login-Erkennung | 5 |
-| [`tftp`](#tftp) | TFTP-Server: Anfragen, Pfade, Sitzungsgrenzen | 5 |
+| [`tftp`](#tftp) | TFTP-Server: Anfragen, Pfade, Sitzungsgrenzen | 7 |
 | [`trapmail`](#trapmail) | Trap-Mails: Filter, Drosselung | 5 |
 | [`vault`](#vault) | Tresor: AES-GCM, Schlüsselableitung, Team-Schlüssel | 9 |
 | [`vnc`](#vnc) | VNC/RFB: Größenprüfungen, Kodierungen | 10 |
@@ -263,6 +263,7 @@ Datei: [`src/backup.rs`](../../src/backup.rs) –
 | `options_exclude_parts` | Optionen Verlauf/Firmware/Log wirken; Sicherungen landen nie in Sicherungen |
 | `path_traversal_rejected` | Sicherung mit ../-Pfad wird abgelehnt, nichts außerhalb des Zielverzeichnisses geschrieben |
 | `restore_of_old_backup_keeps_manuals_db` | Wiederherstellung einer Sicherung ohne manuals.db (vor 1.58) behält die vorhandenen Handbücher |
+| `restore_resumes_after_interruption` | Wiederherstellung: Nach einer Unterbrechung mitten im Einspielen (Stromausfall) setzt der nächste Start fort, in beiden Phasen |
 | `restore_swaps_data_and_keeps_excluded_parts` | Wiederherstellung beim Start: Daten der Sicherung ersetzen den Stand, später angelegte Dateien verschwinden, nicht gesicherte Teile (Firmware, App-Log) und Sicherungen bleiben |
 | `roundtrip_encrypted_with_sqlite_snapshot` | Verschlüsselte Komplett-Sicherung lässt sich vollständig entpacken; kein Klartext in der Datei, SQLite-Momentaufnahme enthält auch WAL-Inhalte, App-Log und tmp-Dateien standardmäßig nicht enthalten |
 | `startup_snapshot_on_version_change_and_prune` | Beim Start mit anderer Datenversion automatische Sicherung, bei gleicher Version keine; nur die neuesten automatischen Stände bleiben, manuelle nie gelöscht |
@@ -769,11 +770,13 @@ Datei: [`src/tftp.rs`](../../src/tftp.rs) – TFTP-Server: Anfragen, Pfade, Sitz
 
 | Test | Geprüftes Verhalten |
 |---|---|
+| `block_number_rolls_over` | TFTP: Datei mit mehr als 65535 Blöcken kommt vollständig an (Blocknummer zählt bei 0 weiter) |
 | `cidr_matching` | TFTP-Freigabeliste (TFTP_ALLOW) |
 | `packet_encoding` | TFTP-Pakete (DATA/ACK/ERROR/OACK) |
 | `part_validation` | TFTP-Pfadteile werden geprüft (kein ../) |
 | `rrq_parsing` | TFTP-Leseanfragen mit Optionen |
 | `session_slots_are_limited_and_released` | TFTP-Sitzungen begrenzt (32, 4 je IP) und wieder freigegeben |
+| `stale_ack_is_ignored_and_error_aborts` | TFTP: Ein altes, doppeltes ACK löst kein erneutes Senden aus; eine ERROR-Meldung des Clients beendet die Übertragung sofort |
 
 ## trapmail
 
