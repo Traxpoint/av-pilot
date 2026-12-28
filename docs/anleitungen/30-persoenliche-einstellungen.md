@@ -4,29 +4,25 @@ Jeder Benutzer legt fest, in welcher Sprache, mit welchem Farbschema (hell/dunke
 und ob im **Barrierefreiheits-Modus** AV Pilot für ihn erscheint. Die Einstellung hängt am **Benutzerkonto**:
 Sie gilt in jedem Browser und auf jedem Rechner, an dem Sie sich anmelden.
 
-![Hilfe → Persönlich: Sprache und Farbschema](../bilder/72-persoenlich.png)
+![Nutzermenü: Darstellung, Sprache, Barrierefreiheit und Mein Konto](../bilder/72-persoenlich.png)
 
-1. In der Symbolleiste auf **Hilfe** (Fragezeichen, oder F1) klicken.
-2. Reiter **Persönlich** wählen (rechts neben „Über“).
-3. **Sprache**: *Deutsch*, *English*, *Français* oder *Sprache des Browsers* (Standard, folgt der
-   Spracheinstellung des Browsers). Die Seite lädt sofort in der neuen Sprache neu und öffnet den
-   Reiter wieder. Sind Verbindungen offen, fragt AV Pilot vorher (**Jetzt neu laden**), weil das
+Alles Persönliche steht im **Nutzermenü** ganz rechts in der Kopfleiste (Personen-Symbol mit
+Benutzername). Ein Klick oder Enter öffnet es:
+
+1. **Nutzermenü** öffnen.
+2. **Darstellung**: *Hell*, *Dunkel* oder *Wie System* (folgt dem Betriebssystem). Wirkt sofort;
+   mit den Pfeiltasten wechseln.
+3. **Sprache**: eine der elf Oberflächensprachen (Deutsch, English, Français, Italiano, Polski,
+   Español, Čeština, Dansk, Svenska, Suomi, Nederlands) oder *Sprache des Browsers* (Standard, folgt
+   der Spracheinstellung des Browsers). Die Seite lädt sofort in der neuen Sprache neu und öffnet das
+   Nutzermenü wieder. Sind Verbindungen offen, fragt AV Pilot vorher (**Jetzt neu laden**), weil das
    Neuladen sie trennt; sonst gilt die Sprache beim nächsten Laden.
-4. **Farbschema**: *Hell*, *System* (folgt dem Betriebssystem) oder *Dunkel*. Wirkt sofort.
-5. **Barrierefreiheit**: Schalter *Barrierefreiheits-Modus* (siehe unten).
-
-## Nutzermenü in der Kopfleiste
-
-Ganz rechts in der Kopfleiste steht das **Nutzermenü** (Personen-Symbol mit Benutzername). Ein Klick
-oder Enter öffnet es:
-
-- **Darstellung**: *Hell*, *Dunkel* oder *Wie System* – fest eingestellt, wirkt sofort. Mit den
-  Pfeiltasten wechseln.
-- **Barrierefreiheits-Modus** an/aus.
-- **Sprache und weitere persönliche Einstellungen …** öffnet Hilfe → Persönlich.
+4. **Barrierefreiheits-Modus** an/aus (siehe unten).
+5. **Mein Konto: Passwort, Zwei-Faktor, Datenexport …** öffnet Sicherheit → Mein Konto (nur mit
+   Benutzerkonten).
 
 Esc oder ein Klick daneben schließt das Menü. Alles wird am Konto gespeichert (bei offenem Zugang
-nur im Browser) und ist dieselbe Einstellung wie unter Hilfe → Persönlich.
+nur im Browser).
 
 ## Barrierefreiheits-Modus
 

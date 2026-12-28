@@ -6,6 +6,28 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.90.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.90.0) – 2026-12-28
+
+Consistent user guidance (user audit, findings 2–9) / Einheitliche Nutzerführung (Nutzeraudit, Punkte 2–9)
+
+- **Eigene Dialoge statt Browser-Fenster:** Alle 55 Rückfragen und 11 Eingaben (Löschen, Passwort-Abfrage, Ordnername, Kopieren, Zielauswahl …) erscheinen jetzt als Dialoge der App, in der Sprache der Oberfläche, mit eindeutigen Knöpfen; Löschen und andere endgültige Schritte haben einen roten Knopf. Esc bricht ab, Enter bestätigt.
+- **Benutzer bearbeiten:** ein Dialog mit Benutzername und Schalter „Konto aktiv“. Vorher fragte ein Browser-Fenster nach dem Status, und „Abbrechen“ deaktivierte den Benutzer.
+- **Ungespeicherte Eingaben:** Esc, ×, „Abbrechen“ und ein Wechsel zu einem anderen Gerät fragen nach, bevor Änderungen in Verbindungen, Gruppen, Benutzern, Makros, Geräte-APIs, Einstellungen oder Gerätedaten verworfen werden.
+- **Gerät anklicken:** zeigt das Gerät überall zuerst nur zum Ansehen; „Bearbeiten“ schaltet die Felder frei. Fenster und Geräteansicht haben dieselben Schnellaktionen (Verbinden, Weboberfläche, Geräteansicht, Daten bearbeiten).
+- **Nur erlaubte Knöpfe:** Bearbeiten und Löschen erscheinen in der Seitenleiste nur noch bei Verbindungen und Gruppen, die man ändern darf (auch Strg+E und Entf). In der Alarmliste steht „Kein Recht“ statt eines Strichs; Firmware zeigt Nicht-Admins einen Hinweis „Nur lesen“.
+- **Fehlermeldungen des Servers in der Sprache der Oberfläche:** rund 500 Meldungen (z. B. „Name darf nicht leer sein“) erscheinen jetzt in allen elf Sprachen, auch Statuszeilen im Terminal und in RDP/VNC. Das Prüfskript `scripts/i18n/server-messages.py --check` meldet neue Texte ohne Übersetzung in einer der Sprachen.
+- **Persönliche Einstellungen an einem Ort:** Sprache jetzt im Nutzermenü neben Darstellung und Barrierefreiheit, dazu „Mein Konto“ (Passwort, Zwei-Faktor). Der Reiter „Persönlich“ in der Hilfe entfällt. In den Einstellungen springen Knöpfe zu Logging, Traps, Firmware, Sicherung und Benutzern; beim E-Mail-Server zeigen Knöpfe, wo die Empfänger für Trap- und Alarm-E-Mails eingestellt werden.
+- **Hilfe:** Die Anleitungen in der F1-Hilfe tragen dieselben Nummern wie im Handbuch (docs/anleitungen) und stehen in dieser Reihenfolge.
+- **Own dialogs instead of browser windows:** all 55 confirmations and 11 prompts (delete, password, folder name, copy, choose target …) are now app dialogs in the interface language with clear buttons; deleting and other final steps have a red button. Esc cancels, Enter confirms.
+- **Edit user:** one dialog with user name and an “Account enabled” switch. Before, a browser window asked for the status and “Cancel” disabled the user.
+- **Unsaved input:** Esc, ×, “Cancel” and switching to another device ask before changes to connections, groups, users, macros, device APIs, settings or device data are discarded.
+- **Clicking a device:** shows the device everywhere first for viewing only; “Edit” unlocks the fields. Window and device view have the same quick actions (connect, web interface, device view, edit data).
+- **Only permitted buttons:** edit and delete appear in the sidebar only for connections and groups you may change (also Ctrl+E and Delete). The alarm list shows “No right” instead of a dash; Firmware shows non-admins a “Read only” note.
+- **Server error messages in the interface language:** about 500 messages (e.g. “Name must not be empty”) now appear in all eleven languages, including status lines in the terminal and in RDP/VNC. The check `scripts/i18n/server-messages.py --check` reports new texts missing a translation in any language.
+- **Personal settings in one place:** language now in the user menu next to appearance and accessibility, plus “My account” (password, two-factor). The “Personal” tab in the help is gone. In Settings, buttons jump to logging, traps, firmware, backup and users; the e-mail server shows where the recipients of trap and alarm e-mails are set.
+- **Help:** the guides in the F1 help have the same numbers as in the manual (docs/anleitungen) and are listed in that order.
+
+
 ## [1.89.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.89.0) – 2026-12-28
 
 Free ports chosen automatically on port conflicts / Freie Ports bei Portkonflikten automatisch wählen
