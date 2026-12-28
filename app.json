@@ -58,6 +58,11 @@
       "description": "Port der Weboberfläche (HTTPS; HTTP bei TLS_MODE=off oder both)"
     },
     {
+      "name": "PORT_AUTO",
+      "default": "on",
+      "description": "Automatische Portwahl: Ist ein Port (Weboberfläche, TLS, TFTP, SFTP, SNMP-Traps) belegt, braucht er Administratorrechte oder sperren ihn Browser, nimmt AV Pilot den bestmöglichen freien Port (siehe Einrichtungsassistent → Ports). off = Ports genau wie eingestellt"
+    },
+    {
       "name": "TLS_MODE",
       "default": "https",
       "description": "https = nur HTTPS, both = HTTP auf PORT + HTTPS auf TLS_PORT, off = nur HTTP (unverschlüsselt). Mit APP_ID ist off der Standard"

@@ -7,7 +7,7 @@ Die Unit-Tests stehen direkt im Quelltext (`#[cfg(test)] mod tests` am Ende jede
 Sie laufen ohne Netz und ohne externe Dienste mit `cargo test --locked` (Stufe `unit`).
 Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Test im jeweiligen Modul.
 
-**Anzahl:** 371 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
+**Anzahl:** 384 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
 
 | Modul | Bereich | Tests |
 |---|---|---|
@@ -50,8 +50,9 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`pace`](#pace) |  | 1 |
 | [`peer`](#peer) | Active-Active: Signatur, Verschlüsselung, Zuständigkeit, Konfig-Abgleich | 8 |
 | [`platforms`](#platforms) | Hersteller-Plattformen: Crestron, AMX/SVSI, Lightware, Matrox | 7 |
+| [`ports`](#ports) |  | 12 |
 | [`rng`](#rng) | Systemzufall (getrandom) für Schlüssel, Salze, Nonces | 1 |
-| [`setup`](#setup) |  | 4 |
+| [`setup`](#setup) |  | 5 |
 | [`siem`](#siem) | SIEM-Export (Syslog/Webhook) | 2 |
 | [`snmp`](#snmp) | SNMP-Client v1/v2c/v3: BER, USM, RFC-3414-Testvektoren, Traps | 13 |
 | [`ssh_client`](#sshclient) | SSH-Client: Verbindungsaufbau, Bastion | 2 |
@@ -624,6 +625,25 @@ Datei: [`src/platforms.rs`](../../src/platforms.rs) – Hersteller-Plattformen: 
 | `svsi_model_serial_xml_discovery` | SVSI: Modell aus Seriennummer, XML-Antwort (N3510), Discovery-Paket |
 | `svsi_status` | SVSI-getStatus wird gelesen |
 
+## ports
+
+Datei: [`src/ports.rs`](../../src/ports.rs) – 
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `alternates_skip_avoid_and_blocked` | Portwahl: Ausweichliste überspringt Ports verbreiteter Fremddienste (z. B. 8000) |
+| `auto_off_keeps_port_and_reports` | Portwahl: PORT_AUTO=off behält den Port und meldet den Konflikt als ungelöst |
+| `browser_blocked_web_port` | Portwahl: von Browsern gesperrter Port nur für die Weboberfläche ersetzt, SFTP darf ihn nutzen |
+| `busy_port_moves_to_first_alternate` | Portwahl: belegter Port → erster freier Ausweichport des Dienstes (8081 Web, 6969 TFTP) |
+| `collision_between_own_services` | Portwahl: zwei eigene Dienste auf demselben Port → der spätere weicht aus (Grund collision) |
+| `fingerprint_only_changed` | Portwahl: Kennung der Anpassungen enthält nur geänderte Dienste |
+| `free_port_kept` | Portwahl: freier eingestellter Port wird unverändert genutzt |
+| `manual_free_port_respected` | Portwahl: von Hand gesetzter freier Port bleibt maßgeblich |
+| `manual_privileged_port_falls_back_to_default` | Portwahl: von Hand gesetzter Port unter 1024 ohne Rechte → Standardport (Grund no_permission) |
+| `nothing_free_unresolved` | Portwahl: kein freier Ausweichport → eingestellter Port, als ungelöst gemeldet |
+| `previous_alternate_preferred` | Portwahl: Ausweichport vom letzten Start hat Vorrang (Geräte bleiben eingestellt) |
+| `real_probe_detects_busy_ports` | Portwahl: Probebindung erkennt belegte TCP-/UDP-Ports und freigegebene wieder als frei |
+
 ## rng
 
 Datei: [`src/rng.rs`](../../src/rng.rs) – Systemzufall (getrandom) für Schlüssel, Salze, Nonces
@@ -641,6 +661,7 @@ Datei: [`src/setup.rs`](../../src/setup.rs) –
 | `detected_states` | Einrichtungsassistent: Status je Schritt aus den erkannten Einstellungen (erledigt, teilweise, offen, Hinweis) |
 | `fresh_install_everything_open` | Einrichtungsassistent: frische Installation – zweiter Admin, Sicherung, E-Mail, Geräte und Überwachung sind offen |
 | `manual_steps_and_flags` | Einrichtungsassistent: nur Hinweis-Schritte von Hand abhakbar; Nicht-mehr-zeigen, Abschließen und Zurücksetzen |
+| `ports_step_needs_ack_of_current_changes` | Einrichtungsassistent: Schritt „Ports“ erledigt ohne Anpassung, sonst erst nach Bestätigung genau der aktuellen Anpassung |
 | `progress_file_roundtrip_and_export_note` | Einrichtungsassistent: Fortschritt in setup-wizard.json gespeichert und gelesen; Download einer Sicherung wird vermerkt |
 
 ## siem
