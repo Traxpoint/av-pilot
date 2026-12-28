@@ -105,8 +105,9 @@ async fn main() -> anyhow::Result<()> {
     }
     // Windows-Neustart (backup::restart_now) startet einen neuen Prozess, bevor der
     // alte beendet ist: kurz warten, bis dieser Ports und Dateien freigegeben hat
+    // (die Variable bleibt gesetzt: Umgebungsvariablen ändert man nicht, während
+    // andere Threads laufen; sie wird nur hier gelesen)
     if std::env::var_os("AVPILOT_RESTARTED").is_some() {
-        std::env::remove_var("AVPILOT_RESTARTED");
         tokio::time::sleep(std::time::Duration::from_secs(2)).await;
     }
     let data_dir = std::env::var("DATA_DIR")
@@ -1020,14 +1021,22 @@ async fn auth_middleware(
         let local_health = (path == "/healthz" && peer.0.ip().is_loopback()) || path == "/health";
         if !list.is_empty() && !local_health {
             let ip = api::client_ip(req.headers(), &peer.0);
-            if let Ok(ip_addr) = ip.parse::<std::net::IpAddr>() {
-                if !forward::source_allowed(ip_addr, &list) {
-                    return (
-                        StatusCode::FORBIDDEN,
-                        Json(serde_json::json!({"error": "ip_not_allowed"})),
-                    )
-                        .into_response();
+            // Eine nicht lesbare Client-Adresse wird abgewiesen, nicht durchgelassen
+            let allowed = ip
+                .parse::<std::net::IpAddr>()
+                .is_ok_and(|a| forward::source_allowed(a, &list));
+            if !allowed {
+                if path.starts_with("/fwdl/") {
+                    // sonst scheitert die Firmware-Installation ohne erkennbaren Grund
+                    tracing::warn!(
+                        "Firmware-Download von {ip} abgewiesen: Adresse steht nicht in WEB_ALLOW"
+                    );
                 }
+                return (
+                    StatusCode::FORBIDDEN,
+                    Json(serde_json::json!({"error": "ip_not_allowed"})),
+                )
+                    .into_response();
             }
         }
     }

@@ -222,7 +222,11 @@ pub async fn run(
     loop {
         let (n, peer) = match sock.recv_from(&mut buf).await {
             Ok(v) => v,
-            Err(_) => continue,
+            Err(_) => {
+                // dauerhafter Empfangsfehler: nicht ohne Pause kreisen
+                tokio::time::sleep(Duration::from_millis(200)).await;
+                continue;
+            }
         };
         let data = &buf[..n];
         // WRQ und alles andere außer RRQ ablehnen
@@ -415,15 +419,30 @@ async fn send_reliable(
 ) -> anyhow::Result<()> {
     for _ in 0..MAX_RETRIES {
         sock.send_to(pkt, peer).await?;
-        let mut buf = [0u8; 2048];
-        match tokio::time::timeout(Duration::from_millis(TIMEOUT_MS), sock.recv_from(&mut buf))
-            .await
-        {
-            Ok(Ok((_, from))) if from == peer && ack_block(&buf[..4]) == Some(expected_ack) => {
-                return Ok(());
+        // Bis zum Zeitlimit auf das passende ACK warten. Fremde Pakete und alte,
+        // doppelte ACKs lösen kein erneutes Senden aus: Sonst verdoppelt sich ab
+        // dem ersten Duplikat jedes Paket (Sorcerer's Apprentice Syndrome).
+        let deadline = tokio::time::Instant::now() + Duration::from_millis(TIMEOUT_MS);
+        loop {
+            let mut buf = [0u8; 2048];
+            match tokio::time::timeout_at(deadline, sock.recv_from(&mut buf)).await {
+                Ok(Ok((n, from))) if from == peer => {
+                    if n >= 4 && ack_block(&buf[..4]) == Some(expected_ack) {
+                        return Ok(());
+                    }
+                    // ERROR vom Client (Opcode 5): Übertragung sofort beenden
+                    if n >= 4 && buf[0] == 0 && buf[1] == 5 {
+                        let msg = String::from_utf8_lossy(&buf[4..n]);
+                        anyhow::bail!(
+                            "Client hat abgebrochen: {}",
+                            msg.trim_end_matches('\0').trim()
+                        );
+                    }
+                }
+                Ok(Ok(_)) => {}
+                Ok(Err(e)) => return Err(e.into()),
+                Err(_) => break,
             }
-            // Anderes Paket (z. B. alter DATA-Duplikat): ignorieren und weiter warten
-            _ => {}
         }
     }
     anyhow::bail!("kein ACK für Block {expected_ack}")
@@ -448,6 +467,35 @@ mod tests {
             "10.0.0.0".parse().unwrap(),
             8
         ));
+    }
+
+    /// Ein altes, doppeltes ACK löst kein erneutes Senden aus; ERROR bricht ab.
+    #[tokio::test]
+    async fn stale_ack_is_ignored_and_error_aborts() {
+        let server = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let client = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let (saddr, caddr) = (server.local_addr().unwrap(), client.local_addr().unwrap());
+        let task = tokio::spawn(async move {
+            send_reliable(&server, caddr, &[0, 3, 0, 5, 1, 2, 3], 5)
+                .await
+                .map_err(|e| e.to_string())
+        });
+        let mut buf = [0u8; 64];
+        let (n, _) = client.recv_from(&mut buf).await.unwrap();
+        assert_eq!(&buf[..n], &[0, 3, 0, 5, 1, 2, 3]);
+        client.send_to(&[0, 4, 0, 4], saddr).await.unwrap();
+        let again =
+            tokio::time::timeout(Duration::from_millis(300), client.recv_from(&mut buf)).await;
+        assert!(again.is_err(), "kein erneutes Senden auf ein altes ACK");
+        client
+            .send_to(b"\x00\x05\x00\x03Disk full\x00", saddr)
+            .await
+            .unwrap();
+        let err = task.await.unwrap().unwrap_err();
+        assert!(
+            err.contains("abgebrochen") && err.contains("Disk full"),
+            "{err}"
+        );
     }
 
     /// Datei mit mehr als 65535 Blöcken: Blocknummer läuft über, alle Bytes kommen an.

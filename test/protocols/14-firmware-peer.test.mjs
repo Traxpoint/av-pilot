@@ -1,5 +1,5 @@
 // PROTO-FW / PROTO-PEER: Firmware-Ablage mit TFTP-/SFTP-Server und Active-Active mit zweitem Knoten.
-// Braucht keine Container.
+// Braucht keine Container (außer PROTO-FW-06: SSH-Ziel).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -8,6 +8,7 @@ import { rmSync } from "node:fs";
 import net from "node:net";
 import { startApp, setupAdmin, createUser, freePort, freeUdpPort, waitFor, login, client, ADMIN_PASSWORD } from "../lib/harness.mjs";
 import { tftpGet } from "../lib/sinks.mjs";
+import { T, needTargets } from "../lib/targets.mjs";
 
 test("PROTO-FW-01 Firmware hochladen, als aktuell markieren, per TFTP abrufen (auch über „current“)", async () => {
   const tftpPort = await freeUdpPort();
@@ -224,6 +225,41 @@ test("PROTO-FW-05 Firmware-Installation: 5 Versionen je Typ, geplanter Auftrag p
   } finally {
     await app.stop();
     api.close();
+  }
+});
+
+test("PROTO-FW-06 Firmware-Installation per SSH: Fehlerausgabe steht im Protokoll, viel Fehlerausgabe blockiert den Befehl nicht", await needTargets(), async () => {
+  const app = await startApp({ env: { FW_SERVICE_ALLOW_LO: "on" } });
+  try {
+    const admin = await setupAdmin(app);
+    const data = new Uint8Array(2000).fill(7);
+    const up = await admin.call("PUT", "/api/firmware?device_type=enc&version=2.0&filename=enc.bin", data, { headers: { "content-type": "application/octet-stream" } });
+    assert.equal(up.status, 200, up.text);
+    const fw = (await admin.get("/api/firmware")).json.find((f) => f.version === "2.0");
+    const dev = await admin.post("/api/devices", { name: "Encoder 1", host: T.ssh.host, access: { username: T.ssh.user, protocol: "ssh", port: T.ssh.port }, login_password: T.ssh.pass });
+    assert.ok(dev.status < 300, dev.text);
+    // 3 MB auf stderr: mehr, als das SSH-Fenster fasst
+    const tpl = await admin.post("/api/firmware/templates", {
+      name: "SSH", method: "ssh", transfer: "http", timeout_s: 60,
+      command: "echo eins; echo zwei >&2; echo drei; head -c 3000000 /dev/zero | tr '\\0' 'x' | fold -w 100 >&2; echo ende",
+    });
+    assert.equal(tpl.status, 200, tpl.text);
+    const plan = await admin.post("/api/firmware/install", { firmware_id: fw.id, template_id: tpl.json.id, device_ids: [dev.json.id] });
+    assert.equal(plan.status, 200, plan.text);
+    const jobId = plan.json.jobs[0].id;
+    const job = await waitFor(async () => {
+      const j = (await admin.get(`/api/firmware/install/${jobId}`)).json;
+      return ["ok", "failed"].includes(j.status) ? j : null;
+    }, { timeout: 45000, what: "Installation beendet" });
+    const one = await admin.call("GET", `/api/firmware/install/${jobId}/log`);
+    assert.equal(job.status, "ok", one.text.slice(0, 2000));
+    assert.equal(job.exit_code, 0);
+    // stdout und stderr kommen über zwei Pipes: Die Reihenfolge der ersten Zeilen ist nicht fest,
+    // aber die Fehlerzeile steht bei den ersten Ausgaben und nicht erst am Ende
+    assert.match(one.text, /OUT\s+eins/);
+    assert.match(one.text, /OUT\s+zwei/);
+  } finally {
+    await app.stop();
   }
 });
 
