@@ -1277,9 +1277,7 @@ function setupSidebarKeys() {
       e.preventDefault();
       const c = connById(row.dataset.id);
       if (c && c.can_edit !== false && (await uiConfirm(t("confirm.delete.conn", { name: c.name }), { danger: true }))) {
-        api(`/api/connections/${c.id}`, { method: "DELETE" })
-          .then(() => { toast(t("toast.deleted.conn")); loadState(); })
-          .catch((err) => toast(err.message, "error"));
+        UX.deferDelete(c.name, ["conn:" + c.id], () => api(`/api/connections/${c.id}`, { method: "DELETE" }), () => loadState());
       }
     }
   });
@@ -1432,8 +1430,7 @@ function renderTree() {
     bDel.onclick = async (e) => {
       e.stopPropagation();
       if (!(await uiConfirm(t("confirm.delete.conn", { name: c.name }), { danger: true }))) return;
-      try { await api(`/api/connections/${c.id}`, { method: "DELETE" }); await loadState(); toast(t("toast.deleted.conn")); }
-      catch (err) { toast(err.message, "error"); }
+      UX.deferDelete(c.name, ["conn:" + c.id], () => api(`/api/connections/${c.id}`, { method: "DELETE" }), () => loadState());
     };
     // Nur anbieten, was der Server auch erlaubt (Besitzer oder Admin)
     if (c.can_edit !== false) acts.append(bEdit, bDel);
@@ -1446,6 +1443,7 @@ function renderTree() {
   for (const g of S.groups) grouped.set(g.id, []);
   const ungrouped = [];
   for (const c of S.connections) {
+    if (UX.gone.has("conn:" + c.id)) continue;
     if (c.group_id && grouped.has(c.group_id)) grouped.get(c.group_id).push(c);
     else ungrouped.push(c);
   }
@@ -5025,6 +5023,7 @@ function renderDevTree() {
     rerender: renderDevTree,
     rowFor: (d, depth) => devRow(d, depth),
   });
+  UX.bulkBar();
 }
 
 // Gemeinsamer Geräte-Baum (Fenster „Geräte & Überwachung“ und Seitenleisten-Reiter „Geräte“):
@@ -5035,7 +5034,7 @@ function drawDevTree(tree, opts) {
   // Punkt 31: Störungen zuerst bzw. nur Störungen (Schalter über dem Baum, static/ux.js)
   const first = UX.treeFirst(), only = UX.treeOnly();
   const list = opts.list
-    .filter((d) => devMatches(d, q) && (!only || UX.devRank(d) < 3))
+    .filter((d) => !UX.gone.has("dev:" + d.id) && devMatches(d, q) && (!only || UX.devRank(d) < 3))
     .sort((a, b) => (first ? UX.devRank(a) - UX.devRank(b) : 0) || a.name.localeCompare(b.name));
   if (!opts.list.length) {
     tree.appendChild(el("div", "muted dev-empty", t("dev.empty")));
@@ -5103,6 +5102,7 @@ function devRow(d, depth) {
   row.style.paddingLeft = `${10 + depth * 14}px`;
   row.title = `${d.name} – ${d.host}\n${devStatusText(d)}${d.demo ? `\n${t("demo.badge.title")}` : ""}`;
   devRowContent(row, d);
+  if (UX.selMode && S.isAdmin) { UX.rowSelect(row, d); return row; }
   const select = async () => {
     if (DEV.sel === d.id && DEV.view === "device") return;
     if (!(await devLeaveOk())) return;
@@ -6146,17 +6146,15 @@ function devForm(d) {
     const bDel = iconButton("btn danger with-icon", "trash-2", t("dev.delete.title"), t("common.delete"));
     bDel.onclick = async () => {
       if (!(await uiConfirm(t("dev.delete.confirm", { n: d.name }), { danger: true }))) return;
-      try {
-        await api(`/api/devices/${encodeURIComponent(d.id)}`, { method: "DELETE" });
-        DEV.sel = null;
-        await loadDevices(false);
-      } catch (e) {
-        toast(e.message, "error");
-      }
+      DEV.sel = null;
+      DEV.view = "device";
+      renderDevDetail();
+      UX.deferDelete(d.name, ["dev:" + d.id], () => api(`/api/devices/${encodeURIComponent(d.id)}`, { method: "DELETE" }), () => loadDevices(false));
     };
     bar.appendChild(bDel);
   }
   f.appendChild(bar);
+  UX.devFormEnhance(f, d, tab);
   return f;
 }
 
@@ -6229,6 +6227,7 @@ async function saveDevice(d) {
     body.snmp = Object.assign({}, d.snmp || {}, readInterval("dv-mon-iv"));
     body.kind = $("#dv-kind").value;
   }
+  if (!d.id && tab === "general" && !UX.devNewValid()) return;
   try {
     let nd;
     if (d.id) {
@@ -6243,7 +6242,7 @@ async function saveDevice(d) {
     DEV.sel = nd.id;
     DEV.view = "device";
     DEV.clear = new Set();
-    toast(t("dev.saved"));
+    toast(t(d.id ? "dev.saved" : "ux.dev.created"));
     await loadDevices();
   } catch (e) {
     toast(e.message, "error");
@@ -6278,13 +6277,14 @@ async function renderTrapList(container, deviceId) {
     for (const tr of r.traps) {
       const row = el("tr");
       const ver = tr.verified ? `<span class="tag ok" title="${esc(t("trap.verified.title"))}">${esc(t("trap.verified"))}</span>` : `<span class="tag warn" title="${esc(t("trap.unverified.title"))}">${esc(t("trap.unverified"))}</span>`;
-      row.innerHTML = `<td>${esc(new Date(tr.ts * 1000).toLocaleString())}</td>` +
+      row.innerHTML = `<td data-sort="${Number(tr.ts) || 0}">${esc(new Date(tr.ts * 1000).toLocaleString())}</td>` +
         `<td>${esc(tr.device_name || tr.source)}${tr.device_name ? `<div class="muted small">${esc(tr.source)}</div>` : ""}</td>` +
         `<td><b>${esc(tr.trap_name || tr.trap_oid)}</b><div class="muted small">${esc(tr.version)} ${esc(tr.kind)}${tr.user ? " · " + esc(tr.user) : ""}${tr.uptime ? " · up " + esc(tr.uptime) : ""}</div>${ver}</td>` +
-        `<td class="trap-vbs">${(tr.varbinds || []).slice(0, 8).map(([o, v]) => `<div><code>${esc(o)}</code> = ${esc(v)}</div>`).join("") || "–"}</td>`;
+        `<td class="trap-vbs">${(tr.varbinds || []).slice(0, 8).map(([o, v]) => UX.varbindHtml(o, v)).join("") || "–"}</td>`;
       tb.appendChild(row);
     }
     table.appendChild(tb);
+    if (r.traps.length > 5) container.appendChild(UX.tableFilter(table, "ux.trap.filter"));
     container.appendChild(table);
   } catch (e) {
     container.innerHTML = "";
@@ -6826,6 +6826,7 @@ async function renderDbView(pane) {
     add(t("db.inventory"), inv.in_memory ? t("db.inventory.mem") : t("db.inventory.val", { n: inv.devices, s: fmtSize(inv.size_bytes), w: inv.writes, l: fmtTime(inv.last_write) || "–" }));
   }
   body.appendChild(dl);
+  body.appendChild(UX.cfgLink("ux.db.cfg", "MONITORING_"));
   // Tabellen
   const table = el("table", "sftp-table audit-table db-table");
   table.innerHTML = `<thead><tr><th>${esc(t("db.col.table"))}</th><th class="num">${esc(t("db.col.rows"))}</th><th class="num">${esc(t("db.col.bytes"))}</th><th class="num">${esc(t("db.col.devices"))}</th><th>${esc(t("db.col.oldest"))}</th><th>${esc(t("db.col.newest"))}</th></tr></thead>`;
@@ -7125,7 +7126,7 @@ function alertTable(alerts, ro, reload, showDevice = true) {
       (showDevice ? `<td><a href="#" class="alert-dev">${esc(a.device_name)}</a></td>` : "") +
       `<td class="alert-what"><b>${esc(metricName(a.metric))}</b>${a.label && !sameLabel ? `<div class="muted small">${esc(a.label)}</div>` : ""}</td>` +
       `<td class="alert-val">${esc(val)}${thr}</td>` +
-      `<td class="alert-since">${esc(fmtTime(a.started))}<div class="muted small">${esc(a.ended ? t("alert.duration", { d: durTxt }) : t("alert.open_for", { d: durTxt }))}</div></td><td class="alert-ack"></td>`;
+      `<td class="alert-since" data-sort="${Number(a.started) || 0}">${esc(fmtTime(a.started))}<div class="muted small">${esc(a.ended ? t("alert.duration", { d: durTxt }) : t("alert.open_for", { d: durTxt }))}</div></td><td class="alert-ack"></td>`;
     const ackTd = row.querySelector(".alert-ack");
     if (a.acked_at) {
       ackTd.innerHTML = `<span class="alarm-mark ack">${inlineIcon("check-check", 14)} ${esc(a.acked_by || "")}</span><div class="muted small">${esc(fmtTime(a.acked_at))}</div>` +
@@ -7767,6 +7768,7 @@ function drawThresholds(body) {
   const how = el("div", "dev-how");
   how.innerHTML = t("thr.howto.html");
   body.appendChild(how);
+  UX.thrTabs(body);
 }
 
 function openRuleEditor(body, idx) {
@@ -9261,6 +9263,7 @@ function currentProtocol() {
 
 async function openConnModal(conn) {
   S.editingConn = conn ? conn.id : null;
+  UX.dupBtn(conn);
   $("#modal-conn-title").textContent = conn ? t("conn.edit") : t("conn.new");
   $("#f-name").value = conn ? conn.name : "";
   $("#f-protocol").value = conn ? conn.protocol || "ssh" : "ssh";

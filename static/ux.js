@@ -301,6 +301,9 @@ const UX = {
         };
         mk("arrow-up", "ux.tree.first", UX.treeFirst(), (v) => localStorage.setItem("avpilot_tree_first", v ? "1" : "0"));
         mk("list-filter", "ux.tree.only", UX.treeOnly(), (v) => localStorage.setItem("avpilot_tree_only", v ? "1" : "0"));
+        if (id === "dev-tree-prob" && typeof S !== "undefined" && S.isAdmin) {
+          mk("list-checks", "ux.bulk.mode", UX.selMode, (v) => { UX.selMode = v; if (!v) UX.sel.clear(); });
+        }
       }
     };
     draw();
@@ -797,6 +800,397 @@ const UX = {
     }
   },
 
+  // --- Einstellungen (Punkt 46): von der Datenbank-Ansicht direkt zur passenden Einstellung ---
+  cfgLink(key, filter) {
+    const b = iconButton("btn small with-icon", "settings", t("ux.cfg.jump.title"), t(key), 14);
+    b.classList.add("ux-cfg-link");
+    b.onclick = async () => {
+      try {
+        await openAppcfgModal("params");
+        const f = document.getElementById("acfg-filter");
+        if (f) { f.value = filter; f.dispatchEvent(new Event("input", { bubbles: true })); }
+      } catch (e) { toast(e.message, "error"); }
+    };
+    return b;
+  },
+
+  // --- Schwellwerte (Punkt 47): Abschnitte als Reiter, ein Speicherknopf je Reiter ---
+  thrTab: 0,
+  thrTabs(body) {
+    const secs = [...body.querySelectorAll(":scope > .thr-section")];
+    if (secs.length < 2) return;
+    const panes = secs.map((sec) => ({ nodes: [sec], title: (sec.querySelector(".dev-hist-title") || {}).textContent || "", own: false }));
+    // Weitere Alarmkanäle speichern getrennt: eigener Reiter, damit nie zwei Speicherknöpfe zu sehen sind
+    const nb = body.querySelector(".notify-box");
+    if (nb) {
+      const holder = document.createElement("div");
+      holder.className = "thr-section";
+      holder.appendChild(nb);
+      body.insertBefore(holder, secs[2] || null);
+      panes.splice(2, 0, { nodes: [holder], title: t("notify.title"), own: true });
+    }
+    const save = body.querySelector(":scope > .thr-save");
+    const bar = document.createElement("div");
+    bar.className = "help-tabs ux-tabs";
+    bar.setAttribute("role", "tablist");
+    const show = (i) => {
+      UX.thrTab = i;
+      panes.forEach((pn, j) => pn.nodes.forEach((n) => n.classList.toggle("hidden", j !== i)));
+      [...bar.children].forEach((b, j) => { b.classList.toggle("active", j === i); b.setAttribute("aria-selected", j === i ? "true" : "false"); b.tabIndex = j === i ? 0 : -1; });
+      if (save) save.classList.toggle("hidden", !!panes[i].own);
+    };
+    panes.forEach((pn, i) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "help-tab";
+      b.setAttribute("role", "tab");
+      b.textContent = pn.title;
+      b.dataset.roOk = "1";
+      b.onclick = () => show(i);
+      b.onkeydown = (e) => {
+        if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+        e.preventDefault();
+        const n = (i + (e.key === "ArrowRight" ? 1 : panes.length - 1)) % panes.length;
+        show(n);
+        bar.children[n].focus();
+      };
+      bar.appendChild(b);
+    });
+    body.insertBefore(bar, body.firstChild);
+    if (save) save.classList.add("ux-sticky-save");
+    show(Math.min(UX.thrTab, panes.length - 1));
+  },
+
+  // --- Gerät anlegen und bearbeiten (Punkt 48) ---
+  devFormEnhance(f, d, tab) {
+    if (tab !== "general") return;
+    for (const id of ["dv-name", "dv-host"]) {
+      const i = f.querySelector("#" + id);
+      if (!i) continue;
+      i.required = true;
+      i.setAttribute("aria-required", "true");
+      const lab = i.closest("label");
+      const sp = lab && lab.querySelector("span");
+      if (sp && !sp.querySelector(".req")) { const st = document.createElement("span"); st.className = "req"; st.textContent = " *"; st.title = t("ux.dev.required"); sp.appendChild(st); }
+    }
+    // Gruppe: vorhandene Gruppen zur Auswahl, neue Namen bleiben möglich
+    const g = f.querySelector("#dv-group");
+    if (g) {
+      const dl = document.createElement("datalist");
+      dl.id = "dv-group-list";
+      const names = [...new Set((DEV.list || []).map((x) => x.group).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+      for (const n of names) { const o = document.createElement("option"); o.value = n; dl.appendChild(o); }
+      g.setAttribute("list", dl.id);
+      g.autocomplete = "off";
+      f.appendChild(dl);
+    }
+    // AV-Standards: eingeklappt, mit Anzahl; die Erkennung füllt sie meist von selbst
+    const box = f.querySelector(".dev-std-pick");
+    if (box) {
+      const det = document.createElement("details");
+      det.className = "key-details full ux-std-details";
+      const sum = document.createElement("summary");
+      const count = () => { sum.textContent = t("ux.dev.standards", { n: box.querySelectorAll("input:checked").length, m: box.querySelectorAll("input").length }); };
+      box.addEventListener("change", count);
+      count();
+      box.parentNode.insertBefore(det, box);
+      det.append(sum, box);
+      const title = box.querySelector(":scope > span");
+      if (title && !title.classList.contains("form-hint")) title.remove();
+    }
+    if (!d.id) {
+      const p = document.createElement("p");
+      p.className = "form-hint ux-dev-next";
+      p.textContent = t("ux.dev.next");
+      f.insertBefore(p, f.firstChild);
+    }
+  },
+  devNewValid() {
+    for (const id of ["dv-name", "dv-host"]) {
+      const i = document.getElementById(id);
+      if (i && !i.value.trim()) {
+        toast(t("ux.dev.missing", { f: (i.closest("label").querySelector("span").textContent || "").replace(" *", "") }), "error");
+        i.focus();
+        return false;
+      }
+    }
+    return true;
+  },
+
+  // --- Mehrere Geräte auf einmal (Punkt 49) ---
+  selMode: false,
+  sel: new Set(),
+  rowSelect(row, d) {
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.className = "dev-row-cb";
+    cb.checked = UX.sel.has(d.id);
+    cb.tabIndex = -1;
+    cb.setAttribute("aria-label", d.name);
+    row.insertBefore(cb, row.firstChild);
+    row.setAttribute("aria-selected", String(cb.checked));
+    const tog = (e) => {
+      if (e) e.preventDefault();
+      if (UX.sel.has(d.id)) UX.sel.delete(d.id); else UX.sel.add(d.id);
+      cb.checked = UX.sel.has(d.id);
+      row.setAttribute("aria-selected", String(cb.checked));
+      UX.bulkBar();
+    };
+    row.onclick = tog;
+    cb.onclick = (e) => { e.stopPropagation(); tog(); cb.checked = UX.sel.has(d.id); };
+    row.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") tog(e); };
+  },
+  bulkBar() {
+    const tree = document.getElementById("dev-tree");
+    if (!tree) return;
+    if (UX.ttAdmin !== S.isAdmin) { UX.ttAdmin = S.isAdmin; UX.treeTools(); }
+    let bar = document.getElementById("dev-bulk");
+    if (!UX.selMode) { if (bar) bar.remove(); return; }
+    if (!bar) {
+      bar = document.createElement("div");
+      bar.id = "dev-bulk";
+      bar.className = "dev-bulk";
+      bar.setAttribute("role", "toolbar");
+      tree.parentNode.insertBefore(bar, tree);
+    }
+    // nur noch vorhandene Geräte zählen
+    const ids = new Set(DEV.list.map((d) => d.id));
+    for (const id of [...UX.sel]) if (!ids.has(id)) UX.sel.delete(id);
+    const n = UX.sel.size;
+    bar.textContent = "";
+    const info = document.createElement("span");
+    info.className = "dev-bulk-n";
+    info.setAttribute("aria-live", "polite");
+    info.textContent = t("ux.bulk.n", { n });
+    bar.appendChild(info);
+    const mk = (ic, key, fn, cls, always) => {
+      const b = iconButton("btn small with-icon" + (cls ? " " + cls : ""), ic, t(key), t(key), 14);
+      b.disabled = !always && !n;
+      b.onclick = fn;
+      bar.appendChild(b);
+    };
+    const picked = () => DEV.list.filter((d) => UX.sel.has(d.id));
+    const each = async (list, fn, doneKey) => {
+      let ok = 0, err = "";
+      for (const d of list) { try { await fn(d); ok++; } catch (e) { err = e.message; } }
+      toast(ok === list.length ? t(doneKey, { n: ok }) : t("ux.bulk.partial", { ok, n: list.length, e: err }), ok === list.length ? "ok" : "error");
+      await loadDevices(false);
+      UX.bulkBar();
+    };
+    const put = (d, body) => api(`/api/devices/${encodeURIComponent(d.id)}`, { method: "PUT", json: body });
+    mk("list-checks", "ux.bulk.all", () => {
+      const q = document.getElementById("dev-filter").value.trim().toLowerCase();
+      const vis = DEV.list.filter((d) => devMatches(d, q) && (!UX.treeOnly() || UX.devRank(d) < 3));
+      const all = vis.every((d) => UX.sel.has(d.id));
+      for (const d of vis) { if (all) UX.sel.delete(d.id); else UX.sel.add(d.id); }
+      renderDevTree();
+    }, "", true);
+    mk("folder", "ux.bulk.group", async () => {
+      const list = picked();
+      const g = await uiPrompt(t("ux.bulk.group.ask", { n: list.length }), list[0].group || "", { title: t("ux.bulk.group") });
+      if (g === null || g === undefined) return;
+      await each(list, (d) => put(d, { group: String(g).trim() }), "ux.bulk.group.done");
+    });
+    mk("bell-off", "ux.bulk.mute", async () => {
+      const list = picked();
+      const until = Math.floor(Date.now() / 1000) + 3600;
+      await each(list, (d) => put(d, { monitor: Object.assign({}, d.monitor || {}, { mute_until: until }) }), "ux.bulk.mute.done");
+    });
+    mk("bell", "ux.bulk.unmute", async () => {
+      await each(picked(), (d) => put(d, { monitor: Object.assign({}, d.monitor || {}, { mute_until: null }) }), "ux.bulk.unmute.done");
+    });
+    mk("trash-2", "ux.bulk.delete", async () => {
+      const list = picked();
+      if (!(await uiConfirm(t("ux.bulk.delete.confirm", { n: list.length, names: list.slice(0, 5).map((d) => d.name).join(", ") + (list.length > 5 ? " …" : "") }), { danger: true }))) return;
+      UX.sel.clear();
+      UX.deferDelete(t("ux.bulk.delete.what", { n: list.length }), list.map((d) => "dev:" + d.id),
+        async () => { for (const d of list) await api(`/api/devices/${encodeURIComponent(d.id)}`, { method: "DELETE" }); },
+        () => { if (list.some((d) => d.id === DEV.sel)) DEV.sel = null; return loadDevices(false); });
+    }, "danger");
+    mk("x", "ux.bulk.end", () => { UX.selMode = false; UX.sel.clear(); UX.treeTools(); renderDevTree(); }, "", true);
+  },
+
+  // --- Löschen mit Bedenkzeit (Punkt 57): erst nach einigen Sekunden wirklich löschen ---
+  gone: new Set(),
+  pending: [],
+  UNDO_SECS: 8,
+  deferDelete(what, keys, run, refresh) {
+    let box = document.getElementById("ux-undo");
+    if (!box) { box = document.createElement("div"); box.id = "ux-undo"; box.className = "ux-undo"; box.setAttribute("role", "status"); box.setAttribute("aria-live", "polite"); document.body.appendChild(box); }
+    const redraw = () => { try { if (typeof renderTree === "function") renderTree(); renderDevTree(); renderSideDevTree(); UX.renderHome(); } catch (_) { /* Ansicht nicht offen */ } };
+    for (const k of keys) UX.gone.add(k);
+    const it = { left: UX.UNDO_SECS, done: false };
+    const row = document.createElement("div");
+    row.className = "ux-undo-item";
+    const txt = document.createElement("span");
+    const b = iconButton("btn small with-icon", "undo-2", t("ux.undo.title"), t("ux.undo"), 14);
+    row.append(txt, b);
+    box.appendChild(row);
+    const label = () => { txt.textContent = t("ux.undo.msg", { what, s: it.left }); };
+    const finish = () => { clearInterval(it.timer); row.remove(); UX.pending = UX.pending.filter((x) => x !== it); for (const k of keys) UX.gone.delete(k); };
+    it.exec = async () => {
+      if (it.done) return;
+      it.done = true;
+      clearInterval(it.timer);
+      row.remove();
+      UX.pending = UX.pending.filter((x) => x !== it);
+      try { await run(); UX.noteAdd(t("ux.undo.deleted", { what }), "ok"); }
+      catch (e) { toast(e.message, "error"); }
+      for (const k of keys) UX.gone.delete(k);
+      try { if (refresh) await refresh(); } catch (_) { /* Liste lädt beim nächsten Mal */ }
+      redraw();
+    };
+    b.onclick = () => { if (it.done) return; it.done = true; finish(); redraw(); toast(t("ux.undo.kept", { what })); };
+    it.timer = setInterval(() => { it.left--; if (it.left <= 0) it.exec(); else label(); }, 1000);
+    UX.pending.push(it);
+    label();
+    redraw();
+    b.focus();
+  },
+
+  // --- Tabellen sortieren und filtern (Punkt 50) ---
+  SORT_SEL: "table.alert-table, table.trap-table, table.inv-table, table.db-table, table.outage-table",
+  cellKey(td) {
+    if (!td) return "";
+    if (td.dataset.sort !== undefined) return Number(td.dataset.sort);
+    const s = (td.firstChild && td.firstChild.nodeType === 3 ? td.firstChild.textContent : td.textContent).trim();
+    const m = s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4}),?\s+(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+    if (m) return new Date(+m[3], +m[2] - 1, +m[1], +m[4], +m[5], +(m[6] || 0)).getTime();
+    const full = td.textContent.trim();
+    if (/^-?[\d.,\s]+(%|°C|ms|s|W|V|A|[kMGT]?i?B|[kMG]?bit\/s)?$/i.test(full) && /\d/.test(full)) {
+      const n = parseFloat(full.replace(/\s/g, "").replace(/\.(?=\d{3}\b)/g, "").replace(",", "."));
+      if (!isNaN(n)) return n;
+    }
+    return full.toLowerCase();
+  },
+  sortInit() {
+    document.addEventListener("click", (e) => {
+      const th = e.target.closest("thead th");
+      if (!th) return;
+      const table = th.closest("table");
+      if (!table || !table.matches(UX.SORT_SEL) || e.target.closest("button, a, input, select")) return;
+      const tb = table.tBodies[0];
+      if (!tb) return;
+      const idx = [...th.parentNode.children].indexOf(th);
+      const dir = th.getAttribute("aria-sort") === "ascending" ? -1 : 1;
+      th.parentNode.querySelectorAll("th").forEach((x) => x.removeAttribute("aria-sort"));
+      th.setAttribute("aria-sort", dir === 1 ? "ascending" : "descending");
+      const rows = [...tb.rows].map((r, i) => ({ r, i, k: UX.cellKey(r.cells[idx]) }));
+      rows.sort((a, b) => {
+        const x = a.k, y = b.k;
+        const c = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true });
+        return (c * dir) || (a.i - b.i);
+      });
+      for (const x of rows) tb.appendChild(x.r);
+    });
+    document.addEventListener("keydown", (e) => {
+      if ((e.key === "Enter" || e.key === " ") && e.target.matches && e.target.matches("thead th[tabindex]")) { e.preventDefault(); e.target.click(); }
+    });
+    // Spaltenköpfe sortierbarer Tabellen per Tastatur erreichbar machen
+    new MutationObserver(() => {
+      document.querySelectorAll(UX.SORT_SEL).forEach((tbl) => {
+        if (tbl.dataset.uxSort) return;
+        tbl.dataset.uxSort = "1";
+        tbl.querySelectorAll("thead th").forEach((th) => { if (th.textContent.trim()) { th.tabIndex = 0; th.classList.add("ux-sortable"); th.title = t("ux.sort.title"); } });
+      });
+    }).observe(document.body, { childList: true, subtree: true });
+  },
+  // Filterzeile über einer Tabelle (Traps): blendet Zeilen aus, die den Text nicht enthalten
+  tableFilter(table, phKey) {
+    const wrap = document.createElement("div");
+    wrap.className = "alert-tools";
+    const q = document.createElement("input");
+    q.type = "search";
+    q.placeholder = t(phKey);
+    q.setAttribute("aria-label", t(phKey));
+    const info = document.createElement("span");
+    info.className = "muted small";
+    info.setAttribute("aria-live", "polite");
+    const run = () => {
+      const words = q.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      let n = 0;
+      for (const r of table.tBodies[0].rows) {
+        const txt = r.textContent.toLowerCase();
+        const ok = words.every((w) => txt.includes(w));
+        r.classList.toggle("hidden", !ok);
+        if (ok) n++;
+      }
+      info.textContent = words.length ? t("ux.filter.count", { n, m: table.tBodies[0].rows.length }) : "";
+    };
+    q.oninput = run;
+    wrap.append(q, info);
+    return wrap;
+  },
+
+  // --- Traps lesbar (Punkt 53): bekannte OIDs und Werte in Klartext ---
+  OIDS: { "1.3.6.1.2.1.1.1": "sysDescr", "1.3.6.1.2.1.1.3": "sysUpTime", "1.3.6.1.2.1.1.4": "sysContact", "1.3.6.1.2.1.1.5": "sysName", "1.3.6.1.2.1.1.6": "sysLocation",
+    "1.3.6.1.6.3.1.1.4.1": "snmpTrapOID", "1.3.6.1.6.3.1.1.4.3": "snmpTrapEnterprise", "1.3.6.1.6.3.18.1.3": "snmpTrapAddress", "1.3.6.1.6.3.18.1.4": "snmpTrapCommunity",
+    "1.3.6.1.2.1.2.2.1.1": "ifIndex", "1.3.6.1.2.1.2.2.1.2": "ifDescr", "1.3.6.1.2.1.2.2.1.3": "ifType", "1.3.6.1.2.1.2.2.1.5": "ifSpeed", "1.3.6.1.2.1.2.2.1.7": "ifAdminStatus", "1.3.6.1.2.1.2.2.1.8": "ifOperStatus",
+    "1.3.6.1.2.1.31.1.1.1.1": "ifName", "1.3.6.1.2.1.31.1.1.1.15": "ifHighSpeed", "1.3.6.1.2.1.31.1.1.1.18": "ifAlias",
+    "1.3.6.1.2.1.47.1.1.1.1.2": "entPhysicalDescr", "1.3.6.1.2.1.47.1.1.1.1.7": "entPhysicalName", "1.3.6.1.2.1.99.1.1.1.4": "entPhySensorValue", "1.3.6.1.2.1.99.1.1.1.5": "entPhySensorOperStatus",
+    "1.3.6.1.2.1.17.2.15.1.3": "dot1dStpPortState", "1.3.6.1.2.1.105.1.1.1.6": "pethPsePortDetectionStatus", "1.3.6.1.2.1.105.1.3.1.1.4": "pethMainPseConsumptionPower",
+    "1.3.6.1.2.1.14.1.1": "ospfRouterId", "1.3.6.1.2.1.15.3.1.2": "bgpPeerState", "1.3.6.1.2.1.16.9.1.1.2": "eventDescription", "1.3.6.1.2.1.33.1.6.3.1": "upsAlarm" },
+  OID_VALUES: { ifAdminStatus: ["", "up", "down", "testing"], ifOperStatus: ["", "up", "down", "testing", "unknown", "dormant", "notPresent", "lowerLayerDown"],
+    dot1dStpPortState: ["", "disabled", "blocking", "listening", "learning", "forwarding", "broken"], entPhySensorOperStatus: ["", "ok", "unavailable", "nonoperational"] },
+  oidName(oid) {
+    const o = String(oid || "").replace(/^\./, "");
+    const parts = o.split(".");
+    for (let n = parts.length; n >= 7; n--) {
+      const name = UX.OIDS[parts.slice(0, n).join(".")];
+      if (name) { const rest = parts.slice(n).join("."); return { name, inst: rest === "0" ? "" : rest }; }
+    }
+    return null;
+  },
+  varbindHtml(oid, val) {
+    const k = UX.oidName(oid);
+    if (!k) return `<div><code>${esc(oid)}</code> = ${esc(val)}</div>`;
+    let v = String(val);
+    const map = UX.OID_VALUES[k.name];
+    if (map && /^\d+$/.test(v) && map[+v]) v = `${map[+v]} (${v})`;
+    else if (k.name === "snmpTrapOID" && typeof TRAP_NAMES !== "undefined" && TRAP_NAMES[v]) v = TRAP_NAMES[v];
+    return `<div title="${esc(oid)}"><b class="vb-name">${esc(k.name)}</b>${k.inst ? `<span class="muted">.${esc(k.inst)}</span>` : ""} = ${esc(v)}</div>`;
+  },
+
+  // --- Verbindung duplizieren (Punkt 56) ---
+  dupBtn(conn) {
+    let b = document.getElementById("btn-dup-conn");
+    const test = document.getElementById("btn-test-conn");
+    if (!b && test) {
+      b = iconButton("btn with-icon", "copy", t("ux.conn.dup.title"), t("ux.conn.dup"), 15);
+      b.id = "btn-dup-conn";
+      test.parentNode.insertBefore(b, test);
+      b.onclick = async () => {
+        const c = connById(S.editingConn);
+        if (!c || !(await confirmDiscard(document.getElementById("modal-conn")))) return;
+        const copy = Object.assign({}, c, { id: null, name: t("ux.conn.dup.name", { n: c.name }), password: "", key_passphrase: "" });
+        await openConnModal(copy);
+        document.getElementById("modal-conn-title").textContent = t("conn.new");
+        const n = document.getElementById("f-name");
+        n.focus(); n.select();
+        toast(t("ux.conn.dup.hint"));
+      };
+    }
+    if (b) b.classList.toggle("hidden", !(conn && conn.id));
+  },
+
+  // --- Sicherungsdialog (Punkt 51): Empfehlung oben, die übrigen Wege unter „Erweitert“ ---
+  backupDialog() {
+    const body = document.querySelector("#modal-archive .modal-body");
+    const first = document.getElementById("bk-section");
+    if (!body || !first || body.querySelector(".ux-adv")) return;
+    const rec = document.createElement("p");
+    rec.className = "ux-bk-rec";
+    rec.innerHTML = icon("circle-check", 18) + `<span data-i18n="ux.bk.rec">${esc(t("ux.bk.rec"))}</span>`;
+    body.insertBefore(rec, first);
+    const adv = document.createElement("details");
+    adv.className = "key-details ux-adv";
+    adv.innerHTML = `<summary data-i18n="ux.bk.adv">${esc(t("ux.bk.adv"))}</summary><p class="form-hint" data-i18n="ux.bk.adv.hint">${esc(t("ux.bk.adv.hint"))}</p>`;
+    const rest = [...body.querySelectorAll(":scope > details.key-details")].filter((x) => x !== first);
+    if (!rest.length) return;
+    body.insertBefore(adv, rest[0]);
+    for (const r of rest) adv.appendChild(r);
+  },
+
   init() {
     const bn = document.getElementById("btn-notes");
     if (bn) {
@@ -818,6 +1212,9 @@ const UX = {
     UX.leaveGuard();
     UX.treeTools();
     UX.topbar();
+    UX.sortInit();
+    UX.backupDialog();
+    window.addEventListener("pagehide", () => { for (const it of [...UX.pending]) it.exec(); });
     UX.helpButtons();
     const sb = document.getElementById("btn-search");
     if (sb) sb.onclick = () => { if (UX.searchAllowed()) UX.search(); };
