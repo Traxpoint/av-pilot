@@ -481,7 +481,8 @@ pub fn svsi_model_from_serial(serial: &str) -> Option<String> {
                 .skip(1 + digits)
                 .take_while(|c| c.is_ascii_uppercase())
                 .count();
-            let rest = &b[1 + digits + letters..];
+            // leere Seriennummer: kein Rest (früher Zugriff hinter das Ende → Panic)
+            let rest = b.get(1 + digits + letters..).unwrap_or(&[]);
             if letters == 0 || rest.len() < 6 || !rest.iter().all(|c| c.is_ascii_digit()) {
                 return None;
             }
@@ -960,6 +961,14 @@ mod tests {
         );
         assert_eq!(w.role, "switcher");
         assert!(parse_svsi_xml("SVSI_TXGEN2:x").is_none());
+        // XML ohne Modell und Seriennummer darf nicht abstürzen (v1.88.1)
+        let w = parse_svsi_xml("<status><name>Wand 1</name></status>").unwrap();
+        assert_eq!(w.name, "Wand 1");
+        assert_eq!(w.model, "N-Series Windowing Processor");
+        assert_eq!(svsi_model_from_serial(""), None);
+        assert_eq!(svsi_model_from_serial("N"), None);
+        let d = parse_svsi_discovery(b"<status><mac>00:19:0b:00:00:01</mac></status>");
+        assert_eq!(d.mac, "00:19:0b:00:00:01");
         // Discovery-Paket: unbekannter Inhalt → nur AMX-Hinweis
         let d = parse_svsi_discovery(&[1, 2, 3, 4]);
         assert_eq!(d.platform, Some(AvStandard::Amx));

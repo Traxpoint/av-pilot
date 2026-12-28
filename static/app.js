@@ -11099,7 +11099,8 @@ function buildAbout() {
   if (built) row("about.built", built);
   row("about.author", link(ABOUT.authorUrl, ABOUT.author));
   row("about.source", link(ABOUT.repoUrl, "github.com/Traxpoint/av-pilot"));
-  row("about.license", "GNU GPL-3.0");
+  // Lizenztexte der enthaltenen Fremdkomponenten (Dateiname, sprachneutral)
+  row("about.license", "GNU GPL-3.0 · ", link(u("/third-party-licenses.txt"), "THIRD-PARTY-LICENSES.txt"));
   wrap.append(head, desc, dl);
 }
 

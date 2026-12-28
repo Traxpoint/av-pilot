@@ -1004,7 +1004,7 @@ F=$(effective trustedusercakeys)
 if [ -z "$F" ] || [ "$F" = none ]; then
   F=/etc/ssh/avpilot_user_ca.pub
   printf '%s\n' "$CAKEY" | $S tee "$F" >/dev/null
-  grep -qi '^[ \t]*TrustedUserCAKeys' "$CFG" || add_directive "TrustedUserCAKeys $F"
+  grep -qi '^[[:space:]]*TrustedUserCAKeys' "$CFG" || add_directive "TrustedUserCAKeys $F"
 else
   $S grep -qF "$CAKEY" "$F" 2>/dev/null || printf '%s\n' "$CAKEY" | $S tee -a "$F" >/dev/null
 fi
@@ -1040,7 +1040,7 @@ echo "Host-Zertifikat: $K-cert.pub"
 R=$(effective revokedkeys)
 if [ -z "$R" ] || [ "$R" = none ]; then R=/etc/ssh/avpilot_revoked_keys; fi
 printf '%s' {} | $S tee "$R" >/dev/null
-grep -qi '^[ \t]*RevokedKeys' "$CFG" || add_directive "RevokedKeys $R"
+grep -qi '^[[:space:]]*RevokedKeys' "$CFG" || add_directive "RevokedKeys $R"
 echo "Sperrliste: $R"
 "#,
             sh_quote(list)

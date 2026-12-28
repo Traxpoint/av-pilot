@@ -15,7 +15,7 @@ RUN apt-get update \
 WORKDIR /app
 # Optional für reproduzierbare Builds: --build-arg SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
 ARG SOURCE_DATE_EPOCH
-COPY Cargo.toml Cargo.lock build.rs ./
+COPY Cargo.toml Cargo.lock build.rs LICENSE THIRD-PARTY-LICENSES.txt ./
 COPY src ./src
 COPY static ./static
 COPY demo ./demo
@@ -26,7 +26,9 @@ RUN cargo build --release --locked --target x86_64-unknown-linux-musl --features
  && cp target/x86_64-unknown-linux-musl/release/av-pilot /av-pilot \
  # Datenverzeichnisse für den Laufzeit-Benutzer (UID/GID 10001 wie bisher,
  # damit vorhandene /data-Volumes weiter passen)
- && mkdir -p /rootfs/data /rootfs/archive \
+ && mkdir -p /rootfs/data /rootfs/archive /licenses \
+ # Lizenztexte (GPL-3.0 und Fremdkomponenten) begleiten das Image
+ && cp LICENSE THIRD-PARTY-LICENSES.txt /licenses/ \
  && chown -R 10001:10001 /rootfs/data /rootfs/archive
 
 # Stage 2: Laufzeit-Image ohne Betriebssystem-Werkzeuge (keine Shell, kein apt,
@@ -42,6 +44,7 @@ LABEL org.opencontainers.image.title="AV Pilot" \
       org.opencontainers.image.licenses="GPL-3.0-or-later"
 COPY --from=builder --chown=10001:10001 /rootfs/ /
 COPY --from=builder /av-pilot /app/av-pilot
+COPY --from=builder /licenses/ /licenses/
 WORKDIR /app
 
 ENV PORT=8080 \
