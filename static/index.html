@@ -21,6 +21,7 @@
       <span class="topbar-sep" aria-hidden="true"></span>
       <button id="btn-keys" class="btn icon" data-icon="key-round" data-icon-size="20" data-i18n-title="top.keys" title="Keys"></button>
       <button id="btn-devices" class="btn icon hidden" data-icon="network-tree" data-icon-size="20" data-i18n-title="top.devices" title="Devices &amp; monitoring"></button>
+      <button id="btn-status" class="btn icon hidden" data-icon="monitor" data-icon-size="20" data-i18n-title="ux.top.status" title="Status display: state of all devices on one page (new tab)"></button>
       <button id="btn-multiexec" class="btn icon" data-icon="zap" data-icon-size="20" data-i18n-title="top.multiexec" title="Macros, scripts &amp; Multi-Exec"></button>
       <button id="btn-firmware" class="btn icon" data-icon="hard-drive-download" data-icon-size="20" data-i18n-title="top.firmware" title="Firmware"></button>
       <span class="topbar-sep" aria-hidden="true"></span>
@@ -93,6 +94,7 @@
             <option value="status" data-i18n="dev.groupby.status">Status</option>
             <option value="vendor" data-i18n="dev.groupby.vendor">Vendor</option>
           </select>
+          <span class="tree-prob" id="side-tree-prob"></span>
           <button id="btn-side-dev-refresh" class="btn icon" data-icon="refresh-cw" data-icon-size="15" data-i18n-title="side.dev.refresh" title="Reload devices"></button>
           <button id="btn-side-dev-open" class="btn icon" data-icon="maximize" data-icon-size="15" data-i18n-title="side.dev.openmodal" title="Open Devices &amp; monitoring"></button>
         </div>
@@ -988,6 +990,7 @@
             <option value="status" data-i18n="dev.groupby.status">Status</option>
             <option value="vendor" data-i18n="dev.groupby.vendor">Vendor</option>
           </select>
+          <span class="tree-prob" id="dev-tree-prob"></span>
         </div>
         <div class="dev-tree-actions">
           <button class="btn small with-icon" id="btn-dev-new" data-icon="plus" data-i18n-title="dev.new.title" title="Add device manually"><span data-i18n="dev.new">Device</span></button>

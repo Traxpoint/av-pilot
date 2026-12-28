@@ -908,7 +908,7 @@ pub fn build_overview(
                 "severity": a.severity, "metric": a.metric, "label": a.label,
                 "text": a.text, "value": a.value, "unit": a.unit, "threshold": a.threshold,
                 "started": a.started, "updated": a.updated,
-                "acked_by": a.acked_by, "acked_at": a.acked_at,
+                "acked_by": a.acked_by, "acked_at": a.acked_at, "ack_note": a.ack_note,
             })
         })
         .collect();
@@ -1405,6 +1405,7 @@ mod tests {
             ended: None,
             acked_by: acked.then(|| "op".into()),
             acked_at: acked.then_some(200),
+            ack_note: None,
         }
     }
 

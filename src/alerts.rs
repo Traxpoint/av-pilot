@@ -256,6 +256,9 @@ pub struct Alert {
     pub ended: Option<i64>,
     pub acked_by: Option<String>,
     pub acked_at: Option<i64>,
+    /// Vermerk beim Quittieren (seit v1.93, optional, höchstens ACK_NOTE_MAX Zeichen)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ack_note: Option<String>,
 }
 
 /// Offene Alarme eines Geräts, zusammengefasst (Gerätebaum, Inventar, Geräteansicht).
@@ -1682,19 +1685,28 @@ pub async fn ack_alert(
     State(state): State<Arc<AppState>>,
     headers: axum::http::HeaderMap,
     AxPath(id): AxPath<i64>,
+    body: axum::body::Bytes,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let user = require_ack(&state, &headers)?;
+    // Optionaler Vermerk {"note": "…"}; ältere Aufrufer senden keinen Inhalt
+    let note = ack_note_from(&body);
     let st = state.clone();
     let u = user.clone();
-    let ok = tokio::task::spawn_blocking(move || st.devices.db.alert_ack(id, &u, now()))
-        .await
-        .map_err(|e| ApiError::internal(e.into()))?;
+    let n = note.clone();
+    let ok =
+        tokio::task::spawn_blocking(move || st.devices.db.alert_ack(id, &u, now(), n.as_deref()))
+            .await
+            .map_err(|e| ApiError::internal(e.into()))?;
     if !ok {
         return Err(ApiError::not_found(
             "Alarm nicht gefunden oder bereits quittiert",
         ));
     }
-    crate::api::audit_pub(&state, &headers, "alert.ack", &format!("Alarm {id}"));
+    let detail = match &note {
+        Some(n) => format!("Alarm {id}: {n}"),
+        None => format!("Alarm {id}"),
+    };
+    crate::api::audit_pub(&state, &headers, "alert.ack", &detail);
     if crate::peer::enabled() {
         let st = state.clone();
         if let Ok(Some(akey)) =
@@ -1714,6 +1726,24 @@ pub async fn ack_alert(
         None => false,
     };
     Ok(Json(json!({"ok": true, "rechecked": rechecked})))
+}
+
+/// Längste erlaubte Notiz beim Quittieren (Zeichen)
+pub const ACK_NOTE_MAX: usize = 200;
+
+/// Vermerk aus dem Anfrage-Inhalt lesen: getrimmt, ohne Steuerzeichen, gekürzt; leer = keiner.
+fn ack_note_from(body: &[u8]) -> Option<String> {
+    let v: serde_json::Value = serde_json::from_slice(body).ok()?;
+    let raw = v.get("note")?.as_str()?;
+    let clean: String = raw
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect::<String>()
+        .trim()
+        .chars()
+        .take(ACK_NOTE_MAX)
+        .collect();
+    (!clean.is_empty()).then_some(clean)
 }
 
 /// Konfiguration (nur Admins): Einstellungen, Regeln, Katalog, Vorlagen.

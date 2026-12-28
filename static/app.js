@@ -286,6 +286,7 @@ async function refreshAuthStatus() {
     $("#btn-oidc-login").classList.toggle("hidden", !st.oidc_enabled);
     // Geräte & Überwachung: alle Angemeldeten (Nicht-Admins nur lesend; Backend prüft ebenfalls)
     $("#btn-devices").classList.toggle("hidden", !(st.authenticated || st.open_access));
+    $("#btn-status").classList.toggle("hidden", !(st.authenticated || st.open_access));
     if ((st.authenticated || st.open_access) && !st.must_change_password) startAlertPolling();
     // Logging: nur Admins (Logs enthalten Benutzernamen/IP-Adressen; Backend prüft ebenfalls)
     $("#btn-logs").classList.toggle("hidden", !(st.open_access || (st.authenticated && S.isAdmin)));
@@ -1199,7 +1200,9 @@ async function loadState() {
   S.stateLoaded = true;
   renderTree();
   // Geräte-Reiter: Verbindungen haben sich evtl. geändert (Klick-Aktion je Gerät)
-  if (SIDE.tab === "devs") loadSideDevices(!SIDE.loaded);
+  // Geräte immer laden: die Startseite zeigt ihren Zustand (seit v1.93)
+  loadSideDevices(SIDE.tab === "devs" && !SIDE.loaded);
+  UX.renderHome();
   renderForwardsStatus();
   maybeAutoSetup();
 }
@@ -1484,6 +1487,7 @@ function renderTree() {
 
   if (S.connections.length === 0 && S.groups.length === 0) {
     root.appendChild(el("div", "empty-hint", t("side.empty")));
+    root.appendChild(UX.emptyActions([["plus", "top.new_conn.title", () => openConnModal(null)]]));
   }
 }
 
@@ -1548,6 +1552,7 @@ async function loadSideDevices(showErrors) {
     SIDE.loaded = true;
     applyCustomStds(r.custom_standards);
     renderSideDevTree();
+    UX.renderHome();
   } catch (e) {
     if (showErrors) {
       const tree = $("#side-dev-tree");
@@ -1564,6 +1569,7 @@ function syncSideDevices(list) {
   SIDE.devs = list;
   SIDE.loaded = true;
   if (SIDE.tab === "devs") renderSideDevTree();
+  UX.renderHome();
 }
 
 function renderSideDevTree() {
@@ -1606,6 +1612,7 @@ function webUrlOf(d) {
 }
 
 function openConnFor(c) {
+  UX.recentAdd(c.id);
   if ((c.protocol || "ssh") === "ssh" || c.protocol === "telnet") openTerminalTab(c);
   else openDesktopTab(c);
 }
@@ -5025,17 +5032,22 @@ function renderDevTree() {
 function drawDevTree(tree, opts) {
   tree.innerHTML = "";
   const { q, groupBy, collapsed } = opts;
-  const list = opts.list.filter((d) => devMatches(d, q)).sort((a, b) => a.name.localeCompare(b.name));
+  // Punkt 31: Störungen zuerst bzw. nur Störungen (Schalter über dem Baum, static/ux.js)
+  const first = UX.treeFirst(), only = UX.treeOnly();
+  const list = opts.list
+    .filter((d) => devMatches(d, q) && (!only || UX.devRank(d) < 3))
+    .sort((a, b) => (first ? UX.devRank(a) - UX.devRank(b) : 0) || a.name.localeCompare(b.name));
   if (!opts.list.length) {
     tree.appendChild(el("div", "muted dev-empty", t("dev.empty")));
+    if (S.isAdmin) tree.appendChild(UX.emptyActions([["radar", "ux.empty.discover", () => openDiscoveryModal()], ["plus", "dev.new.title", async () => { await openDevicesModal("devices"); $("#btn-dev-new").click(); }]]));
     return;
   }
   if (!list.length) {
-    tree.appendChild(el("div", "muted dev-empty", t("dev.nomatch")));
+    tree.appendChild(el("div", "muted dev-empty", t(only && !q ? "ux.tree.noproblems" : "dev.nomatch")));
     return;
   }
   const root = buildDevTree(list, groupBy);
-  const sortedChildren = (n) => [...n.children.values()].sort((a, b) => a.name.localeCompare(b.name));
+  const sortedChildren = (n) => [...n.children.values()].sort((a, b) => (first ? UX.nodeRank(a) - UX.nodeRank(b) : 0) || a.name.localeCompare(b.name));
   const draw = (node, parent, depth) => {
     for (const c of sortedChildren(node)) {
       const head = el("div", "dev-node");
@@ -5046,7 +5058,7 @@ function drawDevTree(tree, opts) {
       head.setAttribute("aria-expanded", open ? "true" : "false");
       head.title = t(open ? "dev.node.collapse" : "dev.node.expand");
       const std = groupBy === "standard" ? AV_STANDARDS.find((s) => s.label === c.name) : null;
-      head.innerHTML = icon(open ? "chevron-down" : "chevron-right", 14) + (std ? `<span class="av-dot ${avCls(std.key)}">${icon(std.icon, 14)}</span>` : icon(open ? "folder-open" : "folder", 15)) + `<span class="dev-node-name">${esc(c.name)}</span><span class="dev-count">${countDevices(c)}</span>`;
+      head.innerHTML = icon(open ? "chevron-down" : "chevron-right", 14) + (std ? `<span class="av-dot ${avCls(std.key)}">${icon(std.icon, 14)}</span>` : icon(open ? "folder-open" : "folder", 15)) + `<span class="dev-node-name">${esc(c.name)}</span>${UX.rollBadge(c)}<span class="dev-count">${countDevices(c)}</span>`;
       const toggle = () => {
         if (collapsed.has(c.path)) collapsed.delete(c.path);
         else collapsed.add(c.path);
@@ -5119,7 +5131,8 @@ function renderDevDetail() {
   if (DEV.view === "statusboard") return renderStatusboardView(pane);
   const d = DEV.view === "new" ? { id: null, name: "", host: "", group: "", standards: [], evidence: [], snmp: { enabled: false, version: "v2c", port: 161, auth: "sha256", privp: "aes", poll_interval: 300, poll_inherit: true, v3_user: "", context: "" }, access: {}, monitor: {}, standards_manual: [], standards_excluded: [] } : DEV.list.find((x) => x.id === DEV.sel);
   if (!d) {
-    pane.appendChild(el("div", "muted dev-placeholder", t("dev.select")));
+    // Ohne Auswahl: Zustand aller Geräte statt einer leeren Fläche (Punkt 44)
+    UX.overview(pane, DEV.list, { where: "window" });
     return;
   }
   // Kopf
@@ -6935,6 +6948,8 @@ async function pollAlertSummary() {
     // das Symbol, bis ein neuer Alarm auftritt (oder einer eskaliert).
     const cu = s.critical_unacked ?? s.critical ?? 0;
     const wu = s.warning_unacked ?? s.warning ?? 0;
+    UX.alertSum = { crit: cu, warn: wu };
+    UX.renderHome();
     const n = cu + wu;
     for (const id of ["#btn-devices", "#btn-dev-alerts", "#side-tab-devs", "#win-dev-task"]) {
       const b = $(id);
@@ -7100,18 +7115,21 @@ function alertTable(alerts, ro, reload, showDevice = true) {
   for (const a of alerts) {
     const row = el("tr", a.ended ? "alert-ended" : a.acked_at ? "alert-acked" : "");
     const base = (a.metric || "").split(":")[0];
-    const val = a.text || fmtMetric(a.value, a.unit);
+    // Ausfall in Klartext statt „1“ (Punkt 35); Instanz nur zeigen, wenn sie etwas Neues sagt
+    const val = base === "down" ? t("dev.status.down") : a.text || fmtMetric(a.value, a.unit);
+    const sameLabel = a.label && a.label.trim().toLowerCase() === metricName(a.metric).trim().toLowerCase();
     const thr = a.threshold != null && !["down", "reboot", "fan", "psu", "poe_fault", "ptp_fault", "igmp_querier", "link_lost"].includes(base) ? ` <span class="muted small">(${esc(t("alert.thr"))} ${esc(fmtMetric(a.threshold, a.unit))})</span>` : "";
     const dur = (a.ended || Date.now() / 1000) - a.started;
     const durTxt = dur < 3600 ? `${Math.max(1, Math.round(dur / 60))} min` : dur < 86400 ? `${(dur / 3600).toFixed(1)} h` : `${(dur / 86400).toFixed(1)} d`;
     row.innerHTML = `<td>${a.ended ? `<span class="sev-pill sev-ok">${esc(t("alert.ended"))}</span>` : sevPill(a.severity)}${a.peak > a.severity && !a.ended ? "" : ""}</td>` +
       (showDevice ? `<td><a href="#" class="alert-dev">${esc(a.device_name)}</a></td>` : "") +
-      `<td class="alert-what"><b>${esc(metricName(a.metric))}</b>${a.label ? `<div class="muted small">${esc(a.label)}</div>` : ""}</td>` +
+      `<td class="alert-what"><b>${esc(metricName(a.metric))}</b>${a.label && !sameLabel ? `<div class="muted small">${esc(a.label)}</div>` : ""}</td>` +
       `<td class="alert-val">${esc(val)}${thr}</td>` +
       `<td class="alert-since">${esc(fmtTime(a.started))}<div class="muted small">${esc(a.ended ? t("alert.duration", { d: durTxt }) : t("alert.open_for", { d: durTxt }))}</div></td><td class="alert-ack"></td>`;
     const ackTd = row.querySelector(".alert-ack");
     if (a.acked_at) {
-      ackTd.innerHTML = `<span class="alarm-mark ack">${inlineIcon("check-check", 14)} ${esc(a.acked_by || "")}</span><div class="muted small">${esc(fmtTime(a.acked_at))}</div>`;
+      ackTd.innerHTML = `<span class="alarm-mark ack">${inlineIcon("check-check", 14)} ${esc(a.acked_by || "")}</span><div class="muted small">${esc(fmtTime(a.acked_at))}</div>` +
+        (a.ack_note ? `<div class="alert-note small">${esc(a.ack_note)}</div>` : "");
     } else if (!ro && !a.ended) {
       const b = iconButton("btn small with-icon", "check", t("alert.ack.title"), t("alert.ack"));
       b.onclick = async () => {
@@ -7120,7 +7138,7 @@ function alertTable(alerts, ro, reload, showDevice = true) {
         const lbl = b.querySelector("span:last-child");
         if (lbl) lbl.textContent = t("alert.ack.checking");
         try {
-          const r = await api(`/api/alerts/${a.id}/ack`, { method: "POST" });
+          const r = await api(`/api/alerts/${a.id}/ack`, { method: "POST", json: { note: UX.ackNote() } });
           toast(t(r && r.rechecked ? "alert.ack.rechecked" : "alert.ack.done"), "ok");
           reload();
           pollAlertSummary();
@@ -7377,7 +7395,8 @@ function renderAlertView(pane) {
         list.appendChild(el("div", "muted dev-placeholder", t(DEV.alertMode === "active" ? "alert.none" : "alert.none.all")));
         return;
       }
-      list.appendChild(alertTable(r.alerts, r.read_only, load));
+      // Filter, Vermerk und Sammel-Quittieren (Punkt 36, static/ux.js)
+      UX.alertTools(list, r.alerts, r.read_only || DEV.alertMode !== "active", load, (rows) => alertTable(rows, r.read_only, load));
     } catch (e) {
       list.innerHTML = "";
       list.appendChild(el("div", "err", e.message));
