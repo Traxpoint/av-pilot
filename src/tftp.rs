@@ -2,6 +2,7 @@
 //!
 //! - Nur RRQ (Lesen): WRQ wird mit ERROR "write not allowed" abgelehnt
 //! - Octet-Mode, blksize (8–1428) und tsize-Option (RFC 2348/2349)
+//! - Dateien über 65535 Blöcke: Blocknummer läuft auf 0 über und zählt weiter
 //! - Pro Session eigener UDP-Socket (eigene TID), Timeout + bis zu 5 Retransmits
 //! - Subnet-Allowlist (CIDR), Audit-Eintrag pro Download
 //! - Pfade: <typ>/<version>/<datei> oder <typ>/current/<datei> (current-Pointer)
@@ -17,7 +18,8 @@ use tokio::net::UdpSocket;
 use crate::models::FirmwareFile;
 use crate::state::AppState;
 
-const MAX_FILE_BYTES: usize = 256 * 1024 * 1024;
+/// Größte Datei: dieselbe Grenze wie beim Firmware-Upload (vorher 256 MB, Upload 512 MB).
+const MAX_FILE_BYTES: usize = crate::FIRMWARE_MAX_BYTES as usize;
 const TIMEOUT_MS: u64 = 700;
 const MAX_RETRIES: u32 = 5;
 /// Gleichzeitige Übertragungen gesamt / pro Client-IP. UDP-Absender lassen sich
@@ -367,10 +369,9 @@ async fn send_file(
         if len < blksize {
             break;
         }
+        // Nach Block 65535 zählt die Blocknummer bei 0 weiter (übliche Erweiterung für
+        // Dateien über 65535 Blöcke; vorher endete die Übertragung hier still mit „Erfolg“).
         block = block.wrapping_add(1);
-        if block == 0 {
-            break;
-        }
     }
     Ok(())
 }
@@ -447,6 +448,50 @@ mod tests {
             "10.0.0.0".parse().unwrap(),
             8
         ));
+    }
+
+    /// Datei mit mehr als 65535 Blöcken: Blocknummer läuft über, alle Bytes kommen an.
+    #[tokio::test]
+    async fn block_number_rolls_over() {
+        let blk = 8usize;
+        let total = blk * 65_540 + 3;
+        let dir = std::env::temp_dir().join(format!("avp-tftp-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("fw.bin");
+        let data: Vec<u8> = (0..total).map(|i| (i % 251) as u8).collect();
+        std::fs::write(&path, &data).unwrap();
+        let file = std::fs::File::open(&path).unwrap();
+        let server = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let client = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let peer = client.local_addr().unwrap();
+        let recv = tokio::spawn(async move {
+            let mut got: Vec<u8> = Vec::new();
+            let mut expect: u16 = 1;
+            let mut wrapped = false;
+            let mut buf = [0u8; 64];
+            loop {
+                let (n, from) = client.recv_from(&mut buf).await.unwrap();
+                assert_eq!(&buf[..2], &[0, 3]);
+                let block = ((buf[2] as u16) << 8) | buf[3] as u16;
+                if block == expect {
+                    got.extend_from_slice(&buf[4..n]);
+                    expect = expect.wrapping_add(1);
+                    wrapped |= block == 0;
+                }
+                client.send_to(&[0, 4, buf[2], buf[3]], from).await.unwrap();
+                if block.wrapping_add(1) == expect && n - 4 < 8 {
+                    return (got, wrapped);
+                }
+            }
+        });
+        send_file(&server, peer, &file, total, blk, false, &[])
+            .await
+            .unwrap();
+        let (got, wrapped) = recv.await.unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(wrapped, "Blocknummer 0 nach 65535 erwartet");
+        assert_eq!(got.len(), total);
+        assert!(got == data);
     }
 
     #[test]

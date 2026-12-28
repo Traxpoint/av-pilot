@@ -7,7 +7,7 @@ Die Unit-Tests stehen direkt im Quelltext (`#[cfg(test)] mod tests` am Ende jede
 Sie laufen ohne Netz und ohne externe Dienste mit `cargo test --locked` (Stufe `unit`).
 Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Test im jeweiligen Modul.
 
-**Anzahl:** 364 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
+**Anzahl:** 365 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
 
 | Modul | Bereich | Tests |
 |---|---|---|
@@ -62,7 +62,7 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`streams`](#streams) |  | 7 |
 | [`sync`](#sync) | Sperren ohne Vergiftung (lk/rd/wr) | 2 |
 | [`telnet`](#telnet) | Telnet: IAC-Filter, Login-Erkennung | 5 |
-| [`tftp`](#tftp) | TFTP-Server: Anfragen, Pfade, Sitzungsgrenzen | 5 |
+| [`tftp`](#tftp) | TFTP-Server: Anfragen, Pfade, Sitzungsgrenzen | 6 |
 | [`trapmail`](#trapmail) | Trap-Mails: Filter, Drosselung | 5 |
 | [`vault`](#vault) | Tresor: AES-GCM, Schlüsselableitung, Team-Schlüssel | 9 |
 | [`vnc`](#vnc) | VNC/RFB: Größenprüfungen, Kodierungen | 10 |
@@ -765,6 +765,7 @@ Datei: [`src/tftp.rs`](../../src/tftp.rs) – TFTP-Server: Anfragen, Pfade, Sitz
 
 | Test | Geprüftes Verhalten |
 |---|---|
+| `block_number_rolls_over` | TFTP: Datei mit mehr als 65535 Blöcken kommt vollständig an (Blocknummer zählt bei 0 weiter) |
 | `cidr_matching` | TFTP-Freigabeliste (TFTP_ALLOW) |
 | `packet_encoding` | TFTP-Pakete (DATA/ACK/ERROR/OACK) |
 | `part_validation` | TFTP-Pfadteile werden geprüft (kein ../) |

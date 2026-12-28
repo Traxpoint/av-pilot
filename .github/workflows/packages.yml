@@ -78,7 +78,7 @@ jobs:
           mkdir -p "/tmp/$d"
           cp target/release/av-pilot packaging/linux/av-pilot-starten.sh \
              packaging/linux/install-desktop.sh \
-             packaging/LIESMICH.txt packaging/README.txt LICENSE "/tmp/$d/"
+             packaging/LIESMICH.txt packaging/README.txt LICENSE THIRD-PARTY-LICENSES.txt "/tmp/$d/"
           cp -r packaging/linux/icons "/tmp/$d/icons"
           cp packaging/linux/av-pilot.service "/tmp/$d/av-pilot.service.example"
           tar -C /tmp -czf "dist/$d.tar.gz" "$d"

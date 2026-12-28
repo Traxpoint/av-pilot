@@ -684,6 +684,8 @@ fn app_routes(state: Arc<AppState>) -> Router {
         .route("/api/sshca/setup", post(sshca::api_setup))
         .route("/api/sshca/issued/{serial}/revoke", post(sshca::api_revoke))
         .route("/ssh-ca/{name}", get(sshca::public_file))
+        // Lizenz- und Urheberhinweise der enthaltenen Fremdkomponenten (öffentlich, wie LICENSE)
+        .route("/third-party-licenses.txt", get(third_party_licenses))
         .route("/ca.crt", get(ca::public_root))
         .route("/ca.der", get(ca::public_root))
         .route("/ca.crl", get(ca::public_crl))
@@ -1080,6 +1082,20 @@ async fn auth_middleware(
         }
     }
     next.run(req).await
+}
+
+/// Lizenztexte der Fremdkomponenten (THIRD-PARTY-LICENSES.txt, erzeugt von
+/// scripts/third-party-licenses.py) – fest eingebaut, damit sie jedes ausgelieferte
+/// Programm begleiten (auch das Image ohne Shell).
+async fn third_party_licenses() -> Response {
+    (
+        [
+            (header::CONTENT_TYPE, "text/plain; charset=utf-8"),
+            (header::CACHE_CONTROL, "public, max-age=3600"),
+        ],
+        include_str!("../THIRD-PARTY-LICENSES.txt"),
+    )
+        .into_response()
 }
 
 async fn health_live() -> Response {

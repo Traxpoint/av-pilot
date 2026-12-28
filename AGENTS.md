@@ -474,4 +474,9 @@ Ausnahme nur clientseitig: der kleine Player-Helfer für „Streams ansehen“ (
 - `Session` (ssh2) ist `Send` aber nicht `Sync` → nie über Threads teilen;
   jede Terminal-Sitzung/Tunnel/SFTP-Anfrage nutzt eine eigene Session.
 - Fehler: `anyhow` im Backend; HTTP-Fehler als JSON `{"error": "..."}` (deutsch).
-- Lizenzheader/Lizenz (GPL-3.0) beibehalten; Third-Party-Lizenzen in README.md pflegen.
+- Lizenzheader/Lizenz (GPL-3.0) beibehalten; Third-Party-Lizenzen in README.md pflegen. Nach jeder Änderung an
+  Cargo.lock (neue/aktualisierte Crates) oder static/vendor: `python3 scripts/third-party-licenses.py` ausführen und
+  THIRD-PARTY-LICENSES.txt mit einchecken (CI-Job „Format + Clippy“ prüft mit `--check`; ein reiner Versionssprung von
+  AV Pilot ändert den Fingerabdruck nicht). Die Datei ist per include_str! eingebaut (GET /third-party-licenses.txt, öffentlich),
+  liegt im Image unter /licenses/ und in den Paketen unter /usr/share/doc/av-pilot/. Neue Datei in static/vendor = Lizenztext
+  daneben legen und in VENDOR im Skript eintragen.

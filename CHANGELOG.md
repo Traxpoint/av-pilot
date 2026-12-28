@@ -6,6 +6,17 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.88.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.88.1) – 2026-12-28
+
+Fixes from the code review before the first public release / Korrekturen aus dem Code Review vor dem ersten öffentlichen Release
+
+- **SVSI:** Eine XML-Antwort ohne Modell und Seriennummer (auch ein einzelnes Discovery-Paket an UDP 50019) ließ die Auswertung abstürzen: Der Discovery-Scan brach ab, das Gerät wurde nicht mehr überwacht. Behoben, mit Testfall.
+- **TFTP:** Firmware mit mehr als 65535 Blöcken (ab etwa 32 MB bei Blockgröße 512) wurde nach Block 65535 abgebrochen und trotzdem als „abgeschlossen“ protokolliert. Die Blocknummer zählt jetzt bei 0 weiter, wie es gängige TFTP-Clients erwarten. Größte Datei jetzt 512 MB wie beim Upload (vorher 256 MB).
+- **Lizenzen:** Neue Datei `THIRD-PARTY-LICENSES.txt` mit den Lizenz- und Urheberhinweisen aller enthaltenen Fremdkomponenten (Rust-Bibliotheken, OpenSSL, libssh2, xterm.js, qrcode-generator, Lucide). Sie liegt im Container-Image unter `/licenses/`, in den Linux-Paketen unter `/usr/share/doc/av-pilot/` und ist in der Oberfläche unter Hilfe → Info verlinkt (`/third-party-licenses.txt`). Fehlende Lizenztexte für xterm.js, das Fit-Addon und qrcode-generator in `static/vendor/` ergänzt.
+- **SVSI:** an XML reply without model and serial number (even a single discovery packet to UDP 50019) crashed the parser: the discovery scan aborted and the device was no longer monitored. Fixed, with a test.
+- **TFTP:** firmware with more than 65535 blocks (from about 32 MB at block size 512) was cut off after block 65535 and still logged as "done". The block number now continues at 0, as common TFTP clients expect. Largest file is now 512 MB as for uploads (was 256 MB).
+- **Licences:** new file `THIRD-PARTY-LICENSES.txt` with the licence and copyright notices of all third-party components (Rust libraries, OpenSSL, libssh2, xterm.js, qrcode-generator, Lucide). It ships in the container image under `/licenses/`, in the Linux packages under `/usr/share/doc/av-pilot/` and is linked in the UI under Help → About (`/third-party-licenses.txt`). Added the missing licence texts for xterm.js, the fit addon and qrcode-generator in `static/vendor/`.
+
 ## [1.87.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.87.0) – 2026-12-26
 
 Libraries on current major versions (stage 2) / Bibliotheken auf aktuellen Hauptversionen (Stufe 2)
