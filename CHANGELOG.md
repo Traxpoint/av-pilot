@@ -21,6 +21,95 @@ Colours change after acknowledging an alert, everywhere / Farben ändern sich na
 - **Open alerts outside the status display too:** device tree, sidebar, device view and inventory list show an alert mark next to the reachability dot: red bell (critical open), yellow triangle (warning open), blue double check (acknowledged). Until now a device with an open threshold alert looked green and fine there. The inventory list gains the column "Alert" and the totals "Alert open" and "Acknowledged" (also in CSV and PDF).
 - No change to data or configuration.
 
+## [1.90.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.90.0) – 2026-12-28
+
+Consistent user guidance (user audit, findings 2–9) / Einheitliche Nutzerführung (Nutzeraudit, Punkte 2–9)
+
+- **Eigene Dialoge statt Browser-Fenster:** Alle 55 Rückfragen und 11 Eingaben (Löschen, Passwort-Abfrage, Ordnername, Kopieren, Zielauswahl …) erscheinen jetzt als Dialoge der App, in der Sprache der Oberfläche, mit eindeutigen Knöpfen; Löschen und andere endgültige Schritte haben einen roten Knopf. Esc bricht ab, Enter bestätigt.
+- **Benutzer bearbeiten:** ein Dialog mit Benutzername und Schalter „Konto aktiv“. Vorher fragte ein Browser-Fenster nach dem Status, und „Abbrechen“ deaktivierte den Benutzer.
+- **Ungespeicherte Eingaben:** Esc, ×, „Abbrechen“ und ein Wechsel zu einem anderen Gerät fragen nach, bevor Änderungen in Verbindungen, Gruppen, Benutzern, Makros, Geräte-APIs, Einstellungen oder Gerätedaten verworfen werden.
+- **Gerät anklicken:** zeigt das Gerät überall zuerst nur zum Ansehen; „Bearbeiten“ schaltet die Felder frei. Fenster und Geräteansicht haben dieselben Schnellaktionen (Verbinden, Weboberfläche, Geräteansicht, Daten bearbeiten).
+- **Nur erlaubte Knöpfe:** Bearbeiten und Löschen erscheinen in der Seitenleiste nur noch bei Verbindungen und Gruppen, die man ändern darf (auch Strg+E und Entf). In der Alarmliste steht „Kein Recht“ statt eines Strichs; Firmware zeigt Nicht-Admins einen Hinweis „Nur lesen“.
+- **Fehlermeldungen des Servers in der Sprache der Oberfläche:** rund 500 Meldungen (z. B. „Name darf nicht leer sein“) erscheinen jetzt in allen elf Sprachen, auch Statuszeilen im Terminal und in RDP/VNC. Das Prüfskript `scripts/i18n/server-messages.py --check` meldet neue Texte ohne Übersetzung in einer der Sprachen.
+- **Persönliche Einstellungen an einem Ort:** Sprache jetzt im Nutzermenü neben Darstellung und Barrierefreiheit, dazu „Mein Konto“ (Passwort, Zwei-Faktor). Der Reiter „Persönlich“ in der Hilfe entfällt. In den Einstellungen springen Knöpfe zu Logging, Traps, Firmware, Sicherung und Benutzern; beim E-Mail-Server zeigen Knöpfe, wo die Empfänger für Trap- und Alarm-E-Mails eingestellt werden.
+- **Hilfe:** Die Anleitungen in der F1-Hilfe tragen dieselben Nummern wie im Handbuch (docs/anleitungen) und stehen in dieser Reihenfolge.
+- **Own dialogs instead of browser windows:** all 55 confirmations and 11 prompts (delete, password, folder name, copy, choose target …) are now app dialogs in the interface language with clear buttons; deleting and other final steps have a red button. Esc cancels, Enter confirms.
+- **Edit user:** one dialog with user name and an “Account enabled” switch. Before, a browser window asked for the status and “Cancel” disabled the user.
+- **Unsaved input:** Esc, ×, “Cancel” and switching to another device ask before changes to connections, groups, users, macros, device APIs, settings or device data are discarded.
+- **Clicking a device:** shows the device everywhere first for viewing only; “Edit” unlocks the fields. Window and device view have the same quick actions (connect, web interface, device view, edit data).
+- **Only permitted buttons:** edit and delete appear in the sidebar only for connections and groups you may change (also Ctrl+E and Delete). The alarm list shows “No right” instead of a dash; Firmware shows non-admins a “Read only” note.
+- **Server error messages in the interface language:** about 500 messages (e.g. “Name must not be empty”) now appear in all eleven languages, including status lines in the terminal and in RDP/VNC. The check `scripts/i18n/server-messages.py --check` reports new texts missing a translation in any language.
+- **Personal settings in one place:** language now in the user menu next to appearance and accessibility, plus “My account” (password, two-factor). The “Personal” tab in the help is gone. In Settings, buttons jump to logging, traps, firmware, backup and users; the e-mail server shows where the recipients of trap and alarm e-mails are set.
+- **Help:** the guides in the F1 help have the same numbers as in the manual (docs/anleitungen) and are listed in that order.
+
+
+## [1.89.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.89.0) – 2026-12-28
+
+Free ports chosen automatically on port conflicts / Freie Ports bei Portkonflikten automatisch wählen
+
+- **Automatische Portwahl:** Vor dem Start prüft AV Pilot die Ports von Weboberfläche, HTTPS (Modus both), TFTP, SFTP und SNMP-Trap-Empfänger. Ist ein Port von einer anderen App belegt, braucht er Administratorrechte, ist er schon für einen anderen eigenen Dienst vorgesehen oder sperren ihn Browser (nur Oberfläche), nimmt AV Pilot den bestmöglichen freien Port: Ausweichport vom letzten Start, dann die üblichen Ausweichports des Dienstes, dann einen kleinen Bereich. Ports unter 1024 und Ports verbreiteter Fremddienste werden nie gewählt. Werden TFTP/SFTP erst später gestartet und ist der Port inzwischen belegt, ziehen alle Instanzen gemeinsam auf einen freien Port um.
+- **Einstellen von Hand bleibt möglich:** `PORT`, `TLS_PORT`, `TFTP_SERVER_PORT`, `SFTP_SERVER_PORT`, `SNMP_TRAP_PORT` gelten weiter, solange der Port frei ist. Neue Einstellung `PORT_AUTO` (Standard `on`); `off` = Ports genau wie eingestellt, Konflikte nur melden.
+- **Einrichtungsassistent, neuer Schritt „Ports der Dienste“:** je Dienst eingestellter und tatsächlicher Port, der Grund einer Anpassung in verständlicher Sprache und was zu tun ist (z. B. Trap-Ziel an den Geräten); erklärt auch, warum AV Pilot schon im Standard nicht 443/80, 22, 69 und 162 nutzt. Neue Anpassungen öffnen den Assistenten bei diesem Schritt erneut, bis ein Admin sie bestätigt. Texte in allen elf Sprachen.
+- **Belegter Port der Oberfläche:** AV Pilot beendet sich nicht mehr still mit Exit-Code 0, sondern mit Fehlermeldung (Hinweis auf `PORT_AUTO`/anderen Port) im Log und Exit-Code 1.
+- Ergebnis in `/data/ports.json` (auch für `av-pilot healthcheck`), Einträge `ports.changed`/`ports.conflict` im App-Log; Firmware-Aufträge, Download-Adressen, Desktop-Menü-Adresse nutzen den tatsächlichen Port.
+- **Automatic port choice:** before starting, AV Pilot checks the ports of the web interface, HTTPS (mode both), TFTP, SFTP and the SNMP trap receiver. If a port is used by another app, needs administrator rights, is already set for another own service or is blocked by browsers (interface only), AV Pilot takes the best free port: the replacement port of the last start, then the usual replacement ports of the service, then a small range. Ports below 1024 and ports of common third-party services are never chosen. If TFTP/SFTP start later and the port has been taken meanwhile, all instances move to a free port together.
+- **Setting ports by hand stays possible:** `PORT`, `TLS_PORT`, `TFTP_SERVER_PORT`, `SFTP_SERVER_PORT`, `SNMP_TRAP_PORT` still apply as long as the port is free. New setting `PORT_AUTO` (default `on`); `off` = use the ports exactly as set and only report conflicts.
+- **Setup wizard, new step "Ports of the services":** per service the set and the actual port, the reason for a change in plain words and what to do (e.g. trap target on the devices); also explains why AV Pilot does not use 443/80, 22, 69 and 162 even by default. New changes reopen the wizard at this step until an admin confirms them. Texts in all eleven languages.
+- **Interface port in use:** AV Pilot no longer exits silently with exit code 0, but with an error message (hint to `PORT_AUTO`/another port) in the log and exit code 1.
+- Result in `/data/ports.json` (also for `av-pilot healthcheck`), entries `ports.changed`/`ports.conflict` in the app log; firmware jobs, download addresses and the desktop menu address use the actual port.
+## [1.88.2](https://github.com/Traxpoint/av-pilot/releases/tag/v1.88.2) – 2026-12-28
+
+Security hardening before the first public release / Sicherheitshärtung vor dem ersten öffentlichen Release
+
+- **Benutzer löschen/umbenennen:** Verbindungen, Schlüssel, Makros und Ordner eines gelöschten Benutzers gehen an den löschenden Admin, der persönliche Tresor wird entfernt; beim Umbenennen ziehen Besitz und Tresor mit. Einträge, deren Besitzer es nicht mehr gibt, gehen beim Start einmalig an den ersten Admin (Audit-Eintrag `owner.release`).
+- **Login-Bremse:** Die Sperre je Benutzer gilt jetzt pro Absenderadresse (Web und SFTP). Die Grenze je Adresse bleibt.
+- **`/healthz`:** Einzelheiten (Version, Aufgaben, Partner, Inventar) nur noch für angemeldete Admins; ohne Anmeldung wie bisher Zustand und Namen der Prüfungen. Der Docker-HEALTHCHECK (`/health`) ist nicht betroffen.
+- **Trap-Weiterleitung an den Partner (PEER_TRAPS=relay):** nur noch Pakete, die die Eingangsprüfung bestanden haben, und höchstens 8 Weiterleitungen gleichzeitig. Empfangsfehler am Trap-Port drehen nicht mehr ohne Pause.
+- **Einmal-Tickets:** WebSocket-/Download-Tickets und der Anmelde-Code der OIDC-Anmeldung sind getrennte Arten.
+- **Weiterleitungen:** `/api/forwards` zeigt nur Weiterleitungen von Verbindungen, die der Benutzer sehen darf.
+- **Dateirechte:** Der Prozess legt neue Dateien nur für den eigenen Benutzer an (umask 077); vorhandene Unterverzeichnisse und SQLite-Begleitdateien im Datenverzeichnis werden beim Start angepasst.
+- **Selbstsigniertes Zertifikat:** neu erzeugte Zertifikate gelten 10 Jahre (vorher 1975 bis 4096) und werden nach 9 Jahren beim Start erneuert. Vorhandene Zertifikate bleiben, bis sich die Adressen ändern.
+- **Redundanz:** Partner-Anfragen mit der eigenen Knoten-ID werden abgewiesen (außer dem Heartbeat, der die doppelte ID meldet).
+- **SSH-CA:** Der Anmeldename `root` wird nicht mehr automatisch zum Principal (weiter möglich über eine Rolle). Das Einrichtungsskript legt seine Zwischendatei neben der sshd-Konfiguration an statt in `/tmp`.
+- **Linux-Pakete:** zusätzliche systemd-Härtung (Kernel-, cgroup- und Namespace-Schutz, UMask 0077); `install-desktop.sh` ohne Zwischendatei in `/tmp`.
+- **`security.txt`:** nur noch der vertrauliche Meldeweg.
+- **Build:** Fremd-Actions auf Commit-Hashes festgelegt, `security.yml` mit Leserechten, rustup und nfpm mit Prüfsumme.
+- **Deleting/renaming users:** connections, keys, macros and folders of a deleted user pass to the deleting admin, the personal vault is removed; on rename, ownership and vault move along. Entries whose owner no longer exists pass to the first admin once at startup (audit entry `owner.release`).
+- **Login throttling:** the per-user lock now applies per source address (web and SFTP). The per-address limit stays.
+- **`/healthz`:** details (version, tasks, partner, inventory) only for signed-in admins; without sign-in still state and names of the checks. The Docker HEALTHCHECK (`/health`) is not affected.
+- **Trap relay to the partner (PEER_TRAPS=relay):** only packets that passed the intake check, and at most 8 relays at a time. Receive errors on the trap port no longer spin without a pause.
+- **One-time tickets:** WebSocket/download tickets and the OIDC sign-in code are separate kinds.
+- **Forwards:** `/api/forwards` lists only forwards of connections the user may see.
+- **File permissions:** the process creates new files for its own user only (umask 077); existing subdirectories and SQLite side files in the data directory are adjusted at startup.
+- **Self-signed certificate:** newly created certificates are valid for 10 years (was 1975 to 4096) and are renewed at startup after 9 years. Existing certificates stay until the addresses change.
+- **Redundancy:** partner requests carrying the node's own ID are rejected (except the heartbeat, which reports the duplicate ID).
+- **SSH CA:** the sign-in name `root` no longer becomes a principal automatically (still possible via a role). The setup script keeps its intermediate file next to the sshd configuration instead of in `/tmp`.
+- **Linux packages:** additional systemd hardening (kernel, cgroup and namespace protection, UMask 0077); `install-desktop.sh` without an intermediate file in `/tmp`.
+- **`security.txt`:** only the confidential reporting channel.
+- **Build:** third-party actions pinned to commit hashes, `security.yml` with read permissions, rustup and nfpm verified by checksum.
+## [1.88.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.88.1) – 2026-12-28
+
+Fixes from the code review before the first public release / Korrekturen aus dem Code Review vor dem ersten öffentlichen Release
+
+- **SVSI:** Eine XML-Antwort ohne Modell und Seriennummer (auch ein einzelnes Discovery-Paket an UDP 50019) ließ die Auswertung abstürzen: Der Discovery-Scan brach ab, das Gerät wurde nicht mehr überwacht. Behoben, mit Testfall.
+- **TFTP:** Firmware mit mehr als 65535 Blöcken (ab etwa 32 MB bei Blockgröße 512) wurde nach Block 65535 abgebrochen und trotzdem als „abgeschlossen“ protokolliert. Die Blocknummer zählt jetzt bei 0 weiter, wie es gängige TFTP-Clients erwarten. Größte Datei jetzt 512 MB wie beim Upload (vorher 256 MB).
+- **Lizenzen:** Neue Datei `THIRD-PARTY-LICENSES.txt` mit den Lizenz- und Urheberhinweisen aller enthaltenen Fremdkomponenten (Rust-Bibliotheken, OpenSSL, libssh2, xterm.js, qrcode-generator, Lucide). Sie liegt im Container-Image unter `/licenses/`, in den Linux-Paketen unter `/usr/share/doc/av-pilot/` und ist in der Oberfläche unter Hilfe → Info verlinkt (`/third-party-licenses.txt`). Fehlende Lizenztexte für xterm.js, das Fit-Addon und qrcode-generator in `static/vendor/` ergänzt.
+- **Firmware-Installation:** Ein SSH-Befehl, der viel auf die Fehlerausgabe schreibt, blieb bis zum Zeitlimit hängen; Fehlerzeilen erscheinen jetzt laufend im Protokoll (ohne den Vorsatz `[stderr]`). Das Protokoll wird höchstens einmal pro Sekunde gespeichert statt je Zeile, die Namensauflösung blockiert andere Aufträge nicht mehr. Ein intern abgebrochener Auftrag wird als fehlgeschlagen beendet und belegt keinen Platz mehr. Antworten von Geräten werden schon beim Lesen begrenzt.
+- **TFTP:** Doppelte oder fremde Pakete lösen kein erneutes Senden mehr aus; meldet das Gerät einen Fehler, endet die Übertragung sofort. Kurze Pause bei dauerhaftem Empfangsfehler.
+- **Stream-Player-Helfer:** Linux/macOS lehnte SDP-Beschreibungen mit Umlauten im Namen ab; Windows öffnete Streams nicht, deren Name mit `\` endet. Die Helfer-Pakete bitte neu herunterladen.
+- **Wiederherstellung:** Wird das Einspielen einer Sicherung unterbrochen (Stromausfall), setzt der nächste Start fort, statt den Zwischenstand zu verwerfen.
+- **Zugriffsliste `WEB_ALLOW`:** Eine nicht lesbare Client-Adresse wird abgewiesen. Scheitert der Firmware-Download eines Geräts an der Liste, steht das jetzt im Log.
+- **SSH-CA-Einrichtungsskript:** erkennt vorhandene Einträge auch hinter Tabulatoren.
+- **SVSI:** an XML reply without model and serial number (even a single discovery packet to UDP 50019) crashed the parser: the discovery scan aborted and the device was no longer monitored. Fixed, with a test.
+- **TFTP:** firmware with more than 65535 blocks (from about 32 MB at block size 512) was cut off after block 65535 and still logged as "done". The block number now continues at 0, as common TFTP clients expect. Largest file is now 512 MB as for uploads (was 256 MB).
+- **Licences:** new file `THIRD-PARTY-LICENSES.txt` with the licence and copyright notices of all third-party components (Rust libraries, OpenSSL, libssh2, xterm.js, qrcode-generator, Lucide). It ships in the container image under `/licenses/`, in the Linux packages under `/usr/share/doc/av-pilot/` and is linked in the UI under Help → About (`/third-party-licenses.txt`). Added the missing licence texts for xterm.js, the fit addon and qrcode-generator in `static/vendor/`.
+- **Firmware installation:** an SSH command writing a lot to standard error hung until the timeout; error lines now appear in the log as they arrive (without the `[stderr]` prefix). The log is saved at most once per second instead of per line, name resolution no longer blocks other jobs. A job that aborts internally ends as failed and no longer occupies a slot. Device responses are limited while reading.
+- **TFTP:** duplicate or foreign packets no longer trigger a resend; if the device reports an error, the transfer ends at once. Short pause on a persistent receive error.
+- **Stream player helper:** Linux/macOS rejected SDP descriptions with non-ASCII characters in the name; Windows failed to open streams whose name ends with `\`. Please download the helper packages again.
+- **Restore:** if applying a backup is interrupted (power loss), the next start resumes instead of discarding the intermediate state.
+- **Access list `WEB_ALLOW`:** an unreadable client address is rejected. If a device's firmware download fails because of the list, the log now says so.
+- **SSH CA setup script:** also recognises existing entries behind tabs.
+
 ## [1.88.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.88.0) – 2026-12-28
 
 Libraries, terminal and build image updated (stage 3) / Bibliotheken, Terminal und Build-Image aktualisiert (Stufe 3)

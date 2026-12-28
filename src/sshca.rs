@@ -372,6 +372,11 @@ fn valid_principal(p: &str) -> bool {
         && !p.starts_with('-')
 }
 
+/// Namen, die nicht aus dem Anmeldenamen übernommen werden (Systemkonten).
+fn reserved_principal(p: &str) -> bool {
+    ["root", "toor"].iter().any(|r| p.eq_ignore_ascii_case(r))
+}
+
 fn clean_principals(list: &[String]) -> Result<Vec<String>> {
     let mut out: Vec<String> = Vec::new();
     for p in list.iter().map(|s| s.trim()).filter(|s| !s.is_empty()) {
@@ -490,7 +495,9 @@ pub struct Grant {
 /// Principals aus Anmeldename und Gruppen (Rollen) zusammenstellen.
 pub fn grant_for(s: &Settings, username: &str, groups: &[String]) -> Grant {
     let mut g = Grant::default();
-    if s.include_username && valid_principal(username) {
+    // Der Anmeldename wird nie automatisch zum Principal eines Systemkontos:
+    // root gibt es nur ausdrücklich über eine Rolle.
+    if s.include_username && valid_principal(username) && !reserved_principal(username) {
         g.principals.push(username.to_string());
     }
     let roles: Vec<&Role> = s
@@ -990,8 +997,8 @@ SSHD=$(command -v sshd || echo /usr/sbin/sshd)
 $S cp -p "$CFG" "$CFG.avpilot-bak"
 # Direktive vor dem ersten Match-Block einfügen (danach würde sie nur dort gelten)
 add_directive() {
-  $S awk -v L="$1" 'BEGIN{d=0} !d && /^[ \t]*[Mm][Aa][Tt][Cc][Hh][ \t]/ {print L; d=1} {print} END{if(!d) print L}' "$CFG" > /tmp/.avpilot_sshd.$$
-  $S sh -c "cat /tmp/.avpilot_sshd.$$ > '$CFG'"; rm -f /tmp/.avpilot_sshd.$$
+  $S awk -v L="$1" 'BEGIN{d=0} !d && /^[ \t]*[Mm][Aa][Tt][Cc][Hh][ \t]/ {print L; d=1} {print} END{if(!d) print L}' "$CFG" | $S sh -c "cat > '$CFG.avpilot-neu'"
+  $S sh -c "cat '$CFG.avpilot-neu' > '$CFG'"; $S rm -f "$CFG.avpilot-neu"
 }
 effective() { $S "$SSHD" -T 2>/dev/null | awk -v k="$1" 'tolower($1)==k {print $2; exit}'; }
 "#,
@@ -1004,7 +1011,7 @@ F=$(effective trustedusercakeys)
 if [ -z "$F" ] || [ "$F" = none ]; then
   F=/etc/ssh/avpilot_user_ca.pub
   printf '%s\n' "$CAKEY" | $S tee "$F" >/dev/null
-  grep -qi '^[ \t]*TrustedUserCAKeys' "$CFG" || add_directive "TrustedUserCAKeys $F"
+  grep -qi '^[[:space:]]*TrustedUserCAKeys' "$CFG" || add_directive "TrustedUserCAKeys $F"
 else
   $S grep -qF "$CAKEY" "$F" 2>/dev/null || printf '%s\n' "$CAKEY" | $S tee -a "$F" >/dev/null
 fi
@@ -1040,7 +1047,7 @@ echo "Host-Zertifikat: $K-cert.pub"
 R=$(effective revokedkeys)
 if [ -z "$R" ] || [ "$R" = none ]; then R=/etc/ssh/avpilot_revoked_keys; fi
 printf '%s' {} | $S tee "$R" >/dev/null
-grep -qi '^[ \t]*RevokedKeys' "$CFG" || add_directive "RevokedKeys $R"
+grep -qi '^[[:space:]]*RevokedKeys' "$CFG" || add_directive "RevokedKeys $R"
 echo "Sperrliste: $R"
 "#,
             sh_quote(list)
@@ -1653,6 +1660,9 @@ mod tests {
             ..Settings::default()
         };
         assert!(grant_for(&s2, "anna", &[]).principals.is_empty());
+        // Anmeldename eines Systemkontos wird nicht automatisch zum Principal
+        assert!(grant_for(&s, "root", &[]).principals.is_empty());
+        assert!(grant_for(&s, "Root", &[]).principals.is_empty());
     }
 
     #[test]

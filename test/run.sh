@@ -12,7 +12,8 @@
 #          und die SNMP-Interop-Tests aus Rust
 #   sim    Simulator-Tests (Licht, Codecs/Steuerungen, eigene Standards; braucht root für Netz-Namespaces)
 #   ui     Browser-Tests mit Playwright (Chromium)
-#   docs   Prüft, dass jeder Test im Testkatalog beschrieben ist und umgekehrt
+#   docs   Prüft, dass jeder Test im Testkatalog beschrieben ist und umgekehrt, und dass jede
+#          Fehlermeldung des Servers eine Übersetzung hat (scripts/i18n/server-messages.py --check)
 #
 # Umgebungsvariablen:
 #   AVTEST_TARGETS=auto|keep|off   auto (Standard): Testziele per Docker starten und danach stoppen,
@@ -136,8 +137,8 @@ for stage in "${STAGES[@]}"; do
       if node_tests ui test/ui/*.test.mjs; then result ui OK; else result ui FEHLER; fi
       ;;
     docs)
-      note "Stufe docs: Testkatalog vollständig?"
-      if node test/tools/catalog.mjs --check; then result docs OK; else result docs FEHLER; fi
+      note "Stufe docs: Testkatalog vollständig, Server-Meldungen übersetzt?"
+      if node test/tools/catalog.mjs --check && python3 scripts/i18n/server-messages.py --check; then result docs OK; else result docs FEHLER; fi
       ;;
     *)
       echo "Unbekannte Stufe: $stage" >&2

@@ -31,7 +31,7 @@ Test-IDs mit Ablauf und erwartetem Ergebnis) und in der [Liste der Unit-Tests](u
 | `proto` | Protokolle: SSH, SFTP, Weiterleitungen, Telnet, VNC, RDP, SNMP v1/v2c/v3, Traps, Mail, Webhook, Syslog, SIEM, TFTP, Active-Active, OIDC | echte Server in Docker-Containern und lokale Empfänger | 45 IDs + 2 Rust-Interop-Tests | ~3 min (+ Image-Build beim ersten Mal) | [Katalog §2](testkatalog.md#2-protokolle-stufe-proto) |
 | `sim` | AV-Erkennung: Licht (sACN, Art-Net, RDM, OSC, KiNET, MA-Net), Codecs/Steuerungen (NVX, SVSI, Matrox, Lightware), weitere Standards (PJLink, ONVIF, VISCA, Ember+, PTP, KNX, PSN, SVSI-Discovery), eigene Standards, LAN+WLAN | Simulatoren in Linux-Netz-Namespaces | 28 IDs | ~2 min | [Katalog §3](testkatalog.md#3-simulatoren-stufe-sim) |
 | `ui` | Weboberfläche in Chromium: Login, Sprachen, Dialoge, Rechte, Terminal, Geräte-Reiter | laufende App + Playwright | 23 IDs | ~1 min | [Katalog §4](testkatalog.md#4-browser-stufe-ui) |
-| `docs` | Katalog-Prüfung: jeder Test beschrieben, jede beschriebene ID existiert, Unit-Liste aktuell | Code ↔ Doku | – | Sekunden | [diese Seite](#einen-neuen-test-hinzufügen) |
+| `docs` | Katalog-Prüfung: jeder Test beschrieben, jede beschriebene ID existiert, Unit-Liste aktuell; jede Fehlermeldung des Servers hat eine Übersetzung (`scripts/i18n/server-messages.py --check`) | Code ↔ Doku | – | Sekunden | [diese Seite](#einen-neuen-test-hinzufügen) |
 
 \* Richtwerte aus dem Gesamtlauf in der Entwicklungsumgebung (4 Kerne). Der erste Lauf baut zusätzlich
 die App (`cargo build`) und das Container-Image der Testziele.
@@ -84,7 +84,7 @@ Umgebungsvariablen für `test/run.sh`:
 | `proto` | zusätzlich Docker mit Compose-Plugin; das Image der Testziele wird beim ersten Lauf gebaut |
 | `sim` | root (oder `sudo -E`), `ip` (iproute2), Python 3; optional `tc` mit `sch_netem` für die WLAN-Latenz |
 | `ui` | `cd test && npm ci` und einmalig `npx playwright install --with-deps chromium` |
-| `docs` | Node.js; für die Unit-Liste zusätzlich `cargo` |
+| `docs` | Node.js und Python 3; für die Unit-Liste zusätzlich `cargo` |
 
 ## Verzeichnisaufbau
 

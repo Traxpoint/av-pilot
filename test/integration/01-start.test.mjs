@@ -1,7 +1,7 @@
 // API-START: Start, Gesundheitsprüfung, Auslieferung der Oberfläche, Sicherheits-Header.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { startApp, client, cargoVersion } from "../lib/harness.mjs";
+import { startApp, client } from "../lib/harness.mjs";
 
 let app;
 before(async () => (app = await startApp()));
@@ -12,7 +12,7 @@ test("API-START-01 Leeres Datenverzeichnis: App startet und /healthz meldet ok",
   assert.equal(r.status, 200);
   const j = await r.json();
   assert.equal(j.status, "ok", JSON.stringify(j.checks));
-  assert.equal(j.version, cargoVersion(), "Version in /healthz = Cargo.toml");
+  assert.equal(j.version, undefined, "Version ohne Anmeldung sichtbar");
   for (const name of ["poller", "inventory_db", "monitoring_db", "disk", "tasks"]) {
     assert.ok(j.checks.some((c) => c.name === name), `Prüfung ${name} fehlt`);
   }

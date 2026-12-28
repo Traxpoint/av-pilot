@@ -14,6 +14,7 @@ zeigen die Anleitungen [12 bis 17](../anleitungen/12-umgebungsvariablen.md), z. 
 | Variable | Standard | Bedeutung |
 |---|---|---|
 | `PORT` | `8080` | Port der Oberfläche (HTTPS; HTTP bei `TLS_MODE=off` oder `both`) |
+| `PORT_AUTO` | `on` | Automatische Portwahl: Ist ein Port von AV Pilot (Oberfläche, TLS, TFTP, SFTP, Traps) belegt, braucht er Administratorrechte oder sperren ihn Browser, nimmt AV Pilot den bestmöglichen freien Port ([Anleitung 34](../anleitungen/34-einrichtungsassistent.md#ports-der-dienste-automatische-portwahl)). `off` = Ports genau wie eingestellt, Konflikte nur melden |
 | `TLS_MODE` | `https` (mit `APP_ID`: `off`) | `https` = nur HTTPS · `both` = HTTP auf `PORT` und HTTPS auf `TLS_PORT` · `off` = nur HTTP |
 | `TLS_PORT` | `8443` | HTTPS-Port im Modus `both` |
 | `TLS_CERT` / `TLS_KEY` | *(leer)* | Eigenes Zertifikat und Schlüssel (PEM). Leer = Zertifikat der eigenen CA, wenn in der Schlüsselverwaltung eingeschaltet ([Anleitung 21](../anleitungen/21-zertifizierungsstelle.md)), sonst selbstsigniert in `data/tls/` |

@@ -7,31 +7,31 @@ Die Unit-Tests stehen direkt im Quelltext (`#[cfg(test)] mod tests` am Ende jede
 Sie laufen ohne Netz und ohne externe Dienste mit `cargo test --locked` (Stufe `unit`).
 Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Test im jeweiligen Modul.
 
-**Anzahl:** 366 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
+**Anzahl:** 386 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
 
 | Modul | Bereich | Tests |
 |---|---|---|
 | [`alerts`](#alerts) | Schwellwert-Regeln, Vorlagen je Gerätetyp, Hysterese/Entprellung, Intervalle | 10 |
-| [`api`](#api) | API-Hilfen: Eingabeprüfung, Rechte, Import-IDs, Client-IP, Weiterleitungsregeln | 10 |
+| [`api`](#api) | API-Hilfen: Eingabeprüfung, Rechte, Import-IDs, Client-IP, Weiterleitungsregeln | 11 |
 | [`appcfg`](#appcfg) |  | 8 |
 | [`apphub`](#apphub) |  | 8 |
 | [`applog`](#applog) | App-Log: Rotation, Filter, Grenzen, Archiv, Pseudonymisierung | 5 |
 | [`audit`](#audit) | Audit-Log: Rotation, Aufbewahrung, Pseudonymisierung | 5 |
-| [`auth`](#auth) | Anmeldung, Passwort-Hashing, TOTP, Sitzungen, Login-Bremse, Gruppenrechte | 33 |
+| [`auth`](#auth) | Anmeldung, Passwort-Hashing, TOTP, Sitzungen, Login-Bremse, Gruppenrechte | 34 |
 | [`av`](#av) | AV-/Licht-Erkennung aus mDNS, SAP/SDP, QDP, Ports, OUI, sysDescr, sACN/Art-Net | 14 |
 | [`avmore`](#avmore) | Weitere Standards: PTP, PSN, ONVIF, SSDP/UPnP, KNX, PJLink, VISCA, Ember+, LLDP | 14 |
 | [`avvar`](#avvar) |  | 6 |
-| [`backup`](#backup) |  | 12 |
+| [`backup`](#backup) |  | 13 |
 | [`ca`](#ca) |  | 8 |
 | [`crypto_tests`](#cryptotests) | TLS-Krypto-Provider (main.rs) | 1 |
 | [`customstd`](#customstd) | Eigene AV-Standards: Prüfung, Grenzen, Merkmalsabgleich | 6 |
 | [`demo`](#demo) |  | 8 |
 | [`desktop`](#desktop) | Remote-Desktop-Kachelprotokoll, Eingaben, Dirty-Regionen | 4 |
 | [`devapi`](#devapi) |  | 7 |
-| [`devices`](#devices) | Geräte-Inventar, Eingaben, Rechte für Betrachter, Trap-Verarbeitung | 14 |
+| [`devices`](#devices) | Geräte-Inventar, Eingaben, Rechte für Betrachter, Trap-Verarbeitung | 15 |
 | [`discovery`](#discovery) | Discovery: Ziel-Parser, Grenzen, Schnittstellenprüfung | 6 |
 | [`forward`](#forward) | Port-Weiterleitungen: CIDR-Listen, Bind-Regeln, SOCKS5 | 8 |
-| [`fsutil`](#fsutil) |  | 3 |
+| [`fsutil`](#fsutil) |  | 4 |
 | [`fwjobs`](#fwjobs) |  | 5 |
 | [`fwsvc`](#fwsvc) |  | 7 |
 | [`health`](#health) | Selbstüberwachung: Prüfungen, Herzschlag, Uhr, Pausen-Erkennung | 7 |
@@ -50,8 +50,9 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`pace`](#pace) |  | 1 |
 | [`peer`](#peer) | Active-Active: Signatur, Verschlüsselung, Zuständigkeit, Konfig-Abgleich | 8 |
 | [`platforms`](#platforms) | Hersteller-Plattformen: Crestron, AMX/SVSI, Lightware, Matrox | 7 |
+| [`ports`](#ports) |  | 12 |
 | [`rng`](#rng) | Systemzufall (getrandom) für Schlüssel, Salze, Nonces | 1 |
-| [`setup`](#setup) |  | 4 |
+| [`setup`](#setup) |  | 5 |
 | [`siem`](#siem) | SIEM-Export (Syslog/Webhook) | 2 |
 | [`snmp`](#snmp) | SNMP-Client v1/v2c/v3: BER, USM, RFC-3414-Testvektoren, Traps | 13 |
 | [`ssh_client`](#sshclient) | SSH-Client: Verbindungsaufbau, Bastion | 2 |
@@ -62,7 +63,7 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`streams`](#streams) |  | 7 |
 | [`sync`](#sync) | Sperren ohne Vergiftung (lk/rd/wr) | 2 |
 | [`telnet`](#telnet) | Telnet: IAC-Filter, Login-Erkennung | 5 |
-| [`tftp`](#tftp) | TFTP-Server: Anfragen, Pfade, Sitzungsgrenzen | 5 |
+| [`tftp`](#tftp) | TFTP-Server: Anfragen, Pfade, Sitzungsgrenzen | 7 |
 | [`trapmail`](#trapmail) | Trap-Mails: Filter, Drosselung | 5 |
 | [`vault`](#vault) | Tresor: AES-GCM, Schlüsselableitung, Team-Schlüssel | 9 |
 | [`vnc`](#vnc) | VNC/RFB: Größenprüfungen, Kodierungen | 10 |
@@ -100,6 +101,7 @@ Datei: [`src/api.rs`](../../src/api.rs) – API-Hilfen: Eingabeprüfung, Rechte,
 | `api::ownership_tests::bind_device_checked` | Schnittstelle einer Verbindung: gültiger Name, vorhanden, Freigabeliste USER_IFACES für Nicht-Admins |
 | `api::ownership_tests::foreign_keys_are_not_usable` | Fremde SSH-Schlüssel können nicht für eigene Verbindungen benutzt werden |
 | `api::ownership_tests::legacy_connections_are_migrated_to_team_vault` | Alte Verbindungen ohne Besitzer wandern in den Team-Tresor |
+| `api::ownership_tests::ownership_follows_rename_and_does_not_outlive_the_account` | Besitz von Verbindungen und Ordnern zieht beim Umbenennen mit; Einträge ohne vorhandenes Konto gehen an den ersten Admin, der Tresor unter diesem Namen wird entfernt |
 
 ## appcfg
 
@@ -191,6 +193,7 @@ Datei: [`src/auth.rs`](../../src/auth.rs) – Anmeldung, Passwort-Hashing, TOTP,
 | `totp_code_only_once_per_user` | TOTP: ein Code gilt je Benutzer nur einmal (kein Wiederverwenden mitgelesener Codes), unabhängig von Groß-/Kleinschreibung |
 | `totp_rfc6238_vector` | TOTP stimmt mit dem Testvektor aus RFC 6238 überein |
 | `ui_prefs_per_user_persist_and_validate` | Sprache und Farbschema pro Benutzer: nur erlaubte Werte, nur übergebene Felder ändern sich, bleiben nach Neustart erhalten, leer = Browser-/OS-Vorgabe |
+| `user_lock_applies_per_source_address` | Login-Bremse je Benutzer gilt pro Absenderadresse: gesperrt nur dort, wo die Fehlversuche herkamen; gemerkte Einträge bleiben begrenzt |
 | `wrong_totp_gives_same_error_as_wrong_password` | Falscher TOTP-Code bei richtigem Passwort liefert dieselbe Meldung wie ein falsches Passwort |
 | `ws_ticket_expires` | WebSocket-Ticket läuft nach 60 s ab |
 | `ws_ticket_single_use` | WebSocket-Ticket gilt nur einmal |
@@ -262,6 +265,7 @@ Datei: [`src/backup.rs`](../../src/backup.rs) –
 | `options_exclude_parts` | Optionen Verlauf/Firmware/Log wirken; Sicherungen landen nie in Sicherungen |
 | `path_traversal_rejected` | Sicherung mit ../-Pfad wird abgelehnt, nichts außerhalb des Zielverzeichnisses geschrieben |
 | `restore_of_old_backup_keeps_manuals_db` | Wiederherstellung einer Sicherung ohne manuals.db (vor 1.58) behält die vorhandenen Handbücher |
+| `restore_resumes_after_interruption` | Wiederherstellung: Nach einer Unterbrechung mitten im Einspielen (Stromausfall) setzt der nächste Start fort, in beiden Phasen |
 | `restore_swaps_data_and_keeps_excluded_parts` | Wiederherstellung beim Start: Daten der Sicherung ersetzen den Stand, später angelegte Dateien verschwinden, nicht gesicherte Teile (Firmware, App-Log) und Sicherungen bleiben |
 | `roundtrip_encrypted_with_sqlite_snapshot` | Verschlüsselte Komplett-Sicherung lässt sich vollständig entpacken; kein Klartext in der Datei, SQLite-Momentaufnahme enthält auch WAL-Inhalte, App-Log und tmp-Dateien standardmäßig nicht enthalten |
 | `startup_snapshot_on_version_change_and_prune` | Beim Start mit anderer Datenversion automatische Sicherung, bei gleicher Version keine; nur die neuesten automatischen Stände bleiben, manuelle nie gelöscht |
@@ -363,6 +367,7 @@ Datei: [`src/devices.rs`](../../src/devices.rs) – Geräte-Inventar, Eingaben, 
 | `reach_ports_order_and_limit` | Erreichbarkeitsprüfung: Reihenfolge der Ports (Zugangsport, Discovery-Dienste, 80/443/22/23), ohne Doppelte, höchstens 6 |
 | `rejected_trap_log_is_throttled_per_source` | Abgewiesene Traps werden je Quelle und Art höchstens einmal in 10 Minuten protokolliert |
 | `standards_manual_and_excluded` | Manuell gesetzte und ausgeschlossene AV-Standards wirken |
+| `trap_admission_limits_per_source` | Trap-Eingangsprüfung: unplausible Quellen und Pakete über der Mengengrenze werden weder ausgewertet noch weitergereicht |
 | `trap_verification_and_storage` | Traps: Community-Prüfung, Zuordnung zum Gerät, Speicherung |
 | `viewer_redaction` | Betrachter sehen keine Geheimnis-Flags, v3-Benutzer oder Login-Namen |
 
@@ -403,6 +408,7 @@ Datei: [`src/fsutil.rs`](../../src/fsutil.rs) –
 | `atomic_write_replaces_and_is_private` | Atomares Schreiben: neue Fassung ersetzt die alte, Modus 0600, keine tmp-Reste |
 | `corrupt_without_backup_is_an_error` | Beschädigte Datei ohne Sicherung führt zu einem Fehler statt zu leeren Daten |
 | `missing_then_good_then_corrupt_uses_backup` | Beschädigte Datei wird beiseitegelegt und aus der Sicherung (.bak) wiederhergestellt |
+| `tighten_data_dir_restricts_subdirs_and_db_sidecars` | Unterverzeichnisse (0700) und Datenbank-Begleitdateien (0600) im Datenverzeichnis nur für den eigenen Benutzer; Datenverzeichnis selbst und andere Dateien unverändert |
 
 ## fwjobs
 
@@ -620,6 +626,25 @@ Datei: [`src/platforms.rs`](../../src/platforms.rs) – Hersteller-Plattformen: 
 | `svsi_model_serial_xml_discovery` | SVSI: Modell aus Seriennummer, XML-Antwort (N3510), Discovery-Paket |
 | `svsi_status` | SVSI-getStatus wird gelesen |
 
+## ports
+
+Datei: [`src/ports.rs`](../../src/ports.rs) – 
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `alternates_skip_avoid_and_blocked` | Portwahl: Ausweichliste überspringt Ports verbreiteter Fremddienste (z. B. 8000) |
+| `auto_off_keeps_port_and_reports` | Portwahl: PORT_AUTO=off behält den Port und meldet den Konflikt als ungelöst |
+| `browser_blocked_web_port` | Portwahl: von Browsern gesperrter Port nur für die Weboberfläche ersetzt, SFTP darf ihn nutzen |
+| `busy_port_moves_to_first_alternate` | Portwahl: belegter Port → erster freier Ausweichport des Dienstes (8081 Web, 6969 TFTP) |
+| `collision_between_own_services` | Portwahl: zwei eigene Dienste auf demselben Port → der spätere weicht aus (Grund collision) |
+| `fingerprint_only_changed` | Portwahl: Kennung der Anpassungen enthält nur geänderte Dienste |
+| `free_port_kept` | Portwahl: freier eingestellter Port wird unverändert genutzt |
+| `manual_free_port_respected` | Portwahl: von Hand gesetzter freier Port bleibt maßgeblich |
+| `manual_privileged_port_falls_back_to_default` | Portwahl: von Hand gesetzter Port unter 1024 ohne Rechte → Standardport (Grund no_permission) |
+| `nothing_free_unresolved` | Portwahl: kein freier Ausweichport → eingestellter Port, als ungelöst gemeldet |
+| `previous_alternate_preferred` | Portwahl: Ausweichport vom letzten Start hat Vorrang (Geräte bleiben eingestellt) |
+| `real_probe_detects_busy_ports` | Portwahl: Probebindung erkennt belegte TCP-/UDP-Ports und freigegebene wieder als frei |
+
 ## rng
 
 Datei: [`src/rng.rs`](../../src/rng.rs) – Systemzufall (getrandom) für Schlüssel, Salze, Nonces
@@ -637,6 +662,7 @@ Datei: [`src/setup.rs`](../../src/setup.rs) –
 | `detected_states` | Einrichtungsassistent: Status je Schritt aus den erkannten Einstellungen (erledigt, teilweise, offen, Hinweis) |
 | `fresh_install_everything_open` | Einrichtungsassistent: frische Installation – zweiter Admin, Sicherung, E-Mail, Geräte und Überwachung sind offen |
 | `manual_steps_and_flags` | Einrichtungsassistent: nur Hinweis-Schritte von Hand abhakbar; Nicht-mehr-zeigen, Abschließen und Zurücksetzen |
+| `ports_step_needs_ack_of_current_changes` | Einrichtungsassistent: Schritt „Ports“ erledigt ohne Anpassung, sonst erst nach Bestätigung genau der aktuellen Anpassung |
 | `progress_file_roundtrip_and_export_note` | Einrichtungsassistent: Fortschritt in setup-wizard.json gespeichert und gelesen; Download einer Sicherung wird vermerkt |
 
 ## siem
@@ -767,11 +793,13 @@ Datei: [`src/tftp.rs`](../../src/tftp.rs) – TFTP-Server: Anfragen, Pfade, Sitz
 
 | Test | Geprüftes Verhalten |
 |---|---|
+| `block_number_rolls_over` | TFTP: Datei mit mehr als 65535 Blöcken kommt vollständig an (Blocknummer zählt bei 0 weiter) |
 | `cidr_matching` | TFTP-Freigabeliste (TFTP_ALLOW) |
 | `packet_encoding` | TFTP-Pakete (DATA/ACK/ERROR/OACK) |
 | `part_validation` | TFTP-Pfadteile werden geprüft (kein ../) |
 | `rrq_parsing` | TFTP-Leseanfragen mit Optionen |
 | `session_slots_are_limited_and_released` | TFTP-Sitzungen begrenzt (32, 4 je IP) und wieder freigegeben |
+| `stale_ack_is_ignored_and_error_aborts` | TFTP: Ein altes, doppeltes ACK löst kein erneutes Senden aus; eine ERROR-Meldung des Clients beendet die Übertragung sofort |
 
 ## trapmail
 

@@ -36,6 +36,7 @@ pub const STEPS: &[&str] = &[
     "backup",
     "mail",
     "network",
+    "ports",
     "devices",
     "monitoring",
     "traps",
@@ -43,7 +44,7 @@ pub const STEPS: &[&str] = &[
 ];
 
 /// Schritte, die der Admin selbst abhaken kann (die übrigen erkennt die App).
-const MANUAL: &[&str] = &["welcome", "network", "extras"];
+const MANUAL: &[&str] = &["welcome", "network", "ports", "extras"];
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
@@ -57,6 +58,9 @@ pub struct Progress {
     /// Assistent abgeschlossen (Schritt „Fertig“) – Zeitpunkt und Admin
     pub finished_at: Option<i64>,
     pub finished_by: Option<String>,
+    /// Port-Anpassungen gesehen und an den Geräten eingestellt: Kennung der
+    /// Anpassungen zu diesem Zeitpunkt (neue Anpassung = Schritt wieder offen)
+    pub ports_ack: Option<String>,
     pub updated_at: i64,
 }
 
@@ -112,6 +116,10 @@ pub fn apply(p: &mut Progress, body: &UpdateBody, user: &str) -> Result<(), Stri
         p.done.retain(|s| s != step);
         if *on {
             p.done.push(step.clone());
+        }
+        if step == "ports" {
+            // gilt nur für die Anpassungen, die der Admin gerade gesehen hat
+            p.ports_ack = on.then(|| crate::ports::fingerprint(&crate::ports::snapshot()));
         }
     }
     if body.finished == Some(true) {
@@ -176,6 +184,12 @@ pub struct Facts {
     pub web_allow: bool,
     pub archive_targets: usize,
     pub peer: bool,
+    /// Ports der Dienste: eingestellt, tatsächlich, Grund einer Anpassung
+    pub ports: Vec<crate::ports::Entry>,
+    /// automatische Portwahl an (PORT_AUTO)
+    pub ports_auto: bool,
+    /// Kennung der aktuellen Anpassungen (leer = keine)
+    pub ports_fp: String,
 }
 
 /// Status eines Schritts: `ok` erledigt, `partial` begonnen, `open` offen,
@@ -185,6 +199,15 @@ pub fn evaluate(f: &Facts, p: &Progress) -> Vec<serde_json::Value> {
     let mut out = Vec::new();
     for &id in STEPS {
         let status = match id {
+            // Ports: ohne Anpassung erledigt; sonst, bis der Admin die aktuellen
+            // Anpassungen bestätigt hat (an den Geräten eingestellt)
+            "ports" => {
+                if f.ports_fp.is_empty() || p.ports_ack.as_deref() == Some(f.ports_fp.as_str()) {
+                    "ok"
+                } else {
+                    "open"
+                }
+            }
             "welcome" | "network" | "extras" => {
                 if manual(id) {
                     "ok"
@@ -296,6 +319,7 @@ pub fn collect(state: &AppState, user: &str, p: &Progress) -> Facts {
         0
     };
     let status = state.devices.mail.lk().status();
+    let ports = crate::ports::snapshot();
     Facts {
         version: crate::backup::version().to_string(),
         apphub: crate::apphub::apphub(),
@@ -335,10 +359,7 @@ pub fn collect(state: &AppState, user: &str, p: &Progress) -> Facts {
         mail_sent_total: status.sent_total,
         mail_last_error: status.last_error,
         trap_enabled: env_on("SNMP_TRAP", true),
-        trap_port: crate::appcfg::var("SNMP_TRAP_PORT")
-            .ok()
-            .and_then(|v| v.trim().parse().ok())
-            .unwrap_or(1162),
+        trap_port: crate::ports::get(crate::ports::Svc::Trap),
         traps_received: state.devices.db.list_traps(None, 1).len(),
         free_bytes: crate::backup::free_space(dd),
         data_bytes: crate::backup::estimate(
@@ -360,6 +381,9 @@ pub fn collect(state: &AppState, user: &str, p: &Progress) -> Facts {
             .filter(|p| p.is_dir())
             .count(),
         peer: env_set("PEER_URL"),
+        ports_fp: crate::ports::fingerprint(&ports),
+        ports_auto: ports.auto,
+        ports: ports.entries,
     }
 }
 
@@ -531,6 +555,22 @@ mod tests {
         // Trap-Empfänger aus: nur Hinweis
         let s = evaluate(&Facts::default(), &p);
         assert_eq!(step(&s, "traps"), "info");
+    }
+
+    #[test]
+    fn ports_step_needs_ack_of_current_changes() {
+        // keine Anpassung: erledigt
+        let mut f = Facts::default();
+        assert_eq!(step(&evaluate(&f, &Progress::default()), "ports"), "ok");
+        // Anpassung: offen, bis genau diese Anpassung bestätigt ist
+        f.ports_fp = "tftp:1069:6969".into();
+        let mut p = Progress::default();
+        assert_eq!(step(&evaluate(&f, &p), "ports"), "open");
+        p.ports_ack = Some("tftp:1069:6969".into());
+        assert_eq!(step(&evaluate(&f, &p), "ports"), "ok");
+        // neue Anpassung → wieder offen
+        f.ports_fp = "tftp:1069:1070".into();
+        assert_eq!(step(&evaluate(&f, &p), "ports"), "open");
     }
 
     #[test]

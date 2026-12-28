@@ -158,7 +158,7 @@ async function refresh() {
       showGate(code);
       return; // kein weiterer Abruf ohne gültigen Zugang
     }
-    if (!res.ok || !d) throw new Error((d && d.error) || "HTTP " + res.status);
+    if (!res.ok || !d) throw new Error(srvText((d && d.error) || "HTTP " + res.status));
     SB.data = d;
     SB.lastOk = Date.now();
     SB.failedSince = 0;
@@ -892,7 +892,7 @@ async function saveWidgets() {
         body: JSON.stringify({ status_widgets: isDefault ? [] : layout }),
       });
       const r = await res.json().catch(() => null);
-      if (!res.ok) throw new Error((r && r.error) || "HTTP " + res.status);
+      if (!res.ok) throw new Error(srvText((r && r.error) || "HTTP " + res.status));
     } else if (isDefault) {
       localStorage.removeItem(LOCAL_LAYOUT);
     } else {
@@ -922,7 +922,7 @@ async function saveDisplayWidgets(reset) {
       body: JSON.stringify({ widgets: reset || sameLayout(layout, DEFAULT_LAYOUT) ? [] : layout }),
     });
     const r = await res.json().catch(() => null);
-    if (!res.ok) throw new Error((r && r.error) || "HTTP " + res.status);
+    if (!res.ok) throw new Error(srvText((r && r.error) || "HTTP " + res.status));
     const opt = $("#sb-wdisp-sel").selectedOptions[0];
     if (opt) opt.textContent = `${r.display.name} – ${r.display.widgets ? t("sb.wm.disp.own", { n: r.display.widgets.length }) : t("sb.wm.disp.std")}`;
     announce(t(reset ? "sb.wm.disp.reset.done" : "sb.wm.disp.done", { name: r.display.name }));
@@ -948,7 +948,7 @@ async function ackAlert(id, btn) {
     const res = await fetch(`/api/alerts/${id}/ack`, { method: "POST", headers: { Authorization: "Bearer " + token } });
     const r = await res.json().catch(() => null);
     if (res.status === 401 && d.mode === "display") { ackLogout(false); openLogin(id); return; }
-    if (!res.ok) throw new Error((r && r.error) || "HTTP " + res.status);
+    if (!res.ok) throw new Error(srvText((r && r.error) || "HTTP " + res.status));
     if (SB.ackToken) SB.ackUntil = nowS() + ACK_IDLE_S;
     // Der Server prüft das Gerät nach dem Quittieren sofort erneut; die Anzeige zeigt danach den aktuellen Zustand
     announce(t(r && r.rechecked ? "sb.ack.rechecked" : "sb.ack.done"));
