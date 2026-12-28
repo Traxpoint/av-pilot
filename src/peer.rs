@@ -677,10 +677,8 @@ fn client(p: &Peer) -> anyhow::Result<(reqwest::Client, bool)> {
         .connect_timeout(Duration::from_secs(5))
         .user_agent(concat!("AV-Pilot-Peer/", env!("CARGO_PKG_VERSION")));
     let b = match &root {
-        Some((_, pem)) => b.tls_built_in_root_certs(false).add_root_certificate(
-            reqwest::Certificate::from_pem(pem.as_bytes())
-                .map_err(|e| anyhow::anyhow!("Root-Zertifikat unlesbar: {e}"))?,
-        ),
+        Some((_, pem)) => b.tls_certs_only([reqwest::Certificate::from_pem(pem.as_bytes())
+            .map_err(|e| anyhow::anyhow!("Root-Zertifikat unlesbar: {e}"))?]),
         // Authentisierung über HMAC, Inhalte zusätzlich verschlüsselt (siehe Modulkopf)
         None => b.danger_accept_invalid_certs(true),
     };
