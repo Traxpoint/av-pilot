@@ -65,7 +65,7 @@ All features of AV Pilot in detail.
 
 ## Installation and operation
 - **Linux packages** (.deb, .rpm, .tar.gz) with a systemd service and a **container image** `ghcr.io/traxpoint/av-pilot` (linux/amd64, signed with cosign) with every release ([guide 28](guides/28-install-linux.md)). AV Pilot gets onto the NETGEAR Align Controller only through the NETGEAR Align AppHub ([guide 29](guides/29-align-apphub.md)).
-- **Reverse proxy:** interface under a sub-path (`BASE_PATH` or `X-Forwarded-Prefix`); `/health` as a simple liveness check, `/healthz` with the detailed state.
+- **Reverse proxy:** interface under a sub-path (`BASE_PATH` or `X-Forwarded-Prefix`); `/health` as a simple liveness check, `/healthz` with the state of the checks (details only for signed-in admins).
 - **Without host network** (`NETWORK_MODE`): detects container networks by itself, then skips multicast detection and shows a hint.
 
 ---

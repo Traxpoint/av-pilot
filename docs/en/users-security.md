@@ -17,7 +17,8 @@ Under **Security → Users & groups** (admins):
 - **Sessions** end after 8 hours without use (browser closed; an open tab keeps them active) and after 7 days at the latest. Both can be changed under **Settings → Sign-in & permissions** (`SESSION_IDLE_HOURS`, `SESSION_MAX_DAYS`). `auth.json` only stores a hash of the session token.
 - Changing your password ends all your **other** sessions (e.g. a forgotten browser); the current one stays signed in.
 - A wrong one-time code and a wrong password give the same message; unknown user names take as long as known ones.
-- **Login throttling:** 10 failed attempts lock the user name for 60 seconds; in addition, a limit of 20 failed attempts per client IP applies.
+- **Login throttling:** 10 failed attempts lock the user name for 60 seconds for the address the attempts came from; the user can still sign in from other addresses. In addition, a limit of 20 failed attempts per client IP applies. Behind a reverse proxy set `TRUSTED_PROXIES`, otherwise all clients share the proxy's address.
+- **Deleting or renaming users:** connections, keys, macros and folders of a deleted user pass to the admin who deletes the account; the personal vault is removed. An account created later under the same name inherits nothing. On rename, ownership and vault move along.
 
 ### LDAP / Active Directory
 Under **Security → LDAP / Active Directory**: server and port (LDAPS supported), bind DN template

@@ -113,6 +113,15 @@ test("API-AUTH-07 WS-Einmal-Ticket: ohne Anmeldung keines, Ticket nur einmal gü
   assert.match(t.json.ticket, /^[0-9a-f]{64}$/);
 });
 
+test("API-AUTH-12 WS-Einmal-Ticket lässt sich nicht gegen ein Sitzungs-Token tauschen", async () => {
+  const admin = await setupAdminOrLogin();
+  const t = await admin.post("/api/ws/ticket", {});
+  assert.equal(t.status, 200);
+  const x = await client(app.base).post("/api/auth/oidc/exchange", { ticket: t.json.ticket });
+  assert.equal(x.status, 401, x.text);
+  assert.equal(x.json?.token, undefined);
+});
+
 test("API-AUTH-08 Gesperrter Benutzer kann sich nicht anmelden, bestehende Sitzung endet", async () => {
   const admin = await setupAdminOrLogin();
   const u = await createUser(admin, "gesperrt", "Gesperrt-2026-x");
@@ -155,7 +164,7 @@ async function setupAdminOrLogin() {
   return (adminClient = await setupAdmin(app));
 }
 
-test("API-AUTH-12 Anmeldestatus nennt das Ende der Sitzung (für die Warnung vor dem Ablauf)", async () => {
+test("API-AUTH-13 Anmeldestatus nennt das Ende der Sitzung (für die Warnung vor dem Ablauf)", async () => {
   const admin = await setupAdminOrLogin();
   const st = (await admin.get("/api/auth/status")).json;
   const now = Math.floor(Date.now() / 1000);
