@@ -41,7 +41,7 @@ is also in the app: **F1** → **Guides** → *Certificate authority*.
 4. **Allowed networks and domains**, one entry per line: networks as `10.0.0.0/8` or a single
    address, domains as `company.local` (covers the domain and all subdomains). Prefilled with the
    private networks and local domains. Empty = no restriction (not recommended, AV Pilot asks).
-5. **Use a certificate of this CA for the web interface** – AV Pilot issues itself a certificate for
+5. **Use a certificate of this CA for the AV Pilot web interface** – AV Pilot issues itself a certificate for
    all its addresses within the name constraints and loads it without a restart. It is checked hourly
    and renewed when addresses change or it expires within 30 days. If `TLS_CERT`/`TLS_KEY` are set,
    that certificate takes precedence.

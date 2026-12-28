@@ -45,7 +45,7 @@ Root-Zertifikat. Diese Anleitung steht auch in der App: **F1** → **Anleitungen
 4. **Erlaubte Netze und Domains**, eine Zeile je Eintrag: Netze als `10.0.0.0/8` oder einzelne
    Adresse, Domains als `firma.local` (gilt für die Domain und alle Unterdomains). Vorbelegt sind die
    privaten Netze und lokale Domains. Leer = keine Beschränkung (nicht empfohlen, AV Pilot fragt nach).
-5. **Zertifikat dieser CA für die Weboberfläche verwenden** – AV Pilot stellt sich selbst ein
+5. **Zertifikat dieser CA für die Weboberfläche von AV Pilot verwenden** – AV Pilot stellt sich selbst ein
    Zertifikat für alle eigenen Adressen aus, die in der Namensbeschränkung liegen, und lädt es ohne
    Neustart. Es wird stündlich geprüft und erneuert, wenn sich Adressen ändern oder es in 30 Tagen
    abläuft. Sind `TLS_CERT`/`TLS_KEY` gesetzt, hat das eigene Zertifikat Vorrang.

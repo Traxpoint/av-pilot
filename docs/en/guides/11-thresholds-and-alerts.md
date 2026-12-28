@@ -49,7 +49,7 @@ second poll.
 ![Thresholds: general and notification](../../../static/help/en/thresholds.png)
 
 1. **Thresholds** icon (sliders) above the device tree.
-2. **Default polling interval** for all devices set to "Default" (preset 5 minutes).
+2. **Default poll interval** for all devices set to "Default" (preset 5 minutes).
 3. **Intervals per group:** own interval for a group and its subgroups, e.g. 1 minute for the stage.
    The most specific group wins.
 4. **Notification:** recipients (empty = trap mail recipients), minimum severity, clear mail,
@@ -85,7 +85,7 @@ disabled rule for a device switches that measurement off for the device.
 1. **Measurement**, or **Own OID** for vendor-specific values: numeric comparison or text
    comparison (equal / not equal / contains), optionally as rate per minute.
 2. **Scope** and **selection** (device type, AV standard, group or device).
-3. **Comparison** and thresholds **Warning from** and **Critical from**. One threshold may stay empty.
+3. **Comparison** and thresholds **Warning at** and **Critical at**. One threshold may stay empty.
 4. **Hysteresis:** an alert ends only once the value has fallen back by this amount, so a value at
    the threshold does not flap between alert and clear.
 5. **Polls:** this many consecutive polls must confirm a change. **Instance** limits the rule to

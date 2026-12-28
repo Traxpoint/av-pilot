@@ -23,7 +23,7 @@ There are two ways to get devices into the inventory:
 1. Click **+ Device** at the top left of “Devices & monitoring”.
 2. Enter a **name**, e.g. “Amplifier stage left”.
 3. Enter the device's **host / IP address**.
-4. **Group (path in the tree)**: the folder in the device tree. Use `/` for subfolders, e.g.
+4. **Group (tree path)**: the folder in the device tree. Use `/` for subfolders, e.g.
    `Hall 1/Stage`. Empty = “(no group)”.
 5. **AV standards** (optional): what AV Pilot detects automatically is already ticked and marked “auto”.
    Add standards here (e.g. AVB/Milan, which an IP scan cannot see) or deselect a wrong one.
