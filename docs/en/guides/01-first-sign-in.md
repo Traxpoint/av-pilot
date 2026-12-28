@@ -55,5 +55,11 @@ At the far right is the **user menu** (person icon with your name): appearance l
 accessibility mode and the way to the language ([guide 30](30-personal-settings.md)). Next to it,
 **Sign out** (red) signs you out.
 
+## Built-in help
+
+**F1** or the question mark opens the built-in manual with the tabs **Guides** (these guides with
+pictures) and **Reference**, in the interface language (your own choice in the user menu, otherwise
+the browser language). The **About** tab shows version, build date and license.
+
 ---
 [← Manual](../README.md) · Next: [2 · Create a connection →](02-create-connection.md)

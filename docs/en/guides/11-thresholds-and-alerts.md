@@ -10,13 +10,13 @@ Only **admins** can configure this. Everyone signed in can see measured values a
 
 Prerequisite: the device is registered with SNMP ([guide 3](03-add-device.md),
 [guide 5](05-monitoring.md)). For e-mail, a mail server must be set up under **Security → E-mail
-server (SMTP)** ([guide 6](06-traps-and-email.md)). (Screenshots:
-[German guide](../../anleitungen/11-schwellwerte-und-alarme.md); the in-app help, F1 → Guides, shows
-English screenshots.)
+server (SMTP)** ([guide 6](06-traps-and-email.md)).
 
 ## Measured values of a device
 
 Open **Devices & monitoring**, select the device and the **Monitoring** tab.
+
+![Measured values in the Monitoring tab](../../../static/help/en/metrics.png)
 
 1. **Polling interval:** "Default" uses the group's interval or the global default. Otherwise a
    fixed interval from 15 seconds to 24 hours.
@@ -33,6 +33,8 @@ second poll.
 
 ## View and acknowledge alerts
 
+![Alert list](../../../static/help/en/alerts.png)
+
 1. **Alerts** above the device tree. The red badge counts unacknowledged alerts; it also appears on the
    **Devices & monitoring** icon in the top bar, in the sidebar and on the minimised window. Once all
    alerts are acknowledged it disappears until a new alert occurs or an acknowledged one escalates
@@ -44,6 +46,8 @@ second poll.
 
 ## Intervals and notification
 
+![Thresholds: general and notification](../../../static/help/en/thresholds.png)
+
 1. **Thresholds** icon (sliders) above the device tree.
 2. **Default polling interval** for all devices set to "Default" (preset 5 minutes).
 3. **Intervals per group:** own interval for a group and its subgroups, e.g. 1 minute for the stage.
@@ -53,6 +57,8 @@ second poll.
    one device from one poll are sent in **one** mail.
 
 ## Templates and rules
+
+![Templates and rules](../../../static/help/en/rules.png)
 
 1. **Templates per device type** contain proven thresholds for typical AV devices. All templates are
    created on first start. **Apply** restores missing rules of a template, **Reset** restores its
@@ -73,6 +79,8 @@ disabled rule for a device switches that measurement off for the device.
 | Server | CPU 90/98 % (5 polls), RAM 90/97 %, storage 85/95 %, temperature 70/80 °C |
 
 ## Edit a rule
+
+![Edit rule](../../../static/help/en/rule-edit.png)
 
 1. **Measurement**, or **Own OID** for vendor-specific values: numeric comparison or text
    comparison (equal / not equal / contains), optionally as rate per minute.
