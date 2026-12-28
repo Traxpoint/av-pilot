@@ -12,7 +12,7 @@ cargo test                   # unit tests
 Without a local Rust installation, in a container:
 
 ```bash
-docker run --rm -v $PWD:/app -w /app rust:1-bookworm cargo test
+docker run --rm -v $PWD:/app -w /app rust:1-trixie cargo test
 ```
 
 Automated tests of all stages run with `test/run.sh`, see [testing](testing.md).

@@ -1372,7 +1372,7 @@ details.dev-how[open] > summary { margin-bottom: 4px; }
 
 /* Geräteansicht im Hauptfenster (Tab „dev“) */
 .devview-pane { background: var(--bg); }
-.devview { flex: 1; overflow: auto; padding: 18px 22px 28px; display: flex; flex-direction: column; gap: 14px; max-width: 1280px; width: 100%; box-sizing: border-box; }
+.devview { flex: 1; overflow: auto; padding: 18px 22px 28px; display: flex; flex-direction: column; gap: 14px; width: 100%; box-sizing: border-box; }
 .devview-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 .devview-icon { width: 46px; height: 46px; display: grid; place-items: center; background: var(--bg3); border-radius: 12px; flex: none; }
 .devview-head-text { flex: 1; min-width: 220px; display: flex; flex-direction: column; gap: 3px; }
