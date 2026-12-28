@@ -1454,7 +1454,8 @@ pub async fn get_state(
         .filter(|c| can_see(&au, c))
         .map(|c| public_conn(fill_secrets(&state, &headers, c)))
         .collect();
-    // Ordner nur anzeigen, wenn sie sichtbare Verbindungen enthalten (oder leer=ungrouped)
+    // Ordner nur anzeigen, wenn sie sichtbare Verbindungen enthalten (oder leer=ungrouped);
+    // can_manage sagt der Oberfläche, ob Bearbeiten/Löschen angeboten werden darf
     let groups: Vec<_> = store
         .groups
         .iter()
@@ -1464,7 +1465,22 @@ pub async fn get_state(
                     .iter()
                     .any(|c| c.group_id.as_deref() == Some(&g.id))
         })
-        .cloned()
+        .map(|g| {
+            let mut v = json!(g);
+            v["can_manage"] = json!(can_manage_group(&au, g, &store.connections));
+            v
+        })
+        .collect();
+    // Verbindungen: can_edit = Besitzer oder Admin (wie require_owner_or_admin)
+    let connections: Vec<_> = connections
+        .into_iter()
+        .map(|c| {
+            let can_edit = au.is_admin
+                || matches!((&c.owner, &au.username), (Some(o), Some(u)) if u.eq_ignore_ascii_case(o));
+            let mut v = json!(c);
+            v["can_edit"] = json!(can_edit);
+            v
+        })
         .collect();
     // Schlüssel: eigene + Legacy (Admin: alle) – fremde Schlüssel nicht auflisten
     let keys: Vec<_> = store
@@ -1560,7 +1576,7 @@ pub async fn update_group(
         .ok_or_else(|| ApiError::not_found("Gruppe nicht gefunden"))?;
     if !can_manage_group(&au, g, &store.connections) {
         return Err(ApiError::forbidden(
-            "Nur Admins oder der Ersteller dürfen diesen Ordner ändern",
+            "Nur Admins oder der Ersteller dürfen diese Gruppe ändern",
         ));
     }
     if !body.name.trim().is_empty() {
@@ -1588,7 +1604,7 @@ pub async fn delete_group(
         .ok_or_else(|| ApiError::not_found("Gruppe nicht gefunden"))?;
     if !can_manage_group(&au, g, &store.connections) {
         return Err(ApiError::forbidden(
-            "Nur Admins oder der Ersteller dürfen diesen Ordner löschen",
+            "Nur Admins oder der Ersteller dürfen diese Gruppe löschen",
         ));
     }
     let name = g.name.clone();

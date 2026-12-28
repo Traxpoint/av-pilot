@@ -1992,3 +1992,30 @@ html[data-a11y="on"] .status-dot.down { background: var(--red); border-radius: 1
 html[data-a11y="on"] *, html[data-a11y="on"] *::before, html[data-a11y="on"] *::after {
   transition: none !important; animation: none !important;
 }
+
+/* ---------- Eigene Rückfragen/Eingaben (statt confirm/prompt, seit v1.90) ---------- */
+.ui-dlg .ui-dlg-box { width: 460px; }
+.ui-dlg .ui-dlg-msg { margin: 0 0 12px; white-space: pre-line; line-height: 1.45; color: var(--fg); }
+.ui-dlg .ui-dlg-msg:last-child { margin-bottom: 0; }
+.ui-dlg textarea { min-height: 70px; }
+.ui-dlg .ui-dlg-choices { display: flex; flex-direction: column; gap: 6px; max-height: 50vh; overflow-y: auto; }
+.ui-dlg .ui-dlg-choice { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; align-items: center; margin: 0; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius); color: var(--fg); font-size: 13px; cursor: pointer; }
+.ui-dlg .ui-dlg-choice input { width: auto; margin: 0; }
+.ui-dlg .ui-dlg-choice small { grid-column: 2; font-size: 11px; }
+.ui-dlg .ui-dlg-choice:has(input:checked) { border-color: var(--accent); background: var(--bg3); }
+.btn.danger-solid { background: var(--red); border-color: var(--red); color: #fff; }
+.btn.danger-solid:hover { filter: brightness(.92); }
+html[data-a11y="on"] .btn.danger-solid { background: var(--danger-fill); border-color: var(--danger-fill); }
+.ro-note-block { margin: 0 0 12px; }
+/* Schnellaktionen je Gerät (gleich in Fenster und Geräteansicht, seit v1.90) */
+.dev-quick { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.dev-quick .btn { display: inline-flex; align-items: center; gap: 5px; }
+.ro-hidden { display: none !important; }
+.umenu-lang { margin-top: 0; }
+.umenu-lang-note { margin-top: 6px; font-size: 12px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.umenu-lang-note.hidden { display: none; }
+.mail-where { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 12px; }
+
+/* Gerät nur ansehen (v1.90): Hinweis oben, Felder als Werte statt als Eingabefelder */
+.dev-view-note { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 10px; margin: 0 0 10px; background: var(--bg3); border-radius: var(--radius); }
+.dev-viewing input:disabled, .dev-viewing select:disabled, .dev-viewing textarea:disabled { background: var(--bg); border-style: dashed; color: var(--fg); opacity: 1; cursor: default; }
