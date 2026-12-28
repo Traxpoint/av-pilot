@@ -12,7 +12,7 @@ cargo test                   # Unit-Tests
 Ohne lokale Rust-Installation im Container:
 
 ```bash
-docker run --rm -v $PWD:/app -w /app rust:1-bookworm cargo test
+docker run --rm -v $PWD:/app -w /app rust:1-trixie cargo test
 ```
 
 Automatisierte Tests aller Stufen startet `test/run.sh`; Beschreibung und Testkatalog: [docs/tests](../tests/README.md).

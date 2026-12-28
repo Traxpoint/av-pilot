@@ -7,7 +7,7 @@
 # Stage 1: Rust-Build – statisches Binary (musl), OpenSSL/libssh2/SQLite fest eingebaut
 # Basis-Images per Digest festgelegt (reproduzierbar, nicht still austauschbar);
 # Dependabot (docker) schlägt neue Digests als PR vor.
-FROM --platform=linux/amd64 rust:1-bookworm@sha256:ee8a3230f0354f37138a93947f3e75893448215e160623e125340aa2da114b1d AS builder
+FROM --platform=linux/amd64 rust:1-trixie@sha256:d8efef4176c256ac3b3a94cb964ce570e37906df5a818b4e8a0993a886b5932f AS builder
 RUN apt-get update \
  && apt-get install -y --no-install-recommends musl-tools \
  && rm -rf /var/lib/apt/lists/* \
@@ -33,8 +33,8 @@ RUN cargo build --release --locked --target x86_64-unknown-linux-musl --features
 
 # Stage 2: Laufzeit-Image ohne Betriebssystem-Werkzeuge (keine Shell, kein apt,
 # keine Bibliotheken): nur CA-Zertifikate, Zeitzonen, /etc/services und das Binary.
-# Digest = linux/amd64-Variante von distroless/static-debian12:nonroot.
-FROM --platform=linux/amd64 gcr.io/distroless/static-debian12:nonroot@sha256:52dcfbabb7457ea47c82f6e13af8c8a4a1d9f7b0145142b3ecab20f2b888411d
+# Digest = linux/amd64-Variante von distroless/static-debian13:nonroot.
+FROM --platform=linux/amd64 gcr.io/distroless/static-debian13:nonroot@sha256:89e00a7e78df216bcbf495e7f43135f03ddbd3e98024a4104731872d6c8cf3c6
 # build-app.sh setzt die Version aus Cargo.toml (--build-arg VERSION=…)
 ARG VERSION=dev
 LABEL org.opencontainers.image.title="AV Pilot" \

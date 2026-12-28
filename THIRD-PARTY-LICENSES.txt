@@ -5,10 +5,10 @@ AV Pilot selbst steht unter der GPL-3.0-or-later (Datei LICENSE), Quelltext:
 https://github.com/Traxpoint/av-pilot
 Die ausgelieferten Programme (Container-Image, .deb/.rpm/.tar.gz) enthalten die unten
 genannten Komponenten. Erzeugt mit scripts/third-party-licenses.py.
-Stand der Komponenten (Fingerabdruck): e706e5b6795bebf1cbdb0367e188d0f33a2c67926d2b9b5e1e9da0fd8c5343ad
+Stand der Komponenten (Fingerabdruck): 1266e1277305da02479bc6c3ece7517761d162d036e592c0b5c17747a08e81c4
 
 ==============================================================================
-1. Komponenten / components (396)
+1. Komponenten / components (394)
 ==============================================================================
 - adler2 2.0.1 | 0BSD OR MIT OR Apache-2.0 | https://github.com/oyvindln/adler2
 - aead 0.6.1 | MIT OR Apache-2.0 | https://github.com/RustCrypto/traits
@@ -22,7 +22,7 @@ Stand der Komponenten (Fingerabdruck): e706e5b6795bebf1cbdb0367e188d0f33a2c67926
 - asn1-rs-derive 0.6.0 | MIT OR Apache-2.0 | https://github.com/rusticata/asn1-rs.git
 - asn1-rs-impl 0.2.0 | MIT/Apache-2.0 | https://github.com/rusticata/asn1-rs.git
 - async-recursion 1.2.0 | MIT OR Apache-2.0 | https://github.com/dcchut/async-recursion
-- async-trait 0.1.92 | MIT OR Apache-2.0 | https://github.com/dtolnay/async-trait
+- async-trait 0.1.95 | MIT OR Apache-2.0 | https://github.com/dtolnay/async-trait
 - atomic-waker 1.1.2 | Apache-2.0 OR MIT | https://github.com/smol-rs/atomic-waker
 - autocfg 1.5.2 | Apache-2.0 OR MIT | https://github.com/cuviper/autocfg
 - aws-lc-rs 1.20.0 | ISC AND (Apache-2.0 OR ISC) | https://github.com/aws/aws-lc-rs
@@ -71,7 +71,7 @@ Stand der Komponenten (Fingerabdruck): e706e5b6795bebf1cbdb0367e188d0f33a2c67926
 - cryptoki-sys 0.5.0 | Apache-2.0 | https://github.com/parallaxsecond/rust-cryptoki
 - ctr 0.10.1 | MIT OR Apache-2.0 | https://github.com/RustCrypto/block-modes
 - ctutils 0.4.9 | Apache-2.0 OR MIT | https://github.com/RustCrypto/utils
-- curve25519-dalek 5.1.0 | BSD-3-Clause | https://github.com/dalek-cryptography/curve25519-dalek/tree/main/curve25519-dalek
+- curve25519-dalek 5.1.1 | BSD-3-Clause | https://github.com/dalek-cryptography/curve25519-dalek/tree/main/curve25519-dalek
 - curve25519-dalek-derive 0.1.1 | MIT/Apache-2.0 | https://github.com/dalek-cryptography/curve25519-dalek
 - dashmap 6.2.1 | MIT | https://github.com/xacrimon/dashmap
 - data-encoding 2.11.1 | MIT | https://github.com/ia0/data-encoding
@@ -92,18 +92,17 @@ Stand der Komponenten (Fingerabdruck): e706e5b6795bebf1cbdb0367e188d0f33a2c67926
 - either 1.19.0 | MIT OR Apache-2.0 | https://github.com/rayon-rs/either
 - elliptic-curve 0.14.3 | Apache-2.0 OR MIT | https://github.com/RustCrypto/traits
 - email-encoding 0.4.4 | MIT OR Apache-2.0 | https://github.com/lettre/email-encoding
-- email_address 0.2.10 | MIT OR Apache-2.0 | https://github.com/johnstonskj/rust-email_address.git
+- email_address 0.3.1 | MIT OR Apache-2.0 | https://github.com/johnstonskj/rust-email_address.git
 - enum_dispatch 0.3.13 | MIT OR Apache-2.0 | https://gitlab.com/antonok/enum_dispatch
 - equivalent 1.0.3 | Apache-2.0 OR MIT | https://github.com/indexmap-rs/equivalent
 - errno 0.3.15 | MIT OR Apache-2.0 | https://github.com/lambda-fairy/rust-errno
 - fallible-iterator 0.3.0 | MIT/Apache-2.0 | https://github.com/sfackler/rust-fallible-iterator
 - fallible-streaming-iterator 0.1.9 | MIT/Apache-2.0 | https://github.com/sfackler/fallible-streaming-iterator
-- fastrand 2.5.0 | Apache-2.0 OR MIT | https://github.com/smol-rs/fastrand
 - ff 0.14.0 | MIT/Apache-2.0 | https://github.com/zkcrypto/ff
 - filetime 0.2.30 | MIT/Apache-2.0 | https://github.com/alexcrichton/filetime
 - find-msvc-tools 0.1.18 | MIT OR Apache-2.0 | https://github.com/rust-lang/cc-rs
 - flagset 0.4.7 | Apache-2.0 | https://github.com/enarx/flagset
-- flate2 1.1.11 | MIT OR Apache-2.0 | https://github.com/rust-lang/flate2-rs
+- flate2 1.2.0 | MIT OR Apache-2.0 | https://github.com/rust-lang/flate2-rs
 - fnv 1.0.7 | Apache-2.0 / MIT | https://github.com/servo/rust-fnv
 - foldhash 0.2.0 | Zlib | https://github.com/orlp/foldhash
 - foreign-types 0.3.2 | MIT/Apache-2.0 | https://github.com/sfackler/foreign-types
@@ -189,10 +188,10 @@ Stand der Komponenten (Fingerabdruck): e706e5b6795bebf1cbdb0367e188d0f33a2c67926
 - lazy_static 1.5.1 | MIT OR Apache-2.0 | https://github.com/rust-lang-nursery/lazy-static.rs
 - lber 0.5.1 | MIT | https://github.com/inejge/ldap3
 - ldap3 0.12.1 | MIT/Apache-2.0 | https://github.com/inejge/ldap3
-- lettre 0.11.26 | MIT | https://github.com/lettre/lettre
+- lettre 0.11.27 | MIT | https://github.com/lettre/lettre
 - libc 0.2.192 | MIT OR Apache-2.0 | https://github.com/rust-lang/libc
 - libloading 0.8.9 | ISC | https://github.com/nagisa/rust_libloading/
-- libmimalloc-sys 0.1.49 | MIT | https://github.com/purpleprotocol/mimalloc_rust/tree/master/libmimalloc-sys
+- libmimalloc-sys 3.7.3 | MIT | https://github.com/microsoft/mimalloc
 - libsqlite3-sys 0.41.0 | MIT | https://github.com/rusqlite/rusqlite
 - libssh2-sys 0.3.4 | MIT OR Apache-2.0 | https://github.com/alexcrichton/ssh2-rs
 - libz-sys 1.1.33 | MIT OR Apache-2.0 | https://github.com/rust-lang/libz-sys
@@ -206,7 +205,7 @@ Stand der Komponenten (Fingerabdruck): e706e5b6795bebf1cbdb0367e188d0f33a2c67926
 - md4 0.11.0 | MIT OR Apache-2.0 | https://github.com/RustCrypto/hashes
 - md5 0.8.1 | Apache-2.0 OR MIT | https://github.com/stainless-steel/md5
 - memchr 2.8.4 | Unlicense OR MIT | https://github.com/BurntSushi/memchr
-- mimalloc 0.1.52 | MIT | https://github.com/purpleprotocol/mimalloc_rust
+- mimalloc 3.7.3 | MIT | https://github.com/microsoft/mimalloc
 - mime 0.3.18 | MIT OR Apache-2.0 | https://github.com/hyperium/mime
 - minimal-lexical 0.2.1 | MIT/Apache-2.0 | https://github.com/Alexhuszagh/minimal-lexical
 - miniz_oxide 0.9.1 | MIT OR Zlib OR Apache-2.0 | https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide
@@ -262,7 +261,7 @@ Stand der Komponenten (Fingerabdruck): e706e5b6795bebf1cbdb0367e188d0f33a2c67926
 - ppv-lite86 0.2.21 | MIT OR Apache-2.0 | https://github.com/cryptocorrosion/cryptocorrosion
 - primefield 0.14.0 | Apache-2.0 OR MIT | https://github.com/RustCrypto/elliptic-curves
 - primeorder 0.14.0 | Apache-2.0 OR MIT | https://github.com/RustCrypto/elliptic-curves
-- proc-macro2 1.0.109 | MIT OR Apache-2.0 | https://github.com/dtolnay/proc-macro2
+- proc-macro2 1.0.113 | MIT OR Apache-2.0 | https://github.com/dtolnay/proc-macro2
 - quote 1.0.47 | MIT OR Apache-2.0 | https://github.com/dtolnay/quote
 - quoted_printable 0.5.2 | 0BSD | https://github.com/staktrace/quoted-printable
 - radium 0.7.0 | MIT | https://github.com/bitvecto-rs/radium
@@ -275,7 +274,7 @@ Stand der Komponenten (Fingerabdruck): e706e5b6795bebf1cbdb0367e188d0f33a2c67926
 - rcgen 0.14.12 | MIT OR Apache-2.0 | https://github.com/rustls/rcgen
 - regex-automata 0.4.19 | MIT OR Apache-2.0 | https://github.com/rust-lang/regex
 - regex-syntax 0.8.12 | MIT OR Apache-2.0 | https://github.com/rust-lang/regex
-- reqwest 0.12.28 | MIT OR Apache-2.0 | https://github.com/seanmonstar/reqwest
+- reqwest 0.13.5 | MIT OR Apache-2.0 | https://github.com/seanmonstar/reqwest
 - rfc6979 0.6.0 | Apache-2.0 OR MIT | https://github.com/RustCrypto/signatures
 - ring 0.17.14 | Apache-2.0 AND ISC | https://github.com/briansmith/ring
 - rsa 0.10.0 | MIT OR Apache-2.0 | https://github.com/RustCrypto/RSA
@@ -334,20 +333,20 @@ Stand der Komponenten (Fingerabdruck): e706e5b6795bebf1cbdb0367e188d0f33a2c67926
 - stable_deref_trait 1.2.1 | MIT OR Apache-2.0 | https://github.com/storyyeller/stable_deref_trait
 - subtle 2.6.1 | BSD-3-Clause | https://github.com/dalek-cryptography/subtle
 - syn 2.0.119 | MIT OR Apache-2.0 | https://github.com/dtolnay/syn
-- syn 3.0.10 | MIT OR Apache-2.0 | https://github.com/dtolnay/syn
+- syn 3.0.12 | MIT OR Apache-2.0 | https://github.com/dtolnay/syn
 - sync_wrapper 1.0.3 | Apache-2.0 | https://github.com/Actyx/sync_wrapper
 - synstructure 0.13.2 | MIT | https://github.com/mystor/synstructure
 - synstructure 0.14.0 | MIT | https://github.com/mystor/synstructure
 - tap 1.0.1 | MIT | https://github.com/myrrlyn/tap
 - tar 0.4.47 | MIT OR Apache-2.0 | https://github.com/composefs/tar-rs
-- thiserror 2.0.24 | MIT OR Apache-2.0 | https://github.com/dtolnay/thiserror
-- thiserror-impl 2.0.24 | MIT OR Apache-2.0 | https://github.com/dtolnay/thiserror
+- thiserror 2.0.27 | MIT OR Apache-2.0 | https://github.com/dtolnay/thiserror
+- thiserror-impl 2.0.27 | MIT OR Apache-2.0 | https://github.com/dtolnay/thiserror
 - thread_local 1.1.10 | MIT OR Apache-2.0 | https://github.com/Amanieu/thread_local-rs
 - time 0.3.55 | MIT OR Apache-2.0 | https://github.com/time-rs/time
 - time-core 0.1.9 | MIT OR Apache-2.0 | https://github.com/time-rs/time
 - time-macros 0.2.32 | MIT OR Apache-2.0 | https://github.com/time-rs/time
 - tinystr 0.8.5 | Unicode-3.0 | https://github.com/unicode-org/icu4x
-- tokio 1.55.0 | MIT | https://github.com/tokio-rs/tokio
+- tokio 1.55.1 | MIT | https://github.com/tokio-rs/tokio
 - tokio-macros 2.7.2 | MIT | https://github.com/tokio-rs/tokio
 - tokio-native-tls 0.3.1 | MIT | https://github.com/tokio-rs/tls
 - tokio-rustls 0.26.6 | MIT OR Apache-2.0 | https://github.com/rustls/tokio-rustls
@@ -378,7 +377,6 @@ Stand der Komponenten (Fingerabdruck): e706e5b6795bebf1cbdb0367e188d0f33a2c67926
 - version_check 0.9.5 | MIT/Apache-2.0 | https://github.com/SergioBenitez/version_check
 - want 0.3.2 | MIT | https://github.com/seanmonstar/want
 - web-time 1.1.0 | MIT OR Apache-2.0 | https://github.com/daxpedda/web-time
-- webpki-roots 1.0.12 | CDLA-Permissive-2.0 | https://github.com/rustls/webpki-roots
 - wide 0.7.33 | Zlib OR Apache-2.0 OR MIT | https://github.com/Lokathor/wide
 - widestring 1.2.1 | MIT OR Apache-2.0 | https://github.com/VoidStarKat/widestring-rs
 - winscard 0.5.0 | MIT/Apache-2.0 | https://github.com/devolutions/sspi-rs
@@ -401,10 +399,10 @@ Stand der Komponenten (Fingerabdruck): e706e5b6795bebf1cbdb0367e188d0f33a2c67926
 - zerovec 0.11.9 | Unicode-3.0 | https://github.com/unicode-org/icu4x
 - zerovec-derive 0.11.7 | Unicode-3.0 | https://github.com/unicode-org/icu4x
 - zmij 1.0.23 | MIT | https://github.com/dtolnay/zmij
-- xterm.js 5.5.0 (static/vendor/xterm.min.js, xterm.min.css) | MIT
-- @xterm/addon-fit 0.10.0 (static/vendor/addon-fit.min.js) | MIT
+- @xterm/xterm (static/vendor/xterm.min.js, xterm.min.css) | MIT
+- @xterm/addon-fit (static/vendor/addon-fit.min.js) | MIT
 - @xterm/addon-search (static/vendor/addon-search.min.js) | MIT
-- qrcode-generator 1.4.4 (static/vendor/qrcode.min.js) | MIT
+- qrcode-generator (static/vendor/qrcode.min.js) | MIT
 - Lucide Icons (static/icons.js) | ISC
 - SQLite (gebündelt in libsqlite3-sys) | Public Domain | https://sqlite.org/copyright.html
 
@@ -419,6 +417,8 @@ Urheber laut Paketangabe:
 - include_dir_macros 0.7.4 | MIT | Michael Bryan <michaelfbryan@gmail.com> | https://github.com/Michael-F-Bryan/include_dir
 - ironrdp-bulk 0.2.0 | MIT OR Apache-2.0 | Devolutions Inc. <infos@devolutions.net>, Teleport <goteleport.com> | https://github.com/Devolutions/IronRDP
 - ironrdp-rdpei 0.3.1 | MIT OR Apache-2.0 | Devolutions Inc. <infos@devolutions.net>, Teleport <goteleport.com> | https://github.com/Devolutions/IronRDP
+- libmimalloc-sys 3.7.3 | MIT | siehe Projektseite | https://github.com/microsoft/mimalloc
+- mimalloc 3.7.3 | MIT | siehe Projektseite | https://github.com/microsoft/mimalloc
 - p12-keystore 0.4.4 | MIT/Apache-2.0 | Dmitry Pankratov <dmitry@pankratov.net> | https://github.com/ancwrd1/p12-keystore
 - russh 0.67.1 | Apache-2.0 | Pierre-Étienne Meunier <pe@pijul.org> | https://github.com/warp-tech/russh
 - russh-cryptovec 0.66.2 | Apache-2.0 | Pierre-Étienne Meunier <pe@pijul.org>, Eugeny <e@ajenti.org | https://github.com/warp-tech/russh
@@ -426,12 +426,12 @@ Urheber laut Paketangabe:
 - winscard 0.5.0 | MIT/Apache-2.0 | Devolutions Inc. <infos@devolutions.net> | https://github.com/devolutions/sspi-rs
 
 ==============================================================================
-3. Lizenztexte / licence texts (265 verschiedene)
+3. Lizenztexte / licence texts (263 verschiedene)
 ==============================================================================
 
 ------------------------------------------------------------------------------
 Gilt für / applies to:
-  @xterm/addon-fit 0.10.0 (static/vendor/addon-fit.min.js)
+  @xterm/addon-fit (static/vendor/addon-fit.min.js)
 ------------------------------------------------------------------------------
 Copyright (c) 2019, The xterm.js authors (https://github.com/xtermjs/xterm.js)
 
@@ -458,6 +458,32 @@ Gilt für / applies to:
   @xterm/addon-search (static/vendor/addon-search.min.js)
 ------------------------------------------------------------------------------
 Copyright (c) 2017, The xterm.js authors (https://github.com/xtermjs/xterm.js)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+------------------------------------------------------------------------------
+Gilt für / applies to:
+  @xterm/xterm (static/vendor/xterm.min.js, xterm.min.css)
+------------------------------------------------------------------------------
+Copyright (c) 2017-2019, The xterm.js authors (https://github.com/xtermjs/xterm.js)
+Copyright (c) 2014-2016, SourceLair Private Company (https://www.sourcelair.com)
+Copyright (c) 2012-2013, Christopher Jeffrey (https://github.com/chjj/)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -705,11 +731,10 @@ Gilt für / applies to:
   adler2 2.0.1 (LICENSE-MIT)
   anyhow 1.0.105 (LICENSE-MIT)
   async-recursion 1.2.0 (LICENSE-MIT)
-  async-trait 0.1.92 (LICENSE-MIT)
+  async-trait 0.1.95 (LICENSE-MIT)
   atomic-waker 1.1.2 (LICENSE-MIT)
   curve25519-dalek-derive 0.1.1 (LICENSE-MIT)
   displaydoc 0.2.7 (LICENSE-MIT)
-  fastrand 2.5.0 (LICENSE-MIT)
   fs-err 3.3.3 (LICENSE-MIT)
   group 0.14.0 (LICENSE-MIT)
   ironrdp-async 0.13.0 (LICENSE-MIT)
@@ -735,7 +760,7 @@ Gilt für / applies to:
   picky-asn1-x509 0.16.2 (LICENSE-MIT)
   picky-krb 0.13.3 (LICENSE-MIT)
   pin-project-lite 0.2.19 (LICENSE-MIT)
-  proc-macro2 1.0.109 (LICENSE-MIT)
+  proc-macro2 1.0.113 (LICENSE-MIT)
   quote 1.0.47 (LICENSE-MIT)
   rsa 0.10.0 (LICENSE-MIT)
   rustversion 1.0.23 (LICENSE-MIT)
@@ -748,9 +773,9 @@ Gilt für / applies to:
   serde_path_to_error 0.1.20 (LICENSE-MIT)
   sspi 0.24.0 (LICENSE-MIT)
   syn 2.0.119 (LICENSE-MIT)
-  syn 3.0.10 (LICENSE-MIT)
-  thiserror 2.0.24 (LICENSE-MIT)
-  thiserror-impl 2.0.24 (LICENSE-MIT)
+  syn 3.0.12 (LICENSE-MIT)
+  thiserror 2.0.27 (LICENSE-MIT)
+  thiserror-impl 2.0.27 (LICENSE-MIT)
   unicode-ident 1.0.27 (LICENSE-MIT)
   zmij 1.0.23 (LICENSE-MIT)
 ------------------------------------------------------------------------------
@@ -1190,10 +1215,10 @@ DEALINGS IN THE SOFTWARE.
 ------------------------------------------------------------------------------
 Gilt für / applies to:
   anyhow 1.0.105 (LICENSE-APACHE)
-  async-trait 0.1.92 (LICENSE-APACHE)
+  async-trait 0.1.95 (LICENSE-APACHE)
   itoa 1.0.19 (LICENSE-APACHE)
   libc 0.2.192 (LICENSE-APACHE)
-  proc-macro2 1.0.109 (LICENSE-APACHE)
+  proc-macro2 1.0.113 (LICENSE-APACHE)
   quote 1.0.47 (LICENSE-APACHE)
   rustversion 1.0.23 (LICENSE-APACHE)
   ryu 1.0.23 (LICENSE-APACHE)
@@ -1206,9 +1231,9 @@ Gilt für / applies to:
   serde_path_to_error 0.1.20 (LICENSE-APACHE)
   serde_urlencoded 0.7.1 (LICENSE-APACHE)
   syn 2.0.119 (LICENSE-APACHE)
-  syn 3.0.10 (LICENSE-APACHE)
-  thiserror 2.0.24 (LICENSE-APACHE)
-  thiserror-impl 2.0.24 (LICENSE-APACHE)
+  syn 3.0.12 (LICENSE-APACHE)
+  thiserror 2.0.27 (LICENSE-APACHE)
+  thiserror-impl 2.0.27 (LICENSE-APACHE)
   unicode-ident 1.0.27 (LICENSE-APACHE)
 ------------------------------------------------------------------------------
                               Apache License
@@ -1410,11 +1435,10 @@ Gilt für / applies to:
   either 1.19.0 (LICENSE-APACHE)
   equivalent 1.0.3 (LICENSE-APACHE)
   errno 0.3.15 (LICENSE-APACHE)
-  fastrand 2.5.0 (LICENSE-APACHE)
   ff 0.14.0 (LICENSE-APACHE)
   filetime 0.2.30 (LICENSE-APACHE)
   find-msvc-tools 0.1.18 (LICENSE-APACHE)
-  flate2 1.1.11 (LICENSE-APACHE)
+  flate2 1.2.0 (LICENSE-APACHE)
   fnv 1.0.7 (LICENSE-APACHE)
   form_urlencoded 1.2.3 (LICENSE-APACHE)
   fs-err 3.3.3 (LICENSE-APACHE)
@@ -3403,7 +3427,7 @@ Gilt für / applies to:
   cryptoki-sys 0.5.0 (LICENSE)
   ctutils 0.4.9 (LICENSE-APACHE)
   email-encoding 0.4.4 (LICENSE-APACHE)
-  email_address 0.2.10 (LICENSE-APACHE)
+  email_address 0.3.1 (LICENSE-APACHE)
   flagset 0.4.7 (LICENSE)
   ironrdp-async 0.13.0 (LICENSE-APACHE)
   ironrdp-connector 0.13.0 (LICENSE-APACHE)
@@ -3988,10 +4012,12 @@ DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
 Gilt für / applies to:
-  curve25519-dalek 5.1.0 (LICENSE)
+  curve25519-dalek 5.1.1 (LICENSE)
 ------------------------------------------------------------------------------
 Copyright (c) 2016-2021 isis agora lovecruft. All rights reserved.
 Copyright (c) 2016-2021 Henry de Valence. All rights reserved.
+Copyright (c) 2022-2026 Tony Arcieri. All rights reserved.
+Copyright (c) 2022-2026 Michael Rosenberg. All rights reserved.
 Copyright (c) 2025-2026 The Beneficial AI Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
@@ -5092,7 +5118,7 @@ SOFTWARE.
 
 ------------------------------------------------------------------------------
 Gilt für / applies to:
-  email_address 0.2.10 (LICENSE-MIT)
+  email_address 0.3.1 (LICENSE-MIT)
 ------------------------------------------------------------------------------
 Copyright 2025 Simon Johnston <johnstonskj@gmail.com>
 
@@ -5296,7 +5322,7 @@ limitations under the License.
 
 ------------------------------------------------------------------------------
 Gilt für / applies to:
-  flate2 1.1.11 (LICENSE-MIT)
+  flate2 1.2.0 (LICENSE-MIT)
 ------------------------------------------------------------------------------
 Copyright (c) 2014-2026 Alex Crichton
 
@@ -8054,10 +8080,10 @@ SOFTWARE.
 
 ------------------------------------------------------------------------------
 Gilt für / applies to:
-  lettre 0.11.26 (LICENSE)
+  lettre 0.11.27 (LICENSE)
 ------------------------------------------------------------------------------
 Copyright (c) 2014-2024 Alexis Mousset <contact@amousset.me>
-Copyright (c) 2019-2025 Paolo Barbolini <paolo@paolo565.org>
+Copyright (c) 2019-2026 Paolo Barbolini <paolo@paolobarbolini.it>
 Copyright (c) 2018 K. <kayo@illumium.org>
 
 Permission is hereby granted, free of charge, to any
@@ -8130,37 +8156,6 @@ AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR 
 WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT,
 NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
 THIS SOFTWARE.
-
-------------------------------------------------------------------------------
-Gilt für / applies to:
-  libmimalloc-sys 0.1.49 (LICENSE.txt)
-  mimalloc 0.1.52 (LICENSE.txt)
-------------------------------------------------------------------------------
-Copyright 2019 Octavian Oncescu
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
 Gilt für / applies to:
@@ -10255,9 +10250,9 @@ DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
 Gilt für / applies to:
-  qrcode-generator 1.4.4 (static/vendor/qrcode.min.js)
+  qrcode-generator (static/vendor/qrcode.min.js)
 ------------------------------------------------------------------------------
-QR Code Generator for JavaScript (qrcode-generator 1.4.4)
+QR Code Generator for JavaScript (qrcode-generator)
 https://github.com/kazuhikoarase/qrcode-generator
 
 Copyright (c) 2009 Kazuhiko Arase
@@ -11271,7 +11266,7 @@ Apache License, version 2.0
 
 ------------------------------------------------------------------------------
 Gilt für / applies to:
-  reqwest 0.12.28 (LICENSE-APACHE)
+  reqwest 0.13.5 (LICENSE-APACHE)
 ------------------------------------------------------------------------------
                               Apache License
                         Version 2.0, January 2004
@@ -11477,9 +11472,9 @@ limitations under the License.
 
 ------------------------------------------------------------------------------
 Gilt für / applies to:
-  reqwest 0.12.28 (LICENSE-MIT)
+  reqwest 0.13.5 (LICENSE-MIT)
 ------------------------------------------------------------------------------
-Copyright (c) 2016-2025 Sean McArthur
+Copyright (c) 2016-2026 Sean McArthur
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -12767,7 +12762,7 @@ SOFTWARE.
 
 ------------------------------------------------------------------------------
 Gilt für / applies to:
-  tokio 1.55.0 (LICENSE)
+  tokio 1.55.1 (LICENSE)
   tokio-stream 0.1.19 (LICENSE)
   tokio-util 0.7.20 (LICENSE)
 ------------------------------------------------------------------------------
@@ -14005,72 +14000,6 @@ SOFTWARE.
 
 ------------------------------------------------------------------------------
 Gilt für / applies to:
-  webpki-roots 1.0.12 (LICENSE)
-------------------------------------------------------------------------------
-# Community Data License Agreement - Permissive - Version 2.0
-
-This is the Community Data License Agreement - Permissive, Version
-2.0 (the "agreement"). Data Provider(s) and Data Recipient(s) agree
-as follows:
-
-## 1. Provision of the Data
-
-1.1. A Data Recipient may use, modify, and share the Data made
-available by Data Provider(s) under this agreement if that Data
-Recipient follows the terms of this agreement.
-
-1.2. This agreement does not impose any restriction on a Data
-Recipient's use, modification, or sharing of any portions of the
-Data that are in the public domain or that may be used, modified,
-or shared under any other legal exception or limitation.
-
-## 2. Conditions for Sharing Data
-
-2.1. A Data Recipient may share Data, with or without modifications, so
-long as the Data Recipient makes available the text of this agreement
-with the shared Data.
-
-## 3. No Restrictions on Results
-
-3.1. This agreement does not impose any restriction or obligations
-with respect to the use, modification, or sharing of Results.
-
-## 4. No Warranty; Limitation of Liability
-
-4.1. All Data Recipients receive the Data subject to the following
-terms:
-
-THE DATA IS PROVIDED ON AN "AS IS" BASIS, WITHOUT REPRESENTATIONS,
-WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR IMPLIED
-INCLUDING, WITHOUT LIMITATION, ANY WARRANTIES OR CONDITIONS OF TITLE,
-NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
-
-NO DATA PROVIDER SHALL HAVE ANY LIABILITY FOR ANY DIRECT, INDIRECT,
-INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING
-WITHOUT LIMITATION LOST PROFITS), HOWEVER CAUSED AND ON ANY THEORY OF
-LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
-NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE DATA OR RESULTS,
-EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGES.
-
-## 5. Definitions
-
-5.1. "Data" means the material received by a Data Recipient under
-this agreement.
-
-5.2. "Data Provider" means any person who is the source of Data
-provided under this agreement and in reliance on a Data Recipient's
-agreement to its terms.
-
-5.3. "Data Recipient" means any person who receives Data directly
-or indirectly from a Data Provider and agrees to the terms of this
-agreement.
-
-5.4. "Results" means any outcome obtained by computational analysis
-of Data, including for example machine learning models and models'
-insights.
-
-------------------------------------------------------------------------------
-Gilt für / applies to:
   widestring 1.2.1 (LICENSE-MIT)
 ------------------------------------------------------------------------------
 MIT License
@@ -14157,32 +14086,6 @@ PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
 LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
 NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-
-------------------------------------------------------------------------------
-Gilt für / applies to:
-  xterm.js 5.5.0 (static/vendor/xterm.min.js, xterm.min.css)
-------------------------------------------------------------------------------
-Copyright (c) 2017-2019, The xterm.js authors (https://github.com/xtermjs/xterm.js)
-Copyright (c) 2014-2016, SourceLair Private Company (https://www.sourcelair.com)
-Copyright (c) 2012-2013, Christopher Jeffrey (https://github.com/chjj/)
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
 
 ------------------------------------------------------------------------------
 Gilt für / applies to:

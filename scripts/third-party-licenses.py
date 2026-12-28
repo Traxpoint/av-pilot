@@ -29,10 +29,10 @@ BUNDLED = [
     ("ring", "third_party/fiat/LICENSE", "fiat-crypto (in ring)"),
 ]
 VENDOR = [
-    ("xterm.js 5.5.0 (static/vendor/xterm.min.js, xterm.min.css)", "MIT", "static/vendor/xterm.LICENSE"),
-    ("@xterm/addon-fit 0.10.0 (static/vendor/addon-fit.min.js)", "MIT", "static/vendor/addon-fit.LICENSE"),
+    ("@xterm/xterm (static/vendor/xterm.min.js, xterm.min.css)", "MIT", "static/vendor/xterm.LICENSE"),
+    ("@xterm/addon-fit (static/vendor/addon-fit.min.js)", "MIT", "static/vendor/addon-fit.LICENSE"),
     ("@xterm/addon-search (static/vendor/addon-search.min.js)", "MIT", "static/vendor/addon-search.LICENSE"),
-    ("qrcode-generator 1.4.4 (static/vendor/qrcode.min.js)", "MIT", "static/vendor/qrcode.LICENSE"),
+    ("qrcode-generator (static/vendor/qrcode.min.js)", "MIT", "static/vendor/qrcode.LICENSE"),
     ("Lucide Icons (static/icons.js)", "ISC", "static/vendor/lucide.LICENSE"),
 ]
 
