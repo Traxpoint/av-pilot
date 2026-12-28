@@ -424,6 +424,33 @@ pub fn set_aside_vault(data_dir: &Path, username: &str) -> Option<PathBuf> {
     fs::rename(&from, &to).ok().map(|_| to)
 }
 
+/// Frist, nach der beiseitegelegte Tresore endgültig gelöscht werden (Tage).
+pub const SET_ASIDE_KEEP_DAYS: u64 = 30;
+
+/// Beiseitegelegte Tresore (`*.verwaist-<Zeit>`) nach Ablauf der Frist löschen, damit
+/// Zugangsdaten nicht mehr vorhandener Konten nicht unbegrenzt liegen bleiben.
+/// `now` = Unix-Zeit; liefert die Anzahl gelöschter Dateien.
+pub fn purge_set_aside(data_dir: &Path, now: u64) -> usize {
+    let _g = write_guard();
+    let Ok(rd) = fs::read_dir(data_dir.join("vaults")) else {
+        return 0;
+    };
+    let mut n = 0;
+    for e in rd.flatten() {
+        let name = e.file_name().to_string_lossy().to_string();
+        let Some((_, ts)) = name.rsplit_once(".verwaist-") else {
+            continue;
+        };
+        let Ok(ts) = ts.parse::<u64>() else { continue };
+        if now.saturating_sub(ts) > SET_ASIDE_KEEP_DAYS * 86_400
+            && fs::remove_file(e.path()).is_ok()
+        {
+            n += 1;
+        }
+    }
+    n
+}
+
 /// Persönlichen Tresor beim Umbenennen eines Benutzers mitnehmen. Eine fremde
 /// Altdatei unter dem neuen Namen wird dabei ersetzt bzw. entfernt.
 pub fn rename_vault(data_dir: &Path, old: &str, new: &str) {
