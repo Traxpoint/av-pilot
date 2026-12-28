@@ -1007,7 +1007,7 @@ const UX = {
       if (!(await uiConfirm(t("ux.bulk.delete.confirm", { n: list.length, names: list.slice(0, 5).map((d) => d.name).join(", ") + (list.length > 5 ? " …" : "") }), { danger: true }))) return;
       UX.sel.clear();
       UX.deferDelete(t("ux.bulk.delete.what", { n: list.length }), list.map((d) => "dev:" + d.id),
-        async () => { for (const d of list) await api(`/api/devices/${encodeURIComponent(d.id)}`, { method: "DELETE" }); },
+        () => Promise.all(list.map((d) => api(`/api/devices/${encodeURIComponent(d.id)}`, { method: "DELETE", keepalive: true }))),
         () => { if (list.some((d) => d.id === DEV.sel)) DEV.sel = null; return loadDevices(false); });
     }, "danger");
     mk("x", "ux.bulk.end", () => { UX.selMode = false; UX.sel.clear(); UX.treeTools(); renderDevTree(); }, "", true);
@@ -1019,6 +1019,14 @@ const UX = {
   UNDO_SECS: 8,
   // mark: Zeile, die nicht über UX.gone ausgeblendet wird (Benutzer, Gruppen, Schlüssel):
   // sie bleibt sichtbar, aber durchgestrichen, bis gelöscht oder „Rückgängig“ gewählt ist.
+  // Offene Löschungen sofort ausführen und abwarten (vor dem Abmelden, solange die Sitzung gilt).
+  async flushDeletes() {
+    await Promise.all([...UX.pending].map((it) => it.exec()));
+  },
+  // Löschen mit Bedenkzeit, nur für Verbindungen, Ordner und Geräte. Benutzer, Benutzergruppen und
+  // Schlüssel werden bewusst sofort gelöscht (ein Konto darf nicht nur gelöscht aussehen). `run`
+  // muss seine Anfragen mit keepalive senden, damit sie beim Verlassen der Seite (pagehide) noch
+  // ankommen. Schlägt das Löschen fehl, erscheint der Eintrag wieder und der Fehler bleibt stehen.
   deferDelete(what, keys, run, refresh, mark) {
     if (mark) mark.classList.add("ux-going");
     let box = document.getElementById("ux-undo");
@@ -1220,6 +1228,7 @@ const UX = {
     UX.topbar();
     UX.sortInit();
     UX.backupDialog();
+    // Tab schließen oder neu laden in der Bedenkzeit: jetzt löschen (Anfragen laufen mit keepalive weiter)
     window.addEventListener("pagehide", () => { for (const it of [...UX.pending]) it.exec(); });
     UX.helpButtons();
     const sb = document.getElementById("btn-search");

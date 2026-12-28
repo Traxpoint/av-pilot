@@ -245,9 +245,11 @@ describe("Nutzerführung im Browser", opt, () => {
     await page.context().close();
   });
 
-  test("UI-56 Benutzer löschen mit Rückgängig; F1 im Gerätefenster öffnet die bebilderte Anleitung zur Übersicht (auch auf Finnisch)", async () => {
+  test("UI-56 Benutzer wird nach der Rückfrage sofort gelöscht; Verbindung löschen und in der Bedenkzeit neu laden löscht wirklich; F1 im Gerätefenster öffnet die bebilderte Anleitung zur Übersicht (auch auf Finnisch)", async () => {
     const u = await admin.post("/api/users", { username: "probe56", password: "Probe-Nutzer-2026!", groups: [] });
     assert.equal(u.status, 200, u.text);
+    const c = await admin.post("/api/connections", { id: "", name: "Weg56", protocol: "ssh", host: "192.0.2.91", port: 22, username: "u", auth_method: "password", password: "", notes: "", post_login: [], forwards: [] });
+    assert.equal(c.status, 200, c.text);
     const page = await newPage("de-DE");
     await uiLogin(page);
     await page.click("#btn-security");
@@ -255,14 +257,17 @@ describe("Nutzerführung im Browser", opt, () => {
     await row.waitFor();
     await row.locator("button.danger").last().click();
     await page.click(".ui-dlg-ok");
+    // keine Bedenkzeit: das Konto ist sofort weg
+    await waitFor(async () => !(await admin.get("/api/users")).json.some((x) => x.username === "probe56"), { timeout: 3000, what: "Benutzer sofort gelöscht" });
+    assert.equal(await page.locator("#ux-undo .ux-undo-item").count(), 0, "Bedenkzeit beim Benutzer");
+    await page.keyboard.press("Escape");
+    // Verbindung: Bedenkzeit läuft, Seite wird neu geladen → die Löschung wird trotzdem ausgeführt
+    await page.evaluate(async () => { const x = S.connections.find((k) => k.name === "Weg56"); UX.deferDelete(x.name, ["conn:" + x.id], () => api(`/api/connections/${x.id}`, { method: "DELETE", keepalive: true }), () => loadState()); });
     await page.waitForSelector("#ux-undo .ux-undo-item");
-    assert.equal(await page.locator(".user-row.ux-going", { hasText: "probe56" }).count(), 1, "Zeile ist nicht als „wird gelöscht“ markiert");
-    await page.click("#ux-undo .ux-undo-item button");
-    await page.waitForSelector("#ux-undo .ux-undo-item", { state: "detached" });
-    assert.ok((await admin.get("/api/users")).json.some((x) => x.username === "probe56"), "Benutzer trotz „Rückgängig“ gelöscht");
-    assert.equal(await page.locator(".user-row.ux-going").count(), 0);
+    assert.ok((await admin.get("/api/state")).json.connections.some((x) => x.name === "Weg56"), "schon vor Ablauf gelöscht");
+    await page.reload();
+    await waitFor(async () => !(await admin.get("/api/state")).json.connections.some((x) => x.name === "Weg56"), { timeout: 5000, what: "Verbindung nach Neuladen gelöscht" });
     await page.context().close();
-    assert.equal((await admin.del(`/api/users/${u.json.id}`)).status, 200);
     // Anleitung „ux“: Texte und Bilder in der Sprache des Browsers
     for (const [locale, title] of [["de-DE", "Übersicht, Suche und Mehrfachauswahl"], ["fi-FI", "Yleiskuva, haku ja monivalinta"]]) {
       const p = await newPage(locale);

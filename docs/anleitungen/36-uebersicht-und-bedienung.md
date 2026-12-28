@@ -56,9 +56,10 @@ Stellen deutlicher durch die Arbeit. Diese Anleitung fasst die Hilfen zusammen.
 - **Mehrere Geräte auf einmal:** Der Schalter **Mehrere Geräte auswählen** über dem Baum zeigt
   Ankreuzfelder. Für die Auswahl gibt es **Gruppe ändern**, **Alarme 1 h stumm**, **Stumm aufheben**
   und **Löschen**.
-- **Löschen mit Bedenkzeit:** Gelöschte Verbindungen, Verbindungsgruppen, Geräte, Benutzer,
-  Benutzergruppen und Schlüssel verschwinden sofort aus der Liste,
+- **Löschen mit Bedenkzeit:** Gelöschte Verbindungen, Verbindungsgruppen und Geräte verschwinden sofort aus der Liste,
   werden aber erst nach 8 Sekunden wirklich gelöscht. Bis dahin holt **Rückgängig** sie zurück.
+  Wer sich in dieser Zeit abmeldet oder den Tab schließt, löscht sofort. Benutzer, Benutzergruppen
+  und Schlüssel werden nach der Rückfrage immer sofort gelöscht.
 - **Verbindung duplizieren:** Im Dialog einer vorhandenen Verbindung legt **Duplizieren** eine Kopie
   an. Ein gespeichertes Passwort muss neu eingegeben werden.
 - **Zuletzt benutzte Verbindungen** stehen auf der Startseite.

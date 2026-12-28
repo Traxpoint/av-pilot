@@ -52,8 +52,9 @@ guidance in many places. This guide summarises these aids.
 - **Several devices at once:** the switch **Select several devices** above the tree shows check
   boxes. For the selection there are **Change group**, **Mute alerts for 1 h**, **Unmute** and
   **Delete**.
-- **Delete with time to reconsider:** deleted connections, connection groups, devices, users,
-  user groups and keys disappear from the list at once but are really deleted only after 8 seconds. Until then **Undo** brings them back.
+- **Delete with time to reconsider:** deleted connections, connection groups and devices disappear from the list at once but are really deleted only after 8 seconds. Until then **Undo** brings them back.
+  Signing out or closing the tab during that time deletes at once. Users, user groups and keys
+  are always deleted immediately after the confirmation.
 - **Duplicate connection:** in the dialog of an existing connection **Duplicate** creates a copy. A
   stored password must be entered again.
 - **Recently used connections** are listed on the start page.
