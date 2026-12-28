@@ -244,8 +244,10 @@ test("PROTO-FW-06 Firmware-Installation per SSH: Fehlerausgabe steht im Protokol
       command: "echo eins; echo zwei >&2; echo drei; head -c 3000000 /dev/zero | tr '\\0' 'x' | fold -w 100 >&2; echo ende",
     });
     assert.equal(tpl.status, 200, tpl.text);
-    const plan = await admin.post("/api/firmware/install", { firmware_id: fw.id, template_id: tpl.json.id, device_ids: [dev.json.id] });
+    const plan = await admin.post("/api/firmware/install", { firmware_id: fw.id, template_id: tpl.json.id, device_ids: [dev.json.id], iface: "lo" });
     assert.equal(plan.status, 200, plan.text);
+    // Schnittstelle fest gewählt: Die Testziele hängen an einer Docker-Brücke, die für
+    // Firmware-Dienste ausgeblendet ist; der Befehl lädt hier nichts herunter
     const jobId = plan.json.jobs[0].id;
     const job = await waitFor(async () => {
       const j = (await admin.get(`/api/firmware/install/${jobId}`)).json;
