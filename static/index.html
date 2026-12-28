@@ -109,7 +109,7 @@
     <div class="modal-title" id="modal-conn-title" data-i18n="conn.new">New connection</div>
     <div class="modal-body">
       <div class="form-grid">
-        <label><span data-i18n="conn.name">Name</span><input id="f-name" type="text" placeholder="My server"></label>
+        <label><span data-i18n="conn.name">Name</span><input id="f-name" type="text" placeholder="My server" data-i18n-ph="conn.name.ph"></label>
         <label><span data-i18n="conn.protocol">Protocol</span><select id="f-protocol">
           <option value="ssh" data-i18n="conn.proto.ssh">SSH (Terminal/SFTP)</option>
           <option value="rdp" data-i18n="conn.proto.rdp">RDP (Remote Desktop)</option>
@@ -184,15 +184,15 @@
   <div class="modal">
     <div class="modal-title" data-i18n="group.title">Group</div>
     <div class="modal-body">
-      <label><span data-i18n="group.name">Name</span><input id="g-name" type="text" placeholder="Production"></label>
+      <label><span data-i18n="group.name">Name</span><input id="g-name" type="text" placeholder="Production" data-i18n-ph="group.name.ph"></label>
       <label><span data-i18n="group.color">Color</span><select id="g-color">
         <option value="" data-i18n="group.color.default">(default)</option>
-        <option value="#e01b24">Red</option>
-        <option value="#ff7800">Orange</option>
-        <option value="#f6d32d">Yellow</option>
-        <option value="#33d17a">Green</option>
-        <option value="#3584e4">Blue</option>
-        <option value="#9141ac">Purple</option>
+        <option value="#e01b24" data-i18n="cstd.color.red">Red</option>
+        <option value="#ff7800" data-i18n="cstd.color.orange">Orange</option>
+        <option value="#f6d32d" data-i18n="cstd.color.yellow">Yellow</option>
+        <option value="#33d17a" data-i18n="cstd.color.green">Green</option>
+        <option value="#3584e4" data-i18n="cstd.color.blue">Blue</option>
+        <option value="#9141ac" data-i18n="cstd.color.purple">Purple</option>
       </select></label>
     </div>
     <div class="modal-footer">
@@ -1099,7 +1099,7 @@
   <div class="modal modal-setup" role="dialog" aria-modal="true" aria-labelledby="setup-title">
     <div class="modal-title"><span id="setup-title" data-i18n="setup.title">Setup wizard</span> <span class="muted small" id="setup-progress"></span></div>
     <div class="setup-wrap">
-      <nav class="setup-nav" id="setup-nav" aria-label="Steps"></nav>
+      <nav class="setup-nav" id="setup-nav" aria-label="Steps" data-i18n-aria="setup.nav.aria"></nav>
       <div class="setup-body" id="setup-body" tabindex="-1"></div>
     </div>
     <div class="modal-footer">
