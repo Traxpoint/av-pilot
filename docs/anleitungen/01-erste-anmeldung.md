@@ -52,9 +52,9 @@ und -Installation), Archiv (Sicherung und Export), für Admins außerdem Schrift
 Zahnrad (Einstellungen). Alle Symbole und Tastenkürzel listet die
 [Bedienungsreferenz](../referenz/bedienung.md).
 
-Ganz rechts steht das **Nutzermenü** (Personen-Symbol mit Ihrem Namen): Darstellung hell, dunkel
+Rechts steht das **Nutzermenü** (Personen-Symbol mit Ihrem Namen): Darstellung hell, dunkel
 oder wie System, Barrierefreiheits-Modus und der Weg zur Sprache ([Anleitung 30](30-persoenliche-einstellungen.md)).
-Daneben meldet Sie **Abmelden** (rot) ab.
+Ganz rechts meldet Sie **Abmelden** (rot) ab.
 
 ## Kurzanleitung in der App
 
