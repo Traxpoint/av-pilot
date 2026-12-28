@@ -25,9 +25,9 @@ is also in the app: **F1** → **Guides** → *Certificate authority*.
 - **Backup**: `/data/ca` is always part of the [full backup](22-backup-and-update.md); in addition
   there is a separate, encrypted **CA backup** (see below). If the CA is lost, it must be created again
   and its new root certificate distributed to all workstations.
-- **Active-active** (since v1.71): each node gets its own intermediate CA under the same root; the
+- **Active-active**: each node gets its own intermediate CA under the same root; the
   nodes verify each other against the root (see below). Private keys never leave the nodes.
-- **Revocation** (since v1.71): certificates and intermediate CAs can be revoked; AV Pilot publishes
+- **Revocation**: certificates and intermediate CAs can be revoked; AV Pilot publishes
   revocation lists (CRL).
 
 ## Create the CA

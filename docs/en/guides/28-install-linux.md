@@ -1,7 +1,7 @@
 # 28 · Install AV Pilot on Linux (.deb, .rpm)
 
 Next to the container image, every [release](https://github.com/Traxpoint/av-pilot/releases)
-since v1.60 ships AV Pilot as a Linux package – no Docker, all features. This guide is also in the app: **F1** →
+ships AV Pilot as a Linux package – no Docker, all features. This guide is also in the app: **F1** →
 **Guides** → *Install AV Pilot: Linux package or Docker*.
 
 Typical use: a Linux computer (server, mini PC, VM) in the network of the AV devices. AV Pilot gets onto the
@@ -60,7 +60,7 @@ sudo dnf install ./av-pilot-<version>-1.x86_64.rpm
 
 ## Application menu entry (KDE, GNOME, XFCE)
 
-Since v1.62 AV Pilot adds itself to the application menu – in KDE Plasma, GNOME, XFCE and every other desktop
+AV Pilot adds itself to the application menu – in KDE Plasma, GNOME, XFCE and every other desktop
 following the freedesktop standard (Cinnamon, MATE, LXQt …). On servers without a desktop the entry does no harm.
 
 - **.deb/.rpm:** the package installs `/usr/share/applications/av-pilot.desktop`, the icon in all sizes

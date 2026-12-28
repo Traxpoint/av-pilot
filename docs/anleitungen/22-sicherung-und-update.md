@@ -15,7 +15,7 @@ Sichern, Wiederherstellen und Hochladen dürfen nur Admins.
   heißt `avpilot-<version>-<zeit>-auto.avpbak` und liegt in `/data/backups`. Die letzten **3**
   automatischen Sicherungen bleiben (`BACKUP_KEEP`). Reicht der Platz nicht, sichert AV Pilot ohne den
   Monitoring-Verlauf.
-- **Wartebetrieb während der Sicherung (seit v1.61.1).** Solange die Sicherung vor dem Update oder eine
+- **Wartebetrieb während der Sicherung.** Solange die Sicherung vor dem Update oder eine
   vorgemerkte Wiederherstellung läuft, zeigt die Oberfläche „Update wird vorbereitet, Sicherung läuft …“
   und lädt sich alle 5 s neu; Anmeldungen und Änderungen sind gesperrt, damit die Sicherung einen
   einheitlichen Stand hat. `/health` antwortet in dieser Zeit mit `200`, damit Docker oder die

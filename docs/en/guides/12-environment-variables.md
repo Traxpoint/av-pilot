@@ -4,7 +4,7 @@ Where and how to enter environment variables on the Align Controller, what valid
 
 This guide is also built into the app: **F1** → tab **Guides**.
 
-> **Easier since v1.59:** set all these values in the admin menu **Settings** (gear icon), see
+> **Easier:** set all these values in the admin menu **Settings** (gear icon), see
 > [guide 27](27-settings.md). Values saved there take precedence over the environment variables of the app.
 > The procedure below is only needed for `DATA_DIR`, `AVPILOT_TOKEN`, `SETTINGS_OVERRIDE`, port mappings and volumes.
 

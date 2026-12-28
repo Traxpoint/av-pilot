@@ -64,7 +64,7 @@ Further down on the same page:
 ## Step 3: set up the e-mail server
 
 The connection to the mail server is not a trap setting but a general one. It is under
-**Security → E-mail server (SMTP)** (shield icon top right, admins only), or directly via the
+**Security → E-mail server (SMTP)** (shield icon in the toolbar, admins only), or directly via the
 **E-mail server** button in the trap settings.
 
 ![Security → E-mail server](../../../static/help/en/smtp.png)

@@ -32,7 +32,7 @@ contrast* (Windows).
 **Open the status display:** *Devices & monitoring* → **Status display** → **Open status display**. It opens in a new
 tab with your own sign-in – this works for all users.
 
-## Choosing widgets (since v1.79)
+## Choosing widgets
 
 ![Status display with own widgets](../../bilder/86-widgets-en.png)
 

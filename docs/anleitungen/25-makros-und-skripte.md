@@ -6,7 +6,7 @@ Anleitung steht auch in der App: **F1** → **Anleitungen** → *Makros & Skript
 
 Bibliothek und Ausführung sind ein Menüpunkt: Das Blitz-Symbol der Werkzeugleiste öffnet
 **Makros, Skripte & Multi-Exec**, links die Bibliothek, rechts die Geräteauswahl und die Befehle.
-(Bis v1.58.0 gab es dafür zwei Symbole.) Im Terminal schickt das Code-Klammern-Symbol einen Eintrag
+Im Terminal schickt das Code-Klammern-Symbol einen Eintrag
 an das Gerät (durchsuchbare Liste, nach Ordnern sortiert).
 
 ## Makro oder Skript?

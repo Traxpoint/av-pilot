@@ -34,7 +34,7 @@ Neue kritische Alarme sagt ein Bildschirmleser automatisch an. Die Seite folgt d
 **Statusanzeige öffnen:** *Geräte & Überwachung* → **Statusanzeige** → **Statusanzeige öffnen**. Sie öffnet sich in
 einem neuen Tab mit Ihrer eigenen Anmeldung – das geht für alle Benutzer.
 
-## Widgets auswählen (seit v1.79)
+## Widgets auswählen
 
 ![Statusanzeige mit eigenen Widgets](../bilder/86-widgets.png)
 

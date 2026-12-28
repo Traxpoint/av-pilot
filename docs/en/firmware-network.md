@@ -23,7 +23,7 @@ directory. Every download is recorded in the audit log with the client IP. TFTP 
 cannot reach. Either use `--network host` (recommended) or put the controller IPs in
 `PUBLIC_HOSTS` and publish the ports (`-p 1069:1069/udp -p 2222:2222`).
 
-## Install firmware on devices (since v1.54)
+## Install firmware on devices
 
 - **Up to 5 versions per device type**; a 6th is refused with HTTP 409. Firmware used by planned or running installations cannot be deleted.
 - **Installation tab** (admins): firmware version, devices, command template, controller interface (automatic = route to the device over LAN or Wi-Fi, or fixed) and time (now/planned). One job per device, max. 4 in parallel, one per device; jobs missed by more than 60 min do not run (“Missed”). If TFTP/SFTP is not running on the chosen interface, it is started there.

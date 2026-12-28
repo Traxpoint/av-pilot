@@ -8,7 +8,8 @@ Sie gilt in jedem Browser und auf jedem Rechner, an dem Sie sich anmelden.
 
 1. In der Symbolleiste auf **Hilfe** (Fragezeichen, oder F1) klicken.
 2. Reiter **Persönlich** wählen (rechts neben „Über“).
-3. **Sprache**: *Deutsch*, *English*, *Français* oder *Sprache des Browsers* (Standard, folgt der
+3. **Sprache**: eine der elf Oberflächensprachen (Deutsch, English, Français, Italiano, Polski,
+   Español, Čeština, Dansk, Svenska, Suomi, Nederlands) oder *Sprache des Browsers* (Standard, folgt der
    Spracheinstellung des Browsers). Die Seite lädt sofort in der neuen Sprache neu und öffnet den
    Reiter wieder. Sind Verbindungen offen, fragt AV Pilot vorher (**Jetzt neu laden**), weil das
    Neuladen sie trennt; sonst gilt die Sprache beim nächsten Laden.

@@ -1,6 +1,6 @@
 # 28 · AV Pilot unter Linux installieren (.deb, .rpm)
 
-Neben dem Container-Image hängt seit v1.60 an jedem
+Neben dem Container-Image hängt an jedem
 [Release](https://github.com/Traxpoint/av-pilot/releases) AV Pilot als Linux-Paket – ohne Docker, mit allen
 Funktionen. Die Anleitung steht auch in der App: **F1** → **Anleitungen** → *AV Pilot installieren: Linux-Paket oder Docker*.
 
@@ -63,7 +63,7 @@ ausführen (Daten im Ordner `data` daneben). Für einen Dienst liegt `av-pilot.s
 
 ## Eintrag im Anwendungsmenü (KDE, GNOME, XFCE)
 
-Seit v1.62 trägt sich AV Pilot selbst ins Anwendungsmenü ein – in KDE Plasma, GNOME, XFCE und allen anderen
+AV Pilot trägt sich selbst ins Anwendungsmenü ein – in KDE Plasma, GNOME, XFCE und allen anderen
 Desktops nach dem freedesktop-Standard (Cinnamon, MATE, LXQt …). Auf Servern ohne Desktop stört der Eintrag nicht.
 
 - **.deb/.rpm:** Das Paket installiert `/usr/share/applications/av-pilot.desktop`, das Symbol in allen

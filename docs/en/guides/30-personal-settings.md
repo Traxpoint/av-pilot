@@ -8,7 +8,8 @@ every computer you sign in with.
 
 1. Click **Help** in the toolbar (question mark, or F1).
 2. Choose the **Personal** tab (right next to "About").
-3. **Language**: *Deutsch*, *English*, *Français* or *Browser language* (default, follows the
+3. **Language**: one of the eleven interface languages (Deutsch, English, Français, Italiano, Polski,
+   Español, Čeština, Dansk, Svenska, Suomi, Nederlands) or *Browser language* (default, follows the
    browser's language setting). The page reloads in the new language right away and opens the tab
    again. If connections are open, AV Pilot asks first (**Reload now**), because reloading closes
    them; otherwise the language applies the next time the page loads.

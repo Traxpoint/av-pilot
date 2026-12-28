@@ -9,7 +9,7 @@ the AppHub.
 
 ## Running behind a reverse proxy
 
-Since v1.61.0 AV Pilot can run under a sub-path and without its own HTTPS:
+AV Pilot can run under a sub-path and without its own HTTPS:
 
 | Area | Behaviour |
 |---|---|

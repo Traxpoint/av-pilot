@@ -45,7 +45,7 @@ eintragen; die Nummern entsprechen den Schritten im Text.
 | 34 | [Einrichtungsassistent: die ersten Schritte als Admin](anleitungen/34-einrichtungsassistent.md) | Admins |
 | 35 | [Streams ansehen mit VLC: Player-Helfer für Windows, macOS und Linux](anleitungen/35-streams.md) | alle (Streams pflegen: Admins) |
 
-**Einrichtung per Umgebungsvariablen** (seit v1.59 einfacher im Admin-Menü **Einstellungen**, Anleitung 27; sonst am Align Controller in der App-Verwaltung):
+**Einrichtung per Umgebungsvariablen** (einfacher im Admin-Menü **Einstellungen**, Anleitung 27; sonst am Align Controller in der App-Verwaltung):
 
 | Nr. | Anleitung | Für wen |
 |---|---|---|
@@ -95,10 +95,11 @@ In der App öffnet **F1** (oder das Fragezeichen in der Symbolleiste) die Hilfe 
 | Handbücher ansehen | ja | ja (pflegen nur Admins) |
 | Streams ansehen und abspielen | ja | ja (eintragen und suchen nur Admins) |
 | Makros und Skripte, Multi-Exec | ja | ja (Geräte-APIs nur Admins) |
+| Alarme quittieren (Alarmliste, Statusanzeige) | ja | nur in Gruppen mit „Quittieren erlauben“ |
 | Eigenes Passwort und 2FA | ja | ja |
 
 ## Bilder aktualisieren
 
-Die Bildschirmfotos (`docs/bilder` für dieses Handbuch, `static/help/<de|en|fr>` für die Hilfe in der
+Die Bildschirmfotos (`docs/bilder` für dieses Handbuch, `static/help/<sprache>` für die Hilfe in allen elf Sprachen in der
 App und die englischen Anleitungen) entstehen automatisch aus einer Demo-Installation, siehe
 [scripts/doku-screenshots](../scripts/doku-screenshots/README.md).

@@ -11,7 +11,7 @@ Es gibt zwei Wege, Geräte ins Inventar zu bringen:
 - **von Hand**, wie hier beschrieben.
 
 > **Höchstens 500 Geräte.** Das Inventar fasst fest höchstens 500 Geräte; die Grenze lässt sich nicht
-> ändern (seit v1.73.0). Der Zähler unter den Knöpfen zeigt **x / 500 Geräte** (orange ab 450, rot bei
+> ändern. Der Zähler unter den Knöpfen zeigt **x / 500 Geräte** (orange ab 450, rot bei
 > 500). Ist die Grenze erreicht, ist **+ Gerät** gesperrt; Discovery, Import und Demo-Szenarien legen
 > keine neuen Geräte mehr an, aktualisieren bekannte aber weiter. Löschen Sie Geräte, die Sie nicht
 > mehr brauchen, um wieder Platz zu schaffen. Enthält ein Inventar schon mehr als 500 Geräte (z. B. aus
@@ -53,7 +53,7 @@ Danach erscheinen die Reiter **SNMP**, **Zugang**, **Überwachung** und **Traps*
 **AV-Standard**, **Status** oder **Hersteller**. Die Legende unten links erklärt die Farben der
 Standards (NDI, Dante, AES67, RAVENNA, ST 2110, NMOS, IPMX, SDVoE, AVB/Milan, Q-SYS, AirPlay, sACN,
 Art-Net, RDM/RDMnet, OSC, KiNET, MA-Net), der Hersteller-Plattformen (Crestron, AMX SVSI, Matrox,
-Lightware) und der weiteren Standards seit v1.78 (AES70, PTP, ST 2022, JPEG XS, SRT, ONVIF, PJLink,
+Lightware) und der weiteren Standards (AES70, PTP, ST 2022, JPEG XS, SRT, ONVIF, PJLink,
 VISCA, Google Cast, UPnP/SSDP, LLDP, PSN, RTP-MIDI, Ember+, MVR-xchange, KNX).
 
 ![Gerätebaum nach AV-Standard gruppiert](../bilder/13-baum-nach-standard.png)

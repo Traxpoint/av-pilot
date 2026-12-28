@@ -28,10 +28,10 @@ Root-Zertifikat. Diese Anleitung steht auch in der App: **F1** → **Anleitungen
   [Komplett-Sicherung](22-sicherung-und-update.md) immer enthalten; zusätzlich gibt es eine eigene,
   verschlüsselte **CA-Sicherung** (siehe unten). Geht die CA verloren, muss sie neu angelegt und ihr
   neues Root-Zertifikat auf allen Arbeitsplätzen verteilt werden.
-- **Active-Active** (seit v1.71): Jeder Knoten bekommt eine eigene Zwischen-CA unter derselben Root;
+- **Active-Active**: Jeder Knoten bekommt eine eigene Zwischen-CA unter derselben Root;
   die Knoten prüfen sich gegenseitig gegen die Root (siehe unten). Private Schlüssel verlassen die
   Knoten nie.
-- **Sperren** (seit v1.71): Zertifikate und Zwischen-CAs lassen sich widerrufen; AV Pilot
+- **Sperren**: Zertifikate und Zwischen-CAs lassen sich widerrufen; AV Pilot
   veröffentlicht Sperrlisten (CRL).
 
 ## CA anlegen

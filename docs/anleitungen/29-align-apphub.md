@@ -10,7 +10,7 @@ AV Pilot ist im AppHub noch nicht verfügbar.
 
 ## Betrieb hinter einem Reverse Proxy
 
-Seit v1.61.0 lässt sich AV Pilot unter einem Unterpfad und ohne eigenes HTTPS betreiben:
+AV Pilot lässt sich unter einem Unterpfad und ohne eigenes HTTPS betreiben:
 
 | Bereich | Verhalten |
 |---|---|

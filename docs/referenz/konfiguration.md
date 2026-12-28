@@ -2,7 +2,7 @@
 
 
 Diese Einstellungen erfolgen über Umgebungsvariablen der App (alles andere stellen Sie in der
-Oberfläche ein). **Seit v1.59 lassen sich alle Werte auch im Admin-Menü [Einstellungen](../anleitungen/27-einstellungen.md)
+Oberfläche ein). **Alle Werte lassen sich auch im Admin-Menü [Einstellungen](../anleitungen/27-einstellungen.md)
 setzen** (Zahnrad in der oberen Leiste rechts neben der Hilfe, nur Mitglieder einer Admin-Gruppe). Reihenfolge: Admin-Menü > Umgebungsvariable > Standard.
 Gespeichert wird in `data/app-settings.json`; wirksam nach einem Neustart, den das Menü auslöst. Nur `DATA_DIR`,
 `AVPILOT_TOKEN` und `SETTINGS_OVERRIDE` gibt es ausschließlich als Umgebungsvariable. Wo und wie Sie sie am Align Controller eintragen und wie gültige Werte aussehen,
