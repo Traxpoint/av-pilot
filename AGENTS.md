@@ -89,6 +89,10 @@ Ausnahme nur clientseitig: der kleine Player-Helfer für „Streams ansehen“ (
 - Systemzustand (seit v1.92.0): jede Prüfung in health.rs/ca.rs/peer.rs hat neben dem deutschen `detail`
   (Mails, Protokoll) `parts` = [{code, vars}]; Oberfläche zeigt sie mit `hcText(c)` (i18n.js) als `hc.<code>`.
   Neue Prüfung/neuer Text = Kennung + `hc.<code>` in allen elf Sprachen (Test API-I18N-02 prüft das).
+- Texte der Geräteerkennung (seit v1.92.1): Nachweise (`Evidence.source`), Varianten (`Variant.label/source`) und
+  Herstellerdaten (`Platform.detail`) bleiben deutsch im Server; app.js zeigt sie mit `srvText()`. Neuer deutscher
+  Text in av.rs/avvar.rs/avmore.rs/platforms.rs = Eintrag in scripts/i18n/server-messages.<lang>.json (alle 10 Dateien),
+  dann `python3 scripts/i18n/server-messages.py` (Test API-I18N-05 prüft Beispiele).
 - Neue UI-Texte: Schlüssel in allen elf Sprachen in i18n.js pflegen,
   statische Texte via data-i18n / data-i18n-ph / data-i18n-title.
 - Sidebar (app.js `Sidebar`): Breite (Splitter), ausblendbar (panel-left/
