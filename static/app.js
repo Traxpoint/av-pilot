@@ -1360,7 +1360,7 @@ function setupGlobalKeys() {
   window.addEventListener("keydown", (e) => {
     if (e.key === "F1") {
       e.preventDefault();
-      toggleHelp();
+      UX.help();
       return;
     }
     if (e.key === "Escape") {
@@ -11540,7 +11540,9 @@ async function maybeAutoSetup() {
   SETUP.checked = true;
   try {
     const d = await api("/api/setup");
-    if (d.progress && d.progress.dismissed) return;
+    // Seit v1.93: von selbst nur beim ersten Mal; danach erinnert die Startseite
+    const first_time = UX.setupAuto(d);
+    if ((d.progress && d.progress.dismissed) || !first_time) return;
     SETUP.auto = true;
     SETUP.data = d;
     const first = d.steps.findIndex((s) => s.status === "open" || s.status === "partial");
@@ -11737,6 +11739,7 @@ function renderSetup() {
   const last = SETUP.idx === steps.length - 1;
   $("#btn-setup-next").classList.toggle("hidden", last);
   $("#btn-setup-finish").classList.toggle("hidden", !last);
+  UX.setupDecorate();
   $("#setup-progress").textContent = t("setup.progress", { n: SETUP.idx + 1, m: steps.length, open: (SETUP.data && SETUP.data.open) || 0 });
 }
 

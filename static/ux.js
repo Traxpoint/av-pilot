@@ -393,6 +393,16 @@ const UX = {
       acts.push(["plus", "dev.new.title", () => document.getElementById("btn-dev-new").click()]);
     }
     if (acts.length) wrap.appendChild(UX.emptyActions(acts));
+    const so = home && S.isAdmin ? UX.setupOpen() : null;
+    if (so) {
+      const box = el("div", "ov-setup" + (so.must ? " must" : ""));
+      box.innerHTML = icon("list-checks", 18) + `<span>${esc(t(so.must ? "ux.setup.home.must" : "ux.setup.home", { n: so.n, m: so.must }))}</span>`;
+      const b = el("button", "btn small", t("ux.setup.home.btn"));
+      b.type = "button";
+      b.onclick = () => openSetupWizard();
+      box.appendChild(b);
+      wrap.appendChild(box);
+    }
     if (!home && c.n) wrap.appendChild(el("p", "muted small ov-hint", t("dev.select")));
     if (home) {
       const rec = UX.recentList();
@@ -525,6 +535,268 @@ const UX = {
   // -------------------------------------------------------------------------
   // Start: Ereignisse der eigenen Bedienelemente (nach dem Laden von app.js).
   // -------------------------------------------------------------------------
+  // --- Kopfleiste: sichtbare Beschriftung und Menü „Mehr“ (Punkt 40) ---
+  TB: { "btn-keys": "keys", "btn-devices": "devices", "btn-status": "status", "btn-multiexec": "macros", "btn-firmware": "firmware",
+    "btn-archive": "archive", "btn-logs": "logs", "btn-security": "security", "btn-help": "help", "btn-appcfg": "settings", "btn-search": "search" },
+  topbar() {
+    for (const [id, key] of Object.entries(UX.TB)) {
+      const b = document.getElementById(id);
+      if (!b || b.querySelector(".tb-label")) continue;
+      const sp = document.createElement("span");
+      sp.className = "tb-label";
+      sp.dataset.i18n = "ux.tb." + key;
+      sp.textContent = t("ux.tb." + key);
+      b.appendChild(sp);
+      b.classList.add("has-label");
+      if (!b.getAttribute("aria-label") && b.title) b.setAttribute("aria-label", b.title);
+    }
+    const more = document.getElementById("btn-tb-more");
+    const pop = document.getElementById("tb-more-pop");
+    if (!more || !pop) return;
+    const close = () => { pop.classList.add("hidden"); more.setAttribute("aria-expanded", "false"); };
+    more.onclick = (e) => {
+      e.stopPropagation();
+      if (!pop.classList.contains("hidden")) { close(); return; }
+      pop.innerHTML = "";
+      for (const id of Object.keys(UX.TB)) {
+        const b = document.getElementById(id);
+        if (!b || b.classList.contains("hidden")) continue;
+        const it = document.createElement("button");
+        it.type = "button";
+        it.className = "tb-more-item";
+        it.setAttribute("role", "menuitem");
+        it.innerHTML = icon(b.dataset.icon, 18) + `<span>${esc(t("ux.tb." + UX.TB[id]))}</span>`;
+        it.onclick = () => { close(); b.click(); };
+        pop.appendChild(it);
+      }
+      pop.classList.remove("hidden");
+      more.setAttribute("aria-expanded", "true");
+      const f = pop.querySelector("button");
+      if (f) f.focus();
+    };
+    document.addEventListener("click", (e) => { if (!e.target.closest(".tb-more-wrap")) close(); });
+    pop.addEventListener("keydown", (e) => {
+      const items = [...pop.querySelectorAll("button")];
+      const i = items.indexOf(document.activeElement);
+      if (e.key === "Escape") { e.stopPropagation(); close(); more.focus(); }
+      else if (e.key === "ArrowDown") { e.preventDefault(); items[(i + 1) % items.length].focus(); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+    });
+  },
+
+  // --- Suche über alles (Punkt 42): Strg+K ---
+  searchItems() {
+    const out = [];
+    const add = (kind, iconName, label, sub, run) => out.push({ kind, iconName, label, sub: sub || "", run, hay: (label + " " + (sub || "")).toLowerCase() });
+    for (const c of (S.connections || [])) {
+      add("conn", c.protocol === "rdp" || c.protocol === "vnc" ? "monitor" : "terminal", c.name, `${c.username ? c.username + "@" : ""}${c.host}:${c.port}`, () => openConnFor(c));
+    }
+    const devs = (typeof DEV !== "undefined" && DEV.list && DEV.list.length ? DEV.list : (typeof SIDE !== "undefined" && SIDE.devs) || []);
+    for (const d of devs) add("dev", "network-tree", d.name, [d.host, d.group].filter(Boolean).join(" · "), () => UX.selectInWindow(d));
+    for (const [id, key] of Object.entries(UX.TB)) {
+      const b = document.getElementById(id);
+      if (!b || b.classList.contains("hidden") || id === "btn-search") continue;
+      add("act", b.dataset.icon, t("ux.tb." + key), b.title, () => b.click());
+    }
+    add("act", "plus", t("top.new_conn.title"), "", () => document.getElementById("btn-new-conn").click());
+    if (typeof openAlertList === "function" && !document.getElementById("btn-devices").classList.contains("hidden")) add("act", "bell-ring", t("ux.ov.open.alerts"), "", () => openAlertList());
+    if (typeof HELP_GUIDES !== "undefined") {
+      for (const g of HELP_GUIDES) {
+        if (g.admin && !S.isAdmin) continue;
+        add("help", "circle-help", t(`help.g.${g.id}.title`), t(`help.g.${g.id}.desc`), () => { toggleHelp(true); buildGuides(g.id); });
+      }
+    }
+    return out;
+  },
+  search() {
+    let bd = document.getElementById("ux-search");
+    if (bd) { bd.remove(); return; }
+    bd = document.createElement("div");
+    bd.id = "ux-search";
+    bd.className = "ux-search-backdrop";
+    bd.innerHTML = `<div class="ux-search" role="dialog" aria-modal="true" aria-label="${esc(t("ux.search.title"))}">` +
+      `<div class="ux-search-in">${icon("search", 18)}<input type="search" id="ux-search-q" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="ux-search-list" placeholder="${esc(t("ux.search.ph"))}"></div>` +
+      `<div class="ux-search-list" id="ux-search-list" role="listbox"></div>` +
+      `<div class="ux-search-foot muted small">${esc(t("ux.search.foot"))}</div></div>`;
+    document.body.appendChild(bd);
+    const q = bd.querySelector("#ux-search-q");
+    const list = bd.querySelector("#ux-search-list");
+    const items = UX.searchItems();
+    const back = document.activeElement;
+    let shown = [], sel = 0;
+    const close = () => { bd.remove(); };
+    const draw = () => {
+      const words = q.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      shown = items.filter((it) => words.every((w) => it.hay.includes(w)));
+      if (!words.length) {
+        const rec = UX.recentList().map((c) => items.find((it) => it.kind === "conn" && it.label === c.name)).filter(Boolean);
+        shown = [...rec, ...items.filter((it) => it.kind === "act")];
+      }
+      shown = shown.slice(0, 40);
+      if (sel >= shown.length) sel = Math.max(0, shown.length - 1);
+      list.innerHTML = "";
+      if (!shown.length) { const e = document.createElement("div"); e.className = "ux-search-empty muted"; e.textContent = t("ux.search.none"); list.appendChild(e); return; }
+      let last = "";
+      shown.forEach((it, i) => {
+        if (it.kind !== last) {
+          last = it.kind;
+          const h = document.createElement("div");
+          h.className = "ux-search-kind";
+          h.textContent = t("ux.search.kind." + it.kind);
+          list.appendChild(h);
+        }
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "ux-search-item" + (i === sel ? " sel" : "");
+        b.setAttribute("role", "option");
+        b.setAttribute("aria-selected", i === sel ? "true" : "false");
+        b.innerHTML = icon(it.iconName, 16) + `<span class="ux-search-l">${esc(it.label)}</span><span class="ux-search-s">${esc(it.sub)}</span>`;
+        b.onclick = () => run(i);
+        list.appendChild(b);
+      });
+      const cur = list.querySelector(".sel");
+      if (cur) cur.scrollIntoView({ block: "nearest" });
+    };
+    const run = (i) => {
+      const it = shown[i];
+      if (!it) return;
+      close();
+      try { const r = it.run(); if (r && r.catch) r.catch((e) => toast(e.message, "error")); } catch (e) { toast(e.message, "error"); }
+    };
+    q.oninput = () => { sel = 0; draw(); };
+    bd.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); if (back && back.focus) back.focus(); }
+      else if (e.key === "ArrowDown") { e.preventDefault(); sel = Math.min(shown.length - 1, sel + 1); draw(); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); sel = Math.max(0, sel - 1); draw(); }
+      else if (e.key === "Enter") { e.preventDefault(); run(sel); }
+      else if (e.key === "Tab") { e.preventDefault(); }
+    });
+    bd.addEventListener("mousedown", (e) => { if (e.target === bd) close(); });
+    draw();
+    q.focus();
+  },
+  searchAllowed() {
+    return typeof S !== "undefined" && S.stateLoaded && !S.awaitingLogin && !S.mustChangePassword &&
+      document.getElementById("modal-login").classList.contains("hidden") && !(typeof uiDialogOpen === "function" && uiDialogOpen());
+  },
+
+  // --- Einrichtungsassistent (Punkt 45): nur beim ersten Mal von selbst, Dringlichkeit je Schritt ---
+  SETUP_PRIO: { welcome: "rec", admins: "req", backup: "req", devices: "req", mail: "rec", monitoring: "rec", network: "rec", traps: "opt", extras: "opt", ports: "rec" },
+  setupData: null,
+  // true: Assistent jetzt von selbst zeigen (nur beim ersten Mal je Benutzer und Browser)
+  setupAuto(d) {
+    UX.setupData = d;
+    UX.renderHome();
+    const key = "avpilot_setup_seen_" + (S.username || "");
+    let seen = false;
+    try { seen = localStorage.getItem(key) === "1"; localStorage.setItem(key, "1"); } catch (_) { /* privat */ }
+    return !seen;
+  },
+  setupOpen() {
+    const d = UX.setupData;
+    if (!d || !d.steps || (d.progress && (d.progress.dismissed || d.progress.finished_at))) return null;
+    const open = d.steps.filter((s) => s.status === "open" || s.status === "partial");
+    const must = open.filter((s) => UX.SETUP_PRIO[s.id] === "req");
+    return open.length ? { n: open.length, must: must.length } : null;
+  },
+  setupDecorate() {
+    const pill = (id) => {
+      const pr = UX.SETUP_PRIO[id];
+      if (!pr) return null;
+      const sp = document.createElement("span");
+      sp.className = "setup-prio prio-" + pr;
+      sp.textContent = t("ux.setup.prio." + pr);
+      sp.title = t("ux.setup.prio." + pr + ".title");
+      return sp;
+    };
+    document.querySelectorAll("#setup-nav .setup-nav-item[data-step]").forEach((b) => {
+      const pr = UX.SETUP_PRIO[b.dataset.step];
+      if (pr) b.classList.add("prio-" + pr);
+    });
+    const steps = setupSteps();
+    const s = steps[SETUP.idx];
+    const head = document.querySelector("#setup-body .setup-head");
+    if (s && head) {
+      const p = pill(s.id);
+      if (p) { head.classList.add("prio-" + UX.SETUP_PRIO[s.id]); head.insertBefore(p, head.children[1] || null); }
+    }
+    document.querySelectorAll("#setup-body .setup-summary li").forEach((li, i) => {
+      const x = steps[i];
+      const p = x && pill(x.id);
+      if (p) { li.classList.add("prio-" + UX.SETUP_PRIO[x.id]); li.appendChild(p); }
+    });
+  },
+
+  // --- Hilfe passend zur Stelle (Punkt 52) ---
+  HELP_MODAL: { "modal-conn": "conn", "modal-group": "conn", "modal-archive": "backup", "modal-security": "users", "modal-user": "users", "modal-resetpw": "users",
+    "modal-firmware": "fwinst", "modal-multiexec": "macros", "modal-macro": "macros", "modal-devapi": "devapi", "modal-setup": "setup", "modal-logs": "logs",
+    "modal-pwchange": "pw", "modal-appcfg": "setup" },
+  HELP_VIEW: { alerts: "alerts", thresholds: "alerts", traps: "traps", db: "db", inventory: "inventory", statusboard: "status", customstd: "cstd", new: "device", device: "monitor", settings: "monitor" },
+  helpContext() {
+    const open = [...document.querySelectorAll(".modal-backdrop")].filter((m) => !m.classList.contains("hidden") && m.id !== "modal-help" && !m.classList.contains("ui-dlg"));
+    const top = open[open.length - 1];
+    let id = null;
+    if (top) {
+      id = UX.HELP_MODAL[top.id] || null;
+      if (top.id === "modal-keys") {
+        const tab = top.querySelector(".help-tab.active, .tab.active");
+        const n = tab ? (tab.dataset.keysTab || tab.dataset.tab || "") : "";
+        id = n === "ca" ? "ca" : n === "sshca" ? "sshca" : "conn";
+      }
+    } else {
+      const win = document.getElementById("win-devices");
+      if (win && !win.classList.contains("hidden") && typeof DEV !== "undefined") {
+        const disc = document.getElementById("dev-tab-disc");
+        id = disc && disc.classList.contains("active") ? "disc" : (UX.HELP_VIEW[DEV.view] || "device");
+        if (DEV.view === "device" && !DEV.selected) id = "device";
+      } else if (typeof S !== "undefined" && S.tabs && S.activeTab) {
+        const tb = S.tabs.find((x) => x.id === S.activeTab);
+        if (tb && tb.type === "dev") id = "devview";
+      }
+    }
+    if (!id || typeof HELP_GUIDES === "undefined") return null;
+    const g = HELP_GUIDES.find((x) => x.id === id);
+    return g && (!g.admin || S.isAdmin) ? id : null;
+  },
+  help() {
+    const m = document.getElementById("modal-help");
+    if (!m.classList.contains("hidden")) { toggleHelp(false); return; }
+    const ctx = UX.helpContext();
+    toggleHelp(true);
+    if (ctx) buildGuides(ctx);
+  },
+  helpButtons() {
+    for (const id of [...Object.keys(UX.HELP_MODAL), "modal-keys"]) {
+      if (id === "modal-pwchange") continue;
+      const box = document.querySelector("#" + id + " > .modal");
+      if (!box || box.querySelector(".modal-help-btn")) continue;
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "btn icon modal-help-btn";
+      b.dataset.i18nTitle = "ux.help.here";
+      b.title = t("ux.help.here");
+      b.setAttribute("aria-label", b.title);
+      b.dataset.roOk = "1";
+      b.innerHTML = icon("circle-help", 18);
+      b.onclick = () => UX.help();
+      box.appendChild(b);
+    }
+    const bar = document.getElementById("win-devices-bar");
+    if (bar && !bar.querySelector(".win-help-btn")) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "win-btn win-help-btn";
+      b.dataset.i18nTitle = "ux.help.here";
+      b.title = t("ux.help.here");
+      b.setAttribute("aria-label", b.title);
+      b.innerHTML = icon("circle-help", 16);
+      b.onmousedown = (e) => e.stopPropagation();
+      b.onclick = (e) => { e.stopPropagation(); UX.help(); };
+      const min = document.getElementById("win-dev-min");
+      bar.insertBefore(b, min);
+    }
+  },
+
   init() {
     const bn = document.getElementById("btn-notes");
     if (bn) {
@@ -545,6 +817,17 @@ const UX = {
     }
     UX.leaveGuard();
     UX.treeTools();
+    UX.topbar();
+    UX.helpButtons();
+    const sb = document.getElementById("btn-search");
+    if (sb) sb.onclick = () => { if (UX.searchAllowed()) UX.search(); };
+    window.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k") {
+        if (!UX.searchAllowed()) return;
+        e.preventDefault();
+        UX.search();
+      }
+    }, true);
     const bs = document.getElementById("btn-status");
     if (bs) bs.onclick = () => window.open(u("/status"), "_blank", "noopener");
     // Startseite aktuell halten, solange sie zu sehen ist
