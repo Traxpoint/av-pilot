@@ -54,6 +54,46 @@ fn sync_dir(dir: &Path) {
     let _ = dir;
 }
 
+/// Neue Dateien und Verzeichnisse des Prozesses nur für den eigenen Benutzer
+/// anlegen (umask 077). Betrifft auch Dateien, die Bibliotheken selbst anlegen,
+/// etwa die Begleitdateien der SQLite-Datenbanken.
+pub fn private_umask() {
+    #[cfg(unix)]
+    // SAFETY: umask setzt nur die Dateimodus-Maske des Prozesses und hat keine
+    // Speicher-Vorbedingungen; Aufruf einmalig beim Start vor allen Dateizugriffen.
+    unsafe {
+        libc::umask(0o077);
+    }
+}
+
+/// Vorhandene Unterverzeichnisse und Datenbank-Begleitdateien im Datenverzeichnis
+/// auf den eigenen Benutzer beschränken (Bestand aus älteren Versionen). Das
+/// Datenverzeichnis selbst bleibt unberührt (oft ein Einhängepunkt der Plattform).
+pub fn tighten_data_dir(data_dir: &Path) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let Ok(rd) = fs::read_dir(data_dir) else {
+            return;
+        };
+        for e in rd.flatten() {
+            let Ok(ft) = e.file_type() else { continue };
+            let name = e.file_name();
+            let name = name.to_string_lossy();
+            let mode = if ft.is_dir() {
+                0o700
+            } else if ft.is_file() && (name.ends_with("-wal") || name.ends_with("-shm")) {
+                0o600
+            } else {
+                continue;
+            };
+            let _ = fs::set_permissions(e.path(), fs::Permissions::from_mode(mode));
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = data_dir;
+}
+
 /// Schreibt `data` atomar und dauerhaft nach `path` (Modus 0600).
 pub fn atomic_write(path: &Path, data: &[u8]) -> io::Result<()> {
     let dir = path
@@ -215,6 +255,29 @@ mod tests {
 
     fn parse(s: &str) -> Result<Vec<u32>, String> {
         serde_json::from_str(s).map_err(|e| e.to_string())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn tighten_data_dir_restricts_subdirs_and_db_sidecars() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = tmp("tight");
+        let mode = |p: &Path| fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        let set = |p: &Path, m| fs::set_permissions(p, fs::Permissions::from_mode(m)).unwrap();
+        fs::create_dir_all(d.join("keys")).unwrap();
+        fs::write(d.join("manuals.db-wal"), b"x").unwrap();
+        fs::write(d.join("notiz.txt"), b"x").unwrap();
+        set(&d, 0o755);
+        set(&d.join("keys"), 0o755);
+        set(&d.join("manuals.db-wal"), 0o644);
+        set(&d.join("notiz.txt"), 0o644);
+        tighten_data_dir(&d);
+        assert_eq!(mode(&d.join("keys")), 0o700);
+        assert_eq!(mode(&d.join("manuals.db-wal")), 0o600);
+        // Datenverzeichnis selbst und andere Dateien bleiben unverändert
+        assert_eq!(mode(&d), 0o755);
+        assert_eq!(mode(&d.join("notiz.txt")), 0o644);
+        let _ = fs::remove_dir_all(&d);
     }
 
     #[test]

@@ -810,6 +810,8 @@ describe("Weboberfläche im Browser", opt, () => {
       await page.click("#btn-login");
       await page.waitForSelector("#modal-login", { state: "hidden" });
       await page.click('.tree-conn:has-text("UI-Proxy-Telnet")');
+      // Warnung „unverschlüsselt“ im eigenen Dialog der App bestätigen (seit v1.90 kein Browser-confirm)
+      await page.click(".ui-dlg .ui-dlg-ok");
       await page.waitForFunction(() => /HELLO-FROM-DEVICE/.test(document.querySelector(".xterm-rows")?.textContent || ""), null, { timeout: 15000 });
       await page.click(".xterm");
       await page.keyboard.type("UI-PROXY-29");
@@ -828,26 +830,30 @@ describe("Weboberfläche im Browser", opt, () => {
     }
   });
 
-  test("UI-30 Hilfe → Persönlich: Sprache und Farbschema am Konto, gelten in jedem Browser", async () => {
+  test("UI-30 Nutzermenü: Sprache und Farbschema am Konto, gelten in jedem Browser", async () => {
     const admin = await setupAdminApi();
     await createUser(admin, "ui-pers", "Ui-Pers-2026").catch(() => {});
     const page = await newPage("de-DE");
     await uiLogin(page, "ui-pers", "Ui-Pers-2026");
-    await page.click("#btn-help");
-    // Reiter direkt rechts neben „Über“
-    assert.equal(await page.evaluate(() => document.querySelector('[data-help-tab="about"]').nextElementSibling?.dataset.helpTab), "prefs");
-    await page.click('[data-help-tab="prefs"]');
-    await page.waitForSelector("#help-prefs:not(.hidden) #prefs-lang");
-    assert.match(await page.textContent("#prefs-lang option[value='']"), /Sprache des Browsers \(Deutsch\)/);
-    // Sprache wählen → Seite lädt neu, Reiter wieder offen, jetzt Englisch
-    await Promise.all([page.waitForEvent("load"), page.selectOption("#prefs-lang", "en")]);
-    await page.waitForSelector("#help-prefs:not(.hidden) #prefs-lang");
-    assert.equal(await page.textContent('[data-help-tab="prefs"]'), "Personal");
-    assert.equal(await page.inputValue("#prefs-lang"), "en");
+    // Seit v1.90 steht alles Persönliche im Nutzermenü, die Hilfe hat keinen eigenen Reiter mehr
+    assert.equal(await page.$('[data-help-tab="prefs"]'), null);
+    await page.click("#btn-user-menu");
+    await page.waitForSelector("#user-menu:not(.hidden) #umenu-lang");
+    assert.match(await page.textContent("#umenu-lang option[value='']"), /Sprache des Browsers \(Deutsch\)/);
+    assert.ok(await page.isVisible("#umenu-account"));
+    // Sprache wählen → Seite lädt neu, Nutzermenü wieder offen, jetzt Englisch
+    await Promise.all([page.waitForEvent("load"), page.selectOption("#umenu-lang", "en")]);
+    await page.waitForSelector("#user-menu:not(.hidden) #umenu-lang");
+    assert.equal((await page.textContent("#umenu-account")).trim().slice(0, 10), "My account");
+    assert.equal(await page.inputValue("#umenu-lang"), "en");
     // Farbschema dunkel
-    await page.click('[data-prefs-theme="dark"]');
+    await page.click('[data-umenu-theme="dark"]');
     assert.equal(await page.getAttribute("html", "data-theme"), "dark");
     await page.waitForFunction(async () => (await (await fetch("/api/auth/status", { headers: { Authorization: "Bearer " + localStorage.getItem("avpilot_token") } })).json()).ui_theme === "dark");
+    // „Mein Konto“ öffnet Sicherheit → Mein Konto mit dem Passwortfeld
+    await page.click("#umenu-account");
+    await page.waitForSelector("#modal-security:not(.hidden)");
+    await page.waitForFunction(() => document.activeElement && document.activeElement.id === "sec-pw-cur");
     await page.context().close();
     // Anderer Browser (Französisch, ohne gespeicherte Werte): Konto-Vorgaben gelten
     const p2 = await newPage("fr-FR");
@@ -859,13 +865,8 @@ describe("Weboberfläche im Browser", opt, () => {
     await p2.waitForSelector("#welcome");
     assert.equal(await p2.getAttribute("html", "lang"), "en");
     assert.equal(await p2.getAttribute("html", "data-theme"), "dark");
-    // Nutzermenü ändert dieselbe Einstellung
     await p2.click("#btn-user-menu");
     await p2.click('[data-umenu-theme="light"]');
-    await p2.keyboard.press("Escape");
-    await p2.click("#btn-help");
-    await p2.click('[data-help-tab="prefs"]');
-    assert.ok(await p2.isVisible('[data-prefs-theme="light"].active'));
     await p2.waitForFunction(async () => (await (await fetch("/api/auth/status", { headers: { Authorization: "Bearer " + localStorage.getItem("avpilot_token") } })).json()).ui_theme === "light");
     await p2.context().close();
   });
@@ -1209,7 +1210,7 @@ describe("Weboberfläche im Browser", opt, () => {
     for (const id of ids) await admin.del(`/api/devices/${id}`);
   });
 
-  test("UI-37 Einrichtungsassistent: Status je Schritt, Hinweis abhaken, Sprung in Dialog und zurück, Abschließen", async () => {
+  test("UI-37 Einrichtungsassistent: Status je Schritt, Ports-Erklärung, Hinweis abhaken, Sprung in Dialog und zurück, Abschließen", async () => {
     const admin = await setupAdminApi();
     await admin.put("/api/setup", { reset: true });
     const page = await newPage("de-DE");
@@ -1217,7 +1218,12 @@ describe("Weboberfläche im Browser", opt, () => {
     // Erscheint automatisch beim ersten offenen Schritt (nach dem Zurücksetzen: Willkommen)
     await page.waitForSelector("#modal-setup:not(.hidden)");
     assert.equal(await page.getAttribute("#setup-nav .active", "data-step"), "welcome");
-    assert.equal(await page.locator("#setup-nav [data-step]").count(), 10);
+    assert.equal(await page.locator("#setup-nav [data-step]").count(), 11);
+    // Schritt „Ports“: je Dienst eine Zeile mit Port und verständlicher Erklärung
+    await page.click('#setup-nav [data-step="ports"]');
+    await page.waitForSelector("#setup-body .setup-ports-box li");
+    assert.match(await page.textContent("#setup-body .setup-facts"), /Weboberfläche/);
+    assert.match(await page.textContent("#setup-body .setup-ports-box"), /Administratorrechte/);
     assert.ok(await page.locator('#setup-nav [data-step="mail"] .setup-pill.st-open').count(), "E-Mail nicht als offen markiert");
     // Hinweis-Schritt „Netzwerk“ von Hand abhaken
     await page.click('#setup-nav [data-step="network"]');

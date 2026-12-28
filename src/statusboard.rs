@@ -660,15 +660,29 @@ struct Counts {
     crit: usize,
     warn: usize,
     unacked: usize,
+    crit_unacked: usize,
+    warn_unacked: usize,
+    /// offener Alarm „nicht erreichbar“ quittiert (nur je Gerät)
+    down_acked: bool,
+    /// Geräte je Stufe (für Schnittstellen und Gesamt)
+    lv_crit: usize,
+    lv_warn: usize,
+    lv_ack: usize,
 }
 
 impl Counts {
-    fn add_dev(&mut self, d: &DevRow) {
+    fn add_dev(&mut self, d: &DevRow, lv: &str) {
         self.total += 1;
         match d.state.as_str() {
             "up" if !d.stale => self.up += 1,
             "down" => self.down += 1,
             _ => self.unknown += 1,
+        }
+        match lv {
+            "crit" => self.lv_crit += 1,
+            "warn" => self.lv_warn += 1,
+            "ack" => self.lv_ack += 1,
+            _ => {}
         }
     }
     fn add_alert(&mut self, a: &crate::alerts::Alert) {
@@ -679,34 +693,57 @@ impl Counts {
         }
         if a.acked_at.is_none() {
             self.unacked += 1;
+            if a.severity >= 2 {
+                self.crit_unacked += 1;
+            } else {
+                self.warn_unacked += 1;
+            }
+        } else if a.metric == "down" {
+            self.down_acked = true;
         }
     }
 }
 
-/// Stufe für Farbe/Symbol: crit | warn | ok | idle
-fn level(c: &Counts, link_down: bool) -> &'static str {
-    if link_down && c.total > 0 || c.crit > 0 || c.down > 0 {
+/// Stufe eines Geräts: crit | warn | ack | ok. Quittierte Alarme färben das Gerät „ack“
+/// (blau), der Zustand (erreichbar/nicht erreichbar) bleibt daneben sichtbar. Ein
+/// unerreichbares Gerät ohne quittierten Ausfall-Alarm (z. B. nicht überwacht) bleibt rot.
+fn dev_level(d: &DevRow, c: &Counts) -> &'static str {
+    if c.crit_unacked > 0 || (d.state == "down" && !c.down_acked) {
         "crit"
-    } else if c.warn > 0 || c.unknown > 0 || link_down {
+    } else if c.warn_unacked > 0 {
+        "warn"
+    } else if c.crit + c.warn > 0 {
+        "ack"
+    } else if d.state != "up" || d.stale {
+        "warn"
+    } else {
+        "ok"
+    }
+}
+
+/// Stufe für Farbe/Symbol einer Schnittstelle bzw. gesamt: crit | warn | ack | ok | idle
+fn level(c: &Counts, link_down: bool) -> &'static str {
+    if link_down && c.total > 0 || c.lv_crit > 0 {
+        "crit"
+    } else if c.lv_warn > 0 || link_down {
         "warn"
     } else if c.total == 0 {
         "idle"
+    } else if c.lv_ack > 0 {
+        "ack"
     } else {
         "ok"
     }
 }
 
 fn dev_rank(d: &DevRow, c: &Counts) -> u8 {
-    if d.state == "down" {
-        0
-    } else if c.crit > 0 {
-        1
-    } else if c.warn > 0 {
-        2
-    } else if d.state != "up" || d.stale {
-        3
-    } else {
-        4
+    match dev_level(d, c) {
+        "crit" if d.state == "down" => 0,
+        "crit" => 1,
+        "warn" if c.warn_unacked > 0 => 2,
+        "warn" => 3,
+        "ack" => 4,
+        _ => 5,
     }
 }
 
@@ -752,10 +789,6 @@ pub fn build_overview(
     let mut per_dev: HashMap<&str, Counts> = HashMap::new();
     let mut per_if: HashMap<String, Counts> = HashMap::new();
     let mut total = Counts::default();
-    for (d, b) in &devs {
-        per_if.entry(b.clone()).or_default().add_dev(d);
-        total.add_dev(d);
-    }
     for a in &open {
         per_dev
             .entry(a.device_id.as_str())
@@ -764,6 +797,12 @@ pub fn build_overview(
         let b = dev_bucket.get(a.device_id.as_str()).copied().unwrap_or("");
         per_if.entry(b.to_string()).or_default().add_alert(a);
         total.add_alert(a);
+    }
+    for (d, b) in &devs {
+        let c = per_dev.get(d.id.as_str()).copied().unwrap_or_default();
+        let lv = dev_level(d, &c);
+        per_if.entry(b.clone()).or_default().add_dev(d, lv);
+        total.add_dev(d, lv);
     }
     let crit_unacked = open
         .iter()
@@ -777,6 +816,7 @@ pub fn build_overview(
         json!({
             "total": c.total, "up": c.up, "down": c.down, "unknown": c.unknown,
             "crit": c.crit, "warn": c.warn, "unacked": c.unacked,
+            "acked": c.lv_ack, "crit_unacked": c.crit_unacked, "warn_unacked": c.warn_unacked,
         })
     };
     let mut if_out: Vec<Value> = ifaces
@@ -785,7 +825,7 @@ pub fn build_overview(
         .map(|i| {
             let c = per_if.get(&i.name).copied().unwrap_or_default();
             let mut lv = level(&c, i.oper == "down");
-            if i.kind == "missing" && matches!(lv, "ok" | "idle") {
+            if i.kind == "missing" && matches!(lv, "ok" | "idle" | "ack") {
                 lv = "warn";
             }
             let lab = labels.get(&i.name);
@@ -845,6 +885,7 @@ pub fn build_overview(
                 "kind": d.kind, "iface": b, "state": d.state, "stale": d.stale,
                 "monitored": d.monitored, "checked_at": d.checked_at,
                 "crit": c.crit, "warn": c.warn, "unacked": c.unacked,
+                "level": dev_level(d, c),
             })
         })
         .collect();
@@ -1410,6 +1451,55 @@ mod tests {
         // ausgefallenes Gerät zuerst, unquittierter Alarm zuerst
         assert_eq!(v["devices"][0]["id"], "b");
         assert_eq!(v["alerts"][0]["id"], 1);
+    }
+
+    #[test]
+    fn overview_acked_alarms_level_ack_but_keep_state() {
+        let ifaces = vec![ifi("eth0", "up"), ifi("eth1", "up")];
+        let devs = vec![
+            dev("a", Some("eth0"), "up"),
+            dev("b", Some("eth0"), "down"),
+            dev("c", Some("eth1"), "down"),
+            dev("d", Some("eth1"), "up"),
+        ];
+        let mut temp = alert(1, "a", 1, true);
+        temp.metric = "temp".into();
+        let mut d_warn = alert(4, "d", 1, false);
+        d_warn.metric = "cpu".into();
+        let alerts = vec![temp, alert(2, "b", 2, true), d_warn, alert(5, "d", 2, true)];
+        let v = build_overview(&ifaces, &devs, &alerts, &[], &BTreeMap::new());
+        let lv = |id: &str| {
+            v["devices"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|x| x["id"] == id)
+                .unwrap()["level"]
+                .clone()
+        };
+        // quittiert → blau, Zustand bleibt „down“
+        assert_eq!(lv("a"), "ack");
+        assert_eq!(lv("b"), "ack");
+        assert_eq!(
+            v["devices"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|x| x["id"] == "b")
+                .unwrap()["state"],
+            "down"
+        );
+        // unerreichbar ohne quittierten Ausfall-Alarm → rot
+        assert_eq!(lv("c"), "crit");
+        // unquittierte Warnung neben quittiertem kritischem Alarm → gelb
+        assert_eq!(lv("d"), "warn");
+        assert_eq!(v["ifaces"][0]["level"], "ack");
+        assert_eq!(v["ifaces"][0]["devices"]["down"], 1);
+        assert_eq!(v["ifaces"][0]["devices"]["acked"], 2);
+        assert_eq!(v["ifaces"][1]["level"], "crit");
+        // Reihenfolge: rot, gelb, dann quittiert
+        assert_eq!(v["devices"][0]["id"], "c");
+        assert_eq!(v["devices"][1]["id"], "d");
     }
 
     #[test]

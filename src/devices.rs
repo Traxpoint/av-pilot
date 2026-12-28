@@ -1539,14 +1539,19 @@ pub async fn serve_traps(state: Arc<AppState>, addr: SocketAddr) -> anyhow::Resu
             Ok(x) => x,
             Err(e) => {
                 tracing::warn!("Trap-Empfang: {e}");
+                // bei dauerhaftem Fehler nicht ohne Pause weiterdrehen
+                tokio::time::sleep(Duration::from_millis(200)).await;
                 continue;
             }
         };
         // Auswertung (Entschlüsselung, Datenbank) nicht auf dem Async-Thread des Empfängers;
         // Reihenfolge bleibt erhalten, weil auf das Ergebnis gewartet wird
+        if !trap_admit(&state, from.ip()) {
+            continue;
+        }
         let (st, pkt, ip) = (state.clone(), buf[..n].to_vec(), from.ip());
         if let Ok(Some(resp)) =
-            tokio::task::spawn_blocking(move || handle_trap(&st, &pkt, ip)).await
+            tokio::task::spawn_blocking(move || handle_admitted_trap(&st, &pkt, ip)).await
         {
             let _ = sock.send_to(&resp, from).await;
         }
@@ -1591,15 +1596,30 @@ fn reject_log_due(kind: &str, src: &str) -> Option<String> {
 
 /// Verarbeitet ein Trap-Paket; liefert ggf. die Inform-Bestätigung.
 pub(crate) fn handle_trap(state: &Arc<AppState>, pkt: &[u8], src: IpAddr) -> Option<Vec<u8>> {
+    if !trap_admit(state, src) {
+        return None;
+    }
+    handle_admitted_trap(state, pkt, src)
+}
+
+/// Eingangsprüfung eines Traps: plausible Quelle und Mengenbegrenzung je Quelle.
+/// Nur zugelassene Pakete werden ausgewertet oder an den Partner weitergereicht.
+pub(crate) fn trap_admit(state: &Arc<AppState>, src: IpAddr) -> bool {
     let devs = &state.devices;
     if !snmp::plausible_source(src) {
-        return None;
+        return false;
     }
     if !devs.rate.lk().allow(src) {
         let mut log = devs.traps.lk();
         log.dropped_rate += 1;
-        return None;
+        return false;
     }
+    true
+}
+
+/// Auswertung eines bereits zugelassenen Traps (siehe [`trap_admit`]).
+fn handle_admitted_trap(state: &Arc<AppState>, pkt: &[u8], src: IpAddr) -> Option<Vec<u8>> {
+    let devs = &state.devices;
     let src_s = src.to_string();
     // Geräte mit dieser Adresse
     let candidates: Vec<Device> = devs
@@ -1829,9 +1849,13 @@ pub async fn list_devices(
     // je Gerät eine Datei (Geheimnis-Flags): außerhalb der Tokio-Worker lesen
     let (st, alerts) = (state.clone(), settings.alerts.clone());
     let devices: Vec<serde_json::Value> = tokio::task::spawn_blocking(move || {
+        // offene Alarme je Gerät (eine Abfrage für alle): Baum, Inventar und Geräteansicht
+        // zeigen neben der Erreichbarkeit auch offene bzw. quittierte Alarme
+        let alarms = st.devices.db.open_alarms_by_device();
         list.iter()
             .map(|d| {
                 let mut v = device_json_with(&st, d, &alerts);
+                v["alarm"] = alarms.get(&d.id).copied().unwrap_or_default().to_json();
                 if !admin {
                     redact_for_viewer(&mut v);
                 }
@@ -2580,7 +2604,50 @@ pub async fn poll_device_now(
         .ok_or_else(|| ApiError::not_found("Gerät nicht gefunden"))?;
     let mut v = device_json(&state, &d);
     v["status"] = json!(st);
+    v["alarm"] = alarm_json(&state, &id).await;
     Ok(Json(v))
+}
+
+/// Zusammenfassung der offenen Alarme eines Geräts (siehe alerts::AlarmSum).
+async fn alarm_json(state: &Arc<AppState>, id: &str) -> serde_json::Value {
+    let (st, id) = (state.clone(), id.to_string());
+    tokio::task::spawn_blocking(move || st.devices.db.open_alarms_by_device().remove(&id))
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or_default()
+        .to_json()
+}
+
+/// Längste Wartezeit der Quittierung auf die erneute Prüfung (danach läuft sie weiter,
+/// die Ansicht zeigt das Ergebnis bei der nächsten Aktualisierung).
+const RECHECK_WAIT: Duration = Duration::from_secs(30);
+
+/// Gerät nach dem Quittieren eines Alarms sofort erneut prüfen, damit die Anzeige den
+/// aktuellen Zustand zeigt (statt bis zum nächsten Abfragetakt zu warten). Läuft gerade
+/// eine Abfrage, wird deren Ende abgewartet und danach neu geprüft. `true` = Prüfung fertig.
+pub async fn recheck_after_ack(state: &Arc<AppState>, id: &str) -> bool {
+    if state.devices.get(id).is_none() {
+        return false;
+    }
+    let (st, id) = (state.clone(), id.to_string());
+    let job = tokio::spawn(async move {
+        let deadline = Instant::now() + POLL_MAX;
+        let _claim = loop {
+            if let Some(c) = claim_poll(&id) {
+                break c;
+            }
+            if Instant::now() >= deadline {
+                return false;
+            }
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        };
+        let ok = poll_device(&st, &id).await.is_ok();
+        let stf = st.clone();
+        let _ = tokio::task::spawn_blocking(move || stf.devices.db.flush()).await;
+        ok
+    });
+    matches!(tokio::time::timeout(RECHECK_WAIT, job).await, Ok(Ok(true)))
 }
 
 #[derive(Deserialize)]
@@ -2622,6 +2689,7 @@ pub async fn get_device(
         .get(&id)
         .ok_or_else(|| ApiError::not_found("Gerät nicht gefunden"))?;
     let mut v = device_json(&state, &d);
+    v["alarm"] = alarm_json(&state, &id).await;
     if !admin {
         redact_for_viewer(&mut v);
     }
@@ -3160,6 +3228,19 @@ mod tests {
             0x30,
             &[tlv(0x02, &[1]), tlv(0x04, community.as_bytes()), pdu].concat(),
         )
+    }
+
+    #[test]
+    fn trap_admission_limits_per_source() {
+        let (state, dir) = test_state();
+        // unplausible Quelle: weder Auswertung noch Weiterleitung
+        assert!(!trap_admit(&state, "0.0.0.0".parse().unwrap()));
+        let src: IpAddr = "10.9.9.9".parse().unwrap();
+        assert!(trap_admit(&state, src));
+        let admitted = (0..10_000).filter(|_| trap_admit(&state, src)).count();
+        assert!(admitted < 10_000, "Mengenbegrenzung greift nicht");
+        assert!(state.devices.traps.lk().dropped_rate > 0);
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

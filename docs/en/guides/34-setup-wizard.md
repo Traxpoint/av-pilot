@@ -43,10 +43,55 @@ This guide is also in the app: **F1** → **Guides** → *Setup wizard*.
 | Off-site backup | a full backup was downloaded or copied to an archive target; only created = *started* | archive → backup |
 | Email for alerts | mail server, recipients and email on alerts are set up | security → mail server, thresholds |
 | Network and ports | you ticked it (shows outgoing and incoming ports) | status display (LAN names, VLANs), discovery |
+| Ports of the services | no port had to be changed – or you confirmed the current changes | settings |
 | Add devices | at least one device is in the inventory | discovery, add device |
 | Monitoring and intervals | at least one device is monitored and threshold alerts are on | thresholds and intervals |
 | SNMP traps | a trap has been received (trap receiver off = note only) | traps and trap settings |
 | For 24/7 operation | you ticked it (NTP, heartbeat, access, storage, active-active) | settings, users, status display |
+
+## Ports of the services (automatic port choice)
+
+![Step ports of the services](../../bilder/96-einrichtung-ports-en.png)
+
+1. **Ports per service**: set and actual port; changed ports in orange with the time.
+2. **Reason and what to do**, in plain words (here: TFTP port used by another app).
+3. **Why AV Pilot does not use the usual ports** (expand): ports below 1024 need administrator rights,
+   AV Pilot runs without them for security reasons.
+
+Other apps on the Align Controller or on another Linux system can use the same ports as AV Pilot (web
+interface, TFTP, SFTP, SNMP traps). At start AV Pilot therefore checks every port and, on a conflict,
+automatically takes the **best free port**:
+
+1. the set port, as long as it is free,
+2. the replacement port from the last start (devices already set to it keep working),
+3. the usual replacement ports of the service (e.g. 8081 for the web interface, 6969 for TFTP, 10162 for traps),
+4. a small range behind them. Ports below 1024 and ports of common third-party services (databases, remote
+   maintenance) are never chosen.
+
+Reasons the step names in plain words:
+
+| Reason | Meaning |
+|---|---|
+| in use | another app already uses the port |
+| administrator rights | only programs with administrator rights may open ports below 1024; AV Pilot runs without them for security reasons |
+| twice | two AV Pilot services are set to the same port |
+| blocked by browsers | browsers refuse certain ports (e.g. 6000, 6667, 10080) for security reasons – web interface only |
+
+For every service the step also says why AV Pilot does not use the usual ports 443/80, 22, 69 and 162 even by
+default, and **what to do** when a port changed (e.g. change the trap target on the devices). Firmware jobs and
+the download addresses in the firmware dialog use the new port automatically.
+
+- **Setting ports yourself** stays possible at any time: Settings → `PORT`, `TLS_PORT`, `TFTP_SERVER_PORT`,
+  `SFTP_SERVER_PORT`, `SNMP_TRAP_PORT`. A port you set stays in use as long as it is free.
+- **Switching the automatic choice off:** `PORT_AUTO=off`. Then exactly the set ports apply; a conflict is only
+  shown here and in the app log. If the web interface port is in use, AV Pilot exits with an error message and
+  exit code 1 (systemd/Docker show this).
+- If a different port applies than at the last confirmation, the step is **open** again and the wizard reappears
+  at this step at the next admin sign-in – even if "do not show automatically" is chosen.
+- If the app runs in its own container network on the controller, it cannot see ports used by other apps; the
+  controller decides which outside ports lead to it.
+
+The result is in `/data/ports.json`; changes are in the app log (`ports.changed`, `ports.conflict`).
 
 ## Step with detected status
 

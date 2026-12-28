@@ -72,7 +72,7 @@ function openDesktopTab(conn) {
         fit();
         status.textContent = t("desk.resolution", { w: W, h: H });
       } else if (m.type === "status") {
-        status.textContent = m.text;
+        status.textContent = typeof srvText === "function" ? srvText(m.text) : m.text;
         status.classList.toggle("error", m.level === "error");
       } else if (m.type === "clipboard") {
         status.textContent = t("desk.clip.recv", { len: m.text.length });
@@ -173,7 +173,9 @@ function openDesktopTab(conn) {
       if (text) send({ type: "clipboard", text });
       toast(t("toast.clipboard.sent"));
     } catch (_) {
-      const text = prompt(t("desk.clip.prompt"));
+      const text = typeof uiPrompt === "function"
+        ? await uiPrompt(t("desk.clip.prompt"), "", { multiline: true, okText: t("dlg.send") })
+        : null;
       if (text) send({ type: "clipboard", text });
     }
   };
