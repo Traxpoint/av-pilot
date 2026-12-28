@@ -43,6 +43,8 @@ const DIR: &str = "backups";
 const STAGING: &str = ".restore-staging";
 const PENDING: &str = ".restore-pending.json";
 const OLD: &str = ".restore-old";
+/// Marke in `.restore-old`: alle alten Einträge sind beiseitegelegt.
+const OLD_DONE: &str = ".alt-vollstaendig";
 const VERSION_FILE: &str = "app-version.json";
 const LAST_RESTORE: &str = "last-restore.json";
 const CHUNK: usize = 1 << 20;
@@ -952,8 +954,13 @@ fn keep_on_restore(top: &str, inc: &Includes) -> bool {
 /// Liefert eine Meldung für das App-Log.
 fn apply_pending(data_dir: &Path) -> Option<Result<String, String>> {
     let pending_path = data_dir.join(PENDING);
-    let raw = fs::read(&pending_path).ok()?;
     let staging = data_dir.join(STAGING);
+    let Ok(raw) = fs::read(&pending_path) else {
+        // nichts vorgemerkt: Reste eines früheren, abgeschlossenen Anlaufs wegräumen
+        let _ = fs::remove_dir_all(&staging);
+        let _ = fs::remove_dir_all(data_dir.join(OLD));
+        return None;
+    };
     let p: Pending = match serde_json::from_slice(&raw) {
         Ok(p) if staging.is_dir() => p,
         _ => {
@@ -965,7 +972,12 @@ fn apply_pending(data_dir: &Path) -> Option<Result<String, String>> {
         }
     };
     let old = data_dir.join(OLD);
-    let _ = fs::remove_dir_all(&old);
+    // Liegt `.restore-old` schon vor, wurde ein früherer Anlauf unterbrochen (z. B.
+    // Stromausfall). Dann stehen dort Originale: nicht löschen, sondern fortsetzen.
+    // Die Marke sagt, dass alle alten Einträge schon beiseitegelegt sind und im
+    // Datenverzeichnis nur noch neue stehen.
+    let marker = old.join(OLD_DONE);
+    let moved_out = marker.exists();
     // Sicherungen vor 1.58 enthalten keine manuals.db: die vorhandene behalten
     let keep_mdb = !staging.join(crate::manuals::DB_FILE).exists();
     let keep = |name: &str| {
@@ -974,15 +986,17 @@ fn apply_pending(data_dir: &Path) -> Option<Result<String, String>> {
     };
     let res = (|| -> io::Result<()> {
         ensure_private_dir(&old)?;
-        let mut moved: Vec<String> = Vec::new();
+        let mut added: Vec<String> = Vec::new();
         let step = (|| -> io::Result<()> {
-            for ent in fs::read_dir(data_dir)? {
-                let name = ent?.file_name().to_string_lossy().to_string();
-                if keep(&name) {
-                    continue;
+            if !moved_out {
+                for ent in fs::read_dir(data_dir)? {
+                    let name = ent?.file_name().to_string_lossy().to_string();
+                    if keep(&name) {
+                        continue;
+                    }
+                    fs::rename(data_dir.join(&name), old.join(&name))?;
                 }
-                fs::rename(data_dir.join(&name), old.join(&name))?;
-                moved.push(name);
+                fs::write(&marker, b"")?;
             }
             for ent in fs::read_dir(&staging)? {
                 let name = ent?.file_name().to_string_lossy().to_string();
@@ -990,14 +1004,24 @@ fn apply_pending(data_dir: &Path) -> Option<Result<String, String>> {
                     continue;
                 }
                 fs::rename(staging.join(&name), data_dir.join(&name))?;
+                added.push(name);
             }
             Ok(())
         })();
         if let Err(e) = step {
             // Zurückrollen: bereits eingespielte Einträge entfernen, alte zurückholen
-            for name in &moved {
+            for name in &added {
                 let _ = remove_any(&data_dir.join(name));
-                let _ = fs::rename(old.join(name), data_dir.join(name));
+            }
+            if let Ok(rd) = fs::read_dir(&old) {
+                for ent in rd.flatten() {
+                    let name = ent.file_name().to_string_lossy().to_string();
+                    if name == OLD_DONE {
+                        continue;
+                    }
+                    let _ = remove_any(&data_dir.join(&name));
+                    let _ = fs::rename(old.join(&name), data_dir.join(&name));
+                }
             }
             return Err(e);
         }
@@ -1969,6 +1993,46 @@ mod tests {
         assert!(backups_dir(&d).join(&name).exists(), "Sicherungen bleiben");
         assert!(backups_dir(&d).join(LAST_RESTORE).exists());
         fs::remove_dir_all(&d).ok();
+    }
+
+    /// Stromausfall mitten im Einspielen: Der zweite Anlauf setzt fort.
+    #[test]
+    fn restore_resumes_after_interruption() {
+        for phase in 1..=2 {
+            let d = tmpdir(&format!("resume{phase}"));
+            sample_data(&d);
+            let (name, _) = create(&d, "manual", "", Includes::default(), None).unwrap();
+            fs::write(d.join("store.json"), b"{\"connections\":[\"neu\"]}").unwrap();
+            fs::write(d.join("neu.json"), b"x").unwrap();
+            stage_restore(&d, &name, None, None).unwrap();
+            // Zwischenstand eines abgebrochenen Anlaufs nachstellen
+            let old = d.join(OLD);
+            fs::create_dir_all(&old).unwrap();
+            if phase == 1 {
+                // erst ein alter Eintrag ist beiseitegelegt
+                fs::rename(d.join("store.json"), old.join("store.json")).unwrap();
+            } else {
+                // alle alten Einträge beiseite, ein neuer schon eingespielt
+                for ent in fs::read_dir(&d).unwrap() {
+                    let n = ent.unwrap().file_name().to_string_lossy().to_string();
+                    if !keep_on_restore(&n, &Includes::default()) {
+                        fs::rename(d.join(&n), old.join(&n)).unwrap();
+                    }
+                }
+                fs::write(old.join(OLD_DONE), b"").unwrap();
+                fs::rename(d.join(STAGING).join("store.json"), d.join("store.json")).unwrap();
+            }
+            let rep = on_startup(&d);
+            assert!(rep.warnings.is_empty(), "{:?}", rep.warnings);
+            assert_eq!(
+                fs::read(d.join("store.json")).unwrap(),
+                b"{\"connections\":[]}",
+                "Phase {phase}"
+            );
+            assert!(!d.join("neu.json").exists(), "Phase {phase}");
+            assert!(!d.join(STAGING).exists() && !d.join(OLD).exists());
+            fs::remove_dir_all(&d).ok();
+        }
     }
 
     #[test]

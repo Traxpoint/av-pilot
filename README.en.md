@@ -308,3 +308,8 @@ AV Pilot is licensed under the [GPL-3.0-or-later](LICENSE).
 | RustCrypto (ssh-key, aes-gcm, des, hmac, sha1, sha2) | MIT/Apache-2.0 |
 | ldap3, jpeg-encoder | MIT/Apache-2.0 |
 | Other crates: see `Cargo.lock` | MIT/Apache-2.0/BSD |
+
+The complete licence and copyright notices of all included components are in
+[`THIRD-PARTY-LICENSES.txt`](THIRD-PARTY-LICENSES.txt) (generated with `scripts/third-party-licenses.py`). The file also ships
+in the container image (`/licenses/`), in the Linux packages (`/usr/share/doc/av-pilot/`) and is linked in the UI
+under Help → About.

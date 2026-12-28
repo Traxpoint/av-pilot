@@ -148,6 +148,7 @@ $vlc = Find-Vlc
 if (-not $vlc) { Offer-Vlc; exit 1 }
 # Adresse bzw. Datei als eigenes, letztes Argument; Optionen sind fest. Anführungszeichen
 # sind in Adressen oben ausgeschlossen, Name ohne Anführungszeichen.
-$title = $name.Replace('"', "'")
+# Ein Rückstrich am Ende würde das schließende Anführungszeichen maskieren.
+$title = $name.Replace('"', "'").TrimEnd('\')
 Start-Process -FilePath $vlc -ArgumentList @("--no-one-instance", "`"--meta-title=$title`"", "`"$target`"")
 exit 0
