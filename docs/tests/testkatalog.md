@@ -32,7 +32,7 @@ Voraussetzung: gebaute App (`cargo build --locked`), Node.js 22. Keine Container
 
 | ID | Was wird geprüft | Ablauf | Erwartetes Ergebnis |
 |---|---|---|---|
-| API-START-01 | Start mit leerem Datenverzeichnis | App starten, `GET /healthz` | 200, `status: ok`, Version = `Cargo.toml`, Prüfungen poller, inventory_db, monitoring_db, disk, tasks vorhanden |
+| API-START-01 | Start mit leerem Datenverzeichnis | App starten, `GET /healthz` | 200, `status: ok`, keine Version ohne Anmeldung, Prüfungen poller, inventory_db, monitoring_db, disk, tasks vorhanden |
 | API-START-02 | Anlage des Datenverzeichnisses | Dateien nach dem Start ansehen | `auth.json` mit Rechten 0600, `monitoring.db`, `devices/inventory.db` existieren |
 | API-START-03 | Auslieferung der Oberfläche | `GET /`, `app.js`, `i18n.js`, `style.css`, `icons.js`, `desktop.js`, `vendor/xterm.min.js`, `icon.svg` | 200, HTML mit Titel „AV Pilot“ |
 | API-START-04 | Sicherheits-Header | `/`, `/api/auth/status`, `/healthz` abrufen | `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: no-referrer`, CSP mit `default-src 'self'` und `frame-ancestors 'none'`, WebSockets nur zum eigenen Host |
@@ -50,13 +50,14 @@ Voraussetzung: gebaute App (`cargo build --locked`), Node.js 22. Keine Container
 | API-AUTH-02 | Passwortregeln | zu kurzes, gleiches Passwort, falsches aktuelles Passwort, dann gültiger Wechsel | die drei ersten abgelehnt; danach altes Passwort 401, neues 200, volles Arbeiten |
 | API-AUTH-03 | Keine Benutzer-Aufzählung | falsches Passwort für `admin` und für unbekannten Namen | beide 401 mit derselben Fehlermeldung |
 | API-AUTH-04 | Abmelden | Login, Logout, erneuter Zugriff | Token danach ungültig (401) |
-| API-AUTH-05 | Login-Bremse je Benutzer | 10 Fehlversuche, dann richtiges Passwort | kein Token, Fehler `too_many_attempts` (60 s Sperre) |
+| API-AUTH-05 | Login-Bremse je Benutzer und Adresse | 10 Fehlversuche, dann richtiges Passwort | kein Token, Fehler `too_many_attempts` (60 s Sperre) |
 | API-AUTH-06 | Zwei-Faktor (TOTP) | TOTP starten, falschen Code, richtigen Code (RFC 6238 im Test berechnet) | `otpauth://`-URL; falscher Code abgelehnt; danach Login nur mit Code; derselbe Code ein zweites Mal abgelehnt |
 | API-AUTH-07 | WebSocket-Tickets | Ticket ohne Anmeldung; WebSocket ohne Ticket; Ticket mit Anmeldung | 401; WebSocket abgewiesen; Ticket 64 Hex-Zeichen, 60 s gültig |
 | API-AUTH-08 | Benutzer sperren | Benutzer anlegen und anmelden, dann sperren | neuer Login 401, laufende Sitzung sofort ungültig |
 | API-AUTH-09 | Login-Bremse je IP-Adresse | eigene Instanz: 20 Fehlversuche mit wechselnden Namen, dann Admin-Login | Admin-Login gesperrt (`too_many_attempts`), bestehende Sitzungen gelten weiter |
 | API-AUTH-10 | Sitzungen sicher speichern und beenden | Benutzer mit zwei Sitzungen, `auth.json` lesen, Passwort in einer Sitzung ändern | `auth.json` enthält nur `sha256:`-Schlüssel, kein Token; eigene Sitzung gilt weiter, die andere ist ungültig (401) |
 | API-AUTH-11 | TOTP verrät das Passwort nicht | TOTP einrichten, Login mit richtigem Passwort + falschem Code und mit falschem Passwort | beide 401 mit derselben Fehlermeldung |
+| API-AUTH-12 | WS-Ticket ist kein Anmelde-Code | WS-Ticket holen, an `/api/auth/oidc/exchange` senden | 401, kein Token |
 
 ### 1.3 Benutzer und Rechte – [`03-users.test.mjs`](../../test/integration/03-users.test.mjs)
 
@@ -71,6 +72,9 @@ Voraussetzung: gebaute App (`cargo build --locked`), Node.js 22. Keine Container
 | API-USER-07 | Passwort zurücksetzen | Admin setzt neues Passwort | altes Passwort 401, neues 200 |
 | API-USER-08 | Benutzer löschen | löschen, danach anmelden | Login 401, alte Sitzung 401 |
 | API-USER-09 | Eigenes Passwort ändern | Benutzer ändert sein Passwort | Login mit neuem Passwort 200 |
+| API-USER-10 | `/healthz` zeigt Details nur Admins | `/healthz` ohne Anmeldung, als Benutzer, als Admin | ohne Admin nur Zustand und Namen der Prüfungen; Admin sieht Version und Einzelheiten |
+| API-USER-11 | Gelöschter Benutzer vererbt nichts | Benutzer legt Verbindung an, wird gelöscht, gleichnamiges Konto neu angelegt | Verbindung gehört dem löschenden Admin; neues Konto darf sie nicht ändern |
+| API-USER-12 | Umbenennen nimmt Besitz mit | Benutzer mit Verbindung umbenennen, Konto mit altem Namen anlegen | Verbindung gehört dem neuen Namen und bleibt änderbar; Konto mit altem Namen darf sie nicht ändern |
 
 ### 1.4 Verbindungen, Tresor, Schlüssel, Archive – [`04-connections.test.mjs`](../../test/integration/04-connections.test.mjs)
 
@@ -428,6 +432,7 @@ Ohne Container. Die Active-Active-Tests starten zwei Instanzen mit HTTPS und dau
 | PROTO-FW-03 | Dienste beim Hochladen und je Schnittstelle starten | ohne `TFTP_SERVER`/`SFTP_SERVER`, `FW_SERVICE_ALLOW_LO=on` (Loopback als Schnittstelle): Upload mit `serve_tftp`/`serve_sftp`, TFTP-Abruf, SSH-Banner; Schalter für `lo` aus/an; ungültige/unbekannte Schnittstelle; Neustart; letzte Firmware löschen | starten beim Upload, Instanz auf `lo` mit `127.0.0.1:<port>`, Schalter wirken, Fehleingaben 400, nach Neustart wieder aktiv, leere Ablage stoppt alle Instanzen (`TFTP@lo`, `SFTP@lo`) |
 | PROTO-FW-04 | Per Umgebungsvariable erzwungener Dienst | `TFTP_SERVER=on`, Ausschalten über `/api/firmware/services` | läuft, `forced`, Ausschalten mit 400 abgewiesen |
 | PROTO-FW-05 | Firmware-Installation | `FW_SERVICE_ALLOW_LO=on`, 5 Versionen hochladen + 6.; Gerät mit Zugang; HTTP-Vorlage gegen simulierte Hersteller-API (Node-HTTP, prüft Basic-Auth, lädt `{url}`); Auftrag in 3 s planen, zweiten planen und abbrechen; Firmware löschen; Exporte; Nicht-Admin | 6. Version 409, Löschen 409 solange geplant; Auftrag startet nicht vor dem Zeitpunkt, Status ok, HTTP 202, Schnittstelle `lo`, 1 Download über Einmal-Link, kein Token/Passwort im Protokoll; `.log`, CSV/JSONL gefiltert; falsches Token 404; Nicht-Admin 401 |
+| PROTO-FW-06 | Firmware-Installation per SSH | Braucht das SSH-Testziel. Gerät mit SSH-Zugang, SSH-Vorlage, deren Befehl eine Zeile und danach 3 MB auf die Fehlerausgabe schreibt; Auftrag sofort starten | Auftrag endet mit Status ok und Exit-Code 0 (bleibt nicht hängen), die Fehlerzeile steht im Protokoll |
 | PROTO-PEER-01 | Zwei Knoten | gegenseitig `PEER_URL`/gleicher `PEER_KEY`; Gerät auf Knoten A anlegen | Prüfung `peer` meldet auf beiden „Partner … aktiv“; Gerät erscheint auf Knoten B |
 | PROTO-PEER-02 | Falscher Schlüssel | unterschiedliche `PEER_KEY` | Partner nie „aktiv“, Fehler zur Signatur/zum Schlüssel |
 | PROTO-PEER-03 | Beide Knoten befüllt | Knoten B allein mit eigenem Gerät betreiben, dann mit Knoten A (eigenes Gerät) koppeln | Abgleich angehalten (`sync_blocked`, Prüfung `peer` warnt); beide behalten ihr Gerät |

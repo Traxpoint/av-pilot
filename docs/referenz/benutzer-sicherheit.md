@@ -17,7 +17,8 @@ Unter **Sicherheit → Benutzer & Gruppen** (Admins):
 - **Sitzungen** enden nach 8 Stunden ohne Nutzung (Browser geschlossen; ein offener Tab hält sie aktiv) und spätestens nach 7 Tagen. Beides ist unter **Einstellungen → Anmeldung & Rechte** änderbar (`SESSION_IDLE_HOURS`, `SESSION_MAX_DAYS`). In `auth.json` steht nur ein Hash des Sitzungs-Tokens.
 - Wer sein Passwort ändert, beendet damit alle **anderen** eigenen Sitzungen (z. B. einen vergessenen Browser); die aktuelle bleibt angemeldet.
 - Falscher Einmalcode und falsches Passwort ergeben dieselbe Meldung, unbekannte Benutzernamen brauchen gleich lange wie bekannte.
-- **Login-Bremse:** 10 Fehlversuche sperren den Benutzernamen für 60 Sekunden; zusätzlich gilt eine Grenze von 20 Fehlversuchen pro Client-IP.
+- **Login-Bremse:** 10 Fehlversuche sperren den Benutzernamen für 60 Sekunden, und zwar für die Adresse, von der die Fehlversuche kamen; von anderen Adressen kann sich der Benutzer weiter anmelden. Zusätzlich gilt eine Grenze von 20 Fehlversuchen pro Client-IP. Hinter einem Reverse-Proxy `TRUSTED_PROXIES` setzen, sonst teilen sich alle Clients die Adresse des Proxys.
+- **Benutzer löschen oder umbenennen:** Verbindungen, Schlüssel, Makros und Ordner eines gelöschten Benutzers gehen an den Admin, der löscht; der persönliche Tresor wird entfernt. Ein später angelegtes Konto gleichen Namens übernimmt nichts. Beim Umbenennen ziehen Besitz und Tresor mit.
 
 ### LDAP / Active Directory
 Unter **Sicherheit → LDAP / Active Directory**: Server und Port (LDAPS möglich), Bind-DN-Vorlage

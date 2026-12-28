@@ -27,6 +27,76 @@ Consistent user guidance (user audit, findings 2–9) / Einheitliche Nutzerführ
 - **Personal settings in one place:** language now in the user menu next to appearance and accessibility, plus “My account” (password, two-factor). The “Personal” tab in the help is gone. In Settings, buttons jump to logging, traps, firmware, backup and users; the e-mail server shows where the recipients of trap and alarm e-mails are set.
 - **Help:** the guides in the F1 help have the same numbers as in the manual (docs/anleitungen) and are listed in that order.
 
+## [1.88.2](https://github.com/Traxpoint/av-pilot/releases/tag/v1.88.2) – 2026-12-28
+
+Security hardening before the first public release / Sicherheitshärtung vor dem ersten öffentlichen Release
+
+- **Benutzer löschen/umbenennen:** Verbindungen, Schlüssel, Makros und Ordner eines gelöschten Benutzers gehen an den löschenden Admin, der persönliche Tresor wird entfernt; beim Umbenennen ziehen Besitz und Tresor mit. Einträge, deren Besitzer es nicht mehr gibt, gehen beim Start einmalig an den ersten Admin (Audit-Eintrag `owner.release`).
+- **Login-Bremse:** Die Sperre je Benutzer gilt jetzt pro Absenderadresse (Web und SFTP). Die Grenze je Adresse bleibt.
+- **`/healthz`:** Einzelheiten (Version, Aufgaben, Partner, Inventar) nur noch für angemeldete Admins; ohne Anmeldung wie bisher Zustand und Namen der Prüfungen. Der Docker-HEALTHCHECK (`/health`) ist nicht betroffen.
+- **Trap-Weiterleitung an den Partner (PEER_TRAPS=relay):** nur noch Pakete, die die Eingangsprüfung bestanden haben, und höchstens 8 Weiterleitungen gleichzeitig. Empfangsfehler am Trap-Port drehen nicht mehr ohne Pause.
+- **Einmal-Tickets:** WebSocket-/Download-Tickets und der Anmelde-Code der OIDC-Anmeldung sind getrennte Arten.
+- **Weiterleitungen:** `/api/forwards` zeigt nur Weiterleitungen von Verbindungen, die der Benutzer sehen darf.
+- **Dateirechte:** Der Prozess legt neue Dateien nur für den eigenen Benutzer an (umask 077); vorhandene Unterverzeichnisse und SQLite-Begleitdateien im Datenverzeichnis werden beim Start angepasst.
+- **Selbstsigniertes Zertifikat:** neu erzeugte Zertifikate gelten 10 Jahre (vorher 1975 bis 4096) und werden nach 9 Jahren beim Start erneuert. Vorhandene Zertifikate bleiben, bis sich die Adressen ändern.
+- **Redundanz:** Partner-Anfragen mit der eigenen Knoten-ID werden abgewiesen (außer dem Heartbeat, der die doppelte ID meldet).
+- **SSH-CA:** Der Anmeldename `root` wird nicht mehr automatisch zum Principal (weiter möglich über eine Rolle). Das Einrichtungsskript legt seine Zwischendatei neben der sshd-Konfiguration an statt in `/tmp`.
+- **Linux-Pakete:** zusätzliche systemd-Härtung (Kernel-, cgroup- und Namespace-Schutz, UMask 0077); `install-desktop.sh` ohne Zwischendatei in `/tmp`.
+- **`security.txt`:** nur noch der vertrauliche Meldeweg.
+- **Build:** Fremd-Actions auf Commit-Hashes festgelegt, `security.yml` mit Leserechten, rustup und nfpm mit Prüfsumme.
+- **Deleting/renaming users:** connections, keys, macros and folders of a deleted user pass to the deleting admin, the personal vault is removed; on rename, ownership and vault move along. Entries whose owner no longer exists pass to the first admin once at startup (audit entry `owner.release`).
+- **Login throttling:** the per-user lock now applies per source address (web and SFTP). The per-address limit stays.
+- **`/healthz`:** details (version, tasks, partner, inventory) only for signed-in admins; without sign-in still state and names of the checks. The Docker HEALTHCHECK (`/health`) is not affected.
+- **Trap relay to the partner (PEER_TRAPS=relay):** only packets that passed the intake check, and at most 8 relays at a time. Receive errors on the trap port no longer spin without a pause.
+- **One-time tickets:** WebSocket/download tickets and the OIDC sign-in code are separate kinds.
+- **Forwards:** `/api/forwards` lists only forwards of connections the user may see.
+- **File permissions:** the process creates new files for its own user only (umask 077); existing subdirectories and SQLite side files in the data directory are adjusted at startup.
+- **Self-signed certificate:** newly created certificates are valid for 10 years (was 1975 to 4096) and are renewed at startup after 9 years. Existing certificates stay until the addresses change.
+- **Redundancy:** partner requests carrying the node's own ID are rejected (except the heartbeat, which reports the duplicate ID).
+- **SSH CA:** the sign-in name `root` no longer becomes a principal automatically (still possible via a role). The setup script keeps its intermediate file next to the sshd configuration instead of in `/tmp`.
+- **Linux packages:** additional systemd hardening (kernel, cgroup and namespace protection, UMask 0077); `install-desktop.sh` without an intermediate file in `/tmp`.
+- **`security.txt`:** only the confidential reporting channel.
+- **Build:** third-party actions pinned to commit hashes, `security.yml` with read permissions, rustup and nfpm verified by checksum.
+## [1.88.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.88.1) – 2026-12-28
+
+Fixes from the code review before the first public release / Korrekturen aus dem Code Review vor dem ersten öffentlichen Release
+
+- **SVSI:** Eine XML-Antwort ohne Modell und Seriennummer (auch ein einzelnes Discovery-Paket an UDP 50019) ließ die Auswertung abstürzen: Der Discovery-Scan brach ab, das Gerät wurde nicht mehr überwacht. Behoben, mit Testfall.
+- **TFTP:** Firmware mit mehr als 65535 Blöcken (ab etwa 32 MB bei Blockgröße 512) wurde nach Block 65535 abgebrochen und trotzdem als „abgeschlossen“ protokolliert. Die Blocknummer zählt jetzt bei 0 weiter, wie es gängige TFTP-Clients erwarten. Größte Datei jetzt 512 MB wie beim Upload (vorher 256 MB).
+- **Lizenzen:** Neue Datei `THIRD-PARTY-LICENSES.txt` mit den Lizenz- und Urheberhinweisen aller enthaltenen Fremdkomponenten (Rust-Bibliotheken, OpenSSL, libssh2, xterm.js, qrcode-generator, Lucide). Sie liegt im Container-Image unter `/licenses/`, in den Linux-Paketen unter `/usr/share/doc/av-pilot/` und ist in der Oberfläche unter Hilfe → Info verlinkt (`/third-party-licenses.txt`). Fehlende Lizenztexte für xterm.js, das Fit-Addon und qrcode-generator in `static/vendor/` ergänzt.
+- **Firmware-Installation:** Ein SSH-Befehl, der viel auf die Fehlerausgabe schreibt, blieb bis zum Zeitlimit hängen; Fehlerzeilen erscheinen jetzt laufend im Protokoll (ohne den Vorsatz `[stderr]`). Das Protokoll wird höchstens einmal pro Sekunde gespeichert statt je Zeile, die Namensauflösung blockiert andere Aufträge nicht mehr. Ein intern abgebrochener Auftrag wird als fehlgeschlagen beendet und belegt keinen Platz mehr. Antworten von Geräten werden schon beim Lesen begrenzt.
+- **TFTP:** Doppelte oder fremde Pakete lösen kein erneutes Senden mehr aus; meldet das Gerät einen Fehler, endet die Übertragung sofort. Kurze Pause bei dauerhaftem Empfangsfehler.
+- **Stream-Player-Helfer:** Linux/macOS lehnte SDP-Beschreibungen mit Umlauten im Namen ab; Windows öffnete Streams nicht, deren Name mit `\` endet. Die Helfer-Pakete bitte neu herunterladen.
+- **Wiederherstellung:** Wird das Einspielen einer Sicherung unterbrochen (Stromausfall), setzt der nächste Start fort, statt den Zwischenstand zu verwerfen.
+- **Zugriffsliste `WEB_ALLOW`:** Eine nicht lesbare Client-Adresse wird abgewiesen. Scheitert der Firmware-Download eines Geräts an der Liste, steht das jetzt im Log.
+- **SSH-CA-Einrichtungsskript:** erkennt vorhandene Einträge auch hinter Tabulatoren.
+- **SVSI:** an XML reply without model and serial number (even a single discovery packet to UDP 50019) crashed the parser: the discovery scan aborted and the device was no longer monitored. Fixed, with a test.
+- **TFTP:** firmware with more than 65535 blocks (from about 32 MB at block size 512) was cut off after block 65535 and still logged as "done". The block number now continues at 0, as common TFTP clients expect. Largest file is now 512 MB as for uploads (was 256 MB).
+- **Licences:** new file `THIRD-PARTY-LICENSES.txt` with the licence and copyright notices of all third-party components (Rust libraries, OpenSSL, libssh2, xterm.js, qrcode-generator, Lucide). It ships in the container image under `/licenses/`, in the Linux packages under `/usr/share/doc/av-pilot/` and is linked in the UI under Help → About (`/third-party-licenses.txt`). Added the missing licence texts for xterm.js, the fit addon and qrcode-generator in `static/vendor/`.
+- **Firmware installation:** an SSH command writing a lot to standard error hung until the timeout; error lines now appear in the log as they arrive (without the `[stderr]` prefix). The log is saved at most once per second instead of per line, name resolution no longer blocks other jobs. A job that aborts internally ends as failed and no longer occupies a slot. Device responses are limited while reading.
+- **TFTP:** duplicate or foreign packets no longer trigger a resend; if the device reports an error, the transfer ends at once. Short pause on a persistent receive error.
+- **Stream player helper:** Linux/macOS rejected SDP descriptions with non-ASCII characters in the name; Windows failed to open streams whose name ends with `\`. Please download the helper packages again.
+- **Restore:** if applying a backup is interrupted (power loss), the next start resumes instead of discarding the intermediate state.
+- **Access list `WEB_ALLOW`:** an unreadable client address is rejected. If a device's firmware download fails because of the list, the log now says so.
+- **SSH CA setup script:** also recognises existing entries behind tabs.
+
+## [1.88.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.88.0) – 2026-12-28
+
+Libraries, terminal and build image updated (stage 3) / Bibliotheken, Terminal und Build-Image aktualisiert (Stufe 3)
+
+- **Terminal:** xterm.js 6.0.0 (vorher 5.5.0) mit addon-fit 0.11.0; addon-search 0.16.0 passt jetzt zur Terminal-Version. Bedienung unverändert.
+- **TOTP-QR-Code:** qrcode-generator 2.0.4 (vorher 1.4.4).
+- **HTTP-Aufrufe** (Geräte-APIs, OIDC, Handbücher, Active-Active, Webhooks): reqwest 0.13. Öffentliche HTTPS-Zertifikate werden jetzt gegen die Zertifizierungsstellen des Systems geprüft statt gegen eine eingebaute Liste, wie schon beim Mailversand (im Container-Image und in den Linux-Paketen enthalten).
+- **Speicher-Allokator im Container-Image:** mimalloc 3 (vorher 0.1 mit mimalloc 2). Lastvergleich siehe Pull Request.
+- **Build-Image** `rust:1-trixie` (Debian 13, neueres musl) und **Laufzeit-Image** `distroless/static-debian13:nonroot`, beide per Digest festgelegt.
+- Keine Änderung an Daten oder Konfiguration.
+- **Terminal:** xterm.js 6.0.0 (was 5.5.0) with addon-fit 0.11.0; addon-search 0.16.0 now matches the terminal version. Usage unchanged.
+- **TOTP QR code:** qrcode-generator 2.0.4 (was 1.4.4).
+- **HTTP calls** (device APIs, OIDC, manuals, active-active, webhooks): reqwest 0.13. Public HTTPS certificates are now checked against the system's certificate authorities instead of a built-in list, as mail delivery already did (included in the container image and the Linux packages).
+- **Memory allocator in the container image:** mimalloc 3 (was 0.1 with mimalloc 2). Load comparison see pull request.
+- **Build image** `rust:1-trixie` (Debian 13, newer musl) and **runtime image** `distroless/static-debian13:nonroot`, both pinned by digest.
+- No change to data or configuration.
+
 ## [1.87.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.87.1) – 2026-12-28
 
 Device view uses the full window width / Geräteansicht nutzt die volle Fensterbreite

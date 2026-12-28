@@ -1,7 +1,7 @@
 // API-USER: Benutzer, Benutzergruppen, Admin-Rechte, Schutzregeln.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { startApp, setupAdmin, createUser, login } from "../lib/harness.mjs";
+import { startApp, setupAdmin, createUser, login, client, cargoVersion } from "../lib/harness.mjs";
 
 let app, admin, techGroup;
 before(async () => {
@@ -101,4 +101,49 @@ test("API-USER-09 Benutzer ändert eigenes Passwort", async () => {
   const r = await u.post("/api/auth/password", { current_password: "Selbst-2026-alt", new_password: "Selbst-2026-neu" });
   assert.equal(r.status, 200, r.text);
   assert.equal((await login(app.base, "selbst", "Selbst-2026-neu")).status, 200);
+});
+
+const conn = (o = {}) => ({ id: "", name: "Besitz-Test", protocol: "ssh", host: "192.0.2.20", port: 22, username: "root", auth_method: "password", password: "Geheim-Besitz-4711", notes: "", post_login: [], forwards: [], allowed_groups: [], ...o });
+const ownerOf = async (id) => (await admin.get("/api/state")).json.connections.find((c) => c.id === id)?.owner;
+
+test("API-USER-10 /healthz: Details nur für angemeldete Admins", async () => {
+  const anon = await client(app.base).get("/healthz");
+  assert.equal(anon.status, 200);
+  for (const k of ["version", "tasks", "uptime_s", "inventory", "peer"]) assert.equal(anon.json[k], undefined, `${k} ohne Anmeldung sichtbar`);
+  assert.ok(anon.json.checks.every((c) => Object.keys(c).sort().join() === "level,name"), "Prüfungen zeigen mehr als Name und Stufe");
+  const u = await createUser(admin, "hz-user", "Healthz-User-2026");
+  assert.equal((await u.get("/healthz")).json.version, undefined, "Details für Nicht-Admin");
+  const a = await admin.get("/healthz");
+  assert.equal(a.json.version, cargoVersion(), "Version in /healthz = Cargo.toml");
+  assert.ok(a.json.tasks, "Details für Admin fehlen");
+});
+
+test("API-USER-11 Benutzer löschen: neues Konto gleichen Namens übernimmt nichts", async () => {
+  const u = await createUser(admin, "erbe", "Erbe-Passwort-2026");
+  const c = await u.post("/api/connections", conn());
+  assert.equal(c.status, 200, c.text);
+  assert.equal(await ownerOf(c.json.id), "erbe");
+  assert.equal((await admin.del(`/api/users/${u.user.id}`)).status, 200);
+  assert.equal(await ownerOf(c.json.id), "admin", "Besitz nicht an den löschenden Admin übergeben");
+  const neu = await createUser(admin, "erbe", "Neues-Passwort-2026");
+  const put = await neu.put(`/api/connections/${c.json.id}`, conn({ id: c.json.id, name: "übernommen" }));
+  assert.ok(put.status >= 400, `neues Konto darf fremde Verbindung ändern: ${put.status}`);
+  assert.equal(await ownerOf(c.json.id), "admin");
+});
+
+test("API-USER-12 Benutzer umbenennen: Besitz zieht mit, alter Name gibt nichts her", async () => {
+  const u = await createUser(admin, "alt-name", "Umbenennen-2026");
+  const c = await u.post("/api/connections", conn({ name: "Umzug" }));
+  assert.equal(c.status, 200, c.text);
+  const r = await admin.put(`/api/users/${u.user.id}`, { username: "neu-name" });
+  assert.equal(r.status, 200, r.text);
+  assert.equal(await ownerOf(c.json.id), "neu-name");
+  // gespeichertes Passwort bleibt für den umbenannten Benutzer lesbar (Tresor zieht mit)
+  const mine = (await u.get("/api/state")).json.connections.find((x) => x.id === c.json.id);
+  assert.ok(mine, "Verbindung nach Umbenennen nicht mehr sichtbar");
+  const put = await u.put(`/api/connections/${c.json.id}`, conn({ id: c.json.id, name: "Umzug 2" }));
+  assert.equal(put.status, 200, put.text);
+  const fremd = await createUser(admin, "alt-name", "Fremd-Passwort-2026");
+  const bad = await fremd.put(`/api/connections/${c.json.id}`, conn({ id: c.json.id, name: "gekapert" }));
+  assert.ok(bad.status >= 400, `Konto mit altem Namen darf die Verbindung ändern: ${bad.status}`);
 });

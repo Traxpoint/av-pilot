@@ -18,7 +18,7 @@ Ausnahme nur clientseitig: der kleine Player-Helfer für „Streams ansehen“ (
   russh 0.67 + russh-sftp 4.0 (SFTP-Server), IronRDP mit ironrdp-connector 0.13 (0.14/ironrdp-pdu 0.12 bricht die Lizenzphase mit xrdp 0.9: „RSA public key modulus is shorter than 512 bits“, PROTO-RDP-01 – vorerst nicht anheben) (picky rc.31, rsa 0.10.0;
   `.cargo/audit.toml` ohne Ausnahmen seit v1.70.0), rustls mit ring-Provider (`#[allow(deprecated)]`), aes-gcm (Tresor), ldap3, axum-server 0.9 (Rustls).
 - Frontend: Vanilla-JS in `static/` (i18n.js, app.js, desktop.js, style.css,
-  index.html), xterm.js + qrcode-generator vendored in `static/vendor/` (MIT),
+  index.html), xterm.js 6 (+ addon-fit/-search) + qrcode-generator 2 vendored in `static/vendor/` (MIT, aus den npm-Paketen, ohne Source-Maps),
   Lucide-Icons (ISC) eingebettet in `static/icons.js` (icon()/iconEl()/inlineIcon(),
   statisch per data-icon; keine Emojis als UI-Icons verwenden),
   Icon: static/icon.svg (+ PNGs).
@@ -429,10 +429,10 @@ Ausnahme nur clientseitig: der kleine Player-Helfer für „Streams ansehen“ (
 ## Build & Test
 - `cargo check` / `cargo run` (benötigt libssh2-1-dev, pkg-config, libssl-dev).
 - Alternativ ohne Host-Pakete: Build im Container
-  `docker run --rm -v $PWD:/app -w /app rust:1-bookworm bash -c "apt-get update && apt-get install -y pkg-config libssh2-1-dev libssl-dev && cargo check"`
+  `docker run --rm -v $PWD:/app -w /app rust:1-trixie bash -c "apt-get update && apt-get install -y pkg-config libssh2-1-dev libssl-dev && cargo check"`
 - Vor jedem Commit: `cargo fmt` und `cargo clippy --locked --all-targets -- -D warnings` (CI-Job „Format + Clippy“ prüft beides).
 - `docker build -t av-pilot .` – seit v1.69: statisches musl-Binary (`--target x86_64-unknown-linux-musl --features
-  vendored-openssl`, Allokator mimalloc nur bei musl) auf `gcr.io/distroless/static-debian12:nonroot` (amd64-Digest), USER 10001,
+  vendored-openssl`, Allokator mimalloc nur bei musl) auf `gcr.io/distroless/static-debian13:nonroot` (amd64-Digest), USER 10001,
   ENTRYPOINT direkt die App (kein tini, keine Shell, kein apt im Image → `docker exec … sh` geht nicht; Prüfungen von außen
   per `docker cp`/`docker inspect`). Lokal: `apt install musl-tools`, `rustup target add x86_64-unknown-linux-musl`,
   `CC_x86_64_unknown_linux_musl=musl-gcc cargo build --release --target x86_64-unknown-linux-musl --features vendored-openssl`.
@@ -474,4 +474,9 @@ Ausnahme nur clientseitig: der kleine Player-Helfer für „Streams ansehen“ (
 - `Session` (ssh2) ist `Send` aber nicht `Sync` → nie über Threads teilen;
   jede Terminal-Sitzung/Tunnel/SFTP-Anfrage nutzt eine eigene Session.
 - Fehler: `anyhow` im Backend; HTTP-Fehler als JSON `{"error": "..."}` (deutsch).
-- Lizenzheader/Lizenz (GPL-3.0) beibehalten; Third-Party-Lizenzen in README.md pflegen.
+- Lizenzheader/Lizenz (GPL-3.0) beibehalten; Third-Party-Lizenzen in README.md pflegen. Nach jeder Änderung an
+  Cargo.lock (neue/aktualisierte Crates) oder static/vendor: `python3 scripts/third-party-licenses.py` ausführen und
+  THIRD-PARTY-LICENSES.txt mit einchecken (CI-Job „Format + Clippy“ prüft mit `--check`; ein reiner Versionssprung von
+  AV Pilot ändert den Fingerabdruck nicht). Die Datei ist per include_str! eingebaut (GET /third-party-licenses.txt, öffentlich),
+  liegt im Image unter /licenses/ und in den Paketen unter /usr/share/doc/av-pilot/. Neue Datei in static/vendor = Lizenztext
+  daneben legen und in VENDOR im Skript eintragen.

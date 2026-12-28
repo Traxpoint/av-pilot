@@ -538,6 +538,11 @@ fn verify(
             return Err(deny("Anfrage wiederholt"));
         }
     }
+    // Eigene Anfragen, die zurückgespielt werden, nicht annehmen. Der Heartbeat bleibt
+    // ausgenommen: er meldet eine doppelt vergebene Knoten-ID als Konfigurationsfehler.
+    if node == p.node && path != "/api/peer/heartbeat" {
+        return Err(deny("Anfrage trägt die eigene Knoten-ID"));
+    }
     Ok((node, sig))
 }
 
@@ -672,10 +677,8 @@ fn client(p: &Peer) -> anyhow::Result<(reqwest::Client, bool)> {
         .connect_timeout(Duration::from_secs(5))
         .user_agent(concat!("AV-Pilot-Peer/", env!("CARGO_PKG_VERSION")));
     let b = match &root {
-        Some((_, pem)) => b.tls_built_in_root_certs(false).add_root_certificate(
-            reqwest::Certificate::from_pem(pem.as_bytes())
-                .map_err(|e| anyhow::anyhow!("Root-Zertifikat unlesbar: {e}"))?,
-        ),
+        Some((_, pem)) => b.tls_certs_only([reqwest::Certificate::from_pem(pem.as_bytes())
+            .map_err(|e| anyhow::anyhow!("Root-Zertifikat unlesbar: {e}"))?]),
         // Authentisierung über HMAC, Inhalte zusätzlich verschlüsselt (siehe Modulkopf)
         None => b.danger_accept_invalid_certs(true),
     };
@@ -1286,6 +1289,10 @@ struct TrapMsg {
     pkt: String,
 }
 
+/// Obergrenze gleichzeitig laufender Trap-Weiterleitungen an den Partner.
+const RELAY_MAX_PARALLEL: usize = 8;
+static RELAY_SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(RELAY_MAX_PARALLEL);
+
 /// Reicht ein empfangenes Trap-Paket an den Partner weiter (PEER_TRAPS=relay).
 pub fn relay_trap(pkt: &[u8], src: IpAddr) {
     let Some(p) = get().filter(|p| {
@@ -1300,12 +1307,18 @@ pub fn relay_trap(pkt: &[u8], src: IpAddr) {
     if peer_active(&p.status.lk(), now()).is_none() {
         return;
     }
+    // höchstens RELAY_MAX_PARALLEL Weiterleitungen gleichzeitig; was darüber
+    // hinausgeht, entfällt (der Partner empfängt Traps in der Regel selbst)
+    let Ok(permit) = RELAY_SLOTS.try_acquire() else {
+        return;
+    };
     let body = serde_json::to_vec(&TrapMsg {
         src: src.to_string(),
         pkt: hex(pkt),
     })
     .unwrap_or_default();
     tokio::spawn(async move {
+        let _permit = permit;
         if call(p, reqwest::Method::POST, "/api/peer/trap", body)
             .await
             .is_ok()

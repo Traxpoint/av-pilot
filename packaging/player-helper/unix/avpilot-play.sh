@@ -139,7 +139,7 @@ case "$kind" in
   sdp)
     sed -n '4,$p' "$TMPD/payload" > "$TMPD/stream.sdp"
     if [ "$(head -c 3 "$TMPD/stream.sdp")" != "v=0" ] || [ "$(wc -c < "$TMPD/stream.sdp")" -gt 32768 ] \
-      || LC_ALL=C grep -q '[^[:print:][:space:]]' "$TMPD/stream.sdp"; then
+      || [ "$(LC_ALL=C tr -d '\011\012\015\040-\176\200-\377' < "$TMPD/stream.sdp" | wc -c)" -ne 0 ]; then
       notify "$(msg 'Ungültige SDP-Beschreibung.' 'Invalid SDP description.')"; rm -rf "$TMPD"; exit 2
     fi
     target="$TMPD/stream.sdp"
