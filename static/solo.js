@@ -27,6 +27,8 @@
     (mode === "time" && (new Date().getHours() < 7 || new Date().getHours() >= 19)) ||
     (mode !== "light" && mode !== "time" && matchMedia("(prefers-color-scheme: dark)").matches);
   document.documentElement.dataset.theme = isDark ? "dark" : "light";
+  // Tooltips/Platzhalter der Leiste in der Sprache des Benutzers (data-i18n-*)
+  if (typeof applyI18n === "function") applyI18n();
   // Barrierefreiheits-Modus wie in der Haupt-App (Nutzermenü)
   let a11y = false;
   try { a11y = localStorage.getItem("avpilot_a11y") === "1"; } catch (_) { /* privat */ }
@@ -139,7 +141,7 @@
   setTimeout(() => { try { fit.fit(); } catch (_) {} }, 50);
 
   if (!connId) {
-    setStatus(t("term.connectfail", { msg: "connection_id fehlt" }), true);
+    setStatus(t("term.connectfail", { msg: t("solo.noconn") }), true);
     return;
   }
 

@@ -721,7 +721,7 @@ const WRENDER = {
   health(v) {
     const lv = (l) => (l === "fail" ? "crit" : l === "warn" ? "warn" : "ok");
     return `<p class="sb-w-sum">${lvTag(lv(v.overall), t("sb.w.health." + v.overall))}</p><ul class="sb-plain">` + v.items.map((c) =>
-      `<li>${lvTag(lv(c.level), t("sb.w.health.c." + c.name) !== "sb.w.health.c." + c.name ? t("sb.w.health.c." + c.name) : c.name, 16)} <span class="sb-alert-sub">${esc(c.detail)}</span></li>`).join("") + `</ul>`;
+      `<li>${lvTag(lv(c.level), t("sb.w.health.c." + c.name) !== "sb.w.health.c." + c.name ? t("sb.w.health.c." + c.name) : c.name, 16)} <span class="sb-alert-sub">${esc(hcText(c))}</span></li>`).join("") + `</ul>`;
   },
   peer(v) {
     if (!v.enabled) return emptyMsg("sb.w.peer.off");

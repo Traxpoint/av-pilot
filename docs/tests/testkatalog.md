@@ -230,6 +230,10 @@ Simulierte Geräte auf `127.0.0.1` (Node-Server im Test): Lightware LW3, SVSI, C
 |---|---|---|---|
 | API-PREFS-01 | Sprache, Farbschema und Barrierefreiheit speichern | Benutzer setzt `fr`/`dark`, ändert nur das Farbschema, liest `/api/auth/status`, sendet ungültige Werte (`xx`, `time`, `<b>`), schaltet `a11y` an und aus (auch mit falschem Typ), setzt leer zurück | Status liefert `ui_lang`/`ui_theme`/`ui_a11y`; nur übergebene Felder ändern sich; ungültige Werte 400/422 ohne Änderung; leer = `null` (Browser-/OS-Vorgabe) |
 | API-PREFS-02 | Pro Benutzer, über Sitzungen hinweg | Zwei Benutzer mit verschiedenen Werten; neue Anmeldung; ohne Anmeldung speichern; Benutzerliste der Admins | Werte je Konto getrennt und in neuer Sitzung gleich; ohne Anmeldung 401; Benutzerliste ohne Feld `ui` |
+| API-I18N-01 | Wörterbücher vollständig | `static/i18n.js` wie im Browser laden, alle 11 Sprachen gegen Englisch | gleiche Schlüssel in allen Sprachen (außer den absichtlich leeren `acfg.ph.choice/secret`), Platzhalter `{…}` gleich |
+| API-I18N-02 | Kennungen des Systemzustands übersetzt | alle Kennungen aus `health.rs`, `ca.rs`, `peer.rs` (Quelltext) | zu jeder Kennung `hc.<code>` in allen 11 Sprachen |
+| API-I18N-03 | `/api/health` liefert Bausteine | Admin ruft `/api/health` ab, Oberflächen-Funktion `hcText()` setzt die Texte ein | jede Prüfung hat `parts` mit bekannter Kennung und weiterhin den deutschen `detail`; keine offenen Platzhalter |
+| API-I18N-04 | Statische Seiten übersetzt | `solo.html`, `status.html`, `index.html` mit `data-i18n` | zugehöriges Skript ruft `applyI18n()` auf; Hilfebilder für 11 Sprachen |
 
 ### 1.16 Statusanzeige und Anzeige-Links – [`16-statusboard.test.mjs`](../../test/integration/16-statusboard.test.mjs)
 
