@@ -7,11 +7,11 @@ Die Unit-Tests stehen direkt im Quelltext (`#[cfg(test)] mod tests` am Ende jede
 Sie laufen ohne Netz und ohne externe Dienste mit `cargo test --locked` (Stufe `unit`).
 Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Test im jeweiligen Modul.
 
-**Anzahl:** 371 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
+**Anzahl:** 386 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
 
 | Modul | Bereich | Tests |
 |---|---|---|
-| [`alerts`](#alerts) | Schwellwert-Regeln, Vorlagen je Gerätetyp, Hysterese/Entprellung, Intervalle | 9 |
+| [`alerts`](#alerts) | Schwellwert-Regeln, Vorlagen je Gerätetyp, Hysterese/Entprellung, Intervalle | 10 |
 | [`api`](#api) | API-Hilfen: Eingabeprüfung, Rechte, Import-IDs, Client-IP, Weiterleitungsregeln | 11 |
 | [`appcfg`](#appcfg) |  | 8 |
 | [`apphub`](#apphub) |  | 8 |
@@ -50,14 +50,15 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`pace`](#pace) |  | 1 |
 | [`peer`](#peer) | Active-Active: Signatur, Verschlüsselung, Zuständigkeit, Konfig-Abgleich | 8 |
 | [`platforms`](#platforms) | Hersteller-Plattformen: Crestron, AMX/SVSI, Lightware, Matrox | 7 |
+| [`ports`](#ports) |  | 12 |
 | [`rng`](#rng) | Systemzufall (getrandom) für Schlüssel, Salze, Nonces | 1 |
-| [`setup`](#setup) |  | 4 |
+| [`setup`](#setup) |  | 5 |
 | [`siem`](#siem) | SIEM-Export (Syslog/Webhook) | 2 |
 | [`snmp`](#snmp) | SNMP-Client v1/v2c/v3: BER, USM, RFC-3414-Testvektoren, Traps | 13 |
 | [`ssh_client`](#sshclient) | SSH-Client: Verbindungsaufbau, Bastion | 2 |
 | [`sshca`](#sshca) |  | 6 |
 | [`startgate`](#startgate) |  | 2 |
-| [`statusboard`](#statusboard) |  | 7 |
+| [`statusboard`](#statusboard) |  | 8 |
 | [`statuswidgets`](#statuswidgets) |  | 5 |
 | [`streams`](#streams) |  | 7 |
 | [`sync`](#sync) | Sperren ohne Vergiftung (lk/rd/wr) | 2 |
@@ -73,6 +74,7 @@ Datei: [`src/alerts.rs`](../../src/alerts.rs) – Schwellwert-Regeln, Vorlagen j
 
 | Test | Geprüftes Verhalten |
 |---|---|
+| `alarm_sum_level_ack_only_when_all_acked` | Alarmstufe je Gerät: rot/gelb solange ein Alarm unquittiert ist, „quittiert“ erst wenn alle offenen Alarme quittiert sind, leer ohne offenen Alarm |
 | `hysteresis_and_debounce` | Alarm erst nach der eingestellten Zahl von Abfragen (Entprellung), Aufhebung erst nach Unterschreiten der Hysterese |
 | `intervals` | Abfrageintervall: Gerät vor Gruppe vor globalem Standard, Grenzen 15 s bis 24 h |
 | `lower_bound_and_text_rules` | Regeln mit Untergrenze (kleiner als) und Text-Regeln (enthält/ist gleich) lösen richtig aus |
@@ -624,6 +626,25 @@ Datei: [`src/platforms.rs`](../../src/platforms.rs) – Hersteller-Plattformen: 
 | `svsi_model_serial_xml_discovery` | SVSI: Modell aus Seriennummer, XML-Antwort (N3510), Discovery-Paket |
 | `svsi_status` | SVSI-getStatus wird gelesen |
 
+## ports
+
+Datei: [`src/ports.rs`](../../src/ports.rs) – 
+
+| Test | Geprüftes Verhalten |
+|---|---|
+| `alternates_skip_avoid_and_blocked` | Portwahl: Ausweichliste überspringt Ports verbreiteter Fremddienste (z. B. 8000) |
+| `auto_off_keeps_port_and_reports` | Portwahl: PORT_AUTO=off behält den Port und meldet den Konflikt als ungelöst |
+| `browser_blocked_web_port` | Portwahl: von Browsern gesperrter Port nur für die Weboberfläche ersetzt, SFTP darf ihn nutzen |
+| `busy_port_moves_to_first_alternate` | Portwahl: belegter Port → erster freier Ausweichport des Dienstes (8081 Web, 6969 TFTP) |
+| `collision_between_own_services` | Portwahl: zwei eigene Dienste auf demselben Port → der spätere weicht aus (Grund collision) |
+| `fingerprint_only_changed` | Portwahl: Kennung der Anpassungen enthält nur geänderte Dienste |
+| `free_port_kept` | Portwahl: freier eingestellter Port wird unverändert genutzt |
+| `manual_free_port_respected` | Portwahl: von Hand gesetzter freier Port bleibt maßgeblich |
+| `manual_privileged_port_falls_back_to_default` | Portwahl: von Hand gesetzter Port unter 1024 ohne Rechte → Standardport (Grund no_permission) |
+| `nothing_free_unresolved` | Portwahl: kein freier Ausweichport → eingestellter Port, als ungelöst gemeldet |
+| `previous_alternate_preferred` | Portwahl: Ausweichport vom letzten Start hat Vorrang (Geräte bleiben eingestellt) |
+| `real_probe_detects_busy_ports` | Portwahl: Probebindung erkennt belegte TCP-/UDP-Ports und freigegebene wieder als frei |
+
 ## rng
 
 Datei: [`src/rng.rs`](../../src/rng.rs) – Systemzufall (getrandom) für Schlüssel, Salze, Nonces
@@ -641,6 +662,7 @@ Datei: [`src/setup.rs`](../../src/setup.rs) –
 | `detected_states` | Einrichtungsassistent: Status je Schritt aus den erkannten Einstellungen (erledigt, teilweise, offen, Hinweis) |
 | `fresh_install_everything_open` | Einrichtungsassistent: frische Installation – zweiter Admin, Sicherung, E-Mail, Geräte und Überwachung sind offen |
 | `manual_steps_and_flags` | Einrichtungsassistent: nur Hinweis-Schritte von Hand abhakbar; Nicht-mehr-zeigen, Abschließen und Zurücksetzen |
+| `ports_step_needs_ack_of_current_changes` | Einrichtungsassistent: Schritt „Ports“ erledigt ohne Anpassung, sonst erst nach Bestätigung genau der aktuellen Anpassung |
 | `progress_file_roundtrip_and_export_note` | Einrichtungsassistent: Fortschritt in setup-wizard.json gespeichert und gelesen; Download einer Sicherung wird vermerkt |
 
 ## siem
@@ -714,6 +736,7 @@ Datei: [`src/statusboard.rs`](../../src/statusboard.rs) –
 | `display_key_hash_and_allow_list` | Anzeige-Links: Schlüssel 64 Hex-Zeichen, nur Hash gespeichert, Adressliste (CIDR) geprüft und angewendet, Link-Zustand aus operstate/carrier |
 | `iface_resolution_fixed_then_subnet` | Statusanzeige: Schnittstelle eines Geräts – fest eingestellt vor passendem lokalen Subnetz, Hostnamen ohne Zuordnung |
 | `lan_names_and_vlans` | VLAN-Eingabe (Liste, Bereiche, 1–4094, Höchstzahl), Auswertung von /proc/net/vlan/config (Eltern- und VLAN-Schnittstelle), Übersicht nimmt LAN-Name und VLANs des Admins vor den erkannten |
+| `overview_acked_alarms_level_ack_but_keep_state` | Statusanzeige: quittierte Alarme färben Gerät und Schnittstelle „quittiert“ (blau), der Zustand „nicht erreichbar“ bleibt; unerreichbar ohne quittierten Ausfall-Alarm bleibt rot, neue Warnung wieder gelb; Sortierung rot, gelb, quittiert |
 | `overview_aggregates_per_interface` | Statusanzeige: Geräte und Alarme je Schnittstelle gezählt, Stufe (Störung bei Ausfall oder fehlendem Link), Gerät ohne passende Schnittstelle bzw. mit nicht vorhandener, Sortierung Störungen zuerst |
 | `overview_filter_limits_interfaces_devices_and_alerts` | Statusanzeige: Schnittstellen-Filter des Anzeige-Links beschränkt Kacheln, Geräte und Alarme |
 

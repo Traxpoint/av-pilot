@@ -996,6 +996,45 @@ impl MonitorDb {
         .ok()
     }
 
+    /// Gerät eines Alarms (für die erneute Prüfung nach dem Quittieren).
+    pub fn alert_device(&self, id: i64) -> Option<String> {
+        self.read(|c| {
+            c.query_row("SELECT device_id FROM alerts WHERE id = ?1", [id], |r| {
+                r.get::<_, String>(0)
+            })
+        })
+        .ok()
+    }
+
+    /// Offene Alarme je Gerät per SQL zusammengefasst (Gerätebaum, Inventar, Geräteansicht).
+    pub fn open_alarms_by_device(
+        &self,
+    ) -> std::collections::HashMap<String, crate::alerts::AlarmSum> {
+        self.read(|c| {
+            let mut stmt = c.prepare(
+                "SELECT device_id, COALESCE(SUM(severity = 2), 0), COALESCE(SUM(severity = 1), 0),
+                        COALESCE(SUM(severity = 2 AND acked_at IS NULL), 0),
+                        COALESCE(SUM(severity = 1 AND acked_at IS NULL), 0),
+                        COALESCE(SUM(metric = 'down' AND acked_at IS NOT NULL), 0)
+                 FROM alerts WHERE ended IS NULL GROUP BY device_id",
+            )?;
+            let rows = stmt.query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    crate::alerts::AlarmSum {
+                        crit: r.get(1)?,
+                        warn: r.get(2)?,
+                        crit_unacked: r.get(3)?,
+                        warn_unacked: r.get(4)?,
+                        down_acked: r.get::<_, i64>(5)? > 0,
+                    },
+                ))
+            })?;
+            rows.collect()
+        })
+        .unwrap_or_default()
+    }
+
     /// Quittiert den offenen Alarm mit diesem Schlüssel (vom Partner weitergegeben).
     pub fn alert_ack_key(&self, akey: &str, user: &str, ts: i64) -> bool {
         self.with(|c| c.execute("UPDATE alerts SET acked_by = ?2, acked_at = ?3 WHERE akey = ?1 AND ended IS NULL AND acked_at IS NULL", params![akey, user, ts]))

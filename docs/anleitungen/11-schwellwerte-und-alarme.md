@@ -44,7 +44,23 @@ erscheinen ab der zweiten Abfrage.
 2. Eine Zeile je Alarm: Zustand, Gerät, Messgröße mit Instanz, Wert mit Schwelle, Beginn.
    **Verlauf** zeigt auch beendete Alarme mit Dauer.
 3. **Quittieren** markiert einen Alarm als gesehen. Er bleibt offen, bis der Wert wieder im Bereich
-   ist.
+   ist. Seit v1.91 prüft AV Pilot das Gerät beim Quittieren sofort erneut (höchstens etwa 30 Sekunden)
+   und zeigt danach den aktuellen Zustand: Ist der Wert wieder in Ordnung, endet der Alarm; verlangt die
+   Regel mehrere gute Abfragen hintereinander, endet er erst danach.
+
+### Farben für offene und quittierte Alarme (seit v1.91)
+
+Der Punkt vor einem Gerät zeigt weiter nur die Erreichbarkeit: grün erreichbar, rot nicht erreichbar,
+grau nicht geprüft. Daneben steht ein Alarm-Zeichen, im Gerätebaum, in der Seitenleiste, in der
+Geräteansicht und in der Inventarliste (Spalte **Alarm**, Summen **Alarm offen** und **Quittiert**):
+
+- rote Glocke: mindestens ein kritischer Alarm ist offen und nicht quittiert,
+- gelbes Warndreieck: mindestens eine Warnung ist offen und nicht quittiert,
+- blauer Doppelhaken: alle offenen Alarme des Geräts sind quittiert.
+
+Kommt ein neuer, nicht quittierter Alarm dazu oder steigt ein quittierter von Warnung auf kritisch,
+wird das Zeichen wieder rot bzw. gelb. In der Statusanzeige bekommen solche Geräte und LANs einen
+blauen Rahmen mit „Quittiert“; der Zustand (z. B. „Nicht erreichbar“ in Rot) steht weiter darüber.
 4. **Schwellwerte** (nur Admins) öffnet die Einstellungen.
 
 ## Intervalle und Benachrichtigung

@@ -6,6 +6,57 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.91.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.91.0) – 2026-12-28
+
+Colours change after acknowledging an alert, everywhere / Farben ändern sich nach dem Quittieren eines Alarms überall
+
+- **Quittieren prüft sofort neu:** Beim Quittieren (Hauptfenster, Geräteansicht und Statusanzeige) prüft AV Pilot das Gerät sofort erneut, höchstens etwa 30 Sekunden, und die Anzeige zeigt danach den aktuellen Zustand. Ist der Wert wieder in Ordnung, endet der Alarm; verlangt eine Regel mehrere gute Abfragen hintereinander, endet er erst danach.
+- **Neue Stufe „Quittiert“ (blau mit Doppelhaken):** Sind alle offenen Alarme eines Geräts quittiert, wird es in der Statusanzeige (Gerätekacheln, LAN-Kacheln, Gesamtzeile, Alarmliste, Widgets „Gruppen“ und „AV-Standards“, auch an Anzeige-Links) blau statt rot/gelb. Ein neuer, nicht quittierter Alarm macht es wieder rot bzw. gelb.
+- **Zustand bleibt sichtbar:** Die Quittierung überdeckt nie den Zustand. „Nicht erreichbar“ bleibt rot, „Erreichbar“ grün, jeweils mit Symbol und Text. Ein unerreichbares Gerät ohne quittierten Ausfall-Alarm (z. B. nicht überwacht) bleibt rot.
+- **Offene Alarme auch außerhalb der Statusanzeige:** Gerätebaum, Seitenleiste, Geräteansicht und Inventarliste zeigen neben dem Erreichbarkeits-Punkt ein Alarm-Zeichen: rote Glocke (kritisch offen), gelbes Dreieck (Warnung offen), blauer Doppelhaken (quittiert). Bisher sah ein Gerät mit offenem Schwellwert-Alarm dort grün und „in Ordnung“ aus. Die Inventarliste hat dafür die Spalte „Alarm“ und die Summen „Alarm offen“ und „Quittiert“ (auch in CSV und PDF).
+- Keine Änderung an Daten oder Konfiguration.
+- **Acknowledging checks again right away:** when an alert is acknowledged (main window, device view and status display), AV Pilot checks the device again immediately, for at most about 30 seconds, and the view then shows the current state. If the value is fine again the alert ends; if a rule requires several good polls in a row, it ends after those.
+- **New level "Acknowledged" (blue with double check):** when all open alerts of a device are acknowledged, it turns blue instead of red/yellow on the status display (device tiles, LAN tiles, overall line, alert list, widgets "Groups" and "AV standards", display links included). A new unacknowledged alert turns it red or yellow again.
+- **State stays visible:** acknowledging never hides the state. "Unreachable" stays red, "Reachable" green, each with symbol and text. An unreachable device without an acknowledged outage alert (e.g. not monitored) stays red.
+- **Open alerts outside the status display too:** device tree, sidebar, device view and inventory list show an alert mark next to the reachability dot: red bell (critical open), yellow triangle (warning open), blue double check (acknowledged). Until now a device with an open threshold alert looked green and fine there. The inventory list gains the column "Alert" and the totals "Alert open" and "Acknowledged" (also in CSV and PDF).
+- No change to data or configuration.
+
+## [1.90.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.90.0) – 2026-12-28
+
+Consistent user guidance (user audit, findings 2–9) / Einheitliche Nutzerführung (Nutzeraudit, Punkte 2–9)
+
+- **Eigene Dialoge statt Browser-Fenster:** Alle 55 Rückfragen und 11 Eingaben (Löschen, Passwort-Abfrage, Ordnername, Kopieren, Zielauswahl …) erscheinen jetzt als Dialoge der App, in der Sprache der Oberfläche, mit eindeutigen Knöpfen; Löschen und andere endgültige Schritte haben einen roten Knopf. Esc bricht ab, Enter bestätigt.
+- **Benutzer bearbeiten:** ein Dialog mit Benutzername und Schalter „Konto aktiv“. Vorher fragte ein Browser-Fenster nach dem Status, und „Abbrechen“ deaktivierte den Benutzer.
+- **Ungespeicherte Eingaben:** Esc, ×, „Abbrechen“ und ein Wechsel zu einem anderen Gerät fragen nach, bevor Änderungen in Verbindungen, Gruppen, Benutzern, Makros, Geräte-APIs, Einstellungen oder Gerätedaten verworfen werden.
+- **Gerät anklicken:** zeigt das Gerät überall zuerst nur zum Ansehen; „Bearbeiten“ schaltet die Felder frei. Fenster und Geräteansicht haben dieselben Schnellaktionen (Verbinden, Weboberfläche, Geräteansicht, Daten bearbeiten).
+- **Nur erlaubte Knöpfe:** Bearbeiten und Löschen erscheinen in der Seitenleiste nur noch bei Verbindungen und Gruppen, die man ändern darf (auch Strg+E und Entf). In der Alarmliste steht „Kein Recht“ statt eines Strichs; Firmware zeigt Nicht-Admins einen Hinweis „Nur lesen“.
+- **Fehlermeldungen des Servers in der Sprache der Oberfläche:** rund 500 Meldungen (z. B. „Name darf nicht leer sein“) erscheinen jetzt in allen elf Sprachen, auch Statuszeilen im Terminal und in RDP/VNC. Das Prüfskript `scripts/i18n/server-messages.py --check` meldet neue Texte ohne Übersetzung in einer der Sprachen.
+- **Persönliche Einstellungen an einem Ort:** Sprache jetzt im Nutzermenü neben Darstellung und Barrierefreiheit, dazu „Mein Konto“ (Passwort, Zwei-Faktor). Der Reiter „Persönlich“ in der Hilfe entfällt. In den Einstellungen springen Knöpfe zu Logging, Traps, Firmware, Sicherung und Benutzern; beim E-Mail-Server zeigen Knöpfe, wo die Empfänger für Trap- und Alarm-E-Mails eingestellt werden.
+- **Hilfe:** Die Anleitungen in der F1-Hilfe tragen dieselben Nummern wie im Handbuch (docs/anleitungen) und stehen in dieser Reihenfolge.
+- **Own dialogs instead of browser windows:** all 55 confirmations and 11 prompts (delete, password, folder name, copy, choose target …) are now app dialogs in the interface language with clear buttons; deleting and other final steps have a red button. Esc cancels, Enter confirms.
+- **Edit user:** one dialog with user name and an “Account enabled” switch. Before, a browser window asked for the status and “Cancel” disabled the user.
+- **Unsaved input:** Esc, ×, “Cancel” and switching to another device ask before changes to connections, groups, users, macros, device APIs, settings or device data are discarded.
+- **Clicking a device:** shows the device everywhere first for viewing only; “Edit” unlocks the fields. Window and device view have the same quick actions (connect, web interface, device view, edit data).
+- **Only permitted buttons:** edit and delete appear in the sidebar only for connections and groups you may change (also Ctrl+E and Delete). The alarm list shows “No right” instead of a dash; Firmware shows non-admins a “Read only” note.
+- **Server error messages in the interface language:** about 500 messages (e.g. “Name must not be empty”) now appear in all eleven languages, including status lines in the terminal and in RDP/VNC. The check `scripts/i18n/server-messages.py --check` reports new texts missing a translation in any language.
+- **Personal settings in one place:** language now in the user menu next to appearance and accessibility, plus “My account” (password, two-factor). The “Personal” tab in the help is gone. In Settings, buttons jump to logging, traps, firmware, backup and users; the e-mail server shows where the recipients of trap and alarm e-mails are set.
+- **Help:** the guides in the F1 help have the same numbers as in the manual (docs/anleitungen) and are listed in that order.
+
+
+## [1.89.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.89.0) – 2026-12-28
+
+Free ports chosen automatically on port conflicts / Freie Ports bei Portkonflikten automatisch wählen
+
+- **Automatische Portwahl:** Vor dem Start prüft AV Pilot die Ports von Weboberfläche, HTTPS (Modus both), TFTP, SFTP und SNMP-Trap-Empfänger. Ist ein Port von einer anderen App belegt, braucht er Administratorrechte, ist er schon für einen anderen eigenen Dienst vorgesehen oder sperren ihn Browser (nur Oberfläche), nimmt AV Pilot den bestmöglichen freien Port: Ausweichport vom letzten Start, dann die üblichen Ausweichports des Dienstes, dann einen kleinen Bereich. Ports unter 1024 und Ports verbreiteter Fremddienste werden nie gewählt. Werden TFTP/SFTP erst später gestartet und ist der Port inzwischen belegt, ziehen alle Instanzen gemeinsam auf einen freien Port um.
+- **Einstellen von Hand bleibt möglich:** `PORT`, `TLS_PORT`, `TFTP_SERVER_PORT`, `SFTP_SERVER_PORT`, `SNMP_TRAP_PORT` gelten weiter, solange der Port frei ist. Neue Einstellung `PORT_AUTO` (Standard `on`); `off` = Ports genau wie eingestellt, Konflikte nur melden.
+- **Einrichtungsassistent, neuer Schritt „Ports der Dienste“:** je Dienst eingestellter und tatsächlicher Port, der Grund einer Anpassung in verständlicher Sprache und was zu tun ist (z. B. Trap-Ziel an den Geräten); erklärt auch, warum AV Pilot schon im Standard nicht 443/80, 22, 69 und 162 nutzt. Neue Anpassungen öffnen den Assistenten bei diesem Schritt erneut, bis ein Admin sie bestätigt. Texte in allen elf Sprachen.
+- **Belegter Port der Oberfläche:** AV Pilot beendet sich nicht mehr still mit Exit-Code 0, sondern mit Fehlermeldung (Hinweis auf `PORT_AUTO`/anderen Port) im Log und Exit-Code 1.
+- Ergebnis in `/data/ports.json` (auch für `av-pilot healthcheck`), Einträge `ports.changed`/`ports.conflict` im App-Log; Firmware-Aufträge, Download-Adressen, Desktop-Menü-Adresse nutzen den tatsächlichen Port.
+- **Automatic port choice:** before starting, AV Pilot checks the ports of the web interface, HTTPS (mode both), TFTP, SFTP and the SNMP trap receiver. If a port is used by another app, needs administrator rights, is already set for another own service or is blocked by browsers (interface only), AV Pilot takes the best free port: the replacement port of the last start, then the usual replacement ports of the service, then a small range. Ports below 1024 and ports of common third-party services are never chosen. If TFTP/SFTP start later and the port has been taken meanwhile, all instances move to a free port together.
+- **Setting ports by hand stays possible:** `PORT`, `TLS_PORT`, `TFTP_SERVER_PORT`, `SFTP_SERVER_PORT`, `SNMP_TRAP_PORT` still apply as long as the port is free. New setting `PORT_AUTO` (default `on`); `off` = use the ports exactly as set and only report conflicts.
+- **Setup wizard, new step "Ports of the services":** per service the set and the actual port, the reason for a change in plain words and what to do (e.g. trap target on the devices); also explains why AV Pilot does not use 443/80, 22, 69 and 162 even by default. New changes reopen the wizard at this step until an admin confirms them. Texts in all eleven languages.
+- **Interface port in use:** AV Pilot no longer exits silently with exit code 0, but with an error message (hint to `PORT_AUTO`/another port) in the log and exit code 1.
+- Result in `/data/ports.json` (also for `av-pilot healthcheck`), entries `ports.changed`/`ports.conflict` in the app log; firmware jobs, download addresses and the desktop menu address use the actual port.
 ## [1.88.2](https://github.com/Traxpoint/av-pilot/releases/tag/v1.88.2) – 2026-12-28
 
 Security hardening before the first public release / Sicherheitshärtung vor dem ersten öffentlichen Release
