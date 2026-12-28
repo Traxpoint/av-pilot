@@ -68,14 +68,14 @@ impl Svc {
         }
     }
     pub fn port(self) -> u16 {
-        let (var, default) = match self {
-            Self::Tftp => ("TFTP_SERVER_PORT", 1069),
-            Self::Sftp => ("SFTP_SERVER_PORT", 2222),
-        };
-        crate::appcfg::var(var)
-            .ok()
-            .and_then(|p| p.parse().ok())
-            .unwrap_or(default)
+        // tatsächlicher Port (bei Konflikt automatisch gewählt, siehe ports.rs)
+        crate::ports::get(self.ports_svc())
+    }
+    pub fn ports_svc(self) -> crate::ports::Svc {
+        match self {
+            Self::Tftp => crate::ports::Svc::Tftp,
+            Self::Sftp => crate::ports::Svc::Sftp,
+        }
     }
     /// Per Umgebungsvariable fest eingeschaltet ("on"/"1")?
     pub fn forced(self) -> bool {
@@ -658,6 +658,31 @@ async fn retry_in_use<T>(mut f: impl FnMut() -> std::io::Result<T>) -> std::io::
     }
 }
 
+/// Fehler beim Binden: Text + ob der Port belegt bzw. ohne Rechte nicht nutzbar ist
+/// (dann darf ports.rs einen anderen Port wählen).
+#[derive(Debug)]
+struct BindErr {
+    msg: String,
+    port: Option<crate::ports::Reason>,
+}
+
+impl BindErr {
+    fn io(msg: String, e: &std::io::Error) -> Self {
+        let port = match e.kind() {
+            std::io::ErrorKind::AddrInUse => Some(crate::ports::Reason::InUse),
+            std::io::ErrorKind::PermissionDenied => Some(crate::ports::Reason::NoPermission),
+            _ => None,
+        };
+        Self { msg, port }
+    }
+    fn other(msg: &str) -> Self {
+        Self {
+            msg: msg.to_string(),
+            port: None,
+        }
+    }
+}
+
 /// Server-Task für eine gebundene Adresse starten.
 async fn spawn_server(
     state: &Arc<AppState>,
@@ -665,13 +690,13 @@ async fn spawn_server(
     addr: SocketAddr,
     device: Option<String>,
     sftp_cfg: Option<&Arc<russh::server::Config>>,
-) -> Result<JoinHandle<()>, String> {
+) -> Result<JoinHandle<()>, BindErr> {
     let st = state.clone();
     match svc {
         Svc::Tftp => {
             let sock = retry_in_use(|| bind_udp(addr, device.as_deref()))
                 .await
-                .map_err(|e| format!("udp/{addr}: {e}"))?;
+                .map_err(|e| BindErr::io(format!("udp/{addr}: {e}"), &e))?;
             Ok(tokio::spawn(async move {
                 if let Err(e) = crate::tftp::run(st, sock, device).await {
                     tracing::error!("TFTP-Server {addr}: {e}");
@@ -681,8 +706,10 @@ async fn spawn_server(
         Svc::Sftp => {
             let listener = retry_in_use(|| bind_tcp(addr, device.as_deref()))
                 .await
-                .map_err(|e| format!("tcp/{addr}: {e}"))?;
-            let cfg = sftp_cfg.cloned().ok_or("SFTP-Konfiguration fehlt")?;
+                .map_err(|e| BindErr::io(format!("tcp/{addr}: {e}"), &e))?;
+            let cfg = sftp_cfg
+                .cloned()
+                .ok_or_else(|| BindErr::other("SFTP-Konfiguration fehlt"))?;
             Ok(tokio::spawn(async move {
                 if let Err(e) = crate::sftp_server::run(st, listener, cfg).await {
                     tracing::error!("SFTP-Server {addr}: {e}");
@@ -704,12 +731,49 @@ fn sftp_cfg(state: &Arc<AppState>, svc: Svc) -> Result<Option<Arc<russh::server:
 /// Instanz auf einer Schnittstelle (neu) starten. Hat die Schnittstelle (noch)
 /// keine IPv4-Adresse, wartet die Instanz (Ok); der Wächter bindet sie später.
 async fn start_instance(state: &Arc<AppState>, svc: Svc, iface: &str) -> Result<(), String> {
+    match start_instance_at(state, svc, iface).await {
+        Err((e, Some(reason))) => {
+            // Port inzwischen von einem anderen Programm belegt: freien Port wählen und
+            // alle Instanzen des Dienstes auf ihn umziehen (gleicher Port auf allen NICs)
+            let Some(new) = crate::ports::reassign(svc.ports_svc(), reason) else {
+                return Err(e);
+            };
+            let others: Vec<String> = {
+                let mut g = INNER.lk();
+                g.inst
+                    .iter_mut()
+                    .filter_map(|((s, n), i)| {
+                        (*s == svc && n != iface && i.running()).then(|| n.clone())
+                    })
+                    .collect()
+            };
+            for n in others {
+                if let Err((e, _)) = start_instance_at(state, svc, &n).await {
+                    tracing::warn!("{}-Server {n} auf Port {new}: {e}", svc.name());
+                }
+            }
+            start_instance_at(state, svc, iface)
+                .await
+                .map_err(|(e, _)| e)
+        }
+        r => r.map_err(|(e, _)| e),
+    }
+}
+
+/// Wie [`start_instance`], ohne Ausweichen; im Fehlerfall mit Grund, wenn der Port
+/// auf allen Adressen belegt bzw. nicht erlaubt war.
+async fn start_instance_at(
+    state: &Arc<AppState>,
+    svc: Svc,
+    iface: &str,
+) -> Result<(), (String, Option<crate::ports::Reason>)> {
     let port = svc.port();
     let ips = iface_ips(iface);
-    let cfg = sftp_cfg(state, svc)?;
+    let cfg = sftp_cfg(state, svc).map_err(|e| (e, None))?;
     let mut tasks = Vec::new();
     let mut listen = Vec::new();
     let mut errors = Vec::new();
+    let mut reasons = Vec::new();
     // Alte Instanz zuerst freigeben (gleicher Port, gleiche Adresse)
     if let Some(mut old) = INNER.lk().inst.remove(&(svc, iface.to_string())) {
         old.abort();
@@ -721,11 +785,20 @@ async fn start_instance(state: &Arc<AppState>, svc: Svc, iface: &str) -> Result<
                 tasks.push(t);
                 listen.push(addr.to_string());
             }
-            Err(e) => errors.push(e),
+            Err(e) => {
+                errors.push(e.msg);
+                reasons.push(e.port);
+            }
         }
     }
     let error = (!errors.is_empty()).then(|| errors.join("; "));
     let ok = !tasks.is_empty();
+    // Nur wenn der Port auf jeder Adresse am Port scheiterte, ist er das Problem
+    let port_reason = if !ok && !reasons.is_empty() && reasons.iter().all(|r| r.is_some()) {
+        reasons[0]
+    } else {
+        None
+    };
     INNER.lk().inst.insert(
         (svc, iface.to_string()),
         Instance {
@@ -751,10 +824,13 @@ async fn start_instance(state: &Arc<AppState>, svc: Svc, iface: &str) -> Result<
     } else if ips.is_empty() {
         Ok(())
     } else {
-        Err(format!(
-            "{}-Server auf {iface} konnte nicht starten: {}",
-            svc.name(),
-            error.unwrap_or_default()
+        Err((
+            format!(
+                "{}-Server auf {iface} konnte nicht starten: {}",
+                svc.name(),
+                error.unwrap_or_default()
+            ),
+            port_reason,
         ))
     }
 }
@@ -796,7 +872,7 @@ async fn start_forced(state: &Arc<AppState>, svc: Svc) -> Result<(), String> {
                 tasks.push(t);
                 listen.push(addr.to_string());
             }
-            Err(e) => errors.push(e),
+            Err(e) => errors.push(e.msg),
         }
     }
     let error = (!errors.is_empty()).then(|| errors.join("; "));

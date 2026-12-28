@@ -1879,6 +1879,10 @@ textarea.mono, input.mono, .mono { font-family: ui-monospace, monospace; font-si
 .setup-fact.warn .setup-fact-v { color: var(--orange); font-weight: 600; }
 .setup-tips { margin: 0 0 14px 20px; line-height: 1.5; max-width: 76ch; }
 .setup-tips li { margin-bottom: 4px; }
+.setup-ports li { margin-bottom: 8px; }
+.setup-ports li.warn::marker { color: var(--warn, #d97706); }
+.setup-ports-sec { margin: 0 0 14px; }
+.setup-ports-sec summary { cursor: pointer; font-weight: 600; margin-bottom: 6px; }
 .setup-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
 .setup-acts .btn.with-icon { display: inline-flex; align-items: center; gap: 6px; }
 .setup-manual { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1px dashed var(--border); border-radius: var(--radius); cursor: pointer; }

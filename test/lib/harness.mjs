@@ -98,7 +98,11 @@ export async function startApp(opts = {}) {
   const dataDir = opts.dataDir || mkdtempSync(join(tmpdir(), "avpilot-test-"));
   const port = opts.port || (await freePort());
   const trapPort = opts.traps ? await freeUdpPort() : 0;
+  // Eigene freie Firmware-Ports je Instanz: Laufen parallel andere Programme auf 1069/2222,
+  // würde die automatische Portwahl ausweichen und den Einrichtungsassistenten öffnen
+  const fwPorts = { TFTP_SERVER_PORT: String(await freeUdpPort()), SFTP_SERVER_PORT: String(await freePort()) };
   const env = {
+    ...fwPorts,
     ...process.env,
     DATA_DIR: dataDir,
     PORT: String(port),

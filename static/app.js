@@ -11532,7 +11532,7 @@ async function revertAppcfgGuard() {
 // ---------------------------------------------------------------------------
 const SETUP = { data: null, idx: 0, auto: false, checked: false };
 const SETUP_ICONS = {
-  welcome: "info", admins: "users", backup: "archive", mail: "mail", network: "network",
+  welcome: "info", admins: "users", backup: "archive", mail: "mail", network: "network", ports: "plug",
   devices: "radar", monitoring: "activity", traps: "radio-tower", extras: "settings", done: "check",
 };
 
@@ -11548,11 +11548,14 @@ async function maybeAutoSetup() {
     const d = await api("/api/setup");
     // Seit v1.93: von selbst nur beim ersten Mal; danach erinnert die Startseite
     const first_time = UX.setupAuto(d);
-    if ((d.progress && d.progress.dismissed) || !first_time) return;
+    // Neue Port-Anpassung (Portkonflikt, Sicherheit): auch bei „nicht mehr automatisch
+    // zeigen“ einmal den Schritt „Ports“ öffnen, bis ein Admin sie bestätigt
+    const portsIdx = d.steps.findIndex((s) => s.id === "ports" && s.status === "open");
+    if (((d.progress && d.progress.dismissed) || !first_time) && portsIdx < 0) return;
     SETUP.auto = true;
     SETUP.data = d;
     const first = d.steps.findIndex((s) => s.status === "open" || s.status === "partial");
-    SETUP.idx = first < 0 ? 0 : first;
+    SETUP.idx = (d.progress && d.progress.dismissed) || !first_time ? portsIdx : (first < 0 ? 0 : first);
     showSetup();
   } catch (_) { /* kein Admin oder Server älter: still */ }
 }
@@ -11592,6 +11595,68 @@ function setupFactRow(label, value, kind) {
 
 function onOff(v) { return v ? t("setup.on") : t("setup.off"); }
 
+// Tatsächlicher Port eines Dienstes aus /api/setup (facts.ports), sonst Standard
+function setupPort(f, id) {
+  const e = (f.ports || []).find((x) => x.svc === id);
+  return e ? e.effective : ({ web: 8080, tls: 8443, sftp: 2222, tftp: 1069, trap: 1162 })[id];
+}
+
+// Schritt „Ports“: je Dienst eingestellter/tatsächlicher Port und – in einfacher
+// Sprache – warum AV Pilot einen anderen Port nimmt und was zu tun ist
+function renderSetupPorts(f, facts) {
+  const list = (f.ports || []).filter((e) => !e.inactive);
+  facts.appendChild(setupFactRow(t("setup.f.portauto"), onOff(f.ports_auto), f.ports_auto ? "" : "warn"));
+  if (f.network_mode === "bridge") facts.appendChild(setupFactRow(t("setup.f.portbridge"), t("setup.f.portbridge.v")));
+  const changes = []; // Anpassungen: Grund + was zu tun ist
+  const sec = []; // Anpassungen aus Sicherheitsgründen, die schon im Standard stecken
+  for (const e of list) {
+    const proto = e.proto.toUpperCase();
+    const name = t("setup.p." + e.svc);
+    const moved = e.effective !== e.configured;
+    let v;
+    if (e.unresolved) v = t("setup.p.v.unres", { proto, cfg: e.configured });
+    else if (moved) v = t("setup.p.v.changed", { proto, eff: e.effective, cfg: e.configured });
+    else v = t("setup.p.v.same", { proto, port: e.effective });
+    if (e.manual) v += " · " + t("setup.p.v.manual");
+    if (e.since && moved) v += " · " + t("setup.p.since", { t: fmtTime(e.since) });
+    facts.appendChild(setupFactRow(name, v, e.unresolved || moved ? "warn" : ""));
+    if (e.reason) {
+      const why = t("setup.p.why." + e.reason, { cfg: e.configured });
+      const key = !e.unresolved ? "setup.p.moved" : (f.ports_auto ? "setup.p.u.auto" : "setup.p.u.off");
+      const lines = [t(key, { why, eff: e.effective })];
+      if (!e.unresolved) {
+        const doKey = e.svc === "trap" ? "setup.p.do.trap" : (e.svc === "web" || e.svc === "tls") ? "setup.p.do.web" : "setup.p.do.fw";
+        lines.push(t(doKey, { eff: e.effective, cfg: e.configured }));
+      }
+      changes.push({ name, lines });
+    } else if (e.protocol < 1024 && e.svc !== "tls") {
+      // Ports unter 1024 (443/80, 22, 69, 162) brauchen Administratorrechte
+      sec.push({ name, lines: [t("setup.p.sec." + e.svc, { port: e.effective })] });
+    }
+  }
+  const box = el("div", "setup-ports-box");
+  const ul = (items, cls) => {
+    const u = el("ul", "setup-tips setup-ports" + (cls ? " " + cls : ""));
+    for (const n of items) {
+      const li = el("li", cls || "");
+      if (n.name) li.appendChild(el("strong", "", n.name + ": "));
+      li.appendChild(document.createTextNode(n.lines.join(" ")));
+      u.appendChild(li);
+    }
+    return u;
+  };
+  box.appendChild(changes.length ? ul(changes, "warn") : ul([{ name: "", lines: [t("setup.p.none")] }]));
+  if (sec.length) {
+    // ohne Anpassung offen, sonst eingeklappt (die Anpassungen stehen im Vordergrund)
+    const d = el("details", "setup-ports-sec");
+    d.open = !changes.length;
+    d.appendChild(el("summary", "", t("setup.p.secsum")));
+    d.appendChild(ul(sec));
+    box.appendChild(d);
+  }
+  return box;
+}
+
 function renderSetup() {
   const steps = setupSteps();
   if (SETUP.idx >= steps.length) SETUP.idx = steps.length - 1;
@@ -11619,6 +11684,7 @@ function renderSetup() {
   body.appendChild(head);
   body.appendChild(el("p", "setup-intro", t("setup." + s.id + ".intro", { limit: f.device_limit, port: f.trap_port })));
   const facts = el("div", "setup-facts");
+  let extra = null; // zusätzlicher Block nach den Kennzahlen (Schritt „Ports“)
   const acts = [];
   const go = (label, iconName, fn) => acts.push({ label, iconName, fn });
   switch (s.id) {
@@ -11660,9 +11726,13 @@ function renderSetup() {
     case "network":
       facts.appendChild(setupFactRow(t("setup.f.net"), t("setup.f.net." + (f.network_mode === "bridge" ? "bridge" : "host")), f.network_mode === "bridge" ? "warn" : ""));
       facts.appendChild(setupFactRow(t("setup.f.out"), t("setup.f.out.v")));
-      facts.appendChild(setupFactRow(t("setup.f.in"), t("setup.f.in.v", { port: f.trap_port })));
+      facts.appendChild(setupFactRow(t("setup.f.in"), t("setup.f.in.v", { port: f.trap_port, tftp: setupPort(f, "tftp"), sftp: setupPort(f, "sftp") })));
       go(t("setup.a.lan"), "network", async () => { await openDevicesModal("devices"); $("#btn-dev-status").click(); });
       go(t("setup.a.disc"), "radar", () => openDiscoveryModal());
+      break;
+    case "ports":
+      extra = renderSetupPorts(f, facts);
+      go(t("setup.a.ports"), "settings", () => openAppcfgModal());
       break;
     case "devices":
       facts.appendChild(setupFactRow(t("setup.f.limit"), t("setup.f.limit.v", { n: f.devices, limit: f.device_limit }), f.devices ? "" : "warn"));
@@ -11705,6 +11775,7 @@ function renderSetup() {
     }
   }
   if (facts.children.length) body.appendChild(facts);
+  if (extra) body.appendChild(extra);
   const tips = t("setup." + s.id + ".tips", { port: f.trap_port, limit: f.device_limit });
   if (tips && tips !== "setup." + s.id + ".tips") {
     const ul = el("ul", "setup-tips");
