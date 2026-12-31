@@ -7,11 +7,11 @@ Die Unit-Tests stehen direkt im Quelltext (`#[cfg(test)] mod tests` am Ende jede
 Sie laufen ohne Netz und ohne externe Dienste mit `cargo test --locked` (Stufe `unit`).
 Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Test im jeweiligen Modul.
 
-**Anzahl:** 384 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
+**Anzahl:** 386 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
 
 | Modul | Bereich | Tests |
 |---|---|---|
-| [`alerts`](#alerts) | Schwellwert-Regeln, Vorlagen je Gerätetyp, Hysterese/Entprellung, Intervalle | 9 |
+| [`alerts`](#alerts) | Schwellwert-Regeln, Vorlagen je Gerätetyp, Hysterese/Entprellung, Intervalle | 10 |
 | [`api`](#api) | API-Hilfen: Eingabeprüfung, Rechte, Import-IDs, Client-IP, Weiterleitungsregeln | 11 |
 | [`appcfg`](#appcfg) |  | 8 |
 | [`apphub`](#apphub) |  | 8 |
@@ -58,7 +58,7 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`ssh_client`](#sshclient) | SSH-Client: Verbindungsaufbau, Bastion | 2 |
 | [`sshca`](#sshca) |  | 6 |
 | [`startgate`](#startgate) |  | 2 |
-| [`statusboard`](#statusboard) |  | 7 |
+| [`statusboard`](#statusboard) |  | 8 |
 | [`statuswidgets`](#statuswidgets) |  | 5 |
 | [`streams`](#streams) |  | 7 |
 | [`sync`](#sync) | Sperren ohne Vergiftung (lk/rd/wr) | 2 |
@@ -74,6 +74,7 @@ Datei: [`src/alerts.rs`](../../src/alerts.rs) – Schwellwert-Regeln, Vorlagen j
 
 | Test | Geprüftes Verhalten |
 |---|---|
+| `alarm_sum_level_ack_only_when_all_acked` | Alarmstufe je Gerät: rot/gelb solange ein Alarm unquittiert ist, „quittiert“ erst wenn alle offenen Alarme quittiert sind, leer ohne offenen Alarm |
 | `hysteresis_and_debounce` | Alarm erst nach der eingestellten Zahl von Abfragen (Entprellung), Aufhebung erst nach Unterschreiten der Hysterese |
 | `intervals` | Abfrageintervall: Gerät vor Gruppe vor globalem Standard, Grenzen 15 s bis 24 h |
 | `lower_bound_and_text_rules` | Regeln mit Untergrenze (kleiner als) und Text-Regeln (enthält/ist gleich) lösen richtig aus |
@@ -735,6 +736,7 @@ Datei: [`src/statusboard.rs`](../../src/statusboard.rs) –
 | `display_key_hash_and_allow_list` | Anzeige-Links: Schlüssel 64 Hex-Zeichen, nur Hash gespeichert, Adressliste (CIDR) geprüft und angewendet, Link-Zustand aus operstate/carrier |
 | `iface_resolution_fixed_then_subnet` | Statusanzeige: Schnittstelle eines Geräts – fest eingestellt vor passendem lokalen Subnetz, Hostnamen ohne Zuordnung |
 | `lan_names_and_vlans` | VLAN-Eingabe (Liste, Bereiche, 1–4094, Höchstzahl), Auswertung von /proc/net/vlan/config (Eltern- und VLAN-Schnittstelle), Übersicht nimmt LAN-Name und VLANs des Admins vor den erkannten |
+| `overview_acked_alarms_level_ack_but_keep_state` | Statusanzeige: quittierte Alarme färben Gerät und Schnittstelle „quittiert“ (blau), der Zustand „nicht erreichbar“ bleibt; unerreichbar ohne quittierten Ausfall-Alarm bleibt rot, neue Warnung wieder gelb; Sortierung rot, gelb, quittiert |
 | `overview_aggregates_per_interface` | Statusanzeige: Geräte und Alarme je Schnittstelle gezählt, Stufe (Störung bei Ausfall oder fehlendem Link), Gerät ohne passende Schnittstelle bzw. mit nicht vorhandener, Sortierung Störungen zuerst |
 | `overview_filter_limits_interfaces_devices_and_alerts` | Statusanzeige: Schnittstellen-Filter des Anzeige-Links beschränkt Kacheln, Geräte und Alarme |
 

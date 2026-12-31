@@ -91,6 +91,9 @@ Ausnahme nur clientseitig: der kleine Player-Helfer für „Streams ansehen“ (
   Eintrag in allen zehn Sprachdateien + Skript laufen lassen; `--check` (test/run.sh docs) meldet Lücken.
   Zahlen, Größen (Basis 1024, KiB/MiB/GiB), Prozent und Dauern immer über static/fmt.js (numFmt/pctFmt/bytesFmt/durFmt/
   uptimeFmt/metricFmt) – gleiche Schreibweise in App, Statusanzeige und Einzelfenster.
+- Systemzustand (seit v1.92.0): jede Prüfung in health.rs/ca.rs/peer.rs hat neben dem deutschen `detail`
+  (Mails, Protokoll) `parts` = [{code, vars}]; Oberfläche zeigt sie mit `hcText(c)` (i18n.js) als `hc.<code>`.
+  Neue Prüfung/neuer Text = Kennung + `hc.<code>` in allen elf Sprachen (Test API-I18N-02 prüft das).
 - Neue UI-Texte: Schlüssel in allen elf Sprachen in i18n.js pflegen,
   statische Texte via data-i18n / data-i18n-ph / data-i18n-title.
 - Sidebar (app.js `Sidebar`): Breite (Splitter), ausblendbar (panel-left/
@@ -152,6 +155,12 @@ Ausnahme nur clientseitig: der kleine Player-Helfer für „Streams ansehen“ (
   nicht überwachte Geräte prüft der Poller per reach_check() (TCP auf Zugangsport, services, 80/443/22/23;
   Connection refused = erreichbar) alle check_interval() ≤ REACH_INTERVAL 60 s → status.reach_ok,
   KEINE alerts::process/Mails, App-Log nur Info.
+- Alarm-Zeichen je Gerät (seit v1.91): GET /api/devices und /api/devices/{id} liefern `alarm` {level crit|warn|ack|"", crit,
+  warn, unacked} aus MonitorDb::open_alarms_by_device (alerts::AlarmSum: ack = alle offenen Alarme quittiert). Frontend
+  devAlarm/devAlarmMark/devAlarmText (.alarm-mark crit/warn/ack, Farbe --ack) NEBEN dem Status-Punkt (Punkt = nur Erreichbarkeit).
+  Statusanzeige: statusboard::dev_level (crit bei unquittiertem kritischem Alarm oder down ohne quittierten down-Alarm, warn,
+  ack, ok) → Gerät `level`, Schnittstellen/Gesamt aus den Gerätestufen; Widgets groups/standards liefern `level`/`acked`.
+  POST /api/alerts/{id}/ack prüft das Gerät danach sofort (devices::recheck_after_ack, claim_poll, max. 30 s) → `rechecked`.
 - Browser-Kompat: nur Standards ES2020+; Fullscreen mit WebKit-Fallback;
   Clipboard mit Prompt-Fallback; keine polyfill-pflichtigen APIs.
 

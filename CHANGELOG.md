@@ -6,7 +6,7 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
-## [1.90.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.90.1) – 2026-12-28
+## [1.92.4](https://github.com/Traxpoint/av-pilot/releases/tag/v1.92.4) – 2026-12-31
 
 Consistent user guidance, part 2 (user audit, findings 10–29) / Einheitliche Nutzerführung, Teil 2 (Nutzeraudit, Punkte 10–29)
 
@@ -26,6 +26,38 @@ Consistent user guidance, part 2 (user audit, findings 10–29) / Einheitliche N
 - **Placeholders** translated, italic and faint; no “empty = keep” for a new connection.
 - **Log:** no raw event-code column, the event is named in the message; loading a demo scenario is logged once.
 - **Translations:** demo scenario titles and descriptions in all eleven languages; setup wizard without raw values, step “Second admin account”.
+
+## [1.92.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.92.0) – 2026-12-28
+
+All texts in the chosen language (language check) / Alle Texte in der gewählten Sprache (Sprachprüfung)
+
+- **Systemzustand** (Geräte & Überwachung und Statusseite): Die Zustandstexte („letzter Durchlauf vor 2 s“, „1 Empfänger aktiv“, Speicherplatz, Uhr, Benachrichtigungen, Zertifikate, Partner, Heartbeat) erscheinen jetzt in allen 11 Sprachen. Der Server liefert dazu eine Kennung mit Werten; Mails und Protokoll behalten den deutschen Text.
+- **Terminal im eigenen Fenster:** Tooltips und Suchfeld werden übersetzt (vorher englisch bzw. deutsch).
+- **Oberfläche:** Farbauswahl für Gruppen, Tooltips der Port-Weiterleitungen, Platzhalter (Name der Verbindung/Gruppe, OIDC-Client-Secret) und die Schrittleiste des Einrichtungsassistenten (Screenreader) sind übersetzt. Die Erklärung zu `PORT_AUTO` in der Konfiguration fehlte auf Italienisch, Polnisch, Spanisch, Tschechisch, Dänisch, Schwedisch, Finnisch und Niederländisch.
+- **F1-Hilfe:** Der Absatz zum Anwendungsmenü bei der Linux-Installation fehlte auf Italienisch, Polnisch, Spanisch, Tschechisch, Dänisch, Schwedisch und Finnisch. Einzelne unübersetzte Begriffe auf Dänisch und „Active-active“ in sechs Sprachen nachgezogen.
+- **Linux-Anwendungsmenü:** Name, Beschreibung und „Dienst neu starten“ in allen 11 Sprachen (vorher nur en/de/fr).
+- Keine Änderung an Daten oder Konfiguration.
+- **System health** (Devices & monitoring and status page): the state texts ("last run 2 s ago", "1 receiver active", disk space, clock, notifications, certificates, partner, heartbeat) now appear in all 11 languages. The server sends a code with values; mails and the log keep the German text.
+- **Terminal in its own window:** tooltips and the search field are translated (were English or German).
+- **Interface:** group colour choice, port forwarding tooltips, placeholders (connection/group name, OIDC client secret) and the setup wizard step bar (screen readers) are translated. The explanation of `PORT_AUTO` in the configuration was missing in Italian, Polish, Spanish, Czech, Danish, Swedish, Finnish and Dutch.
+- **F1 help:** the paragraph about the application menu in the Linux installation was missing in Italian, Polish, Spanish, Czech, Danish, Swedish and Finnish. A few untranslated Danish terms and "Active-active" in six languages fixed.
+- **Linux application menu:** name, description and "Restart service" in all 11 languages (were en/de/fr only).
+- No change to data or configuration.
+
+## [1.91.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.91.0) – 2026-12-28
+
+Colours change after acknowledging an alert, everywhere / Farben ändern sich nach dem Quittieren eines Alarms überall
+
+- **Quittieren prüft sofort neu:** Beim Quittieren (Hauptfenster, Geräteansicht und Statusanzeige) prüft AV Pilot das Gerät sofort erneut, höchstens etwa 30 Sekunden, und die Anzeige zeigt danach den aktuellen Zustand. Ist der Wert wieder in Ordnung, endet der Alarm; verlangt eine Regel mehrere gute Abfragen hintereinander, endet er erst danach.
+- **Neue Stufe „Quittiert“ (blau mit Doppelhaken):** Sind alle offenen Alarme eines Geräts quittiert, wird es in der Statusanzeige (Gerätekacheln, LAN-Kacheln, Gesamtzeile, Alarmliste, Widgets „Gruppen“ und „AV-Standards“, auch an Anzeige-Links) blau statt rot/gelb. Ein neuer, nicht quittierter Alarm macht es wieder rot bzw. gelb.
+- **Zustand bleibt sichtbar:** Die Quittierung überdeckt nie den Zustand. „Nicht erreichbar“ bleibt rot, „Erreichbar“ grün, jeweils mit Symbol und Text. Ein unerreichbares Gerät ohne quittierten Ausfall-Alarm (z. B. nicht überwacht) bleibt rot.
+- **Offene Alarme auch außerhalb der Statusanzeige:** Gerätebaum, Seitenleiste, Geräteansicht und Inventarliste zeigen neben dem Erreichbarkeits-Punkt ein Alarm-Zeichen: rote Glocke (kritisch offen), gelbes Dreieck (Warnung offen), blauer Doppelhaken (quittiert). Bisher sah ein Gerät mit offenem Schwellwert-Alarm dort grün und „in Ordnung“ aus. Die Inventarliste hat dafür die Spalte „Alarm“ und die Summen „Alarm offen“ und „Quittiert“ (auch in CSV und PDF).
+- Keine Änderung an Daten oder Konfiguration.
+- **Acknowledging checks again right away:** when an alert is acknowledged (main window, device view and status display), AV Pilot checks the device again immediately, for at most about 30 seconds, and the view then shows the current state. If the value is fine again the alert ends; if a rule requires several good polls in a row, it ends after those.
+- **New level "Acknowledged" (blue with double check):** when all open alerts of a device are acknowledged, it turns blue instead of red/yellow on the status display (device tiles, LAN tiles, overall line, alert list, widgets "Groups" and "AV standards", display links included). A new unacknowledged alert turns it red or yellow again.
+- **State stays visible:** acknowledging never hides the state. "Unreachable" stays red, "Reachable" green, each with symbol and text. An unreachable device without an acknowledged outage alert (e.g. not monitored) stays red.
+- **Open alerts outside the status display too:** device tree, sidebar, device view and inventory list show an alert mark next to the reachability dot: red bell (critical open), yellow triangle (warning open), blue double check (acknowledged). Until now a device with an open threshold alert looked green and fine there. The inventory list gains the column "Alert" and the totals "Alert open" and "Acknowledged" (also in CSV and PDF).
+- No change to data or configuration.
 
 ## [1.90.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.90.0) – 2026-12-28
 

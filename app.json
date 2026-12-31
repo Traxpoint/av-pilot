@@ -1,14 +1,14 @@
 {
   "name": "av-pilot",
   "displayName": "AV Pilot",
-  "version": "1.90.1",
+  "version": "1.92.4",
   "description": "AV-Geräte Verbindungsmanager und Überwachung für den NETGEAR Align Controller.",
   "license": "GPL-3.0-or-later",
   "homepage": "https://github.com/Traxpoint/av-pilot",
   "architectures": [
     "amd64"
   ],
-  "image": "av-pilot:1.90.1",
+  "image": "av-pilot:1.92.4",
   "ports": [
     {
       "container": 8080,
@@ -56,11 +56,6 @@
       "name": "PORT",
       "default": "8080",
       "description": "Port der Weboberfläche (HTTPS; HTTP bei TLS_MODE=off oder both)"
-    },
-    {
-      "name": "PORT_AUTO",
-      "default": "on",
-      "description": "Automatische Portwahl: Ist ein Port (Weboberfläche, TLS, TFTP, SFTP, SNMP-Traps) belegt, braucht er Administratorrechte oder sperren ihn Browser, nimmt AV Pilot den bestmöglichen freien Port (siehe Einrichtungsassistent → Ports). off = Ports genau wie eingestellt"
     },
     {
       "name": "TLS_MODE",

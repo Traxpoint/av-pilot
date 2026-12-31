@@ -229,3 +229,50 @@ test("API-STAT-06 Widgets je Anzeige-Link: Admin legt fest, Link liefert nur sei
   // Betrachter darf Link-Widgets nicht ändern
   assert.ok(DENIED.includes((await viewer.put(`/api/status/displays/${c.json.display.id}`, { widgets: [] })).status));
 });
+
+test("API-STAT-07 Quittieren prüft das Gerät sofort erneut; Geräteliste und Übersicht zeigen offene Alarme rot/gelb und quittierte blau („ack“), der Zustand bleibt", async () => {
+  // Demo neu laden: frische, unquittierte Alarme (API-STAT-03 hat schon quittiert)
+  assert.equal((await admin.post("/api/demo/leitstelle/remove")).status, 200);
+  const re = await admin.post("/api/demo/leitstelle/load", { days: 1 });
+  assert.equal(re.status, 200, re.text);
+  // Gerät mit offenem, unquittiertem Alarm (Demo „Leitstelle“)
+  let alert;
+  await waitFor(async () => {
+    const a = await admin.get("/api/alerts?active=1");
+    alert = (a.json.alerts || []).find((x) => !x.acked_at && !x.ended);
+    return !!alert;
+  }, { timeout: 90000, what: "offener Demo-Alarm" });
+  const devOf = async () => (await admin.get("/api/devices")).json.devices.find((d) => d.id === alert.device_id);
+  const before = await devOf();
+  assert.ok(["crit", "warn"].includes(before.alarm.level), `Alarmstufe vor dem Quittieren: ${JSON.stringify(before.alarm)}`);
+  assert.ok(before.alarm.unacked >= 1);
+  // auch für Betrachter (Gerätebaum, Inventar) sichtbar
+  const vd = (await viewer.get("/api/devices")).json.devices.find((d) => d.id === alert.device_id);
+  assert.equal(vd.alarm.level, before.alarm.level);
+  const t0 = Math.floor(Date.now() / 1000);
+  // alle offenen Alarme dieses Geräts quittieren
+  const open = (await admin.get(`/api/alerts?active=1&device=${encodeURIComponent(alert.device_id)}`)).json.alerts.filter((x) => !x.acked_at && !x.ended);
+  for (const a of open) {
+    const r = await admin.post(`/api/alerts/${a.id}/ack`);
+    assert.equal(r.status, 200, r.text);
+    assert.equal(r.json.rechecked, true, "Gerät nach dem Quittieren erneut geprüft");
+  }
+  const after = await devOf();
+  assert.ok(after.status.checked_at >= t0, "Prüfzeitpunkt nach dem Quittieren");
+  const one = (await admin.get(`/api/devices/${encodeURIComponent(alert.device_id)}`)).json.device;
+  assert.deepEqual(one.alarm, after.alarm);
+  const ov = (await admin.get("/api/status/overview")).json;
+  const od = ov.devices.find((d) => d.id === alert.device_id);
+  if (after.alarm.crit + after.alarm.warn > 0) {
+    // weiter offen, aber quittiert → blau; neuer unquittierter Alarm wäre wieder rot/gelb
+    if (after.alarm.unacked === 0) {
+      assert.equal(after.alarm.level, "ack");
+      assert.equal(od.level, "ack");
+    }
+  } else {
+    // Prüfung hat den Alarm beendet → aktueller Zustand ohne Alarm
+    assert.equal(after.alarm.level, "");
+  }
+  // Zustand (Erreichbarkeit) bleibt unabhängig von der Quittierung
+  assert.equal(od.state, after.status.state);
+});
