@@ -4,31 +4,25 @@ Every user sets the language, the color scheme (light/dark/like system) and whet
 **accessibility mode**. The setting belongs to the **user account**: it applies in every browser and on
 every computer you sign in with.
 
-![Help → Personal: language and color scheme](../../bilder/72-persoenlich-en.png)
+![User menu: appearance, language, accessibility and My account](../../bilder/72-persoenlich-en.png)
 
-1. Click **Help** in the toolbar (question mark, or F1).
-2. Choose the **Personal** tab (right next to "About").
+Everything personal is in the **user menu** at the far right of the top bar (person icon with user
+name). A click or Enter opens it:
+
+1. Open the **user menu**.
+2. **Appearance**: *Light*, *Dark* or *Like OS* (follows the operating system). Takes effect
+   immediately; switch with the arrow keys.
 3. **Language**: one of the eleven interface languages (Deutsch, English, Français, Italiano, Polski,
    Español, Čeština, Dansk, Svenska, Suomi, Nederlands) or *Browser language* (default, follows the
-   browser's language setting). The page reloads in the new language right away and opens the tab
-   again. If connections are open, AV Pilot asks first (**Reload now**), because reloading closes
+   browser's language setting). The page reloads in the new language right away and opens the user
+   menu again. If connections are open, AV Pilot asks first (**Reload now**), because reloading closes
    them; otherwise the language applies the next time the page loads.
-4. **Color scheme**: *Light*, *System* (follows the operating system) or *Dark*. Takes effect
-   immediately.
-5. **Accessibility**: switch *Accessibility mode* (see below).
-
-## User menu in the top bar
-
-At the far right of the top bar is the **user menu** (person icon with user name). A click or Enter
-opens it:
-
-- **Appearance**: *Light*, *Dark* or *Like OS* – fixed, takes effect immediately. Switch with the
-  arrow keys.
-- **Accessibility mode** on/off.
-- **Language and more personal settings…** opens Help → Personal.
+4. **Accessibility mode** on/off (see below).
+5. **My account: password, two-factor, data export…** opens Security → My account (only with user
+   accounts).
 
 Esc or a click outside closes the menu. Everything is saved with the account (with open access only
-in the browser) and is the same setting as under Help → Personal.
+in the browser).
 
 ## Accessibility mode
 

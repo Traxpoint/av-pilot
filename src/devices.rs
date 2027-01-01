@@ -1404,6 +1404,21 @@ impl Drop for PollClaim {
     }
 }
 
+/// Gemeinsame Plätze für Geräteabfragen: der Abfragetakt und die erneute Prüfung nach
+/// dem Quittieren teilen sich dieselbe Obergrenze.
+static POLL_SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(POLL_CONCURRENCY);
+
+/// Eine Geräteabfrage mit Platz- und Zeitgrenze ausführen. `None` = nach `max`
+/// abgebrochen (ein hängendes Gerät blockiert weder Platz noch Anspruch dauerhaft).
+async fn limited_poll<F: std::future::Future>(
+    slots: &tokio::sync::Semaphore,
+    max: Duration,
+    poll: F,
+) -> Option<F::Output> {
+    let _slot = slots.acquire().await.ok()?;
+    tokio::time::timeout(max, poll).await.ok()
+}
+
 fn claim_poll(id: &str) -> Option<PollClaim> {
     let mut g = IN_FLIGHT
         .lock()
@@ -1415,7 +1430,6 @@ fn claim_poll(id: &str) -> Option<PollClaim> {
 
 async fn poller_loop(state: Arc<AppState>) {
     {
-        let sem = Arc::new(tokio::sync::Semaphore::new(POLL_CONCURRENCY));
         loop {
             tokio::time::sleep(POLL_TICK).await;
             crate::health::beat("poller");
@@ -1444,7 +1458,6 @@ async fn poller_loop(state: Arc<AppState>) {
                     continue;
                 };
                 let st = state.clone();
-                let sem = sem.clone();
                 state
                     .devices
                     .last_poll
@@ -1452,11 +1465,10 @@ async fn poller_loop(state: Arc<AppState>) {
                     .insert(id.clone(), Instant::now());
                 tokio::spawn(async move {
                     let _claim = claim;
-                    let _p = sem.acquire().await;
                     // Obergrenze je Abfrage: ein hängendes Gerät blockiert keinen Platz dauerhaft
-                    if tokio::time::timeout(POLL_MAX, poll_device(&st, &id))
+                    if limited_poll(&POLL_SLOTS, POLL_MAX, poll_device(&st, &id))
                         .await
-                        .is_err()
+                        .is_none()
                     {
                         tracing::warn!(
                             "Abfrage von Gerät {id} nach {} s abgebrochen",
@@ -1539,14 +1551,19 @@ pub async fn serve_traps(state: Arc<AppState>, addr: SocketAddr) -> anyhow::Resu
             Ok(x) => x,
             Err(e) => {
                 tracing::warn!("Trap-Empfang: {e}");
+                // bei dauerhaftem Fehler nicht ohne Pause weiterdrehen
+                tokio::time::sleep(Duration::from_millis(200)).await;
                 continue;
             }
         };
         // Auswertung (Entschlüsselung, Datenbank) nicht auf dem Async-Thread des Empfängers;
         // Reihenfolge bleibt erhalten, weil auf das Ergebnis gewartet wird
+        if !trap_admit(&state, from.ip()) {
+            continue;
+        }
         let (st, pkt, ip) = (state.clone(), buf[..n].to_vec(), from.ip());
         if let Ok(Some(resp)) =
-            tokio::task::spawn_blocking(move || handle_trap(&st, &pkt, ip)).await
+            tokio::task::spawn_blocking(move || handle_admitted_trap(&st, &pkt, ip)).await
         {
             let _ = sock.send_to(&resp, from).await;
         }
@@ -1591,15 +1608,30 @@ fn reject_log_due(kind: &str, src: &str) -> Option<String> {
 
 /// Verarbeitet ein Trap-Paket; liefert ggf. die Inform-Bestätigung.
 pub(crate) fn handle_trap(state: &Arc<AppState>, pkt: &[u8], src: IpAddr) -> Option<Vec<u8>> {
+    if !trap_admit(state, src) {
+        return None;
+    }
+    handle_admitted_trap(state, pkt, src)
+}
+
+/// Eingangsprüfung eines Traps: plausible Quelle und Mengenbegrenzung je Quelle.
+/// Nur zugelassene Pakete werden ausgewertet oder an den Partner weitergereicht.
+pub(crate) fn trap_admit(state: &Arc<AppState>, src: IpAddr) -> bool {
     let devs = &state.devices;
     if !snmp::plausible_source(src) {
-        return None;
+        return false;
     }
     if !devs.rate.lk().allow(src) {
         let mut log = devs.traps.lk();
         log.dropped_rate += 1;
-        return None;
+        return false;
     }
+    true
+}
+
+/// Auswertung eines bereits zugelassenen Traps (siehe [`trap_admit`]).
+fn handle_admitted_trap(state: &Arc<AppState>, pkt: &[u8], src: IpAddr) -> Option<Vec<u8>> {
+    let devs = &state.devices;
     let src_s = src.to_string();
     // Geräte mit dieser Adresse
     let candidates: Vec<Device> = devs
@@ -1829,9 +1861,13 @@ pub async fn list_devices(
     // je Gerät eine Datei (Geheimnis-Flags): außerhalb der Tokio-Worker lesen
     let (st, alerts) = (state.clone(), settings.alerts.clone());
     let devices: Vec<serde_json::Value> = tokio::task::spawn_blocking(move || {
+        // offene Alarme je Gerät (eine Abfrage für alle): Baum, Inventar und Geräteansicht
+        // zeigen neben der Erreichbarkeit auch offene bzw. quittierte Alarme
+        let alarms = st.devices.db.open_alarms_by_device();
         list.iter()
             .map(|d| {
                 let mut v = device_json_with(&st, d, &alerts);
+                v["alarm"] = alarms.get(&d.id).copied().unwrap_or_default().to_json();
                 if !admin {
                     redact_for_viewer(&mut v);
                 }
@@ -2580,7 +2616,60 @@ pub async fn poll_device_now(
         .ok_or_else(|| ApiError::not_found("Gerät nicht gefunden"))?;
     let mut v = device_json(&state, &d);
     v["status"] = json!(st);
+    v["alarm"] = alarm_json(&state, &id).await;
     Ok(Json(v))
+}
+
+/// Zusammenfassung der offenen Alarme eines Geräts (siehe alerts::AlarmSum).
+async fn alarm_json(state: &Arc<AppState>, id: &str) -> serde_json::Value {
+    let (st, id) = (state.clone(), id.to_string());
+    tokio::task::spawn_blocking(move || st.devices.db.open_alarms_by_device().remove(&id))
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or_default()
+        .to_json()
+}
+
+/// Längste Wartezeit der Quittierung auf die erneute Prüfung (danach läuft sie weiter,
+/// die Ansicht zeigt das Ergebnis bei der nächsten Aktualisierung).
+const RECHECK_WAIT: Duration = Duration::from_secs(30);
+
+/// Gerät nach dem Quittieren eines Alarms sofort erneut prüfen, damit die Anzeige den
+/// aktuellen Zustand zeigt (statt bis zum nächsten Abfragetakt zu warten). Läuft gerade
+/// eine Abfrage, wird deren Ende abgewartet und danach neu geprüft. `true` = Prüfung fertig.
+pub async fn recheck_after_ack(state: &Arc<AppState>, id: &str) -> bool {
+    if state.devices.get(id).is_none() {
+        return false;
+    }
+    let (st, id) = (state.clone(), id.to_string());
+    let job = tokio::spawn(async move {
+        let deadline = Instant::now() + POLL_MAX;
+        let _claim = loop {
+            if let Some(c) = claim_poll(&id) {
+                break c;
+            }
+            if Instant::now() >= deadline {
+                return false;
+            }
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        };
+        // gleiche Grenzen wie der Abfragetakt: Platz und Höchstdauer
+        let ok = match limited_poll(&POLL_SLOTS, POLL_MAX, poll_device(&st, &id)).await {
+            Some(r) => r.is_ok(),
+            None => {
+                tracing::warn!(
+                    "Prüfung von Gerät {id} nach dem Quittieren nach {} s abgebrochen",
+                    POLL_MAX.as_secs()
+                );
+                false
+            }
+        };
+        let stf = st.clone();
+        let _ = tokio::task::spawn_blocking(move || stf.devices.db.flush()).await;
+        ok
+    });
+    matches!(tokio::time::timeout(RECHECK_WAIT, job).await, Ok(Ok(true)))
 }
 
 #[derive(Deserialize)]
@@ -2622,6 +2711,7 @@ pub async fn get_device(
         .get(&id)
         .ok_or_else(|| ApiError::not_found("Gerät nicht gefunden"))?;
     let mut v = device_json(&state, &d);
+    v["alarm"] = alarm_json(&state, &id).await;
     if !admin {
         redact_for_viewer(&mut v);
     }
@@ -3160,6 +3250,54 @@ mod tests {
             0x30,
             &[tlv(0x02, &[1]), tlv(0x04, community.as_bytes()), pdu].concat(),
         )
+    }
+
+    #[tokio::test]
+    async fn hanging_poll_is_cut_off_and_frees_slot_and_claim() {
+        let slots = tokio::sync::Semaphore::new(1);
+        let id = format!("hang-{}", uuid::Uuid::new_v4());
+        {
+            let _claim = claim_poll(&id).expect("Anspruch frei");
+            // läuft gerade: kein zweiter Anspruch
+            assert!(claim_poll(&id).is_none());
+            // eine Abfrage, die nie antwortet, endet an der Zeitgrenze
+            let r = limited_poll(
+                &slots,
+                Duration::from_millis(50),
+                std::future::pending::<()>(),
+            )
+            .await;
+            assert!(r.is_none());
+        }
+        // Platz und Anspruch sind wieder frei: das Gerät wird weiter abgefragt
+        assert_eq!(slots.available_permits(), 1);
+        assert!(claim_poll(&id).is_some());
+        // normale Abfrage läuft durch; mehr als die Plätze laufen nicht gleichzeitig
+        assert_eq!(
+            limited_poll(&slots, Duration::from_secs(5), async { 7 }).await,
+            Some(7)
+        );
+        let held = slots.acquire().await.unwrap();
+        let waiting = tokio::time::timeout(
+            Duration::from_millis(50),
+            limited_poll(&slots, Duration::from_secs(5), async { 1 }),
+        )
+        .await;
+        assert!(waiting.is_err(), "Abfrage lief ohne freien Platz");
+        drop(held);
+    }
+
+    #[test]
+    fn trap_admission_limits_per_source() {
+        let (state, dir) = test_state();
+        // unplausible Quelle: weder Auswertung noch Weiterleitung
+        assert!(!trap_admit(&state, "0.0.0.0".parse().unwrap()));
+        let src: IpAddr = "10.9.9.9".parse().unwrap();
+        assert!(trap_admit(&state, src));
+        let admitted = (0..10_000).filter(|_| trap_admit(&state, src)).count();
+        assert!(admitted < 10_000, "Mengenbegrenzung greift nicht");
+        assert!(state.devices.traps.lk().dropped_rate > 0);
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

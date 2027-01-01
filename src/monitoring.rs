@@ -32,7 +32,7 @@ use serde::Serialize;
 
 use crate::devices::{DeviceStatus, TrapRecord};
 
-const SCHEMA_VERSION: i64 = 3;
+const SCHEMA_VERSION: i64 = 4;
 /// Obergrenze gespeicherter Traps (Schutz vor Trap-Fluten)
 pub const MAX_TRAP_ROWS: i64 = 100_000;
 const HOUR: i64 = 3600;
@@ -958,7 +958,8 @@ impl MonitorDb {
             c.execute(
                 "UPDATE alerts SET severity = ?2, peak = MAX(peak, ?2), value = ?3, text = ?4, threshold = ?5, updated = ?6,
                    acked_by = CASE WHEN ?2 > severity THEN NULL ELSE acked_by END,
-                   acked_at = CASE WHEN ?2 > severity THEN NULL ELSE acked_at END
+                   acked_at = CASE WHEN ?2 > severity THEN NULL ELSE acked_at END,
+                   ack_note = CASE WHEN ?2 > severity THEN NULL ELSE ack_note END
                  WHERE akey = ?1 AND ended IS NULL",
                 params![akey, severity, value, text, threshold, ts],
             )
@@ -975,11 +976,11 @@ impl MonitorDb {
     }
 
     /// Quittiert einen Alarm; false, wenn er nicht existiert.
-    pub fn alert_ack(&self, id: i64, user: &str, ts: i64) -> bool {
+    pub fn alert_ack(&self, id: i64, user: &str, ts: i64, note: Option<&str>) -> bool {
         self.with(|c| {
             c.execute(
-                "UPDATE alerts SET acked_by = ?2, acked_at = ?3 WHERE id = ?1 AND acked_at IS NULL",
-                params![id, user, ts],
+                "UPDATE alerts SET acked_by = ?2, acked_at = ?3, ack_note = ?4 WHERE id = ?1 AND acked_at IS NULL",
+                params![id, user, ts, note],
             )
         })
         .map(|n| n > 0)
@@ -994,6 +995,45 @@ impl MonitorDb {
             })
         })
         .ok()
+    }
+
+    /// Gerät eines Alarms (für die erneute Prüfung nach dem Quittieren).
+    pub fn alert_device(&self, id: i64) -> Option<String> {
+        self.read(|c| {
+            c.query_row("SELECT device_id FROM alerts WHERE id = ?1", [id], |r| {
+                r.get::<_, String>(0)
+            })
+        })
+        .ok()
+    }
+
+    /// Offene Alarme je Gerät per SQL zusammengefasst (Gerätebaum, Inventar, Geräteansicht).
+    pub fn open_alarms_by_device(
+        &self,
+    ) -> std::collections::HashMap<String, crate::alerts::AlarmSum> {
+        self.read(|c| {
+            let mut stmt = c.prepare(
+                "SELECT device_id, COALESCE(SUM(severity = 2), 0), COALESCE(SUM(severity = 1), 0),
+                        COALESCE(SUM(severity = 2 AND acked_at IS NULL), 0),
+                        COALESCE(SUM(severity = 1 AND acked_at IS NULL), 0),
+                        COALESCE(SUM(metric = 'down' AND acked_at IS NOT NULL), 0)
+                 FROM alerts WHERE ended IS NULL GROUP BY device_id",
+            )?;
+            let rows = stmt.query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    crate::alerts::AlarmSum {
+                        crit: r.get(1)?,
+                        warn: r.get(2)?,
+                        crit_unacked: r.get(3)?,
+                        warn_unacked: r.get(4)?,
+                        down_acked: r.get::<_, i64>(5)? > 0,
+                    },
+                ))
+            })?;
+            rows.collect()
+        })
+        .unwrap_or_default()
     }
 
     /// Quittiert den offenen Alarm mit diesem Schlüssel (vom Partner weitergegeben).
@@ -1040,7 +1080,7 @@ impl MonitorDb {
         self.read(|c| {
             let mut stmt = c.prepare(
                 "SELECT id, akey, device_id, device_name, rule_id, metric, instance, label, severity, peak, value, text, threshold, unit,
-                        started, updated, ended, acked_by, acked_at
+                        started, updated, ended, acked_by, acked_at, ack_note
                  FROM alerts WHERE (?1 = 0 OR ended IS NULL) AND (?2 IS NULL OR device_id = ?2)
                  ORDER BY (ended IS NULL) DESC, severity DESC, id DESC LIMIT ?3",
             )?;
@@ -1065,6 +1105,7 @@ impl MonitorDb {
                     ended: r.get(16)?,
                     acked_by: r.get(17)?,
                     acked_at: r.get(18)?,
+                    ack_note: r.get(19)?,
                 })
             })?;
             rows.collect()
@@ -1077,7 +1118,7 @@ impl MonitorDb {
         self.read(|c| {
             let mut stmt = c.prepare(
                 "SELECT id, akey, device_id, device_name, rule_id, metric, instance, label, severity, peak, value, text, threshold, unit,
-                        started, updated, ended, acked_by, acked_at
+                        started, updated, ended, acked_by, acked_at, ack_note
                  FROM alerts WHERE started >= ?1 OR ended >= ?1 OR ended IS NULL
                  ORDER BY id DESC LIMIT ?2",
             )?;
@@ -1102,6 +1143,7 @@ impl MonitorDb {
                     ended: r.get(16)?,
                     acked_by: r.get(17)?,
                     acked_at: r.get(18)?,
+                    ack_note: r.get(19)?,
                 })
             })?;
             rows.collect()
@@ -1642,7 +1684,8 @@ fn init(c: &Connection) -> rusqlite::Result<()> {
            updated     INTEGER NOT NULL,
            ended       INTEGER,
            acked_by    TEXT,
-           acked_at    INTEGER
+           acked_at    INTEGER,
+           ack_note    TEXT
          );
          CREATE INDEX IF NOT EXISTS alerts_open ON alerts (ended, akey);
          CREATE INDEX IF NOT EXISTS alerts_dev ON alerts (device_id, id);
@@ -1662,6 +1705,17 @@ fn init(c: &Connection) -> rusqlite::Result<()> {
          );
          CREATE INDEX IF NOT EXISTS outbox_open ON outbox (sent_at, failed_at, next_try);",
     )?;
+    // Schema 4 (v1.93): Vermerk beim Quittieren. Bestehende Datenbanken bekommen die Spalte nachträglich.
+    let has_note: bool = c
+        .query_row(
+            "SELECT COUNT(*) FROM pragma_table_info('alerts') WHERE name = 'ack_note'",
+            [],
+            |r| r.get::<_, i64>(0),
+        )
+        .map(|n| n > 0)?;
+    if !has_note {
+        c.execute_batch("ALTER TABLE alerts ADD COLUMN ack_note TEXT;")?;
+    }
     if get_meta(c, "schema")?.unwrap_or(0) < SCHEMA_VERSION {
         set_meta(c, "schema", SCHEMA_VERSION)?;
     }
@@ -2019,7 +2073,11 @@ mod tests {
             ..Default::default()
         };
         let id = db.alert_open(&a).unwrap();
-        assert!(db.alert_ack(id, "admin", 1100));
+        assert!(db.alert_ack(id, "admin", 1100, Some("Techniker unterwegs")));
+        assert_eq!(
+            db.list_alerts(true, None, 10)[0].ack_note.as_deref(),
+            Some("Techniker unterwegs")
+        );
         // gleicher Schweregrad: Quittierung bleibt
         db.alert_update(&a.akey, 1, Some(72.0), None, None, 1200);
         let l = db.list_alerts(true, None, 10);
@@ -2031,7 +2089,7 @@ mod tests {
         assert_eq!(l[0].acked_at, None);
         assert_eq!(l[0].acked_by, None);
         // erneut quittiert, Rückgang auf Warnung: bleibt quittiert
-        assert!(db.alert_ack(id, "admin", 1400));
+        assert!(db.alert_ack(id, "admin", 1400, None));
         db.alert_update(&a.akey, 1, Some(75.0), None, None, 1500);
         let l = db.list_alerts(true, None, 10);
         assert_eq!(l[0].acked_at, Some(1400));

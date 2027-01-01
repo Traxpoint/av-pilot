@@ -41,6 +41,7 @@ app: press **F1** and open the **Guides** tab.
 | 33 | [Inventory list by group: count per group, CSV and PDF](guides/33-inventory-list.md) | all |
 | 34 | [Setup wizard: first steps as an admin](guides/34-setup-wizard.md) | admins |
 | 35 | [Watch streams with VLC: player helper for Windows, macOS and Linux](guides/35-streams.md) | all (maintaining streams: admins) |
+| 36 | [Overview, search and quick operation](guides/36-overview-and-operation.md) | all |
 
 **Setup with environment variables** (easier in the admin menu **Settings**, guide 27; otherwise on the Align Controller in the app management):
 

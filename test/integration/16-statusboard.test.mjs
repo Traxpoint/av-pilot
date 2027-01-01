@@ -229,3 +229,84 @@ test("API-STAT-06 Widgets je Anzeige-Link: Admin legt fest, Link liefert nur sei
   // Betrachter darf Link-Widgets nicht ändern
   assert.ok(DENIED.includes((await viewer.put(`/api/status/displays/${c.json.display.id}`, { widgets: [] })).status));
 });
+
+test("API-STAT-07 Quittieren prüft das Gerät sofort erneut; Geräteliste und Übersicht zeigen offene Alarme rot/gelb und quittierte blau („ack“), der Zustand bleibt", async () => {
+  // Demo neu laden: frische, unquittierte Alarme (API-STAT-03 hat schon quittiert)
+  assert.equal((await admin.post("/api/demo/leitstelle/remove")).status, 200);
+  const re = await admin.post("/api/demo/leitstelle/load", { days: 1 });
+  assert.equal(re.status, 200, re.text);
+  // Gerät mit offenem, unquittiertem Alarm (Demo „Leitstelle“)
+  let alert;
+  await waitFor(async () => {
+    const a = await admin.get("/api/alerts?active=1");
+    alert = (a.json.alerts || []).find((x) => !x.acked_at && !x.ended);
+    return !!alert;
+  }, { timeout: 90000, what: "offener Demo-Alarm" });
+  const devOf = async () => (await admin.get("/api/devices")).json.devices.find((d) => d.id === alert.device_id);
+  const before = await devOf();
+  assert.ok(["crit", "warn"].includes(before.alarm.level), `Alarmstufe vor dem Quittieren: ${JSON.stringify(before.alarm)}`);
+  assert.ok(before.alarm.unacked >= 1);
+  // auch für Betrachter (Gerätebaum, Inventar) sichtbar
+  const vd = (await viewer.get("/api/devices")).json.devices.find((d) => d.id === alert.device_id);
+  assert.equal(vd.alarm.level, before.alarm.level);
+  const t0 = Math.floor(Date.now() / 1000);
+  // alle offenen Alarme dieses Geräts quittieren
+  const open = (await admin.get(`/api/alerts?active=1&device=${encodeURIComponent(alert.device_id)}`)).json.alerts.filter((x) => !x.acked_at && !x.ended);
+  for (const a of open) {
+    const r = await admin.post(`/api/alerts/${a.id}/ack`);
+    assert.equal(r.status, 200, r.text);
+    assert.equal(r.json.rechecked, true, "Gerät nach dem Quittieren erneut geprüft");
+  }
+  const after = await devOf();
+  assert.ok(after.status.checked_at >= t0, "Prüfzeitpunkt nach dem Quittieren");
+  const one = (await admin.get(`/api/devices/${encodeURIComponent(alert.device_id)}`)).json.device;
+  assert.deepEqual(one.alarm, after.alarm);
+  const ov = (await admin.get("/api/status/overview")).json;
+  const od = ov.devices.find((d) => d.id === alert.device_id);
+  if (after.alarm.crit + after.alarm.warn > 0) {
+    // weiter offen, aber quittiert → blau; neuer unquittierter Alarm wäre wieder rot/gelb
+    if (after.alarm.unacked === 0) {
+      assert.equal(after.alarm.level, "ack");
+      assert.equal(od.level, "ack");
+    }
+  } else {
+    // Prüfung hat den Alarm beendet → aktueller Zustand ohne Alarm
+    assert.equal(after.alarm.level, "");
+  }
+  // Zustand (Erreichbarkeit) bleibt unabhängig von der Quittierung
+  assert.equal(od.state, after.status.state);
+});
+
+test("API-STAT-08 Quittieren mit Vermerk: gespeichert, auf 200 Zeichen gekürzt, in Alarmliste und Übersicht sichtbar; ohne Vermerk bleibt er leer", async () => {
+  assert.equal((await admin.post("/api/demo/leitstelle/remove")).status, 200);
+  const re = await admin.post("/api/demo/leitstelle/load", { days: 1 });
+  assert.equal(re.status, 200, re.text);
+  let open = [];
+  await waitFor(async () => {
+    const a = await admin.get("/api/alerts?active=1");
+    open = (a.json.alerts || []).filter((x) => !x.acked_at && !x.ended);
+    return open.length >= 1;
+  }, { timeout: 90000, what: "offener Demo-Alarm" });
+  const a = open[0];
+  assert.equal(a.ack_note, undefined, "Vermerk vor dem Quittieren");
+  const long = "Techniker ist unterwegs. " + "x".repeat(300);
+  const r = await admin.post(`/api/alerts/${a.id}/ack`, { note: `  ${long}  ` });
+  assert.equal(r.status, 200, r.text);
+  const got = (await admin.get("/api/alerts?limit=200")).json.alerts.find((x) => x.id === a.id);
+  assert.ok(got.acked_at > 0);
+  assert.equal(got.ack_note.length, 200, "Vermerk auf 200 Zeichen gekürzt");
+  assert.ok(got.ack_note.startsWith("Techniker ist unterwegs."), got.ack_note);
+  const sb = (await admin.get("/api/status/overview")).json;
+  const sa = (sb.alerts || []).find((x) => x.id === a.id);
+  if (sa) assert.equal(sa.ack_note, got.ack_note, "Vermerk in der Statusanzeige");
+  // Betrachter sehen den Vermerk, dürfen aber nicht quittieren
+  const va = (await viewer.get("/api/alerts?limit=200")).json.alerts.find((x) => x.id === a.id);
+  assert.equal(va.ack_note, got.ack_note);
+  // Ohne Vermerk (leerer Rumpf, leerer Text) bleibt das Feld weg
+  if (open[1]) {
+    const r2 = await admin.post(`/api/alerts/${open[1].id}/ack`, { note: "   " });
+    assert.equal(r2.status, 200, r2.text);
+    const g2 = (await admin.get("/api/alerts?limit=200")).json.alerts.find((x) => x.id === open[1].id);
+    assert.equal(g2.ack_note, undefined);
+  }
+});

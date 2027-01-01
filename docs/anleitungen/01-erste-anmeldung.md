@@ -52,14 +52,15 @@ und -Installation), Archiv (Sicherung und Export), für Admins außerdem Schrift
 Zahnrad (Einstellungen). Alle Symbole und Tastenkürzel listet die
 [Bedienungsreferenz](../referenz/bedienung.md).
 
-Rechts steht das **Nutzermenü** (Personen-Symbol mit Ihrem Namen): Darstellung hell, dunkel
-oder wie System, Barrierefreiheits-Modus und der Weg zur Sprache ([Anleitung 30](30-persoenliche-einstellungen.md)).
+Rechts steht das **Benutzermenü** (Personen-Symbol mit Ihrem Namen): Darstellung hell, dunkel
+oder wie System, Sprache, Barrierefreiheits-Modus und **Mein Konto** (Passwort, 2FA)
+([Anleitung 30](30-persoenliche-einstellungen.md)).
 Ganz rechts meldet Sie **Abmelden** (rot) ab.
 
 ## Kurzanleitung in der App
 
 **F1** oder das Fragezeichen öffnet die eingebaute Bedienungsanleitung (in der Sprache der
-Oberfläche: eigene Wahl im Nutzermenü, sonst die Sprache des Browsers). Der Reiter **Über** zeigt Version, Erstellungsdatum (Build) und Lizenz.
+Oberfläche: eigene Wahl im Benutzermenü, sonst die Sprache des Browsers). Der Reiter **Über** zeigt Version, Erstellungsdatum (Build) und Lizenz.
 
 ![Eingebaute Bedienungsanleitung](../bilder/23-hilfe.png)
 

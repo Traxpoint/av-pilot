@@ -84,8 +84,20 @@ Ausnahme nur clientseitig: der kleine Player-Helfer für „Streams ansehen“ (
   lang/theme, auth.rs UI_LANGS/UI_THEMES) in auth.json, PUT /api/auth/prefs (eigene, auch bei ausstehendem
   Passwortwechsel), /api/auth/status liefert ui_lang/ui_theme; refreshAuthStatus → applyAccountPrefs (Farbschema
   sofort, Sprache per Neuladen nur ohne offene Tabs), Theme.set(mode, save) speichert am Konto. UI: Hilfe → Reiter
-  „Persönlich“ (#help-prefs, buildPrefs), F1-Anleitung „prefs“, Bilder scripts/doku-screenshots/o_prefs.js <lang>. Backend-Fehlermeldungen bleiben Deutsch;
-  Fehlercodes (login.err.*/err.*) werden im Frontend lokalisiert.
+  „Persönlich“ (#help-prefs, buildPrefs), F1-Anleitung „prefs“, Bilder scripts/doku-screenshots/o_prefs.js <lang>. Backend-Fehlermeldungen bleiben im Code Deutsch;
+  Fehlercodes (login.err.*/err.*) werden im Frontend lokalisiert, alle übrigen Server-Texte (error/message, Terminal-/RDP-/VNC-
+  Statuszeilen) übersetzt static/srvmsg.js (srvText/srvTermBytes), erzeugt von scripts/i18n/server-messages.py aus
+  scripts/i18n/server-messages.<lang>.json (Schlüssel = deutsches Original, Platzhalter {} gleich lassen). Neue Server-Meldung =
+  Eintrag in allen zehn Sprachdateien + Skript laufen lassen; `--check` (test/run.sh docs) meldet Lücken.
+  Zahlen, Größen (Basis 1024, KiB/MiB/GiB), Prozent und Dauern immer über static/fmt.js (numFmt/pctFmt/bytesFmt/durFmt/
+  uptimeFmt/metricFmt) – gleiche Schreibweise in App, Statusanzeige und Einzelfenster.
+- Systemzustand (seit v1.92.0): jede Prüfung in health.rs/ca.rs/peer.rs hat neben dem deutschen `detail`
+  (Mails, Protokoll) `parts` = [{code, vars}]; Oberfläche zeigt sie mit `hcText(c)` (i18n.js) als `hc.<code>`.
+  Neue Prüfung/neuer Text = Kennung + `hc.<code>` in allen elf Sprachen (Test API-I18N-02 prüft das).
+- Texte der Geräteerkennung (seit v1.92.3): Nachweise (`Evidence.source`), Varianten (`Variant.label/source`) und
+  Herstellerdaten (`Platform.detail`) bleiben deutsch im Server; app.js zeigt sie mit `srvText()`. Neuer deutscher
+  Text in av.rs/avvar.rs/avmore.rs/platforms.rs = Eintrag in scripts/i18n/server-messages.<lang>.json (alle 10 Dateien),
+  dann `python3 scripts/i18n/server-messages.py` (Test API-I18N-05 prüft Beispiele).
 - Neue UI-Texte: Schlüssel in allen elf Sprachen in i18n.js pflegen,
   statische Texte via data-i18n / data-i18n-ph / data-i18n-title.
 - Sidebar (app.js `Sidebar`): Breite (Splitter), ausblendbar (panel-left/
@@ -122,7 +134,8 @@ Ausnahme nur clientseitig: der kleine Player-Helfer für „Streams ansehen“ (
   maximieren/Doppelklick, schließen; localStorage avpilot_win_devices/_tab; unter 760 px immer maximiert).
   Reiter Geräte (#dev-pane-devices) und Discovery (#dev-pane-disc, nur Admins); openDevicesModal(tab),
   openDiscoveryModal() = Reiter Discovery, minimizeDevicesWindow() beim Öffnen einer Verbindung. Escape
-  schließt das Fenster NICHT. devLiveRefresh() alle 15 s: nur Baum + #dev-head-status (Formulare bleiben).
+  schließt das Fenster, wenn es den Fokus hat und kein Dialog offen ist (seit v1.90, closeTopModal). Jeder Dialog
+  (.modal) bekommt beim Start oben rechts ein X (.modal-x, data-close), außer Anmeldung/Passwortwechsel/Assistent. devLiveRefresh() alle 15 s: nur Baum + #dev-head-status (Formulare bleiben).
   desktop.js leitet Tasten aus .app-window/.modal-backdrop nicht an RDP/VNC weiter.
 - Geräteansicht im Hauptfenster (seit v1.48): Tab-Typ „dev“ (addTab, entry.devId/reload, je Gerät einmal), openDeviceView(d)/
   renderDeviceView() in app.js; öffnet über den Aktivitäts-Knopf/Strg+I der Seitenleisten-Zeile (Klick verbindet weiter, nur
@@ -146,6 +159,12 @@ Ausnahme nur clientseitig: der kleine Player-Helfer für „Streams ansehen“ (
   nicht überwachte Geräte prüft der Poller per reach_check() (TCP auf Zugangsport, services, 80/443/22/23;
   Connection refused = erreichbar) alle check_interval() ≤ REACH_INTERVAL 60 s → status.reach_ok,
   KEINE alerts::process/Mails, App-Log nur Info.
+- Alarm-Zeichen je Gerät (seit v1.91): GET /api/devices und /api/devices/{id} liefern `alarm` {level crit|warn|ack|"", crit,
+  warn, unacked} aus MonitorDb::open_alarms_by_device (alerts::AlarmSum: ack = alle offenen Alarme quittiert). Frontend
+  devAlarm/devAlarmMark/devAlarmText (.alarm-mark crit/warn/ack, Farbe --ack) NEBEN dem Status-Punkt (Punkt = nur Erreichbarkeit).
+  Statusanzeige: statusboard::dev_level (crit bei unquittiertem kritischem Alarm oder down ohne quittierten down-Alarm, warn,
+  ack, ok) → Gerät `level`, Schnittstellen/Gesamt aus den Gerätestufen; Widgets groups/standards liefern `level`/`acked`.
+  POST /api/alerts/{id}/ack prüft das Gerät danach sofort (devices::recheck_after_ack, claim_poll, max. 30 s) → `rechecked`.
 - Browser-Kompat: nur Standards ES2020+; Fullscreen mit WebKit-Fallback;
   Clipboard mit Prompt-Fallback; keine polyfill-pflichtigen APIs.
 
@@ -474,4 +493,9 @@ Ausnahme nur clientseitig: der kleine Player-Helfer für „Streams ansehen“ (
 - `Session` (ssh2) ist `Send` aber nicht `Sync` → nie über Threads teilen;
   jede Terminal-Sitzung/Tunnel/SFTP-Anfrage nutzt eine eigene Session.
 - Fehler: `anyhow` im Backend; HTTP-Fehler als JSON `{"error": "..."}` (deutsch).
-- Lizenzheader/Lizenz (GPL-3.0) beibehalten; Third-Party-Lizenzen in README.md pflegen.
+- Lizenzheader/Lizenz (GPL-3.0) beibehalten; Third-Party-Lizenzen in README.md pflegen. Nach jeder Änderung an
+  Cargo.lock (neue/aktualisierte Crates) oder static/vendor: `python3 scripts/third-party-licenses.py` ausführen und
+  THIRD-PARTY-LICENSES.txt mit einchecken (CI-Job „Format + Clippy“ prüft mit `--check`; ein reiner Versionssprung von
+  AV Pilot ändert den Fingerabdruck nicht). Die Datei ist per include_str! eingebaut (GET /third-party-licenses.txt, öffentlich),
+  liegt im Image unter /licenses/ und in den Paketen unter /usr/share/doc/av-pilot/. Neue Datei in static/vendor = Lizenztext
+  daneben legen und in VENDOR im Skript eintragen.

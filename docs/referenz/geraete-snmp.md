@@ -1,6 +1,6 @@
 # Geräte, SNMP und AV-Standards
 
-Technische Details zu Inventar, Erkennung, Traps und Monitoring-Datenbank. Die Bedienung zeigen die [Anleitungen](../README.md#anleitungen).
+Technische Details zu Inventar, Erkennung, Traps und Überwachungsdatenbank. Die Bedienung zeigen die [Anleitungen](../README.md#anleitungen).
 
 
 Die Discovery erkennt AV-Geräte und übernimmt sie in ein **Geräte-Inventar**
@@ -146,7 +146,7 @@ werden nie gekürzt; dann sind nur neue Geräte gesperrt, beim Start steht eine 
   Auth/Priv). Standardmäßig werden nur **verifizierte** Traps gespeichert (Community bzw.
   v3-Benutzer eines Geräts im Inventar oder globale Trap-Community); Informs werden nur
   verifizierten Absendern bestätigt. Ratenbegrenzung 20/s pro Quelle, 500/s gesamt; Traps
-  liegen in der Monitoring-Datenbank (siehe unten). Für den Standardport 162 in Docker
+  liegen in der Überwachungsdatenbank (siehe unten). Für den Standardport 162 in Docker
   `-p 162:1162/udp` veröffentlichen.
 - **Trap-Einstellungen** (nur Admins) öffnen Sie in der Trap-Ansicht über **Einstellungen**:
   globale Trap-Community, „Auch nicht verifizierte Traps speichern“, Anzeige von Empfangsport
@@ -160,7 +160,7 @@ werden nie gekürzt; dann sind nur neue Geräte gesperrt, beim Start steht eine 
   STARTTLS/TLS/ohne, Absender, Benutzer und Passwort (verschlüsselt im Team-Tresor, write-only),
   Zertifikatsprüfung abschaltbar; Test-Mail optional an einen eigenen Empfänger. Wird von der
   Trap-Benachrichtigung genutzt.
-- **Monitoring-Datenbank (SQLite):** alle periodisch erfassten Daten – jede Geräteabfrage
+- **Überwachungsdatenbank (SQLite):** alle periodisch erfassten Daten – jede Geräteabfrage
   (Status, SNMP/TCP, Schnittstellen, Antwortzeit) und alle Traps – liegen in der eingebetteten
   Datenbank `data/monitoring.db` (WAL-Modus, kein zusätzlicher Dienst). Stündlich werden
   Rohwerte zu Stundenwerten verdichtet und Daten außerhalb der Aufbewahrungsfristen gelöscht
@@ -296,7 +296,7 @@ Controller abgestürzte Container nicht zuverlässig neu startet, überwacht sic
 ## Active-Active-Redundanz (zweiter Align Controller)
 
 Zwei AV-Pilot-Instanzen auf zwei Align Controllern laufen gleichzeitig. Jede fragt alle Geräte
-selbst ab, empfängt Traps und führt ihre eigene Monitoring-Datenbank. Fällt ein Controller aus,
+selbst ab, empfängt Traps und führt ihre eigene Überwachungsdatenbank. Fällt ein Controller aus,
 überwacht der andere ohne Umschalten weiter.
 
 **Einrichten** (Schritt für Schritt mit Bildern: [Anleitung 13](../anleitungen/13-active-active.md))**:** Auf beiden Knoten `PEER_URL` auf die Adresse des jeweils anderen setzen

@@ -59,7 +59,7 @@ Alle Funktionen von AV Pilot im Detail. Schritt-für-Schritt-Anleitungen stehen 
 
 ## Oberfläche
 - Sprachen **Deutsch, Englisch, Französisch, Italienisch, Polnisch, Spanisch, Tschechisch, Dänisch, Schwedisch, Finnisch, Niederländisch** (fest je Benutzer oder automatisch nach Browser-Sprache; auch die F1-Hilfe mit ihren Bildern).
-- **Nutzermenü** in der Kopfleiste: Darstellung hell, dunkel oder wie System und **Barrierefreiheits-Modus** (hohe Kontraste, deutliche Fokusrahmen, Terminal für Screenreader, größere Klickflächen, keine Animationen); Sprache und Darstellung pro Benutzer am Konto (auch unter Hilfe → Persönlich); einheitliche [Lucide](https://lucide.dev)-Icons.
+- **Benutzermenü** in der Kopfleiste: Darstellung hell, dunkel oder wie System und **Barrierefreiheits-Modus** (hohe Kontraste, deutliche Fokusrahmen, Terminal für Screenreader, größere Klickflächen, keine Animationen); Sprache und Darstellung pro Benutzer am Konto; einheitliche [Lucide](https://lucide.dev)-Icons.
 - **Passwortfelder** mit Auge (Klartext höchstens 30 Sekunden) und sofortigem Vergleich der Wiederholung (✓/✗).
 - Seitenleiste in der Breite verstellbar, ausblendbar, links oder rechts andockbar.
 - Vollständig per **Tastatur** bedienbar; eingebaute Anleitung per **F1**.
@@ -67,7 +67,7 @@ Alle Funktionen von AV Pilot im Detail. Schritt-für-Schritt-Anleitungen stehen 
 
 ## Installation und Betrieb
 - **Linux-Pakete** (.deb, .rpm, .tar.gz) mit systemd-Dienst und **Container-Image** `ghcr.io/traxpoint/av-pilot` (linux/amd64, mit cosign signiert) zu jedem Release ([Anleitung 28](../anleitungen/28-installation-linux.md)). Auf den NETGEAR Align Controller kommt AV Pilot nur über den NETGEAR Align AppHub ([Anleitung 29](../anleitungen/29-align-apphub.md)).
-- **Reverse Proxy:** Oberfläche unter einem Unterpfad (`BASE_PATH` oder `X-Forwarded-Prefix`); `/health` als einfache Lebendprüfung, `/healthz` mit ausführlichem Zustand.
+- **Reverse Proxy:** Oberfläche unter einem Unterpfad (`BASE_PATH` oder `X-Forwarded-Prefix`); `/health` als einfache Lebendprüfung, `/healthz` mit dem Zustand der Prüfungen (Einzelheiten nur für angemeldete Admins).
 - **Ohne Host-Netz** (`NETWORK_MODE`): erkennt Container-Netze selbst, überspringt dann die Multicast-Erkennung und zeigt einen Hinweis.
 
 ---

@@ -2,7 +2,7 @@
 
 AV Pilot fragt jedes überwachte Gerät in einem festen Intervall ab, per **SNMP** (Zustand, Uptime,
 Schnittstellen) und/oder per **TCP-Prüfung** (ist ein Port offen?). Jedes Ergebnis landet in der
-[Monitoring-Datenbank](07-datenbank-wartung.md); daraus entstehen Status im Gerätebaum,
+[Überwachungsdatenbank](07-datenbank-wartung.md); daraus entstehen Status im Gerätebaum,
 Verfügbarkeit, Ausfälle und Antwortzeiten. Einrichten dürfen das nur Admins.
 
 Voraussetzung: Das Gerät steht im Inventar ([Anleitung 3](03-geraet-anlegen.md) oder

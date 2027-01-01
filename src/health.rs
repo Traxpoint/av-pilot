@@ -28,7 +28,7 @@ use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicUsize, Ordering}
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use axum::extract::{ConnectInfo, State};
+use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
@@ -360,14 +360,42 @@ pub struct Check {
     pub name: &'static str,
     /// ok | warn | fail
     pub level: &'static str,
+    /// Deutscher Text für Mails, Protokoll und ältere Oberflächen
     pub detail: String,
+    /// Übersetzbare Bausteine (seit v1.92.0): die Oberfläche zeigt `hc.<code>` mit den
+    /// Werten in der Sprache des Benutzers, mehrere Teile mit „; “ verbunden
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub parts: Vec<Part>,
 }
 
-fn check(name: &'static str, level: &'static str, detail: impl Into<String>) -> Check {
+/// Ein übersetzbarer Baustein eines Prüfergebnisses.
+#[derive(Debug, Clone, Serialize)]
+pub struct Part {
+    pub code: &'static str,
+    pub vars: serde_json::Value,
+}
+
+pub fn part(code: &'static str, vars: serde_json::Value) -> Part {
+    Part { code, vars }
+}
+
+/// Fehlertext als Anhang „: …“ (leer, wenn keiner da ist)
+fn err_suffix(e: Option<String>) -> String {
+    e.map(|e| format!(": {e}")).unwrap_or_default()
+}
+
+fn check(
+    name: &'static str,
+    level: &'static str,
+    code: &'static str,
+    vars: serde_json::Value,
+    detail: impl Into<String>,
+) -> Check {
     Check {
         name,
         level,
         detail: detail.into(),
+        parts: vec![part(code, vars)],
     }
 }
 
@@ -376,81 +404,117 @@ pub fn evaluate(state: &AppState) -> Vec<Check> {
     let h = get();
     let mut out = Vec::new();
     let up = now() - h.started;
+    let none = || json!({});
     // Poller
     match beat_age("poller") {
         Some(a) if a.as_secs() <= 90 => out.push(check(
             "poller",
             "ok",
+            "poller.ok",
+            json!({"s": a.as_secs()}),
             format!("letzter Durchlauf vor {} s", a.as_secs()),
         )),
         Some(a) => out.push(check(
             "poller",
             "fail",
+            "poller.stale",
+            json!({"s": a.as_secs()}),
             format!("Geräteabfrage ohne Lebenszeichen seit {} s", a.as_secs()),
         )),
-        None if up < 60 => out.push(check("poller", "ok", "startet")),
-        None => out.push(check("poller", "fail", "Geräteabfrage läuft nicht")),
+        None if up < 60 => out.push(check("poller", "ok", "starting", none(), "startet")),
+        None => out.push(check(
+            "poller",
+            "fail",
+            "poller.down",
+            none(),
+            "Geräteabfrage läuft nicht",
+        )),
     }
     // Trap-Empfänger
     let expected = h.traps_expected.load(Ordering::SeqCst);
     if expected == 0 {
-        out.push(check("traps", "ok", "abgeschaltet (SNMP_TRAP=off)"));
+        out.push(check(
+            "traps",
+            "ok",
+            "traps.off",
+            none(),
+            "abgeschaltet (SNMP_TRAP=off)",
+        ));
     } else {
         let n = state.devices.trap_listeners.lk().len();
         let err = state.devices.trap_error.lk().clone();
+        let e = err_suffix(err);
         if n >= expected {
-            out.push(check("traps", "ok", format!("{n} Empfänger aktiv")));
+            out.push(check(
+                "traps",
+                "ok",
+                "traps.ok",
+                json!({"n": n}),
+                format!("{n} Empfänger aktiv"),
+            ));
         } else if up < 60 {
-            out.push(check("traps", "ok", "startet"));
+            out.push(check("traps", "ok", "starting", none(), "startet"));
         } else if n == 0 {
             out.push(check(
                 "traps",
                 "fail",
-                format!(
-                    "kein Trap-Empfänger aktiv{}",
-                    err.map(|e| format!(": {e}")).unwrap_or_default()
-                ),
+                "traps.none",
+                json!({"e": e}),
+                format!("kein Trap-Empfänger aktiv{e}"),
             ));
         } else {
             out.push(check(
                 "traps",
                 "warn",
-                format!(
-                    "{n} von {expected} Empfängern aktiv{}",
-                    err.map(|e| format!(": {e}")).unwrap_or_default()
-                ),
+                "traps.partial",
+                json!({"n": n, "expected": expected, "e": e}),
+                format!("{n} von {expected} Empfängern aktiv{e}"),
             ));
         }
     }
     // Datenbanken
     if state.devices.inv.in_memory() {
+        let err = state.devices.inv.error();
         out.push(check(
             "inventory_db",
             "fail",
-            state
-                .devices
-                .inv
-                .error()
-                .unwrap_or_else(|| "Inventar-Datenbank nur im Arbeitsspeicher".into()),
+            "inv.memory",
+            json!({"e": err_suffix(err.clone())}),
+            err.unwrap_or_else(|| "Inventar-Datenbank nur im Arbeitsspeicher".into()),
         ));
     } else {
-        out.push(check("inventory_db", "ok", "inventory.db"));
+        out.push(check(
+            "inventory_db",
+            "ok",
+            "file",
+            json!({"f": "inventory.db"}),
+            "inventory.db",
+        ));
     }
     if state.devices.db.is_in_memory() {
         out.push(check(
             "monitoring_db",
             "fail",
+            "mon.memory",
+            none(),
             "Monitoring-Datenbank nur im Arbeitsspeicher – Verlauf geht beim Neustart verloren",
         ));
     } else {
-        out.push(check("monitoring_db", "ok", "monitoring.db"));
+        out.push(check(
+            "monitoring_db",
+            "ok",
+            "file",
+            json!({"f": "monitoring.db"}),
+            "monitoring.db",
+        ));
     }
     // Speicherplatz
     match crate::monitoring::disk_space(&state.data_dir) {
         Some((free, total)) if total > 0 => {
             let pct = free as f64 * 100.0 / total as f64;
             let mb = free / 1_048_576;
-            let detail = format!("{mb} MB frei ({pct:.1} %)");
+            let pct_s = format!("{pct:.1}");
+            let detail = format!("{mb} MB frei ({pct_s} %)");
             let level = if pct < 1.0 || mb < 100 {
                 "fail"
             } else if pct < 5.0 || mb < 500 {
@@ -458,50 +522,67 @@ pub fn evaluate(state: &AppState) -> Vec<Check> {
             } else {
                 "ok"
             };
-            out.push(check("disk", level, detail));
+            out.push(check(
+                "disk",
+                level,
+                "disk.free",
+                json!({"mb": mb, "pct": pct_s}),
+                detail,
+            ));
         }
-        _ => out.push(check("disk", "ok", "unbekannt")),
+        _ => out.push(check("disk", "ok", "unknown", none(), "unbekannt")),
     }
     // Uhr
     let t = now();
     let c = h.clock.lk().clone();
+    let src = c.source.clone().unwrap_or_default();
     if t < CLOCK_MIN {
         out.push(check(
             "clock",
             "fail",
+            "clock.implausible",
+            none(),
             "Systemuhr unplausibel (vor dem Mindestdatum) – NTP am Align Controller einschalten",
         ));
     } else if let Some(off) = c.offset_s.filter(|o| o.abs() > CLOCK_MAX_OFFSET) {
         out.push(check(
             "clock",
             "warn",
-            format!(
-                "Uhr weicht {off:+.0} s von {} ab – NTP am Align Controller einschalten",
-                c.source.unwrap_or_default()
-            ),
+            "clock.off_warn",
+            json!({"off": format!("{off:+.0}"), "src": src}),
+            format!("Uhr weicht {off:+.0} s von {src} ab – NTP am Align Controller einschalten"),
         ));
-    } else if let Some((at, j)) = c.last_jump.filter(|(at, _)| t - at < 3600) {
-        let _ = at;
+    } else if let Some((_, j)) = c.last_jump.filter(|(at, _)| t - at < 3600) {
         out.push(check(
             "clock",
             "warn",
+            "clock.jump",
+            json!({"j": format!("{j:+}")}),
             format!("Zeitsprung von {j:+} s in der letzten Stunde"),
         ));
     } else if let Some(off) = c.offset_s {
         out.push(check(
             "clock",
             "ok",
-            format!("Abweichung {off:+.1} s ({})", c.source.unwrap_or_default()),
+            "clock.off_ok",
+            json!({"off": format!("{off:+.1}"), "src": src}),
+            format!("Abweichung {off:+.1} s ({src})"),
+        ));
+    } else if let Some(e) = c.error {
+        out.push(check(
+            "clock",
+            "ok",
+            "clock.unchecked_err",
+            json!({"e": e}),
+            format!("nicht geprüft: {e}"),
         ));
     } else {
         out.push(check(
             "clock",
             "ok",
-            c.error
-                .map(|e| format!("nicht geprüft: {e}"))
-                .unwrap_or_else(|| {
-                    "nicht geprüft (CLOCK_NTP_SERVER oder HEARTBEAT_URL setzen)".into()
-                }),
+            "clock.unchecked",
+            none(),
+            "nicht geprüft (CLOCK_NTP_SERVER oder HEARTBEAT_URL setzen)",
         ));
     }
     // Neustarts von Tasks
@@ -513,31 +594,46 @@ pub fn evaluate(state: &AppState) -> Vec<Check> {
         .map(|(n, ti)| format!("{n}: {}", ti.last_reason.clone().unwrap_or_default()))
         .collect();
     if recent.is_empty() {
-        out.push(check("tasks", "ok", "alle Hintergrund-Tasks laufen"));
+        out.push(check(
+            "tasks",
+            "ok",
+            "tasks.ok",
+            none(),
+            "alle Hintergrund-Tasks laufen",
+        ));
     } else {
+        let list = recent.join("; ");
         out.push(check(
             "tasks",
             "warn",
-            format!("neu gestartet: {}", recent.join("; ")),
+            "tasks.restarted",
+            json!({"list": list}),
+            format!("neu gestartet: {list}"),
         ));
     }
     // Benachrichtigungs-Warteschlange
     // ohne Warten auf die Datenbank (VACUUM/Wartung blockiert sonst /healthz und den Partner-Heartbeat)
     let (ob, used_bytes) = state.devices.db.quick_stats();
     match ob.oldest_pending {
-        Some(oldest) if t - oldest > 900 => out.push(check(
-            "notify",
-            "warn",
-            format!(
-                "{} Benachrichtigung(en) warten seit {} min{}",
-                ob.pending,
-                (t - oldest) / 60,
-                ob.last_error.map(|e| format!(": {e}")).unwrap_or_default()
-            ),
-        )),
+        Some(oldest) if t - oldest > 900 => {
+            let e = err_suffix(ob.last_error.clone());
+            let min = (t - oldest) / 60;
+            out.push(check(
+                "notify",
+                "warn",
+                "notify.waiting",
+                json!({"n": ob.pending, "min": min, "e": e}),
+                format!(
+                    "{} Benachrichtigung(en) warten seit {min} min{e}",
+                    ob.pending
+                ),
+            ))
+        }
         _ if ob.failed_24h > 0 => out.push(check(
             "notify",
             "warn",
+            "notify.failed",
+            json!({"n": ob.failed_24h}),
             format!(
                 "{} Benachrichtigung(en) in 24 h endgültig gescheitert",
                 ob.failed_24h
@@ -546,6 +642,8 @@ pub fn evaluate(state: &AppState) -> Vec<Check> {
         _ => out.push(check(
             "notify",
             "ok",
+            "notify.ok",
+            json!({"sent": ob.sent_24h, "pending": ob.pending}),
             format!("{} zugestellt in 24 h, {} wartend", ob.sent_24h, ob.pending),
         )),
     }
@@ -561,34 +659,52 @@ pub fn evaluate(state: &AppState) -> Vec<Check> {
         out.push(check(
             "db_size",
             level,
+            "dbsize",
+            json!({"used": used, "max": max_mb}),
             format!("{used} von {max_mb} MB belegt"),
         ));
     }
     // Eigene Zertifizierungsstelle: Ablauf (seit v1.50.0)
     let ssh_exp = crate::sshca::expiring_hosts(&state.data_dir);
+    let ssh_part = || part("sshca.hosts_expiring", json!({"list": ssh_exp.join(", ")}));
     match crate::ca::health(&state.data_dir) {
-        Some((level, detail)) if ssh_exp.is_empty() => out.push(check("certs", level, detail)),
-        Some((_, detail)) => out.push(check(
-            "certs",
-            "warn",
-            format!(
-                "{detail}; SSH-Host-Zertifikate laufen bald ab: {}",
-                ssh_exp.join(", ")
-            ),
-        )),
-        None if !ssh_exp.is_empty() => out.push(check(
-            "certs",
-            "warn",
-            format!(
+        Some((level, detail, parts)) if ssh_exp.is_empty() => out.push(Check {
+            name: "certs",
+            level,
+            detail,
+            parts,
+        }),
+        Some((_, detail, mut parts)) => {
+            parts.push(ssh_part());
+            out.push(Check {
+                name: "certs",
+                level: "warn",
+                detail: format!(
+                    "{detail}; SSH-Host-Zertifikate laufen bald ab: {}",
+                    ssh_exp.join(", ")
+                ),
+                parts,
+            })
+        }
+        None if !ssh_exp.is_empty() => out.push(Check {
+            name: "certs",
+            level: "warn",
+            detail: format!(
                 "SSH-Host-Zertifikate laufen bald ab: {}",
                 ssh_exp.join(", ")
             ),
-        )),
+            parts: vec![ssh_part()],
+        }),
         None => {}
     }
     // Partner (Active-Active, seit v1.40.0)
-    if let Some((level, detail)) = crate::peer::health_check() {
-        out.push(check("peer", level, detail));
+    if let Some((level, detail, parts)) = crate::peer::health_check() {
+        out.push(Check {
+            name: "peer",
+            level,
+            detail,
+            parts,
+        });
     }
     // Heartbeat
     let hb = h.heartbeat.lk().clone();
@@ -602,15 +718,25 @@ pub fn evaluate(state: &AppState) -> Vec<Check> {
                 out.push(check(
                     "heartbeat",
                     "warn",
+                    "hb.fail",
+                    json!({"e": e}),
                     format!("Heartbeat fehlgeschlagen: {e}"),
                 ))
             }
             (Some(ok), _) => out.push(check(
                 "heartbeat",
                 "ok",
+                "hb.ok",
+                json!({"s": t - ok}),
                 format!("letzter Heartbeat vor {} s", t - ok),
             )),
-            _ => out.push(check("heartbeat", "ok", "noch kein Heartbeat")),
+            _ => out.push(check(
+                "heartbeat",
+                "ok",
+                "hb.none",
+                none(),
+                "noch kein Heartbeat",
+            )),
         }
     }
     out
@@ -631,16 +757,16 @@ fn overall(checks: &[Check]) -> &'static str {
 }
 
 /// `GET /healthz` (öffentlich, Docker-HEALTHCHECK): 200 bei ok/warn, 503 wenn eine
-/// Prüfung fehlschlägt. Details nur für Aufrufe vom Container selbst (Loopback) oder
-/// angemeldete Admins.
+/// Prüfung fehlschlägt. Details nur für angemeldete Admins; ohne Anmeldung gibt es
+/// nur Zustand und Namen der Prüfungen – auch für Aufrufe vom Gerät selbst, denn
+/// hinter einem vorgeschalteten Proxy kommt jede Anfrage von dort.
 pub async fn healthz(
     State(state): State<Arc<AppState>>,
-    ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: axum::http::HeaderMap,
 ) -> Response {
     let checks = evaluate(&state);
     let status = overall(&checks);
-    let detail = peer.ip().is_loopback() || crate::api::require_admin_pub(&state, &headers).is_ok();
+    let detail = crate::api::require_admin_pub(&state, &headers).is_ok();
     let code = if status == "fail" {
         StatusCode::SERVICE_UNAVAILABLE
     } else {

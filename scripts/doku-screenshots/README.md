@@ -52,6 +52,18 @@ BASE=http://localhost:8081/ node scripts/doku-screenshots/login_help.js de   # b
 python3 scripts/doku-screenshots/optimize.py static/help/de 1200
 ```
 
+### Übersicht, Suche und Mehrfachauswahl (Anleitung 36, F1-Anleitung „ux“)
+
+```bash
+# je Sprache: static/help/<lang>/ux-home.png, ux-search.png, ux-bulk.png; de/en zusätzlich docs/bilder/96–98
+node scripts/doku-screenshots/v_ux.js de        # bzw. en, fr, it, pl, es, cs, da, sv, fi, nl
+python3 scripts/doku-screenshots/optimize.py static/help/de 1200
+python3 scripts/doku-screenshots/optimize.py docs/bilder
+```
+
+Das Skript lädt das Demo-Szenario „Leitstelle“. Für Bild 1 und 3 sollte mindestens ein Gerät einen
+offenen, nicht quittierten Alarm haben (Szenario bei Bedarf entfernen und neu laden).
+
 ### Anleitungen zu Umgebungsvariablen (Schaubilder und Systemzustand)
 
 ```bash

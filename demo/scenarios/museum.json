@@ -4,18 +4,34 @@
   "title": {
     "de": "Museum / Ausstellung",
     "en": "Museum / exhibition",
-    "fr": "Musée / exposition"
+    "fr": "Musée / exposition",
+    "it": "Museo / mostra",
+    "pl": "Muzeum / wystawa",
+    "es": "Museo / exposición",
+    "cs": "Muzeum / výstava",
+    "da": "Museum / udstilling",
+    "sv": "Museum / utställning",
+    "fi": "Museo / näyttely",
+    "nl": "Museum / tentoonstelling"
   },
   "summary": {
     "de": "„Museum für Stadtgeschichte“ (fiktiv): Medienstationen als eigener Standard, Projektoren, Show-Steuerung per OSC, Ausstellungslicht über sACN-Nodes, Dante-Lautsprecher in den Räumen, Lightware-Umschalter im Kinosaal und PoE-Switches. Geöffnet Di–So 10–18 Uhr, donnerstags bis 21 Uhr.",
     "en": "“Museum of City History” (fictitious): media stations as a custom standard, projectors, OSC show control, exhibition lighting via sACN nodes, Dante speakers in the galleries, Lightware switcher in the cinema and PoE switches. Open Tue–Sun 10 am–6 pm, Thursdays until 9 pm.",
-    "fr": "« Musée d'histoire de la ville » (fictif) : bornes multimédia comme standard personnalisé, projecteurs, conduite de show OSC, éclairage d'exposition via nœuds sACN, haut-parleurs Dante dans les salles, sélecteur Lightware au cinéma et switchs PoE. Ouvert du mar. au dim. de 10 h à 18 h, jeudi jusqu'à 21 h."
+    "fr": "« Musée d'histoire de la ville » (fictif) : bornes multimédia comme standard personnalisé, projecteurs, conduite de show OSC, éclairage d'exposition via nœuds sACN, haut-parleurs Dante dans les salles, sélecteur Lightware au cinéma et switchs PoE. Ouvert du mar. au dim. de 10 h à 18 h, jeudi jusqu'à 21 h.",
+    "it": "“Museo di storia cittadina” (fittizio): postazioni multimediali come standard proprio, proiettori, show control OSC, illuminazione espositiva tramite nodi sACN, altoparlanti Dante nelle sale, switcher Lightware nel cinema e switch PoE. Aperto mar–dom 10–18, il giovedì fino alle 21.",
+    "pl": "„Muzeum Historii Miasta” (fikcyjne): stanowiska multimedialne jako własny standard, projektory, sterowanie pokazem OSC, oświetlenie ekspozycji przez węzły sACN, głośniki Dante w salach, przełącznik Lightware w kinie i przełączniki PoE. Otwarte wt–nd 10–18, w czwartki do 21.",
+    "es": "«Museo de Historia de la Ciudad» (ficticio): puestos multimedia como estándar propio, proyectores, control de espectáculos OSC, iluminación expositiva mediante nodos sACN, altavoces Dante en las salas, switcher Lightware en el cine y switches PoE. Abierto de martes a domingo de 10 a 18 h, los jueves hasta las 21 h.",
+    "cs": "„Muzeum dějin města“ (smyšlené): multimediální stanice jako vlastní standard, projektory, řízení show OSC, výstavní osvětlení přes uzly sACN, reproduktory Dante v sálech, přepínač Lightware v kině a switche PoE. Otevřeno út–ne 10–18 h, ve čtvrtek do 21 h.",
+    "da": "»Byhistorisk Museum« (fiktivt): mediestationer som egen standard, projektorer, OSC-showstyring, udstillingslys via sACN-noder, Dante-højttalere i salene, Lightware-switcher i biografen og PoE-switche. Åbent tirs–søn 10–18, torsdag til 21.",
+    "sv": "”Stadshistoriska museet” (fiktivt): mediestationer som egen standard, projektorer, OSC-showstyrning, utställningsljus via sACN-noder, Dante-högtalare i salarna, Lightware-växel i biografen och PoE-switchar. Öppet tis–sön 10–18, torsdagar till 21.",
+    "fi": "”Kaupunkihistorian museo” (kuvitteellinen): mediapisteet omana standardina, projektorit, OSC-show-ohjaus, näyttelyvalaistus sACN-solmujen kautta, Dante-kaiuttimet saleissa, Lightware-kytkin elokuvasalissa ja PoE-kytkimet. Avoinna ti–su 10–18, torstaisin klo 21 asti.",
+    "nl": "„Museum voor Stadsgeschiedenis” (fictief): mediastations als eigen standaard, projectoren, OSC-showbesturing, tentoonstellingslicht via sACN-nodes, Dante-luidsprekers in de zalen, Lightware-switcher in de bioscoop en PoE-switches. Open di–zo 10–18 uur, donderdag tot 21 uur."
   },
   "group": "Demo Museum Stadtgeschichte",
   "pattern": "museum",
   "interval": 300,
   "conn_groups": [
-    { "key": "aus", "name": "Museum Stadtgeschichte · Ausstellungstechnik", "color": "#a16207" }
+    { "key": "aus", "name": "Demo Museum Stadtgeschichte / Ausstellungstechnik", "color": "#a16207" }
   ],
   "connections": [
     { "name": "Show-Steuerung", "group": "aus", "protocol": "vnc", "host": "10.206.10.10", "username": "" },

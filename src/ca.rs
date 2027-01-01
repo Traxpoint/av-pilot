@@ -2341,70 +2341,107 @@ pub fn spawn_renewal(state: Arc<AppState>) {
 // ---------------------------------------------------------------------------
 
 /// Prüfung `certs`: None = keine CA. Nur ok/warn (Ablauf führt nie zu /healthz 503).
-pub fn health(data_dir: &Path) -> Option<(&'static str, String)> {
+pub fn health(data_dir: &Path) -> Option<(&'static str, String, Vec<crate::health::Part>)> {
+    use crate::health::part;
+    use serde_json::json;
     let m = load(data_dir);
     if !m.exists() {
         return None;
     }
     let t = now();
     let mut warn = Vec::new();
-    for (what, c) in [("Root-CA", &m.root), ("Zwischen-CA", &m.intermediate)] {
+    let mut parts = Vec::new();
+    for (what, kind, c) in [
+        ("Root-CA", "root", &m.root),
+        ("Zwischen-CA", "int", &m.intermediate),
+    ] {
         if let Some(c) = c {
             let left = (c.not_after - t) / DAY;
             if left < 0 {
                 warn.push(format!("{what} abgelaufen"));
+                parts.push(part(
+                    if kind == "root" {
+                        "ca.root_expired"
+                    } else {
+                        "ca.int_expired"
+                    },
+                    json!({}),
+                ));
             } else if left < CA_WARN_DAYS {
                 warn.push(format!("{what} läuft in {left} Tagen ab"));
+                parts.push(part(
+                    if kind == "root" {
+                        "ca.root_expires"
+                    } else {
+                        "ca.int_expires"
+                    },
+                    json!({"d": left}),
+                ));
             }
         }
     }
     if m.app_cert {
         if let Some(e) = &m.app_error {
             warn.push(format!("App-Zertifikat: {e}"));
+            parts.push(part("ca.app_error", json!({"e": e})));
         }
     }
     if let Some(e) = &m.crl_error {
         warn.push(e.clone());
+        parts.push(part("raw", json!({"t": e})));
     }
     if m.root_crl_next > 0 && root_key_present(data_dir) {
         let left = (m.root_crl_next - t) / DAY;
         if m.root_crl_next < t {
             warn.push("Sperrliste der Root abgelaufen – mit der Passphrase erneuern".into());
+            parts.push(part("ca.rootcrl_expired", json!({})));
         } else if left < ROOT_CRL_WARN_DAYS {
             warn.push(format!(
                 "Sperrliste der Root läuft in {left} Tagen ab – mit der Passphrase erneuern"
             ));
+            parts.push(part("ca.rootcrl_expires", json!({"d": left})));
         }
     }
-    let soon: Vec<String> = m
+    let soon: Vec<(String, i64)> = m
         .issued
         .iter()
         .filter(|i| {
             i.source != "app" && i.revoked_at.is_none() && i.not_after - t < WARN_DAYS * DAY
         })
-        .map(|i| {
-            let left = (i.not_after - t) / DAY;
-            if left < 0 {
-                format!("{} (abgelaufen)", i.common_name)
-            } else {
-                format!("{} ({left} Tage)", i.common_name)
-            }
-        })
+        .map(|i| (i.common_name.clone(), (i.not_after - t) / DAY))
         .collect();
     if !soon.is_empty() {
-        warn.push(format!("Zertifikate laufen ab: {}", soon.join(", ")));
+        let list: Vec<String> = soon
+            .iter()
+            .map(|(cn, left)| {
+                if *left < 0 {
+                    format!("{cn} (abgelaufen)")
+                } else {
+                    format!("{cn} ({left} Tage)")
+                }
+            })
+            .collect();
+        warn.push(format!("Zertifikate laufen ab: {}", list.join(", ")));
+        for (cn, left) in &soon {
+            if *left < 0 {
+                parts.push(part("ca.cert_expired", json!({"cn": cn})));
+            } else {
+                parts.push(part("ca.cert_expires", json!({"cn": cn, "d": left})));
+            }
+        }
     }
     if warn.is_empty() {
+        let until = date(m.intermediate.as_ref().map(|c| c.not_after).unwrap_or(0));
         Some((
             "ok",
             format!(
-                "{} ausgestellt, Zwischen-CA gültig bis {}",
-                m.issued.len(),
-                date(m.intermediate.as_ref().map(|c| c.not_after).unwrap_or(0))
+                "{} ausgestellt, Zwischen-CA gültig bis {until}",
+                m.issued.len()
             ),
+            vec![part("ca.ok", json!({"n": m.issued.len(), "date": until}))],
         ))
     } else {
-        Some(("warn", warn.join("; ")))
+        Some(("warn", warn.join("; "), parts))
     }
 }
 
@@ -3580,7 +3617,7 @@ mod tests {
         assert_eq!(health(&d).unwrap().0, "ok");
         // bald ablaufendes Gerätezertifikat → Warnung
         issue(&d, "kurz", &["10.0.0.9".into()], "server", 10, "admin").unwrap();
-        let (lvl, detail) = health(&d).unwrap();
+        let (lvl, detail, _) = health(&d).unwrap();
         assert_eq!(lvl, "warn");
         assert!(detail.contains("kurz"), "{detail}");
         let _ = std::fs::remove_dir_all(&d);

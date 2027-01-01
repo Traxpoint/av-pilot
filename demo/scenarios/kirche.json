@@ -4,18 +4,34 @@
   "title": {
     "de": "Kirche / Gemeindezentrum",
     "en": "House of worship",
-    "fr": "Lieu de culte"
+    "fr": "Lieu de culte",
+    "it": "Luogo di culto",
+    "pl": "Kościół",
+    "es": "Lugar de culto",
+    "cs": "Kostel",
+    "da": "Kirke",
+    "sv": "Kyrka",
+    "fi": "Kirkko",
+    "nl": "Kerk"
   },
   "summary": {
     "de": "Kirche und Gemeindezentrum „St. Lukas Neustadt“ (fiktiv): Dante-Mischpult mit Stageboxen, Funkmikrofon-Empfänger, NDI-Kameras und Streaming-Encoder für den Livestream, Projektion, Lichtpult mit sACN-Nodes, Induktionsschleife und AirPlay im Gemeindesaal. Spitzen Sonntagvormittag und Mittwochabend.",
     "en": "Church and parish centre “St. Lukas Neustadt” (fictitious): Dante console with stage boxes, wireless microphone receivers, NDI cameras and streaming encoder for the livestream, projection, lighting console with sACN nodes, hearing loop and AirPlay in the hall. Peaks on Sunday morning and Wednesday evening.",
-    "fr": "Église et centre paroissial « St. Lukas Neustadt » (fictif) : console Dante avec stageboxes, récepteurs de micros HF, caméras NDI et encodeur de streaming, projection, console lumière avec nœuds sACN, boucle magnétique et AirPlay dans la salle. Pics le dimanche matin et le mercredi soir."
+    "fr": "Église et centre paroissial « St. Lukas Neustadt » (fictif) : console Dante avec stageboxes, récepteurs de micros HF, caméras NDI et encodeur de streaming, projection, console lumière avec nœuds sACN, boucle magnétique et AirPlay dans la salle. Pics le dimanche matin et le mercredi soir.",
+    "it": "Chiesa e centro parrocchiale “St. Lukas Neustadt” (fittizio): mixer Dante con stagebox, ricevitori per radiomicrofoni, telecamere NDI ed encoder per il livestream, proiezione, console luci con nodi sACN, anello induttivo e AirPlay nella sala. Picchi la domenica mattina e il mercoledì sera.",
+    "pl": "Kościół i centrum parafialne „St. Lukas Neustadt” (fikcyjne): konsoleta Dante ze stageboxami, odbiorniki mikrofonów bezprzewodowych, kamery NDI i enkoder do transmisji na żywo, projekcja, konsoleta oświetleniowa z węzłami sACN, pętla indukcyjna i AirPlay w sali. Szczyty w niedzielę rano i w środę wieczorem.",
+    "es": "Iglesia y centro parroquial «St. Lukas Neustadt» (ficticio): mesa Dante con stageboxes, receptores de micrófonos inalámbricos, cámaras NDI y codificador para el livestream, proyección, mesa de iluminación con nodos sACN, bucle de inducción y AirPlay en la sala. Picos el domingo por la mañana y el miércoles por la tarde.",
+    "cs": "Kostel a farní centrum „St. Lukas Neustadt“ (smyšlené): pult Dante se stageboxy, přijímače bezdrátových mikrofonů, kamery NDI a enkodér pro livestream, projekce, osvětlovací pult s uzly sACN, indukční smyčka a AirPlay v sále. Špičky v neděli ráno a ve středu večer.",
+    "da": "Kirke og sognegård »St. Lukas Neustadt« (fiktiv): Dante-pult med stageboxe, modtagere til trådløse mikrofoner, NDI-kameraer og streaming-encoder til livestream, projektion, lyspult med sACN-noder, teleslynge og AirPlay i salen. Spidser søndag formiddag og onsdag aften.",
+    "sv": "Kyrka och församlingshem ”St. Lukas Neustadt” (fiktivt): Dante-mixer med stageboxar, mottagare för trådlösa mikrofoner, NDI-kameror och strömningskodare för livesändningen, projektion, ljusbord med sACN-noder, hörslinga och AirPlay i salen. Toppar söndag förmiddag och onsdag kväll.",
+    "fi": "Kirkko ja seurakuntakeskus ”St. Lukas Neustadt” (kuvitteellinen): Dante-mikseri stageboxeineen, langattomien mikrofonien vastaanottimet, NDI-kamerat ja suoratoistoenkooderi, projisointi, valopöytä sACN-solmuineen, induktiosilmukka ja AirPlay salissa. Huiput sunnuntaiaamuna ja keskiviikkoiltana.",
+    "nl": "Kerk en parochiecentrum „St. Lukas Neustadt” (fictief): Dante-mengtafel met stageboxen, ontvangers voor draadloze microfoons, NDI-camera's en streaming-encoder voor de livestream, projectie, lichttafel met sACN-nodes, ringleiding en AirPlay in de zaal. Pieken op zondagochtend en woensdagavond."
   },
   "group": "Demo Kirche St. Lukas",
   "pattern": "worship",
   "interval": 120,
   "conn_groups": [
-    { "key": "tech", "name": "St. Lukas · Technik", "color": "#9333ea" }
+    { "key": "tech", "name": "Demo Kirche St. Lukas / Technik", "color": "#9333ea" }
   ],
   "connections": [
     { "name": "Streaming-PC St. Lukas", "group": "tech", "protocol": "rdp", "host": "10.207.30.10", "username": "stream" },

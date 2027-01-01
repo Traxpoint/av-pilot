@@ -465,6 +465,8 @@ pub struct Auth {
 
 const LOGIN_MAX_FAILS: u32 = 10;
 const LOGIN_LOCK_SECS: i64 = 60;
+/// Obergrenze der gemerkten Fehlversuchs-Einträge (Benutzer + Adresse).
+const LOGIN_FAILS_MAX_ENTRIES: usize = 10_000;
 /// IP-Bremse: mehr Fehlversuche als pro Benutzername (NAT/Proxy-tauglich).
 const LOGIN_IP_MAX_FAILS: u32 = 20;
 /// Einmal-WS-Tickets: 60 s gültig, nach dem Konsumieren ungültig.
@@ -949,6 +951,17 @@ impl Auth {
             .is_some_and(|s| session_valid(s, now_epoch(), idle))
     }
 
+    /// Spätestes Ende der Sitzung (Unix-Sekunden, SESSION_MAX_DAYS) – für die
+    /// Vorwarnung in der Oberfläche. `None` ohne gültige Sitzung.
+    pub fn session_expires_at(&self, token: &str) -> Option<i64> {
+        let (_, idle) = session_limits();
+        let file = self.file.rd();
+        file.sessions
+            .get(&session_key(token))
+            .filter(|s| session_valid(s, now_epoch(), idle))
+            .map(|s| s.exp)
+    }
+
     /// Alle anderen Sitzungen eines Benutzers beenden (nach Passwortwechsel).
     /// `keep_token` = die Sitzung, in der gewechselt wurde.
     pub fn end_other_sessions(&self, username: &str, keep_token: Option<&str>) -> usize {
@@ -1012,40 +1025,70 @@ impl Auth {
     // Login / Logout
     // -----------------------------------------------------------------------
 
+    /// Anmeldung ohne bekannte Absenderadresse (Tests, interne Aufrufe).
+    #[cfg(test)]
     pub async fn login(
         &self,
         username: &str,
         password: Option<&str>,
         totp_code: Option<&str>,
     ) -> Result<(String, i64, bool), &'static str> {
+        self.login_from(username, password, totp_code, "").await
+    }
+
+    /// Schlüssel der Benutzer-Bremse: Benutzername und Absenderadresse.
+    /// Fehlversuche von einer Adresse sperren das Konto nur für diese Adresse;
+    /// Anmeldungen desselben Benutzers von anderen Adressen bleiben möglich.
+    fn fail_key(username: &str, ip: &str) -> String {
+        format!("{}\n{}", username.trim().to_lowercase(), ip)
+    }
+
+    fn user_locked(&self, key: &str) -> bool {
+        self.login_fails
+            .lk()
+            .get(key)
+            .map(|(_, until)| *until > now_epoch())
+            .unwrap_or(false)
+    }
+
+    /// Fehlversuch für die Benutzer-Bremse zählen.
+    fn user_fail_note(&self, key: String) {
+        let now = now_epoch();
+        let mut fails = self.login_fails.lk();
+        if fails.len() >= LOGIN_FAILS_MAX_ENTRIES {
+            // Speicher begrenzen: nur laufende Sperren behalten
+            fails.retain(|_, (_, until)| *until > now);
+        }
+        let e = fails.entry(key).or_insert((0, 0));
+        e.0 += 1;
+        if e.0 >= LOGIN_MAX_FAILS {
+            e.1 = now + LOGIN_LOCK_SECS;
+            e.0 = 0;
+        }
+    }
+
+    pub async fn login_from(
+        &self,
+        username: &str,
+        password: Option<&str>,
+        totp_code: Option<&str>,
+        ip: &str,
+    ) -> Result<(String, i64, bool), &'static str> {
         let username = username.trim();
+        let key = Self::fail_key(username, ip);
         // Login-Bremse prüfen
-        {
-            let fails = self.login_fails.lk();
-            if let Some((_, locked_until)) = fails.get(&username.to_lowercase()) {
-                if *locked_until > now_epoch() {
-                    return Err("too_many_attempts");
-                }
-            }
+        if self.user_locked(&key) {
+            return Err("too_many_attempts");
         }
         let result = self.login_inner(username, password, totp_code).await;
         // Fehlversuche zählen / zurücksetzen
-        let mut fails = self.login_fails.lk();
         match result {
             Ok(_) => {
-                fails.remove(&username.to_lowercase());
+                self.login_fails.lk().remove(&key);
             }
             Err("too_many_attempts") => {}
-            Err(_) => {
-                let e = fails.entry(username.to_lowercase()).or_insert((0, 0));
-                e.0 += 1;
-                if e.0 >= LOGIN_MAX_FAILS {
-                    e.1 = now_epoch() + LOGIN_LOCK_SECS;
-                    e.0 = 0;
-                }
-            }
+            Err(_) => self.user_fail_note(key),
         }
-        drop(fails);
         result
     }
 
@@ -1079,6 +1122,27 @@ impl Auth {
     /// Kurzlebiges Einmal-Ticket für eine WebSocket-URL ausstellen.
     /// Das eigentliche Session-Token bleibt dabei aus URLs und Logs heraus.
     pub fn issue_ws_ticket(&self, session_token: &str) -> String {
+        self.issue_ticket("ws", session_token)
+    }
+
+    /// Ticket konsumieren: einmalig gültig, danach verbraucht; liefert bei
+    /// Erfolg das zugehörige Session-Token.
+    pub fn consume_ws_ticket(&self, ticket: &str) -> Option<String> {
+        self.consume_ticket("ws", ticket)
+    }
+
+    /// Einmal-Code für den Abschluss der OIDC-Anmeldung (Tausch gegen das
+    /// Sitzungs-Token). Eigene Art: Ein WebSocket-/Download-Ticket lässt sich
+    /// nicht gegen ein Sitzungs-Token tauschen und umgekehrt.
+    pub fn issue_login_ticket(&self, session_token: &str) -> String {
+        self.issue_ticket("login", session_token)
+    }
+
+    pub fn consume_login_ticket(&self, ticket: &str) -> Option<String> {
+        self.consume_ticket("login", ticket)
+    }
+
+    fn issue_ticket(&self, kind: &str, session_token: &str) -> String {
         let ticket = format!(
             "{}{}",
             uuid::Uuid::new_v4().simple(),
@@ -1088,17 +1152,15 @@ impl Auth {
         let mut m = self.ws_tickets.lk();
         m.retain(|_, (_, exp)| *exp > now);
         m.insert(
-            ticket.clone(),
+            format!("{kind}:{ticket}"),
             (session_token.to_string(), now + WS_TICKET_SECS),
         );
         ticket
     }
 
-    /// Ticket konsumieren: einmalig gültig, danach verbraucht; liefert bei
-    /// Erfolg das zugehörige Session-Token.
-    pub fn consume_ws_ticket(&self, ticket: &str) -> Option<String> {
+    fn consume_ticket(&self, kind: &str, ticket: &str) -> Option<String> {
         let mut m = self.ws_tickets.lk();
-        let (token, exp) = m.remove(ticket)?;
+        let (token, exp) = m.remove(&format!("{kind}:{ticket}"))?;
         if exp <= now_epoch() {
             return None;
         }
@@ -1398,15 +1460,8 @@ impl Auth {
         ip: &str,
     ) -> Result<String, &'static str> {
         let username = username.trim();
-        let ukey = username.to_lowercase();
-        let now = now_epoch();
-        if self
-            .login_fails
-            .lk()
-            .get(&ukey)
-            .map(|(_, until)| *until > now)
-            .unwrap_or(false)
-        {
+        let ukey = Self::fail_key(username, ip);
+        if self.user_locked(&ukey) {
             return Err("too_many_attempts");
         }
         self.ip_rate_check(ip)?;
@@ -1434,18 +1489,10 @@ impl Auth {
         };
         // Nur falsche Passwörter zählen als Fehlversuch
         let failed = matches!(result, Err("invalid_credentials"));
-        {
-            let mut fails = self.login_fails.lk();
-            if failed {
-                let e = fails.entry(ukey.clone()).or_insert((0, 0));
-                e.0 += 1;
-                if e.0 >= LOGIN_MAX_FAILS {
-                    e.1 = now + LOGIN_LOCK_SECS;
-                    e.0 = 0;
-                }
-            } else if result.is_ok() {
-                fails.remove(&ukey);
-            }
+        if failed {
+            self.user_fail_note(ukey);
+        } else if result.is_ok() {
+            self.login_fails.lk().remove(&ukey);
         }
         if failed || result.is_ok() {
             self.ip_rate_note(ip, result.is_ok());
@@ -2031,13 +2078,13 @@ impl Auth {
             return Err("self_lockout");
         }
         let uname = work.users[idx].username.clone();
-        // Tresor des Benutzers vernichten
-        crate::vault::delete_vault(self.data_dir(), &uname);
         work.users.remove(idx);
         work.sessions.retain(|_, s| s.username != uname);
         if !work.users.is_empty() && !Self::has_admin(&work) {
             return Err("last_admin");
         }
+        // Tresor des Benutzers vernichten (erst, wenn das Löschen feststeht)
+        crate::vault::delete_vault(self.data_dir(), &uname);
         *self.file.wr() = work;
         self.persist();
         Ok(())
@@ -3202,6 +3249,14 @@ mod tests {
         assert!(auth.consume_ws_ticket(&ticket).is_none());
         // Unbekannte Tickets werden abgelehnt
         assert!(auth.consume_ws_ticket("unbekannt").is_none());
+        // Ticket-Arten sind getrennt: kein Tausch über die jeweils andere Art
+        let ws = auth.issue_ws_ticket("tok-a");
+        assert!(auth.consume_login_ticket(&ws).is_none());
+        assert!(auth.consume_login_ticket(&format!("ws:{ws}")).is_none());
+        assert_eq!(auth.consume_ws_ticket(&ws).as_deref(), Some("tok-a"));
+        let lg = auth.issue_login_ticket("tok-b");
+        assert!(auth.consume_ws_ticket(&lg).is_none());
+        assert_eq!(auth.consume_login_ticket(&lg).as_deref(), Some("tok-b"));
     }
 
     #[test]
@@ -3210,8 +3265,45 @@ mod tests {
         let auth = Auth::load(&dir.0).unwrap();
         let ticket = auth.issue_ws_ticket("tok");
         // Ablauf direkt in der Map simulieren (kein Sleep nötig)
-        auth.ws_tickets.lk().get_mut(&ticket).unwrap().1 = now_epoch() - 1;
+        auth.ws_tickets
+            .lk()
+            .get_mut(&format!("ws:{ticket}"))
+            .unwrap()
+            .1 = now_epoch() - 1;
         assert!(auth.consume_ws_ticket(&ticket).is_none());
+    }
+
+    #[test]
+    fn user_lock_applies_per_source_address() {
+        let dir = TempDir::new();
+        let auth = Auth::load(&dir.0).unwrap();
+        for _ in 0..LOGIN_MAX_FAILS {
+            let r = block_on(auth.login_from("Admin", Some("falsch"), None, "203.0.113.9"));
+            assert!(r.is_err());
+        }
+        // Von dieser Adresse ist das Konto gesperrt, auch mit richtigem Passwort
+        assert_eq!(
+            block_on(auth.login_from("admin", Some(DEFAULT_ADMIN_PASSWORD), None, "203.0.113.9"))
+                .map(|_| ()),
+            Err("too_many_attempts")
+        );
+        // Von einer anderen Adresse meldet sich derselbe Benutzer weiter an
+        assert!(block_on(auth.login_from(
+            "admin",
+            Some(DEFAULT_ADMIN_PASSWORD),
+            None,
+            "203.0.113.10"
+        ))
+        .is_ok());
+        // Speicher bleibt begrenzt: abgelaufene Einträge fallen beim Aufräumen weg
+        {
+            let mut f = auth.login_fails.lk();
+            for i in 0..LOGIN_FAILS_MAX_ENTRIES {
+                f.insert(format!("x\n{i}"), (1, 0));
+            }
+        }
+        let _ = block_on(auth.login_from("admin", Some("falsch"), None, "203.0.113.11"));
+        assert!(auth.login_fails.lk().len() <= 2);
     }
 
     #[test]
@@ -3407,8 +3499,13 @@ mod tests {
             let _ = auth.verify_sftp_password("admin", "falsch", "192.0.2.2");
         }
         assert_eq!(
-            auth.verify_sftp_password("admin", "neues-geheimnis", "192.0.2.3"),
+            auth.verify_sftp_password("admin", "neues-geheimnis", "192.0.2.2"),
             Err("too_many_attempts")
+        );
+        // … aber nur für die Adresse, von der die Fehlversuche kamen
+        assert_eq!(
+            auth.verify_sftp_password("admin", "neues-geheimnis", "192.0.2.3"),
+            Ok("admin".to_string())
         );
     }
 }

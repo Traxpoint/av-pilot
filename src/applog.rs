@@ -391,7 +391,7 @@ pub fn category_for_action(action: &str) -> &'static str {
         "sftp" if action.starts_with("sftp.login") => "auth",
         "session" => "session",
         "conn" | "snippet" | "key" | "forward" | "hostkey" | "group" => "connection",
-        "device" => "device",
+        "device" | "demo" => "device",
         "snmp" | "trap" => "snmp",
         "monitoring" | "alert" => "monitoring",
         "firmware" | "tftp" | "sftp" => "firmware",
@@ -432,7 +432,8 @@ fn day_of(ts_ms: i64) -> String {
 fn parse_name(name: &str) -> Option<(String, u32)> {
     let base = name.strip_suffix(".gz").unwrap_or(name);
     let rest = base.strip_prefix("app-")?.strip_suffix(".jsonl")?;
-    if rest.len() != 14 {
+    // nur ASCII: sonst träfe das Teilen an festen Positionen mitten in ein Zeichen
+    if rest.len() != 14 || !rest.is_ascii() {
         return None;
     }
     let (day, part) = (&rest[..10], &rest[11..]);

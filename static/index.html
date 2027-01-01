@@ -19,8 +19,10 @@
       <button id="btn-sidebar" class="btn icon" data-icon="panel-left" data-icon-size="20" data-i18n-title="top.sidebar" title="Show/hide sidebar"></button>
       <button id="btn-new-conn" class="btn primary with-icon" data-icon="plus" data-i18n-title="top.new_conn.title" title="Create new connection"><span data-i18n="top.new_conn">Connection</span></button>
       <span class="topbar-sep" aria-hidden="true"></span>
+      <button id="btn-search" class="btn icon" data-icon="search" data-icon-size="20" data-i18n-title="ux.search.btn" title="Search connections, devices and functions (Ctrl+K)"></button>
       <button id="btn-keys" class="btn icon" data-icon="key-round" data-icon-size="20" data-i18n-title="top.keys" title="Keys"></button>
       <button id="btn-devices" class="btn icon hidden" data-icon="network-tree" data-icon-size="20" data-i18n-title="top.devices" title="Devices &amp; monitoring"></button>
+      <button id="btn-status" class="btn icon hidden" data-icon="monitor" data-icon-size="20" data-i18n-title="ux.top.status" title="Status display: state of all devices on one page (new tab)"></button>
       <button id="btn-multiexec" class="btn icon" data-icon="zap" data-icon-size="20" data-i18n-title="top.multiexec" title="Macros, scripts &amp; Multi-Exec"></button>
       <button id="btn-firmware" class="btn icon" data-icon="hard-drive-download" data-icon-size="20" data-i18n-title="top.firmware" title="Firmware"></button>
       <span class="topbar-sep" aria-hidden="true"></span>
@@ -29,8 +31,19 @@
       <button id="btn-security" class="btn icon" data-icon="shield-check" data-icon-size="20" data-i18n-title="top.security" title="Security"></button>
       <button id="btn-help" class="btn icon" data-icon="circle-help" data-icon-size="20" data-i18n-title="top.help" title="Help"></button>
       <button id="btn-appcfg" class="btn icon hidden" data-icon="settings" data-icon-size="20" data-i18n-title="top.appcfg" title="Settings (admins)"></button>
+      <span class="tb-more-wrap">
+        <button id="btn-tb-more" class="btn icon" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="tb-more-pop" data-icon="ellipsis" data-icon-size="20" data-i18n-title="ux.tb.more" title="More functions"></button>
+        <div id="tb-more-pop" class="tb-more-pop hidden" role="menu"></div>
+      </span>
     </div>
     <div class="topbar-right">
+      <div class="notes-wrap">
+        <button id="btn-notes" class="btn icon" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="notes-pop" data-icon="bell" data-icon-size="20" data-i18n-title="ux.notes.btn" title="Recent messages"></button>
+        <div id="notes-pop" class="notes-pop hidden" role="dialog" aria-labelledby="notes-head">
+          <div class="notes-head"><span id="notes-head" data-i18n="ux.notes.title">Recent messages</span><span class="spacer"></span><button type="button" class="btn small" id="btn-notes-clear" data-i18n="ux.notes.clear">Clear</button></div>
+          <div id="notes-list" class="notes-list"></div>
+        </div>
+      </div>
       <div class="user-menu-wrap">
         <button id="btn-user-menu" class="btn user-menu-btn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="user-menu" data-i18n-title="umenu.title" title="User menu: appearance and accessibility"><span id="user-chip" class="user-chip"></span><span class="umenu-caret" data-icon="chevron-down" data-icon-size="14" aria-hidden="true"></span></button>
         <div id="user-menu" class="user-menu hidden" role="dialog" aria-labelledby="umenu-head">
@@ -44,11 +57,20 @@
             </div>
           </div>
           <div class="umenu-sec">
+            <label class="umenu-label" for="umenu-lang" data-i18n="prefs.lang">Language</label>
+            <select id="umenu-lang" class="umenu-lang" data-i18n-title="prefs.lang.title" title="Language of the user interface"></select>
+            <div id="umenu-lang-note" class="umenu-lang-note hidden" role="status"></div>
+          </div>
+          <div class="umenu-sec">
             <label class="switch umenu-a11y"><input type="checkbox" role="switch" id="umenu-a11y" aria-describedby="umenu-a11y-hint"><span class="switch-track"></span><span class="switch-text" data-i18n="a11y.label">Accessibility mode</span></label>
             <p class="umenu-hint" id="umenu-a11y-hint" data-i18n="a11y.hint">High contrast, clear field borders, terminal readable by screen readers, larger click targets, no animations.</p>
           </div>
+          <div class="umenu-sec">
+            <label class="switch umenu-a11y"><input type="checkbox" role="switch" id="umenu-notify" aria-describedby="umenu-notify-hint"><span class="switch-track"></span><span class="switch-text" data-i18n="ux.notify.label">Notify me about new critical alerts</span></label>
+            <p class="umenu-hint" id="umenu-notify-hint" data-i18n="ux.notify.hint">Browser notification and a short sound, even when AV Pilot is in a background tab. Applies to this browser.</p>
+          </div>
           <div class="umenu-where muted" id="umenu-where"></div>
-          <button type="button" class="umenu-item with-icon" id="umenu-more" data-icon="sliders-horizontal" data-icon-size="15"><span data-i18n="umenu.more">Language and more personal settings…</span></button>
+          <button type="button" class="umenu-item with-icon" id="umenu-account" data-icon="key-round" data-icon-size="15"><span data-i18n="umenu.account">My account: password, two-factor, data export …</span></button>
         </div>
       </div>
       <button id="btn-logout" class="btn danger hidden with-icon" data-icon="log-out" data-i18n-title="top.logout.title" title="Sign out"><span data-i18n="top.logout">Log out</span></button>
@@ -59,7 +81,8 @@
       <div id="sidebar-head">
         <span id="sidebar-title" data-i18n="side.title">Connections</span>
         <span class="spacer"></span>
-        <button id="btn-side-new-group" class="btn icon" data-icon="folder-plus" data-i18n-title="top.new_group" title="+ Group"></button>
+        <button id="btn-side-new-group" class="btn icon" data-icon="folder-plus" data-i18n-title="top.new_group" title="New group"></button>
+        <button id="btn-side-new-dev" class="btn icon hidden" data-icon="plus" data-i18n-title="dev.new.title" title="Add device manually"></button>
         <button id="btn-dock" class="btn icon" data-icon="arrow-left-right" data-i18n-title="side.dock" title="Dock sidebar left/right"></button>
         <button id="btn-hide" class="btn icon" data-icon="chevrons-left" data-i18n-title="side.hide" title="Hide sidebar"></button>
       </div>
@@ -77,6 +100,7 @@
             <option value="status" data-i18n="dev.groupby.status">Status</option>
             <option value="vendor" data-i18n="dev.groupby.vendor">Vendor</option>
           </select>
+          <span class="tree-prob" id="side-tree-prob"></span>
           <button id="btn-side-dev-refresh" class="btn icon" data-icon="refresh-cw" data-icon-size="15" data-i18n-title="side.dev.refresh" title="Reload devices"></button>
           <button id="btn-side-dev-open" class="btn icon" data-icon="maximize" data-icon-size="15" data-i18n-title="side.dev.openmodal" title="Open Devices &amp; monitoring"></button>
         </div>
@@ -99,12 +123,12 @@
 </div>
 
 <!-- Modal: Verbindung bearbeiten -->
-<div class="modal-backdrop hidden" id="modal-conn">
+<div class="modal-backdrop hidden" id="modal-conn" data-guard>
   <div class="modal modal-wide">
     <div class="modal-title" id="modal-conn-title" data-i18n="conn.new">New connection</div>
     <div class="modal-body">
       <div class="form-grid">
-        <label><span data-i18n="conn.name">Name</span><input id="f-name" type="text" placeholder="My server"></label>
+        <label><span data-i18n="conn.name">Name</span><input id="f-name" type="text" data-i18n-ph="conn.name.ph" placeholder="e.g. Encoder stage left"></label>
         <label><span data-i18n="conn.protocol">Protocol</span><select id="f-protocol">
           <option value="ssh" data-i18n="conn.proto.ssh">SSH (Terminal/SFTP)</option>
           <option value="rdp" data-i18n="conn.proto.rdp">RDP (Remote Desktop)</option>
@@ -159,7 +183,7 @@
 
       <div class="forwards-head only-ssh">
         <h3 data-i18n="conn.forwards">Port forwarding</h3>
-        <button class="btn small" id="btn-add-forward" data-i18n="conn.forward.add">+ Rule</button>
+        <button class="btn small with-icon" id="btn-add-forward" data-icon="plus" data-icon-size="14"><span data-i18n="conn.forward.add">Rule</span></button>
       </div>
       <span class="form-hint only-ssh" data-i18n="conn.fwd.hint">127.0.0.1 = reachable only on this device. Network addresses (e.g. 0.0.0.0) are reserved for admins and accept clients from private networks only; a SOCKS5 proxy on a network address requires a username and password.</span>
       <div id="forwards-list" class="only-ssh"></div>
@@ -175,19 +199,19 @@
 </div>
 
 <!-- Modal: Gruppe -->
-<div class="modal-backdrop hidden" id="modal-group">
+<div class="modal-backdrop hidden" id="modal-group" data-guard>
   <div class="modal">
     <div class="modal-title" data-i18n="group.title">Group</div>
     <div class="modal-body">
-      <label><span data-i18n="group.name">Name</span><input id="g-name" type="text" placeholder="Production"></label>
+      <label><span data-i18n="group.name">Name</span><input id="g-name" type="text" data-i18n-ph="group.name.ph" placeholder="e.g. Hall 1"></label>
       <label><span data-i18n="group.color">Color</span><select id="g-color">
         <option value="" data-i18n="group.color.default">(default)</option>
-        <option value="#e01b24">Red</option>
-        <option value="#ff7800">Orange</option>
-        <option value="#f6d32d">Yellow</option>
-        <option value="#33d17a">Green</option>
-        <option value="#3584e4">Blue</option>
-        <option value="#9141ac">Purple</option>
+        <option value="#e01b24" data-i18n="cstd.color.red">Red</option>
+        <option value="#ff7800" data-i18n="cstd.color.orange">Orange</option>
+        <option value="#f6d32d" data-i18n="cstd.color.yellow">Yellow</option>
+        <option value="#33d17a" data-i18n="cstd.color.green">Green</option>
+        <option value="#3584e4" data-i18n="cstd.color.blue">Blue</option>
+        <option value="#9141ac" data-i18n="cstd.color.purple">Purple</option>
       </select></label>
     </div>
     <div class="modal-footer">
@@ -201,7 +225,7 @@
 <!-- Modal: Schlüssel -->
 <div class="modal-backdrop hidden" id="modal-keys">
   <div class="modal modal-wide">
-    <div class="modal-title" data-i18n="keys.title">Key management</div>
+    <div class="modal-title" data-i18n="keys.title">Keys</div>
     <div class="help-tabs keys-tabs" role="tablist">
       <button class="help-tab with-icon active" role="tab" aria-selected="true" data-keys-tab="keys" data-icon="key-round" data-icon-size="15"><span data-i18n="keys.tab.keys">SSH keys</span></button>
       <button class="help-tab with-icon" role="tab" aria-selected="false" data-keys-tab="ca" data-icon="shield-check" data-icon-size="15" data-i18n-title="ca.tab.title" title="Own certificate authority for TLS certificates"><span data-i18n="ca.tab">Certificate authority</span></button>
@@ -431,7 +455,7 @@
 <!-- Modal: Archiv / Export / Import -->
 <div class="modal-backdrop hidden" id="modal-archive">
   <div class="modal modal-wide">
-    <div class="modal-title" data-i18n="arch.title">Archive, export &amp; import</div>
+    <div class="modal-title" data-i18n="arch.title">Backup &amp; archive</div>
     <div class="modal-body">
       <details class="key-details" open id="bk-section">
         <summary data-i18n="bk.title">Full backup &amp; app update</summary>
@@ -475,7 +499,7 @@
         <summary data-i18n="arch.server">Server-side archives</summary>
         <div id="archives-list"></div>
         <div class="archive-actions">
-          <button class="btn primary" id="btn-create-archive" data-i18n="arch.create">+ Create archive now</button>
+          <button class="btn primary with-icon" id="btn-create-archive" data-icon="archive"><span data-i18n="arch.create">Create archive now</span></button>
           <span class="muted" data-i18n="arch.create.note">Archives always contain all data including credentials</span>
         </div>
         <label><span data-i18n="arch.passphrase">Passphrase (required for new archives, min. 8 characters)</span>
@@ -554,7 +578,7 @@
         <div class="dnd-columns">
           <div class="dnd-col">
             <div class="dnd-col-title"><span data-i18n="sec.users">Users</span>
-              <button class="btn small primary" id="btn-new-user-sec" data-i18n="top.new_user">+ User</button>
+              <button class="btn small primary with-icon" id="btn-new-user-sec" data-icon="plus" data-icon-size="14"><span data-i18n="top.new_user">User</span></button>
             </div>
             <div id="users-list"></div>
           </div>
@@ -577,6 +601,11 @@
       <details class="key-details admin-only" id="sec-smtp-details">
         <summary data-i18n="smtp.title">E-mail server (SMTP)</summary>
         <p class="form-hint" data-i18n="smtp.hint">Connection used to send e-mail notifications, e.g. for SNMP traps. Recipients and filters are set in the Traps dialog (Devices &amp; monitoring → Traps → settings).</p>
+        <div class="mail-where" id="smtp-where">
+          <span class="muted small" data-i18n="smtp.where">Who gets which e-mail:</span>
+          <button type="button" class="btn small with-icon" id="btn-smtp-to-traps" data-icon="radio-tower" data-icon-size="14"><span data-i18n="smtp.where.traps">Trap mails: recipients and filters</span></button>
+          <button type="button" class="btn small with-icon" id="btn-smtp-to-alerts" data-icon="sliders-horizontal" data-icon-size="14"><span data-i18n="smtp.where.alerts">Alarm mails: recipients per rule</span></button>
+        </div>
         <div class="form-grid">
           <label><span data-i18n="mail.host">SMTP server</span><input id="smtp-host" type="text" placeholder="smtp.example.org" autocomplete="off"></label>
           <label><span data-i18n="mail.port">Port</span><input id="smtp-port" type="number" value="587" min="1" max="65535"></label>
@@ -647,7 +676,7 @@
         <div class="group-picker" id="ldap-defgroups"></div>
         <div class="forwards-head">
           <h3 data-i18n="sec.ldap.mapping">LDAP group mapping (LDAP DN → local group)</h3>
-          <button class="btn small" id="btn-ldap-map-add" data-i18n="sec.ldap.mapadd">+ Mapping</button>
+          <button class="btn small with-icon" id="btn-ldap-map-add" data-icon="plus" data-icon-size="14"><span data-i18n="sec.ldap.mapadd">Mapping</span></button>
         </div>
         <div id="ldap-mapping-list"></div>
         <p class="hint map-legacy-warn" id="ldap-map-legacy" hidden data-i18n="sec.map.legacywarn"></p>
@@ -669,7 +698,7 @@
 </div>
 
 <!-- Modal: Passwort eines Benutzers zurücksetzen (Admin) -->
-<div class="modal-backdrop hidden" id="modal-resetpw">
+<div class="modal-backdrop hidden" id="modal-resetpw" data-guard>
   <div class="modal">
     <div class="modal-title" data-i18n="sec.users.resetpw">Reset password</div>
     <div class="modal-body">
@@ -687,7 +716,7 @@
 </div>
 
 <!-- Modal: Benutzer anlegen -->
-<div class="modal-backdrop hidden" id="modal-user">
+<div class="modal-backdrop hidden" id="modal-user" data-guard>
   <div class="modal">
     <div class="modal-title" data-i18n="user.create.title">Create user</div>
     <div class="modal-body">
@@ -716,7 +745,8 @@
       <div id="login-error" class="login-error hidden" role="alert"></div>
       <label><span data-i18n="login.username">Username</span><input id="login-username" type="text" autocomplete="username" autofocus></label>
       <label id="login-pw-wrap"><span data-i18n="login.password">Password</span><input id="login-password" type="password" autocomplete="current-password"></label>
-      <label id="login-totp-wrap"><span data-i18n="login.totp">One-time code (6 digits, if enabled)</span><input id="login-totp" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></label>
+      <button class="btn link small login-totp-show hidden" id="btn-login-totp-show" type="button" data-i18n="login.totp.show">I have a one-time code (2FA)</button>
+      <label id="login-totp-wrap"><span data-i18n="login.totp">One-time code (6 digits)</span><input id="login-totp" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></label>
       <button class="btn primary btn-login" id="btn-login" data-i18n="login.btn">Sign in</button>
       <a class="btn btn-login hidden" id="btn-oidc-login" href="/api/auth/oidc/login" data-i18n="login.oidc">Sign in with SSO</a>
     </div>
@@ -726,13 +756,14 @@
 <!-- Modal: Firmware-Repository -->
 <div class="modal-backdrop hidden" id="modal-firmware">
   <div class="modal modal-wide modal-fw">
-    <div class="modal-title" data-i18n="fw.title">Firmware repository</div>
+    <div class="modal-title" data-i18n="fw.title">Firmware</div>
     <div class="help-tabs fw-tabs admin-only" role="tablist">
       <button class="help-tab with-icon active" role="tab" aria-selected="true" data-fw-tab="repo" data-icon="hard-drive-download" data-icon-size="15" data-i18n-title="fwi.tab.repo.title" title="Stored firmware files, upload and download addresses"><span data-i18n="fwi.tab.repo">Repository</span></button>
       <button class="help-tab with-icon" role="tab" aria-selected="false" data-fw-tab="install" data-icon="calendar-clock" data-icon-size="15" data-i18n-title="fwi.tab.install.title" title="Install firmware on devices now or at a planned time"><span data-i18n="fwi.tab.install">Installation</span></button>
       <button class="help-tab with-icon" role="tab" aria-selected="false" data-fw-tab="log" data-icon="scroll-text" data-icon-size="15" data-i18n-title="fwi.tab.log.title" title="Log of every installation, with export"><span data-i18n="fwi.tab.log">Installation log</span></button>
     </div>
     <div class="modal-body" id="fw-pane-repo" role="tabpanel">
+      <div id="fw-ro-note" class="dev-ro-note ro-note-block hidden" data-i18n="fw.readonly">Read only – uploading, deleting and installing firmware is reserved for admins. You can download files and copy their addresses.</div>
       <details class="key-details" id="fw-servers-details" open>
         <summary data-i18n="fw.servers">Download addresses for devices</summary>
         <div id="fw-servers"></div>
@@ -740,8 +771,8 @@
       <details class="key-details admin-only" id="fw-upload-details" open>
         <summary data-i18n="fw.upload">Upload firmware</summary>
         <div class="form-grid">
-          <label><span data-i18n="fw.type">Device type</span><input id="fw-type" type="text" placeholder="decoder-x100" autocomplete="off"></label>
-          <label><span data-i18n="fw.version">Version</span><input id="fw-version" type="text" placeholder="1.4.2" autocomplete="off"></label>
+          <label><span data-i18n="fw.type">Device type</span><input id="fw-type" type="text" data-i18n-ph="fw.type.ph" placeholder="e.g. decoder-x100" autocomplete="off"></label>
+          <label><span data-i18n="fw.version">Version</span><input id="fw-version" type="text" data-i18n-ph="fw.version.ph" placeholder="e.g. 1.4.2" autocomplete="off"></label>
         </div>
         <label class="full file-field"><span data-i18n="fw.file">Firmware file</span>
           <span class="file-pick">
@@ -750,7 +781,7 @@
             <span class="file-name" aria-live="polite">No file selected</span>
           </span>
         </label>
-        <label class="full"><span data-i18n="fw.notes">Notes (optional)</span><input id="fw-notes" type="text" data-i18n-ph="conn.optional" placeholder="(optional)"></label>
+        <label class="full"><span data-i18n="fw.notes">Notes (optional)</span><input id="fw-notes" type="text"></label>
         <div class="fw-serve" id="fw-serve">
           <span data-i18n="fw.serve">Provide to devices via</span>
           <label class="switch" data-i18n-title="fw.serve.tftp.tip" title="Start the TFTP server after the upload"><input type="checkbox" role="switch" id="fw-serve-tftp"><span class="switch-track"></span><span class="switch-text">TFTP</span></label>
@@ -819,7 +850,7 @@
             <label><span data-i18n="fwt.ok">Success only if output contains</span><input id="fwt-ok" type="text" data-i18n-ph="conn.optional" placeholder="(optional)"></label>
             <label><span data-i18n="fwt.fail">Failure if output contains</span><input id="fwt-fail" type="text" data-i18n-ph="conn.optional" placeholder="(optional)"></label>
           </div>
-          <label class="full"><span data-i18n="fw.notes">Notes (optional)</span><input id="fwt-notes" type="text" data-i18n-ph="conn.optional" placeholder="(optional)"></label>
+          <label class="full"><span data-i18n="fw.notes">Notes (optional)</span><input id="fwt-notes" type="text"></label>
           <div class="form-hint" id="fwt-ph"></div>
           <div class="archive-actions">
             <button class="btn primary" id="btn-fwt-save" data-i18n="fwt.save">Save template</button>
@@ -871,9 +902,9 @@
     <div class="modal-body mx-layout">
       <aside class="mx-lib" id="mx-lib" aria-labelledby="mx-lib-lbl"></aside>
       <section class="mx-main">
-        <div class="seg mx-target admin-only hidden" id="mx-target" role="tablist" data-i18n-title="mx.target.title" title="Choose where the commands go: SSH connections or the vendor APIs of the devices">
-          <button class="btn small active" id="mx-target-ssh" role="tab" data-icon="terminal" data-i18n-title="mx.target.ssh.title" title="Commands via SSH to the selected connections"><span data-i18n="mx.target.ssh">SSH connections</span></button>
-          <button class="btn small" id="mx-target-api" role="tab" data-icon="plug" data-i18n-title="mx.target.api.title" title="Send messages to the vendor API of the devices (LW3, SVSI, Crestron REST, HTTP) and show the replies"><span data-i18n="mx.target.api">Device APIs</span></button>
+        <div class="help-tabs mx-target admin-only hidden" id="mx-target" role="tablist" data-i18n-title="mx.target.title" title="Choose where the commands go: SSH connections or the vendor APIs of the devices">
+          <button class="help-tab with-icon active" id="mx-target-ssh" role="tab" aria-selected="true" data-icon="terminal" data-icon-size="15" data-i18n-title="mx.target.ssh.title" title="Commands via SSH to the selected connections"><span data-i18n="mx.target.ssh">SSH connections</span></button>
+          <button class="help-tab with-icon" id="mx-target-api" role="tab" aria-selected="false" data-icon="plug" data-icon-size="15" data-i18n-title="mx.target.api.title" title="Send messages to the vendor API of the devices (LW3, SVSI, Crestron REST, HTTP) and show the replies"><span data-i18n="mx.target.api">Device APIs</span></button>
         </div>
         <div class="dnd-col-title"><span id="multi-conns-lbl" data-i18n="multi.conns">Devices (SSH only)</span>
           <span id="multi-count" class="multi-count"></span>
@@ -912,7 +943,7 @@
 </div>
 
 <!-- Modal: Geräte-API einrichten (Art/Port/TLS/Zugang, Hinweise zur Gerätekonfiguration) -->
-<div class="modal-backdrop hidden" id="modal-devapi">
+<div class="modal-backdrop hidden" id="modal-devapi" data-guard>
   <div class="modal modal-wide devapi-modal">
     <div class="modal-title" id="devapi-title" data-i18n="devapi.title">Set up device API</div>
     <div class="modal-body">
@@ -934,10 +965,11 @@
       <div class="devapi-result hidden" id="devapi-result"></div>
     </div>
     <div class="modal-footer">
+      <button class="btn" data-close data-i18n="common.cancel">Cancel</button>
+      <span class="spacer"></span>
       <button class="btn" id="btn-devapi-test" data-icon="activity" data-i18n-title="devapi.test.title" title="Send a harmless read request and show the reply"><span data-i18n="devapi.test">Test connection</span></button>
       <button class="btn" id="btn-devapi-auto" data-icon="wand" data-i18n-title="devapi.auto.title" title="The app finds port and encryption, stores them and tests the connection. Nothing is changed on the device."><span data-i18n="devapi.auto">Set up automatically</span></button>
       <button class="btn primary" id="btn-devapi-save" data-i18n="common.save" data-i18n-title="devapi.save.title" title="Store the settings">Save</button>
-      <button class="btn" data-close data-i18n="common.close">Close</button>
     </div>
   </div>
 </div>
@@ -966,6 +998,7 @@
             <option value="status" data-i18n="dev.groupby.status">Status</option>
             <option value="vendor" data-i18n="dev.groupby.vendor">Vendor</option>
           </select>
+          <span class="tree-prob" id="dev-tree-prob"></span>
         </div>
         <div class="dev-tree-actions">
           <button class="btn small with-icon" id="btn-dev-new" data-icon="plus" data-i18n-title="dev.new.title" title="Add device manually"><span data-i18n="dev.new">Device</span></button>
@@ -973,10 +1006,10 @@
           <button class="btn small with-icon" id="btn-dev-inventory" data-icon="clipboard-list" data-i18n-title="inv.btn.title" title="Inventory list of all devices by group, with export and print"><span data-i18n="inv.btn">Inventory</span></button>
           <button class="btn small with-icon" id="btn-dev-alerts" data-icon="bell-ring" data-i18n-title="alert.btn.title" title="Threshold alerts"><span data-i18n="alert.btn">Alerts</span></button>
           <button class="btn small with-icon" id="btn-dev-status" data-icon="monitor" data-i18n-title="sbd.btn.title" title="Status display for wall screens"><span data-i18n="sbd.btn">Status display</span></button>
-          <button class="btn small icon admin-only hidden" id="btn-dev-thresholds" data-icon="sliders-horizontal" data-i18n-title="thr.btn.title" title="Thresholds, alerts and polling intervals"></button>
-          <button class="btn small icon admin-only hidden" id="btn-dev-demo" data-icon="presentation" data-i18n-title="demo.btn.title" title="Demo scenarios: load sample installations"></button>
-          <button class="btn small icon admin-only hidden" id="btn-dev-stds" data-icon="star" data-i18n-title="cstd.btn.title" title="Own AV standards: name and detection features"></button>
-          <button class="btn small icon admin-only hidden" id="btn-dev-db" data-icon="database" data-i18n-title="db.btn.title" title="Monitoring database: size, usage, maintenance"></button>
+          <button class="btn small with-icon admin-only hidden" id="btn-dev-thresholds" data-icon="sliders-horizontal" data-i18n-title="thr.btn.title" title="Thresholds, alerts and polling intervals"><span data-i18n="dev.btn.thr">Thresholds</span></button>
+          <button class="btn small with-icon admin-only hidden" id="btn-dev-demo" data-icon="presentation" data-i18n-title="demo.btn.title" title="Demo scenarios: load sample installations"><span data-i18n="dev.btn.demo">Demo</span></button>
+          <button class="btn small with-icon admin-only hidden" id="btn-dev-stds" data-icon="star" data-i18n-title="cstd.btn.title" title="Own AV standards: name and detection features"><span data-i18n="dev.btn.stds">Own standards</span></button>
+          <button class="btn small with-icon admin-only hidden" id="btn-dev-db" data-icon="database" data-i18n-title="db.btn.title" title="Monitoring database: size, usage, maintenance"><span data-i18n="dev.btn.db">Database</span></button>
           <button class="btn small icon" id="btn-dev-refresh" data-icon="refresh-cw" data-i18n-title="dev.refresh" title="Refresh"></button>
         </div>
         <div class="dev-limit hidden" id="dev-limit" role="status" aria-live="polite"><span class="dev-count" id="dev-count"></span><span class="dev-limit-msg" id="dev-limit-msg"></span></div>
@@ -1053,7 +1086,7 @@
 </div>
 
 <!-- Modal: Einstellungen (Admin-Menü: alle Parameter/Umgebungsvariablen, seit v1.59) -->
-<div class="modal-backdrop hidden" id="modal-appcfg">
+<div class="modal-backdrop hidden" id="modal-appcfg" data-guard>
   <div class="modal modal-appcfg">
     <div class="modal-title"><span data-i18n="acfg.title">Settings</span> <span class="muted small" id="acfg-subtitle"></span></div>
     <div class="help-tabs" role="tablist">
@@ -1088,7 +1121,7 @@
   <div class="modal modal-setup" role="dialog" aria-modal="true" aria-labelledby="setup-title">
     <div class="modal-title"><span id="setup-title" data-i18n="setup.title">Setup wizard</span> <span class="muted small" id="setup-progress"></span></div>
     <div class="setup-wrap">
-      <nav class="setup-nav" id="setup-nav" aria-label="Steps"></nav>
+      <nav class="setup-nav" id="setup-nav" aria-label="Steps" data-i18n-aria="setup.nav.aria"></nav>
       <div class="setup-body" id="setup-body" tabindex="-1"></div>
     </div>
     <div class="modal-footer">
@@ -1176,7 +1209,7 @@
 </div>
 
 <!-- Modal: Makro/Skript bearbeiten -->
-<div class="modal-backdrop hidden" id="modal-macro">
+<div class="modal-backdrop hidden" id="modal-macro" data-guard>
   <div class="modal modal-wide">
     <div class="modal-title" id="macro-title">Macro</div>
     <div class="modal-body">
@@ -1217,7 +1250,7 @@
 </div>
 
 <!-- Modal: Ordner anlegen/umbenennen (Makro-Bibliothek) -->
-<div class="modal-backdrop hidden" id="modal-macro-folder">
+<div class="modal-backdrop hidden" id="modal-macro-folder" data-guard>
   <div class="modal">
     <div class="modal-title" id="macro-folder-title">Folder</div>
     <div class="modal-body">
@@ -1266,17 +1299,15 @@
 <!-- Modal: Hilfe / Bedienungsanleitung -->
 <div class="modal-backdrop hidden" id="modal-help">
   <div class="modal modal-wide modal-help">
-    <div class="modal-title" data-i18n="help.title">User manual</div>
+    <div class="modal-title" data-i18n="help.title">Help</div>
     <div class="help-tabs" role="tablist">
       <button class="help-tab active" role="tab" aria-selected="true" data-help-tab="guides" data-i18n="help.tab.guides">Guides</button>
       <button class="help-tab" role="tab" aria-selected="false" data-help-tab="manual" data-i18n="help.tab.manual">Reference</button>
       <button class="help-tab" role="tab" aria-selected="false" data-help-tab="about" data-i18n="help.tab.about">About</button>
-      <button class="help-tab" role="tab" aria-selected="false" data-help-tab="prefs" data-i18n="help.tab.prefs" data-i18n-title="help.tab.prefs.title" title="Language and color scheme for your account">Personal</button>
     </div>
     <div class="modal-body" id="help-guides" role="tabpanel"></div>
     <div class="modal-body hidden" id="help-content" role="tabpanel"></div>
     <div class="modal-body hidden" id="help-about" role="tabpanel"></div>
-    <div class="modal-body hidden" id="help-prefs" role="tabpanel"></div>
     <div class="modal-footer">
       <button class="btn" data-close data-i18n="common.close">Close</button>
         <span class="spacer"></span>
@@ -1293,11 +1324,15 @@
 
 <script src="base.js"></script>
 <script src="i18n.js"></script>
+<script src="i18n-ux.js"></script>
+<script src="srvmsg.js"></script>
+<script src="fmt.js"></script>
 <script src="icons.js"></script>
 <script src="vendor/xterm.min.js"></script>
 <script src="vendor/addon-fit.min.js"></script>
 <script src="vendor/addon-search.min.js"></script>
 <script src="vendor/qrcode.min.js"></script>
+<script src="ux.js"></script>
 <script src="app.js"></script>
 <script src="desktop.js"></script>
 </body>

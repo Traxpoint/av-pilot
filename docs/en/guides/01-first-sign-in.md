@@ -52,7 +52,7 @@ Multi-Exec: library and running on several devices), drive (firmware store and i
 are listed in [usage](../usage.md).
 
 On the right is the **user menu** (person icon with your name): appearance light, dark or like OS,
-accessibility mode and the way to the language ([guide 30](30-personal-settings.md)). At the far
+language, accessibility mode and **My account** (password, 2FA) ([guide 30](30-personal-settings.md)). At the far
 right, **Log out** (red) signs you out.
 
 ## Built-in help

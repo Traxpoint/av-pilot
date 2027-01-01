@@ -256,6 +256,43 @@ pub struct Alert {
     pub ended: Option<i64>,
     pub acked_by: Option<String>,
     pub acked_at: Option<i64>,
+    /// Vermerk beim Quittieren (seit v1.93, optional, höchstens ACK_NOTE_MAX Zeichen)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ack_note: Option<String>,
+}
+
+/// Offene Alarme eines Geräts, zusammengefasst (Gerätebaum, Inventar, Geräteansicht).
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct AlarmSum {
+    pub crit: i64,
+    pub warn: i64,
+    pub crit_unacked: i64,
+    pub warn_unacked: i64,
+    /// ein offener Alarm „nicht erreichbar“ ist quittiert
+    pub down_acked: bool,
+}
+
+impl AlarmSum {
+    /// Alarmstufe: crit/warn = mindestens ein unquittierter Alarm dieser Stufe,
+    /// ack = alle offenen Alarme quittiert, "" = kein offener Alarm.
+    pub fn level(&self) -> &'static str {
+        if self.crit_unacked > 0 {
+            "crit"
+        } else if self.warn_unacked > 0 {
+            "warn"
+        } else if self.crit + self.warn > 0 {
+            "ack"
+        } else {
+            ""
+        }
+    }
+
+    pub fn to_json(self) -> serde_json::Value {
+        json!({
+            "level": self.level(), "crit": self.crit, "warn": self.warn,
+            "unacked": self.crit_unacked + self.warn_unacked,
+        })
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1648,19 +1685,28 @@ pub async fn ack_alert(
     State(state): State<Arc<AppState>>,
     headers: axum::http::HeaderMap,
     AxPath(id): AxPath<i64>,
+    body: axum::body::Bytes,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let user = require_ack(&state, &headers)?;
+    // Optionaler Vermerk {"note": "…"}; ältere Aufrufer senden keinen Inhalt
+    let note = ack_note_from(&body);
     let st = state.clone();
     let u = user.clone();
-    let ok = tokio::task::spawn_blocking(move || st.devices.db.alert_ack(id, &u, now()))
-        .await
-        .map_err(|e| ApiError::internal(e.into()))?;
+    let n = note.clone();
+    let ok =
+        tokio::task::spawn_blocking(move || st.devices.db.alert_ack(id, &u, now(), n.as_deref()))
+            .await
+            .map_err(|e| ApiError::internal(e.into()))?;
     if !ok {
         return Err(ApiError::not_found(
             "Alarm nicht gefunden oder bereits quittiert",
         ));
     }
-    crate::api::audit_pub(&state, &headers, "alert.ack", &format!("Alarm {id}"));
+    let detail = match &note {
+        Some(n) => format!("Alarm {id}: {n}"),
+        None => format!("Alarm {id}"),
+    };
+    crate::api::audit_pub(&state, &headers, "alert.ack", &detail);
     if crate::peer::enabled() {
         let st = state.clone();
         if let Ok(Some(akey)) =
@@ -1669,7 +1715,35 @@ pub async fn ack_alert(
             crate::peer::forward_ack(akey, user.clone());
         }
     }
-    Ok(Json(json!({"ok": true})))
+    // Quittieren heißt: Gerät sofort erneut prüfen und dann den aktuellen Zustand zeigen
+    let st = state.clone();
+    let dev = tokio::task::spawn_blocking(move || st.devices.db.alert_device(id))
+        .await
+        .ok()
+        .flatten();
+    let rechecked = match dev {
+        Some(d) => crate::devices::recheck_after_ack(&state, &d).await,
+        None => false,
+    };
+    Ok(Json(json!({"ok": true, "rechecked": rechecked})))
+}
+
+/// Längste erlaubte Notiz beim Quittieren (Zeichen)
+pub const ACK_NOTE_MAX: usize = 200;
+
+/// Vermerk aus dem Anfrage-Inhalt lesen: getrimmt, ohne Steuerzeichen, gekürzt; leer = keiner.
+fn ack_note_from(body: &[u8]) -> Option<String> {
+    let v: serde_json::Value = serde_json::from_slice(body).ok()?;
+    let raw = v.get("note")?.as_str()?;
+    let clean: String = raw
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect::<String>()
+        .trim()
+        .chars()
+        .take(ACK_NOTE_MAX)
+        .collect();
+    (!clean.is_empty()).then_some(clean)
 }
 
 /// Konfiguration (nur Admins): Einstellungen, Regeln, Katalog, Vorlagen.
@@ -1801,6 +1875,21 @@ pub async fn device_metrics(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn alarm_sum_level_ack_only_when_all_acked() {
+        let mut a = AlarmSum::default();
+        assert_eq!(a.level(), "");
+        a.crit = 1;
+        a.crit_unacked = 1;
+        assert_eq!(a.level(), "crit");
+        a.crit_unacked = 0;
+        assert_eq!(a.level(), "ack");
+        a.warn = 1;
+        a.warn_unacked = 1;
+        assert_eq!(a.level(), "warn");
+        assert_eq!(a.to_json()["unacked"], 1);
+    }
 
     fn dev() -> Device {
         Device {

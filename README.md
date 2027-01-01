@@ -48,7 +48,7 @@ Geschrieben in Rust, läuft komplett offline.
 | **Geräte-Inventar** | Fest höchstens **500 Geräte** (Zähler „x / 500“); Gerätebaum mit Gruppen und Unterordnern; Erkennung von NDI, Dante, AES67, RAVENNA, ST 2110, NMOS, IPMX, SDVoE, AVB/Milan, Q-SYS und AirPlay sowie der Lichtsteuerung (sACN, Art-Net, RDM/RDMnet, OSC, KiNET, MA-Net) und der Codecs/Steuerungen von Crestron NVX, AMX SVSI, Matrox und Lightware, dazu AES70/OCA, PTP, ST 2022, JPEG XS, SRT, ONVIF, PJLink, VISCA over IP, Google Cast, UPnP/SSDP, LLDP, PosiStageNet, RTP-MIDI, Ember+, MVR-xchange und KNXnet/IP – jeweils mit eigenem Symbol und Erklärung, dazu **Version/Variante**, soweit erkennbar (z. B. NDI 6, NDI\|HX3, Dante im AES67-Modus, Milan, ST 2110-20/-30, IS-05 v1.1, ONVIF-Profil, PJLink-Klasse, PTP-Profil, Art-Net 4, KNX Routing/Tunneling); **eigene Standards** mit Name und Erkennungsmerkmalen (Ports, mDNS, MAC-Präfix, Stichwörter, sysObjectID, HTTP); Gerätebaum auch als Reiter **Geräte** in der Seitenleiste, ein Klick verbindet; **Gerätedaten im Hauptfenster** als Tab: Werte, Erreichbarkeit und Auswertung der Verfügbarkeit (24 h/7/30/90 Tage, Ausfälle, MTTR/MTBF); Geräte & Überwachung als eigenes, verschieb- und größenveränderbares Fenster (minimieren, maximieren), neben dem die App bedienbar bleibt; **Statusanzeige** `/status` für Wand- und Leitstellenbildschirme mit widerrufbarem Anzeige-Link und 26 Widgets (Verfügbarkeit, Ausfall-Zeitleiste, Temperaturen, PoE, PTP, Projektoren …), Auswahl je Benutzer und je Anzeige-Link; **Inventarliste nach Gruppen** mit Anzahl je Gruppe, als CSV (Excel) oder PDF |
 | **Discovery** | Reiter im Fenster Geräte & Überwachung: Subnetz-Scan mit Banner-Erkennung, SNMP v1/v2c/v3, mDNS/DNS-SD, SAP/SDP und Q-SYS-Discovery; über LAN und WLAN gleichzeitig; Treffer per Klick ins Inventar |
 | **Überwachung** | SNMP- und TCP-Abfragen im Intervall, Erreichbarkeitsprüfung für jedes Gerät (grüner/roter Punkt im Baum), Verfügbarkeit, Ausfälle und Antwortzeit für 24 h bis 90 Tage in einer eingebetteten SQLite-Datenbank mit Wartungsansicht |
-| **Logging** | alle Aktivitäten der App im Logviewer (nur Admins): Filter nach Kategorie, Level, Ereignistyp, Benutzer und Text, „nur gleichartige Einträge“ per Klick, Live-Ansicht, CSV-/JSONL-Export; höchstens 30 Tage oder 1 GB, ältere Logs gzip-komprimiert auf USB-Laufwerk oder zusätzliche SSD |
+| **Logging** | alle Aktivitäten der App im Log-Ansicht (nur Admins): Filter nach Kategorie, Level, Ereignistyp, Benutzer und Text, „nur gleichartige Einträge“ per Klick, Live-Ansicht, CSV-/JSONL-Export; höchstens 30 Tage oder 1 GB, ältere Logs gzip-komprimiert auf USB-Laufwerk oder zusätzliche SSD |
 | **Schwellwerte & Alarme** | SNMP-Messwerte (CPU, RAM, Flash, Temperatur, Lüfter, Netzteil, Bandbreite, Fehler, Multicast, PoE, IGMP, PTP) mit Warn-/Kritisch-Schwellen, Vorlagen je Gerätetyp (Switch, Audio, Video, DSP, Server), Abfrageintervall global, je Gruppe oder Gerät; Alarme in der App und per E-Mail mit Hysterese und Drosselung, Wartungsmodus |
 | **Alarmierung** | Meldungen bei Geräteausfall, überschrittenen Schwellwerten und SNMP-Traps (Empfänger v1/v2c/v3, nur verifizierte Traps) per E-Mail, zusätzlich per Webhook (Slack, Teams, Mattermost, ntfy …) oder Syslog; Filter, Drosselung, Wiederholung bei gestörter Zustellung, Quittieren in der App und auf der Statusanzeige |
 | **Firmware** | Firmware-Ablage mit Prüfsummen, TFTP- und SFTP-Server (nur lesen) je Netzwerkschnittstelle zur Verteilung an AV-Geräte; **Installation auf Geräten** per SSH oder HTTP-API, sofort oder geplant, über LAN oder WLAN, mit Installationsprotokoll |
@@ -60,7 +60,7 @@ Geschrieben in Rust, läuft komplett offline.
 | **Demo-Szenarien** | fertige Beispiel-Installationen (Leitstelle, TV-Sender, Konferenz, Arena …) mit simulierten Geräten, Verlauf und Alarmen für Vorführungen und Schulungen |
 | **Einstellungen** | Admin-Menü mit allen Parametern der App, auch sämtlichen Umgebungsvariablen: Herkunft (Standard/Umgebung/Admin-Menü), Prüfung, Neustart per Klick; Änderungen am Netzwerkzugang müssen nach dem Neustart bestätigt werden, sonst kommen die alten Werte zurück |
 | **Einrichtungsassistent** | Führt Admins nach der ersten Anmeldung durch Rahmenbedingungen und erste Einstellungen (zweiter Admin + 2FA, externe Sicherung, E-Mail-Alarme, Netzwerk, Geräte, Überwachung, Traps); prüft je Schritt selbst, was schon erledigt ist, jederzeit wieder unter Einstellungen → Weitere Einstellungen in der App |
-| **Oberfläche** | Deutsch, Englisch, Französisch, Italienisch, Polnisch, Spanisch, Tschechisch, Dänisch, Schwedisch, Finnisch, Niederländisch; hell/dunkel/wie System und Barrierefreiheits-Modus (hohe Kontraste, Terminal für Screenreader), alles pro Benutzer im Nutzermenü ([Anleitung 30](docs/anleitungen/30-persoenliche-einstellungen.md)); komplett per Tastatur bedienbar; Multi-LAN für die mehreren Netzwerkschnittstellen des Controllers, auch WLAN |
+| **Oberfläche** | Deutsch, Englisch, Französisch, Italienisch, Polnisch, Spanisch, Tschechisch, Dänisch, Schwedisch, Finnisch, Niederländisch; hell/dunkel/wie System und Barrierefreiheits-Modus (hohe Kontraste, Terminal für Screenreader), alles pro Benutzer im Benutzermenü ([Anleitung 30](docs/anleitungen/30-persoenliche-einstellungen.md)); komplett per Tastatur bedienbar; Multi-LAN für die mehreren Netzwerkschnittstellen des Controllers, auch WLAN |
 
 Benutzer ohne Admin-Recht sehen Geräte, Status, Verlauf und Traps nur lesend; alles Weitere
 unter [Rollen auf einen Blick](docs/README.md#rollen-auf-einen-blick). Alle Funktionen im Detail:
@@ -205,10 +205,10 @@ Markierungen zeigen, wo Sie klicken oder etwas eintragen.
 | 4 | [Geräte im Netz finden](docs/anleitungen/04-discovery-snmp.md) | Discovery mit SNMP und AV-Erkennung |
 | 5 | [Überwachung einrichten](docs/anleitungen/05-monitoring-einrichten.md) | SNMP, TCP-Prüfung, Verlauf |
 | 6 | [Traps empfangen und per E-Mail melden](docs/anleitungen/06-traps-und-email.md) | Trap-Liste, Trap-Einstellungen, E-Mail-Server, Filter |
-| 7 | [Monitoring-Datenbank warten](docs/anleitungen/07-datenbank-wartung.md) | Größe, Aufbewahrung, Wartung, Backup |
+| 7 | [Überwachungsdatenbank warten](docs/anleitungen/07-datenbank-wartung.md) | Größe, Aufbewahrung, Wartung, Backup |
 | 8 | [Benutzer, Gruppen und Rechte](docs/anleitungen/08-benutzer-und-rollen.md) | Admins, Nur-Lesen-Zugang, Sichtbarkeit |
 | 9 | [Eigenes Passwort ändern](docs/anleitungen/09-passwort-aendern.md) | Passwort, 2FA, Datenexport |
-| 10 | [Logging](docs/anleitungen/10-logging.md) | Logviewer mit Filtern, 30 Tage / 1 GB, Archiv auf USB/SSD |
+| 10 | [Logging](docs/anleitungen/10-logging.md) | Log-Ansicht mit Filtern, 30 Tage / 1 GB, Archiv auf USB/SSD |
 | 11 | [Schwellwerte und Alarme](docs/anleitungen/11-schwellwerte-und-alarme.md) | Messwerte, Vorlagen je Gerätetyp, Intervalle, Alarm-Mails |
 | 12 | [Einstellungen per Umgebungsvariable](docs/anleitungen/12-umgebungsvariablen.md) | wo und wie am Align Controller eintragen, Schreibweise, Wirkung prüfen |
 | 13 | [Zweiten Align Controller koppeln](docs/anleitungen/13-active-active.md) | Active-Active mit `PEER_URL`, `PEER_KEY`, `PEER_TRAPS` |
@@ -228,12 +228,13 @@ Markierungen zeigen, wo Sie klicken oder etwas eintragen.
 | 27 | [Einstellungen im Admin-Menü](docs/anleitungen/27-einstellungen.md) | alle Parameter und Umgebungsvariablen in der Oberfläche setzen, Neustart, Netzwerk-Änderungen bestätigen |
 | 28 | [Installation unter Linux](docs/anleitungen/28-installation-linux.md) | ohne Docker: .deb/.rpm-Pakete mit systemd-Dienst, tar.gz, Update |
 | 29 | [AV Pilot und der NETGEAR Align AppHub](docs/anleitungen/29-align-apphub.md) | technische Anforderungen des AppHub, Unterpfad und HTTP hinter dem Controller, Stand der Aufnahme |
-| 30 | [Sprache, Farbschema und Barrierefreiheit](docs/anleitungen/30-persoenliche-einstellungen.md) | Sprache und Darstellung je Benutzer, Nutzermenü, Barrierefreiheits-Modus |
+| 30 | [Sprache, Farbschema und Barrierefreiheit](docs/anleitungen/30-persoenliche-einstellungen.md) | Sprache und Darstellung je Benutzer, Benutzermenü, Barrierefreiheits-Modus |
 | 31 | [Statusanzeige](docs/anleitungen/31-statusanzeige.md) | Geräte und AV-LAN je Netzwerkschnittstelle mit offenen Alarmen als barrierearme Vollbildseite für Wand- und Leitstellenbildschirme; Anzeige-Link ohne Anmeldung, Quittieren mit eigener Anmeldung; Widgets je Benutzer wählen |
 | 32 | [SSH-Zertifizierungsstelle](docs/anleitungen/32-ssh-zertifizierungsstelle.md) | kurzlebige SSH-Zertifikate statt Passwörtern, Rollen je Benutzergruppe, Geräte (OpenSSH) automatisch einrichten, Host-Zertifikate statt Vertrauen beim ersten Kontakt |
 | 33 | [Inventarliste nach Gruppen](docs/anleitungen/33-inventarliste.md) | alle Geräte aufgeschlüsselt nach Gruppennamen mit Anzahl und Zustand je Gruppe; Spalten wählbar, Export als CSV (Excel) und Drucken/PDF |
 | 34 | [Einrichtungsassistent](docs/anleitungen/34-einrichtungsassistent.md) | erste Schritte als Admin: Rahmenbedingungen, zweiter Admin, Sicherung, E-Mail, Netzwerk, Geräte, Überwachung, Traps |
 | 35 | [Streams ansehen mit VLC](docs/anleitungen/35-streams.md) | Streams je Gerät aus NMOS, ONVIF, SAP/SDP oder von Hand mit einem Klick in VLC abspielen; Player-Helfer für Windows, macOS und Linux einrichten |
+| 36 | [Übersicht, Suche und schnelle Bedienung](docs/anleitungen/36-uebersicht-und-bedienung.md) | Zustand aller Geräte auf der Startseite, Alarmzahl im Tab-Titel, Suche mit Strg+K, Mehrfachauswahl, Löschen mit Rückgängig, Hilfe passend zur Stelle |
 
 <table>
 <tr>
@@ -244,7 +245,7 @@ Markierungen zeigen, wo Sie klicken oder etwas eintragen.
 </table>
 
 Dieselben Anleitungen sind in die App eingebaut: **F1** drücken und den Reiter **Anleitungen** öffnen
-(in der Sprache der Oberfläche: eigene Wahl im Nutzermenü, sonst die Sprache des Browsers).
+(in der Sprache der Oberfläche: eigene Wahl im Benutzermenü, sonst die Sprache des Browsers).
 
 ## Nachschlagen
 
@@ -252,7 +253,7 @@ Dieselben Anleitungen sind in die App eingebaut: **F1** drücken und den Reiter 
 |---|---|
 | [Funktionsübersicht](docs/referenz/funktionen.md) | alle Funktionen im Detail |
 | [Bedienung](docs/referenz/bedienung.md) | Symbolleiste, Tastenkürzel |
-| [Geräte, SNMP und AV-Standards](docs/referenz/geraete-snmp.md) | Erkennungsregeln, Traps, Monitoring-Datenbank |
+| [Geräte, SNMP und AV-Standards](docs/referenz/geraete-snmp.md) | Erkennungsregeln, Traps, Überwachungsdatenbank |
 | [Firmware-Verteilung und Multi-LAN](docs/referenz/firmware-netzwerk.md) | TFTP/SFTP-Server, mehrere Netzwerkschnittstellen |
 | [Benutzer, Sicherheit und Datenschutz](docs/referenz/benutzer-sicherheit.md) | 2FA, LDAP, SSO, Tresor, Team-Zugangsdaten, DSGVO |
 | [Konfiguration](docs/referenz/konfiguration.md) | Umgebungsvariablen, Datenverzeichnis |
@@ -293,3 +294,8 @@ AV Pilot steht unter der [GPL-3.0-or-later](LICENSE).
 | RustCrypto (ssh-key, aes-gcm, des, hmac, sha1, sha2) | MIT/Apache-2.0 |
 | ldap3, jpeg-encoder | MIT/Apache-2.0 |
 | Weitere Crates: siehe `Cargo.lock` | MIT/Apache-2.0/BSD |
+
+Die vollständigen Lizenz- und Urheberhinweise aller enthaltenen Komponenten stehen in
+[`THIRD-PARTY-LICENSES.txt`](THIRD-PARTY-LICENSES.txt) (erzeugt mit `scripts/third-party-licenses.py`). Die Datei liegt
+auch im Container-Image (`/licenses/`), in den Linux-Paketen (`/usr/share/doc/av-pilot/`) und ist in der
+Oberfläche unter Hilfe → Info verlinkt.

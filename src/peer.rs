@@ -402,46 +402,55 @@ pub fn trap_owner(source: &str) -> bool {
 }
 
 /// Prüfung `peer` für die Selbstüberwachung (None ohne Redundanz).
-pub fn health_check() -> Option<(&'static str, String)> {
+pub fn health_check() -> Option<(&'static str, String, Vec<crate::health::Part>)> {
+    use crate::health::part;
+    use serde_json::json;
     let p = get().filter(|p| p.cfg.is_some())?;
     let st = p.status.lk().clone();
     let t = now();
+    let host = st.peer_host.clone();
+    let one = |lvl: &'static str, code: &'static str, vars: serde_json::Value, d: String| {
+        Some((lvl, d, vec![part(code, vars)]))
+    };
     if st.duplicate_node {
-        return Some(("warn", "Partner hat dieselbe Knoten-ID – auf einem Knoten data/peer-node.id löschen und neu starten".into()));
+        return one("warn", "peer.duplicate", json!({}), "Partner hat dieselbe Knoten-ID – auf einem Knoten data/peer-node.id löschen und neu starten".into());
     }
     if let Some(since) = st.leaving_since {
         if t - since <= LEAVE_GRACE {
-            return Some(("ok", format!("Partner {} geordnet beendet (Wartung) – dieser Knoten übernimmt alle Benachrichtigungen", st.peer_host)));
+            return one("ok", "peer.leaving", json!({"host": host}), format!("Partner {host} geordnet beendet (Wartung) – dieser Knoten übernimmt alle Benachrichtigungen"));
         }
-        return Some((
+        let min = (t - since) / 60;
+        return one(
             "warn",
-            format!(
-                "Partner {} seit {} min abgemeldet – dieser Knoten arbeitet allein",
-                st.peer_host,
-                (t - since) / 60
-            ),
-        ));
+            "peer.left",
+            json!({"host": host, "min": min}),
+            format!("Partner {host} seit {min} min abgemeldet – dieser Knoten arbeitet allein"),
+        );
     }
     if let Some(m) = &st.sync_blocked {
-        return Some(("warn", m.clone()));
+        return one("warn", "raw", json!({"t": m}), m.clone());
     }
     if let Some(n) = peer_active(&st, t) {
-        let mut d = format!(
-            "Partner {} aktiv (v{}, {})",
-            st.peer_host,
-            st.peer_version.clone().unwrap_or_default(),
-            st.peer_health.clone().unwrap_or_default()
-        );
+        let v = st.peer_version.clone().unwrap_or_default();
+        let h = st.peer_health.clone().unwrap_or_default();
+        let mut d = format!("Partner {host} aktiv (v{v}, {h})");
+        let mut parts = vec![part("peer.active", json!({"host": host, "v": v, "h": h}))];
         let _ = n;
         if let Some((at, e)) = &st.last_sync_error {
             if t - at < 900 {
-                return Some(("warn", format!("{d}; Konfigurationsabgleich gestört: {e}")));
+                parts.push(part("peer.sync_error", json!({"e": e})));
+                return Some((
+                    "warn",
+                    format!("{d}; Konfigurationsabgleich gestört: {e}"),
+                    parts,
+                ));
             }
         }
         if let Some(off) = st.clock_offset_s.filter(|o| o.abs() > 120) {
             d.push_str(&format!("; Uhr des Partners weicht {off:+} s ab"));
+            parts.push(part("peer.clock", json!({"off": format!("{off:+}")})));
         }
-        return Some(("ok", d));
+        return Some(("ok", d, parts));
     }
     let err = st
         .last_error
@@ -449,9 +458,9 @@ pub fn health_check() -> Option<(&'static str, String)> {
         .map(|(_, e)| format!(": {e}"))
         .unwrap_or_default();
     match st.last_seen {
-        None if t - p.started < 2 * DOWN_AFTER => Some(("ok", format!("warte auf Partner {}", st.peer_host))),
-        None => Some(("warn", format!("Partner {} nie erreicht{err} – dieser Knoten arbeitet allein", st.peer_host))),
-        Some(seen) => Some(("warn", format!("Partner {} ausgefallen, letztes Lebenszeichen vor {} s{err} – dieser Knoten übernimmt alle Benachrichtigungen", st.peer_host, t - seen))),
+        None if t - p.started < 2 * DOWN_AFTER => one("ok", "peer.waiting", json!({"host": host}), format!("warte auf Partner {host}")),
+        None => one("warn", "peer.never", json!({"host": host, "e": err}), format!("Partner {host} nie erreicht{err} – dieser Knoten arbeitet allein")),
+        Some(seen) => one("warn", "peer.down", json!({"host": host, "s": t - seen, "e": err}), format!("Partner {host} ausgefallen, letztes Lebenszeichen vor {} s{err} – dieser Knoten übernimmt alle Benachrichtigungen", t - seen)),
     }
 }
 
@@ -537,6 +546,11 @@ fn verify(
         if seen.insert(sig.clone(), t).is_some() {
             return Err(deny("Anfrage wiederholt"));
         }
+    }
+    // Eigene Anfragen, die zurückgespielt werden, nicht annehmen. Der Heartbeat bleibt
+    // ausgenommen: er meldet eine doppelt vergebene Knoten-ID als Konfigurationsfehler.
+    if node == p.node && path != "/api/peer/heartbeat" {
+        return Err(deny("Anfrage trägt die eigene Knoten-ID"));
     }
     Ok((node, sig))
 }
@@ -1284,6 +1298,10 @@ struct TrapMsg {
     pkt: String,
 }
 
+/// Obergrenze gleichzeitig laufender Trap-Weiterleitungen an den Partner.
+const RELAY_MAX_PARALLEL: usize = 8;
+static RELAY_SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(RELAY_MAX_PARALLEL);
+
 /// Reicht ein empfangenes Trap-Paket an den Partner weiter (PEER_TRAPS=relay).
 pub fn relay_trap(pkt: &[u8], src: IpAddr) {
     let Some(p) = get().filter(|p| {
@@ -1298,12 +1316,18 @@ pub fn relay_trap(pkt: &[u8], src: IpAddr) {
     if peer_active(&p.status.lk(), now()).is_none() {
         return;
     }
+    // höchstens RELAY_MAX_PARALLEL Weiterleitungen gleichzeitig; was darüber
+    // hinausgeht, entfällt (der Partner empfängt Traps in der Regel selbst)
+    let Ok(permit) = RELAY_SLOTS.try_acquire() else {
+        return;
+    };
     let body = serde_json::to_vec(&TrapMsg {
         src: src.to_string(),
         pkt: hex(pkt),
     })
     .unwrap_or_default();
     tokio::spawn(async move {
+        let _permit = permit;
         if call(p, reqwest::Method::POST, "/api/peer/trap", body)
             .await
             .is_ok()

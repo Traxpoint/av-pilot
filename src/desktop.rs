@@ -119,6 +119,15 @@ impl DesktopOut {
     pub fn send(&self, data: Vec<u8>) {
         let _ = self.0.try_send(data);
     }
+    /// Schwacher Verweis: hält den Kanal nicht offen. Endet das Protokoll-Backend,
+    /// schließt der Kanal und damit der WebSocket (der Browser bietet dann „Erneut verbinden“ an).
+    pub fn downgrade(&self) -> mpsc::WeakSender<Vec<u8>> {
+        self.0.downgrade()
+    }
+    /// Aus einem schwachen Verweis wieder einen Sender machen, solange der Kanal lebt.
+    pub fn upgrade(weak: &mpsc::WeakSender<Vec<u8>>) -> Option<Self> {
+        weak.upgrade().map(DesktopOut)
+    }
     /// true = der Browser kommt mit, eine weitere Kachel lohnt sich.
     pub fn tile_room(&self) -> bool {
         self.0.max_capacity() - self.0.capacity() <= TILE_BACKLOG

@@ -59,7 +59,7 @@ All features of AV Pilot in detail.
 
 ## Interface
 - Languages **German, English, French, Italian, Polish, Spanish, Czech, Danish, Swedish, Finnish, Dutch** (fixed per user or automatic from the browser language; also the F1 help with its pictures).
-- **User menu** in the top bar: appearance light, dark or like OS and **accessibility mode** (high contrast, clear focus outlines, terminal for screen readers, larger click targets, no animations); language and appearance per user, stored with the account (also under Help → Personal); consistent [Lucide](https://lucide.dev) icons.
+- **User menu** in the top bar: appearance light, dark or like OS and **accessibility mode** (high contrast, clear focus outlines, terminal for screen readers, larger click targets, no animations); language and appearance per user, stored with the account; consistent [Lucide](https://lucide.dev) icons.
 - **Password fields** with an eye (plain text for at most 30 seconds) and instant comparison of the repeat field (✓/✗).
 - Resizable sidebar that can be hidden and docked left or right.
 - Fully **keyboard** operable; built-in manual via **F1**.
@@ -67,7 +67,7 @@ All features of AV Pilot in detail.
 
 ## Installation and operation
 - **Linux packages** (.deb, .rpm, .tar.gz) with a systemd service and a **container image** `ghcr.io/traxpoint/av-pilot` (linux/amd64, signed with cosign) with every release ([guide 28](guides/28-install-linux.md)). AV Pilot gets onto the NETGEAR Align Controller only through the NETGEAR Align AppHub ([guide 29](guides/29-align-apphub.md)).
-- **Reverse proxy:** interface under a sub-path (`BASE_PATH` or `X-Forwarded-Prefix`); `/health` as a simple liveness check, `/healthz` with the detailed state.
+- **Reverse proxy:** interface under a sub-path (`BASE_PATH` or `X-Forwarded-Prefix`); `/health` as a simple liveness check, `/healthz` with the state of the checks (details only for signed-in admins).
 - **Without host network** (`NETWORK_MODE`): detects container networks by itself, then skips multicast detection and shows a hint.
 
 ---

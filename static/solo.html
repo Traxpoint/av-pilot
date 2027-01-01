@@ -31,11 +31,13 @@ body { display: flex; flex-direction: column; }
   <button class="btn small" id="solo-export-btn" title="Export" data-i18n-title="term.export" data-icon="file-down" data-icon-size="16"></button>
 </div>
 <div id="solo-search-wrap" class="hidden" style="padding:4px 12px;background:var(--bg2);border-bottom:1px solid var(--border)">
-  <input id="solo-search-input" placeholder="Suchen …" style="width:240px">
+  <input id="solo-search-input" placeholder="Search …" data-i18n-ph="term.search.ph" style="width:240px">
 </div>
 <div id="solo-term"></div>
 <script src="base.js"></script>
 <script src="i18n.js"></script>
+<script src="srvmsg.js"></script>
+<script src="fmt.js"></script>
 <script src="icons.js"></script>
 <script src="vendor/xterm.min.js"></script>
 <script src="vendor/addon-fit.min.js"></script>

@@ -25,7 +25,7 @@ function openDesktopTab(conn) {
   pane.append(toolbar, wrap, status);
 
   const ctx = canvas.getContext("2d");
-  let W = 0, H = 0, ws = null, closed = false;
+  let W = 0, H = 0, ws = null, closed = false, lastErr = "";
 
   const entry = addTab("desktop", conn.name, pane, () => {
     closed = true;
@@ -52,17 +52,32 @@ function openDesktopTab(conn) {
     if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj));
   }
 
-  (async () => {
+  // Verbindungsaufbau als Funktion: nach Ende oder Fehlschlag bietet die Leiste
+  // „Erneut verbinden“ an (seit v1.93, wie im Terminal; static/ux.js)
+  const connect = async () => {
+    UX.paneEndClear(wrap);
+    lastErr = "";
+    status.classList.remove("error");
+    status.textContent = t("desk.connecting");
     const url = `${proto}://${location.host}${await wsAuthedUrl(
       // lang: Sprache des Browsers/Betriebssystems – daraus wählt der Server das RDP-Tastaturlayout
       `/ws/desktop?connection_id=${conn.id}&width=${wrap.clientWidth || 1280}&height=${wrap.clientHeight || 800}&lang=${encodeURIComponent(navigator.language || (typeof LANG !== "undefined" ? LANG : "de"))}`
     )}`;
-    ws = new WebSocket(url);
-    ws.binaryType = "arraybuffer";
-    ws.onopen = () => { status.textContent = t("desk.connected"); };
-    ws.onclose = () => { if (!closed) status.textContent = t("desk.closed"); };
-    ws.onerror = () => { status.textContent = t("desk.wserror"); };
-    ws.onmessage = async (ev) => {
+    const sock = new WebSocket(url);
+    ws = sock;
+    sock.binaryType = "arraybuffer";
+    sock.onopen = () => { status.textContent = t("desk.connected"); };
+    sock.onclose = () => {
+      if (closed || ws !== sock) return;
+      if (!lastErr) status.textContent = t("desk.closed");
+      const c = (typeof connById === "function" && connById(conn.id)) || conn;
+      UX.paneEnded(wrap, c, lastErr ? "\x1b[1;31m" + lastErr : "", {
+        reconnect: connect,
+        edit: c.can_edit !== false ? () => openConnModal(c) : null,
+      });
+    };
+    sock.onerror = () => { status.textContent = t("desk.wserror"); };
+    sock.onmessage = async (ev) => {
     if (typeof ev.data === "string") {
       let m;
       try { m = JSON.parse(ev.data); } catch (_) { return; }
@@ -72,8 +87,9 @@ function openDesktopTab(conn) {
         fit();
         status.textContent = t("desk.resolution", { w: W, h: H });
       } else if (m.type === "status") {
-        status.textContent = m.text;
+        status.textContent = typeof srvText === "function" ? srvText(m.text) : m.text;
         status.classList.toggle("error", m.level === "error");
+        if (m.level === "error") lastErr = String(m.text || "");
       } else if (m.type === "clipboard") {
         status.textContent = t("desk.clip.recv", { len: m.text.length });
         try { await navigator.clipboard.writeText(m.text); } catch (_) {}
@@ -91,7 +107,8 @@ function openDesktopTab(conn) {
       bmp.close();
     } catch (_) {}
   };
-  })();
+  };
+  connect();
 
   // --- Maus ----------------------------------------------------------------
   function canvasPos(e) {
@@ -173,7 +190,9 @@ function openDesktopTab(conn) {
       if (text) send({ type: "clipboard", text });
       toast(t("toast.clipboard.sent"));
     } catch (_) {
-      const text = prompt(t("desk.clip.prompt"));
+      const text = typeof uiPrompt === "function"
+        ? await uiPrompt(t("desk.clip.prompt"), "", { multiline: true, okText: t("dlg.send") })
+        : null;
       if (text) send({ type: "clipboard", text });
     }
   };

@@ -56,7 +56,8 @@ for s in $SIZES; do
 done
 install -D -m 0644 "$DIR/icons/hicolor/scalable/apps/av-pilot.svg" "$ICONS/scalable/apps/av-pilot.svg"
 
-tmp="${TMPDIR:-/tmp}/av-pilot-install-$$.desktop"
+# Zwischendatei im Zielverzeichnis (nicht im gemeinsamen /tmp)
+tmp="$APPS/.av-pilot-install-$$.desktop"
 cat > "$tmp" <<DESKTOP_END
 [Desktop Entry]
 Type=Application
@@ -65,9 +66,25 @@ Name=AV Pilot
 GenericName=AV Device Manager
 GenericName[de]=AV-Geräte-Verwaltung
 GenericName[fr]=Gestionnaire d’appareils AV
+GenericName[it]=Gestione dispositivi AV
+GenericName[pl]=Menedżer urządzeń AV
+GenericName[es]=Gestor de dispositivos AV
+GenericName[cs]=Správce zařízení AV
+GenericName[da]=AV-enhedsstyring
+GenericName[sv]=AV-enhetshanterare
+GenericName[fi]=AV-laitteiden hallinta
+GenericName[nl]=AV-apparaatbeheer
 Comment=AV device connection manager and monitoring – starts AV Pilot and opens the web interface
 Comment[de]=AV-Geräte Verbindungsmanager und Überwachung – startet AV Pilot und öffnet die Weboberfläche
 Comment[fr]=Gestionnaire de connexions et surveillance des appareils AV – démarre AV Pilot et ouvre l’interface web
+Comment[it]=Gestore connessioni e monitoraggio dei dispositivi AV – avvia AV Pilot e apre l’interfaccia web
+Comment[pl]=Menedżer połączeń i monitorowanie urządzeń AV – uruchamia AV Pilot i otwiera interfejs WWW
+Comment[es]=Gestor de conexiones y supervisión de dispositivos AV – inicia AV Pilot y abre la interfaz web
+Comment[cs]=Správce připojení a monitorování zařízení AV – spustí AV Pilot a otevře webové rozhraní
+Comment[da]=Forbindelsesstyring og overvågning af AV-enheder – starter AV Pilot og åbner webbrugerfladen
+Comment[sv]=Anslutningshanterare och övervakning för AV-enheter – startar AV Pilot och öppnar webbgränssnittet
+Comment[fi]=AV-laitteiden yhteyksien hallinta ja valvonta – käynnistää AV Pilotin ja avaa verkkokäyttöliittymän
+Comment[nl]=Verbindingsbeheer en bewaking van AV-apparaten – start AV Pilot en opent de webinterface
 Exec="$DIR/av-pilot-starten.sh"
 Path=$DIR
 Icon=av-pilot
@@ -77,6 +94,14 @@ Categories=Network;RemoteAccess;Monitor;
 Keywords=SSH;Telnet;RDP;VNC;SNMP;AV;Firmware;Monitoring;NETGEAR;Align;
 Keywords[de]=SSH;Telnet;RDP;VNC;SNMP;AV;Firmware;Überwachung;Monitoring;NETGEAR;Align;
 Keywords[fr]=SSH;Telnet;RDP;VNC;SNMP;AV;Firmware;Surveillance;Monitoring;NETGEAR;Align;
+Keywords[it]=SSH;Telnet;RDP;VNC;SNMP;AV;Firmware;Monitoraggio;Monitoring;NETGEAR;Align;
+Keywords[pl]=SSH;Telnet;RDP;VNC;SNMP;AV;Firmware;Monitorowanie;Monitoring;NETGEAR;Align;
+Keywords[es]=SSH;Telnet;RDP;VNC;SNMP;AV;Firmware;Supervisión;Monitoring;NETGEAR;Align;
+Keywords[cs]=SSH;Telnet;RDP;VNC;SNMP;AV;Firmware;Monitorování;Monitoring;NETGEAR;Align;
+Keywords[da]=SSH;Telnet;RDP;VNC;SNMP;AV;Firmware;Overvågning;Monitoring;NETGEAR;Align;
+Keywords[sv]=SSH;Telnet;RDP;VNC;SNMP;AV;Firmware;Övervakning;Monitoring;NETGEAR;Align;
+Keywords[fi]=SSH;Telnet;RDP;VNC;SNMP;AV;Firmware;Valvonta;Monitoring;NETGEAR;Align;
+Keywords[nl]=SSH;Telnet;RDP;VNC;SNMP;AV;Firmware;Bewaking;Monitoring;NETGEAR;Align;
 DESKTOP_END
 chmod 0644 "$tmp"
 if command -v desktop-file-validate >/dev/null 2>&1; then
