@@ -4,18 +4,34 @@
   "title": {
     "de": "Kreuzfahrtschiff",
     "en": "Cruise ship",
-    "fr": "Navire de croisière"
+    "fr": "Navire de croisière",
+    "it": "Nave da crociera",
+    "pl": "Statek wycieczkowy",
+    "es": "Crucero",
+    "cs": "Výletní loď",
+    "da": "Krydstogtskib",
+    "sv": "Kryssningsfartyg",
+    "fi": "Risteilyalus",
+    "nl": "Cruiseschip"
   },
   "summary": {
     "de": "Kreuzfahrtschiff „MS Nordlicht“ (fiktiv): Showtheater mit Lichtpult, Art-Net/sACN-Nodes und Dante-Ton, LED-Wand im Atrium über SDVoE, Bordfernsehen mit NDI-Kameras und Encodern, Q-SYS für Lounges und Durchsagen, Crestron im Konferenzdeck, getrennte Netze je Deck. Hauptlast bei den Abendshows.",
     "en": "Cruise ship “MS Nordlicht” (fictitious): show theatre with lighting console, Art-Net/sACN nodes and Dante audio, atrium LED wall via SDVoE, onboard TV with NDI cameras and encoders, Q-SYS for lounges and announcements, Crestron on the conference deck, separate networks per deck. Peak load during the evening shows.",
-    "fr": "Navire de croisière « MS Nordlicht » (fictif) : théâtre avec console lumière, nœuds Art-Net/sACN et son Dante, mur LED de l'atrium via SDVoE, TV de bord avec caméras NDI et encodeurs, Q-SYS pour salons et annonces, Crestron au pont conférence, réseaux séparés par pont. Charge maximale pendant les spectacles du soir."
+    "fr": "Navire de croisière « MS Nordlicht » (fictif) : théâtre avec console lumière, nœuds Art-Net/sACN et son Dante, mur LED de l'atrium via SDVoE, TV de bord avec caméras NDI et encodeurs, Q-SYS pour salons et annonces, Crestron au pont conférence, réseaux séparés par pont. Charge maximale pendant les spectacles du soir.",
+    "it": "Nave da crociera “MS Nordlicht” (fittizia): teatro con console luci, nodi Art-Net/sACN e audio Dante, parete LED nell’atrio via SDVoE, TV di bordo con telecamere ed encoder NDI, Q-SYS per lounge e annunci, Crestron sul ponte conferenze, reti separate per ponte. Carico massimo durante gli spettacoli serali.",
+    "pl": "Statek wycieczkowy „MS Nordlicht” (fikcyjny): teatr z konsoletą oświetleniową, węzłami Art-Net/sACN i dźwiękiem Dante, ściana LED w atrium przez SDVoE, telewizja pokładowa z kamerami i enkoderami NDI, Q-SYS dla lounge’ów i komunikatów, Crestron na pokładzie konferencyjnym, osobne sieci dla każdego pokładu. Szczyt obciążenia podczas wieczornych pokazów.",
+    "es": "Crucero «MS Nordlicht» (ficticio): teatro con mesa de iluminación, nodos Art-Net/sACN y audio Dante, pantalla LED del atrio vía SDVoE, TV a bordo con cámaras y codificadores NDI, Q-SYS para salones y avisos, Crestron en la cubierta de conferencias, redes separadas por cubierta. Carga máxima durante los espectáculos nocturnos.",
+    "cs": "Výletní loď „MS Nordlicht“ (smyšlená): divadlo s osvětlovacím pultem, uzly Art-Net/sACN a zvukem Dante, LED stěna v atriu přes SDVoE, palubní televize s kamerami a enkodéry NDI, Q-SYS pro salonky a hlášení, Crestron na konferenční palubě, oddělené sítě pro každou palubu. Špička během večerních představení.",
+    "da": "Krydstogtskibet »MS Nordlicht« (fiktivt): showteater med lyspult, Art-Net/sACN-noder og Dante-lyd, LED-væg i atriet via SDVoE, skibs-tv med NDI-kameraer og -encodere, Q-SYS til loungeområder og meddelelser, Crestron på konferencedækket, separate netværk pr. dæk. Spidsbelastning under aftenshowene.",
+    "sv": "Kryssningsfartyget ”MS Nordlicht” (fiktivt): showteater med ljusbord, Art-Net/sACN-noder och Dante-ljud, LED-vägg i atriet via SDVoE, ombord-tv med NDI-kameror och -kodare, Q-SYS för lounger och utrop, Crestron på konferensdäcket, separata nät per däck. Toppbelastning under kvällsshowerna.",
+    "fi": "Risteilyalus ”MS Nordlicht” (kuvitteellinen): esitysteatteri valopöydällä, Art-Net/sACN-solmuilla ja Dante-äänellä, aulan LED-seinä SDVoE:n kautta, laivatelevisio NDI-kameroilla ja -enkoodereilla, Q-SYS loungeihin ja kuulutuksiin, Crestron konferenssikannella, kannekohtaiset erilliset verkot. Huippukuorma iltaesitysten aikana.",
+    "nl": "Cruiseschip „MS Nordlicht” (fictief): showtheater met lichttafel, Art-Net/sACN-nodes en Dante-audio, LED-wand in het atrium via SDVoE, boord-tv met NDI-camera's en -encoders, Q-SYS voor lounges en omroepen, Crestron op het conferentiedek, aparte netwerken per dek. Piekbelasting tijdens de avondshows."
   },
   "group": "Demo MS Nordlicht",
   "pattern": "ship",
   "interval": 120,
   "conn_groups": [
-    { "key": "ent", "name": "MS Nordlicht · Entertainment", "color": "#1d4ed8" }
+    { "key": "ent", "name": "Demo MS Nordlicht / Entertainment", "color": "#1d4ed8" }
   ],
   "connections": [
     { "name": "Theater-Switch (Deck 5)", "group": "ent", "protocol": "ssh", "host": "10.209.0.11", "username": "admin" },

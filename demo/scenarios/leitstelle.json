@@ -4,19 +4,35 @@
   "title": {
     "de": "Leitstelle / Kontrollraum",
     "en": "Control room / dispatch centre",
-    "fr": "Salle de contrôle / centre d'appels d'urgence"
+    "fr": "Salle de contrôle / centre d'appels d'urgence",
+    "it": "Sala di controllo / centrale operativa",
+    "pl": "Sterownia / centrum dyspozytorskie",
+    "es": "Sala de control / centro de despacho",
+    "cs": "Velín / dispečink",
+    "da": "Kontrolrum / vagtcentral",
+    "sv": "Kontrollrum / larmcentral",
+    "fi": "Valvomo / hätäkeskus",
+    "nl": "Controlekamer / meldkamer"
   },
   "summary": {
     "de": "Integrierte Leitstelle „Nordhafen“ im 24/7-Betrieb: Videowand mit 12 IPMX-Decodern, 8 Arbeitsplatz-Encoder, Lagekameras (NDI), Q-SYS-Core mit Dante-Sprechstellen, Mediensteuerung, PTP-Zeitgeber und redundantes NETGEAR-Netz.",
     "en": "Integrated dispatch centre “Nordhafen” running 24/7: video wall with 12 IPMX decoders, 8 workstation encoders, situation cameras (NDI), Q-SYS core with Dante talk stations, control processor, PTP clock and redundant NETGEAR network.",
-    "fr": "Centre de régulation intégré « Nordhafen » en service 24h/24 : mur d'images avec 12 décodeurs IPMX, 8 encodeurs de postes, caméras de situation (NDI), cœur Q-SYS avec postes Dante, contrôleur, horloge PTP et réseau NETGEAR redondant."
+    "fr": "Centre de régulation intégré « Nordhafen » en service 24h/24 : mur d'images avec 12 décodeurs IPMX, 8 encodeurs de postes, caméras de situation (NDI), cœur Q-SYS avec postes Dante, contrôleur, horloge PTP et réseau NETGEAR redondant.",
+    "it": "Centrale operativa integrata “Nordhafen” attiva 24/7: videowall con 12 decoder IPMX, 8 encoder per le postazioni, telecamere di situazione (NDI), core Q-SYS con postazioni di chiamata Dante, processore di controllo, orologio PTP e rete NETGEAR ridondata.",
+    "pl": "Zintegrowane centrum dyspozytorskie „Nordhafen” działające 24/7: ściana wideo z 12 dekoderami IPMX, 8 enkoderów stanowisk, kamery sytuacyjne (NDI), rdzeń Q-SYS ze stanowiskami mówcy Dante, procesor sterujący, zegar PTP i redundantna sieć NETGEAR.",
+    "es": "Centro de despacho integrado «Nordhafen» operativo 24/7: videowall con 12 decodificadores IPMX, 8 codificadores de puesto, cámaras de situación (NDI), core Q-SYS con estaciones de llamada Dante, procesador de control, reloj PTP y red NETGEAR redundante.",
+    "cs": "Integrované dispečerské středisko „Nordhafen“ v provozu 24/7: videostěna s 12 dekodéry IPMX, 8 enkodérů pracovišť, situační kamery (NDI), jádro Q-SYS s hovorovými stanicemi Dante, řídicí procesor, hodiny PTP a redundantní síť NETGEAR.",
+    "da": "Integreret vagtcentral »Nordhafen« i drift 24/7: videovæg med 12 IPMX-decodere, 8 arbejdsplads-encodere, situationskameraer (NDI), Q-SYS-core med Dante-taleposter, kontrolprocessor, PTP-ur og redundant NETGEAR-netværk.",
+    "sv": "Integrerad larmcentral ”Nordhafen” i drift dygnet runt: videovägg med 12 IPMX-avkodare, 8 arbetsplatskodare, lägeskameror (NDI), Q-SYS-core med Dante-talstationer, styrprocessor, PTP-klocka och redundant NETGEAR-nät.",
+    "fi": "Integroitu hätäkeskus ”Nordhafen” käytössä 24/7: videoseinä 12 IPMX-dekooderilla, 8 työpiste-enkooderia, tilannekamerat (NDI), Q-SYS-ydin ja Dante-puhepisteet, ohjausprosessori, PTP-kello ja kahdennettu NETGEAR-verkko.",
+    "nl": "Geïntegreerde meldkamer „Nordhafen”, 24/7 in bedrijf: videowall met 12 IPMX-decoders, 8 werkplek-encoders, situatiecamera's (NDI), Q-SYS-core met Dante-spreekposten, besturingsprocessor, PTP-klok en redundant NETGEAR-netwerk."
   },
   "group": "Demo Leitstelle Nordhafen",
   "pattern": "24x7",
   "interval": 60,
   "conn_groups": [
-    { "key": "netz", "name": "Leitstelle Nordhafen · Netz", "color": "#16a34a" },
-    { "key": "av", "name": "Leitstelle Nordhafen · Medientechnik", "color": "#2563eb" }
+    { "key": "netz", "name": "Demo Leitstelle Nordhafen / Netz", "color": "#16a34a" },
+    { "key": "av", "name": "Demo Leitstelle Nordhafen / Medientechnik", "color": "#2563eb" }
   ],
   "connections": [
     { "name": "Core-Switch A (Leitstelle)", "group": "netz", "protocol": "ssh", "host": "10.201.0.2", "username": "admin", "notes": "Demo-Verbindung – Gerät existiert nicht" },

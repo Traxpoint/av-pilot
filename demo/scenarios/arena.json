@@ -4,19 +4,35 @@
   "title": {
     "de": "Event-Arena",
     "en": "Event arena",
-    "fr": "Aréna événementielle"
+    "fr": "Aréna événementielle",
+    "it": "Arena per eventi",
+    "pl": "Arena eventowa",
+    "es": "Arena de eventos",
+    "cs": "Eventová aréna",
+    "da": "Eventarena",
+    "sv": "Evenemangsarena",
+    "fi": "Tapahtuma-areena",
+    "nl": "Evenementenarena"
   },
   "summary": {
     "de": "Multifunktionsarena „Rheinufer“ mit Veranstaltungen Mi, Fr und Sa: Lichtpulte und DMX-Nodes (sACN, Art-Net, RDM), LED-Controller (KiNET), MA-Net-Prozessor, Dante-Stageboxen, FOH- und Monitorpult, Verstärker, SDVoE-Strecken zu LED-Wänden, NDI-Kameras und Feld-Switches.",
     "en": "Multi-purpose arena “Rheinufer” with shows on Wed, Fri and Sat: lighting consoles and DMX nodes (sACN, Art-Net, RDM), LED controllers (KiNET), MA-Net processor, Dante stage boxes, FOH and monitor consoles, amplifiers, SDVoE links to LED walls, NDI cameras and field switches.",
-    "fr": "Aréna polyvalente « Rheinufer » avec spectacles mer., ven. et sam. : consoles lumière et nœuds DMX (sACN, Art-Net, RDM), contrôleurs LED (KiNET), processeur MA-Net, stageboxes Dante, consoles façade et retours, amplis, liaisons SDVoE vers les murs LED, caméras NDI et switchs de terrain."
+    "fr": "Aréna polyvalente « Rheinufer » avec spectacles mer., ven. et sam. : consoles lumière et nœuds DMX (sACN, Art-Net, RDM), contrôleurs LED (KiNET), processeur MA-Net, stageboxes Dante, consoles façade et retours, amplis, liaisons SDVoE vers les murs LED, caméras NDI et switchs de terrain.",
+    "it": "Arena multifunzionale “Rheinufer” con spettacoli mercoledì, venerdì e sabato: console luci e nodi DMX (sACN, Art-Net, RDM), controller LED (KiNET), processore MA-Net, stagebox Dante, mixer FOH e monitor, amplificatori, collegamenti SDVoE verso le pareti LED, telecamere NDI e switch di campo.",
+    "pl": "Wielofunkcyjna arena „Rheinufer” z pokazami w środy, piątki i soboty: konsolety oświetleniowe i węzły DMX (sACN, Art-Net, RDM), sterowniki LED (KiNET), procesor MA-Net, stageboxy Dante, konsolety FOH i odsłuchowe, wzmacniacze, łącza SDVoE do ścian LED, kamery NDI i przełączniki polowe.",
+    "es": "Arena multiusos «Rheinufer» con espectáculos los miércoles, viernes y sábados: mesas de iluminación y nodos DMX (sACN, Art-Net, RDM), controladores LED (KiNET), procesador MA-Net, stageboxes Dante, mesas FOH y de monitores, amplificadores, enlaces SDVoE a las pantallas LED, cámaras NDI y switches de campo.",
+    "cs": "Víceúčelová aréna „Rheinufer“ s představeními ve středu, pátek a sobotu: osvětlovací pulty a uzly DMX (sACN, Art-Net, RDM), LED řadiče (KiNET), procesor MA-Net, stageboxy Dante, pulty FOH a odposlechů, zesilovače, spoje SDVoE k LED stěnám, kamery NDI a polní switche.",
+    "da": "Multiarena »Rheinufer« med shows onsdag, fredag og lørdag: lyspulte og DMX-noder (sACN, Art-Net, RDM), LED-controllere (KiNET), MA-Net-processor, Dante-stageboxe, FOH- og monitorpulte, forstærkere, SDVoE-forbindelser til LED-vægge, NDI-kameraer og felt-switche.",
+    "sv": "Multiarena ”Rheinufer” med shower onsdag, fredag och lördag: ljusbord och DMX-noder (sACN, Art-Net, RDM), LED-styrningar (KiNET), MA-Net-processor, Dante-stageboxar, FOH- och monitorbord, förstärkare, SDVoE-länkar till LED-väggar, NDI-kameror och fältswitchar.",
+    "fi": "Monitoimiareena ”Rheinufer”, esityksiä keskiviikkona, perjantaina ja lauantaina: valopöydät ja DMX-solmut (sACN, Art-Net, RDM), LED-ohjaimet (KiNET), MA-Net-prosessori, Dante-stageboxit, FOH- ja monitoripöydät, vahvistimet, SDVoE-yhteydet LED-seinille, NDI-kamerat ja kenttäkytkimet.",
+    "nl": "Multifunctionele arena „Rheinufer” met shows op woensdag, vrijdag en zaterdag: lichttafels en DMX-nodes (sACN, Art-Net, RDM), LED-controllers (KiNET), MA-Net-processor, Dante-stageboxen, FOH- en monitortafels, versterkers, SDVoE-verbindingen naar LED-wanden, NDI-camera's en veldswitches."
   },
   "group": "Demo Arena Rheinufer",
   "pattern": "event",
   "interval": 60,
   "conn_groups": [
-    { "key": "netz", "name": "Arena Rheinufer · Netz", "color": "#16a34a" },
-    { "key": "show", "name": "Arena Rheinufer · Show", "color": "#ea580c" }
+    { "key": "netz", "name": "Demo Arena Rheinufer / Netz", "color": "#16a34a" },
+    { "key": "show", "name": "Demo Arena Rheinufer / Show", "color": "#ea580c" }
   ],
   "connections": [
     { "name": "Core-Switch Arena", "group": "netz", "protocol": "ssh", "host": "10.204.0.2", "username": "admin" },

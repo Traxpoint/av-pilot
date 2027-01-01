@@ -84,8 +84,13 @@ Ausnahme nur clientseitig: der kleine Player-Helfer für „Streams ansehen“ (
   lang/theme, auth.rs UI_LANGS/UI_THEMES) in auth.json, PUT /api/auth/prefs (eigene, auch bei ausstehendem
   Passwortwechsel), /api/auth/status liefert ui_lang/ui_theme; refreshAuthStatus → applyAccountPrefs (Farbschema
   sofort, Sprache per Neuladen nur ohne offene Tabs), Theme.set(mode, save) speichert am Konto. UI: Hilfe → Reiter
-  „Persönlich“ (#help-prefs, buildPrefs), F1-Anleitung „prefs“, Bilder scripts/doku-screenshots/o_prefs.js <lang>. Backend-Fehlermeldungen bleiben Deutsch;
-  Fehlercodes (login.err.*/err.*) werden im Frontend lokalisiert.
+  „Persönlich“ (#help-prefs, buildPrefs), F1-Anleitung „prefs“, Bilder scripts/doku-screenshots/o_prefs.js <lang>. Backend-Fehlermeldungen bleiben im Code Deutsch;
+  Fehlercodes (login.err.*/err.*) werden im Frontend lokalisiert, alle übrigen Server-Texte (error/message, Terminal-/RDP-/VNC-
+  Statuszeilen) übersetzt static/srvmsg.js (srvText/srvTermBytes), erzeugt von scripts/i18n/server-messages.py aus
+  scripts/i18n/server-messages.<lang>.json (Schlüssel = deutsches Original, Platzhalter {} gleich lassen). Neue Server-Meldung =
+  Eintrag in allen zehn Sprachdateien + Skript laufen lassen; `--check` (test/run.sh docs) meldet Lücken.
+  Zahlen, Größen (Basis 1024, KiB/MiB/GiB), Prozent und Dauern immer über static/fmt.js (numFmt/pctFmt/bytesFmt/durFmt/
+  uptimeFmt/metricFmt) – gleiche Schreibweise in App, Statusanzeige und Einzelfenster.
 - Systemzustand (seit v1.92.0): jede Prüfung in health.rs/ca.rs/peer.rs hat neben dem deutschen `detail`
   (Mails, Protokoll) `parts` = [{code, vars}]; Oberfläche zeigt sie mit `hcText(c)` (i18n.js) als `hc.<code>`.
   Neue Prüfung/neuer Text = Kennung + `hc.<code>` in allen elf Sprachen (Test API-I18N-02 prüft das).
@@ -129,7 +134,8 @@ Ausnahme nur clientseitig: der kleine Player-Helfer für „Streams ansehen“ (
   maximieren/Doppelklick, schließen; localStorage avpilot_win_devices/_tab; unter 760 px immer maximiert).
   Reiter Geräte (#dev-pane-devices) und Discovery (#dev-pane-disc, nur Admins); openDevicesModal(tab),
   openDiscoveryModal() = Reiter Discovery, minimizeDevicesWindow() beim Öffnen einer Verbindung. Escape
-  schließt das Fenster NICHT. devLiveRefresh() alle 15 s: nur Baum + #dev-head-status (Formulare bleiben).
+  schließt das Fenster, wenn es den Fokus hat und kein Dialog offen ist (seit v1.90, closeTopModal). Jeder Dialog
+  (.modal) bekommt beim Start oben rechts ein X (.modal-x, data-close), außer Anmeldung/Passwortwechsel/Assistent. devLiveRefresh() alle 15 s: nur Baum + #dev-head-status (Formulare bleiben).
   desktop.js leitet Tasten aus .app-window/.modal-backdrop nicht an RDP/VNC weiter.
 - Geräteansicht im Hauptfenster (seit v1.48): Tab-Typ „dev“ (addTab, entry.devId/reload, je Gerät einmal), openDeviceView(d)/
   renderDeviceView() in app.js; öffnet über den Aktivitäts-Knopf/Strg+I der Seitenleisten-Zeile (Klick verbindet weiter, nur

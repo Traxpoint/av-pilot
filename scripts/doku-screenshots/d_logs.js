@@ -40,7 +40,7 @@ async function shot(page, file, el = MODAL) {
   }
   await mark(page, [
     { sel: '.log-filters', n: 1, side: 'l' },
-    { sel: '.log-table tbody tr:nth-child(1) .log-ev', n: 2, side: 'l' },
+    { sel: '.log-table tbody tr:nth-child(1) .log-same', n: 2, side: 'l' },
     { sel: '#log-chips', n: 3, side: 'l' },
     { sel: '#btn-log-live', n: 4, side: 'b' },
   ]);
