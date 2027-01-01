@@ -6,7 +6,7 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
-## [1.92.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.92.1) – 2026-12-28
+## [1.92.3](https://github.com/Traxpoint/av-pilot/releases/tag/v1.92.3) – 2027-01-01
 
 Detection texts in the chosen language / Texte der Geräteerkennung in der gewählten Sprache
 
@@ -16,6 +16,20 @@ Detection texts in the chosen language / Texte der Geräteerkennung in der gewä
 - **Device detection:** variants and evidence of the AV standards (e.g. "AES67 mode active", "AVB (no Milan hint)", ST 2110 parts, ONVIF profiles, PTP profile, PJLink class and password protection, NDI Bridge, Art-Net/RDM, LLDP) and the vendor data of SVSI and Lightware now appear in all 11 languages: in the device window, the tooltips of the standard badges and the discovery result. The server still reports in German (as in export and log); the interface translates when showing them.
 - Texts of the demo scenarios stay German.
 - No change to data or configuration.
+## [1.92.2](https://github.com/Traxpoint/av-pilot/releases/tag/v1.92.2) – 2026-12-31
+
+Recheck after acknowledging with time limit / Prüfung nach dem Quittieren mit Zeitgrenze
+
+- **Geräteprüfung nach dem Quittieren:** läuft jetzt mit denselben Grenzen wie die normale Abfrage (höchstens 120 s, höchstens 16 Abfragen gleichzeitig). Vorher konnte eine hängende Prüfung dazu führen, dass das Gerät bis zum Neustart nicht mehr abgefragt wurde.
+- **Device check after acknowledging:** now runs with the same limits as regular polling (at most 120 s, at most 16 polls at a time). Before, a hanging check could stop the device from being polled until restart.
+## [1.92.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.92.1) – 2026-12-31
+
+Follow-up from the code review of v1.88.2–v1.91.0 / Nachtrag aus der Nachprüfung von v1.88.2–v1.91.0
+
+- **Tresore:** Seit v1.88.2 löschte der Start den persönlichen Tresor jedes Besitzers, für den es kein Konto gibt. Fehlte die Benutzerliste nur (auth.json verloren oder aus einem älteren Stand zurückgelegt), waren die Zugangsdaten aller übrigen Benutzer unwiederbringlich weg. Solche Tresore werden jetzt beiseitegelegt (`vaults/<name>.json.verwaist-<Zeit>`) statt gelöscht und nach 30 Tagen endgültig entfernt; ein neues Konto gleichen Namens findet sie weiterhin nicht vor.
+- **Benutzer löschen:** Der Tresor wird erst vernichtet, wenn feststeht, dass das Löschen erlaubt ist.
+- **Vaults:** since v1.88.2 startup deleted the personal vault of every owner without an account. If the user list was merely missing (auth.json lost or put back from an older state), the credentials of all other users were gone for good. Such vaults are now set aside (`vaults/<name>.json.verwaist-<time>`) instead of deleted and removed for good after 30 days; a new account with the same name still does not find them.
+- **Deleting users:** the vault is destroyed only once it is certain that the deletion is allowed.
 
 ## [1.92.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.92.0) – 2026-12-28
 
