@@ -1404,6 +1404,21 @@ impl Drop for PollClaim {
     }
 }
 
+/// Gemeinsame Plätze für Geräteabfragen: der Abfragetakt und die erneute Prüfung nach
+/// dem Quittieren teilen sich dieselbe Obergrenze.
+static POLL_SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(POLL_CONCURRENCY);
+
+/// Eine Geräteabfrage mit Platz- und Zeitgrenze ausführen. `None` = nach `max`
+/// abgebrochen (ein hängendes Gerät blockiert weder Platz noch Anspruch dauerhaft).
+async fn limited_poll<F: std::future::Future>(
+    slots: &tokio::sync::Semaphore,
+    max: Duration,
+    poll: F,
+) -> Option<F::Output> {
+    let _slot = slots.acquire().await.ok()?;
+    tokio::time::timeout(max, poll).await.ok()
+}
+
 fn claim_poll(id: &str) -> Option<PollClaim> {
     let mut g = IN_FLIGHT
         .lock()
@@ -1415,7 +1430,6 @@ fn claim_poll(id: &str) -> Option<PollClaim> {
 
 async fn poller_loop(state: Arc<AppState>) {
     {
-        let sem = Arc::new(tokio::sync::Semaphore::new(POLL_CONCURRENCY));
         loop {
             tokio::time::sleep(POLL_TICK).await;
             crate::health::beat("poller");
@@ -1444,7 +1458,6 @@ async fn poller_loop(state: Arc<AppState>) {
                     continue;
                 };
                 let st = state.clone();
-                let sem = sem.clone();
                 state
                     .devices
                     .last_poll
@@ -1452,11 +1465,10 @@ async fn poller_loop(state: Arc<AppState>) {
                     .insert(id.clone(), Instant::now());
                 tokio::spawn(async move {
                     let _claim = claim;
-                    let _p = sem.acquire().await;
                     // Obergrenze je Abfrage: ein hängendes Gerät blockiert keinen Platz dauerhaft
-                    if tokio::time::timeout(POLL_MAX, poll_device(&st, &id))
+                    if limited_poll(&POLL_SLOTS, POLL_MAX, poll_device(&st, &id))
                         .await
-                        .is_err()
+                        .is_none()
                     {
                         tracing::warn!(
                             "Abfrage von Gerät {id} nach {} s abgebrochen",
@@ -2642,7 +2654,17 @@ pub async fn recheck_after_ack(state: &Arc<AppState>, id: &str) -> bool {
             }
             tokio::time::sleep(Duration::from_millis(200)).await;
         };
-        let ok = poll_device(&st, &id).await.is_ok();
+        // gleiche Grenzen wie der Abfragetakt: Platz und Höchstdauer
+        let ok = match limited_poll(&POLL_SLOTS, POLL_MAX, poll_device(&st, &id)).await {
+            Some(r) => r.is_ok(),
+            None => {
+                tracing::warn!(
+                    "Prüfung von Gerät {id} nach dem Quittieren nach {} s abgebrochen",
+                    POLL_MAX.as_secs()
+                );
+                false
+            }
+        };
         let stf = st.clone();
         let _ = tokio::task::spawn_blocking(move || stf.devices.db.flush()).await;
         ok
@@ -3228,6 +3250,41 @@ mod tests {
             0x30,
             &[tlv(0x02, &[1]), tlv(0x04, community.as_bytes()), pdu].concat(),
         )
+    }
+
+    #[tokio::test]
+    async fn hanging_poll_is_cut_off_and_frees_slot_and_claim() {
+        let slots = tokio::sync::Semaphore::new(1);
+        let id = format!("hang-{}", uuid::Uuid::new_v4());
+        {
+            let _claim = claim_poll(&id).expect("Anspruch frei");
+            // läuft gerade: kein zweiter Anspruch
+            assert!(claim_poll(&id).is_none());
+            // eine Abfrage, die nie antwortet, endet an der Zeitgrenze
+            let r = limited_poll(
+                &slots,
+                Duration::from_millis(50),
+                std::future::pending::<()>(),
+            )
+            .await;
+            assert!(r.is_none());
+        }
+        // Platz und Anspruch sind wieder frei: das Gerät wird weiter abgefragt
+        assert_eq!(slots.available_permits(), 1);
+        assert!(claim_poll(&id).is_some());
+        // normale Abfrage läuft durch; mehr als die Plätze laufen nicht gleichzeitig
+        assert_eq!(
+            limited_poll(&slots, Duration::from_secs(5), async { 7 }).await,
+            Some(7)
+        );
+        let held = slots.acquire().await.unwrap();
+        let waiting = tokio::time::timeout(
+            Duration::from_millis(50),
+            limited_poll(&slots, Duration::from_secs(5), async { 1 }),
+        )
+        .await;
+        assert!(waiting.is_err(), "Abfrage lief ohne freien Platz");
+        drop(held);
     }
 
     #[test]

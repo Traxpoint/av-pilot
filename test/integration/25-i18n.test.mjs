@@ -80,3 +80,41 @@ test("API-I18N-04 Statische Seiten wenden die Übersetzung an (solo.html, status
   }
   assert.ok(readdirSync(join(ROOT, "static/help")).length === 11, "Hilfe-Bilder für 11 Sprachen");
 });
+
+test("API-I18N-05 Texte der Geräteerkennung (Varianten, Nachweise, Herstellerdaten) werden übersetzt", () => {
+  // [Text im Quelltext, Beispiel wie es der Server meldet]
+  const SAMPLES = [
+    ["src/avvar.rs", "AES67-Modus aktiv", "AES67-Modus aktiv"],
+    ["src/avvar.rs", "Dante-Gerät mit AES67-Hinweis ({})", "Dante-Gerät mit AES67-Hinweis (mDNS _netaudio-arc._udp)"],
+    ["src/avvar.rs", "AVB (ohne Milan-Hinweis)", "AVB (ohne Milan-Hinweis)"],
+    ["src/avvar.rs", "RDM über Art-Net", "RDM über Art-Net"],
+    ["src/avvar.rs", "TCP 5990 offen (Bridge-Host)", "TCP 5990 offen (Bridge-Host)"],
+    ["src/avvar.rs", "ST 2110-20 (Video unkomprimiert)", "ST 2110-20 (Video unkomprimiert)"],
+    ["src/avmore.rs", "PTP-Profil (vermutet): {why}", "PTP-Profil (vermutet): Sync-Intervall 1 s (Vorgabe Default-Profil)"],
+    ["src/avmore.rs", "Priorität {}/{}", "Priorität 128/128"],
+    ["src/avmore.rs", "Profil S (Video-Streaming)", "Profil S (Video-Streaming)"],
+    ["src/avmore.rs", "Antwort auf PJLink-Suche %2SRCH", "Antwort auf PJLink-Suche %2SRCH"],
+    ["src/avmore.rs", "Passwortschutz aktiv", "Passwortschutz aktiv"],
+    ["src/av.rs", "ArtPollReply: RDM-fähig", "ArtPollReply: RDM-fähig"],
+    ["src/platforms.rs", "LW3-Antwort (TCP 6107)", "LW3-Antwort (TCP 6107)"],
+    ["src/platforms.rs", "\"Eingang\"", "Eingang 2"],
+  ];
+  const js = readFileSync(join(ROOT, "static/srvmsg.js"), "utf8");
+  for (const [file, lit, sample] of SAMPLES) {
+    const src = readFileSync(join(ROOT, file), "utf8");
+    assert.ok(src.includes(lit.startsWith("\"") ? lit : `"${lit}"`), `${file}: Text ${lit} nicht mehr im Quelltext – Übersetzung und Test anpassen`);
+    for (const l of LANGS.filter((x) => x !== "de")) {
+      const ctx = { LANG: l, TextDecoder, TextEncoder };
+      vm.createContext(ctx);
+      vm.runInContext(js + ";this.srvText=srvText;", ctx);
+      const out = ctx.srvText(sample);
+      assert.notEqual(out, sample, `${l}: „${sample}“ nicht übersetzt`);
+      assert.doesNotMatch(out, /\$\{\d+\}/, `${l}: offener Platzhalter in ${out}`);
+    }
+  }
+  // Die Oberfläche übersetzt Nachweise, Varianten und Herstellerdaten beim Anzeigen
+  const app = readFileSync(join(ROOT, "static/app.js"), "utf8");
+  assert.match(app, /srvText\(e\.source\)/);
+  assert.match(app, /srvText\(v\.label\)/);
+  assert.match(app, /parts\.push\(srvText\(d\)\)/);
+});

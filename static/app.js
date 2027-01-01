@@ -4312,12 +4312,12 @@ function avVariants(key, variants) {
 function avBadges(keys, evidence, compact, variants) {
   const wrap = el("span", "av-badges");
   for (const k of keys || []) {
-    const why = (evidence || []).filter((e) => e.standard === k).map((e) => e.source).join(", ");
+    const why = (evidence || []).filter((e) => e.standard === k).map((e) => srvText(e.source)).join(", ");
     const b = avBadge(k, { compact, why });
     const vs = avVariants(k, variants);
     if (vs.length) {
-      if (!compact) b.appendChild(el("span", "av-var", vs.map((v) => v.label).join(" · ")));
-      b.title += `\n${t("av.variant")}: ` + vs.map((v) => `${v.label} (${v.source})`).join(", ");
+      if (!compact) b.appendChild(el("span", "av-var", vs.map((v) => srvText(v.label)).join(" · ")));
+      b.title += `\n${t("av.variant")}: ` + vs.map((v) => `${srvText(v.label)} (${srvText(v.source)})`).join(", ");
     }
     wrap.appendChild(b);
   }
@@ -4396,7 +4396,7 @@ function platformText(p) {
   if (p.name && p.name !== p.model) parts.push(p.name);
   if (p.firmware) parts.push(`${t("plat.fw")} ${p.firmware}`);
   if (p.serial) parts.push(`${t("plat.sn")} ${p.serial}`);
-  for (const d of p.detail || []) parts.push(d);
+  for (const d of p.detail || []) parts.push(srvText(d));
   return parts.filter(Boolean).join(" · ");
 }
 
@@ -5182,7 +5182,7 @@ function renderDevDetail() {
     for (const k of d.standards) {
       const s = AV_BY_KEY[k];
       if (!s) continue;
-      const why = (d.evidence || []).filter((e) => e.standard === k).map((e) => e.source);
+      const why = (d.evidence || []).filter((e) => e.standard === k).map((e) => srvText(e.source));
       const manual = (d.standards_manual || []).includes(k) && !why.length;
       const p = el("div", "dev-std-line");
       p.innerHTML = `<span class="av-dot ${avCls(k)}">${icon(s.icon, 14)}</span><span><b>${esc(s.label)}</b>${s.custom ? ` <span class="muted small">(${esc(t("cstd.own"))})</span>` : ""} – ${esc(avDesc(k))} <span class="muted">(${esc(manual ? t("dev.std.manual") : why.join(", "))})</span></span>`;

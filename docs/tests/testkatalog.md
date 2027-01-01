@@ -234,6 +234,7 @@ Simulierte Geräte auf `127.0.0.1` (Node-Server im Test): Lightware LW3, SVSI, C
 | API-I18N-02 | Kennungen des Systemzustands übersetzt | alle Kennungen aus `health.rs`, `ca.rs`, `peer.rs` (Quelltext) | zu jeder Kennung `hc.<code>` in allen 11 Sprachen |
 | API-I18N-03 | `/api/health` liefert Bausteine | Admin ruft `/api/health` ab, Oberflächen-Funktion `hcText()` setzt die Texte ein | jede Prüfung hat `parts` mit bekannter Kennung und weiterhin den deutschen `detail`; keine offenen Platzhalter |
 | API-I18N-04 | Statische Seiten übersetzt | `solo.html`, `status.html`, `index.html` mit `data-i18n` | zugehöriges Skript ruft `applyI18n()` auf; Hilfebilder für 11 Sprachen |
+| API-I18N-05 | Texte der Geräteerkennung übersetzt | Beispiel-Nachweise, -Varianten und Herstellerdaten (AES67-Modus, Milan, PTP-Profil, ONVIF-Profil, PJLink, LW3, SVSI-Eingang) durch `srvText()` aus `static/srvmsg.js` | in allen 10 Sprachen außer Deutsch übersetzt, keine offenen Platzhalter; Quelltexte noch vorhanden; `app.js` übersetzt Nachweise, Varianten und Herstellerdaten beim Anzeigen |
 
 ### 1.16 Statusanzeige und Anzeige-Links – [`16-statusboard.test.mjs`](../../test/integration/16-statusboard.test.mjs)
 

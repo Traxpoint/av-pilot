@@ -25,6 +25,42 @@ const SRV_MSG_EXACT = {
 "pl": "Klucz AES jest za krótki",
 "sv": "AES-nyckeln är för kort"
 },
+"AES67-Medienprofil": {
+"cs": "Mediální profil AES67",
+"da": "AES67-medieprofil",
+"en": "AES67 media profile",
+"es": "Perfil multimedia AES67",
+"fi": "AES67-mediaprofiili",
+"fr": "Profil média AES67",
+"it": "Profilo media AES67",
+"nl": "AES67-mediaprofiel",
+"pl": "Profil medialny AES67",
+"sv": "AES67-medieprofil"
+},
+"AES67-Modus aktiv": {
+"cs": "Režim AES67 aktivní",
+"da": "AES67-tilstand aktiv",
+"en": "AES67 mode active",
+"es": "Modo AES67 activo",
+"fi": "AES67-tila käytössä",
+"fr": "Mode AES67 actif",
+"it": "Modalità AES67 attiva",
+"nl": "AES67-modus actief",
+"pl": "Tryb AES67 aktywny",
+"sv": "AES67-läge aktivt"
+},
+"AVB (ohne Milan-Hinweis)": {
+"cs": "AVB (bez indikace Milan)",
+"da": "AVB (uden Milan-indikation)",
+"en": "AVB (no Milan hint)",
+"es": "AVB (sin indicación Milan)",
+"fi": "AVB (ei Milan-viitettä)",
+"fr": "AVB (sans indication Milan)",
+"it": "AVB (senza indicazione Milan)",
+"nl": "AVB (zonder Milan-aanwijzing)",
+"pl": "AVB (bez wskazania Milan)",
+"sv": "AVB (utan Milan-indikation)"
+},
 "Active-Active-Redundanz ist nicht eingerichtet (PEER_URL)": {
 "cs": "Redundance aktivní-aktivní není nastavena (PEER_URL)",
 "da": "Aktiv-aktiv-redundans er ikke sat op (PEER_URL)",
@@ -108,6 +144,18 @@ const SRV_MSG_EXACT = {
 "nl": "De aanmelding is in een andere browser gestart (koppelingscookie ontbreekt)",
 "pl": "Logowanie rozpoczęto w innej przeglądarce (brak pliku cookie powiązania)",
 "sv": "Inloggningen startades i en annan webbläsare (bindningscookie saknas)"
+},
+"Antwort auf PJLink-Suche %2SRCH": {
+"cs": "Odpověď na vyhledávání PJLink %2SRCH",
+"da": "Svar på PJLink-søgning %2SRCH",
+"en": "Reply to PJLink search %2SRCH",
+"es": "Respuesta a la búsqueda PJLink %2SRCH",
+"fi": "Vastaus PJLink-hakuun %2SRCH",
+"fr": "Réponse à la recherche PJLink %2SRCH",
+"it": "Risposta alla ricerca PJLink %2SRCH",
+"nl": "Antwoord op PJLink-zoekopdracht %2SRCH",
+"pl": "Odpowiedź na wyszukiwanie PJLink %2SRCH",
+"sv": "Svar på PJLink-sökning %2SRCH"
 },
 "Antwort des Partners ohne gültige Signatur (gleiche Version und PEER_KEY auf beiden Knoten? Sonst: Verbindung umgeleitet)": {
 "cs": "Odpověď partnera bez platného podpisu (stejná verze a PEER_KEY na obou uzlech? Jinak: připojení přesměrováno)",
@@ -216,6 +264,66 @@ const SRV_MSG_EXACT = {
 "nl": "Type moet „macro” of „script” zijn",
 "pl": "Typ musi mieć wartość „macro” lub „script”",
 "sv": "Typen måste vara ”macro” eller ”script”"
+},
+"Art-Net (RDM-fähig/ArtTodData)": {
+"cs": "Art-Net (podpora RDM/ArtTodData)",
+"da": "Art-Net (RDM-kompatibel/ArtTodData)",
+"en": "Art-Net (RDM-capable/ArtTodData)",
+"es": "Art-Net (compatible con RDM/ArtTodData)",
+"fi": "Art-Net (RDM-yhteensopiva/ArtTodData)",
+"fr": "Art-Net (compatible RDM/ArtTodData)",
+"it": "Art-Net (compatibile RDM/ArtTodData)",
+"nl": "Art-Net (RDM-geschikt/ArtTodData)",
+"pl": "Art-Net (obsługa RDM/ArtTodData)",
+"sv": "Art-Net (RDM-kompatibel/ArtTodData)"
+},
+"Art-Net ArtPoll (Controller/Pult)": {
+"cs": "Art-Net ArtPoll (řadič/pult)",
+"da": "Art-Net ArtPoll (controller/pult)",
+"en": "Art-Net ArtPoll (controller/console)",
+"es": "Art-Net ArtPoll (controlador/consola)",
+"fi": "Art-Net ArtPoll (ohjain/pöytä)",
+"fr": "Art-Net ArtPoll (contrôleur/pupitre)",
+"it": "Art-Net ArtPoll (controller/console)",
+"nl": "Art-Net ArtPoll (controller/lichttafel)",
+"pl": "Art-Net ArtPoll (kontroler/konsola)",
+"sv": "Art-Net ArtPoll (styrenhet/ljusbord)"
+},
+"Art-Net I/II (8-Bit-Port-Adressen)": {
+"cs": "Art-Net I/II (8bitové adresy portů)",
+"da": "Art-Net I/II (8-bit portadresser)",
+"en": "Art-Net I/II (8-bit port addresses)",
+"es": "Art-Net I/II (direcciones de puerto de 8 bits)",
+"fi": "Art-Net I/II (8-bittiset porttiosoitteet)",
+"fr": "Art-Net I/II (adresses de port 8 bits)",
+"it": "Art-Net I/II (indirizzi di porta a 8 bit)",
+"nl": "Art-Net I/II (8-bits poortadressen)",
+"pl": "Art-Net I/II (8-bitowe adresy portów)",
+"sv": "Art-Net I/II (8-bitars portadresser)"
+},
+"Art-Net-Paket": {
+"cs": "Paket Art-Net",
+"da": "Art-Net-pakke",
+"en": "Art-Net packet",
+"es": "Paquete Art-Net",
+"fi": "Art-Net-paketti",
+"fr": "Paquet Art-Net",
+"it": "Pacchetto Art-Net",
+"nl": "Art-Net-pakket",
+"pl": "Pakiet Art-Net",
+"sv": "Art-Net-paket"
+},
+"ArtPollReply: RDM-fähig": {
+"cs": "ArtPollReply: podpora RDM",
+"da": "ArtPollReply: RDM-kompatibel",
+"en": "ArtPollReply: RDM-capable",
+"es": "ArtPollReply: compatible con RDM",
+"fi": "ArtPollReply: RDM-yhteensopiva",
+"fr": "ArtPollReply : compatible RDM",
+"it": "ArtPollReply: compatibile RDM",
+"nl": "ArtPollReply: RDM-geschikt",
+"pl": "ArtPollReply: obsługa RDM",
+"sv": "ArtPollReply: RDM-kompatibel"
 },
 "Auftrag ist noch nicht abgeschlossen": {
 "cs": "Úloha ještě neskončila",
@@ -889,6 +997,18 @@ const SRV_MSG_EXACT = {
 "pl": "Ten pośredni CA jest już unieważniony",
 "sv": "Denna mellanliggande CA är redan återkallad"
 },
+"Domain 127 (Vorgabe ST 2059-2)": {
+"cs": "Doména 127 (výchozí ST 2059-2)",
+"da": "Domæne 127 (standard for ST 2059-2)",
+"en": "Domain 127 (ST 2059-2 default)",
+"es": "Dominio 127 (predeterminado ST 2059-2)",
+"fi": "Toimialue 127 (ST 2059-2:n oletus)",
+"fr": "Domaine 127 (valeur par défaut ST 2059-2)",
+"it": "Dominio 127 (predefinito ST 2059-2)",
+"nl": "Domein 127 (standaard ST 2059-2)",
+"pl": "Domena 127 (domyślna ST 2059-2)",
+"sv": "Domän 127 (standard för ST 2059-2)"
+},
 "Download unvollständig – Gerät meldet Zeitüberschreitung": {
 "cs": "Stahování neúplné – zařízení hlásí vypršení času",
 "da": "Download ufuldstændig – enheden melder timeout",
@@ -1333,6 +1453,18 @@ const SRV_MSG_EXACT = {
 "pl": "Urząd certyfikacji już tu istnieje",
 "sv": "Här finns redan en certifikatutfärdare"
 },
+"Hinweis „Milan“": {
+"cs": "Indikace „Milan“",
+"da": "Indikation „Milan“",
+"en": "Hint “Milan”",
+"es": "Indicación «Milan»",
+"fi": "Viite ”Milan”",
+"fr": "Indication « Milan »",
+"it": "Indicazione “Milan”",
+"nl": "Aanwijzing „Milan”",
+"pl": "Wskazanie „Milan”",
+"sv": "Indikation ”Milan”"
+},
 "Host darf nicht leer sein": {
 "cs": "Hostitel nesmí být prázdný",
 "da": "Værten må ikke være tom",
@@ -1417,6 +1549,18 @@ const SRV_MSG_EXACT = {
 "pl": "Najwyżej 64 KB treści",
 "sv": "Högst 64 KB innehåll"
 },
+"IEEE 1588 Default-Profil": {
+"cs": "Výchozí profil IEEE 1588",
+"da": "IEEE 1588-standardprofil",
+"en": "IEEE 1588 default profile",
+"es": "Perfil predeterminado IEEE 1588",
+"fi": "IEEE 1588 -oletusprofiili",
+"fr": "Profil par défaut IEEE 1588",
+"it": "Profilo predefinito IEEE 1588",
+"nl": "IEEE 1588-standaardprofiel",
+"pl": "Profil domyślny IEEE 1588",
+"sv": "IEEE 1588-standardprofil"
+},
 "IPv6-Subnets werden nicht unterstützt": {
 "cs": "Podsítě IPv6 nejsou podporovány",
 "da": "IPv6-undernet understøttes ikke",
@@ -1428,6 +1572,18 @@ const SRV_MSG_EXACT = {
 "nl": "IPv6-subnetten worden niet ondersteund",
 "pl": "Podsieci IPv6 nie są obsługiwane",
 "sv": "IPv6-subnät stöds inte"
+},
+"IS-10 (Autorisierung)": {
+"cs": "IS-10 (autorizace)",
+"da": "IS-10 (autorisation)",
+"en": "IS-10 (authorisation)",
+"es": "IS-10 (autorización)",
+"fi": "IS-10 (valtuutus)",
+"fr": "IS-10 (autorisation)",
+"it": "IS-10 (autorizzazione)",
+"nl": "IS-10 (autorisatie)",
+"pl": "IS-10 (autoryzacja)",
+"sv": "IS-10 (auktorisering)"
 },
 "Inhalt ist verschlüsselt – Passphrase erforderlich": {
 "cs": "Obsah je šifrovaný – je potřeba heslová fráze",
@@ -1716,6 +1872,30 @@ const SRV_MSG_EXACT = {
 "nl": "Known-hosts-controle mislukt",
 "pl": "Sprawdzanie known-hosts nie powiodło się",
 "sv": "Known-hosts-kontrollen misslyckades"
+},
+"LLDP (LLDP-MIB des Switches)": {
+"cs": "LLDP (LLDP-MIB přepínače)",
+"da": "LLDP (switchens LLDP-MIB)",
+"en": "LLDP (switch LLDP-MIB)",
+"es": "LLDP (LLDP-MIB del switch)",
+"fi": "LLDP (kytkimen LLDP-MIB)",
+"fr": "LLDP (LLDP-MIB du commutateur)",
+"it": "LLDP (LLDP-MIB dello switch)",
+"nl": "LLDP (LLDP-MIB van de switch)",
+"pl": "LLDP (LLDP-MIB przełącznika)",
+"sv": "LLDP (switchens LLDP-MIB)"
+},
+"LW3-Antwort (TCP 6107)": {
+"cs": "Odpověď LW3 (TCP 6107)",
+"da": "LW3-svar (TCP 6107)",
+"en": "LW3 reply (TCP 6107)",
+"es": "Respuesta LW3 (TCP 6107)",
+"fi": "LW3-vastaus (TCP 6107)",
+"fr": "Réponse LW3 (TCP 6107)",
+"it": "Risposta LW3 (TCP 6107)",
+"nl": "LW3-antwoord (TCP 6107)",
+"pl": "Odpowiedź LW3 (TCP 6107)",
+"sv": "LW3-svar (TCP 6107)"
 },
 "Leere Datei": {
 "cs": "Prázdný soubor",
@@ -2089,6 +2269,54 @@ const SRV_MSG_EXACT = {
 "pl": "PEER_TLS_VERIFY=on, ale ten węzeł nie ma własnego urzędu certyfikacji",
 "sv": "PEER_TLS_VERIFY=on, men denna nod har ingen egen certifikatutfärdare"
 },
+"PJLink-Begrüßung (TCP 4352)": {
+"cs": "Uvítání PJLink (TCP 4352)",
+"da": "PJLink-velkomst (TCP 4352)",
+"en": "PJLink greeting (TCP 4352)",
+"es": "Saludo PJLink (TCP 4352)",
+"fi": "PJLink-tervehdys (TCP 4352)",
+"fr": "Message d’accueil PJLink (TCP 4352)",
+"it": "Messaggio di benvenuto PJLink (TCP 4352)",
+"nl": "PJLink-begroeting (TCP 4352)",
+"pl": "Powitanie PJLink (TCP 4352)",
+"sv": "PJLink-hälsning (TCP 4352)"
+},
+"PJLink-Suche (UDP 4352)": {
+"cs": "Vyhledávání PJLink (UDP 4352)",
+"da": "PJLink-søgning (UDP 4352)",
+"en": "PJLink search (UDP 4352)",
+"es": "Búsqueda PJLink (UDP 4352)",
+"fi": "PJLink-haku (UDP 4352)",
+"fr": "Recherche PJLink (UDP 4352)",
+"it": "Ricerca PJLink (UDP 4352)",
+"nl": "PJLink-zoekopdracht (UDP 4352)",
+"pl": "Wyszukiwanie PJLink (UDP 4352)",
+"sv": "PJLink-sökning (UDP 4352)"
+},
+"PTP-Kopf minorVersionPTP 1": {
+"cs": "Hlavička PTP minorVersionPTP 1",
+"da": "PTP-header minorVersionPTP 1",
+"en": "PTP header minorVersionPTP 1",
+"es": "Cabecera PTP minorVersionPTP 1",
+"fi": "PTP-otsake minorVersionPTP 1",
+"fr": "En-tête PTP minorVersionPTP 1",
+"it": "Intestazione PTP minorVersionPTP 1",
+"nl": "PTP-header minorVersionPTP 1",
+"pl": "Nagłówek PTP minorVersionPTP 1",
+"sv": "PTP-huvud minorVersionPTP 1"
+},
+"PTZ-Kamera (antwortet auf VISCA)": {
+"cs": "Kamera PTZ (odpovídá na VISCA)",
+"da": "PTZ-kamera (svarer på VISCA)",
+"en": "PTZ camera (answers VISCA)",
+"es": "Cámara PTZ (responde a VISCA)",
+"fi": "PTZ-kamera (vastaa VISCAan)",
+"fr": "Caméra PTZ (répond à VISCA)",
+"it": "Telecamera PTZ (risponde a VISCA)",
+"nl": "PTZ-camera (antwoordt op VISCA)",
+"pl": "Kamera PTZ (odpowiada na VISCA)",
+"sv": "PTZ-kamera (svarar på VISCA)"
+},
 "Paket zu groß": {
 "cs": "Paket je příliš velký",
 "da": "Pakken er for stor",
@@ -2137,6 +2365,18 @@ const SRV_MSG_EXACT = {
 "pl": "Hasło za długie",
 "sv": "Lösenordet är för långt"
 },
+"Passwortschutz aktiv": {
+"cs": "Ochrana heslem aktivní",
+"da": "Adgangskodebeskyttelse aktiv",
+"en": "Password protection active",
+"es": "Protección por contraseña activa",
+"fi": "Salasanasuojaus käytössä",
+"fr": "Protection par mot de passe active",
+"it": "Protezione con password attiva",
+"nl": "Wachtwoordbeveiliging actief",
+"pl": "Ochrona hasłem aktywna",
+"sv": "Lösenordsskydd aktivt"
+},
 "Pfad muss mit / beginnen, z. B. GET /Device/DeviceInfo": {
 "cs": "Cesta musí začínat /, např. GET /Device/DeviceInfo",
 "da": "Stien skal begynde med /, f.eks. GET /Device/DeviceInfo",
@@ -2172,6 +2412,126 @@ const SRV_MSG_EXACT = {
 "nl": "Port forwarding is alleen beschikbaar voor SSH-verbindingen",
 "pl": "Przekierowanie portów jest dostępne tylko dla połączeń SSH",
 "sv": "Portvidarebefordran finns bara för SSH-anslutningar"
+},
+"Profil A (Zutrittsrechte)": {
+"cs": "Profil A (přístupová práva)",
+"da": "Profil A (adgangsrettigheder)",
+"en": "Profile A (access rights)",
+"es": "Perfil A (derechos de acceso)",
+"fi": "Profiili A (kulkuoikeudet)",
+"fr": "Profil A (droits d’accès)",
+"it": "Profilo A (diritti di accesso)",
+"nl": "Profiel A (toegangsrechten)",
+"pl": "Profil A (uprawnienia dostępu)",
+"sv": "Profil A (behörigheter)"
+},
+"Profil C (Zutrittskontrolle)": {
+"cs": "Profil C (kontrola přístupu)",
+"da": "Profil C (adgangskontrol)",
+"en": "Profile C (access control)",
+"es": "Perfil C (control de acceso)",
+"fi": "Profiili C (kulunvalvonta)",
+"fr": "Profil C (contrôle d’accès)",
+"it": "Profilo C (controllo accessi)",
+"nl": "Profiel C (toegangscontrole)",
+"pl": "Profil C (kontrola dostępu)",
+"sv": "Profil C (passerkontroll)"
+},
+"Profil D (Zutrittsperipherie)": {
+"cs": "Profil D (přístupové periferie)",
+"da": "Profil D (adgangsperiferi)",
+"en": "Profile D (access peripherals)",
+"es": "Perfil D (periféricos de acceso)",
+"fi": "Profiili D (kulunvalvonnan oheislaitteet)",
+"fr": "Profil D (périphériques d’accès)",
+"it": "Profilo D (periferiche di accesso)",
+"nl": "Profiel D (toegangsrandapparatuur)",
+"pl": "Profil D (urządzenia peryferyjne dostępu)",
+"sv": "Profil D (passerkringutrustning)"
+},
+"Profil G (Aufzeichnung)": {
+"cs": "Profil G (záznam)",
+"da": "Profil G (optagelse)",
+"en": "Profile G (recording)",
+"es": "Perfil G (grabación)",
+"fi": "Profiili G (tallennus)",
+"fr": "Profil G (enregistrement)",
+"it": "Profilo G (registrazione)",
+"nl": "Profiel G (opname)",
+"pl": "Profil G (nagrywanie)",
+"sv": "Profil G (inspelning)"
+},
+"Profil M (Metadaten/Analyse)": {
+"cs": "Profil M (metadata/analýza)",
+"da": "Profil M (metadata/analyse)",
+"en": "Profile M (metadata/analytics)",
+"es": "Perfil M (metadatos/análisis)",
+"fi": "Profiili M (metatiedot/analyysi)",
+"fr": "Profil M (métadonnées/analyse)",
+"it": "Profilo M (metadati/analisi)",
+"nl": "Profiel M (metadata/analyse)",
+"pl": "Profil M (metadane/analiza)",
+"sv": "Profil M (metadata/analys)"
+},
+"Profil Q (Schnelleinrichtung)": {
+"cs": "Profil Q (rychlé nastavení)",
+"da": "Profil Q (hurtig opsætning)",
+"en": "Profile Q (quick install)",
+"es": "Perfil Q (instalación rápida)",
+"fi": "Profiili Q (pika-asennus)",
+"fr": "Profil Q (installation rapide)",
+"it": "Profilo Q (installazione rapida)",
+"nl": "Profiel Q (snelle installatie)",
+"pl": "Profil Q (szybka konfiguracja)",
+"sv": "Profil Q (snabbinstallation)"
+},
+"Profil S (Video-Streaming)": {
+"cs": "Profil S (streamování videa)",
+"da": "Profil S (videostreaming)",
+"en": "Profile S (video streaming)",
+"es": "Perfil S (streaming de vídeo)",
+"fi": "Profiili S (videon suoratoisto)",
+"fr": "Profil S (streaming vidéo)",
+"it": "Profilo S (streaming video)",
+"nl": "Profiel S (videostreaming)",
+"pl": "Profil S (strumieniowanie wideo)",
+"sv": "Profil S (videoströmning)"
+},
+"Profil T (Video, H.265, Ereignisse)": {
+"cs": "Profil T (video, H.265, události)",
+"da": "Profil T (video, H.265, hændelser)",
+"en": "Profile T (video, H.265, events)",
+"es": "Perfil T (vídeo, H.265, eventos)",
+"fi": "Profiili T (video, H.265, tapahtumat)",
+"fr": "Profil T (vidéo, H.265, événements)",
+"it": "Profilo T (video, H.265, eventi)",
+"nl": "Profiel T (video, H.265, gebeurtenissen)",
+"pl": "Profil T (wideo, H.265, zdarzenia)",
+"sv": "Profil T (video, H.265, händelser)"
+},
+"Provider antwortet auf Keep-Alive (TCP 9000)": {
+"cs": "Poskytovatel odpovídá na keep-alive (TCP 9000)",
+"da": "Udbyder svarer på keep-alive (TCP 9000)",
+"en": "Provider answers keep-alive (TCP 9000)",
+"es": "El proveedor responde al keep-alive (TCP 9000)",
+"fi": "Palveluntarjoaja vastaa keep-aliveen (TCP 9000)",
+"fr": "Le fournisseur répond au keep-alive (TCP 9000)",
+"it": "Il provider risponde al keep-alive (TCP 9000)",
+"nl": "Provider antwoordt op keep-alive (TCP 9000)",
+"pl": "Dostawca odpowiada na keep-alive (TCP 9000)",
+"sv": "Leverantören svarar på keep-alive (TCP 9000)"
+},
+"RDM über Art-Net": {
+"cs": "RDM přes Art-Net",
+"da": "RDM over Art-Net",
+"en": "RDM over Art-Net",
+"es": "RDM sobre Art-Net",
+"fi": "RDM Art-Netin kautta",
+"fr": "RDM via Art-Net",
+"it": "RDM tramite Art-Net",
+"nl": "RDM via Art-Net",
+"pl": "RDM przez Art-Net",
+"sv": "RDM över Art-Net"
 },
 "RDP-Verbindung verloren": {
 "cs": "Připojení RDP ztraceno",
@@ -2256,6 +2616,18 @@ const SRV_MSG_EXACT = {
 "nl": "Rootsleutel: ongeldige parameters",
 "pl": "Klucz główny: nieprawidłowe parametry",
 "sv": "Rotnyckel: ogiltiga parametrar"
+},
+"SDP (PTP-Referenztakt + L16/L24)": {
+"cs": "SDP (referenční hodiny PTP + L16/L24)",
+"da": "SDP (PTP-referenceur + L16/L24)",
+"en": "SDP (PTP reference clock + L16/L24)",
+"es": "SDP (reloj de referencia PTP + L16/L24)",
+"fi": "SDP (PTP-referenssikello + L16/L24)",
+"fr": "SDP (horloge de référence PTP + L16/L24)",
+"it": "SDP (clock di riferimento PTP + L16/L24)",
+"nl": "SDP (PTP-referentieklok + L16/L24)",
+"pl": "SDP (zegar referencyjny PTP + L16/L24)",
+"sv": "SDP (PTP-referensklocka + L16/L24)"
 },
 "SDP enthält Steuerzeichen": {
 "cs": "SDP obsahuje řídicí znaky",
@@ -2424,6 +2796,78 @@ const SRV_MSG_EXACT = {
 "nl": "SSH-certificaten zijn alleen beschikbaar voor aangemelde gebruikersaccounts",
 "pl": "Certyfikaty SSH są dostępne tylko dla zalogowanych kont użytkowników",
 "sv": "SSH-certifikat finns bara för inloggade användarkonton"
+},
+"ST 2110-20 (Video unkomprimiert)": {
+"cs": "ST 2110-20 (nekomprimované video)",
+"da": "ST 2110-20 (ukomprimeret video)",
+"en": "ST 2110-20 (uncompressed video)",
+"es": "ST 2110-20 (vídeo sin comprimir)",
+"fi": "ST 2110-20 (pakkaamaton video)",
+"fr": "ST 2110-20 (vidéo non compressée)",
+"it": "ST 2110-20 (video non compresso)",
+"nl": "ST 2110-20 (ongecomprimeerde video)",
+"pl": "ST 2110-20 (wideo nieskompresowane)",
+"sv": "ST 2110-20 (okomprimerad video)"
+},
+"ST 2110-22 (Video komprimiert)": {
+"cs": "ST 2110-22 (komprimované video)",
+"da": "ST 2110-22 (komprimeret video)",
+"en": "ST 2110-22 (compressed video)",
+"es": "ST 2110-22 (vídeo comprimido)",
+"fi": "ST 2110-22 (pakattu video)",
+"fr": "ST 2110-22 (vidéo compressée)",
+"it": "ST 2110-22 (video compresso)",
+"nl": "ST 2110-22 (gecomprimeerde video)",
+"pl": "ST 2110-22 (wideo skompresowane)",
+"sv": "ST 2110-22 (komprimerad video)"
+},
+"ST 2110-31 (AES3-Audio)": {
+"cs": "ST 2110-31 (audio AES3)",
+"da": "ST 2110-31 (AES3-lyd)",
+"en": "ST 2110-31 (AES3 audio)",
+"es": "ST 2110-31 (audio AES3)",
+"fi": "ST 2110-31 (AES3-ääni)",
+"fr": "ST 2110-31 (audio AES3)",
+"it": "ST 2110-31 (audio AES3)",
+"nl": "ST 2110-31 (AES3-audio)",
+"pl": "ST 2110-31 (audio AES3)",
+"sv": "ST 2110-31 (AES3-ljud)"
+},
+"ST 2110-40 (Daten/ANC)": {
+"cs": "ST 2110-40 (data/ANC)",
+"da": "ST 2110-40 (data/ANC)",
+"en": "ST 2110-40 (data/ANC)",
+"es": "ST 2110-40 (datos/ANC)",
+"fi": "ST 2110-40 (data/ANC)",
+"fr": "ST 2110-40 (données/ANC)",
+"it": "ST 2110-40 (dati/ANC)",
+"nl": "ST 2110-40 (data/ANC)",
+"pl": "ST 2110-40 (dane/ANC)",
+"sv": "ST 2110-40 (data/ANC)"
+},
+"ST 2110-41 (Metadaten)": {
+"cs": "ST 2110-41 (metadata)",
+"da": "ST 2110-41 (metadata)",
+"en": "ST 2110-41 (metadata)",
+"es": "ST 2110-41 (metadatos)",
+"fi": "ST 2110-41 (metatiedot)",
+"fr": "ST 2110-41 (métadonnées)",
+"it": "ST 2110-41 (metadati)",
+"nl": "ST 2110-41 (metadata)",
+"pl": "ST 2110-41 (metadane)",
+"sv": "ST 2110-41 (metadata)"
+},
+"ST 2110-43 (Untertitel/TTML)": {
+"cs": "ST 2110-43 (titulky/TTML)",
+"da": "ST 2110-43 (undertekster/TTML)",
+"en": "ST 2110-43 (subtitles/TTML)",
+"es": "ST 2110-43 (subtítulos/TTML)",
+"fi": "ST 2110-43 (tekstitykset/TTML)",
+"fr": "ST 2110-43 (sous-titres/TTML)",
+"it": "ST 2110-43 (sottotitoli/TTML)",
+"nl": "ST 2110-43 (ondertitels/TTML)",
+"pl": "ST 2110-43 (napisy/TTML)",
+"sv": "ST 2110-43 (undertexter/TTML)"
 },
 "Schlüssel der Zwischen-CA fehlt": {
 "cs": "Chybí klíč zprostředkující CA",
@@ -2677,6 +3121,18 @@ const SRV_MSG_EXACT = {
 "pl": "Zakresy sufiksów tylko dla IPv4",
 "sv": "Suffixintervall endast för IPv4"
 },
+"Sync-Intervall 1 s (Vorgabe Default-Profil)": {
+"cs": "Interval Sync 1 s (výchozí profil)",
+"da": "Sync-interval 1 s (standardprofil)",
+"en": "Sync interval 1 s (default profile)",
+"es": "Intervalo Sync 1 s (perfil predeterminado)",
+"fi": "Sync-väli 1 s (oletusprofiili)",
+"fr": "Intervalle Sync 1 s (profil par défaut)",
+"it": "Intervallo Sync 1 s (profilo predefinito)",
+"nl": "Sync-interval 1 s (standaardprofiel)",
+"pl": "Interwał Sync 1 s (profil domyślny)",
+"sv": "Sync-intervall 1 s (standardprofil)"
+},
 "Syslog-Ziel fehlt (Host:Port)": {
 "cs": "Chybí cíl syslog (hostitel:port)",
 "da": "Syslog-mål mangler (vært:port)",
@@ -2701,6 +3157,30 @@ const SRV_MSG_EXACT = {
 "pl": "Nie znaleziono scenariusza",
 "sv": "Scenariot hittades inte"
 },
+"TCP 5959 offen": {
+"cs": "TCP 5959 otevřen",
+"da": "TCP 5959 åben",
+"en": "TCP 5959 open",
+"es": "TCP 5959 abierto",
+"fi": "TCP 5959 auki",
+"fr": "TCP 5959 ouvert",
+"it": "TCP 5959 aperta",
+"nl": "TCP 5959 open",
+"pl": "TCP 5959 otwarty",
+"sv": "TCP 5959 öppen"
+},
+"TCP 5990 offen (Bridge-Host)": {
+"cs": "TCP 5990 otevřen (hostitel Bridge)",
+"da": "TCP 5990 åben (Bridge-vært)",
+"en": "TCP 5990 open (bridge host)",
+"es": "TCP 5990 abierto (host Bridge)",
+"fi": "TCP 5990 auki (Bridge-isäntä)",
+"fr": "TCP 5990 ouvert (hôte Bridge)",
+"it": "TCP 5990 aperta (host Bridge)",
+"nl": "TCP 5990 open (Bridge-host)",
+"pl": "TCP 5990 otwarty (host Bridge)",
+"sv": "TCP 5990 öppen (Bridge-värd)"
+},
 "TCP-Verbindung fehlgeschlagen": {
 "cs": "Připojení TCP selhalo",
 "da": "TCP-forbindelse mislykkedes",
@@ -2712,6 +3192,30 @@ const SRV_MSG_EXACT = {
 "nl": "TCP-verbinding mislukt",
 "pl": "Połączenie TCP nie powiodło się",
 "sv": "TCP-anslutning misslyckades"
+},
+"Tracking-Daten (Multicast 236.10.10.10)": {
+"cs": "Sledovací data (multicast 236.10.10.10)",
+"da": "Trackingdata (multicast 236.10.10.10)",
+"en": "Tracking data (multicast 236.10.10.10)",
+"es": "Datos de seguimiento (multicast 236.10.10.10)",
+"fi": "Seurantadata (multicast 236.10.10.10)",
+"fr": "Données de tracking (multicast 236.10.10.10)",
+"it": "Dati di tracking (multicast 236.10.10.10)",
+"nl": "Trackinggegevens (multicast 236.10.10.10)",
+"pl": "Dane śledzenia (multicast 236.10.10.10)",
+"sv": "Spårningsdata (multicast 236.10.10.10)"
+},
+"UPnP-Gerätebeschreibung": {
+"cs": "Popis zařízení UPnP",
+"da": "UPnP-enhedsbeskrivelse",
+"en": "UPnP device description",
+"es": "Descripción de dispositivo UPnP",
+"fi": "UPnP-laitekuvaus",
+"fr": "Description d’appareil UPnP",
+"it": "Descrizione dispositivo UPnP",
+"nl": "UPnP-apparaatbeschrijving",
+"pl": "Opis urządzenia UPnP",
+"sv": "UPnP-enhetsbeskrivning"
 },
 "URL mit http:// oder https:// erwartet": {
 "cs": "Očekávána URL s http:// nebo https://",
@@ -3601,6 +4105,18 @@ const SRV_MSG_EXACT = {
 "pl": "to nie jest obiekt JSON",
 "sv": "inget JSON-objekt"
 },
+"kein Milan-Merkmal gefunden": {
+"cs": "nenalezen žádný znak Milan",
+"da": "intet Milan-kendetegn fundet",
+"en": "no Milan feature found",
+"es": "no se encontró ninguna característica Milan",
+"fi": "Milan-tunnusmerkkiä ei löytynyt",
+"fr": "aucune caractéristique Milan trouvée",
+"it": "nessuna caratteristica Milan trovata",
+"nl": "geen Milan-kenmerk gevonden",
+"pl": "nie znaleziono cechy Milan",
+"sv": "inget Milan-kännetecken hittat"
+},
 "kein Profil": {
 "cs": "žádný profil",
 "da": "ingen profil",
@@ -3708,6 +4224,30 @@ const SRV_MSG_EXACT = {
 "nl": "pad ontbreekt",
 "pl": "brak ścieżki",
 "sv": "sökväg saknas"
+},
+"sACN-Datenstrom (E1.31)": {
+"cs": "Datový tok sACN (E1.31)",
+"da": "sACN-datastrøm (E1.31)",
+"en": "sACN data stream (E1.31)",
+"es": "Flujo de datos sACN (E1.31)",
+"fi": "sACN-datavirta (E1.31)",
+"fr": "Flux de données sACN (E1.31)",
+"it": "Flusso dati sACN (E1.31)",
+"nl": "sACN-datastroom (E1.31)",
+"pl": "Strumień danych sACN (E1.31)",
+"sv": "sACN-dataström (E1.31)"
+},
+"sACN-Synchronisation (E1.31)": {
+"cs": "Synchronizace sACN (E1.31)",
+"da": "sACN-synkronisering (E1.31)",
+"en": "sACN synchronisation (E1.31)",
+"es": "Sincronización sACN (E1.31)",
+"fi": "sACN-synkronointi (E1.31)",
+"fr": "Synchronisation sACN (E1.31)",
+"it": "Sincronizzazione sACN (E1.31)",
+"nl": "sACN-synchronisatie (E1.31)",
+"pl": "Synchronizacja sACN (E1.31)",
+"sv": "sACN-synkronisering (E1.31)"
 },
 "salt fehlt": {
 "cs": "chybí salt",
@@ -3864,6 +4404,7 @@ const SRV_MSG_PATTERNS = [
   ["^([\\s\\S]+?)\\ läuft\\ bereits\\ auf\\ ([\\s\\S]+?)\\ Schnittstellen\\ \\(Obergrenze\\ FW_SERVICE_MAX_IFACES=([\\s\\S]+?)\\)$", {"cs": "${1} už běží na ${2} rozhraních (limit FW_SERVICE_MAX_IFACES=${3})", "da": "${1} kører allerede på ${2} grænseflader (grænse FW_SERVICE_MAX_IFACES=${3})", "en": "${1} already runs on ${2} interfaces (limit FW_SERVICE_MAX_IFACES=${3})", "es": "${1} ya funciona en ${2} interfaces (límite FW_SERVICE_MAX_IFACES=${3})", "fi": "${1} toimii jo ${2} liitännässä (raja FW_SERVICE_MAX_IFACES=${3})", "fr": "${1} fonctionne déjà sur ${2} interfaces (limite FW_SERVICE_MAX_IFACES=${3})", "it": "${1} è già attivo su ${2} interfacce (limite FW_SERVICE_MAX_IFACES=${3})", "nl": "${1} draait al op ${2} interfaces (limiet FW_SERVICE_MAX_IFACES=${3})", "pl": "${1} działa już na ${2} interfejsach (limit FW_SERVICE_MAX_IFACES=${3})", "sv": "${1} körs redan på ${2} gränssnitt (gräns FW_SERVICE_MAX_IFACES=${3})"}],
   ["^Schnittstelle\\ ([\\s\\S]+?)\\ ist\\ für\\ Ihr\\ Konto\\ nicht\\ freigegeben\\ \\(Einstellung\\ USER_IFACES\\)$", {"cs": "Rozhraní ${1} není pro váš účet povoleno (nastavení USER_IFACES)", "da": "Grænsefladen ${1} er ikke tilladt for din konto (indstilling USER_IFACES)", "en": "Interface ${1} is not allowed for your account (setting USER_IFACES)", "es": "La interfaz ${1} no está permitida para su cuenta (ajuste USER_IFACES)", "fi": "Liitäntä ${1} ei ole sallittu tilillesi (asetus USER_IFACES)", "fr": "L’interface ${1} n’est pas autorisée pour votre compte (réglage USER_IFACES)", "it": "L’interfaccia ${1} non è consentita per il tuo account (impostazione USER_IFACES)", "nl": "Interface ${1} is niet toegestaan voor je account (instelling USER_IFACES)", "pl": "Interfejs ${1} nie jest dozwolony dla Twojego konta (ustawienie USER_IFACES)", "sv": "Gränssnittet ${1} är inte tillåtet för ditt konto (inställning USER_IFACES)"}],
   ["^Ungültiger\\ Eintrag\\ \\(Netz\\ wie\\ 10\\.0\\.0\\.0/8\\ oder\\ Domain\\ wie\\ firma\\.local\\):\\ ([\\s\\S]+?)$", {"cs": "Neplatná položka (síť jako 10.0.0.0/8 nebo doména jako firma.local): ${1}", "da": "Ugyldig post (netværk som 10.0.0.0/8 eller domæne som firma.local): ${1}", "en": "Invalid entry (network like 10.0.0.0/8 or domain like company.local): ${1}", "es": "Entrada no válida (red como 10.0.0.0/8 o dominio como empresa.local): ${1}", "fi": "Virheellinen merkintä (verkko kuten 10.0.0.0/8 tai toimialue kuten yritys.local): ${1}", "fr": "Entrée invalide (réseau comme 10.0.0.0/8 ou domaine comme entreprise.local) : ${1}", "it": "Voce non valida (rete come 10.0.0.0/8 o dominio come azienda.local): ${1}", "nl": "Ongeldig item (netwerk zoals 10.0.0.0/8 of domein zoals bedrijf.local): ${1}", "pl": "Nieprawidłowy wpis (sieć jak 10.0.0.0/8 lub domena jak firma.local): ${1}", "sv": "Ogiltig post (nätverk som 10.0.0.0/8 eller domän som foretag.local): ${1}"}],
+  ["^Hersteller\\-ID\\ 0x([\\s\\S]+?)\\ ·\\ Modell\\-ID\\ 0x([\\s\\S]+?)\\ ·\\ ROM\\ 0x([\\s\\S]+?)$", {"cs": "ID výrobce 0x${1} · ID modelu 0x${2} · ROM 0x${3}", "da": "Producent-ID 0x${1} · Model-ID 0x${2} · ROM 0x${3}", "en": "Vendor ID 0x${1} · Model ID 0x${2} · ROM 0x${3}", "es": "ID de fabricante 0x${1} · ID de modelo 0x${2} · ROM 0x${3}", "fi": "Valmistajatunnus 0x${1} · Mallitunnus 0x${2} · ROM 0x${3}", "fr": "ID fabricant 0x${1} · ID modèle 0x${2} · ROM 0x${3}", "it": "ID produttore 0x${1} · ID modello 0x${2} · ROM 0x${3}", "nl": "Fabrikant-ID 0x${1} · Model-ID 0x${2} · ROM 0x${3}", "pl": "ID producenta 0x${1} · ID modelu 0x${2} · ROM 0x${3}", "sv": "Tillverkar-ID 0x${1} · Modell-ID 0x${2} · ROM 0x${3}"}],
   ["^Das\\ Passwort\\ der\\ Sicherung\\ braucht\\ mindestens\\ ([\\s\\S]+?)\\ Zeichen$", {"cs": "Heslo zálohy musí mít alespoň ${1} znaků", "da": "Sikkerhedskopiens adgangskode skal have mindst ${1} tegn", "en": "The backup password needs at least ${1} characters", "es": "La contraseña de la copia de seguridad necesita al menos ${1} caracteres", "fi": "Varmuuskopion salasanassa on oltava vähintään ${1} merkkiä", "fr": "Le mot de passe de sauvegarde doit comporter au moins ${1} caractères", "it": "La password del backup richiede almeno ${1} caratteri", "nl": "Het back-upwachtwoord moet minstens ${1} tekens hebben", "pl": "Hasło kopii zapasowej musi mieć co najmniej ${1} znaków", "sv": "Säkerhetskopians lösenord måste ha minst ${1} tecken"}],
   ["^([\\s\\S]+?)\\ ist\\ per\\ Umgebungsvariable\\ fest\\ eingestellt,\\ erreicht\\ ([\\s\\S]+?)\\ aber\\ nicht$", {"cs": "${1} je pevně nastaveno proměnnou prostředí, ale nedosahuje ${2}", "da": "${1} er fastlagt via miljøvariabel, men når ikke ${2}", "en": "${1} is fixed by environment variable, but does not reach ${2}", "es": "${1} está fijado por variable de entorno, pero no alcanza ${2}", "fi": "${1} on kiinnitetty ympäristömuuttujalla, mutta ei tavoita kohdetta ${2}", "fr": "${1} est fixé par variable d’environnement, mais n’atteint pas ${2}", "it": "${1} è fissato da variabile d’ambiente, ma non raggiunge ${2}", "nl": "${1} is via een omgevingsvariabele vastgelegd, maar bereikt ${2} niet", "pl": "${1} jest ustawione zmienną środowiskową, ale nie osiąga ${2}", "sv": "${1} är fastställd via miljövariabel men når inte ${2}"}],
   ["^Authentifizierung\\ ist\\ nach\\ der\\ Einrichtung\\ nicht\\ eingeschaltet:\\ ([\\s\\S]+?)$", {"cs": "Ověřování není po nastavení zapnuto: ${1}", "da": "Godkendelse er ikke slået til efter opsætningen: ${1}", "en": "Authentication is not switched on after setup: ${1}", "es": "La autenticación no está activada tras la configuración: ${1}", "fi": "Todennus ei ole käytössä asetusten jälkeen: ${1}", "fr": "L’authentification n’est pas activée après la configuration : ${1}", "it": "L’autenticazione non è attiva dopo la configurazione: ${1}", "nl": "Authenticatie is na het inrichten niet ingeschakeld: ${1}", "pl": "Uwierzytelnianie nie jest włączone po konfiguracji: ${1}", "sv": "Autentisering är inte påslagen efter konfigurationen: ${1}"}],
@@ -3902,6 +4443,7 @@ const SRV_MSG_PATTERNS = [
   ["^Ordner\\ höchstens\\ ([\\s\\S]+?)\\ Ebenen\\ tief$", {"cs": "Složky nejvýše ${1} úrovní hluboko", "da": "Mapper højst ${1} niveauer dybt", "en": "Folders at most ${1} levels deep", "es": "Carpetas de ${1} niveles de profundidad como máximo", "fi": "Kansiot enintään ${1} tasoa syvälle", "fr": "Dossiers sur ${1} niveaux au plus", "it": "Cartelle al massimo su ${1} livelli", "nl": "Mappen hoogstens ${1} niveaus diep", "pl": "Foldery najwyżej ${1} poziomów w głąb", "sv": "Mappar högst ${1} nivåer djupt"}],
   ["^Server\\ bestätigte\\ die\\ Installation\\ nicht:\\ ([\\s\\S]+?)$", {"cs": "Server instalaci nepotvrdil: ${1}", "da": "Serveren bekræftede ikke installationen: ${1}", "en": "Server did not confirm the installation: ${1}", "es": "El servidor no confirmó la instalación: ${1}", "fi": "Palvelin ei vahvistanut asennusta: ${1}", "fr": "Le serveur n’a pas confirmé l’installation : ${1}", "it": "Il server non ha confermato l’installazione: ${1}", "nl": "Server heeft de installatie niet bevestigd: ${1}", "pl": "Serwer nie potwierdził instalacji: ${1}", "sv": "Servern bekräftade inte installationen: ${1}"}],
   ["^([\\s\\S]+?):\\ Schlüsseltyp\\ ([\\s\\S]+?)\\ wird\\ nicht\\ unterstützt$", {"cs": "${1}: typ klíče ${2} není podporován", "da": "${1}: nøgletypen ${2} understøttes ikke", "en": "${1}: key type ${2} is not supported", "es": "${1}: el tipo de clave ${2} no es compatible", "fi": "${1}: avaintyyppiä ${2} ei tueta", "fr": "${1} : le type de clé ${2} n’est pas pris en charge", "it": "${1}: il tipo di chiave ${2} non è supportato", "nl": "${1}: sleuteltype ${2} wordt niet ondersteund", "pl": "${1}: typ klucza ${2} nie jest obsługiwany", "sv": "${1}: nyckeltypen ${2} stöds inte"}],
+  ["^Announce\\-Intervall\\ 2\\^([\\s\\S]+?)\\ s\\ \\(Vorgabe\\ ST\\ 2059\\-2\\)$", {"cs": "Interval Announce 2^${1} s (výchozí ST 2059-2)", "da": "Announce-interval 2^${1} s (standard for ST 2059-2)", "en": "Announce interval 2^${1} s (ST 2059-2 default)", "es": "Intervalo Announce 2^${1} s (predeterminado ST 2059-2)", "fi": "Announce-väli 2^${1} s (ST 2059-2:n oletus)", "fr": "Intervalle Announce 2^${1} s (valeur par défaut ST 2059-2)", "it": "Intervallo Announce 2^${1} s (predefinito ST 2059-2)", "nl": "Announce-interval 2^${1} s (standaard ST 2059-2)", "pl": "Interwał Announce 2^${1} s (domyślny ST 2059-2)", "sv": "Announce-intervall 2^${1} s (standard för ST 2059-2)"}],
   ["^Höchstens\\ ([\\s\\S]+?)\\ Principals\\ je\\ Rolle$", {"cs": "Nejvýše ${1} principals na roli", "da": "Højst ${1} principals pr. rolle", "en": "At most ${1} principals per role", "es": "Como máximo ${1} principals por rol", "fi": "Enintään ${1} principals-arvoa roolia kohden", "fr": "Au plus ${1} principals par rôle", "it": "Al massimo ${1} principal per ruolo", "nl": "Hoogstens ${1} principals per rol", "pl": "Najwyżej ${1} principals na rolę", "sv": "Högst ${1} principals per roll"}],
   ["^([\\s\\S]+?)\\-Server\\ auf\\ ([\\s\\S]+?)\\ konnte\\ nicht\\ starten:\\ ([\\s\\S]+?)$", {"cs": "Server ${1} na ${2} se nepodařilo spustit: ${3}", "da": "${1}-serveren på ${2} kunne ikke starte: ${3}", "en": "${1} server on ${2} could not start: ${3}", "es": "No se pudo iniciar el servidor ${1} en ${2}: ${3}", "fi": "${1}-palvelin liitännässä ${2} ei käynnistynyt: ${3}", "fr": "Le serveur ${1} sur ${2} n’a pas pu démarrer : ${3}", "it": "Il server ${1} su ${2} non è riuscito ad avviarsi: ${3}", "nl": "${1}-server op ${2} kon niet starten: ${3}", "pl": "Serwer ${1} na ${2} nie mógł się uruchomić: ${3}", "sv": "${1}-servern på ${2} kunde inte starta: ${3}"}],
   ["^Höchstens\\ ([\\s\\S]+?)\\ Sperrlisten\\-Adressen$", {"cs": "Nejvýše ${1} adres seznamů odvolaných", "da": "Højst ${1} adresser til tilbagekaldelseslister", "en": "At most ${1} revocation list addresses", "es": "Como máximo ${1} direcciones de lista de revocación", "fi": "Enintään ${1} sulkulistan osoitetta", "fr": "Au plus ${1} adresses de liste de révocation", "it": "Al massimo ${1} indirizzi di elenco di revoca", "nl": "Hoogstens ${1} adressen van intrekkingslijsten", "pl": "Najwyżej ${1} adresów list unieważnień", "sv": "Högst ${1} adresser till återkallelselistor"}],
@@ -3922,6 +4464,7 @@ const SRV_MSG_PATTERNS = [
   ["^Höchstens\\ ([\\s\\S]+?)\\ Geräte\\ auf\\ einmal$", {"cs": "Nejvýše ${1} zařízení najednou", "da": "Højst ${1} enheder ad gangen", "en": "At most ${1} devices at once", "es": "Como máximo ${1} dispositivos a la vez", "fi": "Enintään ${1} laitetta kerrallaan", "fr": "Au plus ${1} appareils à la fois", "it": "Al massimo ${1} dispositivi alla volta", "nl": "Hoogstens ${1} apparaten tegelijk", "pl": "Najwyżej ${1} urządzeń naraz", "sv": "Högst ${1} enheter åt gången"}],
   ["^Höchstens\\ ([\\s\\S]+?)\\ weitere\\ Namen$", {"cs": "Nejvýše ${1} dalších názvů", "da": "Højst ${1} yderligere navne", "en": "At most ${1} further names", "es": "Como máximo ${1} nombres adicionales", "fi": "Enintään ${1} lisänimeä", "fr": "Au plus ${1} noms supplémentaires", "it": "Al massimo ${1} nomi aggiuntivi", "nl": "Hoogstens ${1} extra namen", "pl": "Najwyżej ${1} dodatkowych nazw", "sv": "Högst ${1} ytterligare namn"}],
   ["^Höchstens\\ ([\\s\\S]+?)\\ TCP\\-Ports\\ \\(1–65535\\)$", {"cs": "Nejvýše ${1} portů TCP (1–65535)", "da": "Højst ${1} TCP-porte (1–65535)", "en": "At most ${1} TCP ports (1–65535)", "es": "Como máximo ${1} puertos TCP (1–65535)", "fi": "Enintään ${1} TCP-porttia (1–65535)", "fr": "Au plus ${1} ports TCP (1–65535)", "it": "Al massimo ${1} porte TCP (1–65535)", "nl": "Hoogstens ${1} TCP-poorten (1–65535)", "pl": "Najwyżej ${1} portów TCP (1–65535)", "sv": "Högst ${1} TCP-portar (1–65535)"}],
+  ["^KNX\\-Suchantwort\\ Dienstfamilie\\ 0x([\\s\\S]+?)$", {"cs": "Odpověď na vyhledávání KNX, rodina služeb 0x${1}", "da": "KNX-søgesvar, tjenestefamilie 0x${1}", "en": "KNX search response, service family 0x${1}", "es": "Respuesta de búsqueda KNX, familia de servicios 0x${1}", "fi": "KNX-hakuvastaus, palveluperhe 0x${1}", "fr": "Réponse de recherche KNX, famille de services 0x${1}", "it": "Risposta di ricerca KNX, famiglia di servizi 0x${1}", "nl": "KNX-zoekantwoord, servicefamilie 0x${1}", "pl": "Odpowiedź wyszukiwania KNX, rodzina usług 0x${1}", "sv": "KNX-söksvar, tjänstefamilj 0x${1}"}],
   ["^Nicht\\ unterstütztes\\ VNC\\-Encoding:\\ ([\\s\\S]+?)$", {"cs": "Nepodporované kódování VNC: ${1}", "da": "VNC-kodning understøttes ikke: ${1}", "en": "Unsupported VNC encoding: ${1}", "es": "Codificación VNC no admitida: ${1}", "fi": "VNC-koodausta ei tueta: ${1}", "fr": "Encodage VNC non pris en charge : ${1}", "it": "Codifica VNC non supportata: ${1}", "nl": "Niet-ondersteunde VNC-codering: ${1}", "pl": "Nieobsługiwane kodowanie VNC: ${1}", "sv": "VNC-kodning stöds inte: ${1}"}],
   ["^Ordnerpfad\\ höchstens\\ ([\\s\\S]+?)\\ Zeichen$", {"cs": "Cesta ke složce nejvýše ${1} znaků", "da": "Mappesti højst ${1} tegn", "en": "Folder path at most ${1} characters", "es": "Ruta de carpeta de ${1} caracteres como máximo", "fi": "Kansiopolku enintään ${1} merkkiä", "fr": "Chemin de dossier de ${1} caractères au plus", "it": "Percorso della cartella di al massimo ${1} caratteri", "nl": "Mappad hoogstens ${1} tekens", "pl": "Ścieżka folderu najwyżej ${1} znaków", "sv": "Mappsökväg högst ${1} tecken"}],
   ["^Zeitlimit\\ von\\ ([\\s\\S]+?)\\ s\\ überschritten$", {"cs": "Překročen časový limit ${1} s", "da": "Tidsgrænsen på ${1} s overskredet", "en": "Time limit of ${1} s exceeded", "es": "Se superó el límite de ${1} s", "fi": "${1} s:n aikaraja ylittyi", "fr": "Délai de ${1} s dépassé", "it": "Limite di tempo di ${1} s superato", "nl": "Tijdslimiet van ${1} s overschreden", "pl": "Przekroczono limit czasu ${1} s", "sv": "Tidsgränsen på ${1} s överskreds"}],
@@ -3943,6 +4486,7 @@ const SRV_MSG_PATTERNS = [
   ["^Höchstens\\ ([\\s\\S]+?)\\ Anzeige\\-Links$", {"cs": "Nejvýše ${1} odkazů zobrazení", "da": "Højst ${1} visningslinks", "en": "At most ${1} display links", "es": "Como máximo ${1} enlaces de pantalla", "fi": "Enintään ${1} näyttölinkkiä", "fr": "Au plus ${1} liens d’affichage", "it": "Al massimo ${1} link di visualizzazione", "nl": "Hoogstens ${1} weergavelinks", "pl": "Najwyżej ${1} linków wyświetlania", "sv": "Högst ${1} visningslänkar"}],
   ["^Kein\\ Weg\\ zu\\ ([\\s\\S]+?)\\ \\(Routing\\-Tabelle\\)$", {"cs": "Žádná trasa k ${1} (směrovací tabulka)", "da": "Ingen rute til ${1} (routingtabel)", "en": "No route to ${1} (routing table)", "es": "No hay ruta hacia ${1} (tabla de enrutamiento)", "fi": "Ei reittiä kohteeseen ${1} (reititystaulu)", "fr": "Aucune route vers ${1} (table de routage)", "it": "Nessuna route verso ${1} (tabella di routing)", "nl": "Geen route naar ${1} (routeringstabel)", "pl": "Brak trasy do ${1} (tablica routingu)", "sv": "Ingen väg till ${1} (routningstabell)"}],
   ["^Name\\ zu\\ lang\\ \\(max\\.\\ ([\\s\\S]+?)\\ Zeichen\\)$", {"cs": "Název je příliš dlouhý (max. ${1} znaků)", "da": "Navnet er for langt (maks. ${1} tegn)", "en": "Name too long (max. ${1} characters)", "es": "Nombre demasiado largo (máx. ${1} caracteres)", "fi": "Nimi on liian pitkä (enint. ${1} merkkiä)", "fr": "Nom trop long (max. ${1} caractères)", "it": "Nome troppo lungo (max. ${1} caratteri)", "nl": "Naam te lang (max. ${1} tekens)", "pl": "Nazwa za długa (maks. ${1} znaków)", "sv": "Namnet är för långt (max. ${1} tecken)"}],
+  ["^Sync\\-Intervall\\ 2\\^([\\s\\S]+?)\\ s\\ \\(Vorgabe\\ AES67\\)$", {"cs": "Interval Sync 2^${1} s (výchozí AES67)", "da": "Sync-interval 2^${1} s (standard for AES67)", "en": "Sync interval 2^${1} s (AES67 default)", "es": "Intervalo Sync 2^${1} s (predeterminado AES67)", "fi": "Sync-väli 2^${1} s (AES67:n oletus)", "fr": "Intervalle Sync 2^${1} s (valeur par défaut AES67)", "it": "Intervallo Sync 2^${1} s (predefinito AES67)", "nl": "Sync-interval 2^${1} s (standaard AES67)", "pl": "Interwał Sync 2^${1} s (domyślny AES67)", "sv": "Sync-intervall 2^${1} s (standard för AES67)"}],
   ["^\\{([\\s\\S]+?)\\}\\ ist\\ ein\\ eingebauter\\ Platzhalter$", {"cs": "{${1}} je vestavěný zástupný symbol", "da": "{${1}} er en indbygget pladsholder", "en": "{${1}} is a built-in placeholder", "es": "{${1}} es un marcador de posición integrado", "fi": "{${1}} on sisäänrakennettu paikkamerkki", "fr": "{${1}} est un espace réservé intégré", "it": "{${1}} è un segnaposto integrato", "nl": "{${1}} is een ingebouwde plaatshouder", "pl": "{${1}} to wbudowany symbol zastępczy", "sv": "{${1}} är en inbyggd platshållare"}],
   ["^Die\\ Zeile\\ ([\\s\\S]+?)\\ ist\\ reserviert$", {"cs": "Řádek ${1} je rezervován", "da": "Linjen ${1} er reserveret", "en": "The line ${1} is reserved", "es": "La línea ${1} está reservada", "fi": "Rivi ${1} on varattu", "fr": "La ligne ${1} est réservée", "it": "La riga ${1} è riservata", "nl": "De regel ${1} is gereserveerd", "pl": "Wiersz ${1} jest zarezerwowany", "sv": "Raden ${1} är reserverad"}],
   ["^Höchstens\\ ([\\s\\S]+?)\\ mDNS\\-Diensttypen$", {"cs": "Nejvýše ${1} typů služeb mDNS", "da": "Højst ${1} mDNS-tjenestetyper", "en": "At most ${1} mDNS service types", "es": "Como máximo ${1} tipos de servicio mDNS", "fi": "Enintään ${1} mDNS-palvelutyyppiä", "fr": "Au plus ${1} types de service mDNS", "it": "Al massimo ${1} tipi di servizio mDNS", "nl": "Hoogstens ${1} mDNS-diensttypen", "pl": "Najwyżej ${1} typów usług mDNS", "sv": "Högst ${1} mDNS-tjänsttyper"}],
@@ -3956,6 +4500,7 @@ const SRV_MSG_PATTERNS = [
   ["^Schlüssel\\ der\\ SSH\\-CA\\ fehlt\\ \\(([\\s\\S]+?)\\)$", {"cs": "Chybí klíč SSH CA (${1})", "da": "SSH-CA-nøgle mangler (${1})", "en": "SSH CA key missing (${1})", "es": "Falta la clave de la CA SSH (${1})", "fi": "SSH-varmentajan avain puuttuu (${1})", "fr": "Clé de la CA SSH manquante (${1})", "it": "Chiave della CA SSH mancante (${1})", "nl": "SSH-CA-sleutel ontbreekt (${1})", "pl": "Brak klucza CA SSH (${1})", "sv": "SSH-CA-nyckel saknas (${1})"}],
   ["^Ungültige\\ ([\\s\\S]+?)\\-ID\\ im\\ Import:\\ ([\\s\\S]+?)$", {"cs": "Neplatné ID ${1} v importu: ${2}", "da": "Ugyldigt ${1}-id i importen: ${2}", "en": "Invalid ${1} ID in the import: ${2}", "es": "ID ${1} no válido en la importación: ${2}", "fi": "Virheellinen ${1}-tunnus tuonnissa: ${2}", "fr": "ID ${1} invalide dans l’import : ${2}", "it": "ID ${1} non valido nell’importazione: ${2}", "nl": "Ongeldige ${1}-ID in de import: ${2}", "pl": "Nieprawidłowy identyfikator ${1} w imporcie: ${2}", "sv": "Ogiltigt ${1}-ID i importen: ${2}"}],
   ["^Befehl\\ endete\\ mit\\ Exit\\-Code\\ ([\\s\\S]+?)$", {"cs": "Příkaz skončil s kódem ${1}", "da": "Kommandoen sluttede med kode ${1}", "en": "Command ended with exit code ${1}", "es": "El comando terminó con el código ${1}", "fi": "Komento päättyi koodiin ${1}", "fr": "La commande s’est terminée avec le code ${1}", "it": "Il comando è terminato con codice ${1}", "nl": "Opdracht eindigde met code ${1}", "pl": "Polecenie zakończyło się kodem ${1}", "sv": "Kommandot avslutades med kod ${1}"}],
+  ["^Dante\\-Gerät\\ mit\\ AES67\\-Hinweis\\ \\(([\\s\\S]+?)\\)$", {"cs": "Zařízení Dante s indikací AES67 (${1})", "da": "Dante-enhed med AES67-indikation (${1})", "en": "Dante device with AES67 hint (${1})", "es": "Dispositivo Dante con indicación AES67 (${1})", "fi": "Dante-laite, jossa AES67-viite (${1})", "fr": "Appareil Dante avec indication AES67 (${1})", "it": "Dispositivo Dante con indicazione AES67 (${1})", "nl": "Dante-apparaat met AES67-aanwijzing (${1})", "pl": "Urządzenie Dante ze wskazaniem AES67 (${1})", "sv": "Dante-enhet med AES67-indikation (${1})"}],
   ["^Höchstens\\ ([\\s\\S]+?)\\ HTTP\\-Abfragen$", {"cs": "Nejvýše ${1} kontrol HTTP", "da": "Højst ${1} HTTP-kontroller", "en": "At most ${1} HTTP checks", "es": "Como máximo ${1} comprobaciones HTTP", "fi": "Enintään ${1} HTTP-tarkistusta", "fr": "Au plus ${1} contrôles HTTP", "it": "Al massimo ${1} controlli HTTP", "nl": "Hoogstens ${1} HTTP-controles", "pl": "Najwyżej ${1} kontroli HTTP", "sv": "Högst ${1} HTTP-kontroller"}],
   ["^Höchstens\\ ([\\s\\S]+?)\\ Vorlagen$", {"cs": "Nejvýše ${1} šablon", "da": "Højst ${1} skabeloner", "en": "At most ${1} templates", "es": "Como máximo ${1} plantillas", "fi": "Enintään ${1} mallia", "fr": "Au plus ${1} modèles", "it": "Al massimo ${1} modelli", "nl": "Hoogstens ${1} sjablonen", "pl": "Najwyżej ${1} szablonów", "sv": "Högst ${1} mallar"}],
   ["^Ungültiger\\ Schnittstellenname:\\ ([\\s\\S]+?)$", {"cs": "Neplatný název rozhraní: ${1}", "da": "Ugyldigt grænsefladenavn: ${1}", "en": "Invalid interface name: ${1}", "es": "Nombre de interfaz no válido: ${1}", "fi": "Virheellinen liitännän nimi: ${1}", "fr": "Nom d’interface invalide : ${1}", "it": "Nome dell’interfaccia non valido: ${1}", "nl": "Ongeldige interfacenaam: ${1}", "pl": "Nieprawidłowa nazwa interfejsu: ${1}", "sv": "Ogiltigt gränssnittsnamn: ${1}"}],
@@ -3981,6 +4526,7 @@ const SRV_MSG_PATTERNS = [
   ["^„([\\s\\S]+?)“\\ ist\\ kein\\ absoluter\\ Pfad$", {"cs": "„${1}“ není absolutní cesta", "da": "“${1}” er ikke en absolut sti", "en": "“${1}” is not an absolute path", "es": "«${1}» no es una ruta absoluta", "fi": "”${1}” ei ole absoluuttinen polku", "fr": "« ${1} » n’est pas un chemin absolu", "it": "“${1}” non è un percorso assoluto", "nl": "„${1}” is geen absoluut pad", "pl": "„${1}” nie jest ścieżką bezwzględną", "sv": "”${1}” är ingen absolut sökväg"}],
   ["^Höchstens\\ ([\\s\\S]+?)\\ Zeilen$", {"cs": "Nejvýše ${1} řádků", "da": "Højst ${1} linjer", "en": "At most ${1} lines", "es": "Como máximo ${1} líneas", "fi": "Enintään ${1} riviä", "fr": "Au plus ${1} lignes", "it": "Al massimo ${1} righe", "nl": "Hoogstens ${1} regels", "pl": "Najwyżej ${1} wierszy", "sv": "Högst ${1} rader"}],
   ["^Höchstens\\ ([\\s\\S]+?)\\ Rollen$", {"cs": "Nejvýše ${1} rolí", "da": "Højst ${1} roller", "en": "At most ${1} roles", "es": "Como máximo ${1} roles", "fi": "Enintään ${1} roolia", "fr": "Au plus ${1} rôles", "it": "Al massimo ${1} ruoli", "nl": "Hoogstens ${1} rollen", "pl": "Najwyżej ${1} ról", "sv": "Högst ${1} roller"}],
+  ["^PTP\\-Profil\\ \\(vermutet\\):\\ ([\\s\\S]+?)$", {"cs": "Profil PTP (předpokládaný): ${1}", "da": "PTP-profil (formodet): ${1}", "en": "PTP profile (assumed): ${1}", "es": "Perfil PTP (supuesto): ${1}", "fi": "PTP-profiili (oletettu): ${1}", "fr": "Profil PTP (supposé) : ${1}", "it": "Profilo PTP (presunto): ${1}", "nl": "PTP-profiel (vermoedelijk): ${1}", "pl": "Profil PTP (przypuszczalny): ${1}", "sv": "PTP-profil (antagen): ${1}"}],
   ["^Root\\-Schlüssel\\ unlesbar:\\ ([\\s\\S]+?)$", {"cs": "Kořenový klíč nelze přečíst: ${1}", "da": "Rodnøglen kan ikke læses: ${1}", "en": "Root key not readable: ${1}", "es": "Clave raíz ilegible: ${1}", "fi": "Juuriavainta ei voi lukea: ${1}", "fr": "Clé racine illisible : ${1}", "it": "Chiave radice non leggibile: ${1}", "nl": "Rootsleutel niet leesbaar: ${1}", "pl": "Nie można odczytać klucza głównego: ${1}", "sv": "Rotnyckeln kan inte läsas: ${1}"}],
   ["^Zertifikat\\ nicht\\ lesbar:\\ ([\\s\\S]+?)$", {"cs": "Certifikát nelze přečíst: ${1}", "da": "Certifikatet kan ikke læses: ${1}", "en": "Certificate not readable: ${1}", "es": "Certificado ilegible: ${1}", "fi": "Varmennetta ei voi lukea: ${1}", "fr": "Certificat illisible : ${1}", "it": "Certificato non leggibile: ${1}", "nl": "Certificaat niet leesbaar: ${1}", "pl": "Nie można odczytać certyfikatu: ${1}", "sv": "Certifikatet kan inte läsas: ${1}"}],
   ["^([\\s\\S]+?):\\ Zeitüberschreitung$", {"cs": "${1}: vypršel čas", "da": "${1}: timeout", "en": "${1}: timeout", "es": "${1}: tiempo de espera agotado", "fi": "${1}: aikakatkaisu", "fr": "${1} : délai dépassé", "it": "${1}: timeout", "nl": "${1}: time-out", "pl": "${1}: przekroczono czas", "sv": "${1}: tidsgräns"}],
@@ -3989,6 +4535,7 @@ const SRV_MSG_PATTERNS = [
   ["^Ungültiger\\ Gerätename\\ „([\\s\\S]+?)“$", {"cs": "Neplatný název zařízení „${1}“", "da": "Ugyldigt enhedsnavn “${1}”", "en": "Invalid device name “${1}”", "es": "Nombre de dispositivo no válido «${1}»", "fi": "Virheellinen laitenimi ”${1}”", "fr": "Nom d’appareil invalide « ${1} »", "it": "Nome del dispositivo non valido “${1}”", "nl": "Ongeldige apparaatnaam „${1}”", "pl": "Nieprawidłowa nazwa urządzenia „${1}”", "sv": "Ogiltigt enhetsnamn ”${1}”"}],
   ["^erlaubt:\\ 0\\ oder\\ ([\\s\\S]+?)–([\\s\\S]+?)$", {"cs": "povoleno: 0 nebo ${1}–${2}", "da": "tilladt: 0 eller ${1}–${2}", "en": "allowed: 0 or ${1}–${2}", "es": "permitido: 0 o ${1}–${2}", "fi": "sallittu: 0 tai ${1}–${2}", "fr": "autorisé : 0 ou ${1}–${2}", "it": "consentito: 0 o ${1}–${2}", "nl": "toegestaan: 0 of ${1}–${2}", "pl": "dozwolone: 0 lub ${1}–${2}", "sv": "tillåtet: 0 eller ${1}–${2}"}],
   ["^Datei\\ zu\\ groß\\ \\(max\\.\\ ([\\s\\S]+?)\\ MB\\)$", {"cs": "Soubor je příliš velký (max. ${1} MB)", "da": "Filen er for stor (maks. ${1} MB)", "en": "File too large (max. ${1} MB)", "es": "Archivo demasiado grande (máx. ${1} MB)", "fi": "Tiedosto on liian suuri (enint. ${1} Mt)", "fr": "Fichier trop volumineux (max. ${1} Mo)", "it": "File troppo grande (max. ${1} MB)", "nl": "Bestand te groot (max. ${1} MB)", "pl": "Plik jest za duży (maks. ${1} MB)", "sv": "Filen är för stor (max. ${1} MB)"}],
+  ["^Fernkonfiguration\\ \\(v([\\s\\S]+?)\\)$", {"cs": "Vzdálená konfigurace (v${1})", "da": "Fjernkonfiguration (v${1})", "en": "Remote configuration (v${1})", "es": "Configuración remota (v${1})", "fi": "Etämääritys (v${1})", "fr": "Configuration à distance (v${1})", "it": "Configurazione remota (v${1})", "nl": "Configuratie op afstand (v${1})", "pl": "Zdalna konfiguracja (v${1})", "sv": "Fjärrkonfiguration (v${1})"}],
   ["^Unbekannter\\ Gerätetyp\\ „([\\s\\S]+?)“$", {"cs": "Neznámý typ zařízení „${1}“", "da": "Ukendt enhedstype “${1}”", "en": "Unknown device type “${1}”", "es": "Tipo de dispositivo desconocido «${1}»", "fi": "Tuntematon laitetyyppi ”${1}”", "fr": "Type d’appareil inconnu « ${1} »", "it": "Tipo di dispositivo sconosciuto “${1}”", "nl": "Onbekend apparaattype „${1}”", "pl": "Nieznany typ urządzenia „${1}”", "sv": "Okänd enhetstyp ”${1}”"}],
   ["^Ungültige\\ Präfixlänge:\\ ([\\s\\S]+?)$", {"cs": "Neplatná délka prefixu: ${1}", "da": "Ugyldig præfikslængde: ${1}", "en": "Invalid prefix length: ${1}", "es": "Longitud de prefijo no válida: ${1}", "fi": "Virheellinen etuliitteen pituus: ${1}", "fr": "Longueur de préfixe invalide : ${1}", "it": "Lunghezza del prefisso non valida: ${1}", "nl": "Ongeldige prefixlengte: ${1}", "pl": "Nieprawidłowa długość prefiksu: ${1}", "sv": "Ogiltig prefixlängd: ${1}"}],
   ["^([\\s\\S]+?):\\ keine\\ API\\ eingerichtet$", {"cs": "${1}: není nastaveno API", "da": "${1}: ingen API sat op", "en": "${1}: no API set up", "es": "${1}: ninguna API configurada", "fi": "${1}: API:a ei ole määritetty", "fr": "${1} : aucune API configurée", "it": "${1}: nessuna API configurata", "nl": "${1}: geen API ingericht", "pl": "${1}: nie skonfigurowano API", "sv": "${1}: inget API konfigurerat"}],
@@ -3998,6 +4545,7 @@ const SRV_MSG_PATTERNS = [
   ["^Gerät\\ ([\\s\\S]+?)\\ nicht\\ gefunden$", {"cs": "Zařízení ${1} nenalezeno", "da": "Enheden ${1} blev ikke fundet", "en": "Device ${1} not found", "es": "Dispositivo ${1} no encontrado", "fi": "Laitetta ${1} ei löytynyt", "fr": "Appareil ${1} introuvable", "it": "Dispositivo ${1} non trovato", "nl": "Apparaat ${1} niet gevonden", "pl": "Nie znaleziono urządzenia ${1}", "sv": "Enheten ${1} hittades inte"}],
   ["^Post\\-Login:\\ ([\\s\\S]+?)\\ Befehl\\(e\\)$", {"cs": "Post-login: ${1} příkaz(ů)", "da": "Post-login: ${1} kommando(er)", "en": "Post-login: ${1} command(s)", "es": "Post-login: ${1} comando(s)", "fi": "Post-login: ${1} komento(a)", "fr": "Post-connexion : ${1} commande(s)", "it": "Post-login: ${1} comando/i", "nl": "Post-login: ${1} opdracht(en)", "pl": "Post-login: ${1} polecenie(-ń)", "sv": "Post-login: ${1} kommando(n)"}],
   ["^SDP\\ zu\\ groß\\ \\(max\\.\\ ([\\s\\S]+?)\\ KiB\\)$", {"cs": "SDP je příliš velké (max. ${1} KiB)", "da": "SDP for stor (maks. ${1} KiB)", "en": "SDP too large (max. ${1} KiB)", "es": "SDP demasiado grande (máx. ${1} KiB)", "fi": "SDP on liian suuri (enint. ${1} KiB)", "fr": "SDP trop volumineux (max. ${1} Kio)", "it": "SDP troppo grande (max. ${1} KiB)", "nl": "SDP te groot (max. ${1} KiB)", "pl": "SDP za duże (maks. ${1} KiB)", "sv": "SDP för stor (max. ${1} KiB)"}],
+  ["^Individualadresse\\ ([\\s\\S]+?)$", {"cs": "Individuální adresa ${1}", "da": "Individuel adresse ${1}", "en": "Individual address ${1}", "es": "Dirección individual ${1}", "fi": "Yksilöosoite ${1}", "fr": "Adresse individuelle ${1}", "it": "Indirizzo individuale ${1}", "nl": "Individueel adres ${1}", "pl": "Adres indywidualny ${1}", "sv": "Individuell adress ${1}"}],
   ["^Schlüssel\\ speichern:\\ ([\\s\\S]+?)$", {"cs": "Uložit klíč: ${1}", "da": "Gem nøgle: ${1}", "en": "Save key: ${1}", "es": "Guardar clave: ${1}", "fi": "Tallenna avain: ${1}", "fr": "Enregistrer la clé : ${1}", "it": "Salvare la chiave: ${1}", "nl": "Sleutel opslaan: ${1}", "pl": "Zapis klucza: ${1}", "sv": "Spara nyckel: ${1}"}],
   ["^Ungültiger\\ Name\\ ([\\s\\S]+?):\\ ([\\s\\S]+?)$", {"cs": "Neplatný název ${1}: ${2}", "da": "Ugyldigt navn ${1}: ${2}", "en": "Invalid name ${1}: ${2}", "es": "Nombre no válido ${1}: ${2}", "fi": "Virheellinen nimi ${1}: ${2}", "fr": "Nom invalide ${1} : ${2}", "it": "Nome non valido ${1}: ${2}", "nl": "Ongeldige naam ${1}: ${2}", "pl": "Nieprawidłowa nazwa ${1}: ${2}", "sv": "Ogiltigt namn ${1}: ${2}"}],
   ["^Zeitangabe\\ ungültig:\\ ([\\s\\S]+?)$", {"cs": "Neplatný čas: ${1}", "da": "Ugyldigt tidspunkt: ${1}", "en": "Invalid time: ${1}", "es": "Hora no válida: ${1}", "fi": "Virheellinen aika: ${1}", "fr": "Heure invalide : ${1}", "it": "Orario non valido: ${1}", "nl": "Ongeldige tijd: ${1}", "pl": "Nieprawidłowy czas: ${1}", "sv": "Ogiltig tid: ${1}"}],
@@ -4009,6 +4557,7 @@ const SRV_MSG_PATTERNS = [
   ["^Archiv\\ beschädigt:\\ ([\\s\\S]+?)$", {"cs": "Archiv je poškozen: ${1}", "da": "Arkivet er beskadiget: ${1}", "en": "Archive damaged: ${1}", "es": "Archivo dañado: ${1}", "fi": "Arkisto on vioittunut: ${1}", "fr": "Archive endommagée : ${1}", "it": "Archivio danneggiato: ${1}", "nl": "Archief beschadigd: ${1}", "pl": "Archiwum uszkodzone: ${1}", "sv": "Arkivet är skadat: ${1}"}],
   ["^Ungültige\\ Adresse:\\ ([\\s\\S]+?)$", {"cs": "Neplatná adresa: ${1}", "da": "Ugyldig adresse: ${1}", "en": "Invalid address: ${1}", "es": "Dirección no válida: ${1}", "fi": "Virheellinen osoite: ${1}", "fr": "Adresse invalide : ${1}", "it": "Indirizzo non valido: ${1}", "nl": "Ongeldig adres: ${1}", "pl": "Nieprawidłowy adres: ${1}", "sv": "Ogiltig adress: ${1}"}],
   ["^Verbindungsfehler:\\ ([\\s\\S]+?)$", {"cs": "Chyba připojení: ${1}", "da": "Forbindelsesfejl: ${1}", "en": "Connection error: ${1}", "es": "Error de conexión: ${1}", "fi": "Yhteysvirhe: ${1}", "fr": "Erreur de connexion : ${1}", "it": "Errore di connessione: ${1}", "nl": "Verbindingsfout: ${1}", "pl": "Błąd połączenia: ${1}", "sv": "Anslutningsfel: ${1}"}],
+  ["^LLDP\\-Nachbar\\ von\\ ([\\s\\S]+?)$", {"cs": "Soused LLDP zařízení ${1}", "da": "LLDP-nabo til ${1}", "en": "LLDP neighbour of ${1}", "es": "Vecino LLDP de ${1}", "fi": "Laitteen ${1} LLDP-naapuri", "fr": "Voisin LLDP de ${1}", "it": "Vicino LLDP di ${1}", "nl": "LLDP-buur van ${1}", "pl": "Sąsiad LLDP urządzenia ${1}", "sv": "LLDP-granne till ${1}"}],
   ["^SSH\\-CA\\-Schlüssel:\\ ([\\s\\S]+?)$", {"cs": "Klíč SSH CA: ${1}", "da": "SSH-CA-nøgle: ${1}", "en": "SSH CA key: ${1}", "es": "Clave de la CA SSH: ${1}", "fi": "SSH-varmentajan avain: ${1}", "fr": "Clé de la CA SSH : ${1}", "it": "Chiave della CA SSH: ${1}", "nl": "SSH-CA-sleutel: ${1}", "pl": "Klucz CA SSH: ${1}", "sv": "SSH-CA-nyckel: ${1}"}],
   ["^Verbunden\\ mit\\ ([\\s\\S]+?)\\ \\(([\\s\\S]+?)\\)$", {"cs": "Připojeno k ${1} (${2})", "da": "Forbundet med ${1} (${2})", "en": "Connected to ${1} (${2})", "es": "Conectado a ${1} (${2})", "fi": "Yhdistetty kohteeseen ${1} (${2})", "fr": "Connecté à ${1} (${2})", "it": "Connesso a ${1} (${2})", "nl": "Verbonden met ${1} (${2})", "pl": "Połączono z ${1} (${2})", "sv": "Ansluten till ${1} (${2})"}],
   ["^Inhalt\\ ungültig:\\ ([\\s\\S]+?)$", {"cs": "Neplatný obsah: ${1}", "da": "Ugyldigt indhold: ${1}", "en": "Invalid content: ${1}", "es": "Contenido no válido: ${1}", "fi": "Virheellinen sisältö: ${1}", "fr": "Contenu invalide : ${1}", "it": "Contenuto non valido: ${1}", "nl": "Ongeldige inhoud: ${1}", "pl": "Nieprawidłowa treść: ${1}", "sv": "Ogiltigt innehåll: ${1}"}],
@@ -4017,10 +4566,18 @@ const SRV_MSG_PATTERNS = [
   ["^Ungültiges\\ Netz:\\ ([\\s\\S]+?)$", {"cs": "Neplatná síť: ${1}", "da": "Ugyldigt netværk: ${1}", "en": "Invalid network: ${1}", "es": "Red no válida: ${1}", "fi": "Virheellinen verkko: ${1}", "fr": "Réseau invalide : ${1}", "it": "Rete non valida: ${1}", "nl": "Ongeldig netwerk: ${1}", "pl": "Nieprawidłowa sieć: ${1}", "sv": "Ogiltigt nätverk: ${1}"}],
   ["^Verschlüsselung:\\ ([\\s\\S]+?)$", {"cs": "Šifrování: ${1}", "da": "Kryptering: ${1}", "en": "Encryption: ${1}", "es": "Cifrado: ${1}", "fi": "Salaus: ${1}", "fr": "Chiffrement : ${1}", "it": "Cifratura: ${1}", "nl": "Versleuteling: ${1}", "pl": "Szyfrowanie: ${1}", "sv": "Kryptering: ${1}"}],
   ["^Verbunden\\ mit\\ ([\\s\\S]+?):([\\s\\S]+?)$", {"cs": "Připojeno k ${1}:${2}", "da": "Forbundet med ${1}:${2}", "en": "Connected to ${1}:${2}", "es": "Conectado a ${1}:${2}", "fi": "Yhdistetty kohteeseen ${1}:${2}", "fr": "Connecté à ${1}:${2}", "it": "Connesso a ${1}:${2}", "nl": "Verbonden met ${1}:${2}", "pl": "Połączono z ${1}:${2}", "sv": "Ansluten till ${1}:${2}"}],
+  ["^an\\ ([\\s\\S]+?)\\ Port\\ ([\\s\\S]+?)$", {"cs": "na ${1}, port ${2}", "da": "på ${1} port ${2}", "en": "on ${1} port ${2}", "es": "en ${1}, puerto ${2}", "fi": "laitteessa ${1}, portti ${2}", "fr": "sur ${1} port ${2}", "it": "su ${1} porta ${2}", "nl": "op ${1} poort ${2}", "pl": "na ${1}, port ${2}", "sv": "på ${1} port ${2}"}],
   ["^Empfänger\\ ([\\s\\S]+?):\\ ([\\s\\S]+?)$", {"cs": "Příjemce ${1}: ${2}", "da": "Modtager ${1}: ${2}", "en": "Recipient ${1}: ${2}", "es": "Destinatario ${1}: ${2}", "fi": "Vastaanottaja ${1}: ${2}", "fr": "Destinataire ${1} : ${2}", "it": "Destinatario ${1}: ${2}", "nl": "Ontvanger ${1}: ${2}", "pl": "Odbiorca ${1}: ${2}", "sv": "Mottagare ${1}: ${2}"}],
   ["^RDP\\ getrennt:\\ ([\\s\\S]+?)$", {"cs": "RDP odpojeno: ${1}", "da": "RDP afbrudt: ${1}", "en": "RDP disconnected: ${1}", "es": "RDP desconectado: ${1}", "fi": "RDP katkaistu: ${1}", "fr": "RDP déconnecté : ${1}", "it": "RDP disconnesso: ${1}", "nl": "RDP verbroken: ${1}", "pl": "RDP rozłączone: ${1}", "sv": "RDP frånkopplat: ${1}"}],
   ["^VNC\\ getrennt:\\ ([\\s\\S]+?)$", {"cs": "VNC odpojeno: ${1}", "da": "VNC afbrudt: ${1}", "en": "VNC disconnected: ${1}", "es": "VNC desconectado: ${1}", "fi": "VNC katkaistu: ${1}", "fr": "VNC déconnecté : ${1}", "it": "VNC disconnesso: ${1}", "nl": "VNC verbroken: ${1}", "pl": "VNC rozłączone: ${1}", "sv": "VNC frånkopplat: ${1}"}],
+  ["^Audio\\-Stream\\ ([\\s\\S]+?)$", {"cs": "Audio stream ${1}", "da": "Lydstream ${1}", "en": "Audio stream ${1}", "es": "Stream de audio ${1}", "fi": "Äänivirta ${1}", "fr": "Flux audio ${1}", "it": "Stream audio ${1}", "nl": "Audiostream ${1}", "pl": "Strumień audio ${1}", "sv": "Ljudström ${1}"}],
+  ["^Priorität\\ ([\\s\\S]+?)/([\\s\\S]+?)$", {"cs": "Priorita ${1}/${2}", "da": "Prioritet ${1}/${2}", "en": "Priority ${1}/${2}", "es": "Prioridad ${1}/${2}", "fi": "Prioriteetti ${1}/${2}", "fr": "Priorité ${1}/${2}", "it": "Priorità ${1}/${2}", "nl": "Prioriteit ${1}/${2}", "pl": "Priorytet ${1}/${2}", "sv": "Prioritet ${1}/${2}"}],
   ["^Schlüssel:\\ ([\\s\\S]+?)$", {"cs": "Klíč: ${1}", "da": "Nøgle: ${1}", "en": "Key: ${1}", "es": "Clave: ${1}", "fi": "Avain: ${1}", "fr": "Clé : ${1}", "it": "Chiave: ${1}", "nl": "Sleutel: ${1}", "pl": "Klucz: ${1}", "sv": "Nyckel: ${1}"}],
+  ["^Server\\ „([\\s\\S]+?)“$", {"cs": "Server „${1}“", "da": "Server „${1}“", "en": "Server “${1}”", "es": "Servidor «${1}»", "fi": "Palvelin ”${1}”", "fr": "Serveur « ${1} »", "it": "Server “${1}”", "nl": "Server „${1}”", "pl": "Serwer „${1}”", "sv": "Server ”${1}”"}],
+  ["^Seriennr\\.\\ ([\\s\\S]+?)$", {"cs": "Sériové č. ${1}", "da": "Serienr. ${1}", "en": "Serial no. ${1}", "es": "N.º de serie ${1}", "fi": "Sarjanro ${1}", "fr": "N° de série ${1}", "it": "N. di serie ${1}", "nl": "Serienr. ${1}", "pl": "Nr seryjny ${1}", "sv": "Serienr ${1}"}],
+  ["^Eingang\\ ([\\s\\S]+?)$", {"cs": "Vstup ${1}", "da": "Indgang ${1}", "en": "Input ${1}", "es": "Entrada ${1}", "fi": "Tulo ${1}", "fr": "Entrée ${1}", "it": "Ingresso ${1}", "nl": "Ingang ${1}", "pl": "Wejście ${1}", "sv": "Ingång ${1}"}],
+  ["^Klasse\\ ([\\s\\S]+?)$", {"cs": "Třída ${1}", "da": "Klasse ${1}", "en": "Class ${1}", "es": "Clase ${1}", "fi": "Luokka ${1}", "fr": "Classe ${1}", "it": "Classe ${1}", "nl": "Klasse ${1}", "pl": "Klasa ${1}", "sv": "Klass ${1}"}],
+  ["^Modus\\ ([\\s\\S]+?)$", {"cs": "Režim ${1}", "da": "Tilstand ${1}", "en": "Mode ${1}", "es": "Modo ${1}", "fi": "Tila ${1}", "fr": "Mode ${1}", "it": "Modalità ${1}", "nl": "Modus ${1}", "pl": "Tryb ${1}", "sv": "Läge ${1}"}],
 ];
 
 let SRV_MSG_RX = null;
