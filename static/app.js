@@ -44,15 +44,9 @@ const el = (tag, cls, text) => {
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-let toastTimer = null;
-function toast(msg, kind = "ok") {
-  const tEl = $("#toast");
-  tEl.setAttribute("aria-live", kind === "error" ? "assertive" : "polite");
-  tEl.textContent = msg;
-  tEl.className = kind;
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => tEl.classList.add("hidden"), 5000);
-}
+// Meldungen (seit v1.93): Fehler bleiben stehen, bis man sie schließt; alle Meldungen
+// stehen zusätzlich in der Liste „Letzte Meldungen“ (static/ux.js).
+function toast(msg, kind = "ok") { UX.toast(msg, kind); }
 
 function authErrorText(msg) {
   const m = String(msg || "").trim();
@@ -289,9 +283,11 @@ async function refreshAuthStatus() {
     if (st.authenticated && st.username) noteTotpUser(st.username, S.totpEnabled);
     S.vaultLocked = !!st.vault_locked;
     S.mustChangePassword = !!st.must_change_password;
+    UX.sessionWatch(st.authenticated && !st.open_access ? st.session_expires_at : null);
     $("#btn-oidc-login").classList.toggle("hidden", !st.oidc_enabled);
     // Geräte & Überwachung: alle Angemeldeten (Nicht-Admins nur lesend; Backend prüft ebenfalls)
     $("#btn-devices").classList.toggle("hidden", !(st.authenticated || st.open_access));
+    $("#btn-status").classList.toggle("hidden", !(st.authenticated || st.open_access));
     $("#btn-side-new-dev").classList.toggle("hidden", SIDE.tab !== "devs" || !S.isAdmin);
     if ((st.authenticated || st.open_access) && !st.must_change_password) startAlertPolling();
     // Logging: nur Admins (Logs enthalten Benutzernamen/IP-Adressen; Backend prüft ebenfalls)
@@ -401,6 +397,9 @@ async function doLogin() {
     S.awaitingLogin = false;
     localStorage.setItem("avpilot_token", S.token);
     $("#modal-login").classList.add("hidden");
+    // Erzwungener Passwortwechsel direkt nach der Anmeldung: das eben eingegebene
+    // Passwort nicht noch einmal abfragen (Feld vorbelegen, bleibt verdeckt).
+    if (r.must_change_password) $("#pwchange-cur").value = $("#login-password").value;
     $("#login-password").value = "";
     $("#login-totp").value = "";
     await refreshAuthStatus();
@@ -474,7 +473,7 @@ function showPasswordChange() {
   $("#pwchange-error").classList.add("hidden");
   if (wasHidden) resetPwEyes(m);
   m.classList.remove("hidden");
-  if (wasHidden) $("#pwchange-cur").focus();
+  if (wasHidden) ($("#pwchange-cur").value ? $("#pwchange-new") : $("#pwchange-cur")).focus();
 }
 
 function showPasswordChangeError(msg) {
@@ -511,6 +510,8 @@ async function doForcedPasswordChange() {
 }
 
 async function doLogout() {
+  // Löschungen mit Bedenkzeit jetzt ausführen, solange die Sitzung noch gilt
+  await UX.flushDeletes();
   try { await api("/api/auth/logout", { method: "POST" }); } catch (_) {}
   S.token = "";
   localStorage.removeItem("avpilot_token");
@@ -895,6 +896,7 @@ async function renderUsers() {
     bDel.setAttribute("aria-label", bDel.title);
     bDel.onclick = async () => {
       if (!(await uiConfirm(t("sec.users.delete.confirm", { name: u.username }), { danger: true }))) return;
+      // Sofort löschen, ohne Bedenkzeit: ein Konto darf nicht nur gelöscht aussehen
       try {
         await api(`/api/users/${u.id}`, { method: "DELETE" });
         toast(t("sec.users.deleted"));
@@ -1235,7 +1237,9 @@ async function loadState() {
   S.stateLoaded = true;
   renderTree();
   // Geräte-Reiter: Verbindungen haben sich evtl. geändert (Klick-Aktion je Gerät)
-  if (SIDE.tab === "devs") loadSideDevices(!SIDE.loaded);
+  // Geräte immer laden: die Startseite zeigt ihren Zustand (seit v1.93)
+  loadSideDevices(SIDE.tab === "devs" && !SIDE.loaded);
+  UX.renderHome();
   renderForwardsStatus();
   maybeAutoSetup();
 }
@@ -1310,9 +1314,7 @@ function setupSidebarKeys() {
       e.preventDefault();
       const c = connById(row.dataset.id);
       if (c && c.can_edit !== false && (await uiConfirm(t("confirm.delete.conn", { name: c.name }), { danger: true }))) {
-        api(`/api/connections/${c.id}`, { method: "DELETE" })
-          .then(() => { toast(t("toast.deleted.conn")); loadState(); })
-          .catch((err) => toast(err.message, "error"));
+        UX.deferDelete(c.name, ["conn:" + c.id], () => api(`/api/connections/${c.id}`, { method: "DELETE", keepalive: true }), () => loadState());
       }
     }
   });
@@ -1399,7 +1401,7 @@ function setupGlobalKeys() {
   window.addEventListener("keydown", (e) => {
     if (e.key === "F1") {
       e.preventDefault();
-      toggleHelp();
+      UX.help();
       return;
     }
     if (e.key === "Escape") {
@@ -1471,8 +1473,7 @@ function renderTree() {
     bDel.onclick = async (e) => {
       e.stopPropagation();
       if (!(await uiConfirm(t("confirm.delete.conn", { name: c.name }), { danger: true }))) return;
-      try { await api(`/api/connections/${c.id}`, { method: "DELETE" }); await loadState(); toast(t("toast.deleted.conn")); }
-      catch (err) { toast(err.message, "error"); }
+      UX.deferDelete(c.name, ["conn:" + c.id], () => api(`/api/connections/${c.id}`, { method: "DELETE", keepalive: true }), () => loadState());
     };
     // Nur anbieten, was der Server auch erlaubt (Besitzer oder Admin)
     if (c.can_edit !== false) acts.append(bEdit, bDel);
@@ -1485,12 +1486,14 @@ function renderTree() {
   for (const g of S.groups) grouped.set(g.id, []);
   const ungrouped = [];
   for (const c of S.connections) {
+    if (UX.gone.has("conn:" + c.id)) continue;
     if (c.group_id && grouped.has(c.group_id)) grouped.get(c.group_id).push(c);
     else ungrouped.push(c);
   }
 
   for (const g of S.groups) {
     const wrap = el("div", "tree-group");
+    if (UX.gone.has("group:" + g.id)) wrap.classList.add("ux-going"); // Löschen läuft, „Rückgängig“ noch möglich
     const head = el("div", "tree-group-head");
     const arrow = iconEl("span", "arrow", collapsed.has(g.id) ? "chevron-right" : "chevron-down", 14);
     const grip = el("span", "grip");
@@ -1506,8 +1509,7 @@ function renderTree() {
     bDel.onclick = async (e) => {
       e.stopPropagation();
       if (!(await uiConfirm(t("confirm.delete.group", { name: g.name }), { danger: true }))) return;
-      try { await api(`/api/groups/${g.id}`, { method: "DELETE" }); await loadState(); toast(t("toast.deleted.group")); }
-      catch (err) { toast(err.message, "error"); }
+      UX.deferDelete(g.name, ["group:" + g.id], () => api(`/api/groups/${g.id}`, { method: "DELETE", keepalive: true }), () => loadState(), wrap);
     };
     // Wie bei Verbindungen: Stift und Papierkorb erst beim Überfahren oder mit Tastaturfokus
     if (g.can_manage !== false) { const gActs = el("span", "actions"); gActs.append(bEdit, bDel); head.appendChild(gActs); }
@@ -1527,6 +1529,7 @@ function renderTree() {
 
   if (S.connections.length === 0 && S.groups.length === 0) {
     root.appendChild(el("div", "empty-hint", t("side.empty")));
+    root.appendChild(UX.emptyActions([["plus", "top.new_conn.title", () => openConnModal(null)]]));
   }
 }
 
@@ -1597,6 +1600,7 @@ async function loadSideDevices(showErrors) {
     SIDE.loaded = true;
     applyCustomStds(r.custom_standards);
     renderSideDevTree();
+    UX.renderHome();
   } catch (e) {
     if (showErrors) {
       const tree = $("#side-dev-tree");
@@ -1613,6 +1617,7 @@ function syncSideDevices(list) {
   SIDE.devs = list;
   SIDE.loaded = true;
   if (SIDE.tab === "devs") renderSideDevTree();
+  UX.renderHome();
 }
 
 function renderSideDevTree() {
@@ -1622,6 +1627,8 @@ function renderSideDevTree() {
     tree.appendChild(el("div", "muted dev-empty", t("common.loading")));
     return;
   }
+  // Neuzeichnen (z. B. durch die Aktualisierung der Startseite) darf den Tastaturfokus nicht verlieren
+  const keep = tree.contains(document.activeElement) ? document.activeElement.dataset.id : null;
   drawDevTree(tree, {
     list: SIDE.devs,
     q: $("#sidebar-filter").value.trim().toLowerCase(),
@@ -1631,6 +1638,10 @@ function renderSideDevTree() {
     rerender: renderSideDevTree,
     rowFor: sideDevRow,
   });
+  if (keep) {
+    const again = [...tree.querySelectorAll(".dev-row")].find((r) => r.dataset.id === keep);
+    if (again) again.focus({ preventScroll: true });
+  }
   setTimeout(markActiveSideDevice, 0); // connId wird erst nach addTab() gesetzt
 }
 
@@ -1655,6 +1666,7 @@ function webUrlOf(d) {
 }
 
 function openConnFor(c) {
+  UX.recentAdd(c.id);
   if ((c.protocol || "ssh") === "ssh" || c.protocol === "telnet") openTerminalTab(c);
   else openDesktopTab(c);
 }
@@ -2673,16 +2685,31 @@ async function openTerminalTab(conn) {
     const proto = location.protocol === "https:" ? "wss" : "ws";
     const wsPath = (c.protocol || "ssh") === "telnet" ? "/ws/telnet" : "/ws/terminal";
     let ws = null;
-    (async () => {
-      const url = await wsAuthedUrl(`${wsPath}?connection_id=${c.id}`);
-      ws = new WebSocket(`${proto}://${location.host}${url}`);
-      p.ws = ws;
-      ws.binaryType = "arraybuffer";
-      ws.onopen = () => p.fitAndNotify();
-      ws.onmessage = (ev) => term.write(srvTermBytes(new Uint8Array(ev.data)));
-      ws.onclose = () => term.write("\r\n\x1b[2m" + t("term.wsclosed") + "\x1b[0m\r\n");
-      ws.onerror = () => term.write("\r\n\x1b[1;31m" + t("term.wserror") + "\x1b[0m\r\n");
-    })();
+    // Ende oder Fehlschlag der Sitzung: Leiste mit Ursache, „Erneut verbinden“ und
+    // „Verbindung bearbeiten“ statt nur einer Textzeile (seit v1.93, static/ux.js).
+    const tail = UX.termTail();
+    const connect = async () => {
+      UX.paneEndClear(body);
+      tail.reset();
+      let url;
+      try { url = await wsAuthedUrl(`${wsPath}?connection_id=${c.id}`); } catch (e) { toast(e.message, "error"); return; }
+      const sock = new WebSocket(`${proto}://${location.host}${url}`);
+      ws = sock;
+      p.ws = sock;
+      sock.binaryType = "arraybuffer";
+      sock.onopen = () => p.fitAndNotify();
+      sock.onmessage = (ev) => { const b = new Uint8Array(ev.data); tail.add(b); term.write(srvTermBytes(b)); };
+      sock.onclose = () => {
+        if (ws !== sock || p.closed) return;
+        term.write("\r\n\x1b[2m" + t("term.wsclosed") + "\x1b[0m\r\n");
+        UX.paneEnded(body, connById(c.id) || c, tail.text(), {
+          reconnect: () => { term.write("\r\n"); connect(); },
+          edit: (connById(c.id) || c).can_edit !== false ? () => openConnModal(connById(c.id) || c) : null,
+        });
+      };
+      sock.onerror = () => term.write("\r\n\x1b[1;31m" + t("term.wserror") + "\x1b[0m\r\n");
+    };
+    connect();
     const sendResize = () => {
       if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: "resize", cols: term.cols, rows: term.rows }));
     };
@@ -2693,6 +2720,7 @@ async function openTerminalTab(conn) {
         sendResize();
       },
       close() {
+        p.closed = true;
         try { ws.close(); } catch (_) {}
         ro.disconnect();
         term.dispose();
@@ -4645,9 +4673,20 @@ function makeAppWindow(name, opts) {
     $("#win-taskbar").classList.toggle("hidden", !document.querySelector(".win-task:not(.hidden)"));
     if (opts.button) $(opts.button).classList.toggle("win-open", w.state !== "closed");
   };
+  // Beim Öffnen und bei kleinerem Browserfenster ganz in die sichtbare Fläche holen
+  // (Verschieben darf weiterhin teilweise hinausragen, die Fensterknöpfe aber nie verlieren).
+  const fitIn = () => {
+    if (!w.geo) return;
+    const a = area();
+    const g = clamp(w.geo);
+    g.x = Math.max(0, Math.min(g.x, a.w - g.w));
+    g.y = Math.max(a.y, Math.min(g.y, a.y + a.h - g.h));
+    w.geo = g;
+  };
   w.open = () => {
     const was = w.state;
     w.state = "open";
+    fitIn();
     apply();
     syncChrome();
     w.front();
@@ -4768,7 +4807,7 @@ function makeAppWindow(name, opts) {
     w.close();
   };
   task.onclick = w.open;
-  window.addEventListener("resize", () => { if (w.state === "open") apply(); });
+  window.addEventListener("resize", () => { if (w.state === "open") { fitIn(); apply(); } });
   return w;
 }
 
@@ -5048,6 +5087,7 @@ function renderDevTree() {
     rerender: renderDevTree,
     rowFor: (d, depth) => devRow(d, depth),
   });
+  UX.bulkBar();
 }
 
 // Gemeinsamer Geräte-Baum (Fenster „Geräte & Überwachung“ und Seitenleisten-Reiter „Geräte“):
@@ -5055,17 +5095,22 @@ function renderDevTree() {
 function drawDevTree(tree, opts) {
   tree.innerHTML = "";
   const { q, groupBy, collapsed } = opts;
-  const list = opts.list.filter((d) => devMatches(d, q)).sort((a, b) => a.name.localeCompare(b.name));
+  // Punkt 31: Störungen zuerst bzw. nur Störungen (Schalter über dem Baum, static/ux.js)
+  const first = UX.treeFirst(), only = UX.treeOnly();
+  const list = opts.list
+    .filter((d) => !UX.gone.has("dev:" + d.id) && devMatches(d, q) && (!only || UX.devRank(d) < 3))
+    .sort((a, b) => (first ? UX.devRank(a) - UX.devRank(b) : 0) || a.name.localeCompare(b.name));
   if (!opts.list.length) {
     tree.appendChild(el("div", "muted dev-empty", t("dev.empty")));
+    if (S.isAdmin) tree.appendChild(UX.emptyActions([["radar", "ux.empty.discover", () => openDiscoveryModal()], ["plus", "dev.new.title", async () => { await openDevicesModal("devices"); $("#btn-dev-new").click(); }]]));
     return;
   }
   if (!list.length) {
-    tree.appendChild(el("div", "muted dev-empty", t("dev.nomatch")));
+    tree.appendChild(el("div", "muted dev-empty", t(only && !q ? "ux.tree.noproblems" : "dev.nomatch")));
     return;
   }
   const root = buildDevTree(list, groupBy);
-  const sortedChildren = (n) => [...n.children.values()].sort((a, b) => a.name.localeCompare(b.name));
+  const sortedChildren = (n) => [...n.children.values()].sort((a, b) => (first ? UX.nodeRank(a) - UX.nodeRank(b) : 0) || a.name.localeCompare(b.name));
   const draw = (node, parent, depth) => {
     for (const c of sortedChildren(node)) {
       const head = el("div", "dev-node");
@@ -5076,7 +5121,7 @@ function drawDevTree(tree, opts) {
       head.setAttribute("aria-expanded", open ? "true" : "false");
       head.title = t(open ? "dev.node.collapse" : "dev.node.expand");
       const std = groupBy === "standard" ? AV_STANDARDS.find((s) => s.label === c.name) : null;
-      head.innerHTML = icon(open ? "chevron-down" : "chevron-right", 14) + (std ? `<span class="av-dot ${avCls(std.key)}">${icon(std.icon, 14)}</span>` : icon(open ? "folder-open" : "folder", 15)) + `<span class="dev-node-name">${esc(c.name)}</span><span class="dev-count">${countDevices(c)}</span>`;
+      head.innerHTML = icon(open ? "chevron-down" : "chevron-right", 14) + (std ? `<span class="av-dot ${avCls(std.key)}">${icon(std.icon, 14)}</span>` : icon(open ? "folder-open" : "folder", 15)) + `<span class="dev-node-name">${esc(c.name)}</span>${UX.rollBadge(c)}<span class="dev-count">${countDevices(c)}</span>`;
       const toggle = () => {
         if (collapsed.has(c.path)) collapsed.delete(c.path);
         else collapsed.add(c.path);
@@ -5121,6 +5166,7 @@ function devRow(d, depth) {
   row.style.paddingLeft = `${10 + depth * 14}px`;
   row.title = `${d.name} – ${d.host}\n${devStatusText(d)}${d.demo ? `\n${t("demo.badge.title")}` : ""}`;
   devRowContent(row, d);
+  if (UX.selMode && S.isAdmin) { UX.rowSelect(row, d); return row; }
   const select = async () => {
     if (DEV.sel === d.id && DEV.view === "device") return;
     if (!(await devLeaveOk())) return;
@@ -5149,7 +5195,8 @@ function renderDevDetail() {
   if (DEV.view === "statusboard") return renderStatusboardView(pane);
   const d = DEV.view === "new" ? { id: null, name: "", host: "", group: "", standards: [], evidence: [], snmp: { enabled: false, version: "v2c", port: 161, auth: "sha256", privp: "aes", poll_interval: 300, poll_inherit: true, v3_user: "", context: "" }, access: {}, monitor: {}, standards_manual: [], standards_excluded: [] } : DEV.list.find((x) => x.id === DEV.sel);
   if (!d) {
-    pane.appendChild(el("div", "muted dev-placeholder", t("dev.select")));
+    // Ohne Auswahl: Zustand aller Geräte statt einer leeren Fläche (Punkt 44)
+    UX.overview(pane, DEV.list, { where: "window" });
     return;
   }
   // Kopf
@@ -6163,17 +6210,15 @@ function devForm(d) {
     const bDel = iconButton("btn danger with-icon", "trash-2", t("dev.delete.title"), t("common.delete"));
     bDel.onclick = async () => {
       if (!(await uiConfirm(t("dev.delete.confirm", { n: d.name }), { danger: true }))) return;
-      try {
-        await api(`/api/devices/${encodeURIComponent(d.id)}`, { method: "DELETE" });
-        DEV.sel = null;
-        await loadDevices(false);
-      } catch (e) {
-        toast(e.message, "error");
-      }
+      DEV.sel = null;
+      DEV.view = "device";
+      renderDevDetail();
+      UX.deferDelete(d.name, ["dev:" + d.id], () => api(`/api/devices/${encodeURIComponent(d.id)}`, { method: "DELETE", keepalive: true }), () => loadDevices(false));
     };
     bar.appendChild(bDel);
   }
   f.appendChild(bar);
+  UX.devFormEnhance(f, d, tab);
   return f;
 }
 
@@ -6246,6 +6291,7 @@ async function saveDevice(d) {
     body.snmp = Object.assign({}, d.snmp || {}, readInterval("dv-mon-iv"));
     body.kind = $("#dv-kind").value;
   }
+  if (!d.id && tab === "general" && !UX.devNewValid()) return;
   try {
     let nd;
     if (d.id) {
@@ -6260,7 +6306,7 @@ async function saveDevice(d) {
     DEV.sel = nd.id;
     DEV.view = "device";
     DEV.clear = new Set();
-    toast(t("dev.saved"));
+    toast(t(d.id ? "dev.saved" : "ux.dev.created"));
     await loadDevices();
   } catch (e) {
     toast(e.message, "error");
@@ -6295,13 +6341,14 @@ async function renderTrapList(container, deviceId) {
     for (const tr of r.traps) {
       const row = el("tr");
       const ver = tr.verified ? `<span class="tag ok" title="${esc(t("trap.verified.title"))}">${esc(t("trap.verified"))}</span>` : `<span class="tag warn" title="${esc(t("trap.unverified.title"))}">${esc(t("trap.unverified"))}</span>`;
-      row.innerHTML = `<td>${esc(new Date(tr.ts * 1000).toLocaleString(uiLocale()))}</td>` +
+      row.innerHTML = `<td data-sort="${Number(tr.ts) || 0}">${esc(new Date(tr.ts * 1000).toLocaleString(uiLocale()))}</td>` +
         `<td>${esc(tr.device_name || tr.source)}${tr.device_name ? `<div class="muted small">${esc(tr.source)}</div>` : ""}</td>` +
         `<td><b>${esc(tr.trap_name || tr.trap_oid)}</b><div class="muted small">${esc(tr.version)} ${esc(tr.kind)}${tr.user ? " · " + esc(tr.user) : ""}${tr.uptime ? " · up " + esc(tr.uptime) : ""}</div>${ver}</td>` +
-        `<td class="trap-vbs">${(tr.varbinds || []).slice(0, 8).map(([o, v]) => `<div><code>${esc(o)}</code> = ${esc(v)}</div>`).join("") || "–"}</td>`;
+        `<td class="trap-vbs">${(tr.varbinds || []).slice(0, 8).map(([o, v]) => UX.varbindHtml(o, v)).join("") || "–"}</td>`;
       tb.appendChild(row);
     }
     table.appendChild(tb);
+    if (r.traps.length > 5) container.appendChild(UX.tableFilter(table, "ux.trap.filter"));
     container.appendChild(table);
   } catch (e) {
     container.innerHTML = "";
@@ -6842,6 +6889,7 @@ async function renderDbView(pane) {
     add(t("db.inventory"), inv.in_memory ? t("db.inventory.mem") : t("db.inventory.val", { n: inv.devices, s: fmtSize(inv.size_bytes), w: inv.writes, l: fmtTime(inv.last_write) || "–" }));
   }
   body.appendChild(dl);
+  body.appendChild(UX.cfgLink("ux.db.cfg", "MONITORING_"));
   // Tabellen
   const table = el("table", "sftp-table audit-table db-table");
   table.innerHTML = `<thead><tr><th>${esc(t("db.col.table"))}</th><th class="num">${esc(t("db.col.rows"))}</th><th class="num">${esc(t("db.col.bytes"))}</th><th class="num">${esc(t("db.col.devices"))}</th><th>${esc(t("db.col.oldest"))}</th><th>${esc(t("db.col.newest"))}</th></tr></thead>`;
@@ -6962,6 +7010,8 @@ async function pollAlertSummary() {
     // das Symbol, bis ein neuer Alarm auftritt (oder einer eskaliert).
     const cu = s.critical_unacked ?? s.critical ?? 0;
     const wu = s.warning_unacked ?? s.warning ?? 0;
+    UX.alertSum = { crit: cu, warn: wu };
+    UX.renderHome();
     const n = cu + wu;
     for (const id of ["#btn-devices", "#btn-dev-alerts", "#side-tab-devs", "#win-dev-task"]) {
       const b = $(id);
@@ -6988,7 +7038,11 @@ async function pollAlertSummary() {
       badge.title = t("alert.badge.title", { n });
     }
     $("#btn-devices").title = n ? t("alert.top.title", { c: cu, w: wu }) : t("top.devices");
-    if (cu > ALERT_POLL.crit && (s.newest || 0) > ALERT_POLL.newest && ALERT_POLL.newest) toast(t("alert.toast.new", { n: cu }), "error");
+    UX.alertTitle(cu, wu);
+    if (cu > ALERT_POLL.crit && (s.newest || 0) > ALERT_POLL.newest && ALERT_POLL.newest) {
+      toast(t("alert.toast.new", { n: cu }), "error");
+      UX.alertNotify(t("alert.toast.new", { n: cu }));
+    }
     ALERT_POLL.crit = cu;
     ALERT_POLL.newest = Math.max(ALERT_POLL.newest, s.newest || 0) || 1;
   } catch (_) {
@@ -7123,18 +7177,21 @@ function alertTable(alerts, ro, reload, showDevice = true) {
   for (const a of alerts) {
     const row = el("tr", a.ended ? "alert-ended" : a.acked_at ? "alert-acked" : "");
     const base = (a.metric || "").split(":")[0];
-    const val = a.text || fmtMetric(a.value, a.unit);
+    // Ausfall in Klartext statt „1“ (Punkt 35); Instanz nur zeigen, wenn sie etwas Neues sagt
+    const val = base === "down" ? t("dev.status.down") : a.text || fmtMetric(a.value, a.unit);
+    const sameLabel = a.label && a.label.trim().toLowerCase() === metricName(a.metric).trim().toLowerCase();
     const thr = a.threshold != null && !["down", "reboot", "fan", "psu", "poe_fault", "ptp_fault", "igmp_querier", "link_lost"].includes(base) ? ` <span class="muted small">(${esc(t("alert.thr"))} ${esc(fmtMetric(a.threshold, a.unit))})</span>` : "";
     const dur = (a.ended || Date.now() / 1000) - a.started;
     const durTxt = durFmt(Math.max(60, dur));
     row.innerHTML = `<td>${a.ended ? `<span class="sev-pill sev-ok">${esc(t("alert.ended"))}</span>` : sevPill(a.severity)}${a.peak > a.severity && !a.ended ? "" : ""}</td>` +
       (showDevice ? `<td><a href="#" class="alert-dev">${esc(a.device_name)}</a></td>` : "") +
-      `<td class="alert-what"><b>${esc(metricName(a.metric))}</b>${a.label ? `<div class="muted small">${esc(a.label)}</div>` : ""}</td>` +
+      `<td class="alert-what"><b>${esc(metricName(a.metric))}</b>${a.label && !sameLabel ? `<div class="muted small">${esc(a.label)}</div>` : ""}</td>` +
       `<td class="alert-val">${esc(val)}${thr}</td>` +
-      `<td class="alert-since">${esc(fmtTime(a.started))}<div class="muted small">${esc(a.ended ? t("alert.duration", { d: durTxt }) : t("alert.open_for", { d: durTxt }))}</div></td><td class="alert-ack"></td>`;
+      `<td class="alert-since" data-sort="${Number(a.started) || 0}">${esc(fmtTime(a.started))}<div class="muted small">${esc(a.ended ? t("alert.duration", { d: durTxt }) : t("alert.open_for", { d: durTxt }))}</div></td><td class="alert-ack"></td>`;
     const ackTd = row.querySelector(".alert-ack");
     if (a.acked_at) {
-      ackTd.innerHTML = `<span class="alarm-mark ack">${inlineIcon("check-check", 14)} ${esc(a.acked_by || "")}</span><div class="muted small">${esc(fmtTime(a.acked_at))}</div>`;
+      ackTd.innerHTML = `<span class="alarm-mark ack">${inlineIcon("check-check", 14)} ${esc(a.acked_by || "")}</span><div class="muted small">${esc(fmtTime(a.acked_at))}</div>` +
+        (a.ack_note ? `<div class="alert-note small">${esc(a.ack_note)}</div>` : "");
     } else if (!ro && !a.ended) {
       const b = iconButton("btn small with-icon", "check", t("alert.ack.title"), t("alert.ack"));
       b.onclick = async () => {
@@ -7143,7 +7200,7 @@ function alertTable(alerts, ro, reload, showDevice = true) {
         const lbl = b.querySelector("span:last-child");
         if (lbl) lbl.textContent = t("alert.ack.checking");
         try {
-          const r = await api(`/api/alerts/${a.id}/ack`, { method: "POST" });
+          const r = await api(`/api/alerts/${a.id}/ack`, { method: "POST", json: { note: UX.ackNote() } });
           toast(t(r && r.rechecked ? "alert.ack.rechecked" : "alert.ack.done"), "ok");
           reload();
           pollAlertSummary();
@@ -7400,7 +7457,8 @@ function renderAlertView(pane) {
         list.appendChild(el("div", "muted dev-placeholder", t(DEV.alertMode === "active" ? "alert.none" : "alert.none.all")));
         return;
       }
-      list.appendChild(alertTable(r.alerts, r.read_only, load));
+      // Filter, Vermerk und Sammel-Quittieren (Punkt 36, static/ux.js)
+      UX.alertTools(list, r.alerts, r.read_only || DEV.alertMode !== "active", load, (rows) => alertTable(rows, r.read_only, load));
     } catch (e) {
       list.innerHTML = "";
       list.appendChild(el("div", "err", e.message));
@@ -7771,6 +7829,7 @@ function drawThresholds(body) {
   const how = el("div", "dev-how");
   how.innerHTML = t("thr.howto.html");
   body.appendChild(how);
+  UX.thrTabs(body);
 }
 
 function openRuleEditor(body, idx) {
@@ -9263,6 +9322,7 @@ function currentProtocol() {
 
 async function openConnModal(conn) {
   S.editingConn = conn ? conn.id : null;
+  UX.dupBtn(conn);
   $("#modal-conn-title").textContent = conn ? t("conn.edit") : t("conn.new");
   $("#f-name").value = conn ? conn.name : "";
   $("#f-protocol").value = conn ? conn.protocol || "ssh" : "ssh";
@@ -9583,6 +9643,7 @@ function renderKeys() {
     const bDel = iconEl("button", "btn small danger", "trash-2");
     bDel.onclick = async () => {
       if (!(await uiConfirm(t("keys.delete.confirm", { name: k.name }), { danger: true }))) return;
+      // Sofort löschen, ohne Bedenkzeit: ein entzogener Schlüssel muss sicher weg sein
       try { await api(`/api/keys/${k.id}`, { method: "DELETE" }); await loadState(); renderKeys(); toast(t("toast.deleted.key")); }
       catch (err) { toast(t("toast.error.prefix.delete") + err.message, "error"); }
     };
@@ -10911,6 +10972,8 @@ const HELP_GUIDES = [
   // Einrichtungsassistent für Admins (Bilder: scripts/doku-screenshots/t_setup.js)
   { id: "setup", doc: 34, icon: "list-checks", admin: true, steps: ["setup-1", "setup-2", "setup-3"] },
   { id: "conn", doc: 2, icon: "plus", steps: ["conn"] },
+  // Übersicht, Suche, Mehrfachauswahl (Texte in i18n-ux.js, Bilder: scripts/doku-screenshots/v_ux.js)
+  { id: "ux", doc: 36, icon: "search", steps: ["ux-home", "ux-search", "ux-bulk"] },
   { id: "devview", doc: 20, icon: "activity", steps: ["devview", "devview2"] },
   // Inventarliste nach Gruppen (Bilder: scripts/doku-screenshots/s_inventory.js)
   { id: "inventory", doc: 33, icon: "clipboard-list", steps: ["inventory", "inventory-export"] },
@@ -11553,14 +11616,16 @@ async function maybeAutoSetup() {
   SETUP.checked = true;
   try {
     const d = await api("/api/setup");
+    // Seit v1.93: von selbst nur beim ersten Mal; danach erinnert die Startseite
+    const first_time = UX.setupAuto(d);
     // Neue Port-Anpassung (Portkonflikt, Sicherheit): auch bei „nicht mehr automatisch
     // zeigen“ einmal den Schritt „Ports“ öffnen, bis ein Admin sie bestätigt
     const portsIdx = d.steps.findIndex((s) => s.id === "ports" && s.status === "open");
-    if (d.progress && d.progress.dismissed && portsIdx < 0) return;
+    if (((d.progress && d.progress.dismissed) || !first_time) && portsIdx < 0) return;
     SETUP.auto = true;
     SETUP.data = d;
     const first = d.steps.findIndex((s) => s.status === "open" || s.status === "partial");
-    SETUP.idx = d.progress && d.progress.dismissed ? portsIdx : (first < 0 ? 0 : first);
+    SETUP.idx = (d.progress && d.progress.dismissed) || !first_time ? portsIdx : (first < 0 ? 0 : first);
     showSetup();
   } catch (_) { /* kein Admin oder Server älter: still */ }
 }
@@ -11821,6 +11886,7 @@ function renderSetup() {
   const last = SETUP.idx === steps.length - 1;
   $("#btn-setup-next").classList.toggle("hidden", last);
   $("#btn-setup-finish").classList.toggle("hidden", !last);
+  UX.setupDecorate();
   $("#setup-progress").textContent = t("setup.progress", { n: SETUP.idx + 1, m: steps.length, open: (SETUP.data && SETUP.data.open) || 0 });
 }
 
@@ -12515,19 +12581,19 @@ function init() {
   $("#btn-create-archive").onclick = createArchive;
   $("#btn-do-arc-import").onclick = doArchiveImport;
   $("#btn-login").onclick = () => {
-    if ($("#login-username").readOnly && S.vaultLocked) doUnlock();
-    else doLogin();
+    // Knopf während der Prüfung sperren und „Bitte warten“ zeigen (Passwort-Hash dauert spürbar)
+    UX.busy($("#btn-login"), $("#login-username").readOnly && S.vaultLocked ? doUnlock() : doLogin());
   };
-  $("#btn-sec-pw").onclick = changePassword;
-  $("#btn-pwchange").onclick = doForcedPasswordChange;
+  $("#btn-sec-pw").onclick = () => UX.busy($("#btn-sec-pw"), changePassword());
+  $("#btn-pwchange").onclick = () => UX.busy($("#btn-pwchange"), doForcedPasswordChange());
   $("#btn-pwchange-logout").onclick = doLogout;
-  const pwChangeEnter = (e) => { if (e.key === "Enter") doForcedPasswordChange(); };
+  const pwChangeEnter = (e) => { if (e.key === "Enter") $("#btn-pwchange").click(); };
   ["#pwchange-cur", "#pwchange-new", "#pwchange-new2"].forEach((id) => { $(id).onkeydown = pwChangeEnter; });
   $("#btn-totp-begin").onclick = totpBegin;
   $("#btn-totp-enable").onclick = totpEnable;
   $("#btn-totp-disable").onclick = totpDisable;
   document.querySelectorAll('input[name="sec-mode"]').forEach((r) => {});
-  const loginEnter = (e) => { if (e.key === "Enter") doLogin(); };
+  const loginEnter = (e) => { if (e.key === "Enter") $("#btn-login").click(); };
   $("#login-username").onkeydown = loginEnter;
   $("#login-password").onkeydown = loginEnter;
   $("#login-totp").onkeydown = loginEnter;

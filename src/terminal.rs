@@ -60,7 +60,9 @@ async fn terminal_session(
     // Begrenzt: liest der Browser langsamer als das Gerät liefert, wartet der
     // SSH-Thread, statt dass die Warteschlange den Speicher füllt.
     let (out_tx, mut out_rx) = tokmpsc::channel::<Vec<u8>>(crate::pace::TERM_QUEUE);
-    let notice_tx = out_tx.clone();
+    // Schwacher Verweis: Endet der Sitzungs-Thread, schließt der Kanal und damit das
+    // WebSocket – der Browser zeigt dann „Erneut verbinden“ (vorher blieb es offen).
+    let notice_tx = out_tx.downgrade();
     let watch_state = state.clone();
 
     // SSH-Thread (blockierendes libssh2)
@@ -104,9 +106,11 @@ async fn terminal_session(
         _ = &mut send_task => {},
         _ = crate::pace::session_ended(watch_state, token) => {
             // Abgemeldet, abgelaufen oder Passwort geändert: Sitzung beenden
-            let _ = notice_tx.try_send(
-                b"\r\n\x1b[1;33m[Sitzung beendet: Anmeldung ist nicht mehr g\xc3\xbcltig]\x1b[0m\r\n".to_vec(),
-            );
+            if let Some(tx) = notice_tx.upgrade() {
+                let _ = tx.try_send(
+                    b"\r\n\x1b[1;33m[Sitzung beendet: Anmeldung ist nicht mehr g\xc3\xbcltig]\x1b[0m\r\n".to_vec(),
+                );
+            }
             tokio::time::sleep(Duration::from_millis(300)).await;
         },
     }

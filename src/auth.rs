@@ -951,6 +951,17 @@ impl Auth {
             .is_some_and(|s| session_valid(s, now_epoch(), idle))
     }
 
+    /// Spätestes Ende der Sitzung (Unix-Sekunden, SESSION_MAX_DAYS) – für die
+    /// Vorwarnung in der Oberfläche. `None` ohne gültige Sitzung.
+    pub fn session_expires_at(&self, token: &str) -> Option<i64> {
+        let (_, idle) = session_limits();
+        let file = self.file.rd();
+        file.sessions
+            .get(&session_key(token))
+            .filter(|s| session_valid(s, now_epoch(), idle))
+            .map(|s| s.exp)
+    }
+
     /// Alle anderen Sitzungen eines Benutzers beenden (nach Passwortwechsel).
     /// `keep_token` = die Sitzung, in der gewechselt wurde.
     pub fn end_other_sessions(&self, username: &str, keep_token: Option<&str>) -> usize {

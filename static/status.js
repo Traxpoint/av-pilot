@@ -364,10 +364,14 @@ function renderDevices(d) {
   ul.innerHTML = parts.join("");
 }
 
+// Ausfall in Klartext („Nicht erreichbar“) statt „down · 1 (Schwelle 0)“ (seit v1.93)
+const alertIsDown = (a) => (a.metric || "").split(":")[0] === "down";
 function alertWhat(a) {
+  if (alertIsDown(a)) return t("sb.dev.down");
   return a.label || a.metric || "";
 }
 function alertValue(a) {
+  if (alertIsDown(a)) return "";
   if (a.text) return a.text;
   if (a.value === null || a.value === undefined) return "";
   let s = metricFmt(a.value, a.unit);
@@ -394,7 +398,7 @@ function renderAlerts(d) {
     const lv = a.severity >= 2 ? "crit" : "warn";
     const sev = a.severity >= 2 ? ["circle-x", t("sb.sev.crit")] : ["triangle-alert", t("sb.sev.warn")];
     let ack;
-    if (a.acked_at) ack = `<span class="sb-acked lv-ack">${icon("check-check", 18)}${esc(t("sb.alert.acked_by", { user: a.acked_by || "", time: fmtTime(a.acked_at) }))}</span>`;
+    if (a.acked_at) ack = `<span class="sb-acked lv-ack">${icon("check-check", 18)}${esc(t("sb.alert.acked_by", { user: a.acked_by || "", time: fmtTime(a.acked_at) }))}</span>` + (a.ack_note ? `<div class="sb-alert-sub">${esc(a.ack_note)}</div>` : "");
     else if (canAckNow(d)) ack = `<button class="sb-btn small" data-ack="${a.id}" data-fk="ack:${a.id}" aria-label="${esc(t("sb.ack.aria", { dev: a.device_name, what: alertWhat(a) }))}">${icon("check", 18)}<span>${esc(t("sb.ack"))}</span></button>`;
     else ack = `<span class="sb-alert-sub">${esc(t("sb.alert.open"))}</span>`;
     const val = alertValue(a);

@@ -1232,6 +1232,7 @@ mod tests {
             severity: sev,
             started,
             acked_at: acked.then_some(started),
+            ack_note: None,
             ..Default::default()
         };
         let mut devs = HashMap::new();

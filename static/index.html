@@ -19,8 +19,10 @@
       <button id="btn-sidebar" class="btn icon" data-icon="panel-left" data-icon-size="20" data-i18n-title="top.sidebar" title="Show/hide sidebar"></button>
       <button id="btn-new-conn" class="btn primary with-icon" data-icon="plus" data-i18n-title="top.new_conn.title" title="Create new connection"><span data-i18n="top.new_conn">Connection</span></button>
       <span class="topbar-sep" aria-hidden="true"></span>
+      <button id="btn-search" class="btn icon" data-icon="search" data-icon-size="20" data-i18n-title="ux.search.btn" title="Search connections, devices and functions (Ctrl+K)"></button>
       <button id="btn-keys" class="btn icon" data-icon="key-round" data-icon-size="20" data-i18n-title="top.keys" title="Keys"></button>
       <button id="btn-devices" class="btn icon hidden" data-icon="network-tree" data-icon-size="20" data-i18n-title="top.devices" title="Devices &amp; monitoring"></button>
+      <button id="btn-status" class="btn icon hidden" data-icon="monitor" data-icon-size="20" data-i18n-title="ux.top.status" title="Status display: state of all devices on one page (new tab)"></button>
       <button id="btn-multiexec" class="btn icon" data-icon="zap" data-icon-size="20" data-i18n-title="top.multiexec" title="Macros, scripts &amp; Multi-Exec"></button>
       <button id="btn-firmware" class="btn icon" data-icon="hard-drive-download" data-icon-size="20" data-i18n-title="top.firmware" title="Firmware"></button>
       <span class="topbar-sep" aria-hidden="true"></span>
@@ -29,8 +31,19 @@
       <button id="btn-security" class="btn icon" data-icon="shield-check" data-icon-size="20" data-i18n-title="top.security" title="Security"></button>
       <button id="btn-help" class="btn icon" data-icon="circle-help" data-icon-size="20" data-i18n-title="top.help" title="Help"></button>
       <button id="btn-appcfg" class="btn icon hidden" data-icon="settings" data-icon-size="20" data-i18n-title="top.appcfg" title="Settings (admins)"></button>
+      <span class="tb-more-wrap">
+        <button id="btn-tb-more" class="btn icon" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="tb-more-pop" data-icon="ellipsis" data-icon-size="20" data-i18n-title="ux.tb.more" title="More functions"></button>
+        <div id="tb-more-pop" class="tb-more-pop hidden" role="menu"></div>
+      </span>
     </div>
     <div class="topbar-right">
+      <div class="notes-wrap">
+        <button id="btn-notes" class="btn icon" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="notes-pop" data-icon="bell" data-icon-size="20" data-i18n-title="ux.notes.btn" title="Recent messages"></button>
+        <div id="notes-pop" class="notes-pop hidden" role="dialog" aria-labelledby="notes-head">
+          <div class="notes-head"><span id="notes-head" data-i18n="ux.notes.title">Recent messages</span><span class="spacer"></span><button type="button" class="btn small" id="btn-notes-clear" data-i18n="ux.notes.clear">Clear</button></div>
+          <div id="notes-list" class="notes-list"></div>
+        </div>
+      </div>
       <div class="user-menu-wrap">
         <button id="btn-user-menu" class="btn user-menu-btn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="user-menu" data-i18n-title="umenu.title" title="User menu: appearance and accessibility"><span id="user-chip" class="user-chip"></span><span class="umenu-caret" data-icon="chevron-down" data-icon-size="14" aria-hidden="true"></span></button>
         <div id="user-menu" class="user-menu hidden" role="dialog" aria-labelledby="umenu-head">
@@ -51,6 +64,10 @@
           <div class="umenu-sec">
             <label class="switch umenu-a11y"><input type="checkbox" role="switch" id="umenu-a11y" aria-describedby="umenu-a11y-hint"><span class="switch-track"></span><span class="switch-text" data-i18n="a11y.label">Accessibility mode</span></label>
             <p class="umenu-hint" id="umenu-a11y-hint" data-i18n="a11y.hint">High contrast, clear field borders, terminal readable by screen readers, larger click targets, no animations.</p>
+          </div>
+          <div class="umenu-sec">
+            <label class="switch umenu-a11y"><input type="checkbox" role="switch" id="umenu-notify" aria-describedby="umenu-notify-hint"><span class="switch-track"></span><span class="switch-text" data-i18n="ux.notify.label">Notify me about new critical alerts</span></label>
+            <p class="umenu-hint" id="umenu-notify-hint" data-i18n="ux.notify.hint">Browser notification and a short sound, even when AV Pilot is in a background tab. Applies to this browser.</p>
           </div>
           <div class="umenu-where muted" id="umenu-where"></div>
           <button type="button" class="umenu-item with-icon" id="umenu-account" data-icon="key-round" data-icon-size="15"><span data-i18n="umenu.account">My account: password, two-factor, data export …</span></button>
@@ -83,6 +100,7 @@
             <option value="status" data-i18n="dev.groupby.status">Status</option>
             <option value="vendor" data-i18n="dev.groupby.vendor">Vendor</option>
           </select>
+          <span class="tree-prob" id="side-tree-prob"></span>
           <button id="btn-side-dev-refresh" class="btn icon" data-icon="refresh-cw" data-icon-size="15" data-i18n-title="side.dev.refresh" title="Reload devices"></button>
           <button id="btn-side-dev-open" class="btn icon" data-icon="maximize" data-icon-size="15" data-i18n-title="side.dev.openmodal" title="Open Devices &amp; monitoring"></button>
         </div>
@@ -980,6 +998,7 @@
             <option value="status" data-i18n="dev.groupby.status">Status</option>
             <option value="vendor" data-i18n="dev.groupby.vendor">Vendor</option>
           </select>
+          <span class="tree-prob" id="dev-tree-prob"></span>
         </div>
         <div class="dev-tree-actions">
           <button class="btn small with-icon" id="btn-dev-new" data-icon="plus" data-i18n-title="dev.new.title" title="Add device manually"><span data-i18n="dev.new">Device</span></button>
@@ -1305,6 +1324,7 @@
 
 <script src="base.js"></script>
 <script src="i18n.js"></script>
+<script src="i18n-ux.js"></script>
 <script src="srvmsg.js"></script>
 <script src="fmt.js"></script>
 <script src="icons.js"></script>
@@ -1312,6 +1332,7 @@
 <script src="vendor/addon-fit.min.js"></script>
 <script src="vendor/addon-search.min.js"></script>
 <script src="vendor/qrcode.min.js"></script>
+<script src="ux.js"></script>
 <script src="app.js"></script>
 <script src="desktop.js"></script>
 </body>

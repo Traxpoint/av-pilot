@@ -100,7 +100,7 @@ test/
 ├── integration/              Stufe api  (01–07)
 ├── protocols/                Stufe proto (10–15)
 ├── simulators/               Stufe sim  (sim-net.sh + 20-simulators.test.mjs)
-├── ui/                       Stufe ui   (30-ui.test.mjs)
+├── ui/                       Stufe ui   (30-ui.test.mjs, 31-ux.test.mjs)
 ├── targets/                  Dockerfile, entrypoint.sh, docker-compose.yml der Testziele
 ├── tools/
 │   ├── catalog.mjs           Katalog-Prüfung und Erzeugung von unit-tests.md

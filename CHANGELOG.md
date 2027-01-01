@@ -6,6 +6,27 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [1.93.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.93.0) – 2027-01-01
+
+Clearer user guidance (user audit part 2, points 30–57) / Deutlichere Nutzerführung (Nutzeraudit Teil 2, Punkte 30–57)
+
+- **Zustand auf einen Blick:** Die Startseite und das Fenster „Geräte & Überwachung“ zeigen eine Zustandszeile, Kennzahlen und die Geräte mit Störung. Gruppen im Gerätebaum tragen einen Sammelzustand, gestörte Geräte stehen oben, „Nur Störungen“ blendet den Rest aus. Die Zahl offener Alarme steht im Browser-Tab; Benachrichtigung und Ton sind im Benutzermenü einschaltbar. Die Statusanzeige hat einen Knopf in der Kopfleiste.
+- **Alarme:** Ausfall in Klartext statt „1 (Schwelle 0)“, Filter und Schwere über der Liste, Quittieren mit Vermerk (höchstens 200 Zeichen, auch in der Statusanzeige sichtbar), „Alle sichtbaren quittieren“.
+- **Meldungen:** Fehlermeldungen bleiben stehen, die Glocke zeigt die letzten Meldungen. Warnung vor dem Ende der Anmeldung. Fehlgeschlagene Verbindungen nennen die Ursache in Klartext mit „Erneut verbinden“ und „Verbindung bearbeiten“, auch bei RDP und VNC; der Reiter bleibt nach einem Fehler nicht mehr scheinbar verbunden.
+- **Suche und Kopfleiste:** Strg+K sucht über Verbindungen, Geräte, Funktionen und Anleitungen. Kopfleiste mit Beschriftung in breiten Fenstern und Menü „Weitere Funktionen“ in schmalen. F1 und „?“ öffnen die Anleitung passend zur Stelle. Neue bebilderte Anleitung „Übersicht, Suche und Mehrfachauswahl“ in der eingebauten Hilfe (alle elf Sprachen).
+- **Geräte und Verbindungen:** Pflichtfelder und Gruppenauswahl beim Anlegen, Standards eingeklappt. Mehrfachauswahl im Gerätebaum (Gruppe ändern, stumm schalten, löschen). Löschen mit 8 Sekunden Bedenkzeit und „Rückgängig“ für Verbindungen, Verbindungsgruppen und Geräte; beim Abmelden oder Schließen des Tabs wird sofort gelöscht. Benutzer, Benutzergruppen und Schlüssel werden nach der Rückfrage weiterhin sofort gelöscht. Verbindung duplizieren, zuletzt benutzte Verbindungen auf der Startseite. Die Farbmarke der Verbindungsgruppe ist ein Streifen und kein Punkt mehr.
+- **Einstellungen und Tabellen:** Einrichtungsassistent öffnet sich nur beim ersten Mal von selbst und kennzeichnet Schritte als wichtig, empfohlen oder optional. Einstellungen beginnen mit der Beschreibung statt mit dem Variablennamen. Schwellwerte in Reitern. Tabellen sortierbar, Trap-Liste mit Filter und benannten OIDs. Sicherungsdialog mit Empfehlung, übrige Wege unter „Erweitert“.
+- **Anmeldung:** einheitlich „Benutzername oder Passwort falsch“; beim ersten Passwortwechsel ist das aktuelle Passwort vorbelegt; Knöpfe zeigen, dass gearbeitet wird. Das Fenster „Geräte & Überwachung“ bleibt bei 1024 px im Bild.
+- Datenbank: neue Spalte `ack_note` in der Alarmtabelle (Schema 4), wird beim Start ergänzt. Sonst keine Änderung an Daten oder Konfiguration.
+- **State at a glance:** the start page and the "Devices & monitoring" window show a state line, key figures and the devices with a problem. Groups in the device tree carry a rolled-up state, devices with problems come first, "problems only" hides the rest. The number of open alerts is in the browser tab; notification and sound can be switched on in the user menu. The status display has a button in the top bar.
+- **Alerts:** outage in plain words instead of "1 (threshold 0)", filter and severity above the list, acknowledging with a note (up to 200 characters, also shown on the status display), "Acknowledge all shown".
+- **Messages:** error messages stay, the bell shows the latest messages. Warning before the sign-in ends. Failed connections name the cause in plain words with "Reconnect" and "Edit connection", for RDP and VNC as well; the tab no longer looks connected after a failure.
+- **Search and top bar:** Ctrl+K searches connections, devices, functions and guides. Top bar with labels in wide windows and a "More functions" menu in narrow ones. F1 and "?" open the guide that matches the place. New illustrated guide "Overview, search and multi-select" in the built-in help (all eleven languages).
+- **Devices and connections:** required fields and group pick list when adding, standards collapsed. Multi-select in the device tree (change group, mute, delete). Delete with 8 seconds to reconsider and "Undo" for connections, connection groups and devices; signing out or closing the tab deletes at once. Users, user groups and keys are still deleted immediately after the confirmation. Duplicate connection, recently used connections on the start page. The colour mark of a connection group is a stripe, no longer a dot.
+- **Settings and tables:** the setup wizard opens by itself only the first time and marks steps as important, recommended or optional. Settings start with the description instead of the variable name. Thresholds in tabs. Sortable tables, trap list with filter and named OIDs. Backup dialog with a recommendation, the other ways under "Advanced".
+- **Sign-in:** uniform "User name or password wrong"; at the first password change the current password is prefilled; buttons show that work is in progress. The "Devices & monitoring" window stays inside the screen at 1024 px.
+- Database: new column `ack_note` in the alert table (schema 4), added at start. No other change to data or configuration.
+
 ## [1.92.4](https://github.com/Traxpoint/av-pilot/releases/tag/v1.92.4) – 2027-01-01
 
 Consistent user guidance, part 2 (user audit, findings 10–29) / Einheitliche Nutzerführung, Teil 2 (Nutzeraudit, Punkte 10–29)
@@ -150,6 +171,7 @@ Security hardening before the first public release / Sicherheitshärtung vor dem
 - **Linux packages:** additional systemd hardening (kernel, cgroup and namespace protection, UMask 0077); `install-desktop.sh` without an intermediate file in `/tmp`.
 - **`security.txt`:** only the confidential reporting channel.
 - **Build:** third-party actions pinned to commit hashes, `security.yml` with read permissions, rustup and nfpm verified by checksum.
+
 ## [1.88.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.88.1) – 2026-12-28
 
 Fixes from the code review before the first public release / Korrekturen aus dem Code Review vor dem ersten öffentlichen Release
