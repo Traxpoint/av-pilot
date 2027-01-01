@@ -16,6 +16,10 @@ try {
 const opt = chromium ? {} : { skip: "Playwright fehlt (cd test && npm ci && npx playwright install chromium)" };
 
 let app, browser, admin;
+// Assistent nicht von selbst zeigen. Der Schritt „Ports“ wird dazu bestätigt: Laufen zwei Testdateien
+// gleichzeitig, weicht die zweite App auf freie Ports aus, und eine unbestätigte Port-Anpassung öffnet
+// den Assistenten trotz „nicht mehr automatisch zeigen“ bei jeder Anmeldung.
+const QUIET_SETUP = { dismissed: true, done: { ports: true } };
 const errors = [];
 
 async function newPage(locale = "de-DE") {
@@ -39,7 +43,7 @@ describe("Nutzerführung im Browser", opt, () => {
     app = await startApp();
     admin = await setupAdmin(app);
     // Der Einrichtungsassistent soll die Tests nicht überdecken (UI-54 prüft ihn eigens)
-    await admin.put("/api/setup", { dismissed: true });
+    await admin.put("/api/setup", QUIET_SETUP);
     browser = await chromium.launch();
   });
   after(async () => {
@@ -197,6 +201,7 @@ describe("Nutzerführung im Browser", opt, () => {
 
   test("UI-54 Führung: Assistent kommt nur beim ersten Mal von selbst, Startseite erinnert; Hilfe passend zur Stelle; Sicherung mit Empfehlung; Verbindung duplizieren; Schwellwerte in Reitern", async () => {
     await admin.put("/api/setup", { reset: true });
+    await admin.put("/api/setup", { done: { ports: true } }); // sonst öffnet eine Port-Anpassung den Assistenten bei jeder Anmeldung
     const page = await newPage("de-DE");
     await uiLogin(page);
     await page.waitForSelector("#modal-setup:not(.hidden)");
@@ -241,7 +246,7 @@ describe("Nutzerführung im Browser", opt, () => {
     assert.equal(await page.locator(".thr-view > .thr-section:not(.hidden)").count(), 1);
     await page.click(".ux-tabs .help-tab >> nth=2");
     assert.ok(await page.locator(".thr-view > .thr-save.hidden").count(), "Speicherleiste auf dem Kanäle-Reiter sichtbar");
-    await admin.put("/api/setup", { dismissed: true });
+    await admin.put("/api/setup", QUIET_SETUP);
     await page.context().close();
   });
 
