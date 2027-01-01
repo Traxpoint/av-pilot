@@ -51,7 +51,7 @@ Art der Überwachung) und **Messwerte & Schwellen** mit den Alarmen des Geräts,
 
 ## Woher die Zahlen stammen
 
-- Jede Prüfung eines Geräts landet in der Monitoring-Datenbank: SNMP, TCP-Port oder Hersteller-API bei
+- Jede Prüfung eines Geräts landet in der Überwachungsdatenbank: SNMP, TCP-Port oder Hersteller-API bei
   überwachten Geräten, sonst die Erreichbarkeitsprüfung jede Minute (seit v1.47). Ein Ausfall beginnt mit
   der ersten Prüfung „nicht erreichbar“ und endet mit der nächsten Prüfung „erreichbar“; seine Dauer ist
   also auf ein Abfrageintervall genau.

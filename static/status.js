@@ -6,6 +6,13 @@
  */
 "use strict";
 
+// Darstellung der App in diesem Browser (Nutzermenü → Darstellung: hell, dunkel, wie System)
+function appTheme() {
+  const m = localStorage.getItem("avpilot_theme") || "auto";
+  if (m === "light" || m === "dark") return m;
+  return window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+}
+
 const SB = {
   key: "",
   token: localStorage.getItem("avpilot_token") || "",
@@ -19,7 +26,8 @@ const SB = {
   filter: localStorage.getItem("avpilot_sb_filter") || null,
   onlyProblems: localStorage.getItem("avpilot_sb_problems") === "1",
   scale: parseFloat(localStorage.getItem("avpilot_sb_scale") || "1") || 1,
-  theme: localStorage.getItem("avpilot_sb_theme") || "dark",
+  // Ohne eigene Wahl gilt die Darstellung der App in diesem Browser (Nutzermenü → Darstellung)
+  theme: localStorage.getItem("avpilot_sb_theme") || appTheme(),
   timer: null,
   knownCrit: null,
   pendingAck: null,
@@ -38,15 +46,12 @@ function esc(s) {
 const nf = new Intl.NumberFormat(LANG);
 const nowS = () => Math.floor(Date.now() / 1000);
 
+// Formate wie in der Hauptoberfläche (static/fmt.js, seit v1.90)
 function fmtDur(sec) {
-  sec = Math.max(0, Math.floor(sec));
-  if (sec < 60) return t("sb.dur.s", { n: sec });
-  if (sec < 3600) return t("sb.dur.m", { n: Math.floor(sec / 60) });
-  if (sec < 86400) return t("sb.dur.h", { h: Math.floor(sec / 3600), m: Math.floor((sec % 3600) / 60) });
-  return t("sb.dur.d", { d: Math.floor(sec / 86400), h: Math.floor((sec % 86400) / 3600) });
+  return durFmt(sec);
 }
 function fmtTime(ts) {
-  return new Date(ts * 1000).toLocaleString(LANG, { dateStyle: "short", timeStyle: "short" });
+  return new Date(ts * 1000).toLocaleString(LANG, { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
 }
 function fmtSpeed(mbit) {
   if (!mbit) return "";
@@ -369,8 +374,8 @@ function alertValue(a) {
   if (alertIsDown(a)) return "";
   if (a.text) return a.text;
   if (a.value === null || a.value === undefined) return "";
-  let s = nf.format(Math.round(a.value * 100) / 100) + (a.unit ? " " + a.unit : "");
-  if (a.threshold !== null && a.threshold !== undefined) s += " " + t("sb.alert.threshold", { v: nf.format(a.threshold) + (a.unit ? " " + a.unit : "") });
+  let s = metricFmt(a.value, a.unit);
+  if (a.threshold !== null && a.threshold !== undefined) s += " " + t("sb.alert.threshold", { v: metricFmt(a.threshold, a.unit) });
   return s;
 }
 
@@ -551,8 +556,8 @@ function buildGrid(layout) {
 }
 
 // Hilfen für die Widget-Inhalte (Zustand immer als Symbol + Text, nie nur Farbe)
-const fmtPct = (p, digits = 2) => (p === null || p === undefined ? "–" : new Intl.NumberFormat(LANG, { maximumFractionDigits: digits }).format(p) + " %");
-const fmtNum = (v, digits = 1) => (v === null || v === undefined ? "–" : new Intl.NumberFormat(LANG, { maximumFractionDigits: digits }).format(v));
+const fmtPct = (p, digits = 1) => pctFmt(p, digits);
+const fmtNum = (v, digits = 1) => numFmt(v, digits);
 const sevLv = (n) => (n >= 2 ? "crit" : n >= 1 ? "warn" : "ok");
 function lvTag(lv, text, size = 18) {
   const ic = { crit: "circle-x", warn: "triangle-alert", ok: "circle-check", ack: "check-check", idle: "minus" }[lv] || "circle-help";

@@ -4,18 +4,18 @@ Jeder Benutzer legt fest, in welcher Sprache, mit welchem Farbschema (hell/dunke
 und ob im **Barrierefreiheits-Modus** AV Pilot für ihn erscheint. Die Einstellung hängt am **Benutzerkonto**:
 Sie gilt in jedem Browser und auf jedem Rechner, an dem Sie sich anmelden.
 
-![Nutzermenü: Darstellung, Sprache, Barrierefreiheit und Mein Konto](../bilder/72-persoenlich.png)
+![Benutzermenü: Darstellung, Sprache, Barrierefreiheit und Mein Konto](../bilder/72-persoenlich.png)
 
-Alles Persönliche steht im **Nutzermenü** ganz rechts in der Kopfleiste (Personen-Symbol mit
+Alles Persönliche steht im **Benutzermenü** ganz rechts in der Kopfleiste (Personen-Symbol mit
 Benutzername). Ein Klick oder Enter öffnet es:
 
-1. **Nutzermenü** öffnen.
+1. **Benutzermenü** öffnen.
 2. **Darstellung**: *Hell*, *Dunkel* oder *Wie System* (folgt dem Betriebssystem). Wirkt sofort;
    mit den Pfeiltasten wechseln.
 3. **Sprache**: eine der elf Oberflächensprachen (Deutsch, English, Français, Italiano, Polski,
    Español, Čeština, Dansk, Svenska, Suomi, Nederlands) oder *Sprache des Browsers* (Standard, folgt
    der Spracheinstellung des Browsers). Die Seite lädt sofort in der neuen Sprache neu und öffnet das
-   Nutzermenü wieder. Sind Verbindungen offen, fragt AV Pilot vorher (**Jetzt neu laden**), weil das
+   Benutzermenü wieder. Sind Verbindungen offen, fragt AV Pilot vorher (**Jetzt neu laden**), weil das
    Neuladen sie trennt; sonst gilt die Sprache beim nächsten Laden.
 4. **Barrierefreiheits-Modus** an/aus (siehe unten).
 5. **Mein Konto: Passwort, Zwei-Faktor, Datenexport …** öffnet Sicherheit → Mein Konto (nur mit

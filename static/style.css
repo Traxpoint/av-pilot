@@ -180,8 +180,10 @@ body {
 .tree-conn.active { background: var(--active); }
 .tree-conn .cname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tree-conn .chost { display: block; font-size: 11px; color: var(--muted); }
-.tree-conn .actions { display: none; gap: 2px; }
-.tree-conn:hover .actions { display: flex; }
+.tree-conn .actions, .tree-group-head .actions { display: none; gap: 2px; }
+.tree-conn:hover .actions, .tree-conn:focus-within .actions,
+.tree-group-head:hover .actions, .tree-group-head:focus-within .actions { display: flex; }
+/* Löschen-Knöpfe überall gleich (seit v1.90): rot umrandet (.btn.danger), auch in der Seitenleiste */
 .fwd-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); flex: 0 0 auto; }
 .empty-hint { color: var(--muted); padding: 16px 10px; text-align: center; }
 
@@ -836,6 +838,7 @@ label.switch:has(input:disabled) { cursor: not-allowed; }
   background: transparent; color: var(--muted); border: none; border-bottom: 2px solid transparent;
   padding: 8px 12px; font: inherit; font-size: 13px; cursor: pointer; margin-bottom: -1px;
 }
+.help-tab.with-icon { display: inline-flex; align-items: center; gap: 6px; }
 .help-tab:hover { color: var(--fg); }
 .help-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
 .help-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -1081,7 +1084,9 @@ svg.lucide-icon { display: block; flex-shrink: 0; }
 .dev-limit.full .dev-count, .dev-limit.full .dev-limit-msg { color: var(--red); font-weight: 600; }
 .dev-tree-actions { display: flex; gap: 6px; padding: 0 10px 8px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
 .dev-tree { flex: 1; overflow: auto; padding: 4px 0; }
-.dev-legend { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 10px; border-top: 1px solid var(--border); }
+.dev-legend { padding: 6px 10px; border-top: 1px solid var(--border); }
+.dev-legend summary { cursor: pointer; font-size: 12px; color: var(--muted); }
+.dev-legend-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; max-height: 30vh; overflow: auto; }
 .dev-node, .dev-row { display: flex; align-items: center; gap: 6px; padding: 4px 8px; cursor: pointer; font-size: 13px; }
 .dev-node { color: var(--muted); font-weight: 600; }
 .dev-node:hover, .dev-row:hover { background: var(--hover); }
@@ -1550,8 +1555,7 @@ textarea.mono, input.mono, .mono { font-family: ui-monospace, monospace; font-si
 .snip-pick-cat { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin: 6px 2px 0; }
 
 /* Multi-Exec über Geräte-APIs (v1.57) */
-.mx-target { margin-bottom: 8px; }
-.mx-target .btn { display: inline-flex; align-items: center; gap: 6px; }
+.mx-target { margin: 0 0 10px; padding: 0; }
 .da-row { grid-template-columns: auto auto minmax(0, 1fr) auto auto auto; }
 .da-row .da-cfg { padding: 2px 4px; }
 .da-noapi .dev-pick-name { color: var(--muted); }
@@ -2046,6 +2050,21 @@ html[data-a11y="on"] .btn.danger-solid { background: var(--danger-fill); border-
 /* Gerät nur ansehen (v1.90): Hinweis oben, Felder als Werte statt als Eingabefelder */
 .dev-view-note { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 10px; margin: 0 0 10px; background: var(--bg3); border-radius: var(--radius); }
 .dev-viewing input:disabled, .dev-viewing select:disabled, .dev-viewing textarea:disabled { background: var(--bg); border-style: dashed; color: var(--fg); opacity: 1; cursor: default; }
+
+/* Seit v1.90: jedes Dialogfenster hat oben rechts ein X (wie das Fenster „Geräte & Überwachung“) */
+.modal { position: relative; }
+.modal-x { position: absolute; top: 10px; right: 10px; width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center; border: none; background: transparent; color: var(--muted); border-radius: var(--radius); cursor: pointer; }
+.modal-x:hover { background: var(--bg3); color: var(--fg); }
+.modal-x:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.modal > .modal-title { padding-right: 48px; }
+
+/* Anmeldung (seit v1.90): Link für den Einmalcode; hinter dem Anmeldedialog keine Kopfleisten-Knöpfe */
+.login-totp-show { align-self: flex-start; margin: -4px 0 4px; }
+body:has(#modal-login:not(.hidden)) #topbar .topbar-actions,
+body:has(#modal-login:not(.hidden)) #topbar .topbar-right { visibility: hidden; }
+
+/* Platzhalter sehen nie wie eingetragene Werte aus (seit v1.90): kursiv und blass */
+input::placeholder, textarea::placeholder { color: var(--muted); opacity: 0.75; font-style: italic; }
 
 /* ---------- Nutzerführung (seit v1.93, static/ux.js) ---------- */
 /* Meldungen: Fehler bleiben mit Schließen-Knopf stehen */

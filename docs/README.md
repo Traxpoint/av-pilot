@@ -21,7 +21,7 @@ eintragen; die Nummern entsprechen den Schritten im Text.
 | 4 | [Geräte im Netz finden (Discovery mit SNMP)](anleitungen/04-discovery-snmp.md) | Admins |
 | 5 | [Überwachung (Monitoring) einrichten](anleitungen/05-monitoring-einrichten.md) | Admins |
 | 6 | [SNMP-Traps empfangen und per E-Mail melden](anleitungen/06-traps-und-email.md) | Admins |
-| 7 | [Monitoring-Datenbank warten](anleitungen/07-datenbank-wartung.md) | Admins |
+| 7 | [Überwachungsdatenbank warten](anleitungen/07-datenbank-wartung.md) | Admins |
 | 8 | [Benutzer, Gruppen und Rechte](anleitungen/08-benutzer-und-rollen.md) | Admins |
 | 9 | [Eigenes Passwort ändern](anleitungen/09-passwort-aendern.md) | alle |
 | 10 | [Logging: Aktivitäten ansehen, filtern und archivieren](anleitungen/10-logging.md) | Admins |
@@ -66,7 +66,7 @@ Typischer Ablauf bei einer neuen Installation: **1 → 8** (Benutzer anlegen) **
 |---|---|
 | [Funktionsübersicht](referenz/funktionen.md) | alle Funktionen im Detail |
 | [Bedienung](referenz/bedienung.md) | Symbolleiste, Tastenkürzel |
-| [Geräte, SNMP und AV-Standards](referenz/geraete-snmp.md) | Erkennung der Standards, Traps, Monitoring-Datenbank technisch |
+| [Geräte, SNMP und AV-Standards](referenz/geraete-snmp.md) | Erkennung der Standards, Traps, Überwachungsdatenbank technisch |
 | [Firmware-Verteilung und Multi-LAN](referenz/firmware-netzwerk.md) | TFTP/SFTP-Server, mehrere Netzwerkschnittstellen |
 | [Benutzer, Sicherheit und Datenschutz](referenz/benutzer-sicherheit.md) | 2FA, LDAP, SSO, Tresor, DSGVO |
 | [Konfiguration](referenz/konfiguration.md) | alle Umgebungsvariablen, Datenverzeichnis |

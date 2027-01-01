@@ -4,18 +4,34 @@
   "title": {
     "de": "Konferenzbereich",
     "en": "Conference centre",
-    "fr": "Espace de conférence"
+    "fr": "Espace de conférence",
+    "it": "Centro conferenze",
+    "pl": "Centrum konferencyjne",
+    "es": "Centro de conferencias",
+    "cs": "Konferenční centrum",
+    "da": "Konferencecenter",
+    "sv": "Konferenscenter",
+    "fi": "Konferenssikeskus",
+    "nl": "Conferentiecentrum"
   },
   "summary": {
     "de": "Konferenzetage „Lindenhof“ mit teilbarem Saal und sechs Besprechungsräumen: Q-SYS-Core mit Dante-Deckenmikrofonen und Verstärkern, Crestron-Raumsteuerungen, AirPlay-Präsentationssysteme, Lightware-Matrix, NDI-Konferenzkameras und PoE-Switches. Betrieb werktags 8–18 Uhr.",
     "en": "Conference floor “Lindenhof” with a divisible hall and six meeting rooms: Q-SYS core with Dante ceiling microphones and amplifiers, Crestron room controllers, AirPlay presentation systems, Lightware matrix, NDI conference cameras and PoE switches. Used weekdays 8 am–6 pm.",
-    "fr": "Étage de conférence « Lindenhof » avec salle modulable et six salles de réunion : cœur Q-SYS avec micros plafonniers et amplis Dante, contrôleurs Crestron, systèmes de présentation AirPlay, matrice Lightware, caméras NDI et switchs PoE. Utilisé en semaine de 8 h à 18 h."
+    "fr": "Étage de conférence « Lindenhof » avec salle modulable et six salles de réunion : cœur Q-SYS avec micros plafonniers et amplis Dante, contrôleurs Crestron, systèmes de présentation AirPlay, matrice Lightware, caméras NDI et switchs PoE. Utilisé en semaine de 8 h à 18 h.",
+    "it": "Piano conferenze “Lindenhof” con sala divisibile e sei sale riunioni: core Q-SYS con microfoni a soffitto Dante e amplificatori, controller di sala Crestron, sistemi di presentazione AirPlay, matrice Lightware, telecamere per conferenze NDI e switch PoE. In uso nei giorni feriali dalle 8 alle 18.",
+    "pl": "Piętro konferencyjne „Lindenhof” z dzieloną salą i sześcioma salami spotkań: rdzeń Q-SYS z mikrofonami sufitowymi Dante i wzmacniaczami, sterowniki sal Crestron, systemy prezentacji AirPlay, matryca Lightware, kamery konferencyjne NDI i przełączniki PoE. Używane w dni robocze od 8 do 18.",
+    "es": "Planta de conferencias «Lindenhof» con sala divisible y seis salas de reuniones: core Q-SYS con micrófonos de techo Dante y amplificadores, controladores de sala Crestron, sistemas de presentación AirPlay, matriz Lightware, cámaras de conferencia NDI y switches PoE. En uso los días laborables de 8 a 18 h.",
+    "cs": "Konferenční patro „Lindenhof“ s dělitelným sálem a šesti zasedačkami: jádro Q-SYS se stropními mikrofony Dante a zesilovači, řídicí jednotky místností Crestron, prezentační systémy AirPlay, matice Lightware, konferenční kamery NDI a switche PoE. Provoz v pracovní dny 8–18 h.",
+    "da": "Konferenceetagen »Lindenhof« med delelig sal og seks mødelokaler: Q-SYS-core med Dante-loftmikrofoner og forstærkere, Crestron-rumcontrollere, AirPlay-præsentationssystemer, Lightware-matrix, NDI-konferencekameraer og PoE-switche. I brug på hverdage kl. 8–18.",
+    "sv": "Konferensvåningen ”Lindenhof” med delbar sal och sex mötesrum: Q-SYS-core med Dante-takmikrofoner och förstärkare, Crestron-rumsstyrningar, AirPlay-presentationssystem, Lightware-matris, NDI-konferenskameror och PoE-switchar. Används vardagar 8–18.",
+    "fi": "Konferenssikerros ”Lindenhof”, jaettava sali ja kuusi kokoushuonetta: Q-SYS-ydin, Dante-kattomikrofonit ja vahvistimet, Crestron-tilaohjaimet, AirPlay-esitysjärjestelmät, Lightware-matriisi, NDI-konferenssikamerat ja PoE-kytkimet. Käytössä arkisin klo 8–18.",
+    "nl": "Conferentieverdieping „Lindenhof” met deelbare zaal en zes vergaderzalen: Q-SYS-core met Dante-plafondmicrofoons en versterkers, Crestron-zaalcontrollers, AirPlay-presentatiesystemen, Lightware-matrix, NDI-conferentiecamera's en PoE-switches. In gebruik op werkdagen van 8 tot 18 uur."
   },
   "group": "Demo Konferenzzentrum Lindenhof",
   "pattern": "office",
   "interval": 120,
   "conn_groups": [
-    { "key": "kz", "name": "Konferenzzentrum Lindenhof", "color": "#7c3aed" }
+    { "key": "kz", "name": "Demo Konferenzzentrum Lindenhof", "color": "#7c3aed" }
   ],
   "connections": [
     { "name": "Q-SYS Core Lindenhof", "group": "kz", "protocol": "telnet", "host": "10.203.10.10", "port": 1702, "username": "" },

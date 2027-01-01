@@ -2078,13 +2078,13 @@ impl Auth {
             return Err("self_lockout");
         }
         let uname = work.users[idx].username.clone();
-        // Tresor des Benutzers vernichten
-        crate::vault::delete_vault(self.data_dir(), &uname);
         work.users.remove(idx);
         work.sessions.retain(|_, s| s.username != uname);
         if !work.users.is_empty() && !Self::has_admin(&work) {
             return Err("last_admin");
         }
+        // Tresor des Benutzers vernichten (erst, wenn das Löschen feststeht)
+        crate::vault::delete_vault(self.data_dir(), &uname);
         *self.file.wr() = work;
         self.persist();
         Ok(())

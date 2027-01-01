@@ -71,7 +71,7 @@ entfernen.
 
 Der Reiter **Weitere Einstellungen in der App** sammelt die Einstellungen, die in der App selbst gespeichert sind und
 sofort gelten: Benutzer, Gruppen, LDAP & SSO · E-Mail-Server · Logging · Schwellwerte, Alarme & Abfrage · SNMP-Traps ·
-Monitoring-Datenbank · Eigene AV-Standards · Firmware & TFTP/SFTP · Zertifizierungsstelle · Sicherung & Wiederherstellung.
+Überwachungsdatenbank · Eigene AV-Standards · Firmware & TFTP/SFTP · Zertifizierungsstelle · Sicherung & Wiederherstellung.
 
 1. Ein Klick öffnet den passenden Dialog.
 

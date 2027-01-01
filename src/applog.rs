@@ -391,7 +391,7 @@ pub fn category_for_action(action: &str) -> &'static str {
         "sftp" if action.starts_with("sftp.login") => "auth",
         "session" => "session",
         "conn" | "snippet" | "key" | "forward" | "hostkey" | "group" => "connection",
-        "device" => "device",
+        "device" | "demo" => "device",
         "snmp" | "trap" => "snmp",
         "monitoring" | "alert" => "monitoring",
         "firmware" | "tftp" | "sftp" => "firmware",

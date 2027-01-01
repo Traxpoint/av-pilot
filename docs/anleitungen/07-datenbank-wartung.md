@@ -1,4 +1,4 @@
-# 7 · Monitoring-Datenbank warten
+# 7 · Überwachungsdatenbank warten
 
 Alle periodisch erfassten Daten (jede Geräteabfrage und alle Traps) liegen in der eingebetteten
 SQLite-Datenbank `data/monitoring.db`. AV Pilot pflegt sie selbst: Stündlich werden Rohwerte zu
@@ -46,7 +46,7 @@ Die Fristen stellen Sie über Umgebungsvariablen ein
 | `MONITORING_RETENTION_DAYS` | 365 | Stundenwerte so lange behalten (0 = unbegrenzt) |
 | `TRAP_RETENTION_DAYS` | 90 | Traps so lange behalten (0 = unbegrenzt) |
 
-**Backup:** Die Komplett-Sicherung (Archiv-Symbol → *Sicherung & Archiv*) enthält die Monitoring-Datenbank als stimmige Momentaufnahme im laufenden Betrieb, siehe [Anleitung 22](22-sicherung-und-update.md).
+**Backup:** Die Komplett-Sicherung (Archiv-Symbol → *Sicherung & Archiv*) enthält die Überwachungsdatenbank als stimmige Momentaufnahme im laufenden Betrieb, siehe [Anleitung 22](22-sicherung-und-update.md).
 
 ---
 [← 6 · Traps und E-Mail](06-traps-und-email.md) · [Handbuch](../README.md) · Weiter: [8 · Benutzer und Rechte →](08-benutzer-und-rollen.md)

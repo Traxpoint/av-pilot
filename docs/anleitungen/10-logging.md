@@ -9,20 +9,20 @@ protokolliert.
 Das Logging gibt es nur für **Admins**, weil die Einträge Benutzernamen und IP-Adressen enthalten.
 Benutzer ohne Admin-Recht sehen das Symbol nicht; der Server lehnt ihre Anfragen ebenfalls ab.
 
-## Logviewer öffnen und filtern
+## Log-Ansicht öffnen und filtern
 
 Klicken Sie in der oberen Leiste auf das Symbol **Logging** (Schriftrolle).
 
-![Logviewer](../bilder/25-logging.png)
+![Log-Ansicht](../bilder/25-logging.png)
 
-Im Reiter **Logviewer** stehen die neuesten Einträge oben. Warnungen sind orange, Fehler rot
+Im Reiter **Log-Ansicht** stehen die neuesten Einträge oben. Warnungen sind orange, Fehler rot
 hinterlegt.
 
 - **Filter:** Zeitraum (15 Minuten bis alles, oder eigener Zeitraum), Mindest-Level, Kategorie,
   Ereignistyp, Benutzer und freier Suchtext.
-- **Nur gleichartige Einträge:** Ein Klick auf Level, Kategorie, Ereignis (z. B. `login.fail`) oder
-  Benutzer einer Zeile filtert genau danach. Das Filtersymbol am Zeilenende zeigt alle Einträge
-  desselben Ereignistyps.
+- **Nur gleichartige Einträge:** Ein Klick auf Level, Kategorie oder Benutzer einer Zeile
+  filtert genau danach. Das Filtersymbol am Zeilenende zeigt alle Einträge desselben Ereignistyps;
+  den Code des Ereignisses (z. B. `login.fail`) zeigt der Tooltip der Meldung.
 - **Chips:** Aktive Filter erscheinen als Chips; das ✕ entfernt einen Filter. Darunter zeigen
   Schaltflächen, wie sich die geladenen Einträge auf die Kategorien verteilen – ein Klick filtert.
 - **Live** (Wiedergabe-Symbol) aktualisiert alle 5 Sekunden, **Aktualisieren** lädt neu, **✕**
@@ -64,7 +64,7 @@ Log-Dateien auf einen externen Speicher.
    **danach lokal löschen** wird Platz frei. **Grenzen jetzt anwenden** löscht sofort, was außerhalb
    der Grenzen liegt.
 4. **Archivziele** mit Zustand (bereit, nicht eingebunden, nur lesbar, gleicher Datenträger wie
-   `/data`) und freiem Platz. **Archive anzeigen** listet die Archive; sie lassen sich im Logviewer
+   `/data`) und freiem Platz. **Archive anzeigen** listet die Archive; sie lassen sich im Log-Ansicht
    öffnen, als `.gz` herunterladen oder löschen.
 
 Archive auf externen Speichern löscht AV Pilot **nicht** automatisch.

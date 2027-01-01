@@ -4,19 +4,35 @@
   "title": {
     "de": "TV-Sender / Broadcast",
     "en": "TV broadcaster",
-    "fr": "Chaîne de télévision"
+    "fr": "Chaîne de télévision",
+    "it": "Emittente TV",
+    "pl": "Stacja telewizyjna",
+    "es": "Cadena de televisión",
+    "cs": "Televizní stanice",
+    "da": "Tv-station",
+    "sv": "Tv-kanal",
+    "fi": "Televisiokanava",
+    "nl": "Tv-zender"
   },
   "summary": {
     "de": "Regionalsender „Elbwelle TV“: Spine/Leaf-Netz für SMPTE ST 2110 mit PTP-Grandmastern, NMOS-Registry, Studiokameras, SDI/IP-Gateways, Multiviewer, RAVENNA/AES67-Tonregie, Intercom, Playout und NDI im Newsroom. Hauptlast am Vorabend und zu den Nachrichten.",
     "en": "Regional broadcaster “Elbwelle TV”: spine/leaf network for SMPTE ST 2110 with PTP grandmasters, NMOS registry, studio cameras, SDI/IP gateways, multiviewer, RAVENNA/AES67 audio control, intercom, playout and NDI in the newsroom. Peak load in the evening news.",
-    "fr": "Chaîne régionale « Elbwelle TV » : réseau spine/leaf SMPTE ST 2110 avec grands maîtres PTP, registre NMOS, caméras de studio, passerelles SDI/IP, multiviewer, régie son RAVENNA/AES67, intercom, playout et NDI à la rédaction. Charge maximale aux journaux du soir."
+    "fr": "Chaîne régionale « Elbwelle TV » : réseau spine/leaf SMPTE ST 2110 avec grands maîtres PTP, registre NMOS, caméras de studio, passerelles SDI/IP, multiviewer, régie son RAVENNA/AES67, intercom, playout et NDI à la rédaction. Charge maximale aux journaux du soir.",
+    "it": "Emittente regionale “Elbwelle TV”: rete spine/leaf per SMPTE ST 2110 con grandmaster PTP, registro NMOS, telecamere da studio, gateway SDI/IP, multiviewer, controllo audio RAVENNA/AES67, intercom, playout e NDI nella redazione. Carico massimo durante il telegiornale serale.",
+    "pl": "Regionalna stacja „Elbwelle TV”: sieć spine/leaf dla SMPTE ST 2110 z zegarami PTP grandmaster, rejestr NMOS, kamery studyjne, bramy SDI/IP, multiviewer, sterowanie dźwiękiem RAVENNA/AES67, intercom, playout i NDI w newsroomie. Szczyt obciążenia podczas wieczornych wiadomości.",
+    "es": "Cadena regional «Elbwelle TV»: red spine/leaf para SMPTE ST 2110 con grandmasters PTP, registro NMOS, cámaras de estudio, pasarelas SDI/IP, multiviewer, control de audio RAVENNA/AES67, intercom, playout y NDI en la redacción. Carga máxima en el informativo de la noche.",
+    "cs": "Regionální stanice „Elbwelle TV“: síť spine/leaf pro SMPTE ST 2110 s PTP grandmastery, registr NMOS, studiové kamery, brány SDI/IP, multiviewer, řízení zvuku RAVENNA/AES67, intercom, playout a NDI v redakci. Špička během večerních zpráv.",
+    "da": "Regional tv-station »Elbwelle TV«: spine/leaf-netværk til SMPTE ST 2110 med PTP-grandmastere, NMOS-register, studiekameraer, SDI/IP-gateways, multiviewer, RAVENNA/AES67-lydstyring, intercom, playout og NDI i nyhedsredaktionen. Spidsbelastning under aftennyhederne.",
+    "sv": "Regional tv-kanal ”Elbwelle TV”: spine/leaf-nät för SMPTE ST 2110 med PTP-grandmasters, NMOS-register, studiokameror, SDI/IP-gateways, multiviewer, RAVENNA/AES67-ljudstyrning, intercom, playout och NDI på nyhetsredaktionen. Toppbelastning under kvällsnyheterna.",
+    "fi": "Alueellinen televisiokanava ”Elbwelle TV”: spine/leaf-verkko SMPTE ST 2110:lle PTP-grandmastereineen, NMOS-rekisteri, studiokamerat, SDI/IP-yhdyskäytävät, multiviewer, RAVENNA/AES67-ääniohjaus, intercom, playout ja NDI uutistoimituksessa. Huippukuorma iltauutisten aikaan.",
+    "nl": "Regionale zender „Elbwelle TV”: spine/leaf-netwerk voor SMPTE ST 2110 met PTP-grandmasters, NMOS-register, studiocamera's, SDI/IP-gateways, multiviewer, RAVENNA/AES67-audiobesturing, intercom, playout en NDI op de nieuwsredactie. Piekbelasting tijdens het avondjournaal."
   },
   "group": "Demo Sender Elbwelle TV",
   "pattern": "broadcast",
   "interval": 60,
   "conn_groups": [
-    { "key": "netz", "name": "Elbwelle TV · Media-Netz", "color": "#16a34a" },
-    { "key": "regie", "name": "Elbwelle TV · Regie & Playout", "color": "#dc2626" }
+    { "key": "netz", "name": "Demo Sender Elbwelle TV / Media-Netz", "color": "#16a34a" },
+    { "key": "regie", "name": "Demo Sender Elbwelle TV / Regie & Playout", "color": "#dc2626" }
   ],
   "connections": [
     { "name": "Spine 1 (Elbwelle)", "group": "netz", "protocol": "ssh", "host": "10.202.0.1", "username": "admin" },

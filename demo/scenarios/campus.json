@@ -4,18 +4,34 @@
   "title": {
     "de": "Hochschul-Campus",
     "en": "University campus",
-    "fr": "Campus universitaire"
+    "fr": "Campus universitaire",
+    "it": "Campus universitario",
+    "pl": "Kampus uczelni",
+    "es": "Campus universitario",
+    "cs": "Univerzitní kampus",
+    "da": "Universitetscampus",
+    "sv": "Universitetscampus",
+    "fi": "Yliopistokampus",
+    "nl": "Universiteitscampus"
   },
   "summary": {
     "de": "Hochschule „Am Weinberg“: Audimax mit Q-SYS und Dante, acht Hörsäle mit Crestron-Steuerung, AirPlay, Deckenmikrofonen und NDI-Aufzeichnungskameras, Matrox-Recorder für Vorlesungsaufzeichnung, Digital Signage als eigener Standard und Etagen-Switches. Betrieb werktags 8–20 Uhr.",
     "en": "University “Am Weinberg”: main auditorium with Q-SYS and Dante, eight lecture halls with Crestron control, AirPlay, ceiling microphones and NDI capture cameras, Matrox recorders for lecture capture, digital signage as a custom standard and floor switches. Used weekdays 8 am–8 pm.",
-    "fr": "Université « Am Weinberg » : grand amphi avec Q-SYS et Dante, huit amphis avec contrôle Crestron, AirPlay, micros plafonniers et caméras NDI, enregistreurs Matrox pour la captation des cours, affichage dynamique comme standard personnalisé et switchs d'étage. Utilisé en semaine de 8 h à 20 h."
+    "fr": "Université « Am Weinberg » : grand amphi avec Q-SYS et Dante, huit amphis avec contrôle Crestron, AirPlay, micros plafonniers et caméras NDI, enregistreurs Matrox pour la captation des cours, affichage dynamique comme standard personnalisé et switchs d'étage. Utilisé en semaine de 8 h à 20 h.",
+    "it": "Università “Am Weinberg”: aula magna con Q-SYS e Dante, otto aule con controllo Crestron, AirPlay, microfoni a soffitto e telecamere NDI per la registrazione, registratori Matrox per le lezioni, digital signage come standard proprio e switch di piano. In uso nei giorni feriali dalle 8 alle 20.",
+    "pl": "Uczelnia „Am Weinberg”: aula główna z Q-SYS i Dante, osiem sal wykładowych ze sterowaniem Crestron, AirPlay, mikrofonami sufitowymi i kamerami NDI do nagrań, rejestratory Matrox do nagrywania wykładów, digital signage jako własny standard i przełączniki piętrowe. Używana w dni robocze od 8 do 20.",
+    "es": "Universidad «Am Weinberg»: aula magna con Q-SYS y Dante, ocho aulas con control Crestron, AirPlay, micrófonos de techo y cámaras NDI de grabación, grabadores Matrox para las clases, cartelería digital como estándar propio y switches de planta. En uso los días laborables de 8 a 20 h.",
+    "cs": "Vysoká škola „Am Weinberg“: aula s Q-SYS a Dante, osm poslucháren s řízením Crestron, AirPlay, stropními mikrofony a kamerami NDI pro záznam, rekordéry Matrox pro záznam přednášek, digital signage jako vlastní standard a patrové switche. Provoz v pracovní dny 8–20 h.",
+    "da": "Universitetet »Am Weinberg«: auditorium med Q-SYS og Dante, otte auditorier med Crestron-styring, AirPlay, loftmikrofoner og NDI-optagekameraer, Matrox-optagere til forelæsninger, digital signage som egen standard og etage-switche. I brug på hverdage kl. 8–20.",
+    "sv": "Högskolan ”Am Weinberg”: aula med Q-SYS och Dante, åtta hörsalar med Crestron-styrning, AirPlay, takmikrofoner och NDI-kameror för inspelning, Matrox-inspelare för föreläsningar, digital skyltning som egen standard och våningsswitchar. Används vardagar 8–20.",
+    "fi": "Korkeakoulu ”Am Weinberg”: juhlasali Q-SYS- ja Dante-järjestelmin, kahdeksan luentosalia Crestron-ohjauksella, AirPlay, kattomikrofonit ja NDI-tallennuskamerat, Matrox-tallentimet luennoille, digital signage omana standardina ja kerroskytkimet. Käytössä arkisin klo 8–20.",
+    "nl": "Hogeschool „Am Weinberg”: aula met Q-SYS en Dante, acht collegezalen met Crestron-bediening, AirPlay, plafondmicrofoons en NDI-opnamecamera's, Matrox-recorders voor colleges, digital signage als eigen standaard en verdiepingsswitches. In gebruik op werkdagen van 8 tot 20 uur."
   },
   "group": "Demo Hochschule Am Weinberg",
   "pattern": "campus",
   "interval": 300,
   "conn_groups": [
-    { "key": "medien", "name": "Hochschule Am Weinberg · Medienzentrum", "color": "#0891b2" }
+    { "key": "medien", "name": "Demo Hochschule Am Weinberg / Medienzentrum", "color": "#0891b2" }
   ],
   "connections": [
     { "name": "Q-SYS Core Audimax", "group": "medien", "protocol": "telnet", "host": "10.205.10.10", "port": 1702, "username": "" },

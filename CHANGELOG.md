@@ -6,11 +6,11 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
-## [1.93.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.93.0) – 2026-12-28
+## [1.93.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.93.0) – 2027-01-01
 
 Clearer user guidance (user audit part 2, points 30–57) / Deutlichere Nutzerführung (Nutzeraudit Teil 2, Punkte 30–57)
 
-- **Zustand auf einen Blick:** Die Startseite und das Fenster „Geräte & Überwachung“ zeigen eine Zustandszeile, Kennzahlen und die Geräte mit Störung. Gruppen im Gerätebaum tragen einen Sammelzustand, gestörte Geräte stehen oben, „Nur Störungen“ blendet den Rest aus. Die Zahl offener Alarme steht im Browser-Tab; Benachrichtigung und Ton sind im Nutzermenü einschaltbar. Die Statusanzeige hat einen Knopf in der Kopfleiste.
+- **Zustand auf einen Blick:** Die Startseite und das Fenster „Geräte & Überwachung“ zeigen eine Zustandszeile, Kennzahlen und die Geräte mit Störung. Gruppen im Gerätebaum tragen einen Sammelzustand, gestörte Geräte stehen oben, „Nur Störungen“ blendet den Rest aus. Die Zahl offener Alarme steht im Browser-Tab; Benachrichtigung und Ton sind im Benutzermenü einschaltbar. Die Statusanzeige hat einen Knopf in der Kopfleiste.
 - **Alarme:** Ausfall in Klartext statt „1 (Schwelle 0)“, Filter und Schwere über der Liste, Quittieren mit Vermerk (höchstens 200 Zeichen, auch in der Statusanzeige sichtbar), „Alle sichtbaren quittieren“.
 - **Meldungen:** Fehlermeldungen bleiben stehen, die Glocke zeigt die letzten Meldungen. Warnung vor dem Ende der Anmeldung. Fehlgeschlagene Verbindungen nennen die Ursache in Klartext mit „Erneut verbinden“ und „Verbindung bearbeiten“, auch bei RDP und VNC; der Reiter bleibt nach einem Fehler nicht mehr scheinbar verbunden.
 - **Suche und Kopfleiste:** Strg+K sucht über Verbindungen, Geräte, Funktionen und Anleitungen. Kopfleiste mit Beschriftung in breiten Fenstern und Menü „Weitere Funktionen“ in schmalen. F1 und „?“ öffnen die Anleitung passend zur Stelle. Neue bebilderte Anleitung „Übersicht, Suche und Mehrfachauswahl“ in der eingebauten Hilfe (alle elf Sprachen).
@@ -26,6 +26,52 @@ Clearer user guidance (user audit part 2, points 30–57) / Deutlichere Nutzerf�
 - **Settings and tables:** the setup wizard opens by itself only the first time and marks steps as important, recommended or optional. Settings start with the description instead of the variable name. Thresholds in tabs. Sortable tables, trap list with filter and named OIDs. Backup dialog with a recommendation, the other ways under "Advanced".
 - **Sign-in:** uniform "User name or password wrong"; at the first password change the current password is prefilled; buttons show that work is in progress. The "Devices & monitoring" window stays inside the screen at 1024 px.
 - Database: new column `ack_note` in the alert table (schema 4), added at start. No other change to data or configuration.
+
+## [1.92.4](https://github.com/Traxpoint/av-pilot/releases/tag/v1.92.4) – 2027-01-01
+
+Consistent user guidance, part 2 (user audit, findings 10–29) / Einheitliche Nutzerführung, Teil 2 (Nutzeraudit, Punkte 10–29)
+
+- **Bedienelemente:** Reiter überall gleich (Symbol neben Text, auch Firmware und Multi-Exec), jeder Dialog hat oben rechts ein ×, Esc schließt auch das Fenster „Geräte & Überwachung“. Fußleisten: links „Abbrechen“ bzw. „Schließen“, rechts Speichern. Werkzeugleiste im Gerätefenster: Schwellwerte, Demo, Eigene Standards und Datenbank mit Text. Plus-Knöpfe mit Symbol statt getipptem „+“, Löschen überall rot, Stift und Papierkorb an Gruppen wie an Verbindungen erst beim Überfahren.
+- **Anmeldung:** das Feld „Einmalcode“ erscheint nur, wenn es gebraucht wird (Konto mit 2FA in diesem Browser, Klick auf „Ich habe einen Einmalcode“ oder nach einer gescheiterten Anmeldung); hinter dem Anmeldedialog keine Kopfleisten-Knöpfe mehr.
+- **Darstellung:** die Statusanzeige startet in der Darstellung der App; Seitenleiste nennt den gewählten Reiter, im Reiter Geräte „Gerät hinzufügen“ statt des Gruppen-Knopfs; die Legende der AV-Standards ist eingeklappt und zeigt nur Standards im Bestand.
+- **Begriffe:** Verbindungsgruppe und Gerätegruppe statt nur „Gruppe“, Demo-Verbindungsgruppen heißen wie im Gerätebaum („Demo Leitstelle Nordhafen / Netz“); deutsche Texte einheitlich (E-Mail, Benutzermenü, Überwachungsdatenbank, Log-Ansicht, Reiter, durchgehend „Sie“); Dialogtitel wie die Knöpfe; Spalten der Alarme in App und Statusanzeige gleich; Multi-Exec nennt „SSH-Verbindungen“.
+- **Zahlen und Einheiten:** App, Statusanzeige und Einzelfenster nutzen dieselben Formate (`static/fmt.js`): Dezimalzeichen und Prozent der Sprache („68,6 °C“, „84,3 %“), Größen mit KiB/MiB/GiB, Dauern wie „7 T 2 h“, Laufzeit vom Gerät ebenso, Datum vierstellig.
+- **Platzhalter** übersetzt, kursiv und blass („z. B. …“); kein „leer = behalten“ bei einer neuen Verbindung.
+- **Logbuch:** keine Spalte mit Roh-Codes mehr, das Ereignis steht in Worten in der Meldung; das Laden eines Demo-Szenarios erscheint einmal (Kategorie Geräte).
+- **Übersetzungen:** Titel und Beschreibungen der Demo-Szenarien in allen elf Sprachen; Einrichtungsassistent ohne Rohwerte („nur HTTP, unverschlüsselt“), Schritt „Zweites Admin-Konto“.
+- **Controls:** tabs look the same everywhere, every dialog has a × at the top right, Esc also closes the “Devices & monitoring” window; footers: Cancel/Close left, Save right; device window toolbar buttons with text; plus buttons with an icon, delete always red, group edit/delete on hover like connections.
+- **Sign-in:** the one-time code field only appears when needed; no top bar buttons behind the sign-in dialog.
+- **Appearance:** the status page starts in the app’s appearance; the sidebar names the chosen tab, with “Add device” on the Devices tab; the AV standards legend is collapsed and lists only standards in the inventory.
+- **Terms:** connection group and device group instead of just “group”, demo connection groups named like the device tree; consistent German wording; dialog titles match the buttons; same alarm columns in app and status page.
+- **Numbers and units:** one set of formats for app, status page and single windows (`static/fmt.js`): locale decimal and percent, sizes in KiB/MiB/GiB, durations, device uptime, four-digit years.
+- **Placeholders** translated, italic and faint; no “empty = keep” for a new connection.
+- **Log:** no raw event-code column, the event is named in the message; loading a demo scenario is logged once.
+- **Translations:** demo scenario titles and descriptions in all eleven languages; setup wizard without raw values, step “Second admin account”.
+
+## [1.92.3](https://github.com/Traxpoint/av-pilot/releases/tag/v1.92.3) – 2027-01-01
+
+Detection texts in the chosen language / Texte der Geräteerkennung in der gewählten Sprache
+
+- **Geräteerkennung:** Varianten und Nachweise der AV-Standards (z. B. „AES67-Modus aktiv“, „AVB (ohne Milan-Hinweis)“, ST-2110-Teile, ONVIF-Profile, PTP-Profil, PJLink-Klasse und Passwortschutz, NDI-Bridge, Art-Net/RDM, LLDP) und die Herstellerdaten von SVSI und Lightware erscheinen jetzt in allen 11 Sprachen: im Gerätefenster, in den Tooltips der Standard-Abzeichen und im Erkennungsergebnis. Der Server meldet weiter deutsch (so stehen sie in Export und Protokoll), die Oberfläche übersetzt beim Anzeigen.
+- Texte der Demo-Szenarien bleiben deutsch.
+- Keine Änderung an Daten oder Konfiguration.
+- **Device detection:** variants and evidence of the AV standards (e.g. "AES67 mode active", "AVB (no Milan hint)", ST 2110 parts, ONVIF profiles, PTP profile, PJLink class and password protection, NDI Bridge, Art-Net/RDM, LLDP) and the vendor data of SVSI and Lightware now appear in all 11 languages: in the device window, the tooltips of the standard badges and the discovery result. The server still reports in German (as in export and log); the interface translates when showing them.
+- Texts of the demo scenarios stay German.
+- No change to data or configuration.
+## [1.92.2](https://github.com/Traxpoint/av-pilot/releases/tag/v1.92.2) – 2026-12-31
+
+Recheck after acknowledging with time limit / Prüfung nach dem Quittieren mit Zeitgrenze
+
+- **Geräteprüfung nach dem Quittieren:** läuft jetzt mit denselben Grenzen wie die normale Abfrage (höchstens 120 s, höchstens 16 Abfragen gleichzeitig). Vorher konnte eine hängende Prüfung dazu führen, dass das Gerät bis zum Neustart nicht mehr abgefragt wurde.
+- **Device check after acknowledging:** now runs with the same limits as regular polling (at most 120 s, at most 16 polls at a time). Before, a hanging check could stop the device from being polled until restart.
+## [1.92.1](https://github.com/Traxpoint/av-pilot/releases/tag/v1.92.1) – 2026-12-31
+
+Follow-up from the code review of v1.88.2–v1.91.0 / Nachtrag aus der Nachprüfung von v1.88.2–v1.91.0
+
+- **Tresore:** Seit v1.88.2 löschte der Start den persönlichen Tresor jedes Besitzers, für den es kein Konto gibt. Fehlte die Benutzerliste nur (auth.json verloren oder aus einem älteren Stand zurückgelegt), waren die Zugangsdaten aller übrigen Benutzer unwiederbringlich weg. Solche Tresore werden jetzt beiseitegelegt (`vaults/<name>.json.verwaist-<Zeit>`) statt gelöscht und nach 30 Tagen endgültig entfernt; ein neues Konto gleichen Namens findet sie weiterhin nicht vor.
+- **Benutzer löschen:** Der Tresor wird erst vernichtet, wenn feststeht, dass das Löschen erlaubt ist.
+- **Vaults:** since v1.88.2 startup deleted the personal vault of every owner without an account. If the user list was merely missing (auth.json lost or put back from an older state), the credentials of all other users were gone for good. Such vaults are now set aside (`vaults/<name>.json.verwaist-<time>`) instead of deleted and removed for good after 30 days; a new account with the same name still does not find them.
+- **Deleting users:** the vault is destroyed only once it is certain that the deletion is allowed.
 
 ## [1.92.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.92.0) – 2026-12-28
 

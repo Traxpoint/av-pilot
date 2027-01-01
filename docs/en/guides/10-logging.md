@@ -14,9 +14,9 @@ Click the **Logging** icon (scroll) in the top bar. (Screenshots: [German guide]
 
 - **Filters:** time range (15 minutes up to everything, or custom), minimum level, category, event
   type, user and free text.
-- **Only entries of the same kind:** clicking the level, category, event (e.g. `login.fail`) or user
-  of a row filters by exactly that. The filter icon at the end of a row shows all entries of the same
-  event type.
+- **Only entries of the same kind:** clicking the level, category or user of a row filters by
+  exactly that. The filter icon at the end of a row shows all entries of the same event type; the
+  tooltip of the message shows the event code (e.g. `login.fail`).
 - **Chips:** active filters appear as chips; ✕ removes one. Below, buttons show how the loaded
   entries are distributed over the categories – click to filter.
 - **Live** refreshes every 5 seconds; **CSV / JSONL** downloads the filtered entries (up to 100,000);

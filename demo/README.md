@@ -25,8 +25,8 @@ Liste `FILES`). Ein neues Szenario = neue Datei + Eintrag in `FILES`; der Unit-T
 {
   "id": "leitstelle",              // a-z0-9, Teil aller IDs (demo-leitstelle-…)
   "icon": "monitor",               // Lucide-Icon aus static/icons.js
-  "title":   { "de": "…", "en": "…", "fr": "…" },
-  "summary": { "de": "…", "en": "…", "fr": "…" },
+  "title":   { "de": "…", "en": "…", "fr": "…", "it": "…", "pl": "…", "es": "…", "cs": "…", "da": "…", "sv": "…", "fi": "…", "nl": "…" },   // alle elf Sprachen (Unit-Test)
+  "summary": { "de": "…", … wie title },
   "group": "Demo Leitstelle Nordhafen",   // Wurzel im Gerätebaum
   "pattern": "24x7",               // Tagesverlauf: 24x7 | broadcast | office | campus | event | museum | worship | hotel | ship
   "interval": 60,                  // Abfrageintervall der Gruppe in Sekunden

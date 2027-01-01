@@ -40,7 +40,7 @@ Diese Anleitung steht auch in der App: **F1** → **Anleitungen** → *Einrichtu
 | Schritt | Erledigt, wenn … | Öffnet |
 |---|---|---|
 | Rahmenbedingungen | Sie abgehakt haben | – |
-| Zweiter Zugang | mindestens zwei aktive Admins (oder LDAP/SSO) und Zwei-Faktor für Ihr Konto; ohne Zwei-Faktor *begonnen* | Benutzer anlegen, Sicherheit |
+| Zweites Admin-Konto | mindestens zwei aktive Admins (oder LDAP/SSO) und Zwei-Faktor für Ihr Konto; ohne Zwei-Faktor *begonnen* | Benutzer anlegen, Sicherheit |
 | Sicherung außerhalb | eine Komplett-Sicherung heruntergeladen oder auf ein Archivziel kopiert wurde; nur angelegt = *begonnen* | Archiv → Sicherung |
 | E-Mail für Alarme | E-Mail-Server, Empfänger und E-Mail bei Alarmen eingerichtet | Sicherheit → E-Mail-Server, Schwellwerte |
 | Netzwerk und Ports | Sie abgehakt haben (zeigt ausgehende und eingehende Ports) | Statusanzeige (LAN-Namen, VLANs), Discovery |
@@ -97,7 +97,7 @@ Das Ergebnis steht in `/data/ports.json`; Anpassungen stehen im App-Log (`ports.
 
 ## Schritt mit erkanntem Status
 
-![Schritt Zweiter Zugang](../bilder/92-einrichtung-schritt.png)
+![Schritt Zweites Admin-Konto](../bilder/92-einrichtung-schritt.png)
 
 1. **Status** des Schritts.
 2. **Kennzahlen**; Werte in Orange fehlen noch.

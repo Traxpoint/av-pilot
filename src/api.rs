@@ -398,6 +398,15 @@ fn move_ownership(store: &mut crate::models::Store, from: &str, to: &str) -> usi
 /// Admin übergeben. Sonst gehörten sie einem später angelegten Konto gleichen
 /// Namens. Läuft beim Start (Altbestand) und nach dem Löschen eines Benutzers.
 pub fn release_orphaned_ownership(state: &AppState) -> usize {
+    // früher beiseitegelegte Tresore nach Ablauf der Frist endgültig löschen
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let purged = crate::vault::purge_set_aside(state.auth.data_dir(), now);
+    if purged > 0 {
+        tracing::info!("{purged} beiseitegelegte Tresore nach Ablauf der Frist gelöscht");
+    }
     let Some(admin) = state.auth.first_admin_username() else {
         return 0;
     };
@@ -435,8 +444,15 @@ pub fn release_orphaned_ownership(state: &AppState) -> usize {
         }
     }
     for g in &gone {
-        // persönlicher Tresor eines nicht mehr vorhandenen Kontos
-        crate::vault::delete_vault(state.auth.data_dir(), g);
+        // Persönlicher Tresor eines nicht mehr vorhandenen Kontos: beiseitelegen, nicht
+        // löschen. Dieser Lauf startet auch, wenn die Benutzerliste nur fehlt oder aus
+        // einem älteren Stand stammt; gelöschte Tresore wären dann unwiederbringlich.
+        if let Some(to) = crate::vault::set_aside_vault(state.auth.data_dir(), g) {
+            tracing::warn!(
+                "Tresor von {g} (kein Konto mehr) beiseitegelegt: {}",
+                to.display()
+            );
+        }
     }
     if let Err(e) = state.save() {
         tracing::error!("Besitz-Übergabe nicht gespeichert: {e}");
@@ -4788,6 +4804,21 @@ mod ownership_tests {
         assert_eq!(st.store.rd().connections[0].owner.as_deref(), Some("admin"));
         assert_eq!(st.store.rd().groups[0].owner.as_deref(), Some("admin"));
         assert!(!vault.exists());
+        // … aber nicht gelöscht: beiseitegelegt und damit wiederherstellbar
+        let aside = std::fs::read_dir(vault.parent().unwrap())
+            .unwrap()
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().contains(".verwaist-"))
+            .count();
+        assert_eq!(aside, 1);
+        // nach Ablauf der Frist wird die Datei endgültig gelöscht, vorher nicht
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        let day = 86_400;
+        assert_eq!(crate::vault::purge_set_aside(&dir, now + 29 * day), 0);
+        assert_eq!(crate::vault::purge_set_aside(&dir, now + 31 * day), 1);
         // vorhandene Konten behalten ihren Besitz
         st.store.wr().connections[0].owner = Some("ANNA".into());
         assert_eq!(release_orphaned_ownership(&st), 0);

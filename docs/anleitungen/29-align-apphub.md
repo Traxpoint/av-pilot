@@ -35,7 +35,7 @@ Gemessen mit v1.61.0 (Release-Build) und allen 9 Demo-Szenarien (350 Geräte, 9 
 
 Die Demo-Geräte werden simuliert und nicht über das Netz abgefragt. Echte SNMP-Abfragen, offene
 RDP-/VNC-Sitzungen und die nächtliche Datenbank-Wartung brauchen zusätzlich CPU und Speicher. Für
-`/data` sind 10 GiB sinnvoll (Monitoring-Datenbank, App-Log, drei automatische Sicherungen); bei
+`/data` sind 10 GiB sinnvoll (Überwachungsdatenbank, App-Log, drei automatische Sicherungen); bei
 kleinerem Volume `MONITORING_MAX_MB` und `LOG_MAX_MB` im Admin-Menü **Einstellungen** senken.
 
 ## Ohne Host-Netz

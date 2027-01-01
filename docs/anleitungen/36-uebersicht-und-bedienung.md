@@ -13,7 +13,7 @@ Stellen deutlicher durch die Arbeit. Diese Anleitung fasst die Hilfen zusammen.
   seine Geräteansicht als Reiter. Dieselbe Übersicht steht in diesem Fenster, solange kein
   Gerät gewählt ist.
 - **Browser-Tab:** Die Zahl der offenen, noch nicht quittierten Alarme steht vor dem Titel, zum
-  Beispiel „(2) AV Pilot“. Im Nutzermenü lässt sich zusätzlich **Benachrichtigung und Ton bei neuen
+  Beispiel „(2) AV Pilot“. Im Benutzermenü lässt sich zusätzlich **Benachrichtigung und Ton bei neuen
   Alarmen** einschalten.
 - **Gerätebaum:** Jede Gruppe zeigt, wie viele ihrer Geräte gestört sind. Zwei Schalter über dem
   Baum stellen **Störungen zuerst** (Standard) und **Nur Störungen** ein.

@@ -4,18 +4,34 @@
   "title": {
     "de": "Hotel & Kongresszentrum",
     "en": "Hotel & convention centre",
-    "fr": "Hôtel & centre de congrès"
+    "fr": "Hôtel & centre de congrès",
+    "it": "Hotel e centro congressi",
+    "pl": "Hotel i centrum konferencyjne",
+    "es": "Hotel y centro de congresos",
+    "cs": "Hotel a kongresové centrum",
+    "da": "Hotel og konferencecenter",
+    "sv": "Hotell och konferenscenter",
+    "fi": "Hotelli ja kokouskeskus",
+    "nl": "Hotel en congrescentrum"
   },
   "summary": {
     "de": "„Hotel Seeblick“ (fiktiv) mit teilbarem Ballsaal und Tagungsräumen: AMX-Steuerungen, SVSI-Encoder/-Decoder (AMX), Q-SYS mit Dante-Zonen für Hintergrundmusik in Lobby, Restaurant und Bar, Infobildschirme und PoE-Netz. Tagungen werktags, Bankette am Abend.",
     "en": "“Hotel Seeblick” (fictitious) with a divisible ballroom and meeting rooms: AMX controllers, SVSI encoders/decoders (AMX), Q-SYS with Dante zones for background music in lobby, restaurant and bar, info screens and PoE network. Meetings on weekdays, banquets in the evening.",
-    "fr": "« Hôtel Seeblick » (fictif) avec salle de bal modulable et salles de réunion : contrôleurs AMX, encodeurs/décodeurs SVSI (AMX), Q-SYS avec zones Dante pour la musique d'ambiance au hall, restaurant et bar, écrans d'information et réseau PoE. Séminaires en semaine, banquets le soir."
+    "fr": "« Hôtel Seeblick » (fictif) avec salle de bal modulable et salles de réunion : contrôleurs AMX, encodeurs/décodeurs SVSI (AMX), Q-SYS avec zones Dante pour la musique d'ambiance au hall, restaurant et bar, écrans d'information et réseau PoE. Séminaires en semaine, banquets le soir.",
+    "it": "“Hotel Seeblick” (fittizio) con sala da ballo divisibile e sale riunioni: controller AMX, encoder/decoder SVSI (AMX), Q-SYS con zone Dante per la musica di sottofondo in lobby, ristorante e bar, schermi informativi e rete PoE. Riunioni nei giorni feriali, banchetti la sera.",
+    "pl": "„Hotel Seeblick” (fikcyjny) z dzieloną salą balową i salami konferencyjnymi: sterowniki AMX, enkodery/dekodery SVSI (AMX), Q-SYS ze strefami Dante do muzyki w tle w lobby, restauracji i barze, ekrany informacyjne i sieć PoE. Spotkania w dni robocze, bankiety wieczorem.",
+    "es": "«Hotel Seeblick» (ficticio) con salón de baile divisible y salas de reuniones: controladores AMX, codificadores/decodificadores SVSI (AMX), Q-SYS con zonas Dante para música ambiental en vestíbulo, restaurante y bar, pantallas informativas y red PoE. Reuniones entre semana, banquetes por la noche.",
+    "cs": "„Hotel Seeblick“ (smyšlený) s dělitelným sálem a zasedačkami: řídicí jednotky AMX, enkodéry/dekodéry SVSI (AMX), Q-SYS se zónami Dante pro hudbu na pozadí v lobby, restauraci a baru, informační obrazovky a síť PoE. Jednání ve všední dny, bankety večer.",
+    "da": "»Hotel Seeblick« (fiktivt) med delelig balsal og mødelokaler: AMX-controllere, SVSI-encodere/-decodere (AMX), Q-SYS med Dante-zoner til baggrundsmusik i lobby, restaurant og bar, infoskærme og PoE-netværk. Møder på hverdage, banketter om aftenen.",
+    "sv": "”Hotel Seeblick” (fiktivt) med delbar balsal och mötesrum: AMX-styrningar, SVSI-kodare/-avkodare (AMX), Q-SYS med Dante-zoner för bakgrundsmusik i lobby, restaurang och bar, infoskärmar och PoE-nät. Möten på vardagar, banketter på kvällen.",
+    "fi": "”Hotel Seeblick” (kuvitteellinen), jaettava juhlasali ja kokoushuoneet: AMX-ohjaimet, SVSI-enkooderit/-dekooderit (AMX), Q-SYS ja Dante-vyöhykkeet taustamusiikille aulassa, ravintolassa ja baarissa, infonäytöt ja PoE-verkko. Kokouksia arkisin, juhlia iltaisin.",
+    "nl": "„Hotel Seeblick” (fictief) met deelbare balzaal en vergaderzalen: AMX-controllers, SVSI-encoders/-decoders (AMX), Q-SYS met Dante-zones voor achtergrondmuziek in lobby, restaurant en bar, infoschermen en PoE-netwerk. Vergaderingen op werkdagen, banketten 's avonds."
   },
   "group": "Demo Hotel Seeblick",
   "pattern": "hotel",
   "interval": 120,
   "conn_groups": [
-    { "key": "ve", "name": "Hotel Seeblick · Veranstaltungstechnik", "color": "#0d9488" }
+    { "key": "ve", "name": "Demo Hotel Seeblick / Veranstaltungstechnik", "color": "#0d9488" }
   ],
   "connections": [
     { "name": "Q-SYS Core Seeblick", "group": "ve", "protocol": "telnet", "host": "10.208.10.10", "port": 1702, "username": "" },

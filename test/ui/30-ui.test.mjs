@@ -150,7 +150,7 @@ describe("Weboberfläche im Browser", opt, () => {
     await page.context().close();
   });
 
-  test("UI-07 Nutzermenü: Design dunkel und hell per Maus und Tastatur", async () => {
+  test("UI-07 Benutzermenü: Design dunkel und hell per Maus und Tastatur", async () => {
     const page = await newPage();
     await uiLogin(page);
     await page.click("#btn-user-menu");
@@ -172,7 +172,7 @@ describe("Weboberfläche im Browser", opt, () => {
     await page.context().close();
   });
 
-  test("UI-39 Barrierefreiheit: Modus im Nutzermenü am Konto, Dialog-Fokus, angesagte Meldungen", async () => {
+  test("UI-39 Barrierefreiheit: Modus im Benutzermenü am Konto, Dialog-Fokus, angesagte Meldungen", async () => {
     const page = await newPage();
     await uiLogin(page);
     // Modus einschalten: html[data-a11y], am Konto gespeichert
@@ -524,7 +524,7 @@ describe("Weboberfläche im Browser", opt, () => {
     assert.equal((await page.textContent("#modal-firmware .file-pick .file-name")).trim(), "Keine Datei ausgewählt");
     const [fc] = await Promise.all([page.waitForEvent("filechooser"), page.click("#modal-firmware .file-pick .file-btn")]);
     await fc.setFiles({ name: "fw.bin", mimeType: "application/octet-stream", buffer: Buffer.alloc(2048) });
-    assert.equal((await page.textContent("#modal-firmware .file-pick .file-name")).trim(), "fw.bin (2.0 KB)");
+    assert.equal((await page.textContent("#modal-firmware .file-pick .file-name")).trim(), "fw.bin (2\u00a0KiB)");
     await page.context().close();
   });
 
@@ -830,18 +830,18 @@ describe("Weboberfläche im Browser", opt, () => {
     }
   });
 
-  test("UI-30 Nutzermenü: Sprache und Farbschema am Konto, gelten in jedem Browser", async () => {
+  test("UI-30 Benutzermenü: Sprache und Farbschema am Konto, gelten in jedem Browser", async () => {
     const admin = await setupAdminApi();
     await createUser(admin, "ui-pers", "Ui-Pers-2026").catch(() => {});
     const page = await newPage("de-DE");
     await uiLogin(page, "ui-pers", "Ui-Pers-2026");
-    // Seit v1.90 steht alles Persönliche im Nutzermenü, die Hilfe hat keinen eigenen Reiter mehr
+    // Seit v1.90 steht alles Persönliche im Benutzermenü, die Hilfe hat keinen eigenen Reiter mehr
     assert.equal(await page.$('[data-help-tab="prefs"]'), null);
     await page.click("#btn-user-menu");
     await page.waitForSelector("#user-menu:not(.hidden) #umenu-lang");
     assert.match(await page.textContent("#umenu-lang option[value='']"), /Sprache des Browsers \(Deutsch\)/);
     assert.ok(await page.isVisible("#umenu-account"));
-    // Sprache wählen → Seite lädt neu, Nutzermenü wieder offen, jetzt Englisch
+    // Sprache wählen → Seite lädt neu, Benutzermenü wieder offen, jetzt Englisch
     await Promise.all([page.waitForEvent("load"), page.selectOption("#umenu-lang", "en")]);
     await page.waitForSelector("#user-menu:not(.hidden) #umenu-lang");
     assert.equal((await page.textContent("#umenu-account")).trim().slice(0, 10), "My account");
@@ -1037,8 +1037,8 @@ describe("Weboberfläche im Browser", opt, () => {
     // Schrift größer, Kontrast-Modus
     await wall.click("#sb-larger");
     assert.equal(await wall.evaluate(() => getComputedStyle(document.documentElement).fontSize), "20.25px");
-    await wall.click("#sb-theme");
-    await wall.click("#sb-theme");
+    // Start wie die Darstellung der App in diesem Browser (seit v1.90), dann reihum bis Kontrast
+    for (let i = 0; i < 3 && (await wall.getAttribute("html", "data-sb-theme")) !== "contrast"; i++) await wall.click("#sb-theme");
     assert.equal(await wall.getAttribute("html", "data-sb-theme"), "contrast");
     // Quittier-Anmeldung: ohne Recht abgewiesen, mit Recht angemeldet (Token nur im Speicher)
     await wall.click("#sb-login-btn");
