@@ -21,7 +21,8 @@ Click **+ Connection** in the toolbar (or press **Alt+N**).
 5. **Username** for signing in to the device.
 6. **Password** (or choose **Key** for SSH). It is stored encrypted in your personal vault; even admins
    cannot read it.
-7. **Test connection** checks reachability and sign-in before you save.
+7. **Test connection** saves the details and checks reachability and sign-in. The dialog stays
+   open, so you can correct them right away if the test fails.
 8. **Save**.
 
 More fields in the dialog:

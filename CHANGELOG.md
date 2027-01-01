@@ -12,9 +12,11 @@ First public release / Erstes öffentliches Release
 
 - **Erstes öffentliches Release.** Stand von 1.93.0 nach Code-Review, Sicherheitsaudit über alle Quellen und zwei Nutzeraudits (Korrekturen in 1.88.1 bis 1.93.0). Frühere Releases bleiben als Vorabversionen erhalten; Sicherheitskorrekturen gibt es für 2.0.x (siehe SECURITY.md).
 - **Dokumentation und eingebaute Hilfe überarbeitet:** README und alle 36 Anleitungen (de/en) auf den aktuellen Stand gebracht, Versionshinweise wie „seit v1.x“ entfernt, Anleitungstabelle vollständig (1–36), Benutzermenü, Alarm-Quittieren, automatische Portwahl und schnelle Bedienung beschrieben, Bildschirmfotos in Doku und F1-Hilfe (alle elf Sprachen) neu erzeugt.
+- **Korrekturen aus der QA:** „Verbindung testen“ speichert wie bisher vorher, lässt den Dialog aber offen, damit man nachbessern kann; nach dem ersten Passwortwechsel keine abgewiesene Anfrage mehr in der Browser-Konsole; Tschechisch, Dänisch und Niederländisch nennen den Knopf „Schwellwerte“ überall gleich.
 - **Update:** von jeder 1.x-Version ohne Umweg; vor dem ersten Start legt AV Pilot wie gewohnt eine automatische Sicherung an. Keine Änderung an Daten oder Konfiguration gegenüber 1.93.0.
 - **First public release.** State of 1.93.0 after a code review, a security audit of all sources and two user audits (fixes in 1.88.1 to 1.93.0). Earlier releases stay available as pre-releases; security fixes are provided for 2.0.x (see SECURITY.md).
 - **Documentation and built-in help reworked:** README and all 36 guides (de/en) brought up to date, version notes such as "since v1.x" removed, complete guide table (1–36), user menu, acknowledging alerts, automatic port choice and quick operation described, screenshots in the docs and the F1 help (all eleven languages) regenerated.
+- **Fixes from the QA:** "Test connection" still saves first but keeps the dialog open so you can correct the details; no rejected request in the browser console after the first password change; Czech, Danish and Dutch use one name for the "Thresholds" button.
 - **Update:** from any 1.x version directly; as usual AV Pilot makes an automatic backup before the first start. No change to data or configuration compared with 1.93.0.
 
 ## [1.93.0](https://github.com/Traxpoint/av-pilot/releases/tag/v1.93.0) – 2027-01-01

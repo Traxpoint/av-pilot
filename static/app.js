@@ -9520,7 +9520,8 @@ function renderForwardsStatus() {
   }
 }
 
-async function saveConn() {
+// keepOpen: speichern, Dialog aber offen lassen (für „Verbindung testen“); liefert true bei Erfolg
+async function saveConn(opts = {}) {
   const proto = currentProtocol();
   const auth = proto !== "ssh" ? "password" : $("#auth-key").checked ? "key" : $("#auth-sshca").checked ? "sshca" : "password";
   const body = {
@@ -9567,14 +9568,22 @@ async function saveConn() {
       S.editingConn = created.id;
     }
     await loadState();
+    if (opts.keepOpen) {
+      // Gespeicherter Stand = neuer Ausgangspunkt für die Rückfrage „Änderungen verwerfen?“
+      markGuardClean($("#modal-conn"));
+      $("#modal-conn-title").textContent = t("conn.edit");
+      return true;
+    }
     $("#modal-conn").classList.add("hidden");
     toast(t("toast.saved.conn"));
-  } catch (err) { toast(t("toast.error.prefix.save") + err.message, "error"); }
+    return true;
+  } catch (err) { toast(t("toast.error.prefix.save") + err.message, "error"); return false; }
 }
 
+// Testet die Angaben im Formular: vorher speichern (der Test läuft über den Server mit den
+// gespeicherten Zugangsdaten), der Dialog bleibt dabei offen
 async function testConn() {
-  if (!S.editingConn) await saveConn();
-  if (!S.editingConn) return;
+  if (!(await saveConn({ keepOpen: true })) || !S.editingConn) return;
   const btn = $("#btn-test-conn");
   btn.disabled = true; btn.textContent = t("conn.testing");
   try {
@@ -11193,7 +11202,8 @@ function toggleHelp(force) {
 // Events & Init
 // ---------------------------------------------------------------------------
 async function refreshForwards() {
-  if (S.awaitingLogin || document.hidden) return; // kein Polling bei Login-Maske oder verdecktem Tab
+  // kein Polling bei Login-Maske, ausstehendem Passwortwechsel (Server antwortet dann 403) oder verdecktem Tab
+  if (S.awaitingLogin || S.mustChangePassword || document.hidden) return;
   try {
     const st = await api("/api/forwards");
     const next = st.forwards || {};

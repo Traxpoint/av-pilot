@@ -21,7 +21,8 @@ Klicken Sie in der Symbolleiste auf **+ Verbindung** (oder drücken Sie **Alt+N*
 5. **Benutzername** für die Anmeldung am Gerät.
 6. **Passwort** (oder bei SSH **Schlüssel** wählen). Es wird verschlüsselt in Ihrem persönlichen
    Tresor gespeichert; auch Admins können es nicht lesen.
-7. **Verbindung testen** prüft Erreichbarkeit und Anmeldung, bevor Sie speichern.
+7. **Verbindung testen** speichert die Angaben und prüft Erreichbarkeit und Anmeldung. Der Dialog
+   bleibt offen, sodass Sie bei einem Fehler gleich nachbessern können.
 8. **Speichern**.
 
 Weitere Felder im Dialog:
