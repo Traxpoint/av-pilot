@@ -55,7 +55,9 @@ skip_or_fail() { # Voraussetzung fehlt: im Modus all ein Fehler, sonst überspru
 }
 node_tests() { # node_tests <stufe> <dateien…>
   local stage=$1; shift
-  node --test --test-timeout=300000 \
+  # Zeitgrenze je Testdatei: 10 Minuten. Die große Browser-Datei braucht auf schnellen Prüfrechnern
+  # rund 3 Minuten, auf langsamen über 5; mit 5 Minuten brach sie dort ohne einen fehlerhaften Test ab.
+  node --test --test-timeout=600000 \
     --test-reporter=spec --test-reporter-destination=stdout \
     --test-reporter=junit --test-reporter-destination="$OUT/$stage.xml" "$@"
 }
