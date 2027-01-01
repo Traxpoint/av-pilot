@@ -26,6 +26,7 @@ const loc = require('./lib').LOCALES[lang];
     await page.evaluate(() => document.querySelector('#win-dev-close').click());
     await page.keyboard.press('Escape');
     await page.click('#btn-devices'); await page.waitForSelector('#win-devices:not(.hidden)'); await page.waitForTimeout(800);
+    await page.click('#dev-tab-devices'); await page.waitForTimeout(600);
     await page.selectOption('#dev-groupby', 'standard'); await page.waitForTimeout(600);
     await page.locator('#win-devices .dev-row').filter({ hasText: 'CP4-SAAL1' }).first().click().catch((e) => console.log('kein CP4', e.message));
     await page.waitForTimeout(600);
@@ -33,6 +34,7 @@ const loc = require('./lib').LOCALES[lang];
     await page.locator('.dev-tabs .help-tab', { hasText: mon }).click(); await page.waitForTimeout(500);
     const poll = await page.evaluate(() => t('dev.poll'));
     await page.locator('.dev-actions .btn', { hasText: poll }).first().click(); await page.waitForTimeout(2500);
+    { const e = await page.$('.dev-view-note .btn'); if (e) { await e.click(); await page.waitForTimeout(600); } }
     await mark(page, [{ sel: '#dv-kind', n: 1, side: 'l' }, { sel: '#dv-mon-vendor', n: 2, side: 'l', pad: 3 }]);
     await shot(page, '36-geraet-steuerung', { el: '#win-devices' });
     await unmark(page);
