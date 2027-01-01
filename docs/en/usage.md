@@ -17,7 +17,7 @@
 | Question mark | User manual (F1) |
 | Gear | Settings: all parameters and environment variables (members of an admin group only, hidden for everyone else) |
 | **Log out** (red) | Sign out |
-| Person with name | User menu: appearance (light / dark / like OS) and accessibility mode |
+| Person with name | User menu: appearance (light / dark / like OS), language, accessibility mode and My account (password, 2FA, data export) |
 
 The icons always sit in the middle of the bar, with the name on the left and the user menu and log out on the right. Every button has a tooltip. In narrow windows "Connection" and "Log out" also show only their icon, and in very narrow windows only the logo is shown on the left.
 

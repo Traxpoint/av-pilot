@@ -48,7 +48,7 @@ erscheinen ab der zweiten Abfrage.
    und zeigt danach den aktuellen Zustand: Ist der Wert wieder in Ordnung, endet der Alarm; verlangt die
    Regel mehrere gute Abfragen hintereinander, endet er erst danach.
 
-### Farben für offene und quittierte Alarme (seit v1.91)
+### Farben für offene und quittierte Alarme
 
 Der Punkt vor einem Gerät zeigt weiter nur die Erreichbarkeit: grün erreichbar, rot nicht erreichbar,
 grau nicht geprüft. Daneben steht ein Alarm-Zeichen, im Gerätebaum, in der Seitenleiste, in der

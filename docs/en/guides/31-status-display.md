@@ -24,7 +24,7 @@ alone), fully keyboard-operable and labelled for screen readers.
 5. **Open alerts**: unacknowledged first, with device, value, duration and acknowledgement. Acknowledged alerts have a
    blue stripe. When all open alerts of a device are acknowledged, its tile (and the LAN, if otherwise fine) turns blue
    with "Alert acknowledged"; the state (reachable/unreachable) stays unchanged above it. Acknowledging checks the
-   device again right away (since v1.91).
+   device again right away.
 6. **Controls** at the top right: pause/resume refresh, text smaller/larger (75–250 %), colour scheme *Dark*, *Light*
    or *High contrast*, full screen. The browser remembers these settings.
 

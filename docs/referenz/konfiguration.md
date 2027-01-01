@@ -88,7 +88,7 @@ Die in der Oberfläche gespeicherten Werte (`logs/settings.json`) haben Vorrang.
 | `MONITORING_RAW_DAYS` | `7` | Rohwerte der Geräteabfragen so viele Tage behalten (min. 1), danach nur Stundenwerte |
 | `MONITORING_RETENTION_DAYS` | `365` | Stundenwerte nach so vielen Tagen löschen (0 = nie) |
 | `TRAP_RETENTION_DAYS` | wie `AUDIT_RETENTION_DAYS` (`90`) | Traps nach so vielen Tagen löschen (0 = nie) |
-| `MONITORING_MAX_MB` | `5120` | Größengrenze der Monitoring-Datenbank in MB (0 = keine, min. 100); darüber löscht die Wartung die ältesten Rohwerte, dann die ältesten Stundenwerte (der letzte Tag Rohwerte und 7 Tage Stundenwerte bleiben) |
+| `MONITORING_MAX_MB` | `5120` | Größengrenze der Überwachungsdatenbank in MB (0 = keine, min. 100); darüber löscht die Wartung die ältesten Rohwerte, dann die ältesten Stundenwerte (der letzte Tag Rohwerte und 7 Tage Stundenwerte bleiben) |
 | `ALERT_RETENTION_DAYS` | `365` | Beendete Schwellwert-Alarme nach so vielen Tagen löschen (0 = nie) |
 | `HEARTBEAT_URL` | *(leer)* | URL, die AV Pilot regelmäßig aufruft, solange die Selbstüberwachung keine Störung meldet (z. B. Healthchecks.io, Uptime Kuma Push). Bleibt der Aufruf aus, meldet der externe Dienst den Ausfall |
 | `HEARTBEAT_INTERVAL` | `60` | Abstand der Heartbeat-Aufrufe in Sekunden (30–3600) |
@@ -124,7 +124,7 @@ Die in der Oberfläche gespeicherten Werte (`logs/settings.json`) haben Vorrang.
 | `rdp_known_hosts.json` | Bekannte RDP-Server-Schlüssel (SHA-256, Trust-On-First-Use) |
 | `firmware/` | Firmware-Ablage |
 | `devices/` | Geräte-Inventar und Überwachungs-Einstellungen (`inventory.db`, SQLite; bis v1.37 `devices.json`, nach der Übernahme als `devices.json.migriert` aufbewahrt), verschlüsselte Geräte-Zugangsdaten (`secrets.json`) |
-| `monitoring.db` (+ `-wal`, `-shm`) | Monitoring-Datenbank (SQLite): Abfrageverlauf, Stundenwerte, Traps |
+| `monitoring.db` (+ `-wal`, `-shm`) | Überwachungsdatenbank (SQLite): Abfrageverlauf, Stundenwerte, Traps |
 | `archives/` | Serverseitige Archive |
 | `audit.jsonl` | Audit-Log (Rotation bei ca. 5 MB, 5 Sicherungen `audit.jsonl.1`–`.5`) |
 | `logs/` | App-Log: `app-JJJJ-MM-TT-NNN.jsonl` (ein Teil je 16 MB), `settings.json`, `events.json`; max. 30 Tage / 1 GB |

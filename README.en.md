@@ -234,6 +234,7 @@ click or what to enter. The same illustrated guides are built into the app: pres
 | 33 | [Inventory list by group](docs/en/guides/33-inventory-list.md) | all devices broken down by group name with count and state per group; selectable columns, export as CSV (Excel) and print/PDF |
 | 34 | [Setup wizard](docs/en/guides/34-setup-wizard.md) | first steps as an admin: operating conditions, second admin, backup, e-mail, network, devices, monitoring, traps |
 | 35 | [Watch streams with VLC](docs/en/guides/35-streams.md) | play streams per device from NMOS, ONVIF, SAP/SDP or entered manually in VLC with one click; set up the player helper for Windows, macOS and Linux |
+| 36 | [Overview, search and quick operation](docs/en/guides/36-overview-and-operation.md) | state of all devices on the start page, alert count in the tab title, search with Ctrl+K, multiple selection, delete with undo, help for the current spot |
 
 <table>
 <tr>

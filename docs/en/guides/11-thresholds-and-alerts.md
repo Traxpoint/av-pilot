@@ -44,7 +44,7 @@ second poll.
 3. **Acknowledge** marks an alert as seen. It stays open until the value is back in range.
 4. **Thresholds** (admins only) opens the configuration.
 
-### Colours for open and acknowledged alerts (since v1.91)
+### Colours for open and acknowledged alerts
 
 When you acknowledge an alert, AV Pilot checks the device again right away (at most about 30 seconds)
 and then shows its current state. If the value is fine again, the alert ends; if the rule requires
