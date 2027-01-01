@@ -44,9 +44,13 @@ erscheinen ab der zweiten Abfrage.
 2. Eine Zeile je Alarm: Zustand, Gerät, Messgröße mit Instanz, Wert mit Schwelle, Beginn.
    **Verlauf** zeigt auch beendete Alarme mit Dauer.
 3. **Quittieren** markiert einen Alarm als gesehen. Er bleibt offen, bis der Wert wieder im Bereich
-   ist. Seit v1.91 prüft AV Pilot das Gerät beim Quittieren sofort erneut (höchstens etwa 30 Sekunden)
+   ist. Beim Quittieren prüft AV Pilot das Gerät sofort erneut (höchstens etwa 30 Sekunden)
    und zeigt danach den aktuellen Zustand: Ist der Wert wieder in Ordnung, endet der Alarm; verlangt die
-   Regel mehrere gute Abfragen hintereinander, endet er erst danach.
+   Regel mehrere gute Abfragen hintereinander, endet er erst danach. Optional tragen Sie vorher einen
+   **Vermerk** ein (höchstens 200 Zeichen, z. B. „Techniker ist unterwegs“); er steht am Alarm und in
+   der Statusanzeige. Über der Liste filtern Sie nach Text und Schweregrad; **Alle sichtbaren
+   quittieren** quittiert alle gerade angezeigten Alarme.
+4. **Schwellwerte** (nur Admins) öffnet die Einstellungen.
 
 ### Farben für offene und quittierte Alarme
 
@@ -61,7 +65,6 @@ Geräteansicht und in der Inventarliste (Spalte **Alarm**, Summen **Alarm offen*
 Kommt ein neuer, nicht quittierter Alarm dazu oder steigt ein quittierter von Warnung auf kritisch,
 wird das Zeichen wieder rot bzw. gelb. In der Statusanzeige bekommen solche Geräte und LANs einen
 blauen Rahmen mit „Quittiert“; der Zustand (z. B. „Nicht erreichbar“ in Rot) steht weiter darüber.
-4. **Schwellwerte** (nur Admins) öffnet die Einstellungen.
 
 ## Intervalle und Benachrichtigung
 
@@ -71,7 +74,7 @@ blauen Rahmen mit „Quittiert“; der Zustand (z. B. „Nicht erreichbar“ in 
 2. **Standard-Abfrageintervall** für alle Geräte, die „Standard“ verwenden (Voreinstellung 5 Minuten).
 3. **Intervalle je Gruppe:** eigenes Intervall für eine Gruppe und ihre Untergruppen, z. B. 1 Minute
    für die Bühne. Es gilt die spezifischste Gruppe.
-4. **Benachrichtigung:** Empfänger (leer = Empfänger der Trap-Mails), Mindest-Schweregrad,
+4. Reiter **Benachrichtigung:** Empfänger (leer = Empfänger der Trap-Mails), Mindest-Schweregrad,
    Entwarnungs-Mail, Drosselung (höchstens eine Mail je Alarm in n Minuten) und Höchstzahl pro Stunde.
    Mehrere Alarme eines Geräts aus einer Abfrage kommen in **einer** Mail.
 
@@ -82,7 +85,7 @@ blauen Rahmen mit „Quittiert“; der Zustand (z. B. „Nicht erreichbar“ in 
 1. **Vorlagen je Gerätetyp** enthalten bewährte Schwellen für typische AV-Geräte. Beim ersten Start
    sind alle Vorlagen angelegt. **Übernehmen** stellt fehlende Regeln einer Vorlage wieder her,
    **Zurücksetzen** setzt sie auf die Standardwerte zurück.
-2. **Regeln:** aktivieren/deaktivieren, bearbeiten, kopieren, löschen; **+ Regel** legt eine neue an.
+2. Reiter **Regeln:** aktivieren/deaktivieren, bearbeiten, kopieren, löschen; **+ Regel** legt eine neue an.
 
 Je Messgröße gelten nur die Regeln mit dem spezifischsten Geltungsbereich:
 **Gerät** vor **Gruppe** vor **AV-Standard** vor **Gerätetyp** vor **Alle Geräte**. Eine deaktivierte

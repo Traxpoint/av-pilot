@@ -41,7 +41,10 @@ second poll.
    from warning to critical. Clicking the red badge opens this alert list directly. A new critical alert also shows a notice.
 2. One row per alert: state, device, measurement with instance, value with threshold, start.
    **History** also lists ended alerts with their duration.
-3. **Acknowledge** marks an alert as seen. It stays open until the value is back in range.
+3. **Acknowledge** marks an alert as seen. It stays open until the value is back in range. You can
+   add a **note** first (up to 200 characters, e.g. "technician on the way"); it is shown with the alert
+   and on the status display. Above the list you filter by text and severity; **Acknowledge all shown**
+   acknowledges every alert currently listed.
 4. **Thresholds** (admins only) opens the configuration.
 
 ### Colours for open and acknowledged alerts
@@ -70,7 +73,7 @@ state (e.g. "Unreachable" in red) stays visible above it.
 2. **Default poll interval** for all devices set to "Default" (preset 5 minutes).
 3. **Intervals per group:** own interval for a group and its subgroups, e.g. 1 minute for the stage.
    The most specific group wins.
-4. **Notification:** recipients (empty = trap mail recipients), minimum severity, clear mail,
+4. **Notification** tab: recipients (empty = trap mail recipients), minimum severity, clear mail,
    throttling (at most one mail per alert every n minutes) and a maximum per hour. Several alerts of
    one device from one poll are sent in **one** mail.
 
@@ -81,7 +84,7 @@ state (e.g. "Unreachable" in red) stays visible above it.
 1. **Templates per device type** contain proven thresholds for typical AV devices. All templates are
    created on first start. **Apply** restores missing rules of a template, **Reset** restores its
    defaults.
-2. **Rules:** enable/disable, edit, copy, delete; **+ Rule** adds a new one.
+2. **Rules** tab: enable/disable, edit, copy, delete; **+ Rule** adds a new one.
 
 Per measurement only the rules with the most specific scope apply:
 **device** before **group** before **AV standard** before **device type** before **all devices**. A

@@ -8,6 +8,15 @@ async function launch(opts = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, locale: process.env.SHOT_LOCALE || 'de-DE', colorScheme: 'light', ...opts });
   const page = await ctx.newPage();
   page.on('pageerror', e => console.log('PAGEERR', e.message));
+  // Esc in einem geänderten Formular fragt seit v1.92 „Änderungen verwerfen?“ – für die Bilder verwerfen
+  const press = page.keyboard.press.bind(page.keyboard);
+  page.keyboard.press = async (key, o) => {
+    await press(key, o);
+    if (key !== 'Escape') return;
+    await page.waitForTimeout(150);
+    const b = await page.$('.modal-backdrop.ui-dlg .btn.danger-solid');
+    if (b) { await b.click(); await page.waitForTimeout(250); }
+  };
   return { browser, ctx, page };
 }
 // Markierungen: [{sel, n, label?, pad?}] -> roter Rahmen + nummerierter Kreis

@@ -65,7 +65,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await page.evaluate(() => { const w = document.querySelector('#win-devices'); if (!w.classList.contains('maximized')) document.querySelector('#win-dev-max').click(); });
   await page.fill('#dev-filter', 'Arbeitsplatz 5').catch(() => {});
   await page.waitForTimeout(500);
-  await page.locator('.dev-row', { hasText: /Arbeitsplatz 5|Workstation 5|Poste de travail 5/ }).first().click(); await page.waitForTimeout(500);
+  await page.locator('.dev-row:not(.side-dev-row)', { hasText: /Arbeitsplatz 5|Workstation 5|Poste de travail 5/ }).first().click(); await page.waitForTimeout(500);
   const tab = page.locator('.dev-tabs .help-tab').last();
   await tab.click(); await page.waitForSelector('.man-row'); await page.waitForTimeout(1200);
   await page.evaluate(() => { const b = document.querySelector('.dev-tabs'); b.scrollIntoView({ block: 'start' }); });
