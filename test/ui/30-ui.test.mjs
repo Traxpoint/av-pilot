@@ -799,7 +799,7 @@ describe("Weboberfläche im Browser", opt, () => {
     const pbase = `http://127.0.0.1:${proxy.address().port}${PFX}`;
     try {
       const admin = await setupAdmin({ ...app2, base: pbase });
-      await admin.put("/api/setup", { dismissed: true }); // Einrichtungsassistent nicht automatisch (UI-37)
+      await admin.put("/api/setup", { dismissed: true, done: { ports: true } }); // Einrichtungsassistent nicht automatisch (UI-37)
       const c = await admin.post("/api/connections", { id: "", name: "UI-Proxy-Telnet", protocol: "telnet", host: "127.0.0.1", port: dev.address().port, username: "", auth_method: "password", password: "", notes: "", post_login: [], forwards: [], allowed_groups: [] });
       assert.ok(c.status < 300, c.text);
       const page = await newPage();
@@ -906,7 +906,7 @@ describe("Weboberfläche im Browser", opt, () => {
     let app2 = await startApp();
     try {
       let admin = await setupAdmin(app2);
-      await admin.put("/api/setup", { dismissed: true }); // Einrichtungsassistent nicht automatisch (UI-37)
+      await admin.put("/api/setup", { dismissed: true, done: { ports: true } }); // Einrichtungsassistent nicht automatisch (UI-37)
       const g = (await admin.post("/api/user-groups", { name: "UI-Verzeichnis-Admins", admin: true })).json;
       await admin.put("/api/ldap/config", { enabled: false, server: "ad.example.test", port: 389, group_mapping_exact: [["Technik", g.id]] });
       await admin.put("/api/oidc", { enabled: false, issuer: "", client_id: "", group_mapping_exact: [["technik", g.id]] });
@@ -1321,7 +1321,7 @@ async function setupAdminApi() {
   const { login, client } = await import("../lib/harness.mjs");
   const r = await login(app.base, "admin", ADMIN_PASSWORD);
   apiAdmin = r.status === 200 ? client(app.base, r.json.token) : await setupAdmin(app);
-  if (r.status !== 200) await apiAdmin.put("/api/setup", { dismissed: true });
+  if (r.status !== 200) await apiAdmin.put("/api/setup", { dismissed: true, done: { ports: true } });
   return apiAdmin;
 }
 
