@@ -46,6 +46,9 @@ pub const STEPS: &[&str] = &[
 /// Schritte, die der Admin selbst abhaken kann (die übrigen erkennt die App).
 const MANUAL: &[&str] = &["welcome", "network", "ports", "extras"];
 
+/// Obergrenze für `seen_by` (älteste Einträge fallen heraus).
+const MAX_SEEN: usize = 500;
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Progress {
@@ -61,6 +64,9 @@ pub struct Progress {
     /// Port-Anpassungen gesehen und an den Geräten eingestellt: Kennung der
     /// Anpassungen zu diesem Zeitpunkt (neue Anpassung = Schritt wieder offen)
     pub ports_ack: Option<String>,
+    /// Admins, denen der Assistent schon einmal von selbst gezeigt wurde (am Konto,
+    /// nicht im Browser gespeichert: ein neuer Browser öffnet ihn nicht erneut)
+    pub seen_by: Vec<String>,
     pub updated_at: i64,
 }
 
@@ -106,6 +112,12 @@ pub fn note_backup_exported(dd: &Path) {
 pub fn apply(p: &mut Progress, body: &UpdateBody, user: &str) -> Result<(), String> {
     if let Some(d) = body.dismissed {
         p.dismissed = d;
+    }
+    if body.seen == Some(true) && !p.seen_by.iter().any(|u| u == user) {
+        if p.seen_by.len() >= MAX_SEEN {
+            p.seen_by.remove(0);
+        }
+        p.seen_by.push(user.to_string());
     }
     for (step, on) in &body.done {
         if !MANUAL.contains(&step.as_str()) {
@@ -436,6 +448,8 @@ pub struct UpdateBody {
     pub finished: Option<bool>,
     /// Fortschritt zurücksetzen (Assistent erscheint wieder)
     pub reset: Option<bool>,
+    /// der Assistent wurde dem angemeldeten Admin von selbst gezeigt
+    pub seen: Option<bool>,
 }
 
 /// PUT /api/setup – Fortschritt ändern (Admins).
@@ -617,6 +631,29 @@ mod tests {
         assert!(!p.dismissed);
         assert!(p.finished_at.is_none());
         assert_eq!(p.backup_exported_at, Some(42));
+    }
+
+    #[test]
+    fn seen_is_stored_per_account() {
+        let mut p = Progress::default();
+        let seen = UpdateBody {
+            seen: Some(true),
+            ..Default::default()
+        };
+        apply(&mut p, &seen, "anna").unwrap();
+        apply(&mut p, &seen, "anna").unwrap();
+        apply(&mut p, &seen, "ben").unwrap();
+        assert_eq!(p.seen_by, vec!["anna".to_string(), "ben".to_string()]);
+        // Zurücksetzen: Assistent erscheint allen wieder von selbst
+        let reset = UpdateBody {
+            reset: Some(true),
+            ..Default::default()
+        };
+        apply(&mut p, &reset, "anna").unwrap();
+        assert!(p.seen_by.is_empty());
+        // alte Datei ohne Feld lädt weiter
+        let old: Progress = serde_json::from_str(r#"{"dismissed":false,"done":[]}"#).unwrap();
+        assert!(old.seen_by.is_empty());
     }
 
     #[test]

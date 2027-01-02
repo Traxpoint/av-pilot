@@ -688,13 +688,23 @@ const UX = {
   // --- Einrichtungsassistent (Punkt 45): nur beim ersten Mal von selbst, Dringlichkeit je Schritt ---
   SETUP_PRIO: { welcome: "rec", admins: "req", backup: "req", devices: "req", mail: "rec", monitoring: "rec", network: "rec", traps: "opt", extras: "opt", ports: "rec" },
   setupData: null,
-  // true: Assistent jetzt von selbst zeigen (nur beim ersten Mal je Benutzer und Browser)
+  // true: Assistent jetzt von selbst zeigen (nur beim ersten Mal je Konto; seit 2.0.1
+  // am Server gespeichert, damit ein neuer Browser ihn nicht erneut öffnet)
   setupAuto(d) {
     UX.setupData = d;
     UX.renderHome();
-    const key = "avpilot_setup_seen_" + (S.username || "");
-    let seen = false;
-    try { seen = localStorage.getItem(key) === "1"; localStorage.setItem(key, "1"); } catch (_) { /* privat */ }
+    const me = S.username || "";
+    const seenBy = (d && d.progress && Array.isArray(d.progress.seen_by)) ? d.progress.seen_by : null;
+    let seen = !!(seenBy && seenBy.includes(me));
+    // Übernahme aus älteren Versionen: „gesehen“ stand nur im Browser
+    try { if (localStorage.getItem("avpilot_setup_seen_" + me) === "1") seen = true; } catch (_) { /* privat */ }
+    if (seenBy && !seenBy.includes(me)) {
+      api("/api/setup", { method: "PUT", json: { seen: true } }).catch(() => {});
+    }
+    if (!seenBy) {
+      // Server ohne seen_by (älter): wie bisher im Browser merken
+      try { localStorage.setItem("avpilot_setup_seen_" + me, "1"); } catch (_) { /* privat */ }
+    }
     return !seen;
   },
   setupOpen() {

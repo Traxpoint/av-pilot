@@ -7,7 +7,7 @@ Die Unit-Tests stehen direkt im Quelltext (`#[cfg(test)] mod tests` am Ende jede
 Sie laufen ohne Netz und ohne externe Dienste mit `cargo test --locked` (Stufe `unit`).
 Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Test im jeweiligen Modul.
 
-**Anzahl:** 387 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
+**Anzahl:** 388 Tests, davon 2 Interop-Tests, die nur mit einem net-snmp-Agenten laufen (Stufe `proto`).
 
 | Modul | Bereich | Tests |
 |---|---|---|
@@ -52,7 +52,7 @@ Der Testname beschreibt das geprüfte Verhalten; den genauen Ablauf zeigt der Te
 | [`platforms`](#platforms) | Hersteller-Plattformen: Crestron, AMX/SVSI, Lightware, Matrox | 7 |
 | [`ports`](#ports) |  | 12 |
 | [`rng`](#rng) | Systemzufall (getrandom) für Schlüssel, Salze, Nonces | 1 |
-| [`setup`](#setup) |  | 5 |
+| [`setup`](#setup) |  | 6 |
 | [`siem`](#siem) | SIEM-Export (Syslog/Webhook) | 2 |
 | [`snmp`](#snmp) | SNMP-Client v1/v2c/v3: BER, USM, RFC-3414-Testvektoren, Traps | 13 |
 | [`ssh_client`](#sshclient) | SSH-Client: Verbindungsaufbau, Bastion | 2 |
@@ -665,6 +665,7 @@ Datei: [`src/setup.rs`](../../src/setup.rs) –
 | `manual_steps_and_flags` | Einrichtungsassistent: nur Hinweis-Schritte von Hand abhakbar; Nicht-mehr-zeigen, Abschließen und Zurücksetzen |
 | `ports_step_needs_ack_of_current_changes` | Einrichtungsassistent: Schritt „Ports“ erledigt ohne Anpassung, sonst erst nach Bestätigung genau der aktuellen Anpassung |
 | `progress_file_roundtrip_and_export_note` | Einrichtungsassistent: Fortschritt in setup-wizard.json gespeichert und gelesen; Download einer Sicherung wird vermerkt |
+| `seen_is_stored_per_account` | Einrichtungsassistent: „schon gesehen“ je Admin-Konto am Server (kein Doppeleintrag), Zurücksetzen leert die Liste, alte Datei ohne Feld lädt |
 
 ## siem
 

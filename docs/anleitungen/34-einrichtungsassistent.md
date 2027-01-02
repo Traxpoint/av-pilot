@@ -8,9 +8,13 @@ Diese Anleitung steht auch in der App: **F1** → **Anleitungen** → *Einrichtu
 
 ## Wann erscheint der Assistent?
 
-- Nach dem Pflicht-Passwortwechsel (siehe [Anleitung 1](01-erste-anmeldung.md)) und danach bei jeder
-  Anmeldung eines Admins, bis die Einrichtung **abgeschlossen** ist oder ein Admin **Nicht mehr automatisch
-  anzeigen** wählt. Beides gilt für alle Admins.
+- Von selbst **einmal je Admin-Konto**: nach dem Pflicht-Passwortwechsel (siehe
+  [Anleitung 1](01-erste-anmeldung.md)) bzw. bei der ersten Anmeldung eines weiteren Admins. AV Pilot merkt
+  sich das am Konto, ein anderer Browser oder Rechner öffnet ihn also nicht erneut.
+- Danach zeigt die **Startseite** die offenen Schritte mit **Einrichtung fortsetzen**, bis die Einrichtung
+  **abgeschlossen** ist oder ein Admin **Nicht mehr automatisch anzeigen** wählt. Beides gilt für alle Admins.
+- Nach einer neuen **automatischen Port-Anpassung** öffnet er sich einmal mit dem Schritt *Ports der Dienste*,
+  bis ein Admin sie bestätigt.
 - Jederzeit über **Einstellungen** (Zahnrad) → **Weitere Einstellungen in der App** → **Einrichtungsassistent**.
 - Benutzer ohne Admin-Rechte sehen den Assistenten nie.
 
@@ -31,7 +35,7 @@ Diese Anleitung steht auch in der App: **F1** → **Anleitungen** → *Einrichtu
    - **Lizenz** (nur als App): AV Pilot ist lizenzfrei, der Align Controller braucht nach der Testphase
      seine eigene Lizenz.
 3. Schritte ohne erkennbaren Zustand (Rahmenbedingungen, Netzwerk, Dauerbetrieb) **haken Sie selbst ab**.
-4. **Später** schließt den Assistenten; bei der nächsten Anmeldung erscheint er wieder.
+4. **Später** schließt den Assistenten; die Startseite zeigt die offenen Schritte weiter an.
 5. **Nicht mehr automatisch anzeigen**.
 6. **Weiter** / **Zurück**; im letzten Schritt *Fertig* steht die Übersicht und **Einrichtung abschließen**.
 

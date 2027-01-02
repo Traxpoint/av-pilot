@@ -8,8 +8,13 @@ This guide is also in the app: **F1** → **Guides** → *Setup wizard*.
 
 ## When does the wizard appear?
 
-- After the mandatory password change (see [guide 1](01-first-sign-in.md)) and then at every admin sign-in
-  until setup is **finished** or an admin chooses **Do not show automatically**. Both apply to all admins.
+- By itself **once per admin account**: after the mandatory password change (see
+  [guide 1](01-first-sign-in.md)) or at the first sign-in of a further admin. AV Pilot remembers this with the
+  account, so another browser or computer does not open it again.
+- After that the **start page** shows the open steps with **Continue setup** until setup is **finished** or an
+  admin chooses **Do not show automatically**. Both apply to all admins.
+- After a new **automatic port adjustment** it opens once at the step *Ports of the services* until an admin
+  confirms it.
 - At any time via **Settings** (gear) → **More settings in the app** → **Setup wizard**.
 - Users without admin rights never see the wizard.
 
@@ -30,7 +35,7 @@ This guide is also in the app: **F1** → **Guides** → *Setup wizard*.
    - **Licence** (app only): AV Pilot needs no licence, the Align Controller needs its own licence after
      the trial period.
 3. **Tick yourself** steps whose state cannot be detected (operating conditions, network, 24/7 operation).
-4. **Later** closes the wizard; it appears again at the next sign-in.
+4. **Later** closes the wizard; the start page keeps showing the open steps.
 5. **Do not show automatically**.
 6. **Next** / **Back**; the last step *Done* shows the overview and **Finish setup**.
 
