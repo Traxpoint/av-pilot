@@ -199,7 +199,7 @@ describe("Nutzerführung im Browser", opt, () => {
     await page.context().close();
   });
 
-  test("UI-54 Führung: Assistent kommt nur beim ersten Mal von selbst, Startseite erinnert; Hilfe passend zur Stelle; Sicherung mit Empfehlung; Verbindung duplizieren; Schwellwerte in Reitern", async () => {
+  test("UI-54 Führung: Assistent kommt nur beim ersten Mal je Konto von selbst (auch in neuem Browser), Startseite erinnert; Hilfe passend zur Stelle; Sicherung mit Empfehlung; Verbindung duplizieren; Schwellwerte in Reitern", async () => {
     await admin.put("/api/setup", { reset: true });
     await admin.put("/api/setup", { done: { ports: true } }); // sonst öffnet eine Port-Anpassung den Assistenten bei jeder Anmeldung
     const page = await newPage("de-DE");
@@ -211,6 +211,14 @@ describe("Nutzerführung im Browser", opt, () => {
     await page.reload();
     await page.waitForSelector("#welcome .ov-setup");
     assert.ok(await page.locator("#modal-setup.hidden").count(), "Assistent öffnet sich erneut von selbst");
+    // „gesehen“ steht am Konto: auch ein neuer Browser öffnet ihn nicht erneut (seit 2.0.1)
+    assert.ok((await admin.get("/api/setup")).json.progress.seen_by.includes("admin"), "„gesehen“ nicht am Konto gespeichert");
+    const other = await newPage("de-DE");
+    await uiLogin(other);
+    await other.waitForSelector("#welcome .ov-setup");
+    await other.waitForTimeout(500);
+    assert.ok(await other.locator("#modal-setup.hidden").count(), "Assistent öffnet sich in einem neuen Browser erneut");
+    await other.context().close();
     await page.click("#welcome .ov-setup button");
     await page.waitForSelector("#modal-setup:not(.hidden)");
     await page.keyboard.press("Escape");

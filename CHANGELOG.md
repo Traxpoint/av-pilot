@@ -6,6 +6,10 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
+## [2.0.1](https://github.com/Traxpoint/av-pilot/releases/tag/v2.0.1) – 2027-01-02
+
+- **Einrichtungsassistent merkt sich „schon gesehen“ am Konto statt im Browser:** Er öffnet sich für jedes Admin-Konto nur einmal von selbst, auch wenn sich der Admin später in einem anderen Browser oder an einem anderen Rechner anmeldet. Bisher im Browser gespeicherte Angaben werden übernommen; „Zurücksetzen“ lässt ihn wieder allen erscheinen. Anleitung 34 und F1-Hilfe (alle elf Sprachen) beschreiben jetzt das Verhalten seit 1.93 (einmal von selbst, danach Hinweis auf der Startseite). / **Setup wizard remembers "already seen" with the account instead of the browser:** it opens by itself only once per admin account, also when the admin later signs in from another browser or computer. What older versions stored in the browser is taken over; "Reset" shows it to everyone again. Guide 34 and the F1 help (all eleven languages) now describe the behaviour since 1.93 (once by itself, then a note on the start page).
+
 ## [2.0.0](https://github.com/Traxpoint/av-pilot/releases/tag/v2.0.0) – 2027-01-02
 
 First public release / Erstes öffentliches Release
