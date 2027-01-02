@@ -52,9 +52,11 @@ Darüber stehen die letzten Werte: Zustand, Zeit der letzten Prüfung, `sysUpTim
   `MONITORING_RAW_DAYS`, siehe [Konfiguration](../referenz/konfiguration.md)).
 - Der letzte Zustand bleibt über einen Neustart der App erhalten.
 - Benutzer ohne Admin-Recht sehen Zustand und Verlauf ebenfalls, können aber nichts ändern.
-- E-Mails verschickt AV Pilot bei eingehenden **SNMP-Traps**, die das Gerät selbst meldet
-  (z. B. `linkDown`, `coldStart`). Einen Ausfall, den nur die Abfrage bemerkt, sehen Sie im Status
-  und im Verlauf. Wie Sie Traps und E-Mail einrichten, zeigt [Anleitung 6](06-traps-und-email.md).
+- Fällt ein überwachtes Gerät aus, öffnet AV Pilot einen Alarm **Gerät nicht erreichbar** (in der
+  Alarmliste und auf der Statusanzeige). Per E-Mail kommt er, sobald Sie unter **Schwellwerte** die
+  Alarm-Mails einschalten ([Anleitung 11](11-schwellwerte-und-alarme.md)). Meldungen, die das Gerät
+  selbst schickt (**SNMP-Traps** wie `linkDown`, `coldStart`), richten Sie in
+  [Anleitung 6](06-traps-und-email.md) ein.
 
 ---
 [← 4 · Discovery](04-discovery-snmp.md) · [Handbuch](../README.md) · Weiter: [6 · Traps und E-Mail →](06-traps-und-email.md)

@@ -44,7 +44,7 @@ src/
 ├── snmp.rs            SNMP v1/v2c/v3 (BER, USM, Traps)
 ├── av.rs              AV-Erkennung (mDNS, SAP, QDP, OUI)
 ├── devices.rs         Geräte-Inventar, Polling, Trap-Empfänger
-├── monitoring.rs      Monitoring-Datenbank (SQLite): Verlauf, Verdichtung, Aufbewahrung, Wartung
+├── monitoring.rs      Überwachungsdatenbank (SQLite): Verlauf, Verdichtung, Aufbewahrung, Wartung
 ├── tftp.rs            TFTP-Server (Firmware)
 ├── sftp_server.rs     SFTP-Server (Firmware, russh)
 ├── netif.rs           Netzwerkschnittstellen

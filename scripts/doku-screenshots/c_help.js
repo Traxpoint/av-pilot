@@ -53,11 +53,13 @@ async function idByText(page, scope, key, id, pick = 'first') {
   const tab = async (k) => { const l = await T(page, k); await page.locator('.dev-tabs .help-tab', { hasText: l }).click(); await page.waitForTimeout(600); };
   await page.click('#btn-dev-new'); await page.waitForTimeout(400);
   await page.fill('#dv-name', 'Verstärker Bühne links'); await page.fill('#dv-host', '10.10.1.40'); await page.fill('#dv-group', 'Halle 1/Bühne');
-  await mark(page, [{ sel: '#btn-dev-new', n: 1 }, { sel: '#dv-name', n: 2, side: 'l' }, { sel: '#dv-host', n: 3, side: 'r' }, { sel: '#dv-group', n: 4, side: 'l' }, { sel: '.dev-std-grid', n: 5, side: 'l' }, { sel: '.dev-actions .btn.primary', n: 6, side: 'l' }]);
+  await mark(page, [{ sel: '#btn-dev-new', n: 1 }, { sel: '#dv-name', n: 2, side: 'l' }, { sel: '#dv-host', n: 3, side: 'r' }, { sel: '#dv-group', n: 4, side: 'l' }, { sel: '.ux-std-details > summary', n: 5, side: 'l' }, { sel: '.dev-actions .btn.primary', n: 6, side: 'l' }]);
   await shot(page, 'dev-new'); await unmark(page);
-  await page.locator('.dev-row', { hasText: 'Stagebox Dante 32' }).first().click(); await page.waitForTimeout(500);
-  await mark(page, [{ sel: '.dev-row.active', n: 1, side: 'l' }, { sel: '.dev-std-info', n: 2, side: 'tl' }, { sel: '.dev-tabs', n: 3, side: 'tl' }]);
+  await page.locator('.dev-row:not(.side-dev-row)', { hasText: 'Stagebox Dante 32' }).first().click(); await page.waitForTimeout(500);
+  { const b = await page.$('.modal-backdrop.ui-dlg .btn.danger-solid'); if (b) { await b.click(); await page.waitForTimeout(300); await page.locator('.dev-row:not(.side-dev-row)', { hasText: 'Stagebox Dante 32' }).first().click(); await page.waitForTimeout(500); } }
+  await mark(page, [{ sel: '.dev-row.active:not(.side-dev-row)', n: 1, side: 'l' }, { sel: '.dev-std-info', n: 2, side: 'tl' }, { sel: '.dev-tabs', n: 3, side: 'tl' }]);
   await shot(page, 'tree'); await unmark(page);
+  await page.click('.dev-view-note .btn'); await page.waitForTimeout(500);
   await tab('dev.tab.snmp');
   await mark(page, [{ sel: '.dev-tab-body input[type=checkbox]', n: 1, side: 'l', pad: 3 }, { sel: '#dv-snmp-ver', n: 2, side: 'l' }, { sel: '.dev-tab-body .secret-wrap', n: 3, side: 'l' }, { sel: '#dv-snmp-iv', n: 4, side: 'r' }, { sel: '.dev-actions .btn.primary', n: 5, side: 'l' }, { sel: '.dev-actions .btn:nth-child(2)', n: 6, side: 'b' }]);
   await shot(page, 'snmp'); await unmark(page);
@@ -69,7 +71,8 @@ async function idByText(page, scope, key, id, pick = 'first') {
   await tab('dev.tab.monitor');
   await page.evaluate(() => { const b = document.querySelector('.dev-detail-pane'); b.scrollTop = b.scrollHeight; });
   await page.locator('.dev-hist button', { hasText: '7 d' }).click(); await page.waitForTimeout(800);
-  await mark(page, [{ sel: '#dv-mon-tcp', n: 1, side: 'l' }, { sel: '#dv-mon-iv', n: 2, side: 'r' }, { sel: '.dev-hist-head', n: 3, side: 'l' }, { sel: '.dev-actions .btn.primary', n: 4, side: 'l' }]);
+  await page.evaluate(() => { const m = document.querySelector('.dev-metrics'); if (m) m.style.display = 'none'; const f = document.querySelector('#dv-mon-tcp'); if (f) f.scrollIntoView({ block: 'start' }); });
+  await mark(page, [{ sel: '#dv-mon-tcp', n: 1, side: 'l' }, { sel: '#dv-mon-iv', n: 2, side: 'r' }, { sel: '.dev-hist .dev-hist-head', n: 3, side: 'l' }, { sel: '.dev-actions .btn.primary', n: 4, side: 'l' }]);
   await shot(page, 'monitor'); await unmark(page);
   await page.click('#btn-dev-traps'); await page.waitForTimeout(600);
   await mark(page, [{ sel: '#btn-dev-traps', n: 1 }, { sel: '#btn-trap-settings', n: 2, side: 'r' }]);
@@ -115,7 +118,7 @@ async function idByText(page, scope, key, id, pick = 'first') {
   await mark(page, [{ sel: '#smtp-host', n: 1, side: 'l' }, { sel: '#smtp-sec', n: 2, side: 'l' }, { sel: '#smtp-pass', n: 3, side: 'r' }, { sel: '#btn-smtp-save', n: 4, side: 'l' }, { sel: '#btn-smtp-test', n: 5, side: 'r' }]);
   await shot(page, 'smtp'); await unmark(page);
   await page.evaluate(() => document.querySelector('#sec-users-details').scrollIntoView({ block: 'start' })); await page.waitForTimeout(400);
-  await mark(page, [{ sel: '#btn-new-user-sec', n: 1, side: 'l' }, { sel: '#btn-group-create', n: 2, side: 'l' }]);
+  await mark(page, [{ sel: '#btn-new-user-sec', n: 1, side: 'l' }, { sel: '#btn-group-create', n: 2, side: 'r' }]);
   await shot(page, 'users'); await unmark(page);
   await page.click('#btn-new-user-sec'); await page.waitForTimeout(500);
   await page.fill('#nu-name', 'techniker2'); await page.fill('#nu-pass', 'Techniker-2026'); await page.fill('#nu-pass2', 'Techniker-2026');
@@ -127,7 +130,7 @@ async function idByText(page, scope, key, id, pick = 'first') {
   const b2 = await launch({ locale });
   await login(b2.page, 'techniker', 'Techniker-2026');
   await b2.page.click('#btn-devices'); await b2.page.waitForSelector('#win-devices:not(.hidden)'); await b2.page.waitForTimeout(700);
-  await b2.page.locator('.dev-row', { hasText: 'Stagebox Dante 32' }).first().click(); await b2.page.waitForTimeout(500);
+  await b2.page.locator('.dev-row:not(.side-dev-row)', { hasText: 'Stagebox Dante 32' }).first().click(); await b2.page.waitForTimeout(500);
   await mark(b2.page, [{ sel: '#dev-ro-note', n: 1, side: 'l' }]);
   await shot(b2.page, 'readonly'); await b2.browser.close();
 })();

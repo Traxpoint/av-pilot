@@ -13,7 +13,7 @@ const loc = require('./lib').LOCALES[lang];
 const sfx = lang === 'de' ? '' : `-${lang}`;
 const HELP = path.resolve(__dirname, '../../static/help', lang) + '/';
 const PASS = 'Demo-Sicherung-2026';
-const NOTE = { de: 'vor Update auf 1.54', en: 'before update to 1.54', fr: 'avant la mise à jour 1.54' }[lang] || require('./bildtexte').bt(lang, 'misc').bk_note;
+const NOTE = { de: 'vor Update auf 2.1', en: 'before update to 2.1', fr: 'avant la mise à jour 2.1' }[lang] || require('./bildtexte').bt(lang, 'misc').bk_note;
 (async () => {
   const r = await (await fetch(BASE + 'api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'admin', password: 'AvPilot-Demo-2026' }) })).json();
   const { browser, page } = await launch({ locale: loc });

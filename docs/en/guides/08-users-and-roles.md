@@ -16,6 +16,9 @@ group exists from the start.
 
 **Grant admin rights** / **Revoke admin rights** switches the admin right of an existing group on or off;
 the bin at the top right of the card deletes the group. The app protects the last active admin from being locked out.
+**Allow acknowledging** gives a group the right to acknowledge alerts (alert list and status display)
+without its members being admins, e.g. for the shift lead of a control room; **Disallow acknowledging**
+takes it away again ([guide 31](31-status-display.md#acknowledging-alerts-on-the-status-display)).
 
 ## Create a user
 

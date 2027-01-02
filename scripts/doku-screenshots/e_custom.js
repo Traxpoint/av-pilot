@@ -64,6 +64,7 @@ const SIM = process.env.SIM_IP || '127.0.0.10';
     await page.click('#btn-disc-import'); await page.waitForTimeout(1500);
     await page.evaluate(() => document.querySelector('#win-dev-close').click());
     await page.click('#btn-devices'); await page.waitForSelector('#win-devices:not(.hidden)'); await page.waitForTimeout(800);
+    await page.click('#dev-tab-devices'); await page.waitForTimeout(600);
     await page.selectOption('#dev-groupby', 'standard'); await page.waitForTimeout(600);
     await page.locator('#win-devices .dev-row').filter({ hasText: SIM }).first().click(); await page.waitForTimeout(800);
     await mark(page, [{ sel: '.dev-std-info', n: 1, side: 'l' }]);

@@ -25,9 +25,9 @@ is also in the app: **F1** → **Guides** → *Certificate authority*.
 - **Backup**: `/data/ca` is always part of the [full backup](22-backup-and-update.md); in addition
   there is a separate, encrypted **CA backup** (see below). If the CA is lost, it must be created again
   and its new root certificate distributed to all workstations.
-- **Active-active** (since v1.71): each node gets its own intermediate CA under the same root; the
+- **Active-active**: each node gets its own intermediate CA under the same root; the
   nodes verify each other against the root (see below). Private keys never leave the nodes.
-- **Revocation** (since v1.71): certificates and intermediate CAs can be revoked; AV Pilot publishes
+- **Revocation**: certificates and intermediate CAs can be revoked; AV Pilot publishes
   revocation lists (CRL).
 
 ## Create the CA
@@ -41,7 +41,7 @@ is also in the app: **F1** → **Guides** → *Certificate authority*.
 4. **Allowed networks and domains**, one entry per line: networks as `10.0.0.0/8` or a single
    address, domains as `company.local` (covers the domain and all subdomains). Prefilled with the
    private networks and local domains. Empty = no restriction (not recommended, AV Pilot asks).
-5. **Use a certificate of this CA for the web interface** – AV Pilot issues itself a certificate for
+5. **Use a certificate of this CA for the AV Pilot web interface** – AV Pilot issues itself a certificate for
    all its addresses within the name constraints and loads it without a restart. It is checked hourly
    and renewed when addresses change or it expires within 30 days. If `TLS_CERT`/`TLS_KEY` are set,
    that certificate takes precedence.

@@ -393,7 +393,7 @@
   },
   "misc": {
    "cstd_desc": "Řadič videostěny (proprietární protokol, TCP 7000)",
-   "bk_note": "před aktualizací na 1.54",
+   "bk_note": "před aktualizací na 2.1",
    "man_title": "Průvodce API",
    "empty": "prázdné"
   },
@@ -793,7 +793,7 @@
   },
   "misc": {
    "cstd_desc": "Videovægscontroller (proprietær protokol, TCP 7000)",
-   "bk_note": "før opdatering til 1.54",
+   "bk_note": "før opdatering til 2.1",
    "man_title": "API-vejledning",
    "empty": "tom"
   },
@@ -1193,7 +1193,7 @@
   },
   "misc": {
    "cstd_desc": "Controlador de videowall (protocolo propietario, TCP 7000)",
-   "bk_note": "antes de actualizar a 1.54",
+   "bk_note": "antes de actualizar a 2.1",
    "man_title": "Guía de la API",
    "empty": "vacío"
   },
@@ -1593,7 +1593,7 @@
   },
   "misc": {
    "cstd_desc": "Videoseinäohjain (oma protokolla, TCP 7000)",
-   "bk_note": "ennen päivitystä versioon 1.54",
+   "bk_note": "ennen päivitystä versioon 2.1",
    "man_title": "API-opas",
    "empty": "tyhjä"
   },
@@ -1993,7 +1993,7 @@
   },
   "misc": {
    "cstd_desc": "Controller videowall (protocollo proprietario, TCP 7000)",
-   "bk_note": "prima dell'aggiornamento a 1.54",
+   "bk_note": "prima dell'aggiornamento a 2.1",
    "man_title": "Guida API",
    "empty": "vuoto"
   },
@@ -2393,7 +2393,7 @@
   },
   "misc": {
    "cstd_desc": "Kontroler ściany wideo (protokół zastrzeżony, TCP 7000)",
-   "bk_note": "przed aktualizacją do 1.54",
+   "bk_note": "przed aktualizacją do 2.1",
    "man_title": "Przewodnik po API",
    "empty": "puste"
   },
@@ -2793,7 +2793,7 @@
   },
   "misc": {
    "cstd_desc": "Videoväggsstyrenhet (proprietärt protokoll, TCP 7000)",
-   "bk_note": "före uppdatering till 1.54",
+   "bk_note": "före uppdatering till 2.1",
    "man_title": "API-guide",
    "empty": "tom"
   },
@@ -3193,7 +3193,7 @@
   },
   "misc": {
    "cstd_desc": "Videowandcontroller (eigen protocol, TCP 7000)",
-   "bk_note": "vóór update naar 1.54",
+   "bk_note": "vóór update naar 2.1",
    "man_title": "API-handleiding",
    "empty": "leeg"
   },

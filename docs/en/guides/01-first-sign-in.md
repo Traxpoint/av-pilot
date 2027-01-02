@@ -46,9 +46,20 @@ After that, admins see the **setup wizard** with the first steps for operation
 4. **Question mark**: built-in help with illustrated guides (key **F1**).
 5. Sidebar **filter** (key **/**): find connections by name or address.
 
-The other icons are key (SSH keys), lightning (macros, scripts & Multi-Exec: library and running on
-several devices), drive (firmware store) and archive (export and backup). All icons and shortcuts are listed in
-[usage](../usage.md). Top right you choose light, dark or the system setting.
+The other icons are key (SSH keys and certificate authorities), lightning (macros, scripts &
+Multi-Exec: library and running on several devices), drive (firmware store and installation), archive
+(backup and export), and for admins also scroll (logging) and gear (settings). All icons and shortcuts
+are listed in [usage](../usage.md).
+
+On the right is the **user menu** (person icon with your name): appearance light, dark or like OS,
+language, accessibility mode and **My account** (password, 2FA) ([guide 30](30-personal-settings.md)). At the far
+right, **Log out** (red) signs you out.
+
+## Built-in help
+
+**F1** or the question mark opens the built-in manual with the tabs **Guides** (these guides with
+pictures) and **Reference**, in the interface language (your own choice in the user menu, otherwise
+the browser language). The **About** tab shows version, build date and license.
 
 ---
 [← Manual](../README.md) · Next: [2 · Create a connection →](02-create-connection.md)

@@ -23,5 +23,22 @@
 The interface only uses widely supported standards (ES2020, Flexbox/Grid, WebSocket, Canvas). If
 the Clipboard API is unavailable (it requires HTTPS or `localhost`), a fallback dialog is shown.
 
+## Migrating from SSH Pilot Web
+
+With v1.30.0 the image, binary and repo names changed (`sshpilot-web` → `av-pilot`,
+`Traxpoint/ssh-web-pilot` → `Traxpoint/av-pilot`; old GitHub links are redirected).
+The data format in `/data` is unchanged, AV Pilot reads it directly.
+
+- **Docker:** stop the old container and start AV Pilot with the **existing volume**,
+  e.g. `docker run -d --name av-pilot -p 8080:8080 -v sshpilot-data:/data av-pilot:<version>`.
+- **Align Controller:** because the image name is new, the controller may create AV Pilot as a new
+  app with an empty volume. First export an (encrypted) archive under *Archive* in the old app,
+  install AV Pilot, import the archive there and remove the old app.
+- **Still accepted:** old exports and encrypted archives (`sshpilot-export`, `sshpilot-enc-v1`),
+  the environment variable `SSHPILOT_TOKEN` (new: `AVPILOT_TOKEN`) and browser settings
+  (taken over on first visit).
+- **Changed:** SIEM messages carry the app name `av-pilot` (adjust SIEM filters if needed),
+  new 2FA enrolments show up as "AV Pilot"; existing authenticator entries keep working.
+
 ---
 [← Back to the manual](README.md)

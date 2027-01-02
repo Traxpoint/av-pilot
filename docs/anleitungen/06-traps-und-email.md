@@ -70,7 +70,7 @@ Etwas weiter unten auf derselben Seite:
 ## Schritt 3: E-Mail-Server einrichten
 
 Die Verbindung zum Mailserver ist keine Trap-Einstellung, sondern eine allgemeine Einstellung. Sie
-steht unter **Sicherheit → E-Mail-Server (SMTP)** (Schild-Symbol oben rechts, nur Admins) oder
+steht unter **Sicherheit → E-Mail-Server (SMTP)** (Schild-Symbol in der Symbolleiste, nur Admins) oder
 direkt über den Knopf **E-Mail-Server** in den Trap-Einstellungen.
 
 ![Sicherheit → E-Mail-Server](../bilder/15c-email-server.png)

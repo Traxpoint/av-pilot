@@ -3,12 +3,12 @@
 Technische Details zu Inventar, Erkennung, Traps und Überwachungsdatenbank. Die Bedienung zeigen die [Anleitungen](../README.md#anleitungen).
 
 
-Ab v1.29.0 erkennt die Discovery AV-Geräte genauer und übernimmt sie in ein **Geräte-Inventar**
+Die Discovery erkennt AV-Geräte und übernimmt sie in ein **Geräte-Inventar**
 für die Überwachung. Admins legen Geräte an, ändern und löschen sie; alle anderen angemeldeten
 Benutzer sehen Baum, Status, Verlauf und Traps **nur lesend** – ohne SNMP-Tab, Zugangsdaten,
 SNMPv3-Benutzer, Einstellungen und Datenbank-Wartung (serverseitig durchgesetzt).
 
-**Feste Obergrenze: 500 Geräte** (seit v1.73.0, `devices::MAX_DEVICES`, absichtlich nicht
+**Feste Obergrenze: 500 Geräte** (`devices::MAX_DEVICES`, absichtlich nicht
 konfigurierbar). Grund: Lastmessung 2026-12 – ab etwa 1000–2000 SNMP-Geräten werden Controller und
 Oberfläche knapp (`GET /api/devices` > 30 s bei 2000). Durchgesetzt im Server für `POST /api/devices`
 (400 `{"error":"device_limit"}`), `POST /api/devices/import` (neue Geräte über der Grenze werden
@@ -87,7 +87,7 @@ werden nie gekürzt; dann sind nur neue Geräte gesperrt, beim Start steht eine 
   Firmware-Wechsel schreibt AV Pilot ins App-Log (`device.firmware`). Getestet ist das bisher nur mit
   simulierten Geräten nach den Hersteller-Dokumentationen.
 
-  **Weitere Standards** (seit v1.78): die Option **Weitere Standards erkennen** (standardmäßig an)
+  **Weitere Standards**: die Option **Weitere Standards erkennen** (standardmäßig an)
   hört PTP und PosiStageNet mit, schickt je einmal (bei kurzer Scandauer zweimal) eine WS-Discovery-,
   SSDP-, KNX- und PJLink-Suche und fragt je Host PJLink (TCP 4352), VISCA (UDP 52381) und Ember+
   (TCP 9000) ab – wie bei den Codecs bei bis zu 256 Zielen alle, sonst nur die Hosts, die sich gemeldet
@@ -98,13 +98,13 @@ werden nie gekürzt; dann sind nur neue Geräte gesperrt, beim Start steht eine 
   PSN und MVR-xchange → **Licht**. PTP-Ports 319/320 sind privilegiert: ohne Root bzw.
   `CAP_NET_BIND_SERVICE` (im .deb/.rpm-Dienst gesetzt) bleibt das PTP-Mithören still aus.
 
-  **AMX SVSI** (seit v1.78): AV Pilot hört zusätzlich die SVSI-Discovery-Pakete (UDP 50019,
+  **AMX SVSI**: AV Pilot hört zusätzlich die SVSI-Discovery-Pakete (UDP 50019,
   239.254.12.16) mit, wertet die XML-Antwort des Windowing Processors (N3510) aus, leitet das Modell
   aus dem Anfang der Seriennummer ab (z. B. `N2412A-1492000011` → N2412A) und fragt in der Überwachung
   nach kurzer Pause ein zweites Mal, wenn Port 50002 gerade von einer Mediensteuerung belegt ist (der
   Port nimmt nur eine Verbindung an).
 
-  **Versionen und Varianten** (seit v1.81): Zu vielen Standards zeigt AV Pilot zusätzlich die Version
+  **Versionen und Varianten**: Zu vielen Standards zeigt AV Pilot zusätzlich die Version
   bzw. Variante – in der Discovery und am Gerät als Zusatz im Standard-Abzeichen (Tooltip mit Quelle),
   in den Stammdaten unter „Versionen/Varianten“. Ermittelt wird nur, was die Geräte ohnehin melden:
 
@@ -125,7 +125,7 @@ werden nie gekürzt; dann sind nur neue Geräte gesperrt, beim Start steht eine 
   Beim Hinzufügen bzw. erneuten Übernehmen eines Geräts ersetzen neue Angaben eines Standards die alten,
   andere Standards bleiben. Getestet mit simulierten Geräten (`variant_sim.py`), nicht mit echter Hardware.
 
-  **Eigene AV-Standards** (seit v1.42, Stern-Symbol über dem Baum, nur Admins): Name, Beschreibung,
+  **Eigene AV-Standards** (Stern-Symbol über dem Baum, nur Admins): Name, Beschreibung,
   Icon/Farbe, optional Gerätetyp und Erkennungsmerkmale – TCP-Ports, mDNS-Diensttypen, MAC-Präfixe,
   Stichwörter (Banner, sysDescr, mDNS-Name, Modell), sysObjectID-Präfixe und bis zu zwei HTTP(S)-Abfragen
   mit Kennung im Antwortkopf/-inhalt; Modus „ein Merkmal genügt“ oder „alle Merkmalsarten“. Keine
@@ -178,7 +178,7 @@ werden nie gekürzt; dann sind nur neue Geräte gesperrt, beim Start steht eine 
   `data/devices/secrets.json` (Team-Masterschlüssel, AAD = Geräte-ID) gespeichert, nie
   angezeigt und nie protokolliert. Zugangsdaten im Discovery-Dialog gelten nur für den Scan.
 
-## Fenster Geräte & Überwachung und Status-Punkte (seit v1.47)
+## Fenster Geräte & Überwachung und Status-Punkte
 
 - **Eigenes Fenster statt Dialog:** Geräte & Überwachung öffnet als nicht-modales Fenster über dem
   Arbeitsbereich; Seitenleiste, Verbindungen und Terminals bleiben bedienbar. Titelleiste ziehen
@@ -188,8 +188,7 @@ werden nie gekürzt; dann sind nur neue Geräte gesperrt, beim Start steht eine 
   Maximiert-Zustand und zuletzt gewählter Reiter bleiben im Browser gespeichert
   (`localStorage` `avpilot_win_devices`, `avpilot_win_devices_tab`). Unter 760 px Breite ist das
   Fenster immer maximiert. Öffnen Sie aus dem Fenster eine Verbindung, wird es minimiert.
-- **Reiter Discovery** (nur Admins): die frühere Netzwerk-Discovery; der Radar-Knopf in der
-  Symbolleiste ist entfallen. Übernommene Geräte erscheinen sofort im Reiter Geräte.
+- **Reiter Discovery** (nur Admins): die Netzwerk-Discovery. Übernommene Geräte erscheinen sofort im Reiter Geräte.
 - **Status-Punkt = Verfügbarkeit:** grün = erreichbar, rot = nicht erreichbar, grau = noch nicht
   geprüft, nur Ring = letzte Prüfung veraltet (älter als das Dreifache des Prüfintervalls, mindestens
   3 Minuten). Der Tooltip nennt Zeitpunkt und Art der Prüfung (SNMP, API, TCP, Erreichbarkeit).
@@ -204,7 +203,7 @@ werden nie gekürzt; dann sind nur neue Geräte gesperrt, beim Start steht eine 
 
 ## Schwellwerte und Alarme
 
-Ab v1.36.0 wertet AV Pilot die per SNMP gesammelten Messwerte gegen Schwellen aus
+AV Pilot wertet die per SNMP gesammelten Messwerte gegen Schwellen aus
 (Bedienung: [Anleitung 11](../anleitungen/11-schwellwerte-und-alarme.md)).
 
 | Messgröße | Quelle (MIB) | Einheit |
@@ -259,7 +258,7 @@ Controller abgestürzte Container nicht zuverlässig neu startet, überwacht sic
   Lebenszeichen, wird er protokolliert und neu gestartet. Sperren bleiben nach einem Panic nutzbar.
   Eine einzelne Geräteabfrage dauert höchstens 120 s. Scheitert das Binden des Trap-Ports, wird es
   alle 30 s erneut versucht.
-- **Health-Prüfung:** `GET /healthz` (ausführlich, 503 bei Störung; der Docker-HEALTHCHECK nutzt die einfache Lebendprüfung `GET /health`, seit v1.68.1 über `av-pilot healthcheck` statt curl) prüft Geräteabfrage,
+- **Health-Prüfung:** `GET /healthz` (ausführlich, 503 bei Störung; der Docker-HEALTHCHECK nutzt die einfache Lebendprüfung `GET /health` über `av-pilot healthcheck`) prüft Geräteabfrage,
   Trap-Empfänger, beide Datenbanken, Speicherplatz, Uhr, Neustarts von Tasks und Heartbeat. Admins
   sehen den Systemzustand oben in der Datenbank-Ansicht (`GET /api/health`).
 - **Selbst-Alarm:** Ist eine Prüfung länger als 60 s schlecht, geht eine Mail an die
@@ -273,7 +272,7 @@ Controller abgestürzte Container nicht zuverlässig neu startet, überwacht sic
   2 min gegen `CLOCK_NTP_SERVER` (SNTP) bzw. den `Date`-Header der Heartbeat-URL. Bei einer
   unplausiblen Uhr oder einem Sprung über 1 h setzt die DB-Wartung einmal aus, damit keine Daten
   anhand einer falschen Zeit gelöscht werden. **NTP am Align Controller einschalten.**
-- **Zustellung mit Wiederholung (seit v1.39):** Alarm-, Trap- und Systemmeldungen laufen über eine
+- **Zustellung mit Wiederholung:** Alarm-, Trap- und Systemmeldungen laufen über eine
   Warteschlange (Tabelle `outbox` in `monitoring.db`). Scheitert die Zustellung, wird sie nach 30 s,
   1, 2, 5, 10, 15, 30 min und danach stündlich wiederholt, bis die eingestellte Frist (Standard 24 h)
   abgelaufen ist; die Warteschlange übersteht Neustarts. Verspätete Meldungen tragen einen Hinweis
@@ -288,13 +287,13 @@ Controller abgestürzte Container nicht zuverlässig neu startet, überwacht sic
   Stundenwerte (7 Tage bleiben) bis auf 90 % der Grenze; Ereignis `monitoring.size_trim`. Anzeige in
   der Datenbank-Ansicht, Warnung im Systemzustand ab 95 %. Messwerte einer Abfrage werden in einer
   Transaktion geschrieben.
-- **Herunterfahren:** AV Pilot läuft direkt als PID 1 (seit v1.69.0 ohne `tini`); bei SIGTERM (Update, `docker stop`) schreibt AV Pilot das
+- **Herunterfahren:** AV Pilot läuft direkt als PID 1 (ohne `tini`); bei SIGTERM (Update, `docker stop`) schreibt AV Pilot das
   App-Log zu Ende und übernimmt das WAL beider Datenbanken, bevor der Prozess endet.
 - **Restart-Policy:** Wo möglich `--restart unless-stopped` setzen (Docker/Compose). Darauf verlässt
   sich die App nicht; ein Totalausfall fällt über den Heartbeat auf.
 
 
-## Active-Active-Redundanz (zweiter Align Controller, seit v1.40)
+## Active-Active-Redundanz (zweiter Align Controller)
 
 Zwei AV-Pilot-Instanzen auf zwei Align Controllern laufen gleichzeitig. Jede fragt alle Geräte
 selbst ab, empfängt Traps und führt ihre eigene Überwachungsdatenbank. Fällt ein Controller aus,
@@ -338,7 +337,7 @@ Kontakt Geräteliste, Einstellungen und Zugangsdaten des ersten. Das Datenverzei
 ---
 [← Zurück zum Handbuch](../README.md)
 
-## Demo-Szenarien (seit v1.45)
+## Demo-Szenarien
 
 **Geräte & Überwachung → Demo-Szenarien** (Admins) lädt fertige Beispiel-Installationen: Leitstelle,
 TV-Sender, Konferenzbereich, Event-Arena, Hochschule, Museum, Kirche, Hotel und Kreuzfahrtschiff. Jedes

@@ -24,6 +24,12 @@ Diese Anleitung steht auch in der App: **F1** → Reiter **Anleitungen**.
 3. In der App-Verwaltung **UDP 162** des Controllers auf **1162** zuordnen. Dann tragen Sie in den Geräten als Trap-Ziel einfach die IP des Controllers mit Port 162 ein.
 4. `SNMP_TRAP_LISTEN_ADDR`: Traps nur auf diesen IP-Adressen annehmen, kommagetrennt.
 
+> **Belegte Ports:** Ist einer der Ports (TFTP, SFTP, Trap-Empfänger, auch die Weboberfläche) beim Start
+> schon von einer anderen App belegt, wählt AV Pilot selbst einen freien (`PORT_AUTO=on`, Standard).
+> Welcher Port tatsächlich gilt und was an den Geräten anzupassen ist, zeigt der Einrichtungsassistent
+> im Schritt **Ports der Dienste** ([Anleitung 34](34-einrichtungsassistent.md)). Mit `PORT_AUTO=off`
+> gelten die Ports genau wie eingestellt; Konflikte werden dann nur gemeldet.
+
 Welche Traps angenommen und per Mail gemeldet werden, stellen Sie in der Oberfläche ein (Anleitung *Traps und E-Mail-Benachrichtigung*).
 
 ---

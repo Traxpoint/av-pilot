@@ -7,8 +7,8 @@
 > [!IMPORTANT]
 > **Align Controller nur über den NETGEAR Align AppHub.** Die Downloads in diesem Repository
 > (`.app`/ZIP, Container-Image, Linux-Pakete) lassen sich **nicht** auf dem NETGEAR Align Controller
-> installieren. Apps für den Align Controller gibt es ausschließlich über den **NETGEAR Align AppHub**;
-> AV Pilot ist dort noch nicht verfügbar. Die Downloads hier sind für andere Docker-Hosts und
+> installieren. Apps für den Align Controller gibt es ausschließlich über den **NETGEAR Align AppHub**.
+> Die Downloads hier sind für andere Docker-Hosts und
 > Linux-Rechner ([Details](#installation-auf-dem-netgear-align-controller)).
 
 [![Release](https://img.shields.io/github/v/release/Traxpoint/av-pilot?label=Release)](https://github.com/Traxpoint/av-pilot/releases)
@@ -50,7 +50,7 @@ Geschrieben in Rust, läuft komplett offline.
 | **Überwachung** | SNMP- und TCP-Abfragen im Intervall, Erreichbarkeitsprüfung für jedes Gerät (grüner/roter Punkt im Baum), Verfügbarkeit, Ausfälle und Antwortzeit für 24 h bis 90 Tage in einer eingebetteten SQLite-Datenbank mit Wartungsansicht |
 | **Logging** | alle Aktivitäten der App im Log-Ansicht (nur Admins): Filter nach Kategorie, Level, Ereignistyp, Benutzer und Text, „nur gleichartige Einträge“ per Klick, Live-Ansicht, CSV-/JSONL-Export; höchstens 30 Tage oder 1 GB, ältere Logs gzip-komprimiert auf USB-Laufwerk oder zusätzliche SSD |
 | **Schwellwerte & Alarme** | SNMP-Messwerte (CPU, RAM, Flash, Temperatur, Lüfter, Netzteil, Bandbreite, Fehler, Multicast, PoE, IGMP, PTP) mit Warn-/Kritisch-Schwellen, Vorlagen je Gerätetyp (Switch, Audio, Video, DSP, Server), Abfrageintervall global, je Gruppe oder Gerät; Alarme in der App und per E-Mail mit Hysterese und Drosselung, Wartungsmodus |
-| **Alarmierung** | SNMP-Trap-Empfänger (v1/v2c/v3), nur verifizierte Traps, E-Mail-Benachrichtigung mit Filtern und Drosselung |
+| **Alarmierung** | Meldungen bei Geräteausfall, überschrittenen Schwellwerten und SNMP-Traps (Empfänger v1/v2c/v3, nur verifizierte Traps) per E-Mail, zusätzlich per Webhook (Slack, Teams, Mattermost, ntfy …) oder Syslog; Filter, Drosselung, Wiederholung bei gestörter Zustellung, Quittieren in der App und auf der Statusanzeige |
 | **Firmware** | Firmware-Ablage mit Prüfsummen, TFTP- und SFTP-Server (nur lesen) je Netzwerkschnittstelle zur Verteilung an AV-Geräte; **Installation auf Geräten** per SSH oder HTTP-API, sofort oder geplant, über LAN oder WLAN, mit Installationsprotokoll |
 | **Streams ansehen** | Video- und Ton-Streams je Gerät (NMOS, ONVIF, SAP/SDP, NDI, von Hand) mit einem Klick in **VLC** auf dem eigenen Rechner; der passende Player-Helfer für Windows, macOS oder Linux wird als ZIP mit Installer angeboten und bietet VLC an, falls es fehlt |
 | **Handbücher** | Datenblätter und Handbücher je Hersteller und Modell als Reiter am Gerät, auch offline verfügbar |
@@ -68,13 +68,13 @@ unter [Rollen auf einen Blick](docs/README.md#rollen-auf-einen-blick). Alle Funk
 
 ## Schnellstart (Docker)
 
-Fertige Images liegen ab v1.61.0 in der GitHub Container Registry (`ghcr.io/traxpoint/av-pilot`, linux/amd64):
+Fertige Images liegen in der GitHub Container Registry (`ghcr.io/traxpoint/av-pilot`, linux/amd64):
 
 ```bash
 docker run -d --restart unless-stopped --name av-pilot \
   -p 8080:8080 \
   -v avpilot-data:/data \
-  ghcr.io/traxpoint/av-pilot:1.63.0
+  ghcr.io/traxpoint/av-pilot:latest
 ```
 
 Ohne Registry-Zugang (offline) gibt es dasselbe Image als `.app`-Datei in den
@@ -82,7 +82,7 @@ Ohne Registry-Zugang (offline) gibt es dasselbe Image als `.app`-Datei in den
 gzip-komprimierter `docker save`-Tarball für beliebige Docker-Hosts: `docker load -i av-pilot-<version>.app`,
 danach wie oben mit `av-pilot:<version>` starten.
 
-**Signatur prüfen** (ab v1.61.0): Die Images sind mit [cosign](https://github.com/sigstore/cosign) signiert.
+**Signatur prüfen:** Die Images sind mit [cosign](https://github.com/sigstore/cosign) signiert.
 Der öffentliche Schlüssel ist [`cosign.pub`](cosign.pub) (SHA-256 des Schlüssels
 `7778af8abc007827660c0dcbc9405f84f2370c6494b43323a71b80254ed164ef`). Digest aus
 `av-pilot-<version>-image.txt` im Release einsetzen:
@@ -97,7 +97,7 @@ Für den 24/7-Betrieb NTP am Align Controller einschalten und optional einen ext
 (`HEARTBEAT_URL`) setzen; AV Pilot überwacht sich selbst und meldet Störungen per Mail
 ([24/7-Betrieb](docs/referenz/geraete-snmp.md#247-betrieb-und-selbstüberwachung)). Mit einem
 zweiten Align Controller laufen zwei Instanzen als Active-Active-Paar (`PEER_URL`, `PEER_KEY`,
-[Redundanz](docs/referenz/geraete-snmp.md#active-active-redundanz-zweiter-align-controller-seit-v140)).
+[Redundanz](docs/referenz/geraete-snmp.md#active-active-redundanz-zweiter-align-controller)).
 
 Danach im Browser **`https://localhost:8080`** öffnen, die Zertifikatswarnung einmalig bestätigen,
 mit **`admin` / `password`** anmelden und ein eigenes Passwort vergeben
@@ -110,7 +110,7 @@ und SNMP-Traps):
 docker run -d --restart unless-stopped --name av-pilot --network host \
   -e TFTP_SERVER=on -e SFTP_SERVER=on \
   -v avpilot-data:/data \
-  ghcr.io/traxpoint/av-pilot:1.63.0
+  ghcr.io/traxpoint/av-pilot:latest
 ```
 
 Eigenes Zertifikat, z. B. von der internen CA:
@@ -120,7 +120,7 @@ docker run -d --restart unless-stopped --name av-pilot -p 8080:8080 \
   -v avpilot-data:/data \
   -v /pfad/zu/certs:/certs:ro \
   -e TLS_CERT=/certs/server.crt -e TLS_KEY=/certs/server.key \
-  ghcr.io/traxpoint/av-pilot:1.63.0
+  ghcr.io/traxpoint/av-pilot:latest
 ```
 
 Log-Archiv auf einem USB-Laufwerk oder einer zusätzlichen SSD (Schreibrecht für UID 10001,
@@ -130,14 +130,14 @@ siehe [Anleitung 10](docs/anleitungen/10-logging.md#externen-speicher-einbinden-
 docker run -d --restart unless-stopped --name av-pilot -p 8080:8080 \
   -v avpilot-data:/data \
   -v /media/usb:/archive \
-  ghcr.io/traxpoint/av-pilot:1.63.0
+  ghcr.io/traxpoint/av-pilot:latest
 ```
 
 Alle Einstellungen: [Konfiguration](docs/referenz/konfiguration.md).
 
 ## Installation unter Linux (.deb, .rpm)
 
-Seit v1.60 hängt an jedem [Release](https://github.com/Traxpoint/av-pilot/releases) neben dem Container-Image
+An jedem [Release](https://github.com/Traxpoint/av-pilot/releases) hängt neben dem Container-Image
 auch AV Pilot als Linux-Paket – ohne Docker, mit denselben Funktionen:
 
 | System | Datei | Installation |
@@ -157,21 +157,18 @@ Der Align Controller (GB406) ist eine Docker-Appliance; Apps laufen dort je in e
 Docker-Container und werden unter **Apps** (Align AppHub) verwaltet. Fremd-Apps brauchen nach den ersten
 3 Monaten die App-Lizenz des Controllers (*Settings → Configuration → App Licenses*).
 
-**Stand: AV Pilot ist noch nicht im Align AppHub und lässt sich deshalb noch nicht auf dem Controller
-installieren.** **v1.61.0 ist die erste Version, die die technischen Anforderungen des Align AppHub an
-App-Images erfüllt** ([Anleitung 29](docs/anleitungen/29-align-apphub.md)).
-Frühere Versionen erfüllen sie nicht. Der Controller nimmt nur Pakete an, die NETGEARs Align AppHub selbst erzeugt
+AV Pilot erfüllt die technischen Anforderungen des Align AppHub an App-Images ([Anleitung 29](docs/anleitungen/29-align-apphub.md)). Der Controller nimmt nur Pakete an, die NETGEARs Align AppHub selbst erzeugt
 (*Export as USB Installed Image*, eigenes verschlüsseltes Format). Die `.app`-Datei aus den Releases ist
 ein gewöhnliches Docker-Image und wird unter **Apps → Offline Install** mit „Unable to install
 application“ abgelehnt (getestet auf einem GB406, Dezember 2026).
 
 Jedes Release stellt das Container-Image `ghcr.io/traxpoint/av-pilot:<version>` (linux/amd64) bereit;
 Referenz und sha256-Digest stehen in den Release-Notes und in `av-pilot-<version>-image.txt`.
-Bis AV Pilot im AppHub verfügbar ist, läuft es auf einem anderen Rechner im selben Netz
+Außerhalb des Controllers läuft AV Pilot auf jedem Rechner im selben Netz
 ([Linux-Paket](#installation-unter-linux-deb-rpm) oder Docker).
 
 Die Datei `app.json` beschreibt Ports, Volume und Umgebungsvariablen.
-Alle Umgebungsvariablen lassen sich seit v1.59 auch im Admin-Menü **Einstellungen** (Zahnrad) setzen,
+Alle Umgebungsvariablen lassen sich auch im Admin-Menü **Einstellungen** (Zahnrad) setzen,
 ohne die App-Verwaltung des Controllers ([Anleitung 27](docs/anleitungen/27-einstellungen.md)).
 Welche Einstellungen per Umgebungsvariable gesetzt werden und wie, zeigt
 [Anleitung 12](docs/anleitungen/12-umgebungsvariablen.md).
@@ -194,23 +191,6 @@ sha256sum -c SHA256SUMS
 ```
 
 Unter Windows (PowerShell) die Ausgabe von `Get-FileHash av-pilot-<version>-app.zip` mit dem Wert in `SHA256SUMS` vergleichen.
-
-### Umstieg von SSH Pilot Web
-
-Mit v1.30.0 haben sich Image-, Programm- und Repo-Name geändert (`sshpilot-web` → `av-pilot`,
-`Traxpoint/ssh-web-pilot` → `Traxpoint/av-pilot`; alte GitHub-Links werden weitergeleitet).
-Das Datenformat in `/data` ist unverändert, AV Pilot liest es direkt weiter.
-
-- **Docker:** Den alten Container stoppen und AV Pilot mit dem **bisherigen Volume** starten,
-  z. B. `docker run -d --name av-pilot -p 8080:8080 -v sshpilot-data:/data av-pilot:<version>`.
-- **Align Controller:** Weil der Image-Name neu ist, legt der Controller AV Pilot unter Umständen
-  als neue App mit leerem Volume an. Vorher in der alten App unter *Archiv* ein (verschlüsseltes)
-  Archiv exportieren, AV Pilot installieren, das Archiv dort importieren und die alte App entfernen.
-- **Weiterhin gültig:** alte Exporte und verschlüsselte Archive (`sshpilot-export`,
-  `sshpilot-enc-v1`), die Umgebungsvariable `SSHPILOT_TOKEN` (neu: `AVPILOT_TOKEN`) und die
-  Browser-Einstellungen (werden beim ersten Aufruf übernommen).
-- **Geändert:** SIEM-Meldungen tragen den App-Namen `av-pilot` (Filter im SIEM ggf. anpassen),
-  neue 2FA-Einrichtungen erscheinen als „AV Pilot“; bestehende Authenticator-Einträge funktionieren weiter.
 
 ## Handbuch mit Schritt-für-Schritt-Anleitungen
 
@@ -242,17 +222,19 @@ Markierungen zeigen, wo Sie klicken oder etwas eintragen.
 | 21 | [Eigene Zertifizierungsstelle](docs/anleitungen/21-zertifizierungsstelle.md) | TLS-Zertifikate für Weboberfläche und Geräte, Root-Zertifikat verteilen, CSR, PKCS#12, Ablaufwarnung |
 | 22 | [Komplett-Sicherung und App-Update](docs/anleitungen/22-sicherung-und-update.md) | alle Daten verschlüsselt sichern, Update ohne Datenverlust, Wiederherstellen, Umzug auf neuen Controller |
 | 23 | [Firmware auf Geräten installieren](docs/anleitungen/23-firmware-installation.md) | bis zu 5 Versionen je Gerätetyp, Installationsbefehl per SSH oder Hersteller-API sofort oder geplant, über LAN oder WLAN, Installationsprotokoll mit Export |
+| 24 | [Handbücher und Datenblätter](docs/anleitungen/24-handbuecher.md) | Datenblätter/Handbücher je Hersteller und Modell, Download bandbreitenbegrenzt, auch offline verfügbar |
 | 25 | [Makros und Skripte](docs/anleitungen/25-makros-und-skripte.md) | Befehlsfolgen und Skripte in Ordnern ablegen, importieren/exportieren (.txt, .json, ohne Endung), mit Multi-Exec ausführen |
 | 26 | [Geräte-APIs](docs/anleitungen/26-geraete-apis.md) | Nachrichten an Hersteller-APIs (Lightware LW3, SVSI, Crestron REST, HTTP/NMOS) senden und Antworten sehen; Einrichtungshinweise, automatische Einrichtung |
 | 27 | [Einstellungen im Admin-Menü](docs/anleitungen/27-einstellungen.md) | alle Parameter und Umgebungsvariablen in der Oberfläche setzen, Neustart, Netzwerk-Änderungen bestätigen |
 | 28 | [Installation unter Linux](docs/anleitungen/28-installation-linux.md) | ohne Docker: .deb/.rpm-Pakete mit systemd-Dienst, tar.gz, Update |
+| 29 | [AV Pilot und der NETGEAR Align AppHub](docs/anleitungen/29-align-apphub.md) | technische Anforderungen des AppHub, Unterpfad und HTTP hinter dem Controller, Stand der Aufnahme |
+| 30 | [Sprache, Farbschema und Barrierefreiheit](docs/anleitungen/30-persoenliche-einstellungen.md) | Sprache und Darstellung je Benutzer, Benutzermenü, Barrierefreiheits-Modus |
 | 31 | [Statusanzeige](docs/anleitungen/31-statusanzeige.md) | Geräte und AV-LAN je Netzwerkschnittstelle mit offenen Alarmen als barrierearme Vollbildseite für Wand- und Leitstellenbildschirme; Anzeige-Link ohne Anmeldung, Quittieren mit eigener Anmeldung; Widgets je Benutzer wählen |
 | 32 | [SSH-Zertifizierungsstelle](docs/anleitungen/32-ssh-zertifizierungsstelle.md) | kurzlebige SSH-Zertifikate statt Passwörtern, Rollen je Benutzergruppe, Geräte (OpenSSH) automatisch einrichten, Host-Zertifikate statt Vertrauen beim ersten Kontakt |
 | 33 | [Inventarliste nach Gruppen](docs/anleitungen/33-inventarliste.md) | alle Geräte aufgeschlüsselt nach Gruppennamen mit Anzahl und Zustand je Gruppe; Spalten wählbar, Export als CSV (Excel) und Drucken/PDF |
 | 34 | [Einrichtungsassistent](docs/anleitungen/34-einrichtungsassistent.md) | erste Schritte als Admin: Rahmenbedingungen, zweiter Admin, Sicherung, E-Mail, Netzwerk, Geräte, Überwachung, Traps |
 | 35 | [Streams ansehen mit VLC](docs/anleitungen/35-streams.md) | Streams je Gerät aus NMOS, ONVIF, SAP/SDP oder von Hand mit einem Klick in VLC abspielen; Player-Helfer für Windows, macOS und Linux einrichten |
 | 36 | [Übersicht, Suche und schnelle Bedienung](docs/anleitungen/36-uebersicht-und-bedienung.md) | Zustand aller Geräte auf der Startseite, Alarmzahl im Tab-Titel, Suche mit Strg+K, Mehrfachauswahl, Löschen mit Rückgängig, Hilfe passend zur Stelle |
-| 24 | [Handbücher und Datenblätter](docs/anleitungen/24-handbuecher.md) | Datenblätter/Handbücher je Hersteller und Modell, Download bandbreitenbegrenzt, auch offline verfügbar |
 
 <table>
 <tr>
@@ -263,7 +245,7 @@ Markierungen zeigen, wo Sie klicken oder etwas eintragen.
 </table>
 
 Dieselben Anleitungen sind in die App eingebaut: **F1** drücken und den Reiter **Anleitungen** öffnen
-(in der Sprache der Oberfläche, je nach Browser-Sprache).
+(in der Sprache der Oberfläche: eigene Wahl im Benutzermenü, sonst die Sprache des Browsers).
 
 ## Nachschlagen
 

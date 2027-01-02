@@ -50,9 +50,10 @@ Above the history are the latest values: state, time of the last check, `sysUpTi
   [configuration](../configuration.md)).
 - The last state survives a restart of the app.
 - Users without admin rights also see state and history but cannot change anything.
-- AV Pilot sends e-mails for incoming **SNMP traps** that the device reports itself (e.g. `linkDown`,
-  `coldStart`). An outage only the polling notices shows up in state and history.
-  [Guide 6](06-traps-and-email.md) shows how to set up traps and e-mail.
+- If a monitored device fails, AV Pilot opens a **Device unreachable** alert (in the alert list and
+  on the status display). It arrives by e-mail once you switch on alert mails under **Thresholds**
+  ([guide 11](11-thresholds-and-alerts.md)). Messages the device sends itself (**SNMP traps** such as
+  `linkDown`, `coldStart`) are set up in [guide 6](06-traps-and-email.md).
 
 ---
 [← 4 · Discovery](04-discovery-snmp.md) · [Manual](../README.md) · Next: [6 · Traps and e-mail →](06-traps-and-email.md)

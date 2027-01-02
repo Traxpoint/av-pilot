@@ -31,7 +31,7 @@ const sfx = lang === 'de' ? '' : `-${lang}`;
   await shot(page, '43-demo-szenarien' + sfx); await unmark(page);
   // Demo-Gerät mit offenem Alarm: Reiter Überwachung
   await page.fill('#dev-filter', 'Zugang Etage 2'); await page.waitForTimeout(500);
-  await page.locator('.dev-row', { hasText: 'Zugang Etage 2' }).first().click(); await page.waitForTimeout(700);
+  await page.locator('.dev-row:not(.side-dev-row)', { hasText: 'Zugang Etage 2' }).first().click(); await page.waitForTimeout(700);
   const tabMon = await page.evaluate(() => t('dev.tab.monitor'));
   await page.locator('.dev-tabs .help-tab', { hasText: tabMon }).click(); await page.waitForTimeout(1500);
   await page.evaluate(() => { const m = [...document.querySelectorAll('#dev-detail h4, #dev-detail .dev-sub')].pop(); if (m) m.scrollIntoView({ block: 'center' }); });

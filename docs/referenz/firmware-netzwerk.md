@@ -23,7 +23,7 @@ Firmware-Verzeichnis. Jeder Download erscheint mit Client-IP im Audit-Log. TFTP 
 nicht erreichen. Dann entweder `--network host` verwenden (empfohlen) oder die Controller-IPs
 in `PUBLIC_HOSTS` eintragen und die Ports veröffentlichen (`-p 1069:1069/udp -p 2222:2222`).
 
-## Firmware auf Geräten installieren (seit v1.54)
+## Firmware auf Geräten installieren
 
 - **Bis zu 5 Versionen je Gerätetyp**; eine 6. wird mit HTTP 409 abgelehnt. Firmware in geplanten oder laufenden Installationen ist gegen Löschen gesperrt.
 - **Reiter Installation** (Admins): Firmware-Version, Geräte, Befehlsvorlage, Controller-Schnittstelle (automatisch = Weg zum Gerät über LAN oder WLAN, oder fest) und Zeitpunkt (sofort/geplant). Je Gerät ein Auftrag, max. 4 parallel, je Gerät einer; über 60 min verpasste Aufträge laufen nicht („Verpasst“). Läuft TFTP/SFTP auf der gewählten Schnittstelle nicht, wird der Dienst dort gestartet.

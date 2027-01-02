@@ -10,7 +10,7 @@ There are two ways to get devices into the inventory:
 - **manually**, as described here.
 
 > **At most 500 devices.** The inventory holds a fixed maximum of 500 devices; the limit cannot be
-> changed (since v1.73.0). The counter below the buttons shows **x / 500 devices** (orange from 450,
+> changed. The counter below the buttons shows **x / 500 devices** (orange from 450,
 > red at 500). At the limit **+ Device** is locked; discovery, import and demo scenarios add no new
 > devices but still update known ones. Delete devices you no longer need to make room. If an inventory
 > already holds more than 500 devices (e.g. from an older version or a backup), nothing is deleted –
@@ -23,7 +23,7 @@ There are two ways to get devices into the inventory:
 1. Click **+ Device** at the top left of “Devices & monitoring”.
 2. Enter a **name**, e.g. “Amplifier stage left”.
 3. Enter the device's **host / IP address**.
-4. **Group (path in the tree)**: the folder in the device tree. Use `/` for subfolders, e.g.
+4. **Group (tree path)**: the folder in the device tree. Use `/` for subfolders, e.g.
    `Hall 1/Stage`. Empty = “(no group)”.
 5. **AV standards** (optional): what AV Pilot detects automatically is already ticked and marked “auto”.
    Add standards here (e.g. AVB/Milan, which an IP scan cannot see) or deselect a wrong one.
@@ -48,8 +48,8 @@ LAN of the controller the device is polled (multi-LAN). After saving, the tabs *
 Above the list you can filter by name or address and group by **group**, **AV standard**, **status** or
 **vendor**. The legend at the bottom left explains the standard colours (NDI, Dante, AES67, RAVENNA,
 ST 2110, NMOS, IPMX, SDVoE, AVB/Milan, Q-SYS, AirPlay, sACN, Art-Net, RDM/RDMnet, OSC, KiNET, MA-Net) and the
-manufacturer platforms (Crestron, AMX SVSI, Matrox, Lightware) and of the further standards since
-v1.78 (AES70, PTP, ST 2022, JPEG XS, SRT, ONVIF, PJLink, VISCA, Google Cast, UPnP/SSDP, LLDP, PSN,
+manufacturer platforms (Crestron, AMX SVSI, Matrox, Lightware) and of the further standards
+(AES70, PTP, ST 2022, JPEG XS, SRT, ONVIF, PJLink, VISCA, Google Cast, UPnP/SSDP, LLDP, PSN,
 RTP-MIDI, Ember+, MVR-xchange, KNX).
 
 ## Store access data

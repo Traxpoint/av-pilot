@@ -5,8 +5,8 @@ them as files and run them with Multi-Exec on many devices at once. The guide is
 **F1** → **Guides** → *Macros & scripts in Multi-Exec*.
 
 Library and running are one menu item: the lightning icon in the toolbar opens **Macros, scripts &
-Multi-Exec**, with the library on the left and the device selection and commands on the right. (Up to
-v1.58.0 there were two icons.) In a terminal the code-brackets icon sends an entry to the device
+Multi-Exec**, with the library on the left and the device selection and commands on the right. 
+In a terminal the code-brackets icon sends an entry to the device
 (searchable list, sorted by folder).
 
 ## Macro or script?

@@ -1,12 +1,12 @@
 # Devices, SNMP and AV standards
 
 
-Since v1.29.0 the discovery identifies AV devices more precisely and adds them to a **device
+The discovery identifies AV devices and adds them to a **device
 inventory** for monitoring. Admins add, change and delete devices; all other signed-in users see
 the tree, status, history and traps **read-only** – without the SNMP tab, credentials, SNMPv3 users,
 settings and database maintenance (enforced on the server).
 
-**Fixed limit: 500 devices** (since v1.73.0, `devices::MAX_DEVICES`, deliberately not configurable).
+**Fixed limit: 500 devices** (`devices::MAX_DEVICES`, deliberately not configurable).
 Reason: load test 2026-12 – from about 1000–2000 SNMP devices the controller and the UI run short
 (`GET /api/devices` > 30 s at 2000). Enforced on the server for `POST /api/devices` (400
 `{"error":"device_limit"}`), `POST /api/devices/import` (new devices above the limit are skipped; reply
@@ -84,7 +84,7 @@ blocked and a warning is logged at start.
   `temp` (“CPU (LW3)”). Firmware changes are written to the app log (`device.firmware`). So far this has
   only been tested with simulated devices that follow the manufacturer documentation.
 
-  **More standards** (since v1.78): the option **Detect more standards** (on by default) listens for
+  **More standards**: the option **Detect more standards** (on by default) listens for
   PTP and PosiStageNet, sends a WS-Discovery, SSDP, KNX and PJLink search once (twice per scan) and
   queries PJLink (TCP 4352), VISCA (UDP 52381) and Ember+ (TCP 9000) per host – like the codecs, all
   targets up to 256, otherwise only hosts that answered. With SNMP it also reads the LLDP neighbours of
@@ -94,12 +94,12 @@ blocked and a warning is logged at start.
   and Ember+ → **control**, PSN and MVR-xchange → **lighting**. PTP ports 319/320 are privileged:
   without root or `CAP_NET_BIND_SERVICE` (set in the .deb/.rpm service) PTP listening silently stays off.
 
-  **AMX SVSI** (since v1.78): AV Pilot additionally listens for SVSI discovery packets (UDP 50019,
+  **AMX SVSI**: AV Pilot additionally listens for SVSI discovery packets (UDP 50019,
   239.254.12.16), parses the XML reply of the windowing processor (N3510), derives the model from the
   start of the serial number (e.g. `N2412A-1492000011` → N2412A) and, in monitoring, asks a second time
   after a short pause when port 50002 is busy with a control system (the port accepts one connection).
 
-  **Versions and variants** (since v1.81): for many standards AV Pilot also shows the version or variant –
+  **Versions and variants**: for many standards AV Pilot also shows the version or variant –
   in Discovery and on the device as an addition to the standard badge (tooltip with the source), and in
   the master data under "Versions/variants". Only what devices report anyway is used:
 
@@ -120,7 +120,7 @@ blocked and a warning is logged at start.
   When a device is added or taken over again, new entries for a standard replace the old ones; other
   standards stay. Tested with simulated devices (`variant_sim.py`), not with real hardware.
 
-  **Own AV standards** (since v1.42, star icon above the tree, admins only): name, description,
+  **Own AV standards** (star icon above the tree, admins only): name, description,
   icon/colour, optional device type and detection features – TCP ports, mDNS service types, MAC
   prefixes, keywords (banner, sysDescr, mDNS name, model), sysObjectID prefixes and up to two HTTP(S)
   queries with a marker in the response header/body; mode “one feature is enough” or “all feature
@@ -168,7 +168,7 @@ blocked and a warning is logged at start.
   `data/devices/secrets.json` (team master key, AAD = device ID), never displayed and never
   logged. Credentials typed in the discovery dialog are used for that scan only.
 
-## Devices & monitoring window and status dots (since v1.47)
+## Devices & monitoring window and status dots
 
 - **Own window instead of a dialog:** Devices & monitoring opens as a non-modal window above the
   workspace; sidebar, connections and terminals stay usable. Drag the title bar to move it (or use
@@ -177,8 +177,7 @@ blocked and a warning is logged at start.
   double-click the title bar), **close**. Position, size, maximized state and the last tab are kept in
   the browser (`localStorage` `avpilot_win_devices`, `avpilot_win_devices_tab`). Below 760 px width the
   window is always maximized. Opening a connection from the window minimizes it.
-- **Discovery tab** (admins only): the former network discovery; the radar button in the toolbar is
-  gone. Imported devices appear right away in the Devices tab.
+- **Discovery tab** (admins only): network discovery. Imported devices appear right away in the Devices tab.
 - **Status dot = availability:** green = reachable, red = not reachable, grey = not checked yet, ring
   only = last check outdated (older than three times the check interval, at least 3 minutes). The
   tooltip shows time and kind of the check (SNMP, API, TCP, reachability). The window reloads the
@@ -193,7 +192,7 @@ blocked and a warning is logged at start.
 
 ## Thresholds and alerts
 
-From v1.36.0 AV Pilot evaluates the values collected via SNMP against thresholds
+AV Pilot evaluates the values collected via SNMP against thresholds
 (how to: [guide 11](guides/11-thresholds-and-alerts.md)).
 
 | Measurement | Source (MIB) | Unit |
@@ -246,7 +245,7 @@ not reliably restart crashed containers, AV Pilot monitors itself:
   a supervisor. If a task ends (panic, error) or polling shows no sign of life for 60 s, it is logged
   and restarted. Locks stay usable after a panic. A single device poll takes at most 120 s. If
   binding the trap port fails, it is retried every 30 s.
-- **Health check:** `GET /healthz` (detailed, 503 on fault; the Docker HEALTHCHECK uses the simple liveness check `GET /health`, since v1.68.1 via `av-pilot healthcheck` instead of curl) checks polling, trap receiver,
+- **Health check:** `GET /healthz` (detailed, 503 on fault; the Docker HEALTHCHECK uses the simple liveness check `GET /health` via `av-pilot healthcheck`) checks polling, trap receiver,
   both databases, disk space, clock, task restarts and heartbeat. Admins see the system status at the
   top of the database view (`GET /api/health`).
 - **Self-alert:** if a check stays bad for more than 60 s, a mail goes to the alert recipients
@@ -260,7 +259,7 @@ not reliably restart crashed containers, AV Pilot monitors itself:
   offset above 2 min against `CLOCK_NTP_SERVER` (SNTP) or the `Date` header of the heartbeat URL.
   With an implausible clock or a jump above 1 h, database maintenance skips once so no data is
   deleted based on a wrong time. **Enable NTP on the Align Controller.**
-- **Delivery with retries (since v1.39):** alert, trap and system messages go through a queue (table
+- **Delivery with retries:** alert, trap and system messages go through a queue (table
   `outbox` in `monitoring.db`). If delivery fails it is retried after 30 s, 1, 2, 5, 10, 15, 30 min and
   then hourly until the configured limit (default 24 h); the queue survives restarts. Late messages
   carry a note with the original time. Events `notify.retry/delivered/failed` in Logging.
@@ -273,13 +272,13 @@ not reliably restart crashed containers, AV Pilot monitors itself:
   raw values day by day (the latest day stays), then the oldest hourly values (7 days stay) down to
   90 % of the limit; event `monitoring.size_trim`. Shown in the database view, warning in the system
   status from 95 %. The values of one poll are written in one transaction.
-- **Shutdown:** AV Pilot runs directly as PID 1 (since v1.69.0 without `tini`); on SIGTERM (update, `docker stop`) AV Pilot flushes the app log and
+- **Shutdown:** AV Pilot runs directly as PID 1 (without `tini`); on SIGTERM (update, `docker stop`) AV Pilot flushes the app log and
   checkpoints the WAL of both databases before exiting.
 - **Restart policy:** set `--restart unless-stopped` where possible (Docker/Compose). The app does not
   rely on it; a complete outage is detected via the heartbeat.
 
 
-## Active-active redundancy (second Align Controller, since v1.40)
+## Active-active redundancy (second Align Controller)
 
 Two AV Pilot instances on two Align Controllers run at the same time. Each polls all devices itself,
 receives traps and keeps its own monitoring database. If one controller fails, the other keeps
@@ -321,7 +320,7 @@ node ID, see below). If `WEB_ALLOW` is set, include the partner's address.
 ---
 [← Back to the manual](README.md)
 
-## Demo scenarios (since v1.45)
+## Demo scenarios
 
 **Devices & monitoring → Demo scenarios** (admins) loads ready-made sample installations: control room,
 TV broadcaster, conference centre, event arena, university, museum, house of worship, hotel and cruise

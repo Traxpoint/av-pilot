@@ -26,6 +26,7 @@ const loc = require('./lib').LOCALES[lang];
     await page.evaluate(() => document.querySelector('#win-dev-close').click());
     await page.keyboard.press('Escape');
     await page.click('#btn-devices'); await page.waitForSelector('#win-devices:not(.hidden)'); await page.waitForTimeout(800);
+    await page.click('#dev-tab-devices'); await page.waitForTimeout(600);
     await page.selectOption('#dev-groupby', 'standard'); await page.waitForTimeout(600);
     await page.locator('#win-devices .dev-row').filter({ hasText: 'Truss-Node A' }).first().click().catch((e) => console.log('kein Knoten', e.message));
     await page.waitForTimeout(800);

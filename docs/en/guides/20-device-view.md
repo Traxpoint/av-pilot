@@ -51,7 +51,7 @@ uptime, interfaces, vendor, platform, location, sysName/sysDescr, kind of monito
 ## Where the numbers come from
 
 - Every check of a device is stored in the monitoring database: SNMP, TCP port or vendor API for
-  monitored devices, otherwise the reachability check every minute (since v1.47). An outage starts with
+  monitored devices, otherwise the reachability check every minute. An outage starts with
   the first "unreachable" check and ends with the next "reachable" one, so its duration is accurate to
   one polling interval.
 - Raw values are kept for `MONITORING_RAW_DAYS` days (default 7), after that only hourly values. Older

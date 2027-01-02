@@ -21,28 +21,35 @@ const tidy = (page) => page.evaluate(() => {
   await page.goto(BASE); await page.evaluate((t) => localStorage.setItem('avpilot_token', t), r.token);
   if (lang) await page.evaluate((l) => localStorage.setItem('avpilot_lang', l), lang);
   await page.goto(BASE); await page.waitForTimeout(1500);
+  // Schwellwerte sind seit v1.93 in Reiter aufgeteilt: Reiter mit dem gesuchten Element wählen
+  const thrTab = (sel) => page.evaluate((sel) => { const t = document.querySelector(sel); const sec = t && t.closest('.thr-section'); if (!sec) return; const secs = [...sec.parentElement.querySelectorAll(':scope > .thr-section')]; const bar = sec.parentElement.querySelector('.ux-tabs'); if (bar) bar.children[secs.indexOf(sec)].click(); }, sel);
   const T = (k) => page.evaluate((k) => t(k), k);
   // 1) Messwerte im Überwachungs-Tab
   await page.click('#btn-devices'); await page.waitForSelector('#win-devices:not(.hidden)'); await page.waitForTimeout(700);
-  await page.locator('.dev-row', { hasText: 'Switch Etage 3' }).first().click(); await page.waitForTimeout(400);
+  await page.locator('.dev-row:not(.side-dev-row)', { hasText: 'Switch Etage 3' }).first().click(); await page.waitForTimeout(400);
   await page.locator('.dev-tabs .help-tab', { hasText: await T('dev.tab.monitor') }).click(); await page.waitForTimeout(1500);
+  { const e = await page.$('.dev-view-note .btn'); if (e) { await e.click(); await page.waitForTimeout(800); } }
   // Intervall-Feld oben ins Bild, darunter Typ, Wartung und Messwerttabelle
   await page.evaluate(() => { const f = document.querySelector('#dv-mon-iv'); f.scrollIntoView({ block: 'start' }); const p = f.closest('.dev-detail-pane'); if (p) p.scrollTop -= 60; });
   await mark(page, [{ sel: '#dv-mon-iv', n: 1, side: 'l' }, { sel: '#dv-kind', n: 2, side: 'l' }, { sel: '#dv-mute', n: 3, side: 'r' }, { sel: '.met-table thead', n: 4, side: 'l' }]);
   await tidy(page); await shot(page, N('28-messwerte', 'metrics')); await unmark(page);
   // 2) Alarmliste
   await page.click('#btn-dev-alerts'); await page.waitForTimeout(1200);
-  await mark(page, [{ sel: '#btn-dev-alerts', n: 1, side: 'b' }, { sel: '.alert-table tbody tr', n: 2, side: 'l' }, { sel: '.alert-ack .btn', n: 3, side: 'r' }, { sel: '.dev-detail-pane .archive-actions .btn.with-icon:last-child', n: 4, side: 'b' }]);
+  await page.evaluate(() => { const lbl = document.querySelector('#btn-dev-thresholds').textContent.trim(); const ic = (e) => { const g = e && e.querySelector('svg'); return g ? g.innerHTML : ''; }; const src = ic(document.querySelector('#btn-dev-thresholds')); const bs = [...document.querySelectorAll('.dev-detail-pane button')]; const b = bs.find((x) => x.textContent.trim() === lbl) || bs.find((x) => src && ic(x) === src); if (b) b.id = 'doc-thr-btn'; });
+  await mark(page, [{ sel: '#btn-dev-alerts', n: 1, side: 'b' }, { sel: '.alert-table tbody tr', n: 2, side: 'l' }, { sel: '.alert-ack .btn', n: 3, side: 'r' }, { sel: '#doc-thr-btn', n: 4, side: 'r' }]);
   await tidy(page); await shot(page, N('29-alarme', 'alerts')); await unmark(page);
   // 3) Schwellwerte: Allgemein, Intervalle, Benachrichtigung
   await page.click('#btn-dev-thresholds'); await page.waitForTimeout(1200);
-  await mark(page, [{ sel: '#btn-dev-thresholds', n: 1, pad: 2 }, { sel: '#thr-iv-default', n: 2, side: 'r' }, { sel: '.thr-groups table', n: 3, side: 'r' }, { sel: '#thr-rcpt', n: 4, side: 'l' }]);
+  await page.evaluate(() => { const sec = document.querySelector('#thr-rcpt').closest('.thr-section'); const secs = [...sec.parentElement.querySelectorAll(':scope > .thr-section')]; sec.parentElement.querySelector('.ux-tabs').children[secs.indexOf(sec)].id = 'doc-tab-notify'; });
+  await mark(page, [{ sel: '#btn-dev-thresholds', n: 1, pad: 2 }, { sel: '#thr-iv-default', n: 2, side: 'r' }, { sel: '.thr-groups table', n: 3, side: 'r' }, { sel: '#doc-tab-notify', n: 4, side: 'b' }]);
   await tidy(page); await shot(page, N('30-schwellwerte', 'thresholds')); await unmark(page);
   // 4) Vorlagen und Regeln mit Editor
-  await page.evaluate(() => document.querySelector('.thr-templates').scrollIntoView({ block: 'start' }));
+  await thrTab('.thr-templates'); await page.waitForTimeout(300);
   await page.waitForTimeout(300);
-  await mark(page, [{ sel: '.thr-tpl', n: 1, side: 'l' }, { sel: '.thr-rules', n: 2, side: 'l' }]);
+  await page.evaluate(() => { const sec = document.querySelector('.thr-rules').closest('.thr-section'); const secs = [...sec.parentElement.querySelectorAll(':scope > .thr-section')]; const b = sec.parentElement.querySelector('.ux-tabs').children[secs.indexOf(sec)]; b.id = 'doc-tab-rules'; });
+  await mark(page, [{ sel: '.thr-tpl', n: 1, side: 'l' }, { sel: '#doc-tab-rules', n: 2, side: 'b' }]);
   await tidy(page); await shot(page, N('31-vorlagen-regeln', 'rules')); await unmark(page);
+  await thrTab('.thr-rules'); await page.waitForTimeout(300);
   await page.locator('.thr-rules tbody tr').first().locator('.thr-acts button').first().click(); await page.waitForTimeout(600);
   await page.evaluate(() => document.querySelector('.thr-editor').scrollIntoView({ block: 'center' }));
   await page.waitForTimeout(300);

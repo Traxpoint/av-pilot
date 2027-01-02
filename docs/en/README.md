@@ -43,7 +43,7 @@ app: press **F1** and open the **Guides** tab.
 | 35 | [Watch streams with VLC: player helper for Windows, macOS and Linux](guides/35-streams.md) | all (maintaining streams: admins) |
 | 36 | [Overview, search and quick operation](guides/36-overview-and-operation.md) | all |
 
-**Setup with environment variables** (since v1.59 easier in the admin menu **Settings**, guide 27; otherwise on the Align Controller in the app management):
+**Setup with environment variables** (easier in the admin menu **Settings**, guide 27; otherwise on the Align Controller in the app management):
 
 | No. | Guide | For |
 |---|---|---|
@@ -92,4 +92,5 @@ A German version of the manual is in [docs](../README.md).
 | Issue own SSH certificate | yes | yes (with a role) |
 | View manuals | yes | yes (maintained by admins) |
 | Macros and scripts, Multi-Exec | yes | yes (device APIs admins only) |
+| Acknowledge alerts (alert list, status display) | yes | only in groups with "Allow acknowledging" |
 | Own password and 2FA | yes | yes |

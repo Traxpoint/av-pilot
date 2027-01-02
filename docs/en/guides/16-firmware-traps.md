@@ -24,6 +24,12 @@ This guide is also built into the app: **F1** → tab **Guides**.
 3. In the app management, map the controller's **UDP 162** to **1162**. Then simply enter the controller's IP with port 162 as trap target in the devices.
 4. `SNMP_TRAP_LISTEN_ADDR`: accept traps only on these IP addresses, comma-separated.
 
+> **Ports in use:** if one of the ports (TFTP, SFTP, trap receiver, also the web interface) is already used
+> by another app at start, AV Pilot picks a free one itself (`PORT_AUTO=on`, default). Which port
+> actually applies and what to change on the devices is shown by the setup wizard in the step
+> **Ports of the services** ([guide 34](34-setup-wizard.md)). With `PORT_AUTO=off` the ports apply
+> exactly as set; conflicts are then only reported.
+
 Which traps are accepted and reported by mail is set in the interface (guide *Traps and e-mail alerts*).
 
 ---

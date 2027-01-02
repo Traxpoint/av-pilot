@@ -17,6 +17,9 @@ Rechts unter **Benutzergruppen** stehen alle Gruppen mit Mitgliederzahl. Die Gru
 
 Mit **Admin-Rechte geben** bzw. **Admin-Rechte entziehen** schalten Sie das Admin-Recht einer bestehenden
 Gruppe ein oder aus, der Papierkorb oben rechts in der Karte löscht die Gruppe. Den letzten aktiven Admin schützt die App vor dem Aussperren.
+**Quittieren erlauben** gibt einer Gruppe das Recht, Alarme zu quittieren (Alarmliste und
+Statusanzeige), ohne dass ihre Mitglieder Admins sind, z. B. für die Schichtführung einer Leitstelle;
+**Quittieren entziehen** nimmt es wieder ([Anleitung 31](31-statusanzeige.md#alarme-an-der-statusanzeige-quittieren)).
 
 ## Benutzer anlegen
 

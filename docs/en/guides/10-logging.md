@@ -10,7 +10,9 @@ Other users do not see the icon, and the server rejects their requests as well.
 
 ## Open the log viewer and filter
 
-Click the **Logging** icon (scroll) in the top bar. (Screenshots: [German guide](../../anleitungen/10-logging.md); the in-app help, F1 → Guides, shows English screenshots.)
+Click the **Logging** icon (scroll) in the top bar.
+
+![Log viewer](../../../static/help/en/logs.png)
 
 - **Filters:** time range (15 minutes up to everything, or custom), minimum level, category, event
   type, user and free text.
@@ -27,6 +29,11 @@ All [audit log](../users-security.md) events also appear here. The audit log its
 
 ## Storage and archive
 
+In the **Storage & archive** tab you see how much space the logs use and copy old log files to
+external storage.
+
+![Storage & archive](../../../static/help/en/logs-archive.png)
+
 1. **Usage** against the limits: logs are kept for **at most 30 days or 1 GB in total** – whichever
    is reached first. AV Pilot then deletes the oldest files (hourly and whenever the size grows).
 2. **Log files:** one file per day (UTC), large days in parts of 16 MB each.
@@ -37,9 +44,15 @@ All [audit log](../users-security.md) events also appear here. The audit log its
    viewer, download them as `.gz` or delete them. Archives on external storage are never deleted
    automatically.
 
-**Settings:** retention 1–30 days, maximum size 10–1024 MB, minimum level, archive target and
-*Archive automatically before deleting* (if the target is missing, the limits still apply and the
-error is logged).
+## Settings
+
+| Setting | Meaning |
+|---|---|
+| **Retention (days)** | 1–30 days (default 30) |
+| **Maximum size (MB)** | 10–1024 MB (default 1024) |
+| **Store from level** | Info (default); Debug also records routine tasks, Warning/Error only problems |
+| **Archive target** | one of the allowed directories |
+| **Archive automatically before deleting** | files leaving the limits are first copied compressed to the archive target. If the target is missing (e.g. USB stick unplugged), the limits still apply; the error is logged |
 
 ## Mount external storage (USB drive, additional SSD)
 

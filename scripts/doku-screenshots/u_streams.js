@@ -24,7 +24,7 @@ const HELP = path.resolve(__dirname, '../../static/help', lang) + '/';
   await page.click('#btn-devices'); await page.waitForSelector('#win-devices:not(.hidden)'); await page.click('#dev-tab-devices'); await page.waitForTimeout(700);
   await page.evaluate(() => { const w = document.querySelector('#win-devices'); if (!w.classList.contains('maximized')) document.querySelector('#win-dev-max').click(); });
   await page.fill('#dev-filter', '10.201.21.13'); await page.waitForTimeout(500);
-  await page.locator('.dev-row').first().click(); await page.waitForTimeout(500);
+  await page.locator('.dev-row:not(.side-dev-row)').first().click(); await page.waitForTimeout(500);
   await page.locator('.dev-tabs .help-tab').nth(-2).click();
   await page.waitForSelector('.stream-row'); await page.waitForTimeout(800);
   await page.evaluate(() => document.querySelector('.dev-tabs').scrollIntoView({ block: 'start' }));

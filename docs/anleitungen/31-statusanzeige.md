@@ -26,7 +26,7 @@ als Symbol **und** Text (nie nur über die Farbe), vollständig per Tastatur bed
 5. **Offene Alarme**: unquittierte zuerst, mit Gerät, Messwert, Dauer und Quittierung. Quittierte Alarme haben
    einen blauen Streifen. Sind alle offenen Alarme eines Geräts quittiert, wird seine Kachel (und das LAN, wenn es
    sonst in Ordnung ist) blau mit „Alarm quittiert“; der Zustand (erreichbar/nicht erreichbar) steht unverändert
-   darüber. Beim Quittieren wird das Gerät sofort erneut geprüft (seit v1.91).
+   darüber. Beim Quittieren wird das Gerät sofort erneut geprüft.
 6. **Bedienung** oben rechts: Aktualisierung anhalten/fortsetzen, Schrift kleiner/größer (75–250 %), Farbschema
    *Dunkel*, *Hell* oder *Hoher Kontrast*, Vollbild. Der Browser merkt sich diese Einstellungen.
 
@@ -37,7 +37,7 @@ Neue kritische Alarme sagt ein Bildschirmleser automatisch an. Die Seite folgt d
 **Statusanzeige öffnen:** *Geräte & Überwachung* → **Statusanzeige** → **Statusanzeige öffnen**. Sie öffnet sich in
 einem neuen Tab mit Ihrer eigenen Anmeldung – das geht für alle Benutzer.
 
-## Widgets auswählen (seit v1.79)
+## Widgets auswählen
 
 ![Statusanzeige mit eigenen Widgets](../bilder/86-widgets.png)
 

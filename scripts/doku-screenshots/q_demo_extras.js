@@ -19,6 +19,9 @@ const EXTRA = process.env.SHOTS;
   await page.click('#btn-dev-demo'); await page.waitForTimeout(1000);
   page.on('dialog', (d) => d.accept());
   await page.locator('.demo-card').first().locator('.demo-card-actions .btn.primary').click();
+  // Rückfrage seit v1.92 als eigener Dialog statt confirm()
+  await page.waitForTimeout(600);
+  { const b = await page.$('.modal-backdrop.ui-dlg .btn.danger-solid, .modal-backdrop.ui-dlg .btn.primary'); if (b) await b.click(); }
   await page.waitForSelector('.demo-result', { timeout: 120000 }); await page.waitForTimeout(800);
   await page.evaluate(() => document.querySelector('#dev-detail').scrollTo(0, 0));
   await mark(page, [

@@ -46,15 +46,21 @@ Danach öffnet sich für Admins der **Einrichtungsassistent** mit den ersten Sch
 4. **Fragezeichen**: eingebaute Kurzanleitung (Taste **F1**).
 5. **Filter** der Seitenleiste (Taste **/**): Verbindungen nach Name oder Adresse suchen.
 
-Die übrigen Symbole sind Schlüssel (SSH-Schlüssel), Blitz (Makros, Skripte & Multi-Exec: Bibliothek
-und Ausführung auf mehreren Geräten), Festplatte (Firmware-Ablage) und Archiv (Export und Sicherung).
-Alle Symbole und Tastenkürzel listet die [Bedienungsreferenz](../referenz/bedienung.md). Rechts
-oben wählen Sie hell, dunkel oder die Systemvorgabe.
+Die übrigen Symbole sind Schlüssel (SSH-Schlüssel und Zertifizierungsstellen), Blitz (Makros,
+Skripte & Multi-Exec: Bibliothek und Ausführung auf mehreren Geräten), Festplatte (Firmware-Ablage
+und -Installation), Archiv (Sicherung und Export), für Admins außerdem Schriftrolle (Logging) und
+Zahnrad (Einstellungen). Alle Symbole und Tastenkürzel listet die
+[Bedienungsreferenz](../referenz/bedienung.md).
+
+Rechts steht das **Benutzermenü** (Personen-Symbol mit Ihrem Namen): Darstellung hell, dunkel
+oder wie System, Sprache, Barrierefreiheits-Modus und **Mein Konto** (Passwort, 2FA)
+([Anleitung 30](30-persoenliche-einstellungen.md)).
+Ganz rechts meldet Sie **Abmelden** (rot) ab.
 
 ## Kurzanleitung in der App
 
 **F1** oder das Fragezeichen öffnet die eingebaute Bedienungsanleitung (in der Sprache der
-Oberfläche, je nach Browser-Sprache). Der Reiter **Über** zeigt Version, Erstellungsdatum (Build) und Lizenz.
+Oberfläche: eigene Wahl im Benutzermenü, sonst die Sprache des Browsers). Der Reiter **Über** zeigt Version, Erstellungsdatum (Build) und Lizenz.
 
 ![Eingebaute Bedienungsanleitung](../bilder/23-hilfe.png)
 
