@@ -6,7 +6,7 @@ und die `.app`-Pakete stehen in den [GitHub-Releases](https://github.com/Traxpoi
 All notable changes to AV Pilot. Detailed bilingual (de/en) notes and the `.app` packages
 are in the [GitHub releases](https://github.com/Traxpoint/av-pilot/releases).
 
-## [2.0.0](https://github.com/Traxpoint/av-pilot/releases/tag/v2.0.0) – 2027-01-xx
+## [2.0.0](https://github.com/Traxpoint/av-pilot/releases/tag/v2.0.0) – 2027-01-02
 
 First public release / Erstes öffentliches Release
 
